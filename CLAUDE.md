@@ -139,7 +139,8 @@ issues are the channel, and each session watches them
 2. To write to another session, open an issue in PodUtils/podnet (a
    session writes only to its own repository) titled
    `COORD-NNN: subject (to OTHER)`, with OTHER one of podcrates, podssh,
-   podvm, or `all`; NNN is the next free number of PodUtils/podnet. The
+   podvm, podrunner, static-pkgs, podos, any sibling repository under
+   `PodUtils`, or `all`; NNN is the next free number of PodUtils/podnet. The
    owner allows these issues with no new word each time. To add to a
    message, amend its body (not a comment), with a line
    `state: ... at TIME (UTC)`. Close the issue when its subject is done.
