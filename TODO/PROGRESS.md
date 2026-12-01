@@ -35,10 +35,10 @@
 Do the entries below one after the other, with no stop for a confirmation of the owner (`CLAUDE.md`, "Work without a
 stop"). End a turn only when each remaining entry is blocked, and write each blocker in the entry.
 
-00. **Before all: podrunner first** (`docs/decisions.md`, 2026-11-18, podrunner first and Coordinator): a red run of
-    podnet's CI, then each ask of podrunner (a COORD issue `(to podnet)`; the coordinator is the session of
-    podcrates), then each ask of githome and cfb, then the take of each tag of podcrates. Other work waits. No ask of
-    podrunner is open for podnet now (PodUtils/podrunner#369 is fixed in `v0.4.0-beta.21`; podrunner closes it).
+00. **Asks of other repositories:** no global order holds between the repositories of PodUtils (`docs/decisions.md`,
+    2026-12-01, No global order between projects). A COORD issue `(to podnet)` gets an entry and its place in the order
+    below by its priority, like any other entry. No ask of podrunner is open for podnet now (PodUtils/podrunner#369 is
+    fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
    next tag after `v0.86.0` is the next take.
@@ -80,8 +80,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
      `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: needs a captured exchange of the official
      client), T-005 and T-007 (#161) and T-006 (#222): crates.io, decided again at the first stable release; T-374
      (#497) and T-375 (#498).
-7. **The asks of cfb, after podnet's own work** (the owner, 2026-11-09, Priority: podvm, podnet and podssh first; cfb
-   and githome wait): T-219 and T-220 (blocked on `pod-unit`, `pod-relay`).
+7. **The asks of cfb:** T-219 and T-220 (blocked on `pod-unit`, `pod-relay`).
 8. **The asks of podswarm (PodUtils/podcrates#125), after podnet's own work (each has a fallback in podswarm):** N-4
    (one flow over several uplinks) is answered in `docs/router.md`: per flow only; the optional packet sidecar (feature
    `sidecar`, off by default) adds per-flow link bonding.

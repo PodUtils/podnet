@@ -67,6 +67,7 @@ docs/link.md 50cb0ddf04 skip a template: a listener with the build feature ss an
 
 docs/maintenance.md 10b256c498 live [needs curl,python3] the GitHub API through forge.web.pkgforge.dev
 docs/maintenance.md 1da99bd822 live-manual [needs curl,python3] the GitHub API through forge.web.pkgforge.dev, which answers 403 at times
+docs/maintenance.md 8fcd783e4a live-manual [needs gh] the probe of the dispatch right: starts the read-only record-issues.yml on GitHub with the account of the session
 docs/maintenance.md 2406900df5 live-manual a step of the maintainer in the source tree; reads PodUtils/podcrates from GitHub
 docs/maintenance.md 29261c6550 skip a template of the take procedure: vX.Y.Z and pod-NAME are placeholders
 

@@ -12,9 +12,9 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. A red run of podnet's CI first (`docs/decisions.md`, 2026-11-18, podrunner first): the scheduled `deny` fails on
-   RUSTSEC-2026-0620 (`SECURITY.md`, Dependencies), and the scheduled `live` fails at the step of the documented
-   commands of the class `live`.
+1. The red scheduled runs: `deny` fails on RUSTSEC-2026-0620 (`SECURITY.md`, Dependencies: an advisory stops CI),
+   and `live` fails at the step of the documented commands of the class `live`. Probe the right to dispatch before
+   the first manual run (`docs/maintenance.md`, Run GitHub Actions).
 2. Then the work order of `TODO/PROGRESS.md`: T-635, then T-633, T-634 and T-636, then T-637.
 
 ## Blockers

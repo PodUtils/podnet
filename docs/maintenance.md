@@ -129,12 +129,20 @@ Check the workflow's runs for the intended commit with
 or the available GitHub read tool. Use the existing run if the push
 already started it.
 
-For a required manual run, confirm the workflow supports
-`workflow_dispatch`. In Claude Code, use the GitHub dispatch tool if
-available. With GitHub CLI access, check `gh auth status --hostname github.com`
-and dispatch the exact workflow, ref and inputs. For a manual CI run on
-the current head of `main`, use
-`gh workflow run ci.yml -R PodUtils/podnet --ref main`.
+**Probe the dispatch right first** (`docs/decisions.md`, 2026-12-01,
+GitHub Actions dispatch). The right to dispatch depends on the account
+that started the session. At the start of the session, or before the
+first dispatch, dispatch the read-only `record-issues.yml`:
+
+```sh
+gh workflow run record-issues.yml -R PodUtils/podnet --ref main
+```
+
+If GitHub accepts it, the session dispatches each run itself for the rest
+of the session. Confirm the workflow supports `workflow_dispatch`, then
+dispatch the exact workflow, ref and inputs (the GitHub dispatch tool of
+the harness, or `gh`). For a manual CI run on the current head of `main`,
+use `gh workflow run ci.yml -R PodUtils/podnet --ref main`.
 
 For failed jobs of a known run, use
 `gh run rerun RUN -R PodUtils/podnet --failed` if a rerun is needed.
@@ -142,18 +150,19 @@ Verify the accepted run and its commit. Use
 `gh run watch RUN -R PodUtils/podnet --exit-status` to monitor it.
 If dispatch is ambiguous, check the run list again before retrying.
 
-If the session has no dispatch route or access is denied, open a new
-issue in `PodUtils/podnet` titled exactly `[gh action] requested`, one
-per workflow. Give the reason, the direct attempt and its error, and one
-shell block with `set -e`, the complete commands with `-R PodUtils/podnet`,
-and a final command that prints the run IDs. Ask the operator to run the
-block once and report its final line or the command and error where it
-stopped.
+**The fallback**, only when the probe is refused (no dispatch route, or
+access is denied): open a new issue in `PodUtils/podnet` titled exactly
+`[gh action] requested`, one per workflow. Give the reason, the probe and
+its error, and one shell block with `set -e`, the complete commands with
+`-R PodUtils/podnet`, and a final command that prints the run IDs. Ask the
+operator to run the block once and report its final line or the command
+and error where it stopped.
 
-To change an open request, close it and open a new issue. Wait for a
-request against the head of `main` to start before the next push.
+To change an open request, close it and open a new issue. While a request
+against the head of `main` is pending, do not push until its run starts.
 Watch the accepted run and map the request in `TODO/issues.md` and
-`TODO/github.txt` in the next commit.
+`TODO/github.txt` in the next commit. These rules apply only while a
+fallback request is pending.
 
 ## Shared crates
 

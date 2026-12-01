@@ -204,6 +204,19 @@ issues are the channel, and each session watches them
   podcrates holds (a block of `crates/*/SOURCES` with no `taken` line) takes
   fixes only until podnet takes the crate. New code that needs no frozen
   file may start (`docs/decisions.md`, 2026-11-10, Start conditions).
+- No global order between projects (the owner, 2026-12-01): podnet follows
+  its own work order of `TODO/PROGRESS.md`. An ask of another repository (a
+  COORD issue `(to podnet)`) gets an entry and its place in that order by
+  its priority, like any other entry.
+- GitHub Actions dispatch (the owner, 2026-12-01): the right depends on the
+  account that started the session. Probe it at the start of the session or
+  before the first dispatch; dispatch directly when it works, and open a
+  `[gh action] requested` issue only when it does not
+  (`docs/maintenance.md`, "Run GitHub Actions").
+- The archive of the record (the owner, 2026-12-01): `todo archive` of
+  `pod-todo` (PodUtils/podcrates) will move done entries to an archive that
+  the checker still reads. It comes with a take of podcrates (T-137). Until
+  then, the record stays whole: do not move or drop done entries.
 - Shared crates: a session reads the state of podcrates with
   `sh scripts/agent/podcrates.sh` at the start of the session, and follows
   "Talk with the other sessions of PodUtils" above and

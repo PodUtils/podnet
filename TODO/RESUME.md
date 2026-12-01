@@ -11,8 +11,9 @@
    `--run-watcher runs`), and load `. ./scripts/cloud-env.sh` in each shell.
 2. Read [the handoff](../docs/HANDOFF.md), [PROGRESS.md](PROGRESS.md) and
    [the owner's decisions](../docs/decisions.md).
-   Check recent CI and issues. Follow the [Actions procedure](../docs/maintenance.md#run-github-actions)
-   if the work needs a manual run. Use [INDEX.md](INDEX.md) for the entry
+   Check recent CI and issues. Probe the right to dispatch workflows and
+   follow the [Actions procedure](../docs/maintenance.md#run-github-actions)
+   for each manual run. Use [INDEX.md](INDEX.md) for the entry
    and its verification.
 3. Follow the [hosted setup](../docs/hosted-sessions.md) to load Rust and
    check the work record. Build the CLI when the task needs it.

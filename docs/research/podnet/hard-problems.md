@@ -11,7 +11,8 @@ stands alone. A reader needs no other context.
 
 1. Read "The project in brief" and "Constraints for each item". They apply to each item.
 2. Read the summary table. Pick items by grade and by "blocks podrunner". podrunner is the flagship consumer of
-   podnet (CI runners on restricted hosts). The owner ruled on 2026-11-18 that podrunner comes first.
+   podnet (CI runners on restricted hosts). The ruling of 2026-11-18 that podrunner comes first is superseded: since 2026-12-01 each
+   repository follows its own work order (`docs/decisions.md`).
 3. Read the item. Each item has the same fields: problem, why hard, what was tried, constraints, research
    questions and leads, owner, what podnet can do alone, grade.
 4. Treat each lead as a lead, not as a fact. Links in "Leads" were found by search on 2026-11-20 unless the item says
@@ -1190,8 +1191,8 @@ frozen until podnet takes the crate. A fix in frozen code is a COORD issue. This
   ACME client. The work goes to `pod-egress`, `pod-derp`, `pod-acme`. A local podcrates checkout (commit `edbc86b`) has
   these crates (README present for `pod-egress`, `pod-derp`, `pod-acme`, `pod-iroh`, `pod-tor`, `pod-opentunnel`).
   The record of podnet has not taken them. No `pod-ts` was found (see H-08).
-* The ruling "podrunner first" (2026-11-18): a red CI run, then each ask of podrunner, then asks of githome and cfb,
-  then the take of each tag, then podnet's own work.
+* The ruling "podrunner first" (2026-11-18) is superseded (2026-12-01): podnet follows its own work order, and an ask
+  of another repository takes its place in it by its priority.
 
 **Why hard.** An ordering and ownership problem. A solution that copies code breaks the rulings.
 
