@@ -9,8 +9,8 @@
    `sh scripts/session-start.sh --no-watchers` if needed, start both
    watchers as daemon tasks (`--run-watcher watch` and
    `--run-watcher runs`), and load `. ./scripts/cloud-env.sh` in each shell.
-2. Read [the handoff](../docs/HANDOFF.md) if it exists, then
-   [PROGRESS.md](PROGRESS.md) and [the owner's decisions](../docs/decisions.md).
+2. Read [the handoff](../docs/HANDOFF.md), [PROGRESS.md](PROGRESS.md) and
+   [the owner's decisions](../docs/decisions.md).
    Check recent CI and issues. Follow the [Actions procedure](../docs/maintenance.md#run-github-actions)
    if the work needs a manual run. Use [INDEX.md](INDEX.md) for the entry
    and its verification.

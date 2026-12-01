@@ -16,9 +16,11 @@ evidence behind it.
   more networks and more features.
 * With all the pieces, podnet is also a router, a file server, a file
   transfer tool and a git host.
-* Overlay networks (Tailscale, Firezone and others) come later.
-* Plan tracking is in the repository (the TODO model of podssh), not in
-  GitHub issues.
+* Overlay networks are built (`docs/networks.md`): Tailscale through
+  `tailscaled`, NetBird and WireGuard. Tailscale in the process waits for
+  `pod-ts` (T-123, T-124).
+* Plan tracking is the record in `TODO/`. GitHub issues are its inbox, and
+  the record sets their state.
 * No feature or capability of the code may be lost. Compatibility with
   older releases is not required (beta).
 * One static binary for each target; no change by the server provider is
@@ -29,7 +31,7 @@ evidence behind it.
 | Report | Subject |
 | --- | --- |
 | `rename.md` | The names of podnet by kind, the self-update chain, the rules for a change of a name |
-| `architecture.md` | File sizes, the module graph, the 8 crates, the adapter traits, the order of steps |
+| `architecture.md` | File sizes, the module graph, the adapter traits, the order of steps (it plans 8 crates; podnet ships five, `docs/decisions.md`, 2026-11-05, Shared crates, plus `podnet-todo` and `podnet-capi` outside the release build) |
 | `parity-checklist.md` | Each command, flag, variable, JSON document and live step, to tick after each step |
 | `capabilities.md` | Router, file server, file transfer, git hosting: what exists, what is missing |
 | `mwan-field.md` | The multi-WAN experiment, the lab kit bugs, the field report of beta.12 |
@@ -39,6 +41,7 @@ evidence behind it.
 | `iroh-relay.md` | The iroh road, and a relay and mailbox of podnet's own (T-130, 2026-11-11) |
 | `native-git.md` | A native git server with no installed `git`: gix, the protocol, the size, what podnet writes (T-122, 2026-11-11) |
 | `guest-wire-router.md` | The constraints of a guest-wire router on `pod-netstack`: tuple reuse, the dial and the handshake, the UDP queue (T-176, 2026-11-12) |
+| `direction-split-tcp.md` | The design of the TCP part of the direction split of a router group (T-179) |
 | `podssh-copy.md` | What podnet copies from podssh, and in which order |
 | `hosted-relays.md` | The relays and mailboxes that others host for free: the magic-wormhole mailbox on 443, piping-server, the n0 iroh relays, Pinggy (2026-11-11) |
 | `cf-edge-standins.md` | Stand-ins for the Cloudflare Tunnel edge and the quick-tunnel service: what exists, what podnet built for CI (T-316, 2026-11-12) |

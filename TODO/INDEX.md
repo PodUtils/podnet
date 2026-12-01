@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**631 entries: 0 open, 6 partial, 24 blocked, 601 done.**
+**636 entries: 5 open, 6 partial, 23 blocked, 602 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 3 | 95 | 99 |
-| P2 | 0 | 2 | 10 | 311 | 323 |
+| P2 | 5 | 2 | 9 | 312 | 328 |
 | P3 | 0 | 3 | 11 | 194 | 208 |
-| **All** | 0 | 6 | 24 | 601 | 631 |
+| **All** | 5 | 6 | 23 | 602 | 636 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ M8 Overlays, M9 Later.
 | [T-041](split.md) | P2 | M | M2 | chore | done | Split the four large test files |
 | [T-042](split.md) | P2 | M | M2 | chore | done | Cut the upward references 1 to 7: `net`, `util`, `fetch`, `hop`, `report`, `detach` and `relay_reverse` |
 | [T-043](split.md) | P2 | M | M2 | chore | done | Cut the upward references 8, 9 and 18: a WebSocket bridge and `Metered` in the core |
-| [T-044](split.md) | P2 | L | M2 | chore | blocked | Cut the upward references 10 to 17: the WARP QUIC configuration, `ShareLink`, `RULE_KEYS`, `connect_tunnel` and the edge side of `ws` |
+| [T-044](split.md) | P2 | L | M2 | chore | done | Cut the upward references 10 to 17: the WARP QUIC configuration, `ShareLink`, `RULE_KEYS`, `connect_tunnel` and the edge side of `ws` |
 | [T-045](split.md) | P2 | S | M2 | chore | done | Each file is under 800 lines, and the allowlists of the size check and the layer check are empty |
 | [T-046](crates.md) | P2 | M | M3 | chore | done | Prepare the workspace for more crates: the print macros, the build facts, the scans, the package list and the test helpers |
 | [T-047](crates.md) | P2 | L | M3 | chore | done | Extract the crate `podnet-core` |
@@ -677,3 +677,8 @@ M8 Overlays, M9 Later.
 | [T-630](fixes.md) | P3 | S | M5 | defect | done | warp: a WARP identity file with mode 0644 exits 78, but man exit-status gives 71 |
 | [T-631](fixes.md) | P3 | S | M5 | defect | done | warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four |
 | [T-632](fixes.md) | P3 | S | M5 | defect | done | pod: --log-format json does not apply to the podnet pod: lines |
+| [T-633](services.md) | P2 | L | M6 | feature | open | route: add and remove a guest wire at run time over the control socket, one socket for each guest (GitHub #805) |
+| [T-634](services.md) | P2 | L | M6 | feature | open | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
+| [T-635](fixes.md) | P2 | M | M5 | feature | open | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
+| [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
+| [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |

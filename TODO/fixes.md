@@ -18012,3 +18012,41 @@ cargo test -p podnet --test pod_log_format pod_log_format::each_podnet_pod_line_
 ## Done
 
 2026-11-27, commit `62e7195`. Added fork-safe `crates/podnet-netns/src/log.rs` (`set_log_json(bool)`), routed all `podnet pod:` stderr lines in `crates/podnet-netns` and `src/main.rs` through JSON-aware logging (with `fields.exit_code` on final errors while preserving exact plain-text output by default and leaving child output untouched), and added integration test `tests/pod_log_format.rs`. Test `pod_log_format::each_podnet_pod_line_is_json_with_log_format_json`: control before fix failed with `stderr line is not valid JSON (expected value at line 1 column 1): "podnet pod: no proxy: give -x PROXY, or set ALL_PROXY, HTTPS_PROXY or HTTP_PROXY"`; after fix `cargo test -p podnet --test pod_log_format pod_log_format::each_podnet_pod_line_is_json_with_log_format_json` passes (1 passed, 0 failed).
+
+# T-635: doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811)
+
+**Source:** GitHub #811 (split from GitHub #806, item 1; the owner, 2026-11-28).
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Enterprise and private-only hosts (`private_only = true`, network lane `L3`) cannot let `podnet doctor` dial
+`1.1.1.1`, public STUN or public DERP. The ask: `--offline` ("local interface/route/proxy/resolver census only, zero
+outbound packets") and `--private-only --probe-target <URL>` ("probes only the explicitly given relay/proxy URL; zero
+dials to `1.1.1.1`, public STUN, or public DERP"). Acceptance: under both, "packet capture confirms zero packets sent
+to `1.1.1.1`, STUN, or public DERP."
+
+## Premise
+
+- Read: `src/doctor/` has no option `--offline` or `--private-only`; it holds the probes `src/doctor/nat_check.rs`,
+  `src/doctor/derp_check.rs`, `src/doctor/tls_check.rs` and `src/doctor/lane_probes.rs`.
+- Not read: which probe of `doctor` dials which host by default. The first step of the work is a list of each dial of
+  `src/doctor/`.
+- Not measured: a capture of the packets of `doctor` today.
+
+## Approach
+
+1. `--offline`: the local rows only (interfaces, routes, proxies, resolvers); each probe that dials is skipped and
+   named as skipped in the text and in `--json`.
+2. `--private-only --probe-target URL`: each probe dials only the given URL.
+3. A test with a dial hook that fails the test at any dial outside the allowed set.
+
+## Prove
+
+```sh
+cargo test --bin podnet doctor::
+```

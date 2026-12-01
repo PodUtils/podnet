@@ -1525,3 +1525,39 @@ lost its one accept to the check). The check now reads the bound paths of `/proc
 removes nothing. The test asserts that the check makes no connection to a live socket. The code of the cleanup is
 `crates/podnet-netns/src/inbound.rs`.
 
+
+# T-637: CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813)
+
+**Source:** GitHub #813 (split from GitHub #806, item 3; the owner, 2026-11-28).
+**Category:** chore
+**Milestone:** M7
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The ask: "Add automated CI tests proving `podnet pod` (`netns` + `seccomp` egress hold) coexists cleanly with `podvm`
+on `namespace`, `userland`, and `syscall` tiers without seccomp trap collisions or leaked inbound sockets (building on
+`#784`)." Acceptance: "CI passes `podnet pod` + `podvm` (`namespace`, `userland`, `syscall`) matrix with zero leftover
+sockets on exit."
+
+## Premise
+
+- Read: `podnet pod` removes its inbound sockets at its end (T-619, COORD-139 #784;
+  `crates/podnet-netns/src/inbound.rs`).
+- Not read: how a CI job of podnet gets a `podvm` binary of a release, and which tiers run on a GitHub runner. The
+  first step of the work is to read the release assets of `PodUtils/podvm` and its tier documents.
+- Not measured: anything.
+
+## Approach
+
+1. A CI job with a matrix of the three tiers of `podvm`: it runs `podnet pod` inside and beside a `podvm` unit, and
+   asserts that no inbound socket of podnet stays after the exit.
+2. A tier that a runner cannot give is a named skip with its reason, not a silent pass.
+
+## Prove
+
+```sh
+gh workflow run ci.yml
+```

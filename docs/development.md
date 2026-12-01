@@ -17,6 +17,18 @@ Run `sh scripts/agent/check.sh`. It runs these checks:
 
 Push only when each exits 0. CI (`.github/workflows/ci.yml`) runs the same.
 
+Tests that read the tree:
+
+* A new `pod-*` crate in `Cargo.toml` needs a name in the log filter of
+  `crates/podnet-core/src/report.rs`
+  (`report::tests::the_log_filter_names_each_pod_crate_of_podnet`).
+* A new environment variable needs a fact in `src/manual/facts.rs`
+  (`each_variable_of_the_code_is_a_fact`).
+* After a change of a document, a help text or the version, run
+  `cargo test --bin podnet -- --ignored write_the_llms_files`.
+* A test that binds a loopback socket starts with `need_loopback!()` (see
+  "Rules for tests").
+
 ## File size
 
 A Rust file has 800 lines or fewer. `scripts/check-size.py` fails on a

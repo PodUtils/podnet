@@ -30,15 +30,17 @@ Use [TODO/RESUME.md](TODO/RESUME.md) to start a hosted session.
   owner to confirm a step that this file, the record or a ruling of
   `docs/decisions.md` covers: a take, a fix, a COORD issue, the close of an
   issue, a dry run, a release of a beta, the black-box QA pass.
-- The steps of `docs/HANDOFF.md` are the start of the work, not its end.
-  After them, take the next entry of the work order of `TODO/PROGRESS.md`.
+- Take the next entry of the work order of `TODO/PROGRESS.md`.
 - Do not end the turn while one entry of the work order can go forward. A
   report is not an end: write it as a short line, and continue.
 - Do not end the turn to wait for CI. Start a background wait, and work on
   the next entry. Read each run when it ends.
 - End the turn only when each remaining entry is blocked. Then write each
   blocker (an outside service, a tag of podcrates, a question for the
-  owner), and update `docs/HANDOFF.md`.
+  owner) in its entry, and update `TODO/PROGRESS.md`.
+- At the end of each turn, replace the content of `docs/HANDOFF.md` with the
+  current state: the work in flight, the next step and the blockers. It is
+  not a log: no run ids and no history.
 - A question for the owner that is not urgent: make the call, record it in
   `docs/decisions.md`, and continue. An urgent question: record it, and
   continue with the other entries.
@@ -113,10 +115,10 @@ Use [TODO/RESUME.md](TODO/RESUME.md) to start a hosted session.
   into the map of the README), `docs/protocol.md`, `docs/virtual-network.md`,
   `docs/target-environment.md`, `docs/lab-profiles/` (the lab profiles),
   `docs/schema/` (the JSON schemas), `docs/maintenance.md`,
-  `docs/decisions.md`, `docs/development.md`, `docs/HANDOFF.md` (the state of
-  unfinished work), `crates/*/README.md`, `docs/releases/`, `docs/reports/`
-  (reports and the text of issues that GitHub deleted) and `docs/research/`
-  (the studies behind the plan).
+  `docs/decisions.md`, `docs/development.md`, `docs/HANDOFF.md` (the current
+  state for the next session), `crates/*/README.md`,
+  `docs/releases/`, `docs/reports/` (reports and the text of issues that
+  GitHub deleted) and `docs/research/` (the studies behind the plan).
 
 ## Talk with the other sessions of PodUtils
 
@@ -163,6 +165,7 @@ issues are the channel, and each session watches them
    `repo PodUtils/podnet` of `crates/*/SOURCES` in podcrates list them
    (`sh scripts/agent/podcrates.sh`); a `taken` line ends the freeze.
    Write each fix of a frozen file as a COORD issue `(to podcrates)`.
+   `TODO/PROGRESS.md` names the blocks that are open.
 
 ## The plan: the record in `TODO/`
 
@@ -198,8 +201,9 @@ issues are the channel, and each session watches them
 - Order (2026-11-06): the work on podnet's own code goes on, in the work
   order of `TODO/PROGRESS.md`. The take of each shared crate of
   `PodUtils/podcrates` goes on beside it (T-137). Code that a crate of
-  podcrates holds or will hold is not developed in podnet: it takes fixes
-  only until podnet takes the crate.
+  podcrates holds (a block of `crates/*/SOURCES` with no `taken` line) takes
+  fixes only until podnet takes the crate. New code that needs no frozen
+  file may start (`docs/decisions.md`, 2026-11-10, Start conditions).
 - Shared crates: a session reads the state of podcrates with
   `sh scripts/agent/podcrates.sh` at the start of the session, and follows
   "Talk with the other sessions of PodUtils" above and

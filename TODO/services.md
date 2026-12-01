@@ -2955,3 +2955,134 @@ that sets `Config::words` replaced by `let _ = args.words;`, the test failed (`t
 words). `cargo test --test cli -- transfer::`: 6 passed. `sh scripts/agent/check.sh notest`: each step 0.
 
 CI: ci 43560703081 (with the step "Interop with the Python magic-wormhole": 7 passed, none skipped), deny 43560707016, secrets 43560710399 and live 43560713372 on c72c604 passed (GitHub #551).
+
+# T-633: route: add and remove a guest wire at run time over the control socket, one socket for each guest (GitHub #805)
+
+**Source:** GitHub #805 (the owner, 2026-11-28), requirement 1 and acceptance criterion 1.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podinit box up` and `podinit box rm` make and remove `podvm` boxes on a running host. `podnet route` wires its guests
+at the start only, so a new box needs a restart of the router, and the restart drops the connections of each other box.
+The ask: "`POST /route/add-guest` and `POST /route/remove-guest` (plus `GET /route/guests`) on `podnet route`'s control
+socket with per-guest policy (`guest_id`, `socket_path`, `allow_domains`, `allow_cidrs`, `host_gateway_pinhole`)", and
+"multi-guest `unix:` SEQPACKET accept loops so each `podvm` box attaches to its own isolated per-box socket with zero
+shared egress socket". Acceptance: "`add-guest` attaches a second box and `remove-guest` detaches it while an active TCP
+stream on the first box stays open with zero packet loss."
+
+## Premise
+
+- Read: `src/router/control.rs` has the verbs `add-door`, `remove-door`, `add-network` and `remove-network`, and no
+  verb for a guest. `src/router/guest.rs` reads the guests from the file of the router (`guests:` with `wire`, `net`,
+  `via`, `rules`, `mtu`).
+- Not read: how `src/router/guest/pump.rs` and `src/router/guest/wire.rs` start and stop a wire, and whether a
+  `unix:` wire accepts more than one peer. The first step of the work is to read them.
+- Not measured: anything. The policy keys of the ask are T-634.
+
+## Approach
+
+1. Add `add-guest`, `remove-guest` and `GET /route/guests` to the control socket, with the keys of a guest of the file
+   (as `add-door` takes the keys of a door). `remove-guest` stops the pump of that wire only.
+2. One `unix:` SEQPACKET socket for each guest; no socket is shared between two guests.
+3. A test: two guests on one router; a TCP stream of the first stays open, with no lost byte, while the second is added
+   and removed.
+
+## Prove
+
+```sh
+cargo test --bin podnet router::guest
+```
+
+# T-634: route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805)
+
+**Source:** GitHub #805 (the owner, 2026-11-28), requirements 2 to 4 and acceptance criteria 2 and 3.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The ask for the guest wires of `podnet route`:
+
+- "a lightweight fake-IP DNS interceptor on Guest Wires so `domain:` allow/deny lists (e.g., `api.github.com:443`,
+  `registry.npmjs.org:443`) work cleanly without trusting client IP literals, and refuse raw IP-literal connections
+  when `egress = restricted`."
+- Block by default: RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopback (`127.0.0.0/8`, `::1/128`),
+  link-local and cloud metadata (`169.254.0.0/16`, `fe80::/10`), CGNAT (`100.64.0.0/10`), IPv6 ULA (`fc00::/7`),
+  IPv4-mapped IPv6 (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), and the traffic of one guest to
+  another.
+- An opt-in pinhole for each guest, only to a declared unix socket of the host as `gateway.pod.internal:PORT`, with no
+  access to any other port of the host.
+
+Acceptance: a guest with `allow_domains = ["api.github.com:443"]` reaches `api.github.com:443` through the fake-IP DNS
+and is refused at once for `169.254.169.254`, `127.0.0.1`, `[::ffff:127.0.0.1]`, `[64:ff9b::a9fe:a9fe]` and the
+fake IPs of a sibling guest. With `--host-gateway gateway.pod.internal:4000=unix:/run/pod-gateway/boxes/b1/gateway.sock`,
+only `gateway.pod.internal:4000` goes to that socket.
+
+## Premise
+
+- Read: a guest wire carries IPv4 packets; its flows follow the `rules` and the `via` of the guest
+  (`src/router/guest.rs`). A fake-IP DNS exists for the pods (`crates/podnet-netns/src/fakedns.rs`), not for the guest
+  wires. The router has no option `--host-gateway`; `podnet pod` has one (T-112).
+- Not read: which of the default blocks the rules of a guest already give. The first step of the work is to read
+  `src/router/guest/tcp.rs` and `src/router/guest/udp.rs`.
+- Not measured: anything.
+
+## Approach
+
+1. The fake-IP DNS of a guest wire, with `domain:` rules that match the name of a fake IP; a raw IP literal is refused
+   when the egress of the guest is restricted.
+2. The default blocks of the list above, before the rules of the guest; one table-driven test for the list.
+3. The pinhole: one declared name and port to one unix socket of the host.
+4. Each policy key is a key of a guest in the file and in `add-guest` (T-633).
+
+## Prove
+
+```sh
+cargo test --bin podnet router::guest
+```
+
+# T-636: route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812)
+
+**Source:** GitHub #812 (split from GitHub #806, item 2; the owner, 2026-11-28).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The ask: "Ensure `podnet route` chained behind `HTTPS_PROXY`/`ALL_PROXY=socks5h://` preserves DNS names (avoiding
+IP-literal `CONNECT` resets), honors custom host CA bundles, and reuses persistent `warp.json` state cleanly without
+re-enrolling on every restart (preventing 429 rate limits; coordinates with `#149`, `#779`, `#802`)." Acceptance:
+"Behind a test MITM HTTP `CONNECT` proxy that rejects IP-literal targets and requires a custom root CA, `podnet route`
+forwards guest HTTPS traffic cleanly via hostname `CONNECT`."
+
+## Premise
+
+- Read: the text of the issue. A guest wire carries IP packets (`src/router/guest.rs`), so a name reaches the proxy
+  only when the router knows the name of a flow (a fake-IP DNS, T-634).
+- Not read: the proxy hop of the networks of the router, and where `podnet route` reads a WARP identity file. The
+  first step of the work is to read them.
+- Not measured: a run behind a proxy that refuses an IP literal.
+
+## Approach
+
+1. A flow whose name the router knows goes to the proxy as a hostname `CONNECT` (or a SOCKS5 domain address).
+2. The CA bundle of the host (or a given file) for a TLS hop to the proxy.
+3. A WARP network of the router reuses its identity file; a restart enrols no new device.
+4. A test with a stand-in proxy that refuses an IP literal and needs its own root CA.
+
+## Prove
+
+```sh
+cargo test --bin podnet router::
+```

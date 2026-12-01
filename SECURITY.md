@@ -16,7 +16,7 @@ report becomes a public advisory after the release.
 ## Supported versions
 
 Only the latest release and `main` get fixes. A prerelease (a tag with a
-suffix, for example `v0.3.0-beta.1`) is replaced by the next release.
+suffix, for example `v0.4.0-beta.21`) is replaced by the next release.
 
 ## Dependencies
 

@@ -29,11 +29,12 @@ state of the open work.
    "Shared crates").
 6. Read `.work/watch.log` and `.work/runs.log`. Run
    `sh scripts/session-start.sh` again to restart a stopped watcher.
-7. Read `TODO/PROGRESS.md`, "Open work" below, and the open issues on GitHub.
-8. Do the steps of `docs/HANDOFF.md`, then the work order of
-   `TODO/PROGRESS.md`, entry after entry, with no stop for a confirmation
-   (`CLAUDE.md`, "Work without a stop"). End the turn only when each
-   remaining entry is blocked.
+7. Read `docs/HANDOFF.md`, `TODO/PROGRESS.md`, "Open work" below, and the open
+   issues on GitHub.
+8. Do the work order of `TODO/PROGRESS.md`, entry after entry, with no stop
+   for a confirmation (`CLAUDE.md`, "Work without a stop"). End the turn only
+   when each remaining entry is blocked. Then replace the content of
+   `docs/HANDOFF.md` with the current state (no log).
 
 ## Tools
 
@@ -49,7 +50,9 @@ state of the open work.
   `https://forge.web.pkgforge.dev/github/...`, the read-only mirror of the
   GitHub REST API. Add a query parameter that changes (for example
   `&n=$RANDOM`), because the mirror keeps answers in a cache. The log of a
-  job: `.../actions/jobs/JOB_ID/logs` (follow redirects: `curl -L`).
+  job: `.../actions/jobs/JOB_ID/logs` (follow redirects: `curl -L`). The
+  mirror answers 403 for some lists and job logs: use `gh run list`,
+  `gh run view` or `gh api --allow-escape-sequences`.
 * **Issue writes and comments**: use the GitHub MCP tools (`issue_write`,
   `add_issue_comment`), or authenticated `gh` (`gh issue create`,
   `gh issue edit`, `gh issue comment`) when the harness has no GitHub MCP
@@ -288,6 +291,8 @@ Facts about `live.yml`:
 * One concurrency group: a push while a live run is pending replaces the
   pending run. A push while a run is in progress queues one run. Before a
   push, make sure that the run that holds the evidence of a fix has started.
+* A step runs under `bash -eo pipefail` (`scripts/live-step.sh`): give a
+  `grep` the suffix `|| true` where no match is normal.
 * A step that fails stops the steps after it. The evidence of the later
   steps then comes from the next run.
 * The log is public: `scripts/live-run.sh` masks the tunnel names and the
@@ -300,10 +305,9 @@ Facts about `live.yml`:
 Betas are allowed; there is no crates.io release (`docs/decisions.md`,
 2026-11-09, Releases). When a batch of fixes is green (`CLAUDE.md`):
 
-0. The release gate of 2026-11-17 (`docs/decisions.md`, The QA round): the contract tests (T-451), the error-path
-   rows of the lane (T-452) and the black-box QA pass (T-454) pass on the commit. No release before T-450 to T-455
-   are done, except a beta of fixes that podrunner needs (`docs/decisions.md`, 2026-11-18, A beta of fixes for
-   podrunner under the freeze).
+0. The release gate (`docs/decisions.md`, 2026-11-20, The end of the release freeze): the full lane of `gate.yml`
+   (the contract tests of T-451, the error rows of T-452 and the row `testers`) and the black-box QA pass (T-454)
+   pass on the commit.
    The black-box QA pass: give `scripts/agent/qa-pass.md` as it is to a new agent that has the binary of the
    commit (the artifact of `ci`), `README.md` and `docs/` only (no source, no record, no issue), and PODLAB. The agent
    writes each finding as an issue titled `[qa VERSION] ...`. Triage each finding into an entry. The release waits
@@ -415,8 +419,6 @@ Rules that the tests check:
 The open work is in the record: `TODO/PROGRESS.md` has the state and the
 work order, `TODO/INDEX.md` has each entry. Facts that a session needs:
 
-* **A handoff file** (HANDOFF.md in `docs/`, when a session leaves one):
-  read it first. It has the state of unfinished work.
 * **Releases**: the list is at <https://github.com/PodUtils/podnet/releases>;
   `docs/releases/` has the notes. The steps are in "Release" above.
 * **Issue numbers of the QA archive**: GitHub deleted #259 to #278 (and

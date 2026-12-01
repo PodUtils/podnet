@@ -352,7 +352,7 @@
 651 issue closed
 652 issue closed
 653 issue closed
-654 issue open
+654 issue closed
 655 issue closed
 656 issue closed
 657 issue closed
@@ -457,7 +457,7 @@
 756 issue closed
 757 issue closed
 758 issue closed
-759 issue open
+759 issue closed
 760 issue open
 761 issue closed
 762 issue closed
@@ -475,7 +475,7 @@
 774 issue closed
 775 issue closed
 776 issue closed
-777 issue open
+777 issue closed
 778 issue open
 779 issue open
 780 issue open
@@ -503,3 +503,12 @@
 802 issue open
 803 issue open
 804 issue open
+805 issue open
+806 issue open
+807 pull open
+808 pull open
+809 pull open
+810 pull open
+811 issue open
+812 issue open
+813 issue open

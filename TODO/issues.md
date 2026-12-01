@@ -13,7 +13,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #149 | warp: enrol through a Zero Trust team token | open (deferred: a captured exchange of the official client) | T-003 |
 | #151 | tls: send an encrypted ClientHello on the hops that publish a config | closed: T-004 done (`715720c`, `pod-tls`/`pod-dns`/`pod-proxy`/`pod-ws` `features = ["ech"]` pure-Rust `ring` HPKE, `src/ech.rs`, `--ech`/`--ech-grease`, `doctor` ECH status, `tests/ech.rs`) | T-004 |
 | #161 | Publish the library and the CLI on crates.io (deferred) | open (deferred: publish nothing now) | T-005, T-007 |
-| #222 | crates.io: the workspace version is a prerelease, and the beta requirement cannot match a stable pod-netns | open (deferred: the first stable release) | T-006 |
+| #222 | crates.io: the workspace version and the podnet-* requirements are prereleases | open (deferred: the first stable release) | T-006 |
 | #224 | crates.io: the crate name cfrs is registered to another project | closed (the owner chose and reserved `podnet`; the publish is #161, with T-007) | T-016 |
 | #311 | live: two runs in a row failed | closed | T-136 |
 | #316 | live: two runs in a row failed | closed | T-138 |
@@ -343,7 +343,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #651 | COORD-104: the answer to PodUtils/podcrates#221 (COORD-131): podnet's copies of shared code, and the text of the rulings (to podcrates) | closed (2026-11-23: T-473 and T-494 are done; the take is written in #686, COORD-114) | T-473 |
 | #652 | COORD-105: podnet's copies that need a change of podcrates (ask 3 of PodUtils/podcrates#221) (to podcrates) | closed (answered: podcrates' entries 896 to 901) | T-473 |
 | #653 | COORD-106: pod-testkit: a refused address that no other test can take (to podcrates) | closed (answered: `pod_testkit::refused` in podcrates `v0.71.0`; taken in T-483, T-479) | T-479 |
-| #654 | COORD-107: podnet takes the rulings of COORD-134 (podrunner first, Coordinator, schema ids) and waits for the asks of podrunner (to podcrates) | open (a COORD issue between sessions) | T-137 |
+| #654 | COORD-107: podnet takes the rulings of COORD-134 (podrunner first, Coordinator, schema ids) and waits for the asks of podrunner (to podcrates) | closed (superseded by COORD-133 #778, the take of v0.86.0; the podrunner-first order is in `docs/decisions.md`) | T-137 |
 | #655 | COORD-108: podnet v0.4.0-beta.17 has the fixes of PodUtils/podrunner#213 and #142; please pin it and run #142 again (to podrunner) | closed (answered: PodUtils/podrunner#309, COORD-099: `user-gate.yml` 44393864747 passes `hold:podvm` on each lane with beta.17) | T-481 |
 | #656 | COORD-109: podnet on ghcr.io: the form (2) since issue 160, an attestation and the digests from beta.18, and the digests of beta.17 now (to podcrates) | closed (the job `image` of the release run 45660048233 of `v0.4.0-beta.19` proved T-487; the digests are in its notes and in COORD-129, #759) | T-487 |
 | #657 | COORD-110: pod-todo: an opt-in check that a done defect names its test (to podcrates) | closed (answered: podcrates `v0.79.0`, PodUtils/podcrates@T-979; taken in T-501, T-450) | T-450 |
@@ -441,7 +441,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #756 | COORD-126: pod-session: resume::move_under(cap, window), the largest move that keeps a session under a relay cap (to podcrates) | closed (answered by podcrates `v0.86.0`, PodUtils/podcrates#272; taken in T-612) | none |
 | #757 | COORD-127: podnet took podcrates v0.85.0; the role table of COORD-157 is in docs/hosted-sessions.md (to podcrates) | closed (read: PodUtils/podcrates#262 names the take at `cb695dd`) | none |
 | #758 | COORD-128: pod-cloudflare: a capture hook in the copy helpers of forward_http, for podnet tunnel --inspect (to podcrates) | closed (answered by podcrates `v0.86.0`, PodUtils/podcrates#272; taken in T-612) | none |
-| #759 | COORD-129: podnet v0.4.0-beta.19 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions) | none |
+| #759 | COORD-129: podnet v0.4.0-beta.19 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.21, COORD-143 #801) | none |
 | #760 | COORD-130: a shared headscale harness (headscale, its DERP, tailscaled peers) for CI, from podssh's ts-headscale (to podcrates) | open (a COORD issue between sessions; the ask of T-114) | none |
 | #745 | [qa 0.4.0-beta.19] --egress, forward --network: an unknown spec is read as a proxy host:port, and the error does not give the known specs | closed: T-570 done (black-box QA pass of 0.4.0-beta.19, 2026-11-25; the test is in its Done section) | T-570 |
 | #746 | [qa 0.4.0-beta.19] forward: a UDP forward and the DNS door over "direct" carry no datagram ("direct carries no UDP") | closed: T-571 done (black-box QA pass of 0.4.0-beta.19, 2026-11-25; the test is in its Done section) | T-571 |
@@ -461,7 +461,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #774 | [qa 0.4.0-beta.20] forward: a refused bind of port 18000 tells the user to "give a port above 1023" | closed: T-606 done (black-box QA pass of 0.4.0-beta.20, 2026-11-26; the test is in its Done section) | T-606 |
 | #775 | [qa 0.4.0-beta.20] init check: a missing file is reported as "the configuration is not schema 1" | closed: T-607 done (black-box QA pass of 0.4.0-beta.20, 2026-11-26; the test is in its Done section) | T-607 |
 | #776 | COORD-131: pod-link: the TCP probe of the carriers names the IPv6 try, not the refused IPv4 bind (to podcrates) | closed (answered by podcrates `v0.86.0`, PodUtils/podcrates#272; taken in T-612) | none |
-| #777 | COORD-132: podnet v0.4.0-beta.20 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions) | none |
+| #777 | COORD-132: podnet v0.4.0-beta.20 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.21, COORD-143 #801) | none |
 | #778 | COORD-133: podnet took podcrates v0.86.0; the asks #753 to #756, #758 and #776 are closed (to podcrates) | open (a COORD issue between sessions; read by podcrates) | none |
 | #779 | COORD-134: pod-proxy: a TLS hop for an https:// proxy of the process; pod-egress: its stand-ins behind a feature (to podcrates) | open (a COORD issue between sessions; the ask of T-614) | none |
 | #780 | COORD-135: pod-acme: a contact of the account, and an ACME stand-in behind a feature (to podcrates) | open (a COORD issue between sessions; the asks of T-129) | none |
@@ -489,5 +489,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #802 | COORD-144: pod-warp idle MASQUE reset detection (T-414) and quick-tunnel ha_connections default (T-488) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-414 and T-488) | none |
 | #803 | COORD-145: pod-services irc road entry and multi-vantage watch schedule for third-party roads (T-368, #489) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-368) | none |
 | #804 | COORD-146: pod-warp L4 Stream 0 cf-connect-ip bootstrap (#140) and WarpAccount paid types (#407) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-002 and T-210) | none |
+| #805 | route: dynamic per-VM guest wires (add-guest, remove-guest), one socket for each guest, fake-IP DNS with domain rules, IPv4-mapped, NAT64 and sibling isolation, and a host-gateway pinhole | open | T-633, T-634 |
+| #806 | Tailscale in the process: a tailnet node through a pure-Rust pod-ts, with no tailscaled (split on 2026-12-01: its other asks are #811 to #813) | open (blocked: podcrates has no `pod-ts`) | T-123, T-124 |
+| #811 | doctor: --offline and --private-only --probe-target, with no dial to a public host (from #806) | open | T-635 |
+| #812 | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses warp.json (from #806) | open | T-636 |
+| #813 | CI: a matrix of podnet pod beside podvm (namespace, userland, syscall tiers) (from #806) | open | T-637 |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, and #807 to #810 (Dependabot) are open; they are pull requests.

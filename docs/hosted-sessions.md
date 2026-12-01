@@ -75,6 +75,9 @@ allows the process to write its UID and GID maps in `/proc`.
   `. ./scripts/cloud-env.sh` before manual Cargo commands. `python3` on
   `PATH` is pyenv's Python (no system `PyYAML`); `/usr/bin/python3` has
   system packages (`scripts/agent/check.sh` falls back automatically).
+* **Kernel**: the VM kernel has no `nf_tables` module. The three
+  `router::kernel` namespace tests fail there with `nf_tables table
+  podnet_router: No such file or directory`; CI runners run them.
 * **Watchers**: processes started without `IsDaemon: true` may stop when
   a turn ends, and `.agents/environment.json` setup scripts do not keep
   long-lived processes. Start each watcher as a persistent daemon task

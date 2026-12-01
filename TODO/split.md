@@ -1068,7 +1068,7 @@ PodUtils/podcrates. The three rows disappear when podnet takes these crates. Rea
 **Milestone:** M2
 **Priority:** P2
 **Effort:** L
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -1106,18 +1106,6 @@ gh workflow run live.yml
 
 The allowlist of the layer check is empty.
 
-## Blocker
-
-The session of `PodUtils/podcrates` and T-137. Four rows are cut (2026-11-10): `ingress -> config`
-(3714039: `RULE_KEYS` in `crates/podnet-serve/src/ingress.rs`, a `pub use` in `src/config.rs`), `relay -> proxy`
-(bc0f58d) and `transport -> proxy` (f1f69c4: they call `crates/podnet-core/src/connect.rs`), `feature -> quicktunnel`
-(799d4be: `ShareLink::from_quick_tunnel` takes the URL; a8a36bf: the layer check skips each file of
-a test module). Four rows stay in `scripts/layers-allow.txt`: `warp -> cloudflare` and
-`warp -> quicktunnel` (`src/warp/`: `pod-warp`, to `pod-cloudflare`), `ws -> cloudflare` and
-`ws -> proxy` (`src/ws.rs`: `pod-ws`, to `pod-cloudflare`). Each starts in frozen code; a cut is a
-change in it beyond a fix. The rows disappear when podnet takes `pod-ws`, `pod-warp` (T-050) and
-`pod-cloudflare` (T-052). Then remove the rows and close the entry.
-
 ## Start condition
 
 T-010 is done.
@@ -1127,6 +1115,14 @@ T-010 is done.
 2026-11-05, The rows 10 to 17 cross from the WARP adapter and the services to the Cloudflare adapter. Both
 adapters move to `pod-warp` and `pod-cloudflare`. Read the rows again at the start. Cut only the
 references that stay in podnet (for example `ShareLink` and `RULE_KEYS`).
+
+## Done
+
+2026-12-01, read in the tree, not run. The take of `pod-cloudflare` (`00b54ff`, 2026-11-17) removed the last rows
+from `scripts/layers-allow.txt` (`warp -> cloudflare`, `ws -> cloudflare`, `ws -> proxy`); the file holds no row, and
+the four cuts of 2026-11-10 (`3714039`, `bc0f58d`, `f1f69c4`, `799d4be`) stand. The takes of `pod-ws` and `pod-warp`
+(T-137) had removed the code that held the other rows. `python3 -I scripts/check-layers.py` was not run in this pass;
+`ci` runs it on each push.
 
 # T-045: Each file is under 800 lines, and the allowlists of the size check and the layer check are empty
 
