@@ -500,8 +500,11 @@ fn with_res_option(env: &mut Vec<std::ffi::CString>, option: &str, same: &[&str]
 /// opens fails; before, a dead upstream gave no line at all. T-699: an
 /// upstream that timed out refuses each dial at once
 /// ([`upstream::silent`]); it does not wait 30 s for each connect.
+/// T-729: only the first hop of a chain is probed: this host dials it, and
+/// the first hop reaches the next hops. A later hop that this host cannot
+/// reach gets no false warning.
 fn warn_unreachable(proxies: &[upstream::Proxy], reset: bool) {
-    for proxy in proxies {
+    if let Some(proxy) = proxies.first() {
         if let Some((line, kind)) = unreachable_line(proxy, reset) {
             warn(&line);
             notice::upstream_dead(proxy.connect_context());
