@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::network::{
-    BoxFuture, Caps, Class, Connected, EgressCheck, Failure, Link, Network, ProbeResult, Stage,
+    BoxFuture, Caps, Class, Connected, Ctx, EgressCheck, Failure, Link, Network, ProbeResult, Stage,
 };
 
 /// What the dials of a network do.

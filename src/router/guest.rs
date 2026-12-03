@@ -49,6 +49,8 @@ mod kit;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
+mod proxy_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod udp_tests;

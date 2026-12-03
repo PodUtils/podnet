@@ -721,6 +721,22 @@ impl Network for SpecNetwork {
     }
 }
 
+/// The link of the `https://` network `spec` with the TLS context and the
+/// trust given, and no credentials: a test of a router behind a proxy with
+/// its own root CA (T-636).
+#[cfg(test)]
+pub(crate) async fn up_https_with(
+    spec: &str,
+    tls: Arc<pod_tls::Context>,
+    trust: pod_tls::Trust,
+) -> Result<Link, Failure> {
+    let Kind::Via(via_spec) = parse(spec)?.kind else {
+        return Err(usage(format!("{spec}: not an https:// proxy")));
+    };
+    let settings = via::settings(&|_| None, None)?;
+    via::up_with(&via_spec, settings, None, tls, trust).await
+}
+
 #[cfg(test)]
 mod devtunnel_tests;
 #[cfg(test)]

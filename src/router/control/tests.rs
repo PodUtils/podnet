@@ -577,3 +577,56 @@ async fn router_probe_of_a_warp_member_with_a_stopped_door_is_a_clean_miss() {
         Some(crate::network::ProbeResult::ConnectFailed { clean: true })
     );
 }
+
+/// T-636 (GitHub #812): the start of the router gives each WARP network its
+/// file `state_dir/NAME/warp.json`, as a renew does. A restart reads the
+/// files: it registers no new device, and the files do not change. Two WARP
+/// networks have a device each from the first start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn route_restart_reuses_the_warp_json_of_each_network() {
+    crate::test_host::need_loopback!();
+    let world = crate::networks::warp_tests::world().await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let text = format!(
+        "networks:\n  a: warp\n  b: warp\nstate_dir: {}\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: a\n",
+        state.display()
+    );
+    let config = parse(&text).unwrap();
+    let make = world.maker();
+    let connect: Connector = Arc::new(move |spec| {
+        assert_eq!(spec, "warp");
+        Ok(Arc::new(make()) as Arc<dyn Network>)
+    });
+    let read = |m: &str| std::fs::read_to_string(state.join(m).join("warp.json")).unwrap();
+    let mut first: Option<(Vec<String>, usize)> = None;
+    for start in ["the first start", "a restart"] {
+        let router = Router::up_with(&config, connect.clone()).await.unwrap();
+        assert_eq!(
+            world.api.devices(),
+            2,
+            "{start}: one device for each network"
+        );
+        for m in ["a", "b"] {
+            let flow = router.ways[m].dial.clone();
+            assert_eq!(
+                crate::networks::warp_tests::echo(&*flow, start.as_bytes()).await,
+                start.as_bytes(),
+                "{start}: {m}"
+            );
+        }
+        let files = vec![read("a"), read("b")];
+        assert_ne!(files[0], files[1], "{start}: two devices");
+        let posts = world.api.asked("POST");
+        match &first {
+            None => first = Some((files, posts)),
+            Some((before, posts_before)) => {
+                assert_eq!(&files, before, "{start}: the files are the same");
+                assert_eq!(posts, *posts_before, "{start}: no new registration");
+            }
+        }
+        for link in router.control.links.lock().await.drain().map(|(_, l)| l) {
+            link.close().await;
+        }
+    }
+}
