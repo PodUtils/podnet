@@ -39,7 +39,7 @@ show_tail() {
 
 check_quota() {
     file=$1
-    if [ -s "$file" ] && grep -qiE 'HTTP 429|429 Too Many Requests|status[_ ]?code[=:]? *429|error code:? 1015|error 1015' "$file"; then
+    if [ -s "$file" ] && grep -qiE 'HTTP 429|429 Too Many Requests|status([_ ]?code)?[=: ]*429|error code:? 1015|error 1015' "$file"; then
         echo "::warning::the quick-tunnel service refuses this runner (HTTP 429 / 1015); the comparison is skipped (T-589)"
         if [ -n "${GITHUB_ENV:-}" ]; then
             echo "LIVE_QUICK_REFUSED=1" >> "$GITHUB_ENV"

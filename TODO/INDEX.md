@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**667 entries: 4 open, 6 partial, 25 blocked, 632 done.**
+**668 entries: 4 open, 6 partial, 25 blocked, 633 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 1 | 3 | 9 | 323 | 336 |
+| P2 | 1 | 3 | 9 | 324 | 337 |
 | P3 | 3 | 2 | 14 | 211 | 230 |
-| **All** | 4 | 6 | 25 | 632 | 667 |
+| **All** | 4 | 6 | 25 | 633 | 668 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -713,3 +713,4 @@ M8 Overlays, M9 Later.
 | [T-690](link.md) | P3 | S | M9 | feature | done | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
 | [T-691](link.md) | P3 | S | M9 | defect | blocked | pod-core: `http1::Exact` takes a head of its limit and 1 byte |
 | [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
+| [T-693](fixes.md) | P2 | S | M5 | chore | done | live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel |

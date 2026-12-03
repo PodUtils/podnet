@@ -18785,3 +18785,42 @@ for a user alone; `docs/pods.md`, `docs/proxies.md`. `cargo test -p podnet-netns
 `the_credentials_of_a_proxy_url_are_percent_decoded` (11 cases: `%40`, `%3A`, `%2F%3F%23%25`, a raw `@` in the
 password, UTF-8, a user alone, `https://`, `socks5://`, no user; a bad escape, a short escape, bytes that are not
 UTF-8: refused with no password in the line; the Basic on the wire). No CI run.
+
+# T-693: live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel
+
+**Source:** `live` run 47033639941 on `0c9abf32` (2026-12-03), the step "Benchmark comparison, podnet vs cloudflared".
+**Category:** chore
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The quick-tunnel service refused the `cloudflared` of the comparison with `quick tunnel provisioning failed with
+status 429: [10000] Tunnelstore request failed`. `check_quota` of `scripts/live-bench-compare.sh` did not match these
+words: its pattern knew `HTTP 429`, `status_code=429` and `status code 429`, not `status 429`. The step failed after
+three attempts, and the steps after it were skipped. T-589 makes such a refusal a warning.
+
+## Premise
+
+- Read: the log of the run and `scripts/live-bench-compare.sh` at `0c9abf32`.
+- Not measured: how often `cloudflared` gets this refusal on a runner.
+
+## Approach
+
+1. Widen the pattern to `status([_ ]?code)?[=: ]*429`. The refusal then gives the warning of T-589 and exit 0.
+
+## Prove
+
+```sh
+for t in 'quick tunnel provisioning failed with status 429: [10000]' 'status_code=429' 'status code: 429' 'status 200'; do
+  printf '%s\n' "$t" | grep -qiE 'HTTP 429|429 Too Many Requests|status([_ ]?code)?[=: ]*429|error code:? 1015|error 1015' && echo "match: $t" || echo "no: $t"
+done
+```
+
+## Done
+
+2026-12-03, the commit of this entry. The pattern of `check_quota` matches the words of `cloudflared`. Test: the
+Prove loop on the words of the run and three more forms: the four forms of 429 match, and `status 200` does not.
+The next `live` run shows the warning instead of a failure when the service refuses.
