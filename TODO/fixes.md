@@ -1595,7 +1595,7 @@ scripts/agent/check.sh` exits 0. CI: at the merge.
    name already holds a pool address keeps the pool address. State it in the README.
 2. `address_for` returns `Option<Ipv4Addr>`. At `next >= FAKE_IP_COUNT` it returns `None`, with no
    insert. Add `RCODE_SERVFAIL = 2`. `answer` returns SERVFAIL on `None`.
-3. Update `docs/proxies.md:76-81`: the pool bound, case-insensitivity, SERVFAIL at the end.
+3. Update `docs/proxies.md:77-82`: the pool bound, case-insensitivity, SERVFAIL at the end.
 
 ## Prove
 
@@ -3170,7 +3170,7 @@ sends no SIGTERM, waits the full timeout and sends SIGKILL.
 
 - `src/cli/cmd/agent.rs:14-35` (`Status` with no fields), `:207-213` (`instances_ps(false)`, `agent::text`).
 - `src/cli/cmd/instances.rs:41-47` (`instances_ps(json)` prints its own document).
-- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:82-88`.
+- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:83-89`.
 - `T-011` (`TODO/record.md:220`) says `agent status` has no JSON form; its test is `tests/commands.rs:143`.
 
 ## Approach
@@ -13835,7 +13835,7 @@ rep= 1
 ```
 
 (`s5.py` sends the SOCKS5 greeting `05 01 00`, then a CONNECT request, and prints the reply.) With HTTP CONNECT the door
-answers 502 for each case. The promise: `docs/proxies.md:121` to `:123`, "any other failure is a general failure (or a
+answers 502 for each case. The promise: `docs/proxies.md:122` to `:124`, "any other failure is a general failure (or a
 host unreachable, when the text says refused or denied) and HTTP 502." A refused target is "Connection refused (os error
 111)": the text says "refused", so the reply should be SOCKS5 `0x04` by this sentence. The door gives `0x01` (general
 failure) for a refused port, for a name that does not resolve and for a network that is unreachable. The client
@@ -13866,7 +13866,7 @@ document or the door is wrong.
    failure `0x01`. The HTTP side keeps 403, 504 and 502. The word search of `socks5_code_for_error` goes away.
    The other choice, which the lead may take: keep the rule of the document (refused gives `0x04`) and read
    `failure.chain()`. Curl and other clients show a different text for `0x05`, so the first choice helps the user more.
-2. `docs/proxies.md:121` to `:123` states the table of the replies. The manual (`podnet man`) gets the same table if it
+2. `docs/proxies.md:122` to `:124` states the table of the replies. The manual (`podnet man`) gets the same table if it
    has the text.
 3. One table-driven test: for each cause (a closed port, a name that does not resolve, an unreachable network, a
    policy refusal, a timeout, an other failure) and each client form (SOCKS5 CONNECT, HTTP CONNECT): the reply code or
@@ -17602,7 +17602,7 @@ cargo test -p podnet --bin podnet cli::help_tests::an_unknown_word_does_not_prom
 
 # T-621: exit: the run does not end when the client closes stdin
 
-**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:188-189`: "The run ends when the client closes stdin."
+**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:189-190`: "The run ends when the client closes stdin."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18648,7 +18648,7 @@ gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f re
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18670,11 +18670,30 @@ pod`. Since T-614, `--proxy https://` and `HTTPS_PROXY=https://` are a proxy of 
    `egress::Proxy::parse_trusted` takes the spec; else the line names the forms of each road.
 2. The line of the refusal names `--proxy https://` and `podnet pod -x https://`.
 
+## Decision
+
+- The network `https://` reads its credentials and its versions of HTTP from `PODNET_HTTPS_PROXY_AUTH_FILE`,
+  `PODNET_HTTPS_PROXY_AUTH` and `PODNET_HTTPS_PROXY_VERSION`; a proxy URL reads none of them. `--egress https://H`
+  becomes `--proxy https://H` (and `-x https://H` of the pod) only when the spec names no user and none of the
+  three is set. Else one line names the setting that would be lost, `--proxy https://USER:PASSWORD@HOST[:PORT]` and
+  `--network`, with exit 64. No setting is lost in silence.
+
 ## Prove
 
 ```sh
 cargo test --bin podnet cli::way
+cargo test -p podnet --test road_network
 ```
+
+## Done
+
+2026-12-03, the commit of this entry (branch `pod-upstream-tls`). `https_as_proxy` and the two aliases of
+`src/cli/way.rs`; `networks::HTTPS_ROAD_VARIABLES`; `road_refusal` names no `https://`; `docs/egress.md`.
+`cargo test --bin podnet cli::way`: passed, with `an_https_egress_is_a_proxy_url_only_when_no_setting_is_lost` (6
+cases: no setting, the default port, a user, each of the three variables) and the alias test (`status` gives
+`--proxy`, `pod` gives `-x`). `cargo test --bin podnet`: 106 passed. `cargo test -p podnet --test road_network`: 5
+passed (`--egress https://user@H doctor`, and with `PODNET_HTTPS_PROXY_AUTH` or `PODNET_HTTPS_PROXY_VERSION` set:
+exit 64, the line names `--proxy https://USER:PASSWORD@HOST` and `--network`, no password). No CI run.
 
 # T-677: pod: `-x` does not percent-decode the user and the password of a proxy URL
 
@@ -18683,7 +18702,7 @@ cargo test --bin podnet cli::way
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18704,8 +18723,28 @@ with `:` cannot be given to the pod.
    for a bad escape (exit 64).
 2. A table test: `%40`, `%3A`, `%2F`, a bad escape, a raw `@` in the password.
 
+## Decision
+
+- Shared code first: the decoder is `pod_proxy::proxy::percent_decode` (podcrates `v0.87.0`), the one of
+  `pod_proxy::Proxy::parse_with`, which the proxy of the process uses. The split comes before the decode, as there.
+- A user with no password sends Basic `user:` (the proxy of the process sends the same); before, the pod sent no
+  header.
+- The CONNECT of a hop of `podnet link --egress` (`src/link_chain.rs`) was a copy of the CONNECT of the pod; it now
+  calls `upstream::http_connect`, so each hop sends the same Basic.
+- Two lines of a bad URL (`needs host:port`, `has no host`) showed the whole spec, with the password; they now
+  show `SCHEME://HOST` alone.
+
 ## Prove
 
 ```sh
 cargo test -p podnet-netns upstream::
 ```
+
+## Done
+
+2026-12-03, the commit of this entry (branch `pod-upstream-tls`). `Proxy::parse` of
+`crates/podnet-netns/src/upstream.rs` decodes the user and the password; `http_connect` is public and sends `user:`
+for a user alone; `docs/pods.md`, `docs/proxies.md`. `cargo test -p podnet-netns upstream::`: 28 passed, with
+`the_credentials_of_a_proxy_url_are_percent_decoded` (11 cases: `%40`, `%3A`, `%2F%3F%23%25`, a raw `@` in the
+password, UTF-8, a user alone, `https://`, `socks5://`, no user; a bad escape, a short escape, bytes that are not
+UTF-8: refused with no password in the line; the Basic on the wire). No CI run.

@@ -179,21 +179,60 @@ fn warp_refusal(label: &str) -> String {
     )
 }
 
-/// The line for `--egress https://HOST` and `--egress wstunnel:URL` (T-126):
-/// a road of `pod-egress` is a network of the registry, not a proxy URL of
-/// the process or a hop of podnet pod. `podnet pod` takes an `https://`
-/// proxy as its hop (T-643).
+/// The line for `--egress wstunnel:URL`, `vless://`, `ss://` and `wisp:`
+/// (T-126, T-127): a road of `pod-egress` is a network of the registry, not
+/// a proxy URL of the process or a hop of podnet pod. `https://` is both
+/// ([`https_as_proxy`]).
 fn road_refusal(label: &str, road: &str) -> String {
     let what = match road {
-        "https" => "an HTTPS proxy (TLS to the proxy, then CONNECT)",
         "vless" => "a VLESS server",
         "shadowsocks" => "a Shadowsocks server",
         "wisp" => "a Wisp server",
-        _ => "a wstunnel server",
+        "wstunnel" => "a wstunnel server",
+        _ => "a server of a road",
     };
     format!(
         "--egress {label}: {what} is a network of the registry, not a proxy of the process or a hop of podnet pod; use podnet forward -L LISTEN=HOST:PORT --network {label}, or a networks: entry of podnet route"
     )
+}
+
+/// The value of the variable `name` of the environment, when it is set and
+/// not empty.
+fn env_value(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+/// T-676: `--egress https://HOST[:PORT]` is an HTTPS proxy of the process
+/// (`--proxy`) or a hop of podnet pod (`-x`): TLS to the proxy, then CONNECT
+/// on HTTP/1.1. The network `https://` of the registry reads the password
+/// of its user and its versions of HTTP from variables that a proxy URL
+/// does not read. With one of them set, or with a user in the spec (its
+/// password is in a variable), the alias would lose it: then the line names
+/// the two forms that keep it. `get` reads a variable.
+pub(crate) fn https_as_proxy(
+    spec: &str,
+    label: &str,
+    get: &dyn Fn(&str) -> Option<String>,
+) -> Result<(), String> {
+    let set: Vec<&str> = networks::HTTPS_ROAD_VARIABLES
+        .into_iter()
+        .filter(|name| get(name).is_some())
+        .collect();
+    let names_user = spec.contains('@');
+    if set.is_empty() && !names_user {
+        return Ok(());
+    }
+    let why = match set.is_empty() {
+        true => "the user of the URL takes its password from a variable of the network https://"
+            .to_string(),
+        false => format!(
+            "{} (a setting of the network https://) is set",
+            set.join(" and ")
+        ),
+    };
+    Err(format!(
+        "--egress {label}: {why}, which a proxy URL does not read; give the proxy with its user and password in the URL (--proxy https://USER:PASSWORD@HOST[:PORT], HTTPS_PROXY, or -x of podnet pod), or use podnet forward -L LISTEN=HOST:PORT --network {label}"
+    ))
 }
 
 /// `podnet --egress A --egress B pod ...`: `-x A -x B` after the word pod.
@@ -227,10 +266,20 @@ fn pod_hops(
             return Err(warp_refusal(&network.label()));
         }
         // T-643: an HTTPS proxy is a hop of the pod: TLS to the proxy, then
-        // CONNECT. A form that the hop does not take stays a road.
-        let https_hop =
-            network.road() == Some("https") && podnet_netns::upstream::Proxy::parse(spec).is_ok();
-        if let (Some(road), false) = (network.road(), https_hop) {
+        // CONNECT (T-676: when no setting of the network is lost).
+        if network.road() == Some("https") {
+            https_as_proxy(spec, &network.label(), &env_value)?;
+            if let Err(e) = podnet_netns::upstream::Proxy::parse(spec) {
+                return Err(format!(
+                    "--egress {}: podnet pod cannot take it: {e:#}",
+                    network.label()
+                ));
+            }
+            hops.push("-x".to_string());
+            hops.push(spec.clone());
+            continue;
+        }
+        if let Some(road) = network.road() {
             return Err(road_refusal(&network.label(), road));
         }
         if let Some(port) = network.netbird_port() {
@@ -290,13 +339,20 @@ fn process_way(
     if network.is_warp() {
         return Err(warp_refusal(&network.label()));
     }
-    if let Some(road) = network.road() {
+    // T-676: an HTTPS proxy is the proxy of the process (T-614) when no
+    // setting of the network is lost.
+    let https = network.road() == Some("https");
+    if https {
+        https_as_proxy(spec, &network.label(), &env_value)?;
+    }
+    if let (Some(road), false) = (network.road(), https) {
         return Err(road_refusal(&network.label(), road));
     }
     let flags: Vec<String> = match (network.scheme(), network.relay_url()) {
         ("direct", _) => vec!["--no-proxy".into()],
         // The way of the process is the default: no flag.
         ("process", _) => Vec::new(),
+        _ if https => vec!["--proxy".into(), spec.clone()],
         (_, Some(url)) => {
             if !takes(command, "transport") {
                 return Err(format!(

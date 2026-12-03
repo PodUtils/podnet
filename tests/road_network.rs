@@ -402,9 +402,32 @@ fn a_bad_road_spec_or_secret_is_a_usage_error_with_no_secret() {
         assert!(all.contains(named), "{network}: {all}");
         assert!(!all.contains("hunter2"), "{network}: {all}");
     }
-    // --egress names the networks of the registry.
+    // T-676: --egress https:// is the proxy of the process when no setting
+    // of the network https:// is lost; else one line names both forms.
+    for (network, variable) in [
+        ("https://user@127.0.0.1:9", None),
+        ("https://127.0.0.1:9", Some("PODNET_HTTPS_PROXY_AUTH")),
+        ("https://127.0.0.1:9", Some("PODNET_HTTPS_PROXY_VERSION")),
+    ] {
+        let mut cmd = podnet(&["--egress", network, "doctor"], &[]);
+        if let Some(name) = variable {
+            cmd.env(name, "user:hunter2");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(64),
+            "{network} {variable:?}: {out:?}"
+        );
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains("--proxy https://USER:PASSWORD@HOST") && err.contains("--network"),
+            "{err}"
+        );
+        assert!(!err.contains("hunter2"), "{err}");
+    }
+    // --egress names the other networks of the registry.
     for network in [
-        "https://127.0.0.1:9",
         "wstunnel:wss://127.0.0.1:9",
         "vless://127.0.0.1:9?type=ws",
         "ss://127.0.0.1:9",

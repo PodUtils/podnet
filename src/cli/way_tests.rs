@@ -284,25 +284,26 @@ fn egress_alias_a_spec_that_the_command_cannot_take_is_one_usage_line() {
     }
     // T-126: the roads of pod-egress are networks of the registry.
     // T-127: and so are VLESS, Shadowsocks and Wisp.
-    // T-643: an HTTPS proxy is a hop of the pod (TLS, then CONNECT).
-    for (spec, pod_hop) in [
-        ("https://proxy.example:8443", true),
-        ("wstunnel:wss://ws.example", false),
-        ("ss://ss.example:8388", false),
-        ("wisp:wss://w.example/wisp/", false),
+    // T-643, T-676: an HTTPS proxy is a hop of the pod and the proxy of
+    // the process (TLS, then CONNECT); the other roads are not.
+    let spec = "https://proxy.example:8443";
+    assert_eq!(
+        rewrite(&words(&["podnet", "--egress", spec, "pod", "--", "true"])).unwrap(),
+        words(&["podnet", "pod", "-x", spec, "--", "true"])
+    );
+    assert_eq!(
+        rewrite(&words(&["podnet", "--egress", spec, "status"])).unwrap(),
+        words(&["podnet", "--proxy", spec, "status"])
+    );
+    for spec in [
+        "wstunnel:wss://ws.example",
+        "ss://ss.example:8388",
+        "wisp:wss://w.example/wisp/",
     ] {
-        let status = ["podnet", "--egress", spec, "status"];
-        let pod = ["podnet", "--egress", spec, "pod", "--", "true"];
-        let mut refused = vec![&status[..]];
-        let pod = &pod[..];
-        match pod_hop {
-            true => assert_eq!(
-                rewrite(&words(pod)).unwrap(),
-                words(&["podnet", "pod", "-x", spec, "--", "true"])
-            ),
-            false => refused.push(pod),
-        }
-        for words in refused {
+        for words in [
+            &["podnet", "--egress", spec, "status"][..],
+            &["podnet", "--egress", spec, "pod", "--", "true"],
+        ] {
             let text = err(words);
             assert!(text.contains("is a network of the registry"), "{text}");
             assert!(text.contains(&format!("--network {spec}")), "{text}");
@@ -365,4 +366,52 @@ fn egress_of_link_dial_and_connect_is_a_chain_in_order() {
         "direct",
     ]);
     assert!(rewrite(&both).unwrap_err().contains("name one way"));
+}
+
+/// T-676: `--egress https://...` is a proxy URL only when no setting of the
+/// network `https://` would be lost: one table for the user in the spec and
+/// each variable of the network.
+#[test]
+fn an_https_egress_is_a_proxy_url_only_when_no_setting_is_lost() {
+    use crate::cli::way::https_as_proxy;
+    let cases: &[(&str, Option<&str>, Option<&str>)] = &[
+        ("https://p.example:8443", None, None),
+        ("https://p.example", None, None),
+        (
+            "https://u@p.example:8443",
+            None,
+            Some("takes its password from a variable"),
+        ),
+        (
+            "https://p.example:8443",
+            Some("PODNET_HTTPS_PROXY_AUTH_FILE"),
+            Some("PODNET_HTTPS_PROXY_AUTH_FILE (a setting"),
+        ),
+        (
+            "https://p.example:8443",
+            Some("PODNET_HTTPS_PROXY_AUTH"),
+            Some("PODNET_HTTPS_PROXY_AUTH (a setting"),
+        ),
+        (
+            "https://p.example:8443",
+            Some("PODNET_HTTPS_PROXY_VERSION"),
+            Some("PODNET_HTTPS_PROXY_VERSION (a setting"),
+        ),
+    ];
+    for (spec, set, refused) in cases {
+        let get = |name: &str| (Some(name) == *set).then(|| "x".to_string());
+        let label = spec.replace("u@", "");
+        match (https_as_proxy(spec, &label, &get), refused) {
+            (Ok(()), None) => {}
+            (Err(text), Some(words)) => {
+                assert!(text.contains(words), "{spec} {set:?}: {text}");
+                assert!(
+                    text.contains("--proxy https://USER:PASSWORD@HOST"),
+                    "{text}"
+                );
+                assert!(text.contains(&format!("--network {label}")), "{text}");
+            }
+            (got, want) => panic!("{spec} {set:?}: {got:?}, want {want:?}"),
+        }
+    }
 }

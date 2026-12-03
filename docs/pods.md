@@ -65,7 +65,10 @@ a program an address in place of a name.
 makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_PROXY`, `$HTTPS_PROXY` or
 `$HTTP_PROXY`. A pod with no upstream is a usage error (exit 64).
 
-* `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`.
+* `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`. Percent-encode `/ ? # @ : %` in the user and
+  the password (for example `%40` for `@`): the pod decodes them as the proxy of the process does, so one URL gives
+  the same credentials to each command (T-677). A bad escape is a usage error (exit 64) that does not show the
+  password. A user with no password sends Basic with an empty password.
 * `https://[user:pass@]host[:port]` (port 443 by default): an HTTP proxy over TLS. The pod opens TLS to the
   proxy, checks its certificate for `host`, and sends `CONNECT` on HTTP/1.1 inside the TLS; the user and the
   password go inside the TLS alone. The roots are those of podnet: `--ca-file FILE` of the pod (the only
@@ -75,7 +78,7 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   of the program, with one line: `could not reach the proxy https://HOST:PORT: TLS: ...`. The pod never
   sends the `CONNECT` in cleartext. In a chain, an `https://` hop is the last hop (the hops before it are
   SOCKS5); its TLS goes inside the tunnel of the hop in front of it. `https://unix:/path` is refused.
-  `podnet --egress https://... pod` gives the same hop.
+  `podnet --egress https://... pod` gives the same hop ([egress.md](egress.md)).
 * `socks5://unix:/path` and `http://unix:/path` (also `socks5h+unix:/path` and `http+unix:/path`): a proxy
   on a unix socket.
 * `tailscale:/path/to/tailscaled.sock`: a tailnet ([networks.md](networks.md)).
