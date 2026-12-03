@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**706 entries: 0 open, 6 partial, 25 blocked, 675 done.**
+**707 entries: 1 open, 6 partial, 25 blocked, 675 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 97 | 100 |
+| P1 | 1 | 1 | 2 | 97 | 101 |
 | P2 | 0 | 3 | 9 | 341 | 353 |
 | P3 | 0 | 2 | 14 | 236 | 252 |
-| **All** | 0 | 6 | 25 | 675 | 706 |
+| **All** | 1 | 6 | 25 | 675 | 707 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -752,3 +752,4 @@ M8 Overlays, M9 Later.
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |
 | [T-730](fixes.md) | P3 | S | M5 | defect | done | wg serve: the error of a fault of the parse names the WireGuard file two times |
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
+| [T-732](fixes.md) | P1 | M | M3 | chore | open | Take podcrates v0.88.0 |

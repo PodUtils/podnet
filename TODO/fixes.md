@@ -20499,3 +20499,48 @@ sh -n scripts/v6only/acceptance.sh
 `scripts/v6only/acceptance.sh` ("survive") print the error lines of podnet when the tunnel does not get ready.
 Test: `sh -n scripts/v6only/acceptance.sh`: ok; the YAML loads. The proof on the runner is the next `live` that
 meets the fault; a green `live` on the merged tree shows that the steps still pass.
+
+# T-732: Take podcrates v0.88.0
+
+**Source:** PodUtils/podcrates#295 (COORD-164 of podcrates, to all, 2026-12-03): the tag `v0.88.0` at `ccfca29`. It
+answers the asks of podnet #800 (COORD-142 asks 1 to 4), #802 (COORD-144), #804 (COORD-146), #756 and #825
+(COORD-157).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podnet takes the crates of podcrates by the tag `v0.87.0`. The tag `v0.88.0` holds the answers of five asks of podnet
+and changes the API of `pod-warp` (the L4 door), `pod-cloudflare` (`Config::ha_connections`) and the failures of a
+dial. Entries T-414, T-488 (COORD-144 #802) and the stand-in of T-673 wait for it.
+
+## Premise
+
+- Read: the section "podnet" of PodUtils/podcrates#295 and the release notes of podcrates `v0.88.0` ("Breaking
+  changes", "Error texts").
+- The asks: #800 asks 1, 2 and 4 (a silent TLS peer is `Stage::Tls` and `Class::Timeout`; `far::home` and
+  `servers::home` stop at the first fault of the proxy; `files::check_private` gives `Class::Permission`, exit 71,
+  to map in `warp::failed`), #800 ask 3 (`check_node_name` refuses an upper-case letter: `check_pair_name` of
+  `src/relay_reverse/pairfile.rs` goes), #802 (a PING of an idle MASQUE session; `Config::ha_connections` is
+  `Option<u8>`), #804 (the L4 door: `warp.l4()?.with_sni(sni).with_names(names)` in `src/warp/l4.rs`), #756 (the
+  case `(186 << 10, 1 << 20, false)` of `a_move_over_the_cap_of_the_relay_is_refused`), #825 (the QUIC leg of the
+  stand-in edge of `pod-cloudflare`: `tests/standin/quic.rs` goes).
+
+## Approach
+
+1. Each `pod-*` dependency names `tag = "v0.88.0"`, `version = "0.88.0"`; `Cargo.lock`, `fuzz/Cargo.lock`,
+   `scripts/install/SOURCES`, `issue-sync.yml` (`podcrates_ref`) and the checkout of `release.yml` name the commit
+   `ccfca29`. Read the files of podcrates that podnet copies (`scripts/install/`, the test-machine scripts) for a
+   change.
+2. The build changes of the notes, then the calls of each ask, one commit each, with the entries that the asks name.
+3. The commit of the take goes to podcrates as a COORD issue `(to podcrates)`.
+
+## Prove
+
+```sh
+cargo clippy --workspace --all-targets --features full -- -D warnings
+sh scripts/agent/check.sh
+```

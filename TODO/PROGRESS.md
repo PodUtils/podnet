@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 706 entries: 0 open, 6 partial, 25 blocked, 675 done.
+`TODO/INDEX.md` holds 707 entries: 1 open, 6 partial, 25 blocked, 675 done.
 
 ## State
 
@@ -41,7 +41,8 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   next tag after `v0.87.0` is the next take.
+   take of `v0.88.0` (T-732, PodUtils/podcrates#295) is in work; `v0.4.0-beta.22` ships on `v0.87.0`
+   (`docs/decisions.md`, 2026-12-03).
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
