@@ -1,6 +1,7 @@
-//! Tests of the relay client over `pod-relay` (T-162, T-163): the order of
-//! the hosts after a stalled host, and the budget under the limits of a
-//! pool document. The relays are stand-ins on the loopback.
+//! Tests of the relay client over `pod-relay` (T-162, T-163, T-680, T-681):
+//! the order of the hosts after a stalled host, the pool read again during
+//! a run, and the budget under the limits of a pool document and under the
+//! budget of the user. The relays are stand-ins on the loopback.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -111,10 +112,10 @@ fn relay_of(urls: &[String], cache: Cache) -> Relay {
     let (hosts, plain) = parse(&list).unwrap();
     assert!(plain);
     Relay {
-        list: RelayList {
+        list: Hosts::Named(RelayList {
             hosts,
             explicit: true,
-        },
+        }),
         plain,
         ctx: context_in(cache).with_settings(settings(Some(TOKEN.into()))),
     }
@@ -225,6 +226,7 @@ async fn budget_after_a_session(cache: Cache) -> (BoxedIo, RelayBudget) {
     meter_in(
         relay.ctx(),
         Box::new(tokio::io::join(tokio::io::empty(), tokio::io::sink())),
+        None,
     )
 }
 
@@ -291,13 +293,13 @@ async fn the_age_of_the_budget_follows_the_limits_of_the_relay() {
         max_session_ms: Some(2 * 3600 * 1000),
         ..Limits::default()
     });
-    let (_io, budget) = meter_in(&ctx, idle());
+    let (_io, budget) = meter_in(&ctx, idle(), None);
     tokio::time::advance(Duration::from_secs(89 * 60)).await;
     assert!(!budget.spent(), "89 min of 90 min");
     tokio::time::advance(Duration::from_secs(61)).await;
     assert!(budget.spent(), "spent 30 min under a cap of 2 h");
 
-    let (_io, budget) = meter_in(&context_in(Cache::none()), idle());
+    let (_io, budget) = meter_in(&context_in(Cache::none()), idle(), None);
     tokio::time::advance(SESSION_AGE - Duration::from_secs(1)).await;
     assert!(!budget.spent());
     tokio::time::advance(Duration::from_secs(1)).await;
@@ -309,4 +311,187 @@ fn now_ms() -> u128 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis()
+}
+
+/// The pool file of the default host in `cache`: `hosts`, or the text
+/// `raw`, or no file.
+fn write_pool(cache: &Cache, pool: &Pool) {
+    let name = pod_relay::pool::file_name(pod_relay::default_relay_host());
+    let body = match pool {
+        Pool::Seed => {
+            for dir in cache.dirs() {
+                let _ = std::fs::remove_file(dir.join(&name));
+            }
+            return;
+        }
+        Pool::Hosts(hosts) => {
+            format!(r#"{{"fetched_ms":{},"hosts":{hosts:?}}}"#, now_ms())
+        }
+        Pool::Raw(text) => text.to_string(),
+    };
+    cache.store_file(&name, body.as_bytes()).unwrap();
+}
+
+/// A pool file of a test.
+enum Pool {
+    /// No file: `pod-relay` gives its seed.
+    Seed,
+    Hosts(&'static [&'static str]),
+    Raw(&'static str),
+}
+
+/// The URLs of the default host and of `alternates`.
+fn default_and(alternates: &[&str]) -> Vec<String> {
+    std::iter::once(pod_relay::default_relay_host())
+        .chain(alternates.iter().copied())
+        .map(|h| format!("https://{h}"))
+        .collect()
+}
+
+/// T-680: one relay for the run reads the pool again at the next connect
+/// when `pod-relay` wrote the file again. A list of the user stays as it
+/// is. Rows: (the relay, the pool at the start, the pool written during
+/// the run, the hosts of the next connect). The next connect reads
+/// [`Relay::hosts`], as [`Relay::urls`] does.
+#[test]
+fn the_next_connect_reads_the_pool_that_changed_during_the_run() {
+    // The list of pod-relay with no pool file: the default host and its seed.
+    let seed = pod_relay::pool::alternates(&Cache::none(), pod_relay::default_relay_host());
+    let seed = pod_relay::relay::select_relays(None, None, &seed).unwrap();
+    let seed: Vec<&str> = seed.hosts[1..].iter().map(|h| h.host.as_str()).collect();
+    assert!(!seed.is_empty(), "the default relay has a seed");
+    const A: &str = "a.ssh.relay.ajam.dev";
+    const B: &str = "b.ssh.relay.ajam.dev";
+    const C: &str = "c.ssh.relay.ajam.dev";
+    let named = "https://x.example,https://y.example";
+    let rows: Vec<(&str, Pool, Pool, Vec<String>)> = vec![
+        (
+            default_relay(),
+            Pool::Seed,
+            Pool::Hosts(&[A, B]),
+            default_and(&[A, B]),
+        ),
+        (
+            default_relay(),
+            Pool::Hosts(&[A, B]),
+            Pool::Hosts(&[C]),
+            default_and(&[C]),
+        ),
+        (
+            default_relay(),
+            Pool::Hosts(&[A, B]),
+            Pool::Hosts(&[B, A]),
+            default_and(&[B, A]),
+        ),
+        (
+            default_relay(),
+            Pool::Hosts(&[A]),
+            Pool::Hosts(&[A]),
+            default_and(&[A]),
+        ),
+        (
+            default_relay(),
+            Pool::Hosts(&[A]),
+            Pool::Seed,
+            default_and(&seed),
+        ),
+        // A host of another deployment is not taken (pod-relay).
+        (
+            default_relay(),
+            Pool::Hosts(&[A]),
+            Pool::Hosts(&["evil.example.org"]),
+            default_and(&[]),
+        ),
+        // A file that does not parse is no pool: the seed (pod-relay).
+        (
+            default_relay(),
+            Pool::Hosts(&[A]),
+            Pool::Raw("{not json"),
+            default_and(&seed),
+        ),
+        (
+            named,
+            Pool::Seed,
+            Pool::Hosts(&[A, B]),
+            vec!["https://x.example".into(), "https://y.example".into()],
+        ),
+        (
+            named,
+            Pool::Hosts(&[A]),
+            Pool::Hosts(&[C]),
+            vec!["https://x.example".into(), "https://y.example".into()],
+        ),
+    ];
+    for (n, (url, start, during, want)) in rows.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::in_dirs(vec![dir.path().to_path_buf()]);
+        write_pool(&cache, &start);
+        let relay = Relay::new_in(url, context_in(cache.clone())).unwrap();
+        let before = relay.urls();
+        assert_eq!(relay.url(), want[0], "row {n}: the first host stays");
+        write_pool(&cache, &during);
+        assert_eq!(
+            relay.urls(),
+            want,
+            "row {n}: {url} after the write (before: {before:?})"
+        );
+        assert_eq!(
+            relay.clone().urls(),
+            want,
+            "row {n}: a clone reads the same pool"
+        );
+        assert_eq!(
+            relay.host(),
+            want[0].trim_start_matches("https://"),
+            "row {n}"
+        );
+    }
+}
+
+/// T-681: the budget of the user lowers the byte budget and never raises
+/// it. Rows: (the setting, the cap that the relay publishes, the budget).
+/// A setting that does not parse or is under 1 MiB is refused before a
+/// run (`budget::tests`), so it has no budget here.
+#[tokio::test(start_paused = true)]
+async fn the_budget_of_the_user_only_lowers_the_budget() {
+    const MIB: u64 = 1 << 20;
+    let rows: &[(Option<&str>, Option<u64>, Option<u64>)] = &[
+        (None, None, Some(SESSION_BYTES)),
+        (None, Some(16 * MIB), Some(12 * MIB)),
+        (Some("8MiB"), None, Some(8 * MIB)),
+        (Some("8MiB"), Some(16 * MIB), Some(8 * MIB)),
+        (Some("1GiB"), None, Some(SESSION_BYTES)),
+        (Some("40MiB"), Some(16 * MIB), Some(12 * MIB)),
+        (Some("1MiB"), None, Some(MIB)),
+        (Some("512KiB"), None, None),
+        (Some("lots"), None, None),
+    ];
+    for (setting, cap, want) in rows {
+        let user = setting.map(parse_budget);
+        let Some(want) = want else {
+            assert!(matches!(user, Some(Err(_))), "{setting:?} is refused");
+            continue;
+        };
+        let user = user.transpose().unwrap();
+        let ctx = context_in(Cache::none());
+        ctx.set_in_use(Limits {
+            max_session_bytes: *cap,
+            ..Limits::default()
+        });
+        assert_eq!(
+            byte_budget_of(&ctx, user),
+            *want,
+            "{setting:?} under {cap:?}"
+        );
+        // The meter of the relay leg is spent at that budget.
+        let (mut io, budget) = meter_in(
+            &ctx,
+            Box::new(tokio::io::join(tokio::io::empty(), tokio::io::sink())),
+            user,
+        );
+        write_bytes(&mut io, want - 1).await;
+        assert!(!budget.spent(), "{setting:?} under {cap:?}: one byte left");
+        write_bytes(&mut io, 1).await;
+        assert!(budget.spent(), "{setting:?} under {cap:?}: spent");
+    }
 }
