@@ -2290,6 +2290,8 @@ cargo todo check
 
 2026-12-03, the fix after the first `ci` run: the runners check out under `/home/runner`, so `--print-unit` exited 78 there (`service_print_unit_is_hardened`). `crates/podnet-core/src/system_unit.rs`: `hidden_exe` gives the fault text; `install` refuses (78) as before; `render` does not check the place, and `src/cli/cmd/service.rs` writes the text as a warning line on stderr with exit 0. `cargo test -p podnet-core --lib -- system_unit`: 7 passed (`a_hidden_binary_is_a_warning_of_the_print_and_a_refusal_of_the_install`, a table of six paths). `docs/background.md` names the warning.
 
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "A hardened system service" passes: the unit starts under systemd.
+
 # T-220: `relay node` as a system service, with no operator act (PodUtils/podcrates#35, A-N-12)
 
 **Source:** PodUtils/podcrates#35 (cfb), ask A-N-12, routed by PodUtils/podcrates#40.

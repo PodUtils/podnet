@@ -18611,6 +18611,8 @@ gives 2 passed, 0 failed. `TUIC_SERVER=... cargo test -p podnet --test quic_tuic
 `python3 scripts/doc-commands.py --check`: 155 blocks, each with a class. The proof on the runner is the next `live`
 run.
 
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "The documented commands of the class live" passes.
+
 # T-659: live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429
 
 **Source:** GitHub #688 (live: two runs in a row failed); `live` 46754506023 (2026-12-01), the step "The test box".
@@ -18668,6 +18670,8 @@ one of them the lines of the box of 46754506023. Control: on the script before t
 `shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh`: no finding. The doctor FAIL of 46754506023 is
 the outage of WARP's door (T-406, blocked), not a fault of podnet. The proof on the runner is the next `live` run.
 
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the steps "The test box" and "The test box fails with a binary that exits 3" pass.
+
 # T-666: live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file
 
 **Source:** `live` 47024951525 (0c7e37ff, 2026-12-03), the step "A TURN network through coturn".
@@ -18703,6 +18707,8 @@ gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f re
 ## Done
 
 2026-12-03, the commit of this entry. `check-workflows.py` passes. The proof on a runner is the next `live` run.
+
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "A TURN network through coturn (UDP, and TCP over RFC 6062)" passes.
 
 # T-676: `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process
 
@@ -18892,6 +18898,8 @@ run 0, 1 and 2 times: the step goes on to the status after 0 and 1 failures, and
 retry and the warning. Test: the stub run of the Prove section: 0 failures and 1 failure reach the status, 2 failures
 give `::warning::the WARP API answered HTTP 5xx two times` and exit 0. The ask of the same-host retry is COORD-162
 (GitHub #830).
+
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WARP API through its second host" passes with the registration on the first try.
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
