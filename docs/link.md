@@ -831,7 +831,7 @@ no byte lost and no new session.
 
 * WINDOW is `N`, `Ns`, `Nm` or `Nh` (seconds, minutes, hours). `--resume` with no value is `10m`. Use `--resume=WINDOW`, with the
   `=`. The range is 10 minutes to 72 hours (the ceiling of `pod-session`). A window out of the range, or another form, exits 64
-  with one line.
+  with one line. The line names the window with no rounding: `the window of 599 s is out of the range 10 min to 72 h`.
 * Give `--resume` at both ends. The listener names its window in the first record, and the dialer waits as long as the listener
   keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
   * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give

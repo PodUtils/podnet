@@ -61,15 +61,29 @@ fn usage(why: String) -> anyhow::Error {
     exit::fault(Fault::Usage, anyhow!(why))
 }
 
+/// The words of `window` with no rounding: `N h` or `N min` when it is a
+/// whole number of hours or minutes, else `N s` (T-707). The `span` of
+/// `pod-session` rounds down to whole minutes, so a window of 599 s and
+/// one of 600 s have the same words.
+pub fn window_words(window: Duration) -> String {
+    let seconds = window.as_secs();
+    match seconds {
+        0 => "0 s".to_string(),
+        _ if seconds % 3600 == 0 => format!("{} h", seconds / 3600),
+        _ if seconds % 60 == 0 => format!("{} min", seconds / 60),
+        _ => format!("{seconds} s"),
+    }
+}
+
 /// `window` when it is in the range [`RESUME_WINDOW`] to
 /// [`LONGEST_WINDOW`]; else exit 64 with one line.
 pub fn check_window(window: Duration) -> anyhow::Result<Duration> {
     if window < RESUME_WINDOW || window > LONGEST_WINDOW {
         return Err(usage(format!(
             "--resume: the window of {} is out of the range {} to {}",
-            pod_session::deadline::span(window),
-            pod_session::deadline::span(RESUME_WINDOW),
-            pod_session::deadline::span(LONGEST_WINDOW)
+            window_words(window),
+            window_words(RESUME_WINDOW),
+            window_words(LONGEST_WINDOW)
         )));
     }
     Ok(window)
