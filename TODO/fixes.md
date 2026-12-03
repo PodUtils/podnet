@@ -19968,24 +19968,41 @@ cargo test --workspace the_cover_script_of_the_document_loads
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
-The probe at the start covers a single upstream, not the first hop of a chain. A chain that cannot carry a connection starts with no word.
+The probe at the start dialed each hop of a chain from this host. A later hop is reached through the hop in front
+of it, not from this host: a later hop that this host cannot reach got a false warning ("each connection of the
+program through it fails").
 
 ## Premise
 
-- Read: the report of the work of T-699.
-- Not read: the probe at the start for a chain (`crates/podnet-netns/src/upstream/`).
+- Read: `crates/podnet-netns/src/lib.rs` (`warn_unreachable`). It probed each hop of `-x`, also the first hop of a
+  chain.
+- A re-run of the command of the Source on 2026-12-03 gives the warning for both hops (each refused): the first
+  hop of a chain did get its warning. The run of the Source most likely met a listener of another process on
+  these ports. The true fault is the warning for a later hop.
 
 ## Approach
 
-1. Probe the first hop of a chain at the start, as a single upstream: the warning names that hop; the silent mark of T-699 applies to the chain.
-2. A test with a chain whose first hop does not answer: one warning at the start, and each connect fails at once.
+1. Probe the first hop of a chain only, as a single upstream: the warning names that hop, and the silent mark of
+   T-699 applies to the chain (each dial of the chain dials the first hop). A later hop gets no probe.
+2. A test with two chains on each backend: a silent first hop gives one warning, and each connect fails at once;
+   a live first hop before a later hop that this host cannot reach gives no warning.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_chain_whose_first_hop_is_silent_warns_at_the_start
 ```
+
+## Done
+
+2026-12-03, commit 154ec704 (`T-729: pod: probe only the first hop of a chain at the start`). The test
+`a_chain_whose_first_hop_is_silent_warns_at_the_start` (`tests/pod_error_lines.rs`) runs two chains on seccomp,
+netns and netns-kernel: a silent first hop (the stand-in of T-699) before `https://` to a refused port gives one
+line, the warning that names the first hop, and each connect fails in less than 1 s; a SOCKS5 first hop on a unix
+socket that refuses the target, before the same `https://` hop, gives one line `upstream for lab.test:80 failed`
+and no warning. `cargo test --test pod_error_lines a_chain`: 1 passed. Control: with `lib.rs` of `ef041f5f`, the
+6 rows fail (a second warning for the later hop). `docs/pods.md` says that the pod probes the first hop only.

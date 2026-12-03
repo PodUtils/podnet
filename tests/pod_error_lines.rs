@@ -696,3 +696,70 @@ fn a_refused_target_gives_one_line_for_each_upstream() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+/// T-729: the pod probes the first hop of a chain at the start, as a
+/// single upstream: this host dials it. A silent first hop gives the one
+/// warning, and each connect fails at once (T-699). A later hop is reached
+/// through the hop in front of it, so a later hop that this host cannot
+/// reach gets no warning. Before, the pod probed each hop from this host.
+#[test]
+fn a_chain_whose_first_hop_is_silent_warns_at_the_start() {
+    if !python3() {
+        eprintln!("skip: no python3 on this host");
+        return;
+    }
+    let backends = backends();
+    if backends.is_empty() {
+        eprintln!("skip: no pod backend on this host");
+        return;
+    }
+    let Some((_listener, _fillers, port)) = silent_upstream() else {
+        eprintln!("skip: no silent listener on the loopback of this host");
+        return;
+    };
+    // A later hop that this host cannot reach: a refused port.
+    let (_held, later) = pod_testkit::refused::refused();
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("refusing.sock");
+    refusing_socks5(&sock);
+    let later = format!("https://{later}");
+    // The flags, and the word of the one line of podnet.
+    let rows = [
+        (
+            vec![format!("socks5://127.0.0.1:{port}"), later.clone()],
+            format!("the upstream 127.0.0.1:{port} does not answer"),
+        ),
+        (
+            vec![format!("socks5h+unix:{}", sock.display()), later],
+            "upstream for lab.test:80 failed".to_string(),
+        ),
+    ];
+    let mut faults = Vec::new();
+    for backend in &backends {
+        for (hops, want) in &rows {
+            let flags: Vec<String> = hops
+                .iter()
+                .flat_map(|h| ["-x".to_string(), h.clone()])
+                .collect();
+            let (words, longest, lines, code) = timed_pod(backend, &flags, ("lab.test", 80));
+            let id = format!("{backend}, {hops:?}");
+            if code != Some(0) {
+                faults.push(format!("{id}: exit {code:?}; {lines:?}"));
+            }
+            if words.len() != 2
+                || words
+                    .iter()
+                    .any(|w| !matches!(w.as_str(), "refused" | "reset"))
+            {
+                faults.push(format!("{id}: the program saw {words:?}"));
+            }
+            if longest >= 1.0 {
+                faults.push(format!("{id}: a connect took {longest} s"));
+            }
+            if lines.len() != 1 || !lines[0].contains(want.as_str()) {
+                faults.push(format!("{id}: want one line with {want:?}; got {lines:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
