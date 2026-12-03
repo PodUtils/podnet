@@ -226,6 +226,68 @@ impl Dial for Fake {
     }
 }
 
+/// A resolver with a table of names: a test of a guest wire asks no DNS of
+/// the host (T-654).
+pub struct Names(pub Vec<(&'static str, IpAddr)>);
+
+impl pod_core::Resolve for Names {
+    fn label(&self) -> String {
+        "names".into()
+    }
+
+    fn resolve_from<'a>(
+        &'a self,
+        host: &'a str,
+        port: u16,
+        _deadline: Instant,
+        _after: Option<pod_core::Source>,
+    ) -> BoxFuture<'a, Result<pod_core::Found, Failure>> {
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> = (self.0.iter())
+                .filter(|(name, _)| *name == host)
+                .map(|(_, ip)| SocketAddr::new(*ip, port))
+                .collect();
+            if addrs.is_empty() {
+                return Err(Failure::new(
+                    Stage::Dns,
+                    Class::NotFound,
+                    format!("{host}: no such name"),
+                ));
+            }
+            let source = pod_core::Source {
+                rank: 0,
+                name: "names",
+            };
+            Ok(pod_core::Found {
+                addrs,
+                source,
+                more: false,
+            })
+        })
+    }
+}
+
+/// The names of the tests of a guest wire.
+pub const NAMES: &[(&str, &str)] = &[
+    ("api.github.com", "140.82.112.5"),
+    ("public.test", "93.184.216.34"),
+    ("private.test", "10.1.2.3"),
+    ("loop.test", "127.0.0.1"),
+    ("meta.test", "169.254.169.254"),
+    ("v6loop.test", "::1"),
+    ("mixed.test", "127.0.0.1"),
+    ("mixed.test", "93.184.216.34"),
+];
+
+pub fn names() -> Arc<Names> {
+    Arc::new(Names(
+        NAMES
+            .iter()
+            .map(|(n, ip)| (*n, ip.parse().unwrap()))
+            .collect(),
+    ))
+}
+
 /// The router over fake ways, the served guest wire, and the guest stack.
 pub struct Rig {
     pub router: Router,
@@ -288,6 +350,7 @@ impl Rig {
         ways.insert("a".to_string(), a.way());
         ways.insert("b".to_string(), b.way());
         let router = Router::build(&config, ways).unwrap();
+        router.guests[0].set_resolver(names());
         let (near, far) = seqpacket_pair().unwrap();
         // The guest of the file with its policy (T-634).
         let policy = router.live.guests.policy(0);

@@ -283,7 +283,9 @@ async fn guest_policy_on_the_wire_reaches_an_allowed_name_and_refuses_at_once() 
     let mut got = [0u8; 4];
     within(5, "echo", c.read_exact(&mut got)).await.unwrap();
     assert_eq!(&got, b"A|hi");
-    assert_eq!(a.dialed(), ["api.github.com:443".to_string()]);
+    // `direct` resolves on this host: the router dials the checked address
+    // of the name (T-654).
+    assert_eq!(a.dialed(), ["140.82.112.5:443".to_string()]);
     for (ip, port) in [
         ("169.254.169.254", 80),
         ("127.0.0.1", 443),

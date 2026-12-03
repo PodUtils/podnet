@@ -276,9 +276,9 @@ impl Drop for Behind {
     }
 }
 
-async fn behind(way: Way) -> Behind {
-    let text = "networks:\n  p: direct\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: p\n    dns: fake\n";
-    let router = Router::build(&parse(text).unwrap(), HashMap::from([("p".into(), way)])).unwrap();
+async fn behind(spec: &str, way: Way) -> Behind {
+    let text = format!("networks:\n  p: {spec}\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: p\n    dns: fake\n");
+    let router = Router::build(&parse(&text).unwrap(), HashMap::from([("p".into(), way)])).unwrap();
     let (near, far) = seqpacket_pair().unwrap();
     let policy = router.live.guests.policy(0);
     let served = router.guests[0]
@@ -369,7 +369,7 @@ async fn guest_behind_a_mitm_proxy_sends_the_name_and_reaches_the_origin() {
     for (scheme, what) in rows {
         let (port, seen) = mitm(HashMap::from([(ORIGIN.to_string(), origin)])).await;
         let spec = format!("{scheme}://127.0.0.1:{port}");
-        let rig = behind(way_of(&spec, dir.path()).await).await;
+        let rig = behind(&spec, way_of(&spec, dir.path()).await).await;
         rig.reaches_by_name(&seen, what).await;
     }
 }
@@ -399,7 +399,10 @@ async fn guest_behind_the_proxy_of_the_process_sends_the_name() {
         let (tls, trust) = podnet_tls(dir.path());
         let dial = crate::egress::process_with(&get, tls, trust);
         assert_eq!(dial.label(), format!("{url} of {var}"), "{what}");
-        let rig = behind(Way::destination(dial)).await;
+        // The guard of a network `process` (T-654) reads the proxy of this
+        // process; the dialer of this row has its own variables, so the file
+        // names the proxy (a far end that resolves the name).
+        let rig = behind(&url, Way::destination(dial)).await;
         let via = rig.router.status()["guests"][0]["via"].clone();
         assert_eq!(via, format!("{url} of {var}"), "{what}: the status");
         rig.reaches_by_name(&seen, what).await;

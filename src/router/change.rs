@@ -143,7 +143,7 @@ impl Router {
         self.live.add_net(
             name,
             Way {
-                dial: swap.clone(),
+                dial: super::guest::guard::wrap(spec, swap.clone()),
                 addressing: way.addressing,
             },
         );

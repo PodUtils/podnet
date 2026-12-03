@@ -21,6 +21,7 @@ use pod_netstack::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use super::guard::Guard;
 use super::policy::{Pass, Policy};
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
@@ -125,9 +126,10 @@ impl Pump {
         self.tcp.held.insert(key, (packet, place));
         stats.add(&stats.tcp_dialed);
         let guest = self.guest.clone();
+        let policy = self.policy.clone();
         let done = self.tcp.dials_tx.clone();
         tokio::spawn(async move {
-            let result = dial(&guest, pass).await;
+            let result = dial(&guest, &policy, pass).await;
             let _ = done.send((key, result));
         });
     }
@@ -256,7 +258,7 @@ impl Pump {
 
 /// Dial the way that the policy gave, within [`DIAL_TIMEOUT`]: a target
 /// through the way of the guest, or the unix socket of a pinhole.
-async fn dial(guest: &RouterGuest, pass: Pass) -> Result<Connected, Failure> {
+async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<Connected, Failure> {
     let deadline = Instant::now() + DIAL_TIMEOUT;
     let late = |what: String| {
         Failure::new(
@@ -267,7 +269,14 @@ async fn dial(guest: &RouterGuest, pass: Pass) -> Result<Connected, Failure> {
     };
     match pass {
         Pass::Out(target) => {
-            match tokio::time::timeout_at(deadline, guest.dial.dial(&target, deadline)).await {
+            // A name that a network resolves on this host is checked
+            // address by address (T-654).
+            let guard = Guard {
+                policy: policy.clone(),
+                resolve: guest.resolver(),
+            };
+            let work = guard.scope(guest.dial.dial(&target, deadline));
+            match tokio::time::timeout_at(deadline, work).await {
                 Ok(result) => result,
                 Err(_) => Err(late(target.to_string())),
             }
@@ -293,7 +302,7 @@ async fn dial(guest: &RouterGuest, pass: Pass) -> Result<Connected, Failure> {
 /// handshake of the guest has ended, so a failed dial resets the flow.
 async fn flow(
     guest: &RouterGuest,
-    policy: &Policy,
+    policy: &Arc<Policy>,
     mut stream: TcpStream,
     upstream: Option<Connected>,
     key: SynKey,
@@ -301,7 +310,7 @@ async fn flow(
     let upstream = match upstream {
         Some(upstream) => Ok(upstream),
         None => match policy.tcp(key.2, key.3) {
-            Ok(pass) => dial(guest, pass).await,
+            Ok(pass) => dial(guest, policy, pass).await,
             Err(e) => {
                 guest.stats.add(&guest.stats.policy_refused);
                 Err(e)

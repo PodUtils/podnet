@@ -373,6 +373,25 @@ impl Policy {
         Ok(Pass::Out(Target::Name { host: name, port }))
     }
 
+    /// The check of an address that the router resolved for the name `host`
+    /// of a guest flow (T-654): the nets of the guests and the default
+    /// blocks, as for an IP literal of the guest. `allow_cidrs` does not
+    /// apply: the name passed `allow_domains`.
+    pub fn resolved(&self, host: &str, addr: SocketAddr) -> Result<(), Failure> {
+        let shown = format!("{host}:{} at {}", addr.port(), addr.ip());
+        if let IpAddr::V4(v4) = addr.ip() {
+            if self.nets.holds(v4) {
+                return Err(refuse(&shown, "guest:guest-net"));
+            }
+        }
+        match block_rule(addr.ip()) {
+            Some(rule) if self.keys.blocks || ALWAYS.contains(&rule.as_str()) => {
+                Err(refuse(&shown, &rule))
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn address(&self, ip: Ipv4Addr, port: u16) -> Result<Target, Failure> {
         let shown = format!("{ip}:{port}");
         if self.nets.holds(ip) {
