@@ -16,13 +16,16 @@ use pod_testkit::stand;
 const ASSERTION: &str = "cf-access-jwt-assertion";
 const DOMAIN: &str = "team-a.cloudflareaccess.com";
 
+/// `METHOD PATH` of each request, and the value of its assertion header.
+type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
 /// The stand-in API, with a log of the assertion header of each request
 /// and a switch that refuses each `POST` with 403.
 struct World {
     api: stand::warp::Api,
     served: stand::Stand,
     /// `METHOD PATH` and the value of the assertion header.
-    seen: Arc<Mutex<Vec<(String, Option<String>)>>>,
+    seen: Seen,
     refuse: Arc<AtomicBool>,
     dir: tempfile::TempDir,
 }
@@ -30,7 +33,7 @@ struct World {
 impl World {
     fn new() -> World {
         let api = stand::warp::Api::new("", "192.0.2.1", "2001:db8::1");
-        let seen: Arc<Mutex<Vec<(String, Option<String>)>>> = Arc::default();
+        let seen: Seen = Arc::default();
         let refuse = Arc::new(AtomicBool::new(false));
         let inner = api.handler();
         let (log, no) = (seen.clone(), refuse.clone());
