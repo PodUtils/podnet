@@ -3215,7 +3215,7 @@ and Syncthing codecs wait for podcrates (COORD-151, GitHub #819).
 **Milestone:** M9
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3230,9 +3230,9 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
 - `src/session.rs` is the glue of `pod-session` for a link (`Session::dial`, `Far`). Its window is a constant:
-  `src/session.rs:43` says "pub const RESUME_WINDOW: Duration = resume::RESUME_DEADLINE;" (10 minutes). Only the
-  library and the tests use it: `link dial`, `link connect` and `link listen` do not run a link over it
-  (`docs/link.md:316` says "the resume of"). A lost carrier ends the link.
+  `RESUME_WINDOW` (10 minutes), line 43 at `0c9abf32`. Only the library and the tests use it: `link dial`, `link
+  connect` and `link listen` do not run a link over it (`docs/link.md`, the verb `reconnect`, line 315 at `0c9abf32`). A
+  lost carrier ends the link.
 - `pod-session` has the policy value: `Settings::resume_deadline`, which the far end names in its `GREETING` as
   `deadline.SECONDS`, held to 72 hours (`PodUtils/podcrates:crates/pod-session/src/deadline.rs`, `LONGEST`: a pair of
   the relay lives 72 hours at most).
@@ -3261,8 +3261,27 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 ## Prove
 
 ```sh
-cargo test -p podnet --test link_session
+cargo test -p podnet --test link_resume
 ```
+
+## Done
+
+2026-12-03, commits `21cf7651` and `71ba9ec2`. `link listen`, `link dial` and `link connect` take
+`--resume[=WINDOW]` (`src/cli/cmd/link/resume.rs`): `N`, `Ns`, `Nm` or `Nh`, default `10m`, 10 minutes to 72 hours
+(`session::parse_window`, `check_window`, `LONGEST_WINDOW` = `pod_session::deadline::LONGEST`); out of the range, or
+another form, exits 64 with one line. The dialer runs the link over `Session::dial`, the listener takes each carrier
+with `Far` (one far end for all its doors), and the hello runs once above the session. `Session::into_parts` gives the
+link and its `SessionEnd`, which lives as long as the link; the end of the window exits 69 (`ResumeExpired`). The layer
+names no `move.v1`: no relay with a cap is between the ends. The row of each link of `status` has `session`
+(`window_s`, `carrier`, `resumes`, `handovers`, `last_loss`, `last_handover`). The sentence of `docs/link.md` about
+`link connect` is replaced by the section "A resumable link". Changes from the Approach: the redial after a loss is the
+ladder of T-686 with `pod_core::backoff`, not `src/link_ctl/redial.rs`; the gap moves the clock of the far end
+(`Far::expire_at`), not the paused clock of tokio, as the real sockets of the test need the real clock. Tests:
+`cargo test -p podnet --test link_resume` (4 passed; the table of windows 10 min, 1 h and 12 h with a gap of the window
+less 5 s, 1 MiB with an equal digest, and of the window and 1 s, `ResumeExpired`, exit 69; the table of window texts,
+exit 64), `cargo test -p podnet --test link_session` (11 passed), `cargo test -p podnet --test cli` (120 passed, with
+`a_resume_out_of_its_rules_exits_64_with_one_line` and `a_dialer_with_resume_reaches_the_service_over_the_session`).
+Not measured: the memory of a listener that keeps many sessions for 12 hours.
 
 
 # T-686: link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498)
@@ -3273,7 +3292,7 @@ session"; T-375.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3315,13 +3334,31 @@ with a matching digest, and `status` names the handover."
 ## Prove
 
 ```sh
-cargo test -p podnet --test link_session
+cargo test -p podnet --test link_resume
 ```
 
 ## Start condition
 
 T-685 is done.
 
+## Done
+
+2026-12-03, commits `21cf7651` and `71ba9ec2`. With `--resume`, `--carrier` takes a list (`tcp,ws,dns`) and
+`--address CARRIER=ADDRESS` gives the address of each carrier after the first; a missing or unknown address, a name
+twice, or a list without `--resume` exits 64. `src/session/ladder.rs`: `Ladder` (the dialer) opens the session on the
+first carrier, and after a loss tries the rungs in the order of `order` (the cost class of `Facts::cost`, then the
+order of the list); the lost carrier and a carrier whose dial failed rest for `pod_core::backoff`, and a dial has 20 s.
+`Gate` (the listener) opens one door for each carrier of the list over one `Far`, so a resume on any door joins its
+session. A resume on another carrier is one line `link: handover from A to B after LOSS: N bytes sent again` (the
+listener: `... : the dialer resumed the session`) and the fields `carrier`, `handovers` and `last_handover` of
+`session` in `link status`. The QUIC path is not used (HAND-4). Tests: `cargo test -p podnet --test link_resume`
+(4 passed): `a_cut_carrier_hands_the_session_over_to_the_next_cheapest` runs real unix sockets under stand-in carriers
+with a cost class each, cuts the first carrier in the middle of an echo of 1 MiB, and checks an equal digest, one
+session at the far end, the link up, and the handover in the status and the log at both ends; its rows are a cheap
+carrier that stays down, a lost carrier that rests, the cost class before the order of the list, and a cheaper carrier
+that is down. `a_resume_tries_the_cheapest_class_first_and_the_list_for_a_tie` is the table of `order`. Not measured:
+the time of a handover from `tcp` to `ws` through a proxy; the carriers of the build features were not run in a
+handover (the default build has `unix` and `memory` only).
 
 # T-687: link: a degraded-link profile that sets each timeout of the session (GitHub #498)
 

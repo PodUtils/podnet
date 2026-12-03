@@ -313,8 +313,8 @@ removes both files at its stop. The token is never in the ready document, `statu
     is no number or names no link or stream gets 64. They need the token and the user check, like every verb: a refused
     request changes nothing.
   * `reconnect` (`"link":ID`): reset the streams of the link (the ids are in `reset_streams`), end the link, and dial again
-    with the same key, carrier, address, allow list and settings. A reconnect always makes a new session (the resume of
-    `session` is not used by `link connect`), so the streams that ran end with a reset. The dial must reach the peer that the
+    with the same key, carrier, address, allow list and settings. A reconnect always makes a new session (also with
+    `--resume`: see "A resumable link"), so the streams that ran end with a reset. The dial must reach the peer that the
     old link proved; another key exits 77, and a name keeps its fingerprint (`--name`). When the dial fails, no link is left
     and the instance exits 69.
   * `rotate` (`"link":ID`): dial a new link first (make before break), pin it for the streams that open from now on (a pin on
@@ -808,7 +808,7 @@ carrier, or a carrier that only one way of a firewall lets through.
   exits 69 when no link is left.
 * No half takes over the bytes or the control of the other half: there is no fallback and no silent promotion (the ruling of
   2026-11-14, [decisions.md](decisions.md), "The split session: a lost half ends the session"). A session that must outlive the
-  loss of a carrier runs over the resumable layer (`pod-session`, `podnet::session`).
+  loss of a carrier runs over the resumable layer: see "A resumable link".
 * A chain of `--egress` elements is for the `tcp` carrier only: a split session with `--egress` exits 64.
 * The direction split of the router (`splits:` of a group, [router.md](router.md)) puts the two directions of a UDP flow on two
   uplinks. With `tcp=FINGERPRINT@UP|DOWN` it also dials a split session to a far host that runs `link listen 'UP|DOWN'
@@ -821,6 +821,59 @@ podnet link listen '/run/up.sock|/run/down.sock' --up-carrier unix --down-carrie
 podnet link dial 'SERVER-FINGERPRINT@t.example.com|SERVER-FINGERPRINT@203.0.113.7:443' --up-carrier dns --down-carrier tcp \
     --dns-server 10.0.0.2:53 --allow servers.txt
 ```
+
+## A resumable link
+
+`--resume[=WINDOW]` of `link listen`, `link dial` and `link connect` runs the link over the resumable session of `pod-session`
+(T-685, GitHub #498). The far end keeps a session whose carrier is lost for the window. The dialer dials a new carrier in that
+time, proves the secret of the session, and each side sends again from the offset of the other. The streams of the link go on with
+no byte lost and no new session.
+
+* WINDOW is `N`, `Ns`, `Nm` or `Nh` (seconds, minutes, hours). `--resume` with no value is `10m`. Use `--resume=WINDOW`, with the
+  `=`. The range is 10 minutes to 72 hours (the ceiling of `pod-session`). A window out of the range, or another form, exits 64
+  with one line.
+* Give `--resume` at both ends. The listener names its window in the first record, and the dialer waits as long as the listener
+  keeps the session. A dialer with `--resume` and a listener without it do not agree on the bytes: the link does not start.
+* The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
+* The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
+  unacknowledged bytes, not the whole stream.
+* When the window ends with no new carrier, or the far end forgot the session, `link dial` exits 69 with `the resume window of N s
+  ended` (`ResumeExpired`). The listener forgets a session each 30 s after its window ended.
+* No relay with a cap is between the two ends, so the session does not move to a new carrier while its carrier lives.
+* `reconnect` and `rotate` of `link connect` make a new session, as without `--resume`.
+* `--resume` and `--up-carrier` exit 64: a split session does not run over the resumable layer.
+
+A list of carriers in `--carrier` gives the session more than one road (T-686). The first carrier of the list opens the session.
+After a loss, the session resumes on the cheapest carrier that answers: the cost class of `link carriers` (`low` to `highest`),
+then the order of the list for an equal class. This is not the connection migration of QUIC: each carrier is its own connection,
+of any kind.
+
+* `--address CARRIER=ADDRESS` gives the address of each carrier that is not the first, in the form of that carrier. A carrier of
+  the list with no `--address`, an `--address` of a carrier that is not in the list, a name twice in the list, or a list without
+  `--resume` exits 64. The query of the address (`?key=value`) sets the flags of each carrier of the list.
+* The listener opens one door for each carrier of the list, and a resume on any door joins its session. The ready document has
+  `resume_s` and `carriers` (each `carrier` and `address`).
+* The lost carrier rests for the backoff of `pod_core::backoff` (1 s, then 2 s, 4 s and on to 30 s, each with a random factor),
+  and so does a carrier whose dial failed. A dial has 20 s. When no carrier answers, the session tries again after its backoff,
+  until the window ends.
+* A resume on another carrier is a handover. The dialer prints one line `podnet: link: handover from tcp to ws after LOSS: N bytes
+  sent again`; the listener prints `podnet: link: handover from tcp to ws after the loss of the carrier: the dialer resumed the
+  session`. A resume on the same carrier prints `link: resumed on tcp after LOSS: N bytes sent again`.
+* The row of each link of `status` (the control socket, `link status`) has `session`: `window_s`, `carrier` (the carrier that
+  carries the session now), `resumes`, `handovers`, `last_loss` and `last_handover`. It is `null` without `--resume`. The text of
+  `link status` adds `session on CARRIER (window N s) resumes N handovers N`.
+* The session stays on its new carrier until that carrier is lost.
+
+```sh
+podnet link listen 203.0.113.7:443 --carrier tcp,ws --address ws=203.0.113.7:8443 --resume=12h --allow allowed.txt \
+    --to 127.0.0.1:22
+podnet link dial SERVER-FINGERPRINT@203.0.113.7:443 --carrier tcp,ws --address ws=SERVER-FINGERPRINT@wss://203.0.113.7:8443/link \
+    --resume=12h --allow servers.txt
+```
+
+Proof: `tests/link_resume.rs` (a window of 10 minutes, 1 hour and 12 hours: a gap of the window less 5 s carries 1 MiB with an
+equal digest, a gap of the window and 1 s ends with `ResumeExpired`; a carrier cut in the middle of 1 MiB hands the session over to
+the next cheapest carrier, with one session at the far end and the handover in the status and the log) and `tests/cli/link.rs`.
 
 ## The ARQ under a link
 
@@ -1231,9 +1284,9 @@ library ([build.md](build.md), "The C library"). Linux only.
 
 | Code | Case |
 | --- | --- |
-| 64 | A bad flag or value: an unknown carrier, a ring out of its limits, the `icmp` carrier with no `--allow-raw icmp`, a regular file at the address, no `--peer` or `--allow`; a chain of more than 8 elements, a network that is not an element, a chain with a carrier that is not `tcp`. |
+| 64 | A bad flag or value: an unknown carrier, a ring out of its limits, the `icmp` carrier with no `--allow-raw icmp`, a regular file at the address, no `--peer` or `--allow`; a chain of more than 8 elements, a network that is not an element, a chain with a carrier that is not `tcp`; a `--resume` window out of 10 minutes to 72 hours, a list of carriers without `--resume`, a carrier of the list with no `--address`. |
 | 66 | The allow list file is missing. |
-| 69 | The address is held by a live listener, no listener answers, the host refuses the carrier (the `icmp` carrier with no `CAP_NET_RAW`), or a peer has another uid; an element of a chain that cannot be built or dialed; with `--seal`, `ResumeExpired` (three failed RESUME records); a split session that lost a half (`up-carrier lost`, `down-carrier lost`). |
+| 69 | The address is held by a live listener, no listener answers, the host refuses the carrier (the `icmp` carrier with no `CAP_NET_RAW`), or a peer has another uid; an element of a chain that cannot be built or dialed; with `--seal`, `ResumeExpired` (three failed RESUME records); with `--resume`, the end of the window (`ResumeExpired`); a split session that lost a half (`up-carrier lost`, `down-carrier lost`). |
 | 71 | The key file or the allow list file has a mode that others can use. |
 | 77 | A peer is not in the allow list, or it did not prove its key. On `tcp`: a key that the handshake refused. On `s3`: no key of the bucket, or a key that the bucket refused (403). With `--seal`: the end of a stream is not the expected key, or its key is not in the allow list. |
 | 78 | The allow list has a line that is no peer, or more than 4096 entries; a duplicate element or a cycle in a chain; with `--seal`, a suite that the two ends do not share. |
@@ -1261,7 +1314,8 @@ Third-party roads share one interface (`podnet::roads::third_party::ThirdPartyRo
 ## Library
 
 `podnet::link` opens a link over a carrier (`dial`, `listen`, `Door::accept`, `Door::accept_peer`, `unix_pair`, `memory_pair`). `podnet::session` runs
-a link over a session that resumes after the loss of its carrier, in 10 minutes. `podnet::carriers` is the registry (including `third_party_roads`). `podnet::roads::third_party` holds the third-party road codecs (`irc`, `mqtt`, `syncthing`), watch probes, `front=` health checks, and fallback adapter selection.
+a link over a session that resumes after the loss of its carrier, in a window of 10 minutes to 72 hours (`parse_window`,
+`check_window`); `podnet::session::ladder` gives it a list of carriers, the cheapest first (`Ladder`, `Rung`, `Gate`, `Status`). `podnet::carriers` is the registry (including `third_party_roads`). `podnet::roads::third_party` holds the third-party road codecs (`irc`, `mqtt`, `syncthing`), watch probes, `front=` health checks, and fallback adapter selection.
 `podnet::identity` is the key and the allow list. `podnet::hello` is the hello. `podnet::mesh_announce` is the signed announcement. `podnet::mesh_table` is the route table of the mesh. `podnet::link_announce` sends and takes the announcements on a link. `podnet::link_arq` runs a link over the ARQ of `pod-link` over any lossy carrier of datagrams. `podnet::link_forward` forwards a stream through the mesh. `podnet::link_chain` checks and brings up a chain of `--egress` elements (`Plan::parse`, `open`, `check`). `podnet::link_tcp` (feature `tcp`) makes the TCP carrier from the key and the allow list (`carrier`, `carrier_via` over a chain),
 listens (`listen`) and dials (`dial`, which gives the key that the listener proved). `podnet::link_ws` (feature `ws`) and `podnet::link_h2` (feature `h2`) have the same calls for the WebSocket and the HTTP/2 carrier. `podnet::link_keyed` opens the other carriers that pin the keys by name (`dial`, `listen`, `Tune`): `podnet::link_quic` (feature `quic`) `podnet::link_udp` (feature `udp`) `podnet::link_poll` (feature `poll`), `podnet::link_dns` (feature `dns`) and `podnet::link_icmp` (feature `icmp`).
 The streams, the windows and the keepalive are the work of `pod-link` of PodUtils/podcrates. `crates/podnet-capi` is the C interface of the link (see The C library).

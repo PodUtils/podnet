@@ -2462,7 +2462,7 @@ case: a CI job on host A runs a build on host B over a link, and must get the st
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `src/cli/cmd/link/dial.rs` ends with `std::process::exit(0)` when the far end ended the
-  stream first (`:309`). The `exec` service logs the status of the program on the listener only.
+  stream first (`:326`). The `exec` service logs the status of the program on the listener only.
 - The frames of the link are in `pod-link` of podcrates: a new record form of a service may need an ask to podcrates.
 
 ## Approach

@@ -33,6 +33,8 @@ pub(crate) struct ConnectArgs {
     pub(crate) address: String,
     #[command(flatten)]
     pub(crate) carrier: CarrierArgs,
+    #[command(flatten)]
+    pub(crate) resume: super::resume::ResumeArgs,
     /// The fingerprint that the listener must prove (the line that its
     /// `podnet link listen` prints). Repeat it for more than one.
     #[arg(long, value_name = "FINGERPRINT", conflicts_with = "allow")]
@@ -75,16 +77,25 @@ pub(crate) struct ConnectArgs {
 }
 
 pub(crate) async fn connect(mut args: ConnectArgs, egress: Vec<String>) -> Result<()> {
-    args.address = super::apply_query(&args.address, &mut args.carrier)?;
+    let (address, plan) = super::resume::prepare(&args.address, &mut args.carrier, &args.resume)?;
+    args.address = address;
     let services = Arc::new(services_of(None, &args.services, args.announce)?);
-    let carrier = super::open_carrier(&args.carrier)?;
+    drop(super::open_carrier(&args.carrier)?);
     let allow = trusted(&args.allow, &args.peer)?;
     let me = Arc::new(identity::create(&identity::default_dir()?)?);
     let (chain, rows) =
         super::open_chain(&egress, &args.carrier, &args.address, args.check, args.json).await?;
     let via = chain.as_ref().map(podnet::link_chain::Opened::dial);
-    let (link, peer) =
-        super::dial_peer(carrier, &args.address, &me, allow.clone(), via.clone()).await?;
+    let dialed = super::resume::dial(
+        plan.as_ref(),
+        &args.carrier,
+        &args.address,
+        &me,
+        allow.clone(),
+        via.clone(),
+    )
+    .await?;
+    let (link, peer, session) = (dialed.link, dialed.peer, dialed.session);
     let shown = peer.display_fingerprint();
     if args.check {
         // No name, no control socket and no listener.
@@ -122,6 +133,7 @@ pub(crate) async fn connect(mut args: ConnectArgs, egress: Vec<String>) -> Resul
     // T-307: `reconnect` and `rotate` dial again with what this dial used.
     let dialer = Arc::new(Dialer {
         args: args.carrier.clone(),
+        plan: plan.clone(),
         address: args.address.clone(),
         me: me.clone(),
         allow: allow.clone(),
@@ -131,7 +143,7 @@ pub(crate) async fn connect(mut args: ConnectArgs, egress: Vec<String>) -> Resul
         _chain: std::sync::Mutex::new(chain),
     });
     hub.attach_redial(dialer.clone());
-    dialer.serve(&hub, link, peer);
+    dialer.serve(&hub, link, peer, session);
     let control = super::start_control(&hub, args.control.as_deref())?;
     let doc = serde_json::json!({
         "carrier": args.carrier.carrier,
@@ -185,6 +197,8 @@ pub(crate) async fn connect(mut args: ConnectArgs, egress: Vec<String>) -> Resul
 /// What a dial of `link connect` needs to be made again (T-307).
 struct Dialer {
     args: CarrierArgs,
+    /// The plan of --resume.
+    plan: Option<super::resume::Plan>,
     address: String,
     me: Arc<identity::Identity>,
     allow: identity::AllowList,
@@ -201,7 +215,15 @@ impl Dialer {
     /// the peer opens go to the services of --service, after the grant of the
     /// peer in the allow list (T-290). With no service, each stream gets the
     /// answer "no such service". The task ends with the link.
-    fn serve(&self, hub: &Arc<Hub>, link: Arc<Link>, peer: PublicKey) -> u64 {
+    /// With --resume, `session` is the status of the session, shown in
+    /// `status`, and the task of its layer, which lives as long as the link.
+    fn serve(
+        &self,
+        hub: &Arc<Hub>,
+        link: Arc<Link>,
+        peer: PublicKey,
+        session: Option<Session>,
+    ) -> u64 {
         let shown = peer.display_fingerprint();
         let slot = hub.hold(
             link.clone(),
@@ -211,6 +233,10 @@ impl Dialer {
             "dialer",
         );
         let id = slot.id();
+        let end = session.map(|(status, end)| {
+            slot.attach_session(status);
+            end
+        });
         let streams = Streams {
             hub: hub.clone(),
             services: self.services.clone(),
@@ -233,12 +259,25 @@ impl Dialer {
             .mesh
             .as_ref()
             .map(|(mesh, weight)| Guard::start(mesh, &link, peer, *weight, INTERVAL_MS));
-        tokio::spawn(accept_streams(link, slot, streams, guard));
+        tokio::spawn(accept_streams(link, slot, streams, (guard, end)));
         id
     }
 }
 
-async fn accept_streams(link: Arc<Link>, slot: Slot, streams: Streams, _guard: Option<Guard>) {
+/// The status of a resumable session and the task of its layer.
+type Session = (
+    Arc<podnet::session::ladder::Status>,
+    podnet::session::SessionEnd,
+);
+
+/// Serve the streams of `link`. `_held` lives as long as the link: the
+/// guard of the announcements, and the task of the layer of --resume.
+async fn accept_streams(
+    link: Arc<Link>,
+    slot: Slot,
+    streams: Streams,
+    _held: (Option<Guard>, Option<podnet::session::SessionEnd>),
+) {
     while let Ok(stream) = link.accept().await {
         streams.spawn(stream, &slot);
     }
@@ -251,15 +290,16 @@ async fn accept_streams(link: Arc<Link>, slot: Slot, streams: Streams, _guard: O
 impl Redial for Dialer {
     fn redial<'a>(&'a self, hub: &'a Arc<Hub>, expect: &'a PublicKey) -> Dialing<'a> {
         Box::pin(async move {
-            let carrier = super::open_carrier(&self.args)?;
-            let (link, peer) = super::dial_peer(
-                carrier,
+            let dialed = super::resume::dial(
+                self.plan.as_ref(),
+                &self.args,
                 &self.address,
                 &self.me,
                 self.allow.clone(),
                 self.via.clone(),
             )
             .await?;
+            let (link, peer) = (dialed.link, dialed.peer);
             let shown = peer.display_fingerprint();
             // The new link proves the key of the old one, and the name keeps
             // its fingerprint (T-308).
@@ -277,7 +317,7 @@ impl Redial for Dialer {
                 link.close().await;
                 return Err(err);
             }
-            Ok(self.serve(hub, Arc::new(link), peer))
+            Ok(self.serve(hub, Arc::new(link), peer, dialed.session))
         })
     }
 }

@@ -4,12 +4,15 @@ mod connect;
 mod dial;
 mod door;
 mod info;
+mod keyed;
 pub(crate) mod listen;
 mod p2p;
 mod query;
+mod resume;
 pub(crate) mod services;
 mod swap;
 
+use keyed::{h2, tcp, ws};
 use query::apply_query;
 
 use std::path::{Path, PathBuf};
@@ -367,132 +370,6 @@ pub(super) async fn listen_door(
         Chosen::Keyed("ws") => ws::listen(me, allow, address).await,
         Chosen::Keyed("h2") => h2::listen(me, allow, address).await,
         Chosen::Keyed(_) => tcp::listen(me, allow, address).await,
-    }
-}
-
-#[cfg(feature = "tcp")]
-mod tcp {
-    use super::*;
-
-    pub(super) async fn dial(
-        me: &Identity,
-        allow: AllowList,
-        address: &str,
-        via: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        let carrier = match via {
-            Some(via) => podnet::link_tcp::carrier_via(me, &allow, via),
-            None => podnet::link_tcp::carrier(me, &allow),
-        };
-        podnet::link_tcp::dial(&carrier, &allow, address, Settings::default()).await
-    }
-
-    pub(super) async fn listen(me: &Identity, allow: &AllowList, address: &str) -> Result<Door> {
-        let carrier = podnet::link_tcp::carrier(me, allow);
-        podnet::link_tcp::listen(&carrier, address).await
-    }
-}
-
-/// This build has no `tcp` carrier: `open_carrier` already exited 69.
-#[cfg(not(feature = "tcp"))]
-mod tcp {
-    use super::*;
-
-    pub(super) async fn dial(
-        _: &Identity,
-        _: AllowList,
-        _: &str,
-        _: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        podnet::build_features::require("tcp").map(|()| unreachable!())
-    }
-
-    pub(super) async fn listen(_: &Identity, _: &AllowList, _: &str) -> Result<Door> {
-        podnet::build_features::require("tcp").map(|()| unreachable!())
-    }
-}
-
-#[cfg(feature = "ws")]
-mod ws {
-    use super::*;
-
-    pub(super) async fn dial(
-        me: &Identity,
-        allow: AllowList,
-        address: &str,
-        via: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        let carrier = match via {
-            Some(via) => podnet::link_ws::carrier_via(me, &allow, via),
-            None => podnet::link_ws::carrier(me, &allow),
-        };
-        podnet::link_ws::dial(&carrier, &allow, address, Settings::default()).await
-    }
-
-    pub(super) async fn listen(me: &Identity, allow: &AllowList, address: &str) -> Result<Door> {
-        let carrier = podnet::link_ws::carrier(me, allow);
-        podnet::link_ws::listen(&carrier, address).await
-    }
-}
-
-/// This build has no `ws` carrier: `open_carrier` already exited 69.
-#[cfg(not(feature = "ws"))]
-mod ws {
-    use super::*;
-
-    pub(super) async fn dial(
-        _: &Identity,
-        _: AllowList,
-        _: &str,
-        _: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        podnet::build_features::require("ws").map(|()| unreachable!())
-    }
-
-    pub(super) async fn listen(_: &Identity, _: &AllowList, _: &str) -> Result<Door> {
-        podnet::build_features::require("ws").map(|()| unreachable!())
-    }
-}
-
-#[cfg(feature = "h2")]
-mod h2 {
-    use super::*;
-
-    pub(super) async fn dial(
-        me: &Identity,
-        allow: AllowList,
-        address: &str,
-        via: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        let carrier = match via {
-            Some(via) => podnet::link_h2::carrier_via(me, &allow, via),
-            None => podnet::link_h2::carrier(me, &allow),
-        };
-        podnet::link_h2::dial(&carrier, &allow, address, Settings::default()).await
-    }
-
-    pub(super) async fn listen(me: &Identity, allow: &AllowList, address: &str) -> Result<Door> {
-        let carrier = podnet::link_h2::carrier(me, allow);
-        podnet::link_h2::listen(&carrier, address).await
-    }
-}
-
-/// This build has no `h2` carrier: `open_carrier` already exited 69.
-#[cfg(not(feature = "h2"))]
-mod h2 {
-    use super::*;
-
-    pub(super) async fn dial(
-        _: &Identity,
-        _: AllowList,
-        _: &str,
-        _: Option<Arc<dyn podnet::network::Dial>>,
-    ) -> Result<(Link, PublicKey)> {
-        podnet::build_features::require("h2").map(|()| unreachable!())
-    }
-
-    pub(super) async fn listen(_: &Identity, _: &AllowList, _: &str) -> Result<Door> {
-        podnet::build_features::require("h2").map(|()| unreachable!())
     }
 }
 

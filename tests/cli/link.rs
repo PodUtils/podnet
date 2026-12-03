@@ -679,3 +679,69 @@ fn close_ends_a_link_instance_only() {
     );
     assert_eq!(host.run(&["stop", "sw"]).status.code(), Some(0));
 }
+
+/// `--resume` (T-685, T-686): a window out of 10 minutes to 72 hours, a
+/// list of carriers without --resume, and a carrier of the list with no
+/// address exit 64 with one line, before any socket opens.
+#[test]
+fn a_resume_out_of_its_rules_exits_64_with_one_line() {
+    let install = Install::new();
+    let sock = install.path("l.sock");
+    let sock = sock.to_str().unwrap();
+    let rows: [&[&str]; 7] = [
+        &["--resume=9m"],
+        &["--resume=73h"],
+        &["--resume=ten"],
+        &["--carrier", "unix,memory"],
+        &["--resume", "--carrier", "unix,memory"],
+        &["--resume", "--carrier", "unix,unix"],
+        &["--resume", "--carrier", "unix,memory", "--address", "tcp=x"],
+    ];
+    for row in rows {
+        let mut args = vec!["link", "dial", sock, "--peer", "SHA256:x"];
+        args.extend_from_slice(row);
+        let out = install.run(&args);
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{row:?}: {err}");
+        assert_eq!(err.lines().count(), 1, "{row:?}: {err}");
+    }
+}
+
+/// A dialer with --resume reaches the service of a listener with --resume
+/// over the session; the ready document names the window and the carriers.
+#[test]
+fn a_dialer_with_resume_reaches_the_service_over_the_session() {
+    let server = Install::new();
+    let client = Install::new();
+    let (sfp, cfp) = (server.fingerprint(), client.fingerprint());
+    let origin = server.path("origin.sock");
+    echo(&origin);
+    let sock = server.path("l.sock");
+    let allow = server.allow("allow", &[&cfp]);
+    let to = format!("unix:{}", origin.display());
+    let l = server.listener(&sock, &allow, &["--to", &to, "--resume=1h"]);
+    assert_eq!(l.ready["resume_s"], 3600, "{}", l.ready);
+    assert_eq!(l.ready["carriers"][0]["carrier"], "unix", "{}", l.ready);
+    let mut dial = client
+        .command(&[
+            "link",
+            "dial",
+            sock.to_str().unwrap(),
+            "--peer",
+            &sfp,
+            "--resume=1h",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    dial.stdin
+        .take()
+        .unwrap()
+        .write_all(b"over a session")
+        .unwrap();
+    let out = dial.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "over a session");
+}
