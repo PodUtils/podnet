@@ -18443,7 +18443,7 @@ target and `road_network` passed. No CI run (the branch is not pushed).
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** done
+**Status:** open
 
 ## Problem
 
@@ -18460,9 +18460,10 @@ the next run (11 passed, 24.65 s).
 
 ## Approach
 
-1. Measure the launch and the run apart (the `start` and `report` marks of the trace) under a load of 6 on 4 CPUs.
-2. If the run keeps its 13.5 s and only the launch grows, bound the run in the test (the document holds no time; add
-   one, or read the trace), not the wall time.
+1. Measure each part after the deadline with a debug line of its start and end, under six busy loops on 4 CPUs.
+2. Bound the part that overruns: move a blocking step into `spawn_blocking` under `late()`, and run the local rows
+   (`git`, `carriers`, `local`) at the start of the run, at the same time as the probes.
+3. Keep the test of the first try; the bound of 15.5 s holds under the load of the full suite.
 
 ## Prove
 
@@ -18470,11 +18471,21 @@ the next run (11 passed, 24.65 s).
 cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit
 ```
 
-## Done
+## Correction
 
-2026-12-03, the commit of this entry. The test measures a warm launch of the binary under the same load (the shortest
+2026-12-03, first try (commit `0c9abf32`): 2026-12-03, the commit of this entry. The test measures a warm launch of the binary under the same load (the shortest
 of three runs of `podnet --version`) and bounds the wall time less that launch at 15.5 s
 in `doctor_quick_ends_in_the_limit` (`tests/doctor.rs`). The lower bound of 14 s stays. `cargo test -p podnet --test doctor`: 11 passed (19.63 s, beside two builds of workers).
+
+2026-12-03, the same day: the first try is not enough. Under a load of 5 on 4 CPUs the launch took 0.08 s and the run
+16.27 s (`sh scripts/agent/check.sh`), and with six busy loops on 4 CPUs the run took 19.2 to 21.6 s. A run by hand
+(`podnet --proxy http://127.0.0.1:PORT doctor --json --quick --timeout 10` through a proxy that answers CONNECT after
+8 s, with `PODNET_EDGE=192.0.2.1:7844`) started at 04:59:16.85 and ended at 04:59:37.86: the last debug line was at
+04:59:32.25, and the child `git --version` of the row `git` started at 04:59:37.65. So a part after the deadline of
+13.5 s blocks for about 5 s, and only under load. The suspects: a step that blocks a worker thread inside an async
+`select!` (the lookup of the STUN names of `nat_check::nat` through `resolve::plain()`, the clock, the SSH relay),
+and the rows that run after the deadline with no bound (`git_check::git`, `carrier_check::carriers`,
+`census::local`).
 
 # T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release
 
