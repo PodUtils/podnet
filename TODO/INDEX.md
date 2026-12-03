@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**696 entries: 26 open, 6 partial, 25 blocked, 639 done.**
+**696 entries: 22 open, 6 partial, 25 blocked, 643 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 12 | 3 | 9 | 326 | 350 |
-| P3 | 14 | 2 | 14 | 215 | 245 |
-| **All** | 26 | 6 | 25 | 639 | 696 |
+| P2 | 11 | 3 | 9 | 327 | 350 |
+| P3 | 11 | 2 | 14 | 218 | 245 |
+| **All** | 22 | 6 | 25 | 643 | 696 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -737,8 +737,8 @@ M8 Overlays, M9 Later.
 | [T-714](fixes.md) | P2 | S | M5 | defect | open | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
 | [T-715](fixes.md) | P3 | S | M5 | defect | open | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
 | [T-716](fixes.md) | P3 | S | M5 | defect | open | forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value |
-| [T-717](fixes.md) | P3 | S | M5 | defect | open | link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 |
-| [T-718](fixes.md) | P3 | S | M5 | defect | open | link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' |
-| [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
+| [T-717](fixes.md) | P3 | S | M5 | defect | done | link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 |
+| [T-718](fixes.md) | P3 | S | M5 | defect | done | link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' |
+| [T-719](fixes.md) | P2 | S | M5 | defect | done | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
 | [T-720](fixes.md) | P2 | S | M5 | defect | open | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
-| [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
+| [T-721](fixes.md) | P3 | S | M5 | defect | done | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |

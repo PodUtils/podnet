@@ -19560,7 +19560,7 @@ cargo test --workspace an_expect_of_the_wrong_length_exits_64
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19568,19 +19568,35 @@ The UDP carriers resolve with another path, which gives another code, the words 
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/link_quic.rs`, `src/link_udp.rs`, `pod_link::pin::resolve` of podcrates v0.87.0.
+- `Quic` and `Udp` resolve with `tokio::net::lookup_host` when the caller gives no resolver (`with_resolver`): no pins of
+  `--resolve`, no DoH, and `CarrierError::io` with the words of the system (69).
+- With a resolver, `pod-link` keeps the `pod_core::Failure` of stage `dns` inside an `io::Error` source, where the chain of
+  the error does not show it, and its text does not hold the words `could not resolve`.
+- `hop::of` did not read a hop under `exit::fault`: the source of `Faulted` skips its inner error.
 
 ## Approach
 
-1. The `quic` and `udp` carriers resolve through the resolver chain of podnet (the pins of `--resolve` apply) and give 68 with the line and the step of `tcp`.
-2. A table test over the carriers: a name under `.invalid` gives 68 and one line with the step.
+1. `link_quic::carrier` and `link_udp::carrier` take `crate::egress::resolver()` (the chain of `src/resolve.rs`).
+2. `link::fault_at` reads the `Failure` in the source of the carrier error, and a stage `dns` puts the error at the hop
+   `dns`: exit 68 and the line of the hop with `--resolve HOST=IP`.
+3. `hop::of` reads an `AtHop` under a `Faulted`, as `exit::code_of` does.
+4. A table test over the carriers, and a row of a pin of `--resolve` on `quic` and `udp`.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_name_that_does_not_resolve_exits_68_on_each_carrier
 ```
+
+## Done
+
+2026-12-03, commit `95f9baa2`. `link dial FP@nohost.invalid:19099 --carrier quic` (or `udp`) exits 68 with the line of the
+`dns` hop and the step `give the address with --resolve HOST=IP`, as `tcp`, `ws` and `h2`. With `--resolve
+nohost.invalid=127.0.0.1` the dial of `quic` and `udp` goes to 127.0.0.1 (no listener there: exit 69 at once).
+Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_each_carrier`
+(`cargo test --features release --test link_carrier_words a_name_that_does_not_resolve_exits_68_on_each_carrier`): ok.
+`cargo test -p podnet-core`: 176 passed.
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
@@ -19589,7 +19605,7 @@ cargo test --workspace a_name_that_does_not_resolve_exits_68_on_each_carrier
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19597,19 +19613,38 @@ The UDP carriers do not read the ICMP port unreachable of a connected UDP socket
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `pod_link::quic::Quic::connect`, `pod_link::udp::Udp::connect` and `pod_quic::endpoint::system` of podcrates v0.87.0.
+- The QUIC endpoint and the KCP of `pod-link` send from a socket that is not connected: Linux gives no ECONNREFUSED to it,
+  and the dial waits for the time limit of the handshake (10 s, exit 124). The error does not reach podnet; no COORD issue
+  is necessary, as podnet can see the ICMP error on its own socket.
+- Lab no-loopback (the addendum of the orchestrator): `udp` gives ENETUNREACH of `sendto` at once (69); the QUIC endpoint
+  drops the error of its send and waits 10 s.
 
 ## Approach
 
-1. Use a connected UDP socket and read ECONNREFUSED: exit 69 at once with `no listener answers at ADDRESS` and the step. Where the code is in `pod-link` or `quinn`, read the error in podnet if it surfaces, and write a COORD issue `(to podcrates)` if it does not.
-2. A table test over `quic` and `udp`: a closed loopback port exits 69 in less than 2 s.
+1. `src/link_keyed/reach.rs`: beside the dial of `quic` and `udp` (`link_keyed::raced`), a UDP socket connected to the
+   address of the listener sends one empty datagram, up to three times in 1.4 s. ECONNREFUSED ends the dial at once with 69
+   and `no listener answers at ADDRESS: check the address and the port, ...`; ENETUNREACH and EHOSTUNREACH (on `connect`,
+   `send` or `recv`) end it with 69 and `no route reaches ADDRESS: ...`. A listener drops the empty datagram (QUIC and the
+   KCP listener drop a datagram shorter than their header). No sign: the dial decides alone.
+2. A table test: a closed loopback port, and an address with no route (`unshare -rn`, its loopback is down), on `quic` and
+   `udp`: exit 69 in less than 2 s, one line, no `os error`.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_closed_port_exits_69_at_once_on_the_udp_carriers
 ```
+
+## Done
+
+2026-12-03, commit `95f9baa2`. `link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener exits 69 in 0.2 s
+with `the quic carrier: no listener answers at 127.0.0.1:19099: check the address and the port, and that podnet link
+listen runs there`. In a network namespace with no route (`unshare -rn`, the case of the lab no-loopback) both exit 69 at
+once with `no route reaches 127.0.0.1:19099: the network is unreachable from this host; ...`.
+Test: `cargo test --features release --test link_carrier_words a_closed_port_exits_69_at_once_on_the_udp_carriers`: ok
+(the row with no route runs where `unshare -rn` runs; it ran here). Unit test:
+`link_keyed::reach::tests::the_words_name_the_cause_without_the_os_text`: ok.
 
 # T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
 
@@ -19618,7 +19653,7 @@ cargo test --workspace a_closed_port_exits_69_at_once_on_the_udp_carriers
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19626,19 +19661,41 @@ The error chain keeps the Debug form of the TLS error under the line of podnet.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/link.rs` (`carrier_fault`), `pod_link::pin::tls_error` and `pod_tls::peer::Refusal` of podcrates v0.87.0.
+- `pod-link` writes `TEXT: {Refusal}` (the key as `SHA256:...` and the display form) and keeps the `io::Error` of the
+  handshake as the source. The Display of `rustls::CertificateError::Other` is the Debug form
+  `Other(OtherError(Unpinned(PublicKey(..))))`. `{err:#}` of the listener log joins the text and each cause again: the key
+  five times. The dialer line had the key three times.
+- The text comes from `pod-link` and `pod-tls`; podnet cuts it in `carrier_fault`, the one way of each carrier failure.
 
 ## Approach
 
-1. The line of an unpinned key is one line of podnet: the key once (the fingerprint form), and the step (check `--peer`, or add the key to the allow list). Cut the chain under it. If the Debug form comes from `pod-link` or `pod-tls`, cut it in podnet and write a COORD issue `(to podcrates)`.
-2. A table test over the carriers: the line has the key once, no `(` of a Debug form, and the step.
+1. `src/link/words.rs`: for `Refused` with a `Refusal` and for `KeyRefused`, one line of podnet: the carrier, the peer
+   address, the key once in the form that `podnet link status` prints, and the step. The dialer: `check the key of the
+   address and --peer`, or `add the fingerprint of this install to the allow list of the listener`. The listener: `add it
+   to the file of --allow`, or `the dialer pins another key`. No cause under the line; the text of `pod-link` goes to the
+   debug log.
+2. The side comes from the caller: `link::accept_fault` for the accept of a door, `carrier_fault` for a dial.
+3. A table test over `tcp`, `ws`, `h2`, `quic` and `udp`, dialer and listener, another key and a stranger.
 
 ## Prove
 
 ```sh
 cargo test --workspace an_unpinned_key_gives_one_line_with_the_key_once
 ```
+
+## Done
+
+2026-12-03, commit `95f9baa2`. `podnet::link::fault_at` gives a refused key one line of podnet with exit 77, for example
+`the quic carrier: the handshake with 127.0.0.1:19011: the listener proved the key 6KF2VZZB-...-C7RSZN5E, not the key of
+the address: check the key of the address and --peer`; the listener logs `the handshake of ADDR: the dialer refused the
+key of this end: the dialer pins another key; ...`. Same on `tcp`, `ws`, `h2`, `quic` and `udp`. The old tests of
+`tests/link_tcp.rs`, `tests/link_ws.rs` and `tests/link_h2.rs` read the display form of the key now.
+Test: `cargo test --features release --test link_carrier_words an_unpinned_key_gives_one_line_with_the_key_once`:
+ok (rows: 5 carriers, another key and a stranger, the dialer and the listener where the carrier reports the refusal; the
+`ws` listener cuts a stranger with no error). The suites `link_tcp`, `link_ws`, `link_h2`, `link_quic`, `link_udp`,
+`link_poll`, `link_sse`, `link_httppoll`, `link_icmp`, `link_s3`, `link_split`, `link_resume` and `link_dns` pass with
+`--features release`.
 
 # T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
 
@@ -19676,7 +19733,7 @@ cargo test --workspace listens_holds_each_door_of_a_list_of_carriers
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19684,16 +19741,29 @@ The LOSS text is the raw text of the TLS library, with a link for programmers of
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/session/ladder.rs` (`Ladder::note`, `Status::resumed`).
+- The `why` of `pod_session::resume::Note::Lost` is the text of the failed read of the link: rustls writes `peer closed
+  connection without sending TLS close_notify: https://docs.rs/rustls/...#unexpected-eof`. The ladder kept it in
+  `last_loss`, the loss line and the handover line.
 
 ## Approach
 
-1. Map the unexpected EOF of TLS to `the far end closed the connection with no TLS close`; keep the raw text out of the lines (it may go to the debug log).
-2. A test of the loss line for an EOF with no close_notify.
+1. `exit::tls_eof` (in `exit::tidy`) writes the text of rustls and its link as `the far end closed the connection with no
+   TLS close`. Each line of `exit::text` gets it too.
+2. `Ladder::note` puts `why` of `Lost` and `Retry` through `exit::tidy`; the raw text goes to the debug log.
+3. A test of the loss line, the resume line and `last_loss`; a table test of `tls_eof`.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_loss_line_names_the_close_in_the_words_of_podnet
 ```
+
+## Done
+
+2026-12-03, commit `95f9baa2`. The loss line is `link: the carrier tcp was lost: the link failed: the far end closed the
+connection with no TLS close; the session waits up to ...`; the handover and resume lines and `last_loss` of `link
+status` carry the same words. `RUST_LOG=debug` logs the raw text.
+Tests: `session::ladder::tests::a_loss_line_names_the_close_in_the_words_of_podnet`
+(`cargo test --features release --lib a_loss_line_names_the_close_in_the_words_of_podnet`): ok;
+`cargo test -p podnet-core the_tls_eof_of_rustls_is_the_words_of_podnet`: ok.
