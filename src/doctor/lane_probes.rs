@@ -244,23 +244,11 @@ impl Pending {
     /// The results. A probe that is not done at `end` (`--quick`) is
     /// `unknown`. `edge` is the result of the probe of UDP 7844.
     pub(super) async fn finish(self, end: Option<tokio::time::Instant>, edge: &Egress) -> Probes {
-        let late = || async move {
-            match end {
-                Some(end) => tokio::time::sleep_until(end).await,
-                None => std::future::pending().await,
-            }
-        };
-        let masque_udp = tokio::select! {
-            r = self.udp => match r {
-                Ok(udp) => udp.lane(edge),
-                Err(e) => LaneProbe::unknown(format!("the probe did not run: {e}")),
-            },
-            () = late() => LaneProbe::unknown(LATE),
-        };
-        let ws_upgrade = tokio::select! {
-            r = self.ws => r.unwrap_or_else(|e| LaneProbe::unknown(format!("the probe did not run: {e}"))),
-            () = late() => LaneProbe::unknown(LATE),
-        };
+        // T-651: a probe that ended before `end` keeps its result.
+        let masque_udp = super::runner::bounded(self.udp, end, |why| Udp::Skipped(why.into()))
+            .await
+            .lane(edge);
+        let ws_upgrade = super::runner::bounded(self.ws, end, |why| LaneProbe::unknown(why)).await;
         Probes {
             masque_udp,
             ws_upgrade,

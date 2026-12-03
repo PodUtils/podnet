@@ -63,19 +63,48 @@ pub struct Options {
 /// The time limit of `--quick`, measured from the launch of the process.
 pub const QUICK_LIMIT: Duration = Duration::from_secs(15);
 
-/// The launch cost that `--quick` leaves inside [`QUICK_LIMIT`]: 1.33 s on
-/// the 2026-11-21 host, so the run budget is 13.5 s of the 15 s.
-pub const QUICK_RESERVE: Duration = Duration::from_millis(1_500);
+/// The time that `--quick` leaves inside [`QUICK_LIMIT`] after the run: the
+/// print of the report and the exit (0.32 to 0.43 s under a load of 9 on 4
+/// CPUs, T-651).
+pub const QUICK_RESERVE: Duration = Duration::from_millis(750);
+
+/// The launch cost that `--quick` uses when the process did not call
+/// [`mark_launch`] (a caller of the library).
+pub const LAUNCH_GUESS: Duration = Duration::from_secs(1);
+
+/// The time of the launch, from [`mark_launch`].
+static LAUNCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Keep the time of the launch of the process: call it first in `main`.
+/// The limit of `--quick` counts from this time (T-651): the launch cost
+/// grows with the load of the host.
+pub fn mark_launch() {
+    LAUNCH.get_or_init(Instant::now);
+}
+
+/// The time since [`mark_launch`], or [`LAUNCH_GUESS`] with no mark.
+pub fn since_launch() -> Duration {
+    LAUNCH.get().map_or(LAUNCH_GUESS, Instant::elapsed)
+}
+
 impl Options {
     /// The limits of `--quick`: one sample for each path and 15 s for the
-    /// whole command from launch.
+    /// whole command from launch. The run gets what the launch and
+    /// [`QUICK_RESERVE`] leave.
     pub fn quick() -> Self {
         Self {
             samples: 1,
-            deadline: Some(QUICK_LIMIT.saturating_sub(QUICK_RESERVE)),
+            deadline: Some(quick_deadline(since_launch())),
             ..Self::default()
         }
     }
+}
+
+/// The time of the run of `--quick` after a launch of `launch`.
+fn quick_deadline(launch: Duration) -> Duration {
+    QUICK_LIMIT
+        .saturating_sub(QUICK_RESERVE)
+        .saturating_sub(launch)
 }
 
 impl Default for Options {

@@ -2356,12 +2356,12 @@ The test asserts `parse("http://127.0.0.1").unwrap().port == 80` (or the ruled n
 
 ## Problem
 
-`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:173-184`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:128-189`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
+`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:202-213`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:128-189`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
 
 ## Premise
 
 - `--relay` and `--transport` are `global = true` in `TunnelOpts` (`src/cli/opts.rs:41-51`). `TunnelOpts` is flattened only into `tunnel` and `share` (`src/cli/cmd/tunnel.rs:21`, `src/cli/cmd/share.rs:22,62,114`). `DoctorArgs` has no `--relay` (`src/cli/cmd/host.rs:14-33`). A global flag does not reach a sibling command, so `doctor --relay X` most likely fails in clap. Not run (no build).
-- `targets()` has no argument (`src/doctor.rs:125`). `doctor()` calls `Options::default()` with three fields set (`src/cli/cmd/host.rs:322-341`).
+- `targets()` has no argument (`src/doctor.rs:154`). `doctor()` calls `Options::default()` with three fields set (`src/cli/cmd/host.rs:322-341`).
 - `src/doctor.rs` has 1305 lines in `scripts/size-allow.txt`. It can only shrink: move code out in the same commit (T-033).
 
 ## Approach
@@ -2930,7 +2930,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:160` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:164` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -3762,7 +3762,7 @@ cfb reads the document to qualify a host. The keys must not change within schema
 
 ## Premise
 
-- Read: `src/doctor.rs:267` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
+- Read: `src/doctor.rs:296` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
 - Read: `podnet doctor` has `--samples` and `--timeout` (`src/cli/cmd/host.rs`). It has no `--quick`. The default budget of the samples is 10 s (`Options::budget`).
 - Not measured: the time of a full run on a host with no egress.
 
@@ -3799,7 +3799,7 @@ Ask A-C-10 (P1): "A fixed JSON schema of the egress lanes for the node probe of 
 
 ## Premise
 
-- Read: `src/doctor.rs:237` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
+- Read: `src/doctor.rs:266` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
 - Read: the verdict words of the doctor are `ok`, `no` and others (`Verdict::name`). The lanes use `ok`, `fail` and `unknown`, so a map is necessary.
 - `ws_upgrade` has no probe now. `proxy` is the row of the proxy (T-184).
 
@@ -12892,7 +12892,7 @@ supervisor for the seccomp backend, no network stack for the netns backend).
 ## Premise
 
 - Read: `podnet pod` goes to `podnet_netns::main_with_args` before the command line is parsed
-  (`src/main.rs:107`). The signal handlers of `src/cli/signals.rs` do not run for it.
+  (`src/main.rs:111`). The signal handlers of `src/cli/signals.rs` do not run for it.
 - Read: the backends install no handler for SIGTERM, SIGINT or SIGHUP. The netns reaper only ignores SIGINT and SIGQUIT
   for itself (`crates/podnet-netns/src/netns/mod.rs:194`). The seccomp supervisor (`supervise_pod`,
   `crates/podnet-netns/src/seccomp/mod.rs:71`) has none. The default action ends podnet and the program stays.
@@ -12971,7 +12971,7 @@ unknown action (`"default":"allow"`) also exits 1.
 ## Premise
 
 - Read: `src/cli/cmd/runtime.rs:165` calls `Policy::load(&file)?` and gives the error no class: exit 1. The same
-  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:58` turns into exit
+  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:60` turns into exit
   78. Thus one loader has two classes.
 - Read: the `--help` of `rules check` says it exits 78 when a rule is unreachable. That case is right
   (`src/cli/cmd/runtime.rs:205` gives `Fault::Config`). The bad file is the other case.
@@ -13960,7 +13960,7 @@ the relay leg works gives exit 0.
 ## Premise
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
-  `Report::ok` (`src/doctor.rs:269`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
+  `Report::ok` (`src/doctor.rs:298`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:299`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
@@ -14172,7 +14172,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 ## Premise
 
 - Read: `src/cli/opts.rs:329` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
-  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:107`),
+  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:111`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
 - The code is podnet's own. Not measured: whether the pod uses the pins at all (the manual says "all commands").
@@ -18469,12 +18469,12 @@ target and `road_network` passed. No CI run (the branch is not pushed).
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
 `tests/doctor.rs`, `doctor_quick_ends_in_the_limit`, asserts that `podnet doctor --quick` ends in less than 17 s of
-wall time. On 2026-12-03 one run of the whole file failed at that line (`tests/doctor.rs:450`) on a host with 4 CPUs
+wall time. On 2026-12-03 one run of the whole file failed at that line (`tests/doctor.rs:452`) on a host with 4 CPUs
 and a load of 6 (other builds ran in parallel). The same test alone passed in 15.38 s, and the whole file passed on
 the next run (11 passed, 24.65 s).
 
@@ -18512,6 +18512,33 @@ in `doctor_quick_ends_in_the_limit` (`tests/doctor.rs`). The lower bound of 14 s
 `select!` (the lookup of the STUN names of `nat_check::nat` through `resolve::plain()`, the clock, the SSH relay),
 and the rows that run after the deadline with no bound (`git_check::git`, `carrier_check::carriers`,
 `census::local`).
+
+2026-12-03, measured (temporary debug lines of each part of the run, six busy loops on 4 CPUs, load 9): no part after
+the end blocks. Each part after the end ended in 0.03 s (13.506 s to 13.527 s of the run), and the print and the exit
+took 0.32 s. The time was in the launch: from the start of the process to the start of the run 4.1 to 5.8 s
+(1.2 s with no busy loop). `main` built the model of the commands (`podnet::manual::manual`) for each line with
+`--json`, also for a line that asks for no help: 1.08 s of CPU in a debug build (`podnet doctor --shape --json` 1.16 s,
+`podnet doctor --shape` 0.05 s). The test measured its launch with `podnet --version`, which has no `--json`. At 05:04
+the whole run took 17.8 to 19.6 s. A second fault: each `select!` against the end had no order, so a part that ended
+before the end got `unknown` in about one run of two when the run looked at it after the end (`udp`,
+`masque_udp443`).
+
+## Done
+
+2026-12-03, commits `49d49bb0` and `fd2ea8c9`. `main` builds the model of the commands only for a line that can ask
+for help (`asks_help` in `src/cli/help.rs`, the launch under the busy loops now 0.14 to 0.26 s). The limit of
+`--quick` counts from the launch (`doctor::mark_launch`, the first line of `main`): the run gets 15 s less the launch
+less `QUICK_RESERVE` (0.75 s for the print and the exit). The rows `git`, `carriers` and `local` run on threads of
+their own from the start of the run, and each gets `unknown` at the end (`runner::bounded`); `udp` and the two lanes
+wait through `bounded` too, and each `select!` against the end is `biased`. The exit of `podnet doctor` does not wait
+for a blocking probe (`shutdown_timeout` of 0). By hand under six busy loops: 14.57 to 14.72 s for the whole command,
+each row true. `cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit` under six busy loops (load
+10): 15.14, 15.36 and 15.18 s (the test runs `podnet --version` three times too); the whole file 11 passed, 17.07 s
+under the load, 16.43 s alone. `cargo test -p podnet --lib doctor::runner`: 3 passed, among them
+`a_part_that_blocks_past_the_end_is_unknown_and_the_run_ends_in_time` (five rows: no part, `git`, `carriers`,
+`local`, each part blocks) and `a_part_that_ended_before_the_end_keeps_its_row`; the controls (no `biased`, a block in
+the wait) fail both. `cargo test -p podnet --bin podnet the_cheap_test_of_help`: 1 passed (nine lines). `docs/doctor.md`
+has the new budget.
 
 # T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release
 

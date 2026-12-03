@@ -47,6 +47,21 @@ impl Carriers {
         )
     }
 
+    /// Each carrier of the registry, `unknown` with `reason`: the test did
+    /// not end in the time limit of `--quick` (T-651).
+    pub(super) fn late(reason: &str) -> Carriers {
+        Carriers(
+            carriers::ROWS
+                .iter()
+                .map(|r| CarrierRow {
+                    name: r.name,
+                    verdict: Verdict::Unknown,
+                    detail: reason.to_string(),
+                })
+                .collect(),
+        )
+    }
+
     pub(super) fn to_json(&self) -> Value {
         Value::Array(
             self.0

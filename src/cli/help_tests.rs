@@ -559,3 +559,31 @@ fn each_flag_that_a_help_names_exists() {
         faults.join("\n")
     );
 }
+
+/// T-651: `main` builds the model of the commands for `--json` only when
+/// `asks_help` says yes. It must say yes for each line that
+/// `pod_manual::help::request` takes, and no for a line of work.
+#[test]
+fn the_cheap_test_of_help_covers_each_request() {
+    let manual = podnet::manual::manual(Cli::command());
+    let table: [(&[&str], bool); 9] = [
+        (&["doctor", "--json", "--quick"], false),
+        (&["status", "--json"], false),
+        (&["doctor", "--help", "--json"], true),
+        (&["-h", "--json"], true),
+        (&["help", "doctor", "--json"], true),
+        (&["net", "doctor", "-h"], true),
+        (&["pod", "--", "prog", "--help"], false),
+        (&["doctor", "help"], false),
+        (&[], false),
+    ];
+    for (words, want) in table {
+        let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let request = pod_manual::help::request(&manual, &words).is_some();
+        assert_eq!(crate::cli::help::asks_help(&words), want, "{words:?}");
+        assert!(
+            !request || want,
+            "{words:?}: the request takes the line, the cheap test does not"
+        );
+    }
+}

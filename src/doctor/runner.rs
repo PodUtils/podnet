@@ -7,12 +7,62 @@ use super::*;
 /// Run the doctor.
 pub async fn run(options: Options) -> Report {
     let gate = Gate::new(options.scope.clone());
-    run_with(options, gate).await
+    run_with(options, gate, Locals::HOST).await
 }
 
-/// Run the doctor with `gate`: each probe asks it before it dials.
-pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
+/// The rows that read this host and send no packet. Each one blocks (a
+/// child process, files): each runs on a thread of its own from the start
+/// of the run, and the end of `--quick` does not wait for it (T-651).
+#[derive(Clone, Copy)]
+pub(super) struct Locals {
+    pub git: fn() -> Git,
+    pub carriers: fn() -> Carriers,
+    pub local: fn() -> Local,
+}
+
+impl Locals {
+    /// The rows of this host.
+    pub(super) const HOST: Locals = Locals {
+        git: git_of_path,
+        carriers: carrier_check::carriers,
+        local: census::local,
+    };
+}
+
+/// The row `git` of the `git` of `PATH`.
+fn git_of_path() -> Git {
+    git_check::git("git")
+}
+
+/// The result of the task `work`; `late(reason)` when it does not end by
+/// `end` (`--quick`) or does not run.
+pub(super) async fn bounded<T>(
+    work: tokio::task::JoinHandle<T>,
+    end: Option<tokio::time::Instant>,
+    late: fn(&str) -> T,
+) -> T {
+    let wait = async move {
+        match end {
+            Some(end) => tokio::time::sleep_until(end).await,
+            None => std::future::pending().await,
+        }
+    };
+    // A part that ended before `end` keeps its row, also when the run looks
+    // after `end`: the work comes first.
+    tokio::select! {
+        biased;
+        r = work => r.unwrap_or_else(|e| late(&format!("the probe did not run: {e}"))),
+        () = wait => late(LATE),
+    }
+}
+
+/// Run the doctor with `gate`: each probe asks it before it dials. `locals`
+/// gives the rows that read this host.
+pub(super) async fn run_with(options: Options, gate: Arc<Gate>, locals: Locals) -> Report {
     crate::init_crypto();
+    let git = tokio::task::spawn_blocking(locals.git);
+    let carriers = tokio::task::spawn_blocking(locals.carriers);
+    let local = tokio::task::spawn_blocking(locals.local);
     let full = gate.scope().is_full();
     let targets = match gate.scope() {
         Scope::Private(list) => list.iter().map(ProbeTarget::target).collect(),
@@ -28,6 +78,8 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
         })
     };
     // The end of the run (`--quick`); a part that is late gets `unknown`.
+    // Each select is `biased`: a part that has its answer keeps it, also
+    // when the run looks at it after the end (T-651).
     let end = options.deadline.map(|d| tokio::time::Instant::now() + d);
     let late = || async move {
         match end {
@@ -42,19 +94,18 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
         let (options, gate) = (&options, &gate);
         async move {
             tokio::select! {
+                biased;
                 p = path(t, options, start, gate) => p,
                 () = late() => unfinished,
             }
         }
     }))
     .await;
-    let udp = tokio::select! {
-        r = udp => r.unwrap_or_else(|e| Egress::Unknown(format!("the probe did not run: {e}"))),
-        () = late() => Egress::Unknown(LATE.into()),
-    };
+    let udp = bounded(udp, end, |why| Egress::Unknown(why.into())).await;
     let probes = lane_probes.finish(end, &udp).await;
     let nat = match gate.ask(Probe::Nat, nat_check::SERVERS, nat_check::PORT) {
         Ok(()) => tokio::select! {
+            biased;
             n = nat_check::nat(&udp) => n,
             () = late() => Nat::late(LATE),
         },
@@ -67,6 +118,7 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
         false => (None, skipped_legs(&gate, &paths)),
     };
     let clock = tokio::select! {
+        biased;
         c = clock(&paths, options.timeout, &gate) => c,
         () = late() => Clock {
             verdict: Verdict::Unknown,
@@ -81,6 +133,7 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
     {
         Some(target) => match ssh_relay_check::ask(&gate, &target) {
             Ok(()) => tokio::select! {
+                biased;
                 r = ssh_relay_check::ssh_relay(target, options.timeout * 3) => r,
                 () = late() => SshRelay::late(),
             },
@@ -95,6 +148,9 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
         Ok(()) => crate::ech::doctor_probe_if_active(options.timeout, end, LATE).await,
         Err(why) => crate::ech::is_active().then(|| crate::ech::DoctorRow::late(why)),
     };
+    let git = bounded(git, end, Git::late).await;
+    let carriers = bounded(carriers, end, Carriers::late).await;
+    let local = bounded(local, end, Local::late).await;
     Report {
         derp,
         ech,
@@ -104,13 +160,13 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
         names,
         legs,
         clock,
-        git: git_check::git("git"),
-        carriers: carrier_check::carriers(),
+        git,
+        carriers,
         ssh_relay,
         quick: options.deadline.is_some(),
         probes,
         nat,
-        local: census::local(),
+        local,
         skipped: gate.skipped(),
         scope: gate.scope().clone(),
     }
@@ -276,3 +332,6 @@ async fn sample(target: &Target, limit: Duration, gate: &Gate) -> Sample {
         Ok(Err(err)) => classify(&err, took),
     }
 }
+
+#[cfg(test)]
+mod tests;

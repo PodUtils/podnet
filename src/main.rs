@@ -35,12 +35,14 @@ use cli::argv::{
     apply_token_files, cloudflared_compat, command_name, foreground_hint, no_terminal, pod_args_of,
     pod_network_option, LOG_JSON,
 };
-use cli::help::{error_json, json_wanted, print_error, top_command, usage_hints};
+use cli::help::{asks_help, error_json, json_wanted, print_error, top_command, usage_hints};
 use cli::opts::{detach_of, network_options, replaces_a_socket};
 use cli::signals::install_signals;
 use cli::{async_main, Cli, Command};
 
 fn main() {
+    // T-651: the limit of `doctor --quick` counts from the launch.
+    podnet::doctor::mark_launch();
     // podnet-netns forks and makes its own runtime. Start it before the async
     // runtime of podnet exists.
     // args() panics on an argument that is not UTF-8 (issue 57); clap then
@@ -94,7 +96,9 @@ fn main() {
         Some("pod") => argv.iter().position(|a| a == "--").unwrap_or(argv.len()),
         _ => argv.len(),
     };
-    if argv[..own].iter().any(|a| a == "--json") {
+    // T-651: the model costs 1.08 s of CPU in a debug build (more under
+    // load), so only a line that asks for help builds it.
+    if argv[..own].iter().any(|a| a == "--json") && asks_help(&argv[1..own]) {
         use clap::CommandFactory;
         let manual = podnet::manual::manual(Cli::command());
         if let Some(help) = pod_manual::help::request(&manual, &argv[1..own]).filter(|h| h.json) {
@@ -355,8 +359,14 @@ fn main() {
             });
             // T-592: a read of stdin blocks a thread of the runtime until
             // the input ends, and a drop of the runtime waits for each such
-            // thread. The command is done: wait at most one second.
-            runtime.shutdown_timeout(std::time::Duration::from_secs(1));
+            // thread. The command is done: wait at most one second. T-651:
+            // the doctor printed its report, and a probe that still blocks
+            // (a UDP probe, a git that hangs) must not delay the exit.
+            let wait = match command.as_deref() {
+                Some("doctor") => std::time::Duration::ZERO,
+                _ => std::time::Duration::from_secs(1),
+            };
+            runtime.shutdown_timeout(wait);
             result
         });
     podnet::detach::unregister();

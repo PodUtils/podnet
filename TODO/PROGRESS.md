@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 668 entries: 2 open, 6 partial, 25 blocked, 635 done.
+`TODO/INDEX.md` holds 668 entries: 1 open, 6 partial, 25 blocked, 636 done.
 
 ## State
 
@@ -55,10 +55,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** every entry of the triage of the QA passes (GitHub #713 to #798) is done. What stays, P1 first:
-   - T-651: `doctor --quick` overruns its limit of 15 s under load (a part after the deadline blocks).
-   - T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and
-     T-415 (partial: it waits for a recurrence in `live`).
+2. **M5, the fixes:** every entry of the triage of the QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and T-415 (partial: it waits for a recurrence in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-654 (a name of a
    guest flow and a blocked address) waits for COORD-148 #816. T-673 (the proxy stand-in of the test) is blocked on
    COORD-152 #820. T-220 is blocked (item 7); T-478 is in item 2.

@@ -440,7 +440,9 @@ fn doctor_json_keys_are_fixed() {
 /// leaves 1.5 s of the 15 s for the launch, and the run is 13.5 s: the wall
 /// time of the test is 14.88 s. Under a load of 6 on 4 CPUs the launch grows
 /// past the 1.5 s (T-651), so the test bounds the wall time less the launch
-/// that it measures: 15.5 s.
+/// that it measures: 15.5 s. T-651: the launch of `--json` built the model
+/// of the commands (4 to 5 s under six busy loops); now it does not, and the
+/// limit counts from the launch.
 #[test]
 fn doctor_quick_ends_in_the_limit() {
     test_host::need_loopback!();
