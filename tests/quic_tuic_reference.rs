@@ -1,8 +1,9 @@
 //! The reference part of the TUIC gate of PodUtils/podnet#486 (QUIC-8): the
 //! client of `src/roads/tuic` carries a UDP echo at 5 percent loss of the
 //! QUIC datagrams and a TCP stream against `tuic-server`, the reference
-//! implementation of `tuic-protocol/tuic` (`tuic-server` 2.0.0-dev10, the
-//! `tuic-server-x86_64-linux-musl` release asset).
+//! implementation of `Itsusinn/tuic` (`tuic-server` 2.1.0, the
+//! `tuic-server-x86_64-linux-musl` release asset; `docs/quic.md` has the
+//! pin and its SHA-256).
 //!
 //! The test needs the release binary and its path in `TUIC_SERVER`. Without
 //! it the test prints a named skip; `scripts/ci/reference-tests.sh` refuses

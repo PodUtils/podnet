@@ -18103,13 +18103,13 @@ the class live".
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
 The scheduled `live` workflow is red since 2026-11-28 at the step "The documented commands of the class live". Two
-blocks of `docs/quic.md` at `98c3b28` (the download, `docs/quic.md:168` in the log, scenario `777e8fadfa`, and the
-`--version` block, `docs/quic.md:181` in the log, scenario `dcf8f69035`) download
+blocks of `docs/quic.md` (the download, line 168 at `98c3b28`, scenario `777e8fadfa`, and the `--version` block,
+line 181 at `98c3b28`, scenario `dcf8f69035`) download
 `https://github.com/Itsusinn/tuic/releases/download/v1.5.2/tuic-server-x86_64-linux-musl`. The URL now gives HTTP 404:
 upstream deleted the release `v1.5.2`. The log shows only `curl: (22) The requested URL returned error: 404`, with no
 name of the pin.
@@ -18149,6 +18149,21 @@ TUIC_SERVER="${TMPDIR:-/tmp}/tuic-server-v2" cargo test -p podnet --test quic_tu
 python3 scripts/doc-commands.py --check
 python3 scripts/doc-commands.py --run --class live --only docs/quic.md
 ```
+
+## Done
+
+2026-12-03, the commit of this entry. `docs/quic.md`, `scripts/doc-scenarios/dcf8f69035.sh`, the scenario
+`scripts/doc-scenarios/04d9bbe2a9.sh` (the new hash of the download block) and `tests/quic_tuic_reference.rs` pin
+`v2.1.0` (SHA-256 `e4bedb20539a59198c8547050dee3320514a8e8c1f2b7a8239e3757319b9bbf0`). The scenario of the
+`--version` block checks the text `tuic-server 2.1.0` now. The test that reproduces the report is the block of
+`docs/quic.md` as `scripts/doc-commands.py` runs it. Control: the block with `pin=v1.5.2` exits 1 with
+`curl: (22) The requested URL returned error: 404` and
+`tuic-server v1.5.2: no download; at HTTP 404 upstream deleted it: pin a current release`; before the fix the log had
+the curl line only. With the pin `v2.1.0`: `python3 -I scripts/doc-commands.py --run --class live --only docs/quic.md`
+gives 2 passed, 0 failed. `TUIC_SERVER=... cargo test -p podnet --test quic_tuic_reference -- --nocapture`: 1 passed,
+`version=tuic-server 2.1.0 datagrams=200 tcp_bytes=21 loss=5.2%`, with the documented configuration unchanged.
+`python3 scripts/doc-commands.py --check`: 155 blocks, each with a class. The proof on the runner is the next `live`
+run.
 
 # T-659: live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429
 
