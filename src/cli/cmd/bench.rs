@@ -198,11 +198,20 @@ pub(crate) async fn bench(args: BenchArgs) -> Result<()> {
 /// The error of a run with no good request: the first error in the words
 /// of the error line, with its hop (GitHub #697, #698). The exit code stays
 /// 1, as the help of bench says: the error has no class.
+/// The refusal of a proxy stays with the error (GitHub #838): the step
+/// after the line names the refusal, not --proxy.
 fn no_request(first: anyhow::Error) -> anyhow::Error {
-    let err = anyhow::anyhow!(
+    let text = format!(
         "bench: no request worked: {}",
         podnet::report::chain_text(&first)
     );
+    let err = match podnet::egress::refusal(&first) {
+        Some(refusal) => anyhow::Error::new(podnet::egress::Refusal {
+            status: refusal.status,
+            text,
+        }),
+        None => anyhow::anyhow!(text),
+    };
     match podnet::hop::of(&first) {
         Some(hop) => podnet::hop::at(hop, err),
         None => err,

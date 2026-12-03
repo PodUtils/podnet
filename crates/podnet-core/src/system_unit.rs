@@ -158,18 +158,88 @@ fn build(
 }
 
 /// The text of the unit of `spec`, for `--print-unit`: no write, no root.
-/// A binary that the service cannot see is no fault here: the caller warns
-/// with [`hidden_exe`], and `install` refuses it.
-pub fn render(spec: &Spec, exe: &Path, places: &Places) -> Result<String> {
+/// `uid_of` gives the uid of an account ([`account_uid`]). An account of
+/// root is refused (64). A binary that the service cannot see and an
+/// account that is not on this host are no fault here: they come back as
+/// warning lines for the caller, and `install` refuses them.
+pub fn render(
+    spec: &Spec,
+    exe: &Path,
+    places: &Places,
+    uid_of: &dyn Fn(&str) -> Option<u32>,
+) -> Result<(String, Vec<String>)> {
+    let mut warnings = Vec::new();
+    if let Some(user) = &spec.user {
+        warnings.extend(check_account(user, uid_of)?);
+    }
     let (unit, _) = build(spec, exe, places, &|k| std::env::var(k).ok())?;
-    Ok(pod_unit::systemd::render(&unit)?)
+    warnings.extend(hidden_exe(exe));
+    Ok((pod_unit::systemd::render(&unit)?, warnings))
+}
+
+/// The check of `--user ACCOUNT`. root (the name, or an account of uid 0)
+/// is a usage error (64): the hardening holds an account with no
+/// privilege. `Ok(Some(text))`: the host has no such account; `install`
+/// refuses it, and `--print-unit` gives the text as a warning.
+pub fn check_account(user: &str, uid_of: &dyn Fn(&str) -> Option<u32>) -> Result<Option<String>> {
+    let uid = uid_of(user);
+    if user == "root" || uid == Some(0) {
+        return Err(failure(
+            Class::Usage,
+            format!(
+                "--user {user}: the account has uid 0 (root); give an account with no privilege, or no --user for an account of the service alone"
+            ),
+        ));
+    }
+    if uid.is_some() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "--user {user}: this host has no such account; make it first (useradd --system {user}), or give no --user for an account of the service alone"
+    )))
+}
+
+/// The uid of the account `user`, or `None` when the host has no such
+/// account. The first path is the passwd database (`getpwnam_r`). A static
+/// binary reads `/etc/passwd` alone, so `id -u` of the host is the second
+/// path (an account of LDAP or sssd).
+pub fn account_uid(user: &str, host: &dyn Host) -> Option<u32> {
+    passwd_uid(user).or_else(|| {
+        let ran = host.run("id", &["-u", "--", user], None).ok()?;
+        if !ran.success() {
+            return None;
+        }
+        ran.stdout.trim().parse().ok()
+    })
+}
+
+/// The uid of `user` in the passwd database, by `getpwnam_r`.
+fn passwd_uid(user: &str) -> Option<u32> {
+    let name = std::ffi::CString::new(user).ok()?;
+    let mut buf = vec![0 as libc::c_char; 16 * 1024];
+    // SAFETY: an all-zero passwd is a valid value: its pointers are null.
+    let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: getpwnam_r writes only within `pwd` and `buf`, whose length
+    // it is given, and sets `found` to `&mut pwd` or to null.
+    let rc = unsafe {
+        libc::getpwnam_r(
+            name.as_ptr(),
+            &mut pwd,
+            buf.as_mut_ptr(),
+            buf.len(),
+            &mut found,
+        )
+    };
+    (rc == 0 && !found.is_null()).then_some(pwd.pw_uid)
 }
 
 /// Install the service of `spec` and start it. The checks come before any
-/// write: the unit (64 for a secret in it), root (77), systemd as the
-/// manager (69), the place of the binary (78). The file of variables is
-/// written (mode 0600) before the
-/// unit; a unit that does not start is removed with it.
+/// write: the unit (64 for a secret in it), the account of `--user` (64 for
+/// root or for an account that is not on the host), root (77), systemd as
+/// the manager (69), the place of the binary (78). The file of variables is
+/// written (mode 0600) before the unit; a unit that does not start is
+/// removed with it.
 pub fn install(
     spec: &Spec,
     exe: &Path,
@@ -179,6 +249,11 @@ pub fn install(
 ) -> Result<Vec<String>> {
     let (unit, vars) = build(spec, exe, places, env)?;
     pod_unit::systemd::render(&unit)?;
+    if let Some(user) = &spec.user {
+        if let Some(text) = check_account(user, &|u| account_uid(u, host))? {
+            return Err(failure(Class::Usage, text));
+        }
+    }
     if !host.admin() {
         return Err(failure(
             Class::Refused,
@@ -232,9 +307,20 @@ pub fn install(
 }
 
 /// Remove the service `name`: its unit and its file of variables. The state
-/// directory stays. An unknown name exits 69.
+/// directory stays. A caller that is not root exits 77; an unknown name
+/// exits 69.
 pub fn remove(name: &str, places: &Places, host: &dyn Host) -> Result<Vec<String>> {
     check_name(name).map_err(|e| failure(Class::Usage, format!("{e:#}")))?;
+    // podnet gives its own line: the line of pod-unit names Windows, and
+    // podnet runs on Linux alone (T-706).
+    if !host.admin() {
+        return Err(failure(
+            Class::Refused,
+            format!(
+                "podnet service remove changes the services of the host: run it as root (sudo podnet service remove {name})"
+            ),
+        ));
+    }
     // Only the name and the mark of the unit count for a removal.
     let unit = Unit::new(&unit_name(name), Path::new("/podnet"), MARK).system(None);
     let mut done =

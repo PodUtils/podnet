@@ -196,3 +196,66 @@ fn each_server_command_takes_the_flags_of_its_hints() {
         }
     }
 }
+
+/// GitHub #839 (T-703): the step after a 502 of a proxy names only a flag
+/// or an argument of the command that runs. Each command of the tree is
+/// checked; a command with no words of its own gets a step with no flag.
+#[test]
+fn the_hint_of_a_502_names_a_flag_of_the_command() {
+    use clap::CommandFactory as _;
+    fn walk(cmd: &clap::Command, path: &mut Vec<String>, seen: &mut Vec<String>) {
+        if !path.is_empty() {
+            let name = path.join(" ");
+            if let Some(words) = podnet::report::destination_of(&name) {
+                for word in words.split([',', ' ']).filter(|w| !w.is_empty()) {
+                    let known = match word.strip_prefix("--") {
+                        Some(long) => cmd.get_arguments().any(|a| a.get_long() == Some(long)),
+                        None if word.chars().all(|c| c.is_ascii_uppercase()) => {
+                            cmd.get_positionals().any(|a| {
+                                a.get_value_names()
+                                    .is_some_and(|n| n.iter().any(|n| n.as_str() == word))
+                                    || a.get_id().as_str().eq_ignore_ascii_case(word)
+                            })
+                        }
+                        // The plain words of a step, such as "the edge".
+                        None => true,
+                    };
+                    assert!(known, "podnet {name} has no {word}");
+                }
+                seen.push(name);
+            }
+        }
+        for sub in cmd.get_subcommands().filter(|s| s.get_name() != "help") {
+            path.push(sub.get_name().to_string());
+            walk(sub, path, seen);
+            path.pop();
+        }
+    }
+    let mut root = crate::cli::Cli::command();
+    root.build();
+    let mut seen = Vec::new();
+    walk(&root, &mut Vec::new(), &mut seen);
+    for name in ["connect", "relay connect", "bench", "tunnel", "warp proxy"] {
+        assert!(seen.iter().any(|s| s == name), "{name}: {seen:?}");
+    }
+    let refused = || {
+        let refusal = podnet::egress::Refusal {
+            status: 502,
+            text: "the proxy http://127.0.0.1:9 refused CONNECT to x.invalid:443 with HTTP 502"
+                .into(),
+        };
+        podnet::hop::at(podnet::hop::Hop::Connect, anyhow::Error::new(refusal))
+    };
+    let cases = [
+        (Some("connect"), "(REMOTE)"),
+        (Some("relay connect"), "(--relay)"),
+        (Some("warp proxy"), "(--masque-endpoint)"),
+        (Some("serve"), "check the address of the destination\n"),
+        (None, "check the address of the destination\n"),
+    ];
+    for (command, want) in cases {
+        let line = format!("{}\n", podnet::report::error_line_in(&refused(), command));
+        assert!(line.contains(want), "{command:?}: {line}");
+        assert!(!line.contains("--proxy"), "{command:?}: {line}");
+    }
+}

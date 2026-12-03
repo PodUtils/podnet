@@ -517,13 +517,13 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | closed: T-699 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-699 |
 | #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | closed: T-700 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-700 |
 | #837 | [qa 0.4.0-beta.22] link dial: --resume to a listener with no --resume starts a link with no resume and no line | open | T-701 |
-| #838 | [qa 0.4.0-beta.22] bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use | open | T-702 |
-| #839 | [qa 0.4.0-beta.22] connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have | open | T-703 |
-| #840 | [qa 0.4.0-beta.22] connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" | open | T-704 |
-| #841 | [qa 0.4.0-beta.22] service install: --print-unit --user root prints User=root and exits 0 | open | T-705 |
-| #842 | [qa 0.4.0-beta.22] service remove: the line with no root says "or as an administrator on Windows" | open | T-706 |
+| #838 | [qa 0.4.0-beta.22] bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use | closed: T-702 done (`f2499645`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-702 |
+| #839 | [qa 0.4.0-beta.22] connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have | closed: T-703 done (`07f18d0e`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-703 |
+| #840 | [qa 0.4.0-beta.22] connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" | closed: T-704 done (`c8744c94`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-704 |
+| #841 | [qa 0.4.0-beta.22] service install: --print-unit --user root prints User=root and exits 0 | closed: T-705 done (`5bf251d4`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-705 |
+| #842 | [qa 0.4.0-beta.22] service remove: the line with no root says "or as an administrator on Windows" | closed: T-706 done (`5bf251d4`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-706 |
 | #843 | [qa 0.4.0-beta.22] link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" | open | T-707 |
-| #844 | [qa 0.4.0-beta.22] autostart add: the error line tries and names launchctl (macOS) on a Linux host | open | T-708 |
+| #844 | [qa 0.4.0-beta.22] autostart add: the error line tries and names launchctl (macOS) on a Linux host | closed: T-708 done (`836dc80d`, `5632c7c8`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-708 |
 | #845 | [qa 0.4.0-beta.22] doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 | open | T-709 |
 | #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | closed: T-710 done (`b32e12c9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-710 |
 | #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | open | T-711 |
@@ -537,7 +537,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #855 | [qa 0.4.0-beta.22] link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times | open | T-719 |
 | #856 | [qa 0.4.0-beta.22] link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door | open | T-720 |
 | #857 | [qa 0.4.0-beta.22] link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss | open | T-721 |
-| #858 | [qa 0.4.0-beta.22] link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step | open | T-723 |
+| #858 | [qa 0.4.0-beta.22] link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step | closed: T-723 done (`5c178ffe`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-723 |
 | #859 | [qa 0.4.0-beta.22] net proxy: a malformed --import value exits 1, not 64 | open | T-724 |
 | #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | open | T-725 |
 | #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |

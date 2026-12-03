@@ -3256,7 +3256,7 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 4. One table test in `tests/link_session.rs` with the paused clock of tokio: rows of (window, gap, result): 10 minutes
    and 1 hour and 12 hours with a gap of the window less 5 s carry 1 MiB with an equal digest; a gap of the window and
    1 s ends with `ResumeExpired` (exit 69); a window of 9 minutes or of 73 hours exits 64.
-5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:316` about the resume.
+5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:318` about the resume.
 
 ## Prove
 
@@ -3569,7 +3569,7 @@ its write side and waits for the response works." The gate: "the 8 KiB header te
 3. One table test in `tests/link_raw.rs` and `tests/link_socks5.rs`: rows of (service, size): `raw` and `socks5`
    `CONNECT`, with 7 bytes and 1 MiB. The opener writes, shuts its write side, and reads an answer that the origin
    sends only after the end of its input. The answer is equal.
-4. Change the limit in `docs/link.md:152`.
+4. Change the limit in `docs/link.md:154`.
 
 ## Prove
 

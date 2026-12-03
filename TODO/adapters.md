@@ -605,9 +605,9 @@ connection, not the bandwidth.
 
 ## Premise
 
-- The door answers after the dial. `crates/podnet-netns/src/frontdoor.rs:187-204` dials with
-  `connect_upstream_async`, then replies with `socks5_reply` at `crates/podnet-netns/src/frontdoor.rs:204`.
-  The HTTP CONNECT arm does the same at `crates/podnet-netns/src/frontdoor.rs:226-236`.
+- The door answers after the dial. `crates/podnet-netns/src/frontdoor.rs:194-211` dials with
+  `connect_upstream_async`, then replies with `socks5_reply` at `crates/podnet-netns/src/frontdoor.rs:211`.
+  The HTTP CONNECT arm does the same at `crates/podnet-netns/src/frontdoor.rs:233-243`.
 - The upstream client waits for two replies in turn: `crates/podnet-netns/src/upstream.rs:395-412`
   (`socks5_handshake`: the greeting, then `read_exact` of the method reply) and
   `crates/podnet-netns/src/upstream.rs:470-503` (`socks5_connect`: the request, then `read_exact` of the

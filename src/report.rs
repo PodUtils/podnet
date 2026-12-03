@@ -7,6 +7,27 @@ pub use podnet_core::report::*;
 
 /// The line that podnet prints for the error `err`: masked and clean.
 pub fn error_line(err: &anyhow::Error) -> String {
+    error_line_in(err, None)
+}
+
+/// The words of the destination of `command` (the words of
+/// `podnet COMMAND`, such as `relay connect`) for the step after a 502,
+/// 503 or 504 of a proxy: its flag or argument. `None`: a command with no
+/// such flag; the step then names no flag (GitHub #839).
+pub fn destination_of(command: &str) -> Option<&'static str> {
+    match command {
+        "connect" => Some("REMOTE"),
+        "bench" => Some("URL"),
+        "tunnel" => Some("--service-url, --masque-endpoint, the edge"),
+        c if c.starts_with("relay ") => Some("--relay"),
+        c if c.starts_with("warp ") => Some("--masque-endpoint"),
+        _ => None,
+    }
+}
+
+/// [`error_line`] of the command `command` (the words of `podnet
+/// COMMAND`): a step names only a flag or an argument of that command.
+pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
     let mut line = format!("podnet: {}", clean(&mask(&chain_text(err))));
     if let Some(stop) = crate::policy::refusal_in(err) {
         // GitHub #727: a refusal of the policy comes before any connect.
@@ -21,8 +42,12 @@ pub fn error_line(err: &anyhow::Error) -> String {
         if (502..=504).contains(&status) {
             // Issue 178: a 502, 503 or 504 of the proxy is the destination:
             // the proxy could not reach it.
+            let words = command
+                .and_then(destination_of)
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
             line.push_str(&format!(
-                "\npodnet: the proxy answered HTTP {status}: it could not reach the destination; check the address of the destination (--masque-endpoint, --url, the edge)"
+                "\npodnet: the proxy answered HTTP {status}: it could not reach the destination; check the address of the destination{words}"
             ));
         } else if status == 407 {
             // T-629: 407 is proxy authentication.

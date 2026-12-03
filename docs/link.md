@@ -22,7 +22,9 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 ```
 
 * `link listen ADDRESS --allow FILE` binds the address through the carrier. It prints the address (for the unix carrier: the
-  path and its mode, 0600), the fingerprint of this install and the size of the allow list. `--service NAME=TARGET` (repeat it,
+  path and its mode, 0600), the fingerprint of this install and the size of the allow list. A TCP carrier (`tcp`, `ws`, `h2`)
+  whose bind the host refuses exits 69 with one line: the address, the cause and the step (a port above 1023 for a port below
+  1024; else the unix carrier). `--service NAME=TARGET` (repeat it,
   16 at most) sets where the streams of the service NAME go; `--to TARGET` is `--service raw=TARGET`. A TARGET is `host:port` or
   `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
   listener at a live address exits 69. A regular file at the address exits 64 and stays. A stale socket file is replaced.

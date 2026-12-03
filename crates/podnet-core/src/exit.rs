@@ -260,7 +260,53 @@ pub fn tidy(text: &str) -> String {
             None => i += 1,
         }
     }
-    way_once(&plain_names(&parts.join(": ")))
+    refusal_once(&way_once(&plain_names(&parts.join(": "))))
+}
+
+/// `text` with the refusal of a proxy named once (GitHub #838). podnet
+/// says it as `WHO refused CONNECT to TARGET with HTTP STATUS: REASON`;
+/// the typed cause of `pod-proxy` that comes after it says the same as
+/// `WHO refused CONNECT TARGET: STATUS REASON`. The cause is dropped.
+fn refusal_once(text: &str) -> String {
+    const MARK: &str = " refused CONNECT to ";
+    let mut out = text.to_string();
+    let mut from = 0;
+    while let Some(at) = out[from..].find(MARK).map(|a| a + from) {
+        from = at + MARK.len();
+        let Some(who) = out[..at].rfind("the proxy").map(|w| out[w..at].to_string()) else {
+            continue;
+        };
+        let rest = &out[from..];
+        // The target ends at a space or at ": " (its port has a colon).
+        let target_len = [" ", ": ", ";", ")"]
+            .iter()
+            .filter_map(|end| rest.find(end))
+            .min()
+            .unwrap_or(rest.len());
+        let target = rest[..target_len].to_string();
+        let mut head = from + target_len;
+        let mut status = String::new();
+        if let Some(code) = out[head..].strip_prefix(" with HTTP ") {
+            status = code.chars().take_while(char::is_ascii_digit).collect();
+            head += " with HTTP ".len() + status.len();
+        }
+        let Some(reason_at) = out[head..].starts_with(": ").then_some(head + 2) else {
+            continue;
+        };
+        let cause = match status.as_str() {
+            "" => format!(": {who} refused CONNECT {target}: "),
+            code => format!(": {who} refused CONNECT {target}: {code} "),
+        };
+        let Some(cause_at) = out[reason_at..].find(&cause).map(|c| c + reason_at) else {
+            continue;
+        };
+        let reason = out[reason_at..cause_at].to_string();
+        let end = cause_at + cause.len();
+        if out[end..].starts_with(&reason) {
+            out.replace_range(cause_at..end + reason.len(), "");
+        }
+    }
+    out
 }
 
 /// The words of a way out that a line names: `through the relay URL`.
@@ -390,6 +436,39 @@ mod tests {
         ];
         for (text, want) in cases {
             assert_eq!(tidy(text), want, "{text}");
+        }
+    }
+
+    /// GitHub #838 (T-702): the refusal of a proxy and its typed cause of
+    /// `pod-proxy` give one clause, in the error line and in a log line.
+    #[test]
+    fn the_502_of_a_proxy_is_named_once() {
+        let p = "the proxy http://127.0.0.1:9";
+        let cases = [
+            (
+                format!("GET https://x.invalid/: {p} refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed: {p} refused CONNECT x.invalid:443: 502 Bad Gateway: upstream dial failed"),
+                format!("GET https://x.invalid/: {p} refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed"),
+            ),
+            (
+                format!("the public URL does not answer yet (waiting for DNS: GET https://a.example/: {p} refused CONNECT to a.example:443 with HTTP 502: Bad Gateway: {p} refused CONNECT a.example:443: 502 Bad Gateway; a new name takes some seconds)"),
+                format!("the public URL does not answer yet (waiting for DNS: GET https://a.example/: {p} refused CONNECT to a.example:443 with HTTP 502: Bad Gateway; a new name takes some seconds)"),
+            ),
+            (
+                format!("{p} refused CONNECT to x:443: refused: {p} refused CONNECT x:443: refused"),
+                format!("{p} refused CONNECT to x:443: refused"),
+            ),
+            // A cause with other words stays.
+            (
+                format!("{p} refused CONNECT to x:443 with HTTP 403: Forbidden: {p} refused CONNECT y:443: 403 Forbidden"),
+                format!("{p} refused CONNECT to x:443 with HTTP 403: Forbidden: {p} refused CONNECT y:443: 403 Forbidden"),
+            ),
+            (
+                format!("{p} refused CONNECT to x:443 with HTTP 407"),
+                format!("{p} refused CONNECT to x:443 with HTTP 407"),
+            ),
+        ];
+        for (text, want) in cases {
+            assert_eq!(tidy(&text), want, "{text}");
         }
     }
 
