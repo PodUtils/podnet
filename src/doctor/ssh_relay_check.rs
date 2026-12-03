@@ -12,7 +12,8 @@ pub struct SshRelayTarget {
     /// `HOST:PORT`.
     pub address: String,
     pub user: String,
-    /// An HTTP CONNECT proxy, `HOST:PORT`.
+    /// An HTTP CONNECT proxy, `HOST:PORT`, or `https://HOST:PORT` for one
+    /// inside TLS.
     pub proxy: Option<String>,
     /// Why the probe does not dial: the proxy of the host is one that the
     /// probe cannot use (T-322).
@@ -60,8 +61,13 @@ pub(super) fn choose_proxy(
     let Some(proxy) = resolved else {
         return Ok(None);
     };
-    let http = proxy.kind() == pod_proxy::ProxyKind::Http
-        && matches!(proxy.carrier(), pod_proxy::Carrier::Tcp);
+    // T-614: an https:// proxy is CONNECT inside TLS, with the roots of the
+    // process.
+    let kind = proxy.kind();
+    let http = matches!(
+        kind,
+        pod_proxy::ProxyKind::Http | pod_proxy::ProxyKind::Https
+    ) && matches!(proxy.carrier(), pod_proxy::Carrier::Tcp);
     if !http {
         return Err(format!(
             "the SSH relay probe needs an HTTP CONNECT proxy; the proxy {} is not one",
@@ -74,7 +80,10 @@ pub(super) fn choose_proxy(
             proxy.label()
         ));
     }
-    Ok(Some(proxy.to_string()))
+    match kind {
+        pod_proxy::ProxyKind::Https => Ok(Some(format!("https://{proxy}"))),
+        _ => Ok(Some(proxy.to_string())),
+    }
 }
 
 /// The row of the SSH relay.
@@ -130,7 +139,10 @@ impl SshRelay {
             "source": self.target.as_ref().map(|t| t.source.clone()),
             "connect_ms": probe.and_then(|p| p.connect).map(ms),
             "banner": probe.and_then(|p| p.banner.clone()),
-            "proxy": self.target.as_ref().and_then(|t| t.proxy.as_ref()).map(|p| format!("http://{p}")),
+            "proxy": self.target.as_ref().and_then(|t| t.proxy.as_ref()).map(|p| match p.contains("://") {
+                true => p.clone(),
+                false => format!("http://{p}"),
+            }),
             "auth": probe.and_then(|p| p.auth),
             "auth_method": probe.and_then(|p| p.method),
             "total_ms": probe.map(|p| ms(p.total)),

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**644 entries: 3 open, 7 partial, 22 blocked, 612 done.**
+**649 entries: 4 open, 7 partial, 21 blocked, 617 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 2 | 96 | 100 |
-| P2 | 2 | 3 | 10 | 318 | 333 |
-| P3 | 1 | 2 | 10 | 197 | 210 |
-| **All** | 3 | 7 | 22 | 612 | 644 |
+| P2 | 2 | 3 | 10 | 321 | 336 |
+| P3 | 2 | 2 | 9 | 199 | 212 |
+| **All** | 4 | 7 | 21 | 617 | 649 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -658,7 +658,7 @@ M8 Overlays, M9 Later.
 | [T-611](later.md) | P3 | L | M9 | feature | done | The direction split of a TCP flow of a router group, over a split session of the link |
 | [T-612](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.86.0 |
 | [T-613](fixes.md) | P3 | S | M5 | defect | done | offline spool take --out exits 65 for a file that exists, and the document does not say it |
-| [T-614](fixes.md) | P3 | S | M9 | feature | blocked | An https:// proxy of the process (--proxy, HTTPS_PROXY) through a TLS hop of pod-proxy |
+| [T-614](fixes.md) | P3 | S | M9 | feature | done | An https:// proxy of the process (--proxy, HTTPS_PROXY) through a TLS hop of pod-proxy |
 | [T-615](fixes.md) | P2 | S | M5 | defect | done | offline announce gives a raw I/O error and exit 1 on a host with no UDP |
 | [T-616](fixes.md) | P2 | S | M5 | defect | done | A Unix socket of net proxy and net switch stays after a clean stop, and a foreign socket gives exit 1 |
 | [T-617](fixes.md) | P3 | S | M5 | defect | done | The reason of a policy refusal says "refuse it", not "refuses it" |
@@ -683,6 +683,11 @@ M8 Overlays, M9 Later.
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | partial | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
+| [T-639](fixes.md) | P2 | S | M3 | chore | done | The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs |
+| [T-640](fixes.md) | P3 | S | M3 | chore | done | Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended |
+| [T-641](fixes.md) | P2 | S | M3 | feature | done | Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix) |
+| [T-642](fixes.md) | P2 | S | M3 | feature | done | Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN) |
+| [T-643](fixes.md) | P3 | M | M7 | defect | open | pod: an upstream https:// sends CONNECT in cleartext |
 | [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
 | [T-651](fixes.md) | P3 | S | M5 | defect | open | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |

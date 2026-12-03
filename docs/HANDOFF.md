@@ -5,9 +5,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- podnet takes podcrates `v0.87.0` (T-638, partial). Done from its asks: T-244 (#781), T-295 (#785), T-645 (#780),
-  T-128 (#783, no change). In local worktree branches, not yet on `main`: the egress asks (#779 ask 1, T-614; #779
-  ask 2 and #782 asks 1 to 4) on `take-egress`.
+- podnet takes podcrates `v0.87.0` (T-638, partial). Each ask of podnet in the tag is done: T-244 (#781), T-295 (#785),
+  T-645 (#780), T-128 (#783, no change), T-614 and T-639 to T-642 (#779, #782).
 - Local worktree branches of workers: `doctor-offline` (T-635), `route-guests` (T-633, T-634), `pod-matrix`
   (T-637), `pod-unit` (T-219, the take of `pod-unit`). A branch that is not merged is not pushed.
 - The test-machine scripts of podcrates are taken at `6927902` (`docs/hosted-sessions.md`, Test machines; COORD-147

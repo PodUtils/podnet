@@ -155,3 +155,19 @@ fn a_bad_proxy_address_is_invalid_input() {
     assert!(proxy.has_credentials());
     assert_eq!(proxy.to_string(), "127.0.0.1:3128");
 }
+
+/// T-614: the blocking tunnel gives a plain `TcpStream`, so an `https://`
+/// proxy (TLS to the proxy) is `InvalidInput` with the one line of
+/// `pod-proxy`, before a byte of CONNECT. The async `dialer_via` takes it.
+#[test]
+fn a_blocking_tunnel_through_an_https_proxy_is_invalid_input() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("https://{}", listener.local_addr().unwrap());
+    let err = match connect_tunnel(&at, "example.com", 443, Duration::from_secs(5)) {
+        Ok(_) => panic!("a tunnel through {at}"),
+        Err(e) => e,
+    };
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{err}");
+    let text = err.to_string();
+    assert!(text.contains("TLS") && !text.contains('\n'), "{text}");
+}

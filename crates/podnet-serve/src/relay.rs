@@ -506,8 +506,9 @@ async fn connect_address(
     // words of a refusal, no byte read past the head of the answer).
     let proxy =
         connect::proxy_of(proxy_addr, None).map_err(|e| RelayError::Transport(e.to_string()))?;
-    let stream = connect::dialer_via(proxy)
-        .tcp(&host, port, config.connect_timeout)
+    // T-614: an https:// proxy gives a TLS stream, not plain TCP.
+    let (stream, _) = connect::dialer_via(proxy)
+        .stream(&host, port, config.connect_timeout)
         .await
         .map_err(|e| RelayError::Transport(e.to_string()))?;
     Ok(PrefixedStream::new(Vec::new(), stream))

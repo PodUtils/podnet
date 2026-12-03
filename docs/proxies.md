@@ -13,6 +13,7 @@ proxy:
 ```sh
 podnet --proxy socks5h://127.0.0.1:1080 tunnel --url http://127.0.0.1:8080
 PODNET_PROXY="$PROXY_URL" podnet demo --exit-on-verify    # PROXY_URL: http://[USER:PASSWORD@]HOST:PORT
+HTTPS_PROXY=https://proxy.example:443 podnet --ca-file /etc/corp-root.pem warp register
 NO_PROXY=127.0.0.1,.internal podnet warp register
 podnet --no-proxy tunnel --url http://127.0.0.1:8080
 ```
@@ -23,9 +24,19 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
 * Percent-encode `/ ? # @ :` in the user and the password of a proxy URL
   (for example `%2F` for `/`).
 * `http://` uses `CONNECT`. `socks5://` resolves the name on this host;
-  `socks5h://` gives the name to the proxy. podnet refuses `socks4://` and
-  `https://` as the proxy of the process. A proxy over TLS is the network
-  `https://HOST[:PORT]` of `podnet forward --network` and of a router file
+  `socks5h://` gives the name to the proxy. podnet refuses `socks4://`.
+* `https://[USER:PASSWORD@]HOST[:PORT]` (port 443 by default) is a proxy
+  over TLS (T-614): podnet opens TLS to the proxy, checks its certificate
+  for HOST with the roots of podnet (`--ca-file`, `SSL_CERT_FILE`, "TLS
+  roots" below), and sends `CONNECT` on HTTP/1.1 inside the TLS. The user
+  and the password go inside the TLS alone. A proxy whose certificate the
+  roots do not sign ends the stream with one line: `could not reach the
+  proxy HOST:PORT: TLS: ...`. `https://` is on TCP alone: `https+unix:`
+  and `https+exec:` are refused. The SSH relay (`podnet ssh-relay`,
+  `podnet doctor --ssh-relay`) takes it too. `podnet pod` does not open
+  TLS to an `https://` upstream (T-643). The network `https://HOST[:PORT]`
+  of `podnet forward --network` and of a router file is another road: it
+  offers HTTP/2, and its credentials come from a file
   ([networks.md](networks.md), "A proxy over TLS").
 * A proxy on a unix socket: `socks5h+unix:/PATH` (also
   `socks5h://unix:/PATH`), or `http+unix:/PATH`. The path has no user, no

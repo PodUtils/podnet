@@ -1595,7 +1595,7 @@ scripts/agent/check.sh` exits 0. CI: at the merge.
    name already holds a pool address keeps the pool address. State it in the README.
 2. `address_for` returns `Option<Ipv4Addr>`. At `next >= FAKE_IP_COUNT` it returns `None`, with no
    insert. Add `RCODE_SERVFAIL = 2`. `answer` returns SERVFAIL on `None`.
-3. Update `docs/proxies.md:60-65`: the pool bound, case-insensitivity, SERVFAIL at the end.
+3. Update `docs/proxies.md:71-76`: the pool bound, case-insensitivity, SERVFAIL at the end.
 
 ## Prove
 
@@ -2223,7 +2223,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:422-424`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:178` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:180` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-144`).
 - Not measured: two real users (a registration is spent).
 
@@ -2317,7 +2317,7 @@ A unit test gives a row with a passing index and a failing file host and expects
 
 ## Premise
 
-- `src/egress.rs:45-46` sets 8080 and `rules()` passes it as `http_port` (`src/egress.rs:50-61`); `parse()` uses it (`:68`).
+- `src/egress.rs:46-47` sets 8080 and `rules()` passes it as `http_port` (`src/egress.rs:51-62`); `parse()` uses it (`:69`).
 - `pod-proxy` `HTTP_PORT = 80` (`proxy/parse.rs:21`) is the default of `Rules` (`env.rs:141`). A consumer can set another value (`env.rs:124`).
 - The tests assert the constant, not a number (`src/egress.rs:461,475`).
 - `docs/decisions.md` has no ruling on this value. Not measured: curl behaviour (read from the issue).
@@ -2476,7 +2476,7 @@ cargo test -p podnet-netns tailscale
 
 ## Premise
 
-- `connect_origin` (`PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:103-128`) resolves names and `localhost`. `egress::dial` (`src/egress.rs:252-278`) uses the proxy and `NO_PROXY`. `split_host_port` is private (`PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:94-98`).
+- `connect_origin` (`PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:103-128`) resolves names and `localhost`. `egress::dial` (`src/egress.rs:261-287`) uses the proxy and `NO_PROXY`. `split_host_port` is private (`PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:94-98`).
 - `rules()` sends the loopback through the proxy (`loopback_direct: false`). A forward to `127.0.0.1` would then use the proxy. The Decision rules it: the loopback stays direct.
 - The `F: Fn() -> Fut` shape of `forward` stays (`crates/podnet-vnet/src/proxy.rs:186-190`).
 
@@ -3170,7 +3170,7 @@ sends no SIGTERM, waits the full timeout and sends SIGKILL.
 
 - `src/cli/cmd/agent.rs:14-35` (`Status` with no fields), `:207-213` (`instances_ps(false)`, `agent::text`).
 - `src/cli/cmd/instances.rs:41-47` (`instances_ps(json)` prints its own document).
-- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:66-72`.
+- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:77-83`.
 - `T-011` (`TODO/record.md:220`) says `agent status` has no JSON form; its test is `tests/commands.rs:143`.
 
 ## Approach
@@ -7450,7 +7450,7 @@ documented commands" of the job `test` of `ci.yml`; set the entry `done` when th
 
 ## Done
 
-2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:553` (`net passwd-shim`,
+2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:583` (`net passwd-shim`,
 then `ssh-keygen`) in the step "The documented commands": `pass docs/networks.md:337`; `doc-commands: 4 passed, 0 failed,
 0 not run`.
 
@@ -13354,7 +13354,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
   (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:382`, `:392`).
 - Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:295`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
-- Read: `src/egress.rs:407` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
+- Read: `src/egress.rs:416` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
   connect to {at}` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`, `dial_error`, which strips only
   `connecting to {target}` and `could not connect to {target}`). `pod-proxy` writes `could not reach the proxy P: could
   not connect to P`. The target and the proxy come two or three times.
@@ -13373,7 +13373,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 2. podnet: `system_srv` (`src/tunnel.rs:295`) maps `NoRecordsFound` to one sentence: `no SRV records for NAME at the
    system resolver`. It keeps no Debug form of a struct. Before that, read `pod-dns` for a lookup of SRV records
    (shared code first).
-3. podnet: `src/egress.rs:407` names the target once. The line of a dial is
+3. podnet: `src/egress.rs:416` names the target once. The line of a dial is
    `TARGET through the proxy PROXY: could not reach the proxy PROXY: Connection refused (os error 111)`, or shorter.
 4. COORD ask (to podcrates, the lead files it): (a) `pod-ws` `dial_error` strips the target lead of a dialer that writes
    `TARGET through the proxy`, and `pod-proxy` names the proxy once in `could not reach the proxy`; (b) `pod-dns`
@@ -13835,7 +13835,7 @@ rep= 1
 ```
 
 (`s5.py` sends the SOCKS5 greeting `05 01 00`, then a CONNECT request, and prints the reply.) With HTTP CONNECT the door
-answers 502 for each case. The promise: `docs/proxies.md:105` to `:107`, "any other failure is a general failure (or a
+answers 502 for each case. The promise: `docs/proxies.md:116` to `:118`, "any other failure is a general failure (or a
 host unreachable, when the text says refused or denied) and HTTP 502." A refused target is "Connection refused (os error
 111)": the text says "refused", so the reply should be SOCKS5 `0x04` by this sentence. The door gives `0x01` (general
 failure) for a refused port, for a name that does not resolve and for a network that is unreachable. The client
@@ -13866,7 +13866,7 @@ document or the door is wrong.
    failure `0x01`. The HTTP side keeps 403, 504 and 502. The word search of `socks5_code_for_error` goes away.
    The other choice, which the lead may take: keep the rule of the document (refused gives `0x04`) and read
    `failure.chain()`. Curl and other clients show a different text for `0x05`, so the first choice helps the user more.
-2. `docs/proxies.md:105` to `:107` states the table of the replies. The manual (`podnet man`) gets the same table if it
+2. `docs/proxies.md:116` to `:118` states the table of the replies. The manual (`podnet man`) gets the same table if it
    has the text.
 3. One table-driven test: for each cause (a closed port, a name that does not resolve, an unreachable network, a
    policy refusal, a timeout, an other failure) and each client form (SOCKS5 CONNECT, HTTP CONNECT): the reply code or
@@ -13935,10 +13935,10 @@ the relay leg works gives exit 0.
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
   `Report::ok` (`src/doctor.rs:269`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
-  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:298`) lists three legs only.
+  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:299`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:218`) and `docs/cli.md:139` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:220`) and `docs/cli.md:139` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13947,10 +13947,10 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:218` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:220` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:298`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:299`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -17381,7 +17381,7 @@ exists: 64, the body unchanged; a directory that does not exist: 71; then a new 
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -17398,7 +17398,7 @@ whose `Proxy` has no TLS hop to the proxy. A host whose only way out is an HTTPS
 
 1. Take the TLS hop of `pod-proxy` when its tag has it; `--proxy https://` and `HTTPS_PROXY=https://` take it with the
    trust of podnet (`--ca-file`).
-2. A test with the stand-in of T-126 (`src/networks/road_stand.rs`) or the stand-in of the crate.
+2. A test with the stand-in of T-126 (src/networks/road_stand.rs) or the stand-in of the crate.
 
 ## Prove
 
@@ -17406,9 +17406,19 @@ whose `Proxy` has no TLS hop to the proxy. A host whose only way out is an HTTPS
 cargo test --test road_network
 ```
 
-## Blocker
+## Done
 
-COORD-134 (PodUtils/podnet#779): a TLS hop to the proxy in `pod_proxy::Dialer` (ask 1).
+2026-12-03, commit 38d53feb (`T-614, T-639: take an https:// proxy of the process; take the stand-ins of
+pod-egress`), on podcrates `v0.87.0` (COORD-134 ask 1 answered). The dialer of the process (`src/egress.rs`) and
+`dialer_via` of `crates/podnet-core/src/connect.rs` call `Dialer::with_proxy_tls` with podnet's trust (`--ca-file`).
+The other paths with a proxy of the process: the relay of `podnet-serve` dials with `stream`, so it takes the TLS hop;
+the probe of the SSH relay of `net doctor` takes `https://`; the blocking `connect_tunnel_with_auth` refuses
+`https://` with `InvalidInput` (documented, tested); `pod --upstream https://` sends CONNECT in cleartext, which is
+T-643. Tests: `cargo test -p podnet --test road_network`, 5 passed, with
+`the_proxy_of_the_process_takes_an_https_proxy` (`--proxy` and `HTTPS_PROXY` with the CA: ok; no CA: a TLS line; a
+wrong password: 407; no password in the output); `cargo test -p podnet-core connect::`, 4 passed;
+`cargo test -p podnet --lib doctor::`, 36 passed; `cargo test -p podnet-serve relay`, 38 passed. No CI run (the
+branch is not pushed).
 
 # T-615: offline announce gives a raw I/O error and exit 1 on a host with no UDP
 
@@ -17592,7 +17602,7 @@ cargo test -p podnet --bin podnet cli::help_tests::an_unknown_word_does_not_prom
 
 # T-621: exit: the run does not end when the client closes stdin
 
-**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:172-173`: "The run ends when the client closes stdin."
+**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:183-184`: "The run ends when the client closes stdin."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18119,8 +18129,8 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 - `scripts/install/core.sh`, `core-net.sh`, `pins.py` and the `release-index.py` of podcrates at `59a87c9` have the same
   SHA-256 as at `22d1a75`.
 - The calls that each ask opens: #779 ask 1 (`ProxyKind::Https`, `Dialer::with_proxy_tls`; T-614), #779 ask 2 and
-  #782 ask 2 (the feature `standin` of `pod-egress` replaces `src/networks/servers_stand.rs` and
-  `src/networks/road_stand.rs`), #780 (`Acme::with_contacts` for `--acme-email`, the stand-in CA of `pod-acme`),
+  #782 ask 2 (the feature `standin` of `pod-egress` replaces src/networks/servers_stand.rs and
+  src/networks/road_stand.rs), #780 (`Acme::with_contacts` for `--acme-email`, the stand-in CA of `pod-acme`),
   #781 (`Capture::route` and `Capture::fault`; T-244), #782 asks 1, 3 and 4 (`wisp::Reopening`,
   `shadowsocks::key_file`, `wisp::Login`), #783 (`POD_DERP_TEST_SERVER`, `POD_DERP_TEST_CA`), #785
   (`trojan::accept::parse`, `Password::matches`; T-295).
@@ -18138,6 +18148,242 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 ```sh
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
+```
+
+# T-639: The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs
+
+**Source:** PodUtils/podnet#779 ask 2 and #782 ask 2 (COORD-134, COORD-137), answered by podcrates `v0.87.0`
+(PodUtils/podcrates@T-1432): the feature `standin` of `pod-egress` (with `shadowsocks`) has the stand-ins of a
+forward proxy over TLS, of a wstunnel server, and of VLESS, Trojan, Wisp and Shadowsocks servers. The asks of T-127
+(TODO/later.md).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+podnet keeps its own stand-ins of the far ends of the roads of `pod-egress`: src/networks/road_stand.rs (an HTTPS
+proxy, a wstunnel server, an echo target) and src/networks/servers_stand.rs (VLESS, Shadowsocks and Wisp servers).
+The rule "Shared code first" puts a stand-in of a test in podcrates. The tests `networks::via_tests`,
+`networks::servers::tests` and `tests/road_network.rs` use the local copies.
+
+## Premise
+
+- Read: `pod-egress/src/standin.rs` and `src/standin/*.rs` at `59a87c9`. `via::start(config, Plan)` (HTTP/1.1 and
+  HTTP/2 CONNECT, Basic, 407, `Seen::connects`), `wstunnel::start(Wst, config)` (`restrict`: the one path prefix,
+  400 "Invalid request"), `vless::ws_server(config)` (at `/ws`, the ID `vless::ID`, a Close of 1000 for another ID),
+  `wisp::Stand::start(Speaks, buffer)` (no TLS, `end_all`, `Seen::headers`), `echo()` (a banner, then the echo).
+- Read: `standin::shadowsocks::aead(method, password, banner)` serves one connection, answers the banner, and echoes
+  the bytes itself; it does not dial the target, and it stays silent to another key until the client goes.
+- Not measured: the time of the tests before and after.
+
+## Approach
+
+1. `pod-egress` with the features `standin` and `shadowsocks` in `[dev-dependencies]`.
+2. The tests take the stand-ins of the crate, with a `rustls::ServerConfig` of the CA of `turn_mock.rs`
+   (`pod_tls::server::server_config`). A round trip reads `standin::BANNER` first.
+3. The case that the crate does not cover stays local, minimal, with the reason in its file: a Shadowsocks server of
+   many connections that dials each target, and ends a stream of another key at once (the probe of `up`, the
+   streams of one network, the wrong key).
+4. Delete src/networks/road_stand.rs and src/networks/servers_stand.rs.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::
+cargo test -p podnet --test road_network
+```
+
+## Done
+
+2026-12-03, commit 38d53feb. src/networks/road_stand.rs and src/networks/servers_stand.rs are deleted. The
+tests use `standin::{echo, via, wstunnel, vless, wisp}` of `pod-egress` (a dev-dependency with `standin` and
+`shadowsocks`). `src/networks/egress_stand.rs` keeps the TLS of the stand-ins (the CA of `turn_mock.rs`) and one
+Shadowsocks server, with the reason in its module doc: `standin::shadowsocks::aead` serves one connection and does
+not dial the target. Each case of the old tests is kept (the via credentials and the 407, wstunnel's restriction,
+the VLESS ID, Wisp's streams, refusals and reopening). `cargo test -p podnet --lib networks::`, 91 passed;
+`cargo test -p podnet --test road_network`, 5 passed.
+
+# T-640: Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended
+
+**Source:** PodUtils/podnet#782 ask 1 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1525):
+`wisp::Reopening` opens a new connection on the next dial after the old one ended, with `TRIES` connections at most
+in one dial, a backoff between two, and a quiet time after a failure. The asks of T-127 (TODO/later.md).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`src/networks/servers/wisp.rs` has its own `Held` (one road at a time, a new connection after the end) and
+`connection_ended` (which reads the cause of a failure). This is a retry of a road, which the rule "Shared code
+first" puts in `pod-egress`.
+
+## Premise
+
+- Read: `pod-egress/src/wisp/reopen.rs` at `59a87c9`: `Reopening::connect(url, connect, at_end)` opens the first
+  connection at once (one try); `opened()`; a `pod_core::Dial` with the label `wisp URL`.
+- Read: `Held` of podnet names a failure to open as `LABEL: the Wisp server: ...`. `Reopening` gives the words of
+  the crate.
+
+## Approach
+
+1. `up` calls `Reopening::connect` with `AtEnd::AfterPeer`. The status reads `opened()`.
+2. A thin dial keeps the label of the spec and the words `LABEL: the Wisp server: ...` for a failure of the
+   connection (a `WispError` of the dial, the opening or stream 0).
+3. Delete `Held` and `connection_ended`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests::wisp_dialer_through_a_stand_in_server
+```
+
+## Done
+
+2026-12-03, commit eb1b3499 (`T-640, T-642: take wisp::Reopening and wisp::Login of pod-egress`).
+`src/networks/servers/wisp.rs` opens the network with `wisp::Reopening::connect` (one connection at once; the next
+dial opens a connection again after the server ends one). `Held` and `connection_ended` are gone. The status takes the
+version and the confirmation from `opened()`. A fault of the connection names the spec and the hop.
+`cargo test -p podnet --lib networks::`, 91 passed, with the Wisp test of streams, refusals and a closed
+connection.
+
+# T-641: Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix)
+
+**Source:** PodUtils/podnet#782 ask 3 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1526):
+`shadowsocks::key_file(path)` reads an access key in a private file of 64 KiB at most: an `ss://` link, SIP008's
+JSON or Outline's YAML, a WebSocket at a `wss://` URL, and the salt prefix. The asks of T-127 (TODO/later.md).
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`src/networks/servers/shadowsocks.rs` has its own reader of the key: one line, `METHOD:PASSWORD` or an `ss://` URI.
+An Outline key (YAML or JSON, a WebSocket, a prefix) is refused. The file can be readable by other users.
+
+## Premise
+
+- Read: `pod-egress/src/shadowsocks/key.rs` at `59a87c9`: `key_file(path)` is `pod_core::files::read_private_up_to`
+  (64 KiB) and `access_key(text)`. `access_key` does not read `METHOD:PASSWORD`, the form of podnet.
+- Read: `Node::ws` is the WebSocket of the key; `Node::host` and `port` are then the host and the port of its URL.
+- Read: the `live.yml` step of Shadowsocks writes its key files with mode 0600.
+
+## Approach
+
+1. The file of `PODNET_SHADOWSOCKS_KEY_FILE`: a private file (`pod_core::files::read_private_up_to`, 64 KiB, as
+   `key_file`). A text that is one line `METHOD:PASSWORD` is the form of podnet; each other text goes to
+   `shadowsocks::access_key`. `PODNET_SHADOWSOCKS_KEY` takes the same text.
+2. The server of the key must be the server of the spec (host and port; for a WebSocket, of its URL).
+3. `up` probes the server over TLS when the key names a `wss://` URL. The status names `websocket` and `prefix`.
+4. A table test for each form, and one for a file that others can read.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests
+```
+
+## Done
+
+2026-12-03, commits be18ddb4 (`T-641: read Outline access keys for ss:// networks`) and 90ee9625. A key that is
+not one line `METHOD:PASSWORD` goes to `shadowsocks::access_key`: an `ss://` URI with `prefix=`, the JSON of SIP008,
+the YAML of Outline with a WebSocket at `wss://`. The key file is read by `pod_core::files::read_private_up_to`
+(0600, 64 KiB). The server of the key must be the server of the spec. The status has `websocket` and `prefix`, and no
+path. Tests: `shadowsocks_dialer_through_a_stand_in_server` (5 key forms, round trips),
+`a_shadowsocks_key_of_a_websocket_proves_the_tls_of_its_server` (TLS of the server, no path in the status, another
+server refused), and the secret-fault table (a file of mode 0644: `chmod 600`). `cargo test -p podnet --lib
+networks::`, 91 passed; `cargo test -p podnet --test road_network`, 5 passed. Not proven: a stream through a
+Shadowsocks server behind a WebSocket (no stand-in of that form).
+
+# T-642: Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN)
+
+**Source:** PodUtils/podnet#782 ask 4 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1527):
+`wisp::Login` (`new`, `parse("USER:PASSWORD")`) in `Connect::login`, sent to a server that lists the password
+extension, over `wss://` alone or to the loopback. The asks of T-127 (TODO/later.md).
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The network `wisp:` sends no login (`login: None`, T-638). A Wisp server of version 2 that requires a password
+refuses podnet at `up`. `docs/networks.md` says: "Not in the network: ... the password and key extensions".
+
+## Premise
+
+- Read: `pod-egress/src/wisp/login.rs` and `wisp/mod.rs` at `59a87c9`: the crate refuses a login over `ws://` to a
+  host that is not the loopback; a refused credential is a CLOSE 0xc0 to 0xc2 (stage relay, class refused).
+- Read: the other secrets of the roads (`src/networks/secret.rs`): a file variable and a value variable, the suffix
+  `_NAME` of a router network, a usage error that names the variable.
+
+## Approach
+
+1. `PODNET_WISP_LOGIN_FILE` (one line `USER:PASSWORD`) or `PODNET_WISP_LOGIN` (the same text), read when the
+   network comes up, with the suffix `_NAME` of a router network. No login: as before.
+2. A login with a `ws://` URL to a host that is not the loopback is a usage error (exit 64) that names the variable.
+3. The status of the link has `login` (`file`, `variable` or `none`), never the password.
+4. Document it in `docs/networks.md`, `docs/egress.md` and the manual (`src/manual/facts.rs`).
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests
+```
+
+## Done
+
+2026-12-03, commit eb1b3499. `PODNET_WISP_LOGIN_FILE` (better) and `PODNET_WISP_LOGIN` give `USER:PASSWORD`, read
+by `wisp::Login::parse`, with the suffix `_NAME` for a network of a router file. A login with `ws://` to a host that
+is not the loopback is a usage error that names `wss://`. The status has the form of the login and no password.
+`docs/networks.md` (section "The password of Wisp"), the manual row and the help of `forward` have it.
+`wisp_dialer_sends_the_login_to_a_server_that_asks_for_it` (`Speaks::Password`): a file and a variable are taken;
+no login is a protocol line; a wrong password is refused (0xc0). `cargo test -p podnet --lib networks::`, 91
+passed.
+
+# T-643: pod: an upstream https:// sends CONNECT in cleartext
+
+**Source:** T-614 (2026-12-03), the check of each path that takes a proxy: `crates/podnet-netns/src/upstream.rs`
+reads `https` as `ProxyKind::Http`.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podnet pod -x https://proxy.example:443 -- CMD`, and `HTTPS_PROXY=https://...` as the default upstream of a pod, open
+TCP to the proxy and send `CONNECT` in cleartext. A proxy over TLS ends the connection, and the line does not say
+that the proxy speaks TLS. The proxy of the process takes `https://` with TLS since T-614.
+
+## Premise
+
+- Read: `Proxy::parse` of `crates/podnet-netns/src/upstream.rs` (`"http" | "https" => ProxyKind::Http`) and
+  `connect_upstream`, `connect_upstream_with`, `dial_proxy` (a TCP or Unix stream, then `http_connect`).
+- Not measured: a run of `podnet pod -x https://` against a proxy over TLS.
+- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so).
+
+## Approach
+
+1. A kind `HttpsTls` of the upstream: TLS to the proxy with `pod_proxy::tls_hop::handshake` and the trust of
+   podnet, then `http_connect` over the TLS stream, in each chain step.
+2. Else, until then: refuse `https://` with one line that names `http://` and the network `https://` of
+   `podnet forward --network` (exit 64).
+3. A table test of the kinds of the upstream.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns upstream::
 ```
 
 # T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host

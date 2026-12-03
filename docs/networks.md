@@ -382,12 +382,14 @@ of this road: it is `via` of `pod-egress` (PodUtils/podcrates).
   code.example:22: 407 Proxy Authentication Required; ...`.
 * The status of the link has the scheme, the spec, the form of the credentials (`file`, `variable` or `none`) and
   the versions offered. It has no user and no password.
-* `--egress https://...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process. The
-  proxy of the process (`--proxy`, `HTTPS_PROXY`) does not take `https://` ([proxies.md](proxies.md)).
+* `--egress https://...` refuses the network by name: it is not a proxy of the process or a hop of a pod. The
+  proxy of the process (`--proxy`, `HTTPS_PROXY`) takes `https://` as a proxy over TLS, with the credentials in
+  its URL and CONNECT on HTTP/1.1 ([proxies.md](proxies.md)). `podnet pod -x https://` does not open TLS
+  (T-643).
 * `podnet net doctor --network https://HOST:PORT` adds the row of the network: `ok` when the TLS handshake with the
   proxy passes, `fail` with the hop when it does not. The row holds no credential.
-* Tests use a stand-in proxy on the loopback with a CA of the test (`src/networks/road_stand.rs`,
-  `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
+* Tests use the stand-in proxy of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`, `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
 
 ## wstunnel: `wstunnel:wss://HOST[:PORT]`
 
@@ -425,8 +427,8 @@ names the target. The server dials the target before it answers. podnet has no c
 * `--egress wstunnel:...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process.
 * `podnet net doctor --network wstunnel:wss://HOST` adds the row of the network: `ok` when the server takes the
   connection, `fail` with the hop when it does not. The row holds no secret.
-* Tests use a stand-in wstunnel server on the loopback with a CA of the test (`src/networks/road_stand.rs`). The
-  run against the binary of wstunnel is a test of `pod-egress`.
+* Tests use the stand-in wstunnel server of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`). The run against the binary of wstunnel is a test of `pod-egress`.
 * Not in the network: the HTTP/2 transport of wstunnel, a reverse tunnel, and UDP.
 
 ## VLESS: `vless://HOST:PORT?type=ws&security=tls&path=/PATH`
@@ -462,8 +464,8 @@ has no code of this road: it is `vless` of `pod-egress` (PodUtils/podcrates).
   the ID (`file` or `variable`). It has no ID.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the server takes the connection, `fail`
   with the hop when it does not. The row holds no ID.
-* Tests use a stand-in VLESS server on the loopback (`src/networks/servers_stand.rs`,
-  `src/networks/servers/tests.rs`, `tests/road_network.rs`).
+* Tests use the stand-in VLESS server of `pod-egress` (feature `standin`) on the loopback
+  (`src/networks/servers/tests.rs`, `tests/road_network.rs`).
 * Not in the network: early data (0-RTT), UDP, and the VMess and Trojan protocols.
 
 Proof: `cargo test --workspace -- vless_dialer_`, `tests/road_network.rs`, and the `live.yml` step
@@ -486,9 +488,18 @@ The address of the target goes in the first chunk, and the server dials it. podn
 
 * The spec is `ss://HOST:PORT`, with no key, no path, no query and no tag. A bad spec is a usage error (exit 64)
   that gives the form and does not repeat the spec: a whole `ss://` URI holds the password.
-* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file whose one line is
-  `METHOD:PASSWORD`, or the `ss://` URI of the server (SIP002, as an access key gives it), which must name the host
-  and the port of the spec. `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required.
+* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file that holds the key.
+  `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required. The text is one of these
+  (T-641; `shadowsocks::access_key` of `pod-egress` reads each form but the first):
+  * one line `METHOD:PASSWORD`;
+  * the `ss://` URI of the server (SIP002, as an access key gives it), with Outline's `prefix=` of the salt;
+  * the JSON of SIP008 (one server);
+  * the YAML of an Outline access key, whose TCP part can be a WebSocket at a `wss://` URL, and which can have a
+    `prefix`.
+* The server of the key (its host and its port, or the host and the port of its WebSocket URL) must be the server of
+  the spec. A key of another server is a usage error.
+* The file must be private: mode 0600 or less, and 64 KiB at most. A file that others can read is a usage error
+  (exit 64) that names the variable and tells you to run `chmod 600`.
 * The methods are `chacha20-ietf-poly1305`, `aes-256-gcm`, `aes-128-gcm` (the AEAD form), and
   `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm` and `2022-blake3-chacha20-poly1305` (Shadowsocks 2022, whose
   password is a key in base64). A plugin and a key of several users (`iPSK:uPSK`) are refused by name. A missing or
@@ -499,12 +510,17 @@ The address of the target goes in the first chunk, and the server dials it. podn
   `ss://ss.example:8388: the Shadowsocks server: ...`.
 * The network does not wait for the answer of the server: a client can speak first. A server that does not take
   the key says nothing and ends the stream.
-* The status of the link has the scheme, the spec, the method and the form of the key (`file` or `variable`). It has
-  no password.
+* The status of the link has the scheme, the spec, the method, the form of the key (`file` or `variable`),
+  `websocket` (`true` when the key names a WebSocket) and `prefix` (`true` when the key has a prefix of the salt). It
+  has no password and no path of a WebSocket URL.
+* With a key of a WebSocket at `wss://`, `up` also makes the TLS handshake with the server, with podnet's trust
+  (`--ca-file`).
 * `podnet net doctor --network ss://HOST:PORT` adds the row of the network: `ok` when the server takes the TCP
   connection, `fail` with the hop when it does not. The row holds no key.
-* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/servers_stand.rs`).
-* Not in the network: the WebSocket of an Outline server, UDP, and a plugin.
+* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/egress_stand.rs`). The
+  stand-in of `pod-egress` serves one connection and does not dial a target, so this one stays in podnet.
+* Not in the network: UDP, and a plugin. A WebSocket of an Outline key at `ws://` (no TLS) is refused by
+  `pod-egress`, except to a loopback host: the path of the URL is often the secret of the server.
 
 Proof: `cargo test --workspace -- shadowsocks_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Shadowsocks network through ssserver (AEAD and 2022)". That step runs `ssserver` of shadowsocks-rust v1.25.0 on
@@ -516,6 +532,9 @@ echo, and no key is in the output.
 
 ```sh
 podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
+printf 'ann:%s\n' "$WISP_PASSWORD" > /etc/podnet/wisp-login   # USER:PASSWORD, for a server that asks
+export PODNET_WISP_LOGIN_FILE=/etc/podnet/wisp-login
+podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
 ```
 
 A host that reaches only a WebSocket can use a Wisp server (the Wisp protocol of Mercury Workshop, versions 1 and
@@ -526,7 +545,16 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
   80). `wisp:HOST[:PORT]/PATH` is the same as `wss://`. `wisp+wss://` and `wisp+ws://` (the form of a forwarder
   template) are the same. The URL takes no user and no password: a usage error (exit 64). `wisp:PORT` is still the
   SOCKS5 hop of a host named `wisp`.
-* The server takes no credential of this client. A server that requires a password or a key is refused at `up`.
+* A server of version 2 can ask for a user name and a password (the password extension). The login is a setting,
+  not a part of the spec: `PODNET_WISP_LOGIN_FILE` is a file whose one line is `USER:PASSWORD`, and
+  `PODNET_WISP_LOGIN` is the same line (give one of them; the file is the better choice). The login is optional,
+  and goes only to a server that lists the password extension. It goes over `wss://` alone, or to a loopback host:
+  a login with `ws://` to another host is a usage error (exit 64) that names the variable. A bad line is a usage
+  error that names the variable and not the value. A network `NAME` of a router file reads the variables with the
+  suffix `_NAME` when one of them is set.
+* A server that requires a login gets none: `up` fails with `the Wisp server requires a user name and a password,
+  and none was given`. A server that refuses the login: `up` fails with `the Wisp server refused the connection:
+  0xc0, a wrong user name or password`. A server that requires a key's signature is refused at `up`.
 * The connection to the server uses the way out of the process, or the way below the network. The certificate is
   checked with the roots of podnet (`--ca-file`).
 * `up` opens the connection: the WebSocket and the opening of Wisp. A fault starts with the label and names the hop:
@@ -534,13 +562,15 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
 * A target that the server cannot reach fails the stream with the reason of the server: `the Wisp server closed the
   stream: 0x44, the destination refused the connection`. A server of version 1 does not confirm a stream: a stream
   that the server does not close in 3 s is taken as open.
-* When the server closed the connection, the next stream opens a new connection, one time.
-* The status of the link has the scheme, the label, `tls`, the version of Wisp and `confirms` (the server confirms
-  each stream).
+* When the server closed the connection, the next stream opens a new connection (`wisp::Reopening` of
+  `pod-egress`): 3 connections at most in one stream, with a backoff between two. After a stream that found no
+  connection, each stream in the backoff fails at once with the same words. A refused login is not tried again.
+* The status of the link has the scheme, the label, `tls`, the version of Wisp, `confirms` (the server confirms
+  each stream) and `login` (`file`, `variable` or `none`). It has no password.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the connection opens, `fail` with the
   hop when it does not.
-* Tests use a stand-in Wisp server of version 2 on the loopback (`src/networks/servers_stand.rs`).
-* Not in the network: UDP streams, and the password and key extensions of Wisp version 2.
+* Tests use the stand-in Wisp server of `pod-egress` (feature `standin`) on the loopback, over `ws://`.
+* Not in the network: UDP streams, and the key extension of Wisp version 2.
 
 Proof: `cargo test --workspace -- wisp_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Wisp network through wisp-server-python (version 1)". That step runs wisp-server-python 0.11.0 (Wisp version 1)

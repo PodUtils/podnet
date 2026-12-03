@@ -61,7 +61,8 @@ pub(crate) struct ForwardArgs {
     /// (TCP through a VLESS server; the ID comes from PODNET_VLESS_ID_FILE),
     /// or ss://HOST:PORT (TCP through a Shadowsocks server; the key comes
     /// from PODNET_SHADOWSOCKS_KEY_FILE), or wisp:wss://HOST/PATH (TCP
-    /// through a Wisp server), or
+    /// through a Wisp server; a password, when the server asks for one,
+    /// comes from PODNET_WISP_LOGIN_FILE), or
     /// warp or warp:identity=FILE (TCP and UDP through a WARP session; names
     /// resolve inside the tunnel; the device is kept in FILE, else in the
     /// default identity file of podnet warp). A SOCKS5 or HTTP proxy carries no UDP. Default:

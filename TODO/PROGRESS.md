@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 644 entries: 3 open, 7 partial, 22 blocked, 612 done.
+`TODO/INDEX.md` holds 649 entries: 4 open, 7 partial, 21 blocked, 617 done.
 
 ## State
 
@@ -66,8 +66,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 5. **M8, the overlays:** T-114 and T-115 (blocked: a shared headscale harness, COORD-130 #760) and T-586 (blocked:
    `pod-link` p2p).
 6. **M9, later:**
-   - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806). The proxy of the process `https://` is T-614 (blocked on
-     COORD-134 #779).
+   - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).
    - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803).
    - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`). The Trojan service

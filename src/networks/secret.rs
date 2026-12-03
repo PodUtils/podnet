@@ -74,6 +74,22 @@ pub(crate) fn read(
     file_var: &str,
     value_var: &str,
 ) -> Result<Option<Given>, Failure> {
+    let any = |path: &str| {
+        // The error of the system names the path, not the content.
+        std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))
+    };
+    read_with(get, file_var, value_var, &any)
+}
+
+/// [`read`] with `read_file` as the reader of the file: for example
+/// `pod_core::files::read_private_up_to`, which refuses a file that others
+/// can read. Its error names the path, never the content.
+pub(crate) fn read_with(
+    get: Get<'_>,
+    file_var: &str,
+    value_var: &str,
+    read_file: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Option<Given>, Failure> {
     let set = |name: &str| get(name).filter(|v| !v.is_empty());
     let (text, form, variable) = match (set(file_var), set(value_var)) {
         (Some(_), Some(_)) => {
@@ -82,9 +98,7 @@ pub(crate) fn read(
             )))
         }
         (Some(path), None) => {
-            // The error of the system names the path, not the content.
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| usage(format!("{file_var}: cannot read {path}: {e}")))?;
+            let text = read_file(&path).map_err(|why| usage(format!("{file_var}: {why}")))?;
             (text, Form::File, file_var)
         }
         (None, Some(value)) => (value, Form::Variable, value_var),

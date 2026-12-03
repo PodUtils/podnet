@@ -51,7 +51,8 @@ pub(crate) struct Cli {
     /// beside the binary, the system bundle and the compiled-in roots.
     #[arg(long, global = true, value_name = "PATH")]
     pub(crate) ca_file: Option<PathBuf>,
-    /// The proxy for each connection: http://, socks5:// or socks5h://
+    /// The proxy for each connection: http://, https:// (TLS to the proxy,
+    /// with the roots of --ca-file), socks5:// or socks5h://
     /// [user:password@]host[:port]. A proxy on a unix socket:
     /// socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin
     /// and stdout of a command, one for each connection (as ProxyCommand of
