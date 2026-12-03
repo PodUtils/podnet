@@ -140,13 +140,53 @@ fn a_binary_is_refused_only_in_a_directory_that_the_host_clears() {
     assert!(!cleared_dirs().contains(&PathBuf::from("/var/tmp")));
 }
 
-/// T-706: the reasons of a failed probe name no tool of another platform.
+/// T-706, T-708 (GitHub #842, #844): with no systemd user manager and no
+/// crontab, the reason of `autostart add` names only the forms of Linux.
+/// pod-unit probes launchd also on Linux; podnet drops its reason.
 #[test]
-fn the_reasons_of_a_probe_name_no_tool_of_macos() {
+fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
+    struct NoForm;
+    impl Host for NoForm {
+        fn run(
+            &self,
+            program: &str,
+            args: &[&str],
+            _: Option<&[u8]>,
+        ) -> std::result::Result<pod_core::process::Ran, pod_core::Failure> {
+            let io = std::io::Error::from(std::io::ErrorKind::NotFound);
+            Err(pod_core::Failure::caused(
+                pod_core::Stage::Host,
+                pod_core::Class::Unavailable,
+                format!("{program} {}", args.join(" ")),
+                io,
+            ))
+        }
+    }
+    let places = Places {
+        systemd_user: PathBuf::from("/nonexistent/systemd/user"),
+        launch_agents: PathBuf::new(),
+        scratch: PathBuf::from("/nonexistent"),
+        uid: 30033,
+        windows_user: String::new(),
+    };
+    let why = probe(&NoForm, &places).err().expect("no form");
+    for form in ["systemctl --user", "crontab -l"] {
+        assert!(why.contains(form), "{form}: {why}");
+    }
+    for word in [
+        "launchctl",
+        "gui/",
+        "launchd",
+        "macOS",
+        "Windows",
+        "schtasks",
+    ] {
+        assert!(!why.contains(word), "{word}: {why}");
+    }
     let cases = [
         (
-            "no form of a service of the user: systemctl --user show-environment: failed; launchctl print gui/0: No such file or directory (os error 2); crontab -l: not found",
-            "no form of a service of the user: systemctl --user show-environment: failed; crontab -l: not found",
+            "no form of a service of the user: systemctl: failed; launchctl print gui/0: No such file or directory; crontab -l: not found",
+            "no form of a service of the user: systemctl: failed; crontab -l: not found",
         ),
         (
             "no form of a service of the user: systemctl: failed",
