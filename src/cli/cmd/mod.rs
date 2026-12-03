@@ -31,6 +31,7 @@ pub(crate) mod serve;
 mod serve_at;
 mod serve_relay;
 mod serve_users;
+pub(crate) mod service;
 pub(crate) mod share;
 pub(crate) mod sidecar;
 pub(crate) mod ssh_relay;

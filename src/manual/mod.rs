@@ -66,7 +66,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "Run in the background",
-        &["ps", "logs", "wait", "stop", "autostart"],
+        &["ps", "logs", "wait", "stop", "autostart", "service"],
     ),
     ("Work with no network", &["offline"]),
     (
@@ -225,7 +225,7 @@ pub const DOCS: &[(&str, &str)] = &[
     ("docs/proxies.md", "Proxies, DNS and TLS roots."),
     (
         "docs/background.md",
-        "--detach, ps, logs, wait, stop and autostart.",
+        "--detach, ps, logs, wait, stop, autostart and service.",
     ),
     (
         "docs/doctor.md",

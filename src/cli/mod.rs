@@ -32,6 +32,7 @@ use cmd::net::{net, NetArgs};
 use cmd::offline::{offline, OfflineArgs};
 use cmd::relay::{relay, RelayArgs};
 use cmd::serve::{serve, ServeArgs};
+use cmd::service::{service, ServiceArgs};
 use cmd::share::{demo, share, DemoArgs, ShareArgs};
 use cmd::sidecar::{sidecar, SidecarArgs};
 use cmd::ssh_relay::{ssh_relay, SshRelayArgs};
@@ -316,6 +317,10 @@ pub(crate) enum Command {
     /// stops at logout unless linger is on), else an @reboot line in the
     /// crontab.
     Autostart(AutostartArgs),
+    /// Run a podnet command as a hardened systemd service of the system, as
+    /// root: its own account, the token in a private file of variables, a
+    /// fixed state directory, LimitNOFILE=70000 and Restart=always.
+    Service(ServiceArgs),
     /// One command for a sandbox with basic networking: test
     /// what works, start WARP when it is needed, expose ports, and print
     /// what works now and the commands to use.
@@ -413,6 +418,7 @@ pub(crate) async fn async_main(cli: Cli) -> Result<()> {
         Command::Man(args) => cmd::host::man(args),
         Command::Doctor(args) => cmd::host::doctor(args).await,
         Command::Autostart(args) => autostart(args.command),
+        Command::Service(args) => service(args.command),
         Command::Status {
             page,
             out,
