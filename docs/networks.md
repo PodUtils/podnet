@@ -139,7 +139,7 @@ podnet forward --network wg:/etc/wireguard/wg0.conf -L 127.0.0.1:8080=10.9.0.1:8
 The spec `wg:FILE` makes a WireGuard peer a network. `FILE` is a wg-quick file with one peer
 (`PrivateKey`, `Address`, `MTU`; `PublicKey`, `PresharedKey`, `Endpoint`, `Reserved`). podnet does the handshake itself and
 runs a userspace stack over the tunnel. It makes no TUN device and needs no capability. The spec gives TCP and
-UDP from the `Address` of the file.
+UDP from the `Address` of the file. `MTU` is 576 to 9000 (default 1420); another value exits 64.
 
 * A target name resolves at the first address of the `DNS` line of the file, with DNS over TCP (RFC 7766)
   through the tunnel. The resolver of this host is not used. With no address in `DNS`, the target must be an
@@ -193,7 +193,7 @@ AllowedIPs = 10.9.0.8/29
 
 * `ListenPort` is the UDP port on each IPv4 address of the host (0: a port of the system; the first line on
   stdout gives it). `Address` is the IPv4 net of the peers. The server has the first address of the net.
-  `MTU` is optional (576 to 9000; default 1420). The file is 1 MiB at most, as for `wg:FILE`, and holds the
+  `MTU` is optional (576 to 9000; default 1420; another value exits 64). The file is 1 MiB at most, as for `wg:FILE`, and holds the
   private key: set its mode to 0600.
 * Each `[Peer]` has `PublicKey` and `AllowedIPs` inside the net of `Address`, and an optional `PresharedKey`. Two
   peers with one `PublicKey`, an `AllowedIPs` outside the net, or no `ListenPort` is a usage line (exit 64).

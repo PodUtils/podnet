@@ -21,6 +21,10 @@ use std::str::FromStr;
 use anyhow::{anyhow, bail, Context as _, Result};
 use base64::Engine as _;
 
+/// The range of `MTU` (issue 862): the same range for `wg serve` and
+/// `wg:FILE`. A value outside it is an error, not a silent clamp.
+pub const MTU_RANGE: std::ops::RangeInclusive<u16> = 576..=9000;
+
 /// A secret key of 32 bytes. Its `Debug` shows no byte.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretKey(pub [u8; 32]);
@@ -315,8 +319,8 @@ fn interface_value(iface: &mut PartialInterface, name: &str, value: &str) -> Res
                 value
                     .parse::<u16>()
                     .ok()
-                    .filter(|m| *m >= 576)
-                    .ok_or_else(|| anyhow!("MTU {value:?} is not a number from 576 to 65535"))?,
+                    .filter(|m| MTU_RANGE.contains(m))
+                    .ok_or_else(|| anyhow!("MTU {value:?} is not a number from 576 to 9000"))?,
             )
         }
         "listenport" => {
@@ -494,6 +498,36 @@ mod tests {
         ] {
             let err = format!("{:#}", parse(&text).unwrap_err());
             assert!(err.contains(word), "{text:?}: {err}");
+        }
+    }
+
+    // Issue 862: one MTU range, 576 to 9000. A value outside it names the
+    // range.
+    #[test]
+    fn wg_quick_mtu_is_576_to_9000() {
+        let base = format!("[Interface]\nPrivateKey = {PRIVATE}\n");
+        for (value, want) in [
+            ("576", Some(576)),
+            ("1420", Some(1420)),
+            ("9000", Some(9000)),
+            ("575", None),
+            ("100", None),
+            ("9001", None),
+            ("10000", None),
+            ("65535", None),
+            ("70000", None),
+            ("-1", None),
+            ("big", None),
+        ] {
+            let got = parse(&format!("{base}MTU = {value}\n"));
+            match want {
+                Some(mtu) => assert_eq!(got.unwrap().interface.mtu, Some(mtu), "{value}"),
+                None => {
+                    let err = format!("{:#}", got.unwrap_err());
+                    assert!(err.contains("from 576 to 9000"), "{value}: {err}");
+                    assert!(err.contains("line 3"), "{value}: {err}");
+                }
+            }
         }
     }
 
