@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**704 entries: 31 open, 6 partial, 25 blocked, 642 done.**
+**704 entries: 30 open, 6 partial, 25 blocked, 643 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 12 | 3 | 9 | 328 | 352 |
-| P3 | 19 | 2 | 14 | 216 | 251 |
-| **All** | 31 | 6 | 25 | 642 | 704 |
+| P3 | 18 | 2 | 14 | 217 | 251 |
+| **All** | 30 | 6 | 25 | 643 | 704 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -749,4 +749,4 @@ M8 Overlays, M9 Later.
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
 | [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
-| [T-729](fixes.md) | P3 | S | M5 | defect | open | pod: a chain whose hops do not answer gives no warning at the start |
+| [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |
