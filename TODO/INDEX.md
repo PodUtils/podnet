@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**702 entries: 32 open, 6 partial, 25 blocked, 639 done.**
+**703 entries: 33 open, 6 partial, 25 blocked, 639 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 13 | 3 | 9 | 326 | 351 |
+| P2 | 14 | 3 | 9 | 326 | 352 |
 | P3 | 19 | 2 | 14 | 215 | 250 |
-| **All** | 32 | 6 | 25 | 639 | 702 |
+| **All** | 33 | 6 | 25 | 639 | 703 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -748,3 +748,4 @@ M8 Overlays, M9 Later.
 | [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
+| [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |

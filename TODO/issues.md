@@ -542,5 +542,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | open | T-725 |
 | #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |
 | #862 | [qa 0.4.0-beta.22] wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 | open | T-727 |
+| #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | open | T-728 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

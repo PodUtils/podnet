@@ -19873,3 +19873,33 @@ The check of the MTU, the help and the document give two ranges.
 ```sh
 cargo test --workspace the_mtu_of_wg_serve_is_576_to_9000
 ```
+
+# T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
+
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1229` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1214` cannot run with the documents only.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+No help, document or page of `podnet man` gives the keys of the cover script, their units and an example. The error lines name a missing item, not its key.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the parser of the cover script (podnet or a pod-* crate).
+
+## Approach
+
+1. `docs/link.md`, the cover: the keys of the script, their types and units, and one complete example that loads.
+2. Each error line of the load names the key (`split_policy`) and its allowed values.
+3. A test loads the example of the document (the test reads it from `docs/link.md`), and a table test of the missing keys checks that each line names its key.
+
+## Prove
+
+```sh
+cargo test --workspace the_cover_script_of_the_document_loads
+```
