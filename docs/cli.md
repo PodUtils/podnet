@@ -128,7 +128,10 @@ A listener that cannot bind (an address in use, a TCP bind that the host
 refuses, a unix socket of another process or in a directory that does not
 exist) exits 69, in each command with a listener. The error is one line: the
 cause, the address one time, and the next step (another port, a unix
-socket, another path). `warp proxy` and `warp forward` bind before the
+socket, another path). Each command gives the same step for a refused TCP
+bind: for a port below 1024, a port above 1023; for a port above 1023 (the
+host refuses each TCP listener), a unix socket where the command takes
+one. `warp proxy` and `warp forward` bind before the
 registration of a device and before the session.
 
 `--check` on `tunnel`, `serve`, `share` and `demo` checks the plan and stops.

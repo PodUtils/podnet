@@ -435,3 +435,331 @@ fn a_program_that_cannot_run_exits_3_with_one_line() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+/// The program of the timed rows: connect to HOST PORT two times, as
+/// `CLIENT`; print one word for each try and its seconds. The netns-kernel
+/// backend accepts the connect first, and resets it.
+const TIMED_CLIENT: &str = r#"
+import errno, socket, sys, time
+for _ in range(2):
+    s = socket.socket()
+    s.settimeout(10)
+    start = time.monotonic()
+    try:
+        s.connect((sys.argv[1], int(sys.argv[2])))
+        s.sendall(b"GET / HTTP/1.0\r\n\r\n")
+        word = "ok" if s.recv(1) else "reset"
+    except ConnectionRefusedError:
+        word = "refused"
+    except ConnectionResetError:
+        word = "reset"
+    except OSError as e:
+        word = errno.errorcode.get(e.errno, str(e))
+    print(word, "%.3f" % (time.monotonic() - start))
+    s.close()
+"#;
+
+/// Run `TIMED_CLIENT` to `target` in a pod on `backend` with `flags`.
+/// Return the words of the program, the longest connect, the lines of
+/// podnet on stderr, and the exit code.
+fn timed_pod(
+    backend: &str,
+    flags: &[String],
+    target: (&str, u16),
+) -> (Vec<String>, f64, Vec<String>, Option<i32>) {
+    let mut cmd = Command::new("timeout");
+    cmd.arg("60")
+        .arg(env!("CARGO_BIN_EXE_podnet"))
+        .args(["pod", "--backend", backend])
+        .args(flags)
+        .args(["--", "python3", "-I", "-c", TIMED_CLIENT])
+        .arg(target.0)
+        .arg(target.1.to_string())
+        .env_remove("PODNET_NETNS_QUIET");
+    for var in [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
+    ] {
+        cmd.env_remove(var);
+    }
+    let out = cmd.output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut words = Vec::new();
+    let mut longest = 0f64;
+    for line in stdout.lines() {
+        let mut parts = line.split_whitespace();
+        words.push(parts.next().unwrap_or("").to_string());
+        let took: f64 = parts.next().and_then(|t| t.parse().ok()).unwrap_or(99.0);
+        longest = longest.max(took);
+    }
+    let lines = stderr
+        .lines()
+        .filter(|l| l.starts_with("podnet") && !l.contains(" backend: "))
+        .map(str::to_string)
+        .collect();
+    (words, longest, lines, out.status.code())
+}
+
+/// A TCP upstream on the loopback that does not answer: a listener with a
+/// backlog of 0 and a full accept queue. The kernel drops each next SYN,
+/// so a connect times out. `None` where the host gives no such listener.
+fn silent_upstream() -> Option<(std::os::fd::OwnedFd, Vec<std::net::TcpStream>, u16)> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+    if fd < 0 {
+        return None;
+    }
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    let raw = std::os::fd::AsRawFd::as_raw_fd(&fd);
+    let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+    addr.sin_family = libc::AF_INET as libc::sa_family_t;
+    addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
+    let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+    let ptr = &mut addr as *mut libc::sockaddr_in as *mut libc::sockaddr;
+    if unsafe { libc::bind(raw, ptr, len) } != 0 || unsafe { libc::listen(raw, 0) } != 0 {
+        return None;
+    }
+    let mut got = len;
+    if unsafe { libc::getsockname(raw, ptr, &mut got) } != 0 {
+        return None;
+    }
+    let port = u16::from_be(addr.sin_port);
+    let at = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    let limit = Duration::from_millis(300);
+    let mut fillers = Vec::new();
+    for _ in 0..4 {
+        match std::net::TcpStream::connect_timeout(&at, limit) {
+            Ok(s) => fillers.push(s),
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Some((fd, fillers, port)),
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// T-699 (GitHub #835): an upstream that timed out at the start makes each
+/// connect through it fail at once (`ECONNREFUSED`, or a reset on
+/// netns-kernel), and the warning of the start is the one line. Before, each
+/// connect waited 30 s and gave a second line ("upstream connect timed out
+/// after 30s"). The rows are the kinds of a TCP upstream.
+#[test]
+fn a_silent_upstream_refuses_each_connect_at_once() {
+    if !python3() {
+        eprintln!("skip: no python3 on this host");
+        return;
+    }
+    let backends = backends();
+    if backends.is_empty() {
+        eprintln!("skip: no pod backend on this host");
+        return;
+    }
+    let Some((_listener, _fillers, port)) = silent_upstream() else {
+        eprintln!("skip: no silent listener on the loopback of this host");
+        return;
+    };
+    let mut faults = Vec::new();
+    for backend in &backends {
+        for scheme in ["socks5h", "http", "https"] {
+            let flags = vec!["-x".to_string(), format!("{scheme}://127.0.0.1:{port}")];
+            let (words, longest, lines, code) = timed_pod(backend, &flags, ("lab.test", 80));
+            let id = format!("{backend}, {scheme}");
+            if code != Some(0) {
+                faults.push(format!("{id}: exit {code:?}; {lines:?}"));
+            }
+            if words.len() != 2
+                || words
+                    .iter()
+                    .any(|w| !matches!(w.as_str(), "refused" | "reset"))
+            {
+                faults.push(format!("{id}: the program saw {words:?}"));
+            }
+            if longest >= 1.0 {
+                faults.push(format!("{id}: a connect took {longest} s"));
+            }
+            let warning = format!("the upstream 127.0.0.1:{port} does not answer");
+            if lines.len() != 1 || !lines[0].contains(&warning) {
+                faults.push(format!("{id}: want the warning only; got {lines:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A SOCKS5 proxy on a unix socket that refuses each target (reply 0x05,
+/// connection refused).
+fn refusing_socks5(path: &std::path::Path) {
+    use std::io::{Read, Write};
+    let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut c) = conn else { return };
+            std::thread::spawn(move || {
+                let mut head = [0u8; 2];
+                c.read_exact(&mut head)?;
+                let mut methods = vec![0u8; head[1] as usize];
+                c.read_exact(&mut methods)?;
+                c.write_all(&[5, 0])?;
+                let mut req = [0u8; 4];
+                c.read_exact(&mut req)?;
+                let len = match req[3] {
+                    1 => 4,
+                    4 => 16,
+                    _ => {
+                        let mut n = [0u8; 1];
+                        c.read_exact(&mut n)?;
+                        n[0] as usize
+                    }
+                };
+                let mut rest = vec![0u8; len + 2];
+                c.read_exact(&mut rest)?;
+                c.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0])?;
+                std::io::Result::Ok(())
+            });
+        }
+    });
+}
+
+/// T-700 (GitHub #836): a refused target gives one line of podnet, once
+/// for each target, through each kind of upstream. Before, `-x direct` gave
+/// no line without `-v`. The direct row dials an address of this host that
+/// is not the loopback (the kernel of the program connects a loopback
+/// address itself, and podnet sees no connect).
+#[test]
+fn a_refused_target_gives_one_line_for_each_upstream() {
+    if !python3() {
+        eprintln!("skip: no python3 on this host");
+        return;
+    }
+    let backends = backends();
+    if backends.is_empty() {
+        eprintln!("skip: no pod backend on this host");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("refusing.sock");
+    refusing_socks5(&sock);
+    let mut rows = vec![(
+        "a SOCKS5 proxy that refuses the target",
+        format!("socks5h+unix:{}", sock.display()),
+        ("lab.test".to_string(), 80u16),
+    )];
+    // An address of this host that is not the loopback, and a port of it
+    // that refuses each connect: a bound socket that does not listen.
+    let own = std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| s.connect("192.0.2.1:9").map(|_| s))
+        .and_then(|s| s.local_addr())
+        .ok()
+        .map(|a| a.ip())
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified());
+    let held = own.and_then(|ip| {
+        let socket = tokio::net::TcpSocket::new_v4().ok()?;
+        socket.bind(std::net::SocketAddr::new(ip, 0)).ok()?;
+        let at = socket.local_addr().ok()?;
+        Some((socket, at))
+    });
+    match &held {
+        Some((_, at)) => rows.push((
+            "direct to a refused target",
+            "direct".to_string(),
+            (at.ip().to_string(), at.port()),
+        )),
+        None => eprintln!("skip the row of direct: no address of this host"),
+    }
+    let mut faults = Vec::new();
+    for backend in &backends {
+        for (name, upstream, target) in &rows {
+            let flags = vec!["-x".to_string(), upstream.clone()];
+            let (words, _, lines, code) = timed_pod(backend, &flags, (&target.0, target.1));
+            let id = format!("{backend}, {name}");
+            let cause = format!("upstream for {}:{} failed", target.0, target.1);
+            if code != Some(0) {
+                faults.push(format!("{id}: exit {code:?}; {lines:?}"));
+            }
+            if words.len() != 2
+                || words
+                    .iter()
+                    .any(|w| !matches!(w.as_str(), "refused" | "reset"))
+            {
+                faults.push(format!("{id}: the program saw {words:?}"));
+            }
+            if lines.len() != 1 || !lines[0].contains(&cause) {
+                faults.push(format!("{id}: want one line with {cause:?}; got {lines:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// T-729: the pod probes the first hop of a chain at the start, as a
+/// single upstream: this host dials it. A silent first hop gives the one
+/// warning, and each connect fails at once (T-699). A later hop is reached
+/// through the hop in front of it, so a later hop that this host cannot
+/// reach gets no warning. Before, the pod probed each hop from this host.
+#[test]
+fn a_chain_whose_first_hop_is_silent_warns_at_the_start() {
+    if !python3() {
+        eprintln!("skip: no python3 on this host");
+        return;
+    }
+    let backends = backends();
+    if backends.is_empty() {
+        eprintln!("skip: no pod backend on this host");
+        return;
+    }
+    let Some((_listener, _fillers, port)) = silent_upstream() else {
+        eprintln!("skip: no silent listener on the loopback of this host");
+        return;
+    };
+    // A later hop that this host cannot reach: a refused port.
+    let (_held, later) = pod_testkit::refused::refused();
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("refusing.sock");
+    refusing_socks5(&sock);
+    let later = format!("https://{later}");
+    // The flags, and the word of the one line of podnet.
+    let rows = [
+        (
+            vec![format!("socks5://127.0.0.1:{port}"), later.clone()],
+            format!("the upstream 127.0.0.1:{port} does not answer"),
+        ),
+        (
+            vec![format!("socks5h+unix:{}", sock.display()), later],
+            "upstream for lab.test:80 failed".to_string(),
+        ),
+    ];
+    let mut faults = Vec::new();
+    for backend in &backends {
+        for (hops, want) in &rows {
+            let flags: Vec<String> = hops
+                .iter()
+                .flat_map(|h| ["-x".to_string(), h.clone()])
+                .collect();
+            let (words, longest, lines, code) = timed_pod(backend, &flags, ("lab.test", 80));
+            let id = format!("{backend}, {hops:?}");
+            if code != Some(0) {
+                faults.push(format!("{id}: exit {code:?}; {lines:?}"));
+            }
+            if words.len() != 2
+                || words
+                    .iter()
+                    .any(|w| !matches!(w.as_str(), "refused" | "reset"))
+            {
+                faults.push(format!("{id}: the program saw {words:?}"));
+            }
+            if longest >= 1.0 {
+                faults.push(format!("{id}: a connect took {longest} s"));
+            }
+            if lines.len() != 1 || !lines[0].contains(want.as_str()) {
+                faults.push(format!("{id}: want one line with {want:?}; got {lines:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

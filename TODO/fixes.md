@@ -12726,7 +12726,7 @@ listener or relay disabled by policy, or not answering"; "1 (failure): A failure
 
 ## Premise
 
-- Read: `crates/podnet-core/src/net.rs:174` has `bind_fault`. It gives `Fault::Unavailable` (69) to `AddrInUse`,
+- Read: `crates/podnet-core/src/net.rs:180` has `bind_fault`. It gives `Fault::Unavailable` (69) to `AddrInUse`,
   `PermissionDenied` and `AddrNotAvailable`. `forward`, `net proxy`, `serve`, `route`, `link` and `cover` call it.
 - Read: `src/cli/cmd/connect.rs:109` binds the TCP listener of `-L` and adds only a context (`:110`). It does not
   call `bind_fault`, so the exit code is 1. `unix_listener` (`src/cli/cmd/connect.rs:246`, `:249`) has the same
@@ -13227,10 +13227,10 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   (`PodUtils/podcrates:crates/pod-cloudflare/src/quicktunnel/error.rs`: `Decode`, `Service` and `MissingResult` are
   `(Stage::EdgeRegister, Class::Protocol)`). `podnet_core::hop::of` maps the stage to `Hop::EdgeRegister`
   (`crates/podnet-core/src/hop.rs:108`). The hint of that hop is for the registration with a token or a credentials
-  file (`crates/podnet-core/src/hop.rs:51`). `src/report.rs:63` appends it for any failure of the stage. The hop is
+  file (`crates/podnet-core/src/hop.rs:51`). `src/report.rs:88` appends it for any failure of the stage. The hop is
   too coarse: a provisioning has no token. The form of that hint ("when the edge says retry: no, ...") reads as a
   condition that the user cannot test.
-- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:152` write "the WARP API answer does
+- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:177` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
 - #697. Read: `src/ws.rs:108` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
@@ -13375,9 +13375,9 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 
 - Read: `src/preflight.rs:45`, `:215`, `:263`, `:287` and `:478` print an error with `{err:#}` (anyhow joins each cause
   with `: `). A failure of podcrates holds the text of its cause in its own text (`pod_core::Failure::caused`), so the
-  cause comes twice. `src/report.rs:74` has `chain_text`, which names a cause that is already in the line once. The
+  cause comes twice. `src/report.rs:99` has `chain_text`, which names a cause that is already in the line once. The
   rows of `--check` do not call it. The `origin` rows are the double text of `io_fail`
-  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:382`, `:392`).
+  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:407`, `:417`).
 - Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:295`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
 - Read: `src/egress.rs:416` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
@@ -13542,7 +13542,7 @@ says "nothing accepts a connection" when the cause is EACCES of the connect.
   (`src/cli/cmd/warp/mod.rs:156`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
   before `bind_all` (`src/cli/cmd/warp/front.rs:134`). The comment of issue 97 says that the listeners
   bind before the session; that is true of the session of the proxy, not of the registration.
-- Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:174`) is the one place that gives the class to a
+- Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:180`) is the one place that gives the class to a
   refused bind. It adds no words. `src/cli/cmd/local.rs:79` writes its own line (`serve --local`).
 - Read: `src/cli/cmd/agent.rs:104` calls `podnet::ports::reachable(*p, ...)`, which gives a bool: a refused connect and
   an EACCES give the same answer. The advice with the unix sockets is in `src/agent.rs:529` and is not used here.
@@ -13820,8 +13820,8 @@ cargo test -p podnet --test claims_docs
 - Change: `docs/host-runtime.md` gives `podnet init generate NODE --relay URL` (the sentence and the example) and
   `PODNET_POLICY=rules.json podnet bench --duration 1 https://example.net/file` (`bench` sends through
   `podnet::fetch`, which asks the policy). The test found four more faults, fixed in the same commit:
-  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:525` (`link listen` with no
-  `--allow`), `docs/link.md:526` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
+  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:527` (`link listen` with no
+  `--allow`), `docs/link.md:528` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
   (`link connect` with `--peer` and `--allow`, which clap refuses together: now `--allow hub.allow`).
   `scripts/doc-commands.txt` has the new hashes of the five blocks (same classes).
 - Test: `each_command_of_a_document_parses` (`src/cli/help_tests.rs`). The extraction is the one of
@@ -13832,7 +13832,7 @@ cargo test -p podnet --test claims_docs
   each with its reason. The documents have 311 lines.
 - Control: on the documents before the fix the test fails with 6 lines: `docs/harness.md:8` (unexpected argument
   `[--json]`), `docs/host-runtime.md:114` (unexpected argument `--node`), `docs/host-runtime.md:142`
-  (unrecognized subcommand `fetch`), `docs/link.md:525` (required `--allow`), `docs/link.md:526` (unexpected
+  (unrecognized subcommand `fetch`), `docs/link.md:527` (required `--allow`), `docs/link.md:528` (unexpected
   argument `--to`), `docs/serve.md:61` (`--peer` cannot be used with `--allow`).
 - `cargo test -p podnet each_command_of_a_document_parses`: 1 passed. `cargo test -p podnet --test claims_docs`:
   3 passed. `python3 -I scripts/doc-commands.py --check`: 135 blocks, each with a class.
@@ -13948,7 +13948,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:159`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:162`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:58` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13964,7 +13964,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:299`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:159` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:162` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13973,7 +13973,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:222` and `docs/cli.md:159` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:222` and `docs/cli.md:162` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:299`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
@@ -14977,7 +14977,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
-`src/cli/cmd/link/mod.rs:512`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
+`src/cli/cmd/link/mod.rs:534`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
@@ -19022,12 +19022,12 @@ cargo test --workspace a_bad_network_spec_gives_one_readable_line
 
 # T-699: pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line
 
-**Source:** GitHub #835 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x http://192.0.2.1:3128 -- curl ...` warns at the start that the upstream does not answer (timed out). Then each connect of the program waits 30 s and gets a second line `upstream for target.test:18080 failed: upstream connect timed out after 30s`. Same with `socks5://`, `https://`, `--backend netns` and the default backend. `docs/pods.md:96` to `docs/pods.md:107` promise ECONNREFUSED at once and no second line.
+**Source:** GitHub #835 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x http://192.0.2.1:3128 -- curl ...` warns at the start that the upstream does not answer (timed out). Then each connect of the program waits 30 s and gets a second line `upstream for target.test:18080 failed: upstream connect timed out after 30s`. Same with `socks5://`, `https://`, `--backend netns` and the default backend. `docs/pods.md:99` to `docs/pods.md:107` promise ECONNREFUSED at once and no second line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19035,13 +19035,22 @@ The probe at the start knows that the upstream does not answer, but the connects
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/lib.rs` (`warn_unreachable`, `unreachable_line`), `notice.rs`, `upstream.rs`
+  (`dial_proxy`, `within_timeout`). The probe at the start only printed the warning and recorded the connect
+  context for `notice::through_dead`. Each dial of the upstream connected again and waited for
+  `UPSTREAM_TIMEOUT` (30 s); the error of `within_timeout` has no connect context, so `through_dead` did not
+  find it and the second line came.
 
 ## Approach
 
-1. When the probe at the start found a time-out, the connects through that upstream fail at once with ECONNREFUSED and no second line, until a probe again sees the upstream answer (a short re-probe interval, so a late upstream still works).
-2. A test with a stand-in upstream that does not answer: the connect fails in less than 1 s, and the stderr has one line.
+1. The probe at the start marks a TCP upstream that timed out (`ErrorKind::TimedOut`) as silent
+   (`crates/podnet-netns/src/upstream/silent.rs`). `dial_proxy` and `connect_upstream` refuse a dial of a silent
+   upstream at once (`ConnectionRefused`, with the connect context: `through_dead` finds it, no second line).
+2. A dial of a silent upstream starts a probe in the background: one at a time, at most one each 3 s, with a
+   limit of 2 s. A probe that sees the upstream answer removes the mark and the entry of `through_dead`: a late
+   upstream works. A refused upstream gets no mark (each dial is refused at once in any case).
+3. A test with a stand-in upstream that does not answer: a listener on the loopback with a backlog of 0 and a
+   full accept queue (the kernel drops each next SYN).
 
 ## Prove
 
@@ -19049,14 +19058,27 @@ The probe at the start knows that the upstream does not answer, but the connects
 cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
 ```
 
+## Done
+
+2026-12-03, commit c443e15f (`T-699, T-700: pod: a silent upstream refuses at once; a refused direct target
+gets its line`). The test `a_silent_upstream_refuses_each_connect_at_once` (`tests/pod_error_lines.rs`) runs the
+upstream kinds `socks5h://`, `http://` and `https://` to the silent stand-in on each backend of the host
+(seccomp, netns, netns-kernel): each connect fails in less than 1 s (refused, or reset on netns-kernel), exit 0,
+and stderr has the warning only. `cargo test --test pod_error_lines`: 6 passed. Control: with
+`crates/podnet-netns` of `3342c207` (the new tests kept), each of the 9 rows fails (seccomp: the 30 s line and
+the `timeout 60` of the test; netns and netns-kernel: the program times out). The unit test
+`a_silent_upstream_refuses_at_once_until_a_probe_sees_it` (`upstream/silent.rs`) shows that a probe that sees
+the upstream answer opens it again: `cargo test -p podnet-netns`: 186 passed. `docs/pods.md` has the probe
+again.
+
 # T-700: pod: -x direct prints no line for a refused target without -v
 
-**Source:** GitHub #836 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x direct -- curl -sS http://192.0.2.2:1/` (a refused port) prints no line of podnet; with `-v` the line `upstream for 192.0.2.2:1 failed: direct TCP ...: Connection refused` comes. `docs/pods.md:101` to `docs/pods.md:106` promise one line for a refused target, once for each target.
+**Source:** GitHub #836 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x direct -- curl -sS http://192.0.2.2:1/` (a refused port) prints no line of podnet; with `-v` the line `upstream for 192.0.2.2:1 failed: direct TCP ...: Connection refused` comes. `docs/pods.md:110` to `docs/pods.md:106` promise one line for a refused target, once for each target.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19064,13 +19086,20 @@ A refused target through `direct` is silent, and a refused target through a prox
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/notice.rs`. `upstream_failed` dropped the line at the default level for a
+  refusal of a dial with no proxy in the chain (`refused_by_the_target`, T-452: "the program sees
+  `ECONNREFUSED`, the true cause"). `docs/pods.md` named "a refused target" as a cause with a line.
+- A connect to the loopback: the netns backends never see it (the kernel of the pod answers). The seccomp
+  backend dials it from this process (`connect_loopback`), so the old filter also kept that line away.
 
 ## Approach
 
-1. Print the line of a failed connect through `direct` as through a proxy: once for each target, with no `-v`.
-2. A table test over the upstream kinds: a refused target gives one line.
+1. `upstream_failed` prints the line for each kind of upstream, a refusal of `direct` also: once for each
+   target, at most 64 targets, as through a proxy.
+2. A loopback connect that this host refused stays with no line on the seccomp backend
+   (`notice::refused_by_the_host`, called in `connect.rs`), as on the netns backends: the backends agree.
+3. A table test over the upstream kinds: `direct` to a refused port of an address of this host that is not the
+   loopback, and a SOCKS5 proxy on a unix socket that refuses the target (reply `0x05`).
 
 ## Prove
 
@@ -19078,9 +19107,20 @@ A refused target through `direct` is silent, and a refused target through a prox
 cargo test --workspace a_refused_target_gives_one_line_for_each_upstream
 ```
 
+## Done
+
+2026-12-03, commit c443e15f (`T-699, T-700: pod: a silent upstream refuses at once; a refused direct target
+gets its line`). The test `a_refused_target_gives_one_line_for_each_upstream` (`tests/pod_error_lines.rs`) runs
+both rows on each backend of the host (seccomp, netns, netns-kernel): each row gives exactly one line `upstream
+for TARGET failed`, for two connects, and exit 0. `cargo test --test pod_error_lines`: 6 passed (the row of a
+refused connect on the loopback in `each_failed_connect_names_its_cause_once` still has no line). Control: with
+`crates/podnet-netns` of `3342c207`, the row of `direct` fails on each backend (no line). The unit test
+`only_a_refusal_with_no_proxy_is_a_refusal_of_the_host` (`notice.rs`) passes. `docs/pods.md` names the line of
+`direct` and the loopback.
+
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
-**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:835` to `docs/link.md:836`: a dialer with `--resume` and a listener without it do not start.
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:837` to `docs/link.md:838`: a dialer with `--resume` and a listener without it do not start.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19138,7 +19178,7 @@ cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19146,8 +19186,8 @@ The cause comes two times, and the hint names a step that the command already to
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/egress.rs` (`dial_failure`: a Failure with the words of podnet and the typed `DialError::ProxyRefused` of `pod-proxy` as its cause), `pod_core::failure::chain_of` and `podnet_core::exit::text_of` (they join a cause that the text does not hold word for word), `src/cli/cmd/bench.rs` (`no_request` made a plain error and lost the `Refusal`, so the step came from the hop `connect`), `pod-cloudflare` `tunnel/verify.rs` (the log line joins `Failure::chain`).
+- The doubled text comes from the two forms of one refusal: `the proxy P refused CONNECT to T with HTTP S: R` (podnet) and `the proxy P refused CONNECT T: S R` (`pod-proxy`).
 
 ## Approach
 
@@ -19161,6 +19201,15 @@ The cause comes two times, and the hint names a step that the command already to
 cargo test --workspace the_502_of_a_proxy_is_named_once
 ```
 
+## Done
+
+2026-12-03. Commits `f2499645` (the fix), `07f18d0e` (the step of the 502, T-703).
+
+- `exit::tidy` drops the cause of `pod-proxy` after the words of podnet for the same refusal (`refusal_once`). `fetch::failed` joins with `exit::text_of`. The events of the crates (`decisions::report`) go through `exit::tidy`, so the log line of `tunnel` names the cause once. `bench` keeps the `Refusal` of the first error: the step is `the proxy answered HTTP 502: ... (URL)`, not `--proxy`.
+- Test: `the_502_of_a_proxy_is_named_once` (crates/podnet-core/src/exit.rs; the error line and the log line of tunnel). `cargo test -p podnet-core --lib -- exit::`: ok. Test: `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` (src/fetch.rs, a stand-in proxy that answers 502 to each CONNECT). `cargo test -p podnet --lib -- fetch:: report::`: 12 passed.
+- Control: before the fix of `refusal_once`, `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` failed with 2 refusals in the line (`left: 2, right: 1`), the text of the issue.
+- Binary: `HTTPS_PROXY=http://127.0.0.1:46311 podnet bench --duration 1 https://x.invalid/` behind a proxy that answers 502 gives one refusal and the step `check the address of the destination (URL)`, exit 1.
+
 # T-703: connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have
 
 **Source:** GitHub #839 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet relay connect qa --token abc --relay https://relay.invalid` and `podnet connect wss://x.invalid/__podnet/ws -L ...` behind a proxy that answers 502 say `check the address of the destination (--masque-endpoint, --url, the edge)`.
@@ -19168,7 +19217,7 @@ cargo test --workspace the_502_of_a_proxy_is_named_once
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19176,8 +19225,7 @@ The step names flags of other commands.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/report.rs` (`error_line`: one fixed step for 502 to 504 of a proxy, with `--masque-endpoint, --url, the edge`), `src/main.rs` (the name of the command, `command_name`, is at hand where the line is printed).
 
 ## Approach
 
@@ -19190,6 +19238,15 @@ The step names flags of other commands.
 cargo test --workspace the_hint_of_a_502_names_a_flag_of_the_command
 ```
 
+## Done
+
+2026-12-03. Commit `07f18d0e`.
+
+- `report::error_line_in` takes the words of the command. `report::destination_of` gives its flag or argument: `REMOTE` (connect), `URL` (bench), `--relay` (relay), `--masque-endpoint` (warp), `--service-url, --masque-endpoint, the edge` (tunnel). Another command gets a step with no flag.
+- Test: `the_hint_of_a_502_names_a_flag_of_the_command` (src/cli/argv_tests.rs): it walks each command of the clap tree and checks each flag and argument of the step against the command, and checks the line of connect, relay connect, warp proxy, serve and no command. `cargo test -p podnet --bin podnet -- argv_tests bench`: 9 passed.
+- Control: on the code before the fix the step of each command held `--masque-endpoint, --url`, the text of the issue (#839).
+- Binary, behind a proxy that answers 502: `relay connect` gives `(--relay)`, `connect` gives `(REMOTE)`, exit 69.
+
 # T-704: connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023"
 
 **Source:** GitHub #840 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet connect ... -L tcp://127.0.0.1:18501` gives `Permission denied ...; this host refuses the bind (a port below 1024 needs privilege, ...); give a port above 1023, or a unix socket`. `net proxy` and `warp proxy` give the same. `forward`, `serve --local` and a door of `route` give another text for the same fault. `docs/cli.md`: one line, the cause, the address once, the next step.
@@ -19197,7 +19254,7 @@ cargo test --workspace the_hint_of_a_502_names_a_flag_of_the_command
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19205,8 +19262,7 @@ The hint names a low port for a high port, and the commands give two texts for o
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-core/src/net.rs` (`bind_fault_of` reads the port from the line with `port_in`; `port_in` read only a bare `IP:PORT`, so `tcp://127.0.0.1:18501` of connect, net proxy and warp proxy had no port and got the step of an unknown port), `crates/podnet-netns/src/frontdoor.rs` (a third text for the door of a pod).
 
 ## Approach
 
@@ -19219,6 +19275,15 @@ The hint names a low port for a high port, and the commands give two texts for o
 cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 ```
 
+## Done
+
+2026-12-03. Commit `c8744c94`.
+
+- `port_in` reads a word with a scheme or a path (`tcp://IP:PORT`, `http://IP:PORT/`) and `localhost:PORT`. Each command now gives the step of its port: `a port below 1024 needs privilege; give a port above 1023` below 1024; `this host refuses the TCP listener ...; give a unix socket (unix:PATH) where the command takes one` above 1023. The door of a pod gives the same words. `docs/cli.md` says it.
+- Test: `a_refused_bind_gives_one_text_in_each_command` (crates/podnet-core/src/net.rs, EACCES for the forms of each command and both port ranges). `cargo test -p podnet-core --lib -- net::`: ok.
+- Control: before the fix, `binding tcp://127.0.0.1:18501` gave `give a port above 1023, or a unix socket`, the text of the issue (#840).
+- Lab: `podlab run bind-denied` with the binary: `connect -L tcp://127.0.0.1:18501`, `net proxy --listen tcp://127.0.0.1:18701`, `warp proxy --listen tcp://127.0.0.1:18702` and `forward -L 18601=...` give the same step, exit 69.
+
 # T-705: service install: --print-unit --user root prints User=root and exits 0
 
 **Source:** GitHub #841 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service install web --print-unit --user root -- tunnel ...` prints a unit with `User=root` and exits 0 with no line. `--user nosuchuser` gives `User=nosuchuser` and exit 0. `docs/background.md:163` to `docs/background.md:164`: `--user ACCOUNT` must exist and must not be root.
@@ -19226,7 +19291,7 @@ cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19234,8 +19299,7 @@ The print path does not check the account, so an operator can copy a unit that r
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-core/src/system_unit.rs` (`render` of `--print-unit` checked no account; `install` left the check to `pod-unit`, which runs `id -u` after the check of root, so a user with no root got 77 first), `src/cli/cmd/service.rs`.
 
 ## Approach
 
@@ -19249,6 +19313,15 @@ The print path does not check the account, so an operator can copy a unit that r
 cargo test --workspace the_account_of_a_unit_is_checked_for_the_print_and_the_install
 ```
 
+## Done
+
+2026-12-03. Commits `5bf251d4`, `d4594306` (merge with `10700ff9`: the account comes before root, root before systemd and the place of the binary).
+
+- `system_unit::check_account`: root (the name, or uid 0) is a usage error (64) of `--print-unit` and of `install`. An account that the host does not have is a warning line of `--print-unit` (exit 0) and a usage error (64) of `install`, before the check of root. `system_unit::account_uid` reads the passwd database (`getpwnam_r` of libc), then `id -u` (an account of LDAP or sssd; a static binary reads `/etc/passwd` alone). `docs/background.md` and the help of `--user` say it.
+- Test: `the_account_of_a_unit_is_checked_for_the_print_and_the_install` (crates/podnet-core/src/system_unit/tests.rs, a table of podnet, root, an alias of uid 0 and an unknown account). `cargo test -p podnet-core --lib -- system_unit`: ok.
+- Control: before the fix, `render` of `--user root` gave `User=root` with no error, the text of the issue (#841).
+- Binary: `service install web --print-unit --user root -- status` exits 64; `--user nosuchuser` warns and exits 0; `install --user nosuchuser` exits 64 as root and as `nobody`.
+
 # T-706: service remove: the line with no root says "or as an administrator on Windows"
 
 **Source:** GitHub #842 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service remove web` with no root: `run it as root (such as with sudo), or as an administrator on Windows`, exit 77. podnet is for Linux only (`README.md`, `docs/install.md`).
@@ -19256,7 +19329,7 @@ cargo test --workspace the_account_of_a_unit_is_checked_for_the_print_and_the_in
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19264,8 +19337,7 @@ The line names a platform that podnet does not have.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `pod-unit` `install_system.rs` (`need_admin`: `run it as root (such as with sudo), or as an administrator on Windows`; `install::probe` also runs `launchctl` on Linux), `crates/podnet-core/src/system_unit.rs` (`remove` left the check of root to `pod-unit`). No text of podnet itself names Windows or macOS as a platform.
 
 ## Approach
 
@@ -19279,9 +19351,19 @@ The line names a platform that podnet does not have.
 cargo test --workspace the_line_of_no_root_names_linux_only
 ```
 
+## Done
+
+2026-12-03. Commit `5bf251d4`.
+
+- `system_unit::remove` checks root first with the line of podnet: `podnet service remove changes the services of the host: run it as root (sudo podnet service remove NAME)`, exit 77. `autostart::linux_reasons` drops the reason of `launchctl` from a failed probe of `pod-unit` (T-708).
+- Test: `the_line_of_no_root_names_linux_only` (crates/podnet-core/src/system_unit/tests.rs: install and remove with no root, exit 77, the sudo command, no Windows, administrator, macOS or launchd, no program run). `cargo test -p podnet-core --lib -- system_unit`: ok.
+- Control: before the fix, `remove` gave the line of `pod-unit` with `or as an administrator on Windows`, the text of the issue (#842).
+- Binary: `runuser -u nobody -- podnet service remove web` gives the line of podnet, exit 77.
+- A COORD draft to podcrates asks for a `need_admin` and a `probe` with the words of the platform that runs.
+
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
-**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:832`: a window out of the range exits 64 with one line.
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:834`: a window out of the range exits 64 with one line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19328,7 +19410,7 @@ cargo test --test link_resume the_line_of_a_window_out_of_range_names_the_given_
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19336,8 +19418,7 @@ The probe of the forms tries the service manager of macOS and reports it.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `pod-unit` `install.rs` (`probe` tries `systemctl --user`, then `launchctl print gui/UID`, then `crontab -l` on each Unix, and joins each reason), `crates/podnet-core/src/autostart.rs` (`probe` gives the text of `pod-unit`). podnet cannot select the forms of the probe.
 
 ## Approach
 
@@ -19349,6 +19430,16 @@ The probe of the forms tries the service manager of macOS and reports it.
 ```sh
 cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 ```
+
+## Done
+
+2026-12-03. Commits `5bf251d4` (the filter), `836dc80d`, `5632c7c8` (the test).
+
+- `autostart::linux_reasons` drops the reason of `launchctl` from the line of a failed probe. The line names `systemctl --user` and `crontab -l` only.
+- Test: `the_line_of_no_autostart_names_only_the_forms_of_linux` (crates/podnet-core/src/autostart/tests.rs: a host where each program fails, the real `pod-unit` probe). `cargo test -p podnet-core --lib -- autostart`: ok.
+- Control: before the filter, the line held `launchctl print gui/UID: ...`, the text of the issue (#844).
+- Binary: `runuser -u qa -- podnet autostart add qtest -- status` gives `no form of a service of the user: systemctl: ...; crontab -l: ...`, exit 69.
+- A COORD draft to podcrates asks for a probe of the forms of the platform that runs.
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
@@ -19386,7 +19477,7 @@ cargo test --workspace an_http_relay_gives_a_tcp_verdict_for_its_leg
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19394,19 +19485,36 @@ The chain is checked at each connect, not before the start, and the line names a
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/cli.rs` (`parse_args`), `upstream.rs` (`connect_upstream_with`). The chain
+  was checked only in `connect_upstream_with`, at each connect, and the line gave `{:?}` of the kind
+  (`Https`). `podnet --egress A --egress B pod` becomes `pod -x A -x B` (`src/cli/way.rs`): one check covers
+  both. A rule has one hop, not a chain.
 
 ## Approach
 
-1. Check the chain before the start: a hop that is not the last must be SOCKS5; exit 64 with one line that names the hop as given (`https://localhost:18443`) and the rule (put the `https://` or `http://` hop last; each hop before it is SOCKS5).
-2. A table test of the orders of the hops.
+1. `upstream::check_chain` (`crates/podnet-netns/src/upstream/chain.rs`): `direct` and a tailscale hop are the
+   only hop; each hop before the last is SOCKS5. The line names the hop as the command line gives it
+   (`hop_as_given`: no user, no password) and the rule.
+2. `parse_args` calls it: exit 64 before the program starts. `connect_upstream_with` calls it too, for a caller
+   that did not check (the same line).
+3. A table test of the orders of the hops (unit), and a test of the command line through `-x` and `--egress`.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_chain_that_cannot_work_is_a_usage_error
 ```
+
+## Done
+
+2026-12-03, commit b32e12c9 (`T-710: pod: check the chain of hops before the start`). The test
+`a_chain_that_cannot_work_is_a_usage_error` (`tests/pod_usage.rs`) runs 5 rows (`https://` before SOCKS5,
+`http://` before SOCKS5, `https://` in the middle, `direct` after SOCKS5, and `--egress https:// --egress
+socks5://`): each exits 64 with one line that names the hop (`the hop https://localhost:18443 cannot come
+before another hop; put the https:// or http:// hop last, each hop before it is SOCKS5`), no line has `Https`,
+and the program does not run. `cargo test --test pod_usage a_chain`: 1 passed. The unit test
+`a_hop_before_another_must_be_socks5` (`upstream/chain.rs`, 10 orders; a user and password do not show)
+passes. `docs/pods.md` names the exit 64 of a bad chain.
 
 # T-711: bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict
 
@@ -19560,3 +19668,437 @@ One fault gives two codes in one command family, and one line is the raw error o
 ```sh
 cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
 ```
+
+# T-716: forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value
+
+**Source:** GitHub #852 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet forge clone --seed seed --expect 5239f0386e d5` (10 hex digits) and an `--expect` of 42 digits clone the seed and exit 65 `the checkout hash does not match`. `--expect zz` exits 64. The help of `--expect`: the 40 hex digits, or 64 for a SHA-256 repository; `man exit-status` 64: a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A value of the wrong length is not refused as a bad value, and the line does not name the length.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Refuse an `--expect` that is not 40 or 64 hex digits before the clone: exit 64 with the length and the forms (`git rev-parse HEAD` gives the 40 digits).
+2. A table test of the lengths and the characters.
+
+## Prove
+
+```sh
+cargo test --workspace an_expect_of_the_wrong_length_exits_64
+```
+
+# T-717: link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2
+
+**Source:** GitHub #853 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@nohost.invalid:19099 --carrier quic` (or `udp`) exits 69 with `the resolution of nohost.invalid: failed to lookup address information: Name does not resolve`; `tcp`, `ws` and `h2` exit 68 with the step `--resolve HOST=IP`. `man exit-status` 68: the address of a peer does not resolve.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The UDP carriers resolve with another path, which gives another code, the words of the library, and no step.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The `quic` and `udp` carriers resolve through the resolver chain of podnet (the pins of `--resolve` apply) and give 68 with the line and the step of `tcp`.
+2. A table test over the carriers: a name under `.invalid` gives 68 and one line with the step.
+
+## Prove
+
+```sh
+cargo test --workspace a_name_that_does_not_resolve_exits_68_on_each_carrier
+```
+
+# T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
+
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1295`: 69 when no listener answers.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The UDP carriers do not read the ICMP port unreachable of a connected UDP socket.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Use a connected UDP socket and read ECONNREFUSED: exit 69 at once with `no listener answers at ADDRESS` and the step. Where the code is in `pod-link` or `quinn`, read the error in podnet if it surfaces, and write a COORD issue `(to podcrates)` if it does not.
+2. A table test over `quic` and `udp`: a closed loopback port exits 69 in less than 2 s.
+
+## Prove
+
+```sh
+cargo test --workspace a_closed_port_exits_69_at_once_on_the_udp_carriers
+```
+
+# T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
+
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:127`: one line, the cause, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The error chain keeps the Debug form of the TLS error under the line of podnet.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The line of an unpinned key is one line of podnet: the key once (the fingerprint form), and the step (check `--peer`, or add the key to the allow list). Cut the chain under it. If the Debug form comes from `pod-link` or `pod-tls`, cut it in podnet and write a COORD issue `(to podcrates)`.
+2. A table test over the carriers: the line has the key once, no `(` of a Debug form, and the step.
+
+## Prove
+
+```sh
+cargo test --workspace an_unpinned_key_gives_one_line_with_the_key_once
+```
+
+# T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
+
+**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:107`: a command with a local listener puts each listener in `listens`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The common key of the ready document misses the doors after the first.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `listens` holds each door of the list, in the order of the list; `podnet ps` shows each.
+2. A test of the ready and the detached document with two and four carriers.
+
+## Prove
+
+```sh
+cargo test --workspace listens_holds_each_door_of_a_list_of_carriers
+```
+
+# T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
+
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:863`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The LOSS text is the raw text of the TLS library, with a link for programmers of that library.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Map the unexpected EOF of TLS to `the far end closed the connection with no TLS close`; keep the raw text out of the lines (it may go to the debug log).
+2. A test of the loss line for an EOF with no close_notify.
+
+## Prove
+
+```sh
+cargo test --workspace a_loss_line_names_the_close_in_the_words_of_podnet
+```
+
+# T-722: net doctor: a bad --network spec gives a fail row and exits 0, not 64
+
+**Source:** the work of T-698 (2026-12-03): `podnet net doctor --network bogus://x` shows a row `fail` for the spec and exits 0. `podnet forward --network bogus://x` exits 64 for the same value. `man exit-status` 64: a bad command line, a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A value of `--network` that no parser takes is a fault of the command line, not a verdict of a check of the host. The doctor reports it as a row and exits 0.
+
+## Premise
+
+- Read: the report of the work of T-698. `docs/exit-codes.md:26` (a doctor gives 1 when no leg works; its job is the check).
+- Not read: the code of `net doctor`.
+
+## Approach
+
+1. Parse each `--network` before the checks: a spec that does not parse exits 64 with the line of `forward --network`.
+2. A spec that parses and does not work keeps its row (`fail`) and the exit code of the doctor.
+3. A table test: a bad spec exits 64; a good spec to a dead proxy gives a `fail` row.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
+```
+
+# T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
+
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:127`: one line, the cause, the address once, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The line of `link listen` names a probe of the loopback (and `::1`, which the command did not give) in place of the address of the command, and gives no step.
+
+## Premise
+
+- Read: `pod-link` `loopback.rs` (`tcp_available` binds `127.0.0.1:0` and `[::1]:0` before the listen and names both), `src/cli/cmd/link/mod.rs` (`listen_door` gives the keyed carriers tcp, ws and h2 their address).
+
+## Approach
+
+1. The TCP carriers of `link listen` give the text of T-704 for a refused bind: the address of the command once, the cause, and the step (the `unix` carrier, `podnet net doctor`).
+2. Add the rows of `link listen` (`tcp`, `ws`, `h2`) to the table test of T-704.
+
+## Prove
+
+```sh
+cargo test --workspace a_refused_bind_gives_one_text_in_each_command
+```
+
+## Done
+
+2026-12-03. Commit `5c178ffe`.
+
+- `listen_door` of a keyed carrier: on exit 69, podnet binds the address of the command. When that bind fails with a refused kind, `net::carrier_bind_fault` gives the line: `binding ADDRESS: CAUSE; STEP`, with the step of T-704 below port 1024 and the unix carrier (`net::CARRIER_STEP`) above 1023. Another error stays as it is. `docs/link.md` says it.
+- Test: `a_refused_bind_gives_one_text_in_each_command` (crates/podnet-core/src/net.rs) has the rows of link listen (127.0.0.1, 0.0.0.0, [::1], a low port). `cargo test -p podnet-core --lib -- net::`: ok.
+- Control: before the fix, the line named the probe of the loopback and `::1`, the text of the issue (#858).
+- Lab: `podlab run bind-denied` with a binary of `--features release`: `link listen` on 127.0.0.1:19051 and 0.0.0.0:19051 with `--carrier tcp`, `ws` and `h2` names the address and the unix carrier; 127.0.0.1:443 names the port below 1024; exit 69.
+
+# T-724: net proxy: a malformed --import value exits 1, not 64
+
+**Source:** GitHub #859 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet net proxy --listen 127.0.0.1:19081 --switch unix:s.sock --address 10.66.0.5 --import garbage` (or `--import 10.66.0.3`, no port) exits 1 with `"garbage" is not an IP:port endpoint`. `podnet expose ... --as` gives the same line with 64. `man exit-status` 64: a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A bad value of a flag exits with the code of a failure.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Parse `--import` with the command line (a value parser of clap, or a check before the start): exit 64 with the line and the form (`--import 10.66.0.3:8080`).
+2. A table test of the values.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_import_of_net_proxy_exits_64
+```
+
+# T-725: net proxy: --import and --control without --switch are dropped with no word
+
+**Source:** GitHub #860 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet net proxy --listen 127.0.0.1:19081 --import garbage` (or `--control abc`) with no `--switch` starts and serves, with no word. The help says: `--import` and `--control` work with `--switch`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two flags that need another flag are taken and dropped.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `--import` and `--control` require `--switch` (clap `requires`): exit 64 with the line of clap.
+2. A test of both flags with no `--switch`.
+
+## Prove
+
+```sh
+cargo test --workspace net_proxy_flags_of_the_switch_need_switch
+```
+
+# T-726: serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server
+
+**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:117`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A write to a closed pipe on the path of the shutdown stops the shutdown, so no signal ends a server whose log reader is gone.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Read the path of the shutdown (`src/cli/signals.rs`, `install_signals`, `shutdown_signal`, the print macros): find the write that fails (a panic of `println!`/`eprintln!` on EPIPE, or a wait on a task that died).
+2. Each write of the shutdown path ignores EPIPE (a print that cannot panic); the second signal exits at once without a write.
+3. A table test over the server commands: a pipe with no reader, SIGTERM, exit 0 in less than 3 s; and the second signal.
+
+## Prove
+
+```sh
+cargo test --workspace a_server_with_a_closed_stdout_stops_on_a_signal
+```
+
+# T-727: wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000
+
+**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:196`: 576 to 9000.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The check of the MTU, the help and the document give two ranges.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. One range, 576 to 9000 (the help, the document, and the `mtu` of a router guest): refuse a value above 9000 with exit 64 and name the range. If the parser is in a pod-* crate, check the range in podnet and write a COORD issue `(to podcrates)`.
+2. A table test of the values at both ends.
+
+## Prove
+
+```sh
+cargo test --workspace the_mtu_of_wg_serve_is_576_to_9000
+```
+
+# T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
+
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1231` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1216` cannot run with the documents only.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+No help, document or page of `podnet man` gives the keys of the cover script, their units and an example. The error lines name a missing item, not its key.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the parser of the cover script (podnet or a pod-* crate).
+
+## Approach
+
+1. `docs/link.md`, the cover: the keys of the script, their types and units, and one complete example that loads.
+2. Each error line of the load names the key (`split_policy`) and its allowed values.
+3. A test loads the example of the document (the test reads it from `docs/link.md`), and a table test of the missing keys checks that each line names its key.
+
+## Prove
+
+```sh
+cargo test --workspace the_cover_script_of_the_document_loads
+```
+
+# T-729: pod: a chain whose hops do not answer gives no warning at the start
+
+**Source:** the work of T-699 (2026-12-03): `podnet pod -x socks5://127.0.0.1:18950 -x https://localhost:18443 -- CMD` with both hops down gives no line `the upstream ... does not answer` at the start. A single upstream that does not answer gives that warning (`docs/pods.md:96`).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The probe at the start dialed each hop of a chain from this host. A later hop is reached through the hop in front
+of it, not from this host: a later hop that this host cannot reach got a false warning ("each connection of the
+program through it fails").
+
+## Premise
+
+- Read: `crates/podnet-netns/src/lib.rs` (`warn_unreachable`). It probed each hop of `-x`, also the first hop of a
+  chain.
+- A re-run of the command of the Source on 2026-12-03 gives the warning for both hops (each refused): the first
+  hop of a chain did get its warning. The run of the Source most likely met a listener of another process on
+  these ports. The true fault is the warning for a later hop.
+
+## Approach
+
+1. Probe the first hop of a chain only, as a single upstream: the warning names that hop, and the silent mark of
+   T-699 applies to the chain (each dial of the chain dials the first hop). A later hop gets no probe.
+2. A test with two chains on each backend: a silent first hop gives one warning, and each connect fails at once;
+   a live first hop before a later hop that this host cannot reach gives no warning.
+
+## Prove
+
+```sh
+cargo test --workspace a_chain_whose_first_hop_is_silent_warns_at_the_start
+```
+
+## Done
+
+2026-12-03, commit 154ec704 (`T-729: pod: probe only the first hop of a chain at the start`). The test
+`a_chain_whose_first_hop_is_silent_warns_at_the_start` (`tests/pod_error_lines.rs`) runs two chains on seccomp,
+netns and netns-kernel: a silent first hop (the stand-in of T-699) before `https://` to a refused port gives one
+line, the warning that names the first hop, and each connect fails in less than 1 s; a SOCKS5 first hop on a unix
+socket that refuses the target, before the same `https://` hop, gives one line `upstream for lab.test:80 failed`
+and no warning. `cargo test --test pod_error_lines a_chain`: 1 passed. Control: with `lib.rs` of `ef041f5f`, the
+6 rows fail (a second warning for the later hop). `docs/pods.md` says that the pod probes the first hop only.

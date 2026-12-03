@@ -497,24 +497,33 @@ fn with_res_option(env: &mut Vec<std::ffi::CString>, option: &str, same: &[&str]
 
 /// Warn when an upstream does not answer a connect in 2 s. The program
 /// still runs (it may open no connection), but each connection that it
-/// opens fails; before, a dead upstream gave no line at all.
+/// opens fails; before, a dead upstream gave no line at all. T-699: an
+/// upstream that timed out refuses each dial at once
+/// ([`upstream::silent`]); it does not wait 30 s for each connect.
+/// T-729: only the first hop of a chain is probed: this host dials it, and
+/// the first hop reaches the next hops. A later hop that this host cannot
+/// reach gets no false warning.
 fn warn_unreachable(proxies: &[upstream::Proxy], reset: bool) {
-    for proxy in proxies {
-        if let Some(line) = unreachable_line(proxy, reset) {
+    if let Some(proxy) = proxies.first() {
+        if let Some((line, kind)) = unreachable_line(proxy, reset) {
             warn(&line);
             notice::upstream_dead(proxy.connect_context());
+            if kind == std::io::ErrorKind::TimedOut {
+                upstream::silent::mark(proxy);
+            }
         }
     }
 }
 
-/// The warning for an upstream that does not answer a connect in 2 s, else
+/// The warning for an upstream that does not answer a connect in
+/// [`upstream::silent::PROBE_LIMIT`], and the kind of the error, else
 /// `None`. Issue 621: `direct` is no upstream to dial, so it gets no line.
 /// Issue 610: the line gives what the program sees: `ECONNREFUSED`, or a
 /// reset on the netns-kernel backend (`reset`), which accepts the connect
 /// first (T-452).
-fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<String> {
+fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<(String, std::io::ErrorKind)> {
     use std::net::ToSocketAddrs;
-    let limit = std::time::Duration::from_secs(2);
+    let limit = upstream::silent::PROBE_LIMIT;
     if proxy.kind == upstream::ProxyKind::Direct {
         return None;
     }
@@ -541,8 +550,11 @@ fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<String> {
         true => "is reset",
         false => "fails with ECONNREFUSED",
     };
-    Some(format!(
-        "warning: the upstream {shown} does not answer ({err}); each connection of the program through it {seen}"
+    Some((
+        format!(
+            "warning: the upstream {shown} does not answer ({err}); each connection of the program through it {seen}"
+        ),
+        err.kind(),
     ))
 }
 
@@ -562,7 +574,7 @@ mod tests {
         let spec = format!("socks5h+unix:{}", dir.join("no-such.sock").display());
         let dead = crate::upstream::Proxy::parse(&spec).unwrap();
         for (reset, seen) in [(false, "fails with ECONNREFUSED"), (true, "is reset")] {
-            let line = unreachable_line(&dead, reset).expect("a line for a dead upstream");
+            let (line, _) = unreachable_line(&dead, reset).expect("a line for a dead upstream");
             assert!(line.contains("does not answer"), "{line}");
             assert!(line.ends_with(seen), "{reset}: {line}");
         }

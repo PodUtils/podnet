@@ -30,11 +30,16 @@ pub fn count(decision: &'static str, outcome: &str) {
 /// counters with the names of the crate.
 pub fn report() -> pod_core::Report {
     pod_core::Report {
-        events: std::sync::Arc::new(|event: pod_core::Event| match event.level {
-            pod_core::Level::Info => tracing::info!(kind = event.kind, "{}", event.text),
-            pod_core::Level::Warn => {
-                if first_warning(event.kind, &event.text, std::time::Instant::now()) {
-                    tracing::warn!(kind = event.kind, "{}", event.text)
+        // A line of a crate can join a cause that its text holds already
+        // (GitHub #838): crate::exit::tidy says each cause once.
+        events: std::sync::Arc::new(|event: pod_core::Event| {
+            let text = crate::exit::tidy(&event.text);
+            match event.level {
+                pod_core::Level::Info => tracing::info!(kind = event.kind, "{text}"),
+                pod_core::Level::Warn => {
+                    if first_warning(event.kind, &text, std::time::Instant::now()) {
+                        tracing::warn!(kind = event.kind, "{text}")
+                    }
                 }
             }
         }),

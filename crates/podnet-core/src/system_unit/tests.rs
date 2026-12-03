@@ -8,7 +8,8 @@ use super::*;
 const TOKEN: &str = "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=";
 
 /// A host in a test: root or not, systemd or not, and each program that it
-/// runs recorded. `id -u ACCOUNT` gives 990. A file of a secret is of root
+/// runs recorded. `id -u ACCOUNT` gives 990, 0 for `toor`, and fails for a
+/// name that starts with `nosuch`. A file of a secret is of root
 /// (the test may run as another user); its mode is the real mode.
 struct FakeHost {
     admin: bool,
@@ -35,7 +36,11 @@ impl Host for FakeHost {
             .borrow_mut()
             .push(format!("{program} {}", args.join(" ")));
         let (code, stdout) = match (program, args.first().copied()) {
-            ("id", _) => (0, "990\n"),
+            ("id", _) => match args.last().copied() {
+                Some("toor") => (0, "0\n"),
+                Some(user) if user.starts_with("nosuch") => (1, ""),
+                _ => (0, "990\n"),
+            },
             ("systemctl", Some("restart")) => (self.restart, ""),
             ("systemctl", Some("show")) => {
                 (0, "ActiveState=active\nSubState=running\nNRestarts=0\n")
@@ -347,10 +352,11 @@ fn a_hidden_binary_is_a_warning_of_the_print_and_a_refusal_of_the_install() {
     ];
     for (exe, hidden) in cases {
         let exe = Path::new(exe);
-        let text = render(&spec("web", &["status"]), exe, &places)
+        let (text, warnings) = render(&spec("web", &["status"]), exe, &places, &|_| None)
             .unwrap_or_else(|e| panic!("{}: {e:#}", exe.display()));
         assert!(text.contains("ProtectHome=tmpfs"), "{}", exe.display());
         assert_eq!(hidden_exe(exe).is_some(), hidden, "{}", exe.display());
+        assert_eq!(warnings.len(), usize::from(hidden), "{}", exe.display());
         let host = FakeHost::new(true, true);
         let refused = install(&spec("web", &["status"]), exe, &places, &host, &no_env)
             .err()
@@ -359,4 +365,78 @@ fn a_hidden_binary_is_a_warning_of_the_print_and_a_refusal_of_the_install() {
             assert_eq!(refused, Some(Class::Config), "{}", exe.display());
         }
     }
+}
+
+/// T-705: `--user ACCOUNT` is checked for `--print-unit` and for `install`.
+/// root (the name, or uid 0) is a usage error of both. An account that the
+/// host does not have is a warning of the print and a usage error of the
+/// install. Each check of the install comes before the check of root (77).
+#[test]
+fn the_account_of_a_unit_is_checked_for_the_print_and_the_install() {
+    let root = tempfile::tempdir().unwrap();
+    let places = places(root.path());
+    let uid_of = |user: &str| match user {
+        "root" | "toor" => Some(0),
+        "podnet" => Some(990),
+        _ => None,
+    };
+    let usage = Some(Class::Usage);
+    // The account, the class of the print, a warning of the print, the
+    // class of the install by a user that is not root.
+    let cases = [
+        ("podnet", None, false, Some(Class::Refused)),
+        ("root", usage, false, usage),
+        ("toor", usage, false, usage),
+        ("nosuchuser", None, true, usage),
+    ];
+    let class = |e: anyhow::Error| e.downcast_ref::<Failure>().map(|f| f.class);
+    for (user, print, warned, installed) in cases {
+        let mut spec = spec("web", &["status"]);
+        spec.user = Some(user.to_string());
+        let printed = render(&spec, Path::new(EXE), &places, &uid_of);
+        match &printed {
+            Ok((text, warnings)) => {
+                assert!(text.contains(&format!("User={user}")), "{user}: {text}");
+                assert_eq!(warnings.len(), usize::from(warned), "{user}: {warnings:?}");
+            }
+            Err(e) => assert_eq!(crate::exit::code_of(e), crate::exit::USAGE, "{user}"),
+        }
+        assert_eq!(printed.err().and_then(class), print, "{user}");
+        let host = FakeHost::new(false, true);
+        let err = install(&spec, Path::new(EXE), &places, &host, &no_env).unwrap_err();
+        assert_eq!(class(err), installed, "{user}");
+        assert!(!places.env_dir.exists(), "{user}");
+    }
+}
+
+/// T-706: the line for a caller that is not root names the command with
+/// sudo, and no other platform than Linux, for each verb that needs root.
+#[test]
+fn the_line_of_no_root_names_linux_only() {
+    let root = tempfile::tempdir().unwrap();
+    let places = places(root.path());
+    let host = FakeHost::new(false, true);
+    let installed = install(
+        &spec("web", &["status"]),
+        Path::new(EXE),
+        &places,
+        &host,
+        &no_env,
+    );
+    let cases = [
+        (installed.unwrap_err(), "sudo podnet service install web"),
+        (
+            remove("web", &places, &host).unwrap_err(),
+            "sudo podnet service remove web",
+        ),
+    ];
+    for (err, command) in cases {
+        let text = format!("{err:#}");
+        assert_eq!(crate::exit::code_of(&err), 77, "{text}");
+        assert!(text.contains(command), "{text}");
+        for word in ["Windows", "administrator", "macOS", "launchd"] {
+            assert!(!text.contains(word), "{word}: {text}");
+        }
+    }
+    assert!(host.ran.borrow().is_empty(), "{:?}", host.ran.borrow());
 }

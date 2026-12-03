@@ -89,12 +89,18 @@ pub enum Listener {
 }
 
 /// The port of the first `IP:PORT` in `text` (a word, with the marks of a
-/// line around it taken off), if there is one.
+/// line around it taken off), if there is one. A word can have a scheme and
+/// a path (`tcp://127.0.0.1:18501`, `http://[::1]:8080/`, GitHub #840), or
+/// the name `localhost`.
 fn port_in(text: &str) -> Option<u16> {
     text.split_whitespace()
         .map(|w| w.trim_matches(|c: char| matches!(c, ':' | ',' | ';' | '"' | '\'' | '(' | ')')))
-        .find_map(|w| w.parse::<std::net::SocketAddr>().ok())
-        .map(|a| a.port())
+        .map(|w| w.split_once("://").map_or(w, |(_, rest)| rest))
+        .map(|w| w.split_once('/').map_or(w, |(addr, _)| addr))
+        .find_map(|w| match w.parse::<std::net::SocketAddr>() {
+            Ok(addr) => Some(addr.port()),
+            Err(_) => w.strip_prefix("localhost:")?.parse().ok(),
+        })
 }
 
 /// The kind of the unix listener at `path`: [`Listener::UnixWritableDir`]
@@ -239,6 +245,25 @@ pub fn bind_fault_of(listener: Listener, err: anyhow::Error) -> anyhow::Error {
     fault(Fault::Unavailable, anyhow::anyhow!("{text}; {step}"))
 }
 
+/// The step of a TCP carrier of `link listen` whose host refuses each TCP
+/// listener: the unix carrier.
+pub const CARRIER_STEP: &str = "this host refuses the TCP listener (a seccomp or LSM rule, or a policy of the host); give the unix carrier (the default: podnet link listen /PATH) (podnet net doctor)";
+
+/// The error of a TCP carrier of `link listen` (tcp, ws, h2) whose bind of
+/// `address` the host refused with `io` (GitHub #858): exit 69, the address
+/// once, the cause and the step of [`bind_step`]. Above port 1023 the step
+/// is the unix carrier ([`CARRIER_STEP`]).
+pub fn carrier_bind_fault(address: &str, io: std::io::Error) -> anyhow::Error {
+    let high = port_in(address).is_none_or(|port| port == 0 || port >= 1024);
+    if io.kind() == std::io::ErrorKind::PermissionDenied && high {
+        return crate::exit::fault(
+            crate::exit::Fault::Unavailable,
+            anyhow::anyhow!("binding {address}: {io}; {CARRIER_STEP}"),
+        );
+    }
+    bind_fault(anyhow::Error::new(io).context(format!("binding {address}")))
+}
+
 /// The address of a bound listener (GitHub #750): `getsockname` (`got`),
 /// else the address that the command asked for (`asked`) when its port is
 /// fixed. With port 0 the port that the kernel gave is not known: exit 69,
@@ -349,6 +374,70 @@ mod tests {
             assert!(text.contains(want), "{context}: {text}");
             assert!(!text.contains(not), "{context}: {text}");
         }
+    }
+
+    /// GitHub #840 (T-704): each command names its listener in its own
+    /// form (`tcp://IP:PORT` of connect, net proxy and warp proxy, `IP:PORT`
+    /// of forward and serve, a URL). A refused bind gives one step for each
+    /// range of ports: privilege below 1024, a unix socket above 1023.
+    #[test]
+    fn a_refused_bind_gives_one_text_in_each_command() {
+        let high = bind_step(
+            Listener::IpUnprivileged,
+            std::io::ErrorKind::PermissionDenied,
+        );
+        let low = bind_step(Listener::IpPrivileged, std::io::ErrorKind::PermissionDenied);
+        let cases = [
+            ("binding tcp://127.0.0.1:18501", high),
+            ("binding tcp://[::1]:18701", high),
+            ("binding tcp://localhost:18702", high),
+            ("-L 127.0.0.1:18601", high),
+            ("--local 127.0.0.1:18703", high),
+            ("the door http://127.0.0.1:18704/", high),
+            ("binding tcp://127.0.0.1:80", low),
+            ("binding tcp://[::1]:443", low),
+            ("-L 127.0.0.1:1023", low),
+            ("--local 127.0.0.1:1024", high),
+        ];
+        // GitHub #858 (T-723): the TCP carriers of link listen (tcp, ws,
+        // h2) give the address of the command, not a probe of the loopback.
+        let link = [
+            ("127.0.0.1:19051", Some(CARRIER_STEP)),
+            ("0.0.0.0:19051", Some(CARRIER_STEP)),
+            ("[::1]:19051", Some(CARRIER_STEP)),
+            ("127.0.0.1:443", low),
+        ];
+        for (address, step) in link {
+            let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+            let err = carrier_bind_fault(address, io);
+            let text = format!("{err:#}");
+            assert_eq!(
+                crate::exit::code_of(&err),
+                crate::exit::UNAVAILABLE,
+                "{text}"
+            );
+            assert!(text.starts_with(&format!("binding {address}: ")), "{text}");
+            assert!(text.ends_with(&format!("; {}", step.unwrap())), "{text}");
+            assert!(
+                !text.contains("loopback") && !text.contains("::1: "),
+                "{text}"
+            );
+        }
+        for (context, step) in cases {
+            let step = step.unwrap();
+            let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+            let err = bind_fault(anyhow::Error::new(io).context(context.to_string()));
+            let text = format!("{err:#}");
+            assert_eq!(
+                crate::exit::code_of(&err),
+                crate::exit::UNAVAILABLE,
+                "{text}"
+            );
+            assert!(text.ends_with(&format!("; {step}")), "{context}: {text}");
+            assert_eq!(text.matches(context).count(), 1, "{text}");
+        }
+        assert!(high.unwrap().contains("unix:PATH") && !high.unwrap().contains("1023"));
+        assert!(low.unwrap().contains("above 1023") && !low.unwrap().contains("unix"));
     }
 
     #[test]

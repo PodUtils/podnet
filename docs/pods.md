@@ -77,7 +77,10 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   before the program starts (exit 78). A proxy whose certificate the roots do not sign fails each connect
   of the program, with one line: `could not reach the proxy https://HOST:PORT: TLS: ...`. The pod never
   sends the `CONNECT` in cleartext. In a chain, an `https://` hop is the last hop (the hops before it are
-  SOCKS5); its TLS goes inside the tunnel of the hop in front of it. `https://unix:/path` is refused.
+  SOCKS5); its TLS goes inside the tunnel of the hop in front of it. A chain with an `https://` or
+  `http://` hop before another hop stops the pod before the program starts: exit 64, with one line that
+  names the hop (`the hop https://HOST:PORT cannot come before another hop; ...`). `https://unix:/path` is
+  refused.
   `podnet --egress https://... pod` gives the same hop ([egress.md](egress.md)).
 * `socks5://unix:/path` and `http://unix:/path` (also `socks5h+unix:/path` and `http+unix:/path`): a proxy
   on a unix socket.
@@ -92,19 +95,27 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   through the first upstream, which must be SOCKS5. BIND gets `0x07`. `--early-reply` answers a CONNECT
   before the dial (see [proxies.md](proxies.md), "Early reply").
 
-At the start, the pod connects to each upstream (a 2 s limit). An upstream that does not answer gives the
-line `warning: the upstream ... does not answer (...); each connection of the program through it fails with
-ECONNREFUSED`. The program still runs. Each TCP `connect` through that upstream fails with `ECONNREFUSED`;
+At the start, the pod connects to the upstream, the first hop of a chain (a 2 s limit). The pod does not
+probe a later hop of a chain: the hop in front of it reaches it, not this host. An upstream that does not
+answer gives the line `warning: the upstream ... does not answer (...); each connection of the program
+through it fails with ECONNREFUSED`. The program still runs. Each TCP `connect` through that upstream fails with `ECONNREFUSED`;
 it does not wait for the time limit of the program. On the netns-kernel backend the connect works and the
 connection is reset: the line then ends with `is reset`. `direct` gets no line.
+
+An upstream that timed out at the start (no answer, not a refusal) gets a probe again in the background: a
+connect through it starts the probe, at most one probe each 3 s, with a limit of 2 s. Until a probe sees the
+upstream answer, each connect through it fails at once, with no second line. When a probe sees the upstream
+answer, the next connects go through it: an upstream that starts late still works. A refused upstream gets no
+probe: each connect dials it again.
 
 When a connect of the program fails at the upstream (a name with no answer, a refused target, a dead
 proxy) or at a rule (`reject`), the pod prints one line with the cause, for example `upstream for
 nowhere.invalid:80 failed: direct TCP to nowhere.invalid:80: ...; the connect of the program is refused`
 or `connect lab.test:80 refused by the rule domain:lab.test=reject (1 refused)`. The program sees only
 `ECONNREFUSED` or a reset: in the pod, each name resolves, and the upstream resolves it. The line comes
-once for each target, and at most for 64 targets; `-v` prints one line for each connect, and `podnet -q`
-prints none. A failure through an upstream that the warning at the start named gets no second line.
+once for each target, and at most for 64 targets. A target that refuses a dial of `direct` gets the line
+too, as through a proxy. A connect to the loopback that this host refuses gets no line: the `ECONNREFUSED`
+of the program is the cause, as with no pod. `-v` prints one line for each connect, and `podnet -q` prints none. A failure through an upstream that the warning at the start named gets no second line.
 
 By default the program does not get `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`.
 `--keep-proxy-env` keeps them.

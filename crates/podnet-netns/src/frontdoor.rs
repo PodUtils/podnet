@@ -154,7 +154,14 @@ fn bind_refused(listen: &crate::listen::ProxyListen, e: std::io::Error) -> anyho
     use std::io::ErrorKind::{AddrInUse, AddrNotAvailable, NotFound, PermissionDenied};
     let step = match (listen, e.kind()) {
         (_, AddrInUse) => "another process has this address; give another port (port 0 gives a free one), or a unix socket (unix:PATH)",
-        (Tcp(_), PermissionDenied) => "this host refuses the TCP bind; give a unix socket (unix:PATH)",
+        // GitHub #840: the words of podnet_core::net::bind_step for each
+        // range of ports.
+        (Tcp(addr), PermissionDenied) if (1..1024).contains(&addr.port()) => {
+            "a port below 1024 needs privilege; give a port above 1023 (podnet net doctor)"
+        }
+        (Tcp(_), PermissionDenied) => {
+            "this host refuses the TCP listener (a seccomp or LSM rule, or a policy of the host); give a unix socket (unix:PATH) (podnet net doctor)"
+        }
         (Unix(_), PermissionDenied) => "the directory of the socket is not writable; give a path in a directory that you can write",
         (Unix(_), NotFound) => "the directory of the socket does not exist; create it, or give a path in a directory that exists",
         (_, AddrNotAvailable) => "no interface of this host has this address; give 127.0.0.1, 0.0.0.0 or an address of this host",
