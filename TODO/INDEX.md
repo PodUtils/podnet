@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**644 entries: 4 open, 7 partial, 22 blocked, 611 done.**
+**644 entries: 3 open, 7 partial, 23 blocked, 611 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 3 | 3 | 9 | 318 | 333 |
+| P2 | 2 | 3 | 10 | 318 | 333 |
 | P3 | 1 | 2 | 10 | 197 | 210 |
-| **All** | 4 | 7 | 22 | 611 | 644 |
+| **All** | 3 | 7 | 23 | 611 | 644 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -688,5 +688,5 @@ M8 Overlays, M9 Later.
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
-| [T-660](pods.md) | P2 | M | M7 | defect | open | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
+| [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |

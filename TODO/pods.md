@@ -1614,7 +1614,7 @@ inbound socket is left after the exit". Not measured: a GitHub runner (uid 1001,
 **Milestone:** M7
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -1626,16 +1626,32 @@ namespace rung.
 
 ## Premise
 
-- Measured (2026-12-03, `podvm` `v0.2.0-beta.41`, root in a container): on the native-static rung `podvm`
-  runs a static program in a `podvm` process of its own, and Syscall User Dispatch gives each system call of
-  the program to `podvm` (the `--verbose` banner). During the wait, the process of the program has
-  `Seccomp: 2`, `Seccomp_filters: 1`, and waits in `seccomp_do_user_notification` on system call 3
-  (`close`). One process of `podnet pod` waits in `poll` with a time of 200 ms, another in a read of a pipe.
-- The filter and the start of the program are `pod_hold::spawn::start` (`pod-hold` of PodUtils/podcrates;
-  `crates/podnet-netns/src/seccomp/filter.rs`).
-- Not read: how `podvm` emulates `fork`, `seccomp` and the passing of the notification descriptor under
-  Syscall User Dispatch. Not measured: a GitHub runner; a dynamic program on the loader family of the
-  userland rung.
+- Measured (2026-12-03, `podvm` `v0.2.0-beta.41`, root in a container, a static `podnet` 0.4.0-beta.21 with
+  `pod-hold` 0.87.0; the syscall tier and the userland rung give the same result): during the wait, the
+  supervisor of `podnet pod` (one thread; `/proc/PID/fd/7` is `anon_inode:seccomp notify`) waits in `read(3)`.
+  fd 3 is the read end of the exec pipe of `pod_hold::spawn::start` (`spawn.rs`, `exec_errno`). The child has
+  `Seccomp: 2`, `Seccomp_filters: 1`, holds the write end of the same pipe (fd 6), and waits in
+  `seccomp_do_user_notification` on `close(8)`. fd 8 and fd 9 of the child are `/payload` of the tree of the
+  unit. The process of `podnet pod` that waits in `poll` with 200 ms is the front of `outlive::split`, not the
+  supervisor.
+- The cause is a deadlock between the child before its `execve` and `pod_hold::spawn::start`:
+  1. `spawn::start` returns the listener only after `exec_errno` reads the end of the exec pipe (a good
+     `execve` closes the write end, `O_CLOEXEC`). Until then, no thread receives a notification.
+  2. The filter stops `close` (`Calls::sockets`).
+  3. On the native-static rung, Syscall User Dispatch gives the `execve` of the child to the handler of
+     `podvm` (`PodUtils/podvm:crates/podvm-dispatch/src/exec.rs`, `check`, at the tag `v0.2.0-beta.41`). The
+     handler opens the program (fd 8), opens it again with `O_CLOEXEC` (fd 9) and calls `close` on fd 8
+     before the real `execve`. The handler's `close` passes the filter of the child, and the kernel stops it for the
+     supervisor.
+  4. The supervisor waits for the exec; the child waits for the supervisor.
+- On a native host the child calls only `execve` (and `write` and `_exit` after a failed `execve`). The
+  filter stops none of them, so the deadlock does not occur. Each runtime that runs code with system calls
+  in the child before the kernel's `execve` (an in-process emulator of `execve`, a dispatch handler) gets it.
+- The cause is in `pod-hold` (PodUtils/podcrates), not in `podnet` and not in `podvm`: a filter that stops
+  `close` must not wait without an answer for a child that can call `close` before its `execve`. The
+  supervisor of `podnet` cannot answer the notification: it gets the listener from `spawn::start` only after
+  the exec.
+- Not measured: a GitHub runner; a dynamic program on the loader family of the userland rung.
 
 ## Approach
 
@@ -1652,3 +1668,11 @@ sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm target/x86_64-unknown-linux
 ```
 
 Pass: the row `inside-seccomp` is `pass`, not `known: T-660`.
+
+## Blocker
+
+The session of `PodUtils/podcrates` (the crate `pod-hold`). Send a COORD issue (to podcrates): while
+`pod_hold::spawn::start` waits for the `execve` of the child, it must also poll the listener, and answer each
+notification of the child (a `close` with `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; each other call with `EPERM`,
+so that no socket passes the hold before the exec). The entry is unblocked when a tag of podcrates has that
+fix; then podnet takes the tag, and step 3 of the Approach removes the known rule.
