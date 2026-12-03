@@ -11,22 +11,31 @@
 //!   forwarder template, `wisp+wss://` and `wisp+ws://`. The URL takes no
 //!   user and no password. `wisp:PORT` is still the SOCKS5 hop of a host
 //!   named `wisp`.
-//! * The server takes no credential of this client: a server that requires
-//!   a password or a key is refused at `up`.
-//! * `up` opens the connection (the WebSocket and the opening of Wisp). A
-//!   dial that finds the connection closed opens a new one, one time.
+//! * The password of Wisp version 2 (T-642) is a setting, not a part of the
+//!   spec: `PODNET_WISP_LOGIN_FILE` (a file whose one line is
+//!   `USER:PASSWORD`) or `PODNET_WISP_LOGIN` (the same line). It goes to a
+//!   server that lists the password extension, over `wss://` alone or to the
+//!   loopback. With none, a server that requires a password refuses at `up`.
+//! * `up` opens the connection (the WebSocket and the opening of Wisp). The
+//!   road is `wisp::Reopening` of `pod-egress` (T-640): a dial that finds the
+//!   connection ended opens a new one.
 
 use std::error::Error as _;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use pod_egress::wisp::{AtEnd, Connect, Road, Wisp, WispError};
+use pod_egress::wisp::{AtEnd, Connect, Login, Reopening, WispError};
 use pod_tls::Trust;
 use pod_ws::url::WsUrl;
 
-use super::super::secret;
+use super::super::secret::{self, Get};
 use super::super::usage;
 use super::STEP;
-use crate::network::{BoxFuture, Class, Connected, Dial, Failure, Link, Stage, Target, Way};
+use crate::network::{BoxFuture, Connected, Dial, Failure, Link, Target, Way};
+
+/// The variable of the file of the login: one line `USER:PASSWORD`.
+pub const LOGIN_FILE_VARIABLE: &str = "PODNET_WISP_LOGIN_FILE";
+/// The variable of the login. The file is the better choice.
+pub const LOGIN_VARIABLE: &str = "PODNET_WISP_LOGIN";
 
 /// A server that a spec names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +89,41 @@ pub(super) fn parse(spec: &str) -> Result<Spec, Failure> {
         .map_err(|why| usage(format!("{shown}: {why}")))
 }
 
+/// The login of the settings, and the form that gave it.
+pub(in crate::networks) struct Given {
+    login: Option<Login>,
+    form: &'static str,
+}
+
+/// Read the login with `get`, for the router network `name`. No login is
+/// none. A bad line, and a login over `ws://` to a host that is not the
+/// loopback, are usage faults that name the variable, never the password.
+pub(super) fn settings(get: Get<'_>, name: Option<&str>, spec: &Spec) -> Result<Given, Failure> {
+    let vars = [LOGIN_FILE_VARIABLE, LOGIN_VARIABLE];
+    let suffix = secret::suffix_of(name, get, &vars);
+    let file_var = format!("{LOGIN_FILE_VARIABLE}{suffix}");
+    let value_var = format!("{LOGIN_VARIABLE}{suffix}");
+    let Some(given) = secret::read(get, &file_var, &value_var)? else {
+        return Ok(Given {
+            login: None,
+            form: "none",
+        });
+    };
+    let variable = &given.variable;
+    let login = Login::parse(given.text.trim_end_matches(['\n', '\r']))
+        .map_err(|why| usage(format!("{variable}: {why}")))?;
+    if !spec.url.tls && !pod_proxy::env::is_loopback(&spec.url.host) {
+        return Err(usage(format!(
+            "{variable}: a Wisp password goes over wss:// alone, or to this host; {} is ws://",
+            spec.label()
+        )));
+    }
+    Ok(Given {
+        login: Some(login),
+        form: given.form.word(),
+    })
+}
+
 /// The words of the server (its message of the day) go to the log.
 fn note() -> pod_egress::Note {
     Arc::new(|event: pod_core::Event| match event.level {
@@ -89,130 +133,82 @@ fn note() -> pod_egress::Note {
 }
 
 /// Bring the network up through `way`: the connection to the server and the
-/// opening of Wisp prove its reach, its certificate and its protocol.
-pub(super) async fn up(spec: &Spec, way: pod_ws::Way, trust: Trust) -> Result<Link, Failure> {
+/// opening of Wisp prove its reach, its certificate, its protocol and the
+/// login.
+pub(super) async fn up(
+    spec: &Spec,
+    given: Given,
+    way: pod_ws::Way,
+    trust: Trust,
+) -> Result<Link, Failure> {
     let label = spec.label();
     let connect = Connect {
         way,
         trust,
         timeout: STEP,
         note: note(),
-        login: None,
+        login: given.login,
     };
-    let held = Held {
-        url: spec.url.clone(),
-        connect,
-        label: label.clone(),
-        road: Mutex::new(None),
-    };
-    let road = held.road().await?;
-    let opened = road.wisp.opened();
+    // A pipe: the target may still answer after the end of input.
+    let road = Reopening::connect(spec.url.clone(), connect, AtEnd::AfterPeer)
+        .await
+        .map_err(|e| of_connection(&label, e.into()))?;
+    let opened = road.opened();
     let status = serde_json::json!({
         "scheme": "wisp",
         "spec": label,
         "tls": spec.url.tls,
-        "version": format!("{}.{}", opened.version.0, opened.version.1),
-        "confirms": road.wisp.confirms(),
+        "version": opened.as_ref().map(|o| format!("{}.{}", o.version.0, o.version.1)),
+        "confirms": opened.as_ref().map(|o| o.confirm),
+        "login": given.form,
     });
-    Ok(Link::new(Some(Way::destination(Arc::new(held)))).with_status(status))
+    let dial = Named {
+        label,
+        road: Arc::new(road),
+    };
+    Ok(Link::new(Some(Way::destination(Arc::new(dial)))).with_status(status))
 }
 
-/// The connection of the network: one road of `pod-egress` at a time, and
-/// a new one when it closed.
-struct Held {
-    url: WsUrl,
-    connect: Connect,
-    label: String,
-    road: Mutex<Option<Arc<Road>>>,
-}
-
-impl Held {
-    /// The road of the connection that is open, else of a new connection.
-    /// A fault starts with the spec and names the hop.
-    async fn road(&self) -> Result<Arc<Road>, Failure> {
-        if let Some(road) = self.road.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-            return Ok(road);
-        }
-        let wisp = Wisp::connect(&self.url, &self.connect).await.map_err(|e| {
-            let (stage, class) = e.stage_and_class();
-            let text = format!("{}: the Wisp server: {e}", self.label);
-            Failure::caused(stage, class, text, e)
-        })?;
-        let road = Arc::new(Road {
-            wisp,
-            // A pipe: the target may still answer after the end of input.
-            at_end: AtEnd::AfterPeer,
-            shown: self.url.shown(),
-        });
-        *self.road.lock().unwrap_or_else(|e| e.into_inner()) = Some(road.clone());
-        Ok(road)
-    }
-
-    /// [`Held::road`] before `deadline`.
-    async fn road_by(
-        &self,
-        target: &Target,
-        deadline: tokio::time::Instant,
-    ) -> Result<Arc<Road>, Failure> {
-        tokio::time::timeout_at(deadline, self.road())
-            .await
-            .map_err(|_| {
-                Failure::new(
-                    Stage::WebSocket,
-                    Class::Timeout,
-                    format!(
-                        "{}: the Wisp server: no connection in time for {target}",
-                        self.label
-                    ),
-                )
-            })?
-    }
-
-    /// Forget `road` when it is still the road of the network.
-    fn forget(&self, road: &Arc<Road>) {
-        let mut held = self.road.lock().unwrap_or_else(|e| e.into_inner());
-        if held.as_ref().is_some_and(|r| Arc::ptr_eq(r, road)) {
-            *held = None;
-        }
-    }
-}
-
-/// True when `failure` is the end of the connection, not of one stream: the
-/// Close of the WebSocket, its failure, or the CLOSE of stream 0.
-fn connection_ended(failure: &Failure) -> bool {
+/// `failure` in podnet's words when it is a fault of the connection (the
+/// dial, the upgrade, the opening, the CLOSE of stream 0):
+/// `LABEL: the Wisp server: ...`. A fault of one stream stays as it is.
+fn of_connection(label: &str, failure: Failure) -> Failure {
     let cause = failure.source().and_then(|e| e.downcast_ref::<WispError>());
-    matches!(
-        cause,
-        Some(WispError::Gone { .. } | WispError::Failed(_) | WispError::Refused(_))
-    )
+    match cause {
+        Some(e @ (WispError::Connect(_) | WispError::Opening(_) | WispError::Refused(_))) => {
+            let (stage, class) = e.stage_and_class();
+            let text = format!("{label}: the Wisp server: {}", failure.text());
+            Failure::caused(stage, class, text, e.clone())
+        }
+        _ => failure,
+    }
 }
 
-impl Dial for Held {
+/// The road of `pod-egress` under the label of the spec, with podnet's
+/// words for a fault of the connection.
+struct Named {
+    label: String,
+    road: Arc<Reopening>,
+}
+
+impl Dial for Named {
     fn label(&self) -> String {
         self.label.clone()
     }
 
-    fn proxy_label(&self, _target: &Target) -> Option<String> {
-        Some(self.url.shown())
+    fn proxy_label(&self, target: &Target) -> Option<String> {
+        self.road.proxy_label(target)
     }
 
-    /// A stream of the connection. When the connection closed, the dial
-    /// opens a new connection and tries the stream one more time.
     fn dial<'a>(
         &'a self,
         target: &'a Target,
         deadline: tokio::time::Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
-            let road = self.road_by(target, deadline).await?;
-            match pod_core::Dial::dial(road.as_ref(), target, deadline).await {
-                Err(e) if connection_ended(&e) => {
-                    self.forget(&road);
-                    let road = self.road_by(target, deadline).await?;
-                    pod_core::Dial::dial(road.as_ref(), target, deadline).await
-                }
-                other => other,
-            }
+            pod_core::Dial::dial(self.road.as_ref(), target, deadline)
+                .await
+                .map_err(|e| of_connection(&self.label, e))
         })
     }
 

@@ -16,7 +16,9 @@ use pod_egress::wisp::packet::ext;
 use super::super::egress_stand as stand;
 use super::super::via_tests::{echo, round_trip, stand_tls, vars};
 use super::super::*;
-use super::{SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE};
+use super::{
+    SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE, WISP_LOGIN, WISP_LOGIN_FILE,
+};
 use crate::dialers::Direct;
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -189,6 +191,7 @@ async fn a_server_road_secret_fault_names_the_variable_and_hides_the_value() {
     let missing = dir.path().join("missing").to_str().unwrap().to_string();
     let vless = "vless://v.example:443?type=ws&security=tls";
     let ss = "ss://ss.example:8388";
+    let wisp = "wisp:wss://w.example/wisp/";
     let other = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("aes-256-gcm:hunter2");
     let other = format!("ss://{other}@other.example:8388");
     let cases = [
@@ -271,6 +274,33 @@ async fn a_server_road_secret_fault_names_the_variable_and_hides_the_value() {
             vars(&[(SHADOWSOCKS_KEY_FILE, &missing)]),
             None,
             SHADOWSOCKS_KEY_FILE,
+        ),
+        // T-642: the login of Wisp.
+        (wisp, vars(&[(WISP_LOGIN, "hunter2")]), None, WISP_LOGIN),
+        (wisp, vars(&[(WISP_LOGIN, "ann:")]), None, WISP_LOGIN),
+        (
+            wisp,
+            vars(&[(WISP_LOGIN, "ann:hunter2\nmore")]),
+            None,
+            WISP_LOGIN,
+        ),
+        (
+            wisp,
+            vars(&[(WISP_LOGIN_FILE, &missing)]),
+            None,
+            WISP_LOGIN_FILE,
+        ),
+        (
+            "wisp:ws://w.example/wisp/",
+            vars(&[(WISP_LOGIN, "ann:hunter2")]),
+            None,
+            "wss://",
+        ),
+        (
+            wisp,
+            vars(&[("PODNET_WISP_LOGIN_OFFICE_4G", "hunter2")]),
+            Some("office-4g"),
+            "PODNET_WISP_LOGIN_OFFICE_4G",
         ),
     ];
     for (spec, vars, name, named) in cases {
@@ -410,6 +440,66 @@ async fn wisp_dialer_through_a_stand_in_server() {
     let to_echo = |c: &&(u32, String, u16)| c.2 == echo.port;
     let connects = server.seen.lock().unwrap().connects.clone();
     assert_eq!(connects.iter().filter(to_echo).count(), 3, "{connects:?}");
+}
+
+/// T-642: a server of Wisp version 2 that asks for a password takes the
+/// login from the file and from the variable, and the streams carry the
+/// bytes. No login and a wrong password fail at `up` with a line that names
+/// the server and the refusal, and no password.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wisp_dialer_sends_the_login_to_a_server_that_asks_for_it() {
+    pod_testkit::need_loopback!();
+    let speaks = wisp_stand::Speaks::Password {
+        user: "ann".into(),
+        password: "wisp-secret-for-tests".into(),
+        required: true,
+    };
+    let server = wisp_stand::Stand::start(speaks, WISP_BUFFER)
+        .await
+        .expect("the Wisp stand-in");
+    let echo = echo().await;
+    let spec = format!("wisp:ws://127.0.0.1:{}{WISP_PATH}", server.port);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("login");
+    std::fs::write(&file, "ann:wisp-secret-for-tests\n").unwrap();
+    let file = file.to_str().unwrap();
+    let right = "ann:wisp-secret-for-tests";
+    // The variables, and the form of the login, or the words and the class
+    // of the failure at up: the client refuses a server that requires a
+    // login when it has none, and the server refuses a wrong password.
+    let cases = [
+        (vars(&[(WISP_LOGIN_FILE, file)]), Ok("file")),
+        (vars(&[(WISP_LOGIN, right)]), Ok("variable")),
+        (vars(&[]), Err(("requires a user name", Class::Protocol))),
+        (
+            vars(&[(WISP_LOGIN, "ann:hunter2")]),
+            Err(("0xc0", Class::Refused)),
+        ),
+    ];
+    for (given, want) in cases {
+        match (up_road(&spec, &given, None).await, want) {
+            (Ok(link), Ok(form)) => {
+                assert_eq!(link.status["login"], form, "{}", link.status);
+                assert!(!link.status.to_string().contains("wisp-secret"));
+                round_trip(&link, echo.port, b"through Wisp with a login")
+                    .await
+                    .unwrap();
+            }
+            (Err(e), Err((words, class))) => {
+                let text = e.text();
+                assert!(
+                    text.starts_with(&format!("{spec}: the Wisp server")) && text.contains(words),
+                    "{text}"
+                );
+                assert!(!text.contains("hunter2"), "{text}");
+                assert_eq!(e.class, class, "{text}");
+            }
+            (got, want) => panic!("{given:?}: {:?}, want {want:?}", got.map(|l| l.status)),
+        }
+    }
+    let logins = server.seen.lock().unwrap().logins.clone();
+    let ann = Some("ann".to_string());
+    assert_eq!(logins, vec![ann.clone(), ann.clone(), ann]);
 }
 
 /// A server that does not answer fails at `up`, and the line starts with

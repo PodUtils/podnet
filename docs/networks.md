@@ -519,6 +519,9 @@ echo, and no key is in the output.
 
 ```sh
 podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
+printf 'ann:%s\n' "$WISP_PASSWORD" > /etc/podnet/wisp-login   # USER:PASSWORD, for a server that asks
+export PODNET_WISP_LOGIN_FILE=/etc/podnet/wisp-login
+podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
 ```
 
 A host that reaches only a WebSocket can use a Wisp server (the Wisp protocol of Mercury Workshop, versions 1 and
@@ -529,7 +532,16 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
   80). `wisp:HOST[:PORT]/PATH` is the same as `wss://`. `wisp+wss://` and `wisp+ws://` (the form of a forwarder
   template) are the same. The URL takes no user and no password: a usage error (exit 64). `wisp:PORT` is still the
   SOCKS5 hop of a host named `wisp`.
-* The server takes no credential of this client. A server that requires a password or a key is refused at `up`.
+* A server of version 2 can ask for a user name and a password (the password extension). The login is a setting,
+  not a part of the spec: `PODNET_WISP_LOGIN_FILE` is a file whose one line is `USER:PASSWORD`, and
+  `PODNET_WISP_LOGIN` is the same line (give one of them; the file is the better choice). The login is optional,
+  and goes only to a server that lists the password extension. It goes over `wss://` alone, or to a loopback host:
+  a login with `ws://` to another host is a usage error (exit 64) that names the variable. A bad line is a usage
+  error that names the variable and not the value. A network `NAME` of a router file reads the variables with the
+  suffix `_NAME` when one of them is set.
+* A server that requires a login gets none: `up` fails with `the Wisp server requires a user name and a password,
+  and none was given`. A server that refuses the login: `up` fails with `the Wisp server refused the connection:
+  0xc0, a wrong user name or password`. A server that requires a key's signature is refused at `up`.
 * The connection to the server uses the way out of the process, or the way below the network. The certificate is
   checked with the roots of podnet (`--ca-file`).
 * `up` opens the connection: the WebSocket and the opening of Wisp. A fault starts with the label and names the hop:
@@ -537,13 +549,15 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
 * A target that the server cannot reach fails the stream with the reason of the server: `the Wisp server closed the
   stream: 0x44, the destination refused the connection`. A server of version 1 does not confirm a stream: a stream
   that the server does not close in 3 s is taken as open.
-* When the server closed the connection, the next stream opens a new connection, one time.
-* The status of the link has the scheme, the label, `tls`, the version of Wisp and `confirms` (the server confirms
-  each stream).
+* When the server closed the connection, the next stream opens a new connection (`wisp::Reopening` of
+  `pod-egress`): 3 connections at most in one stream, with a backoff between two. After a stream that found no
+  connection, each stream in the backoff fails at once with the same words. A refused login is not tried again.
+* The status of the link has the scheme, the label, `tls`, the version of Wisp, `confirms` (the server confirms
+  each stream) and `login` (`file`, `variable` or `none`). It has no password.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the connection opens, `fail` with the
   hop when it does not.
 * Tests use the stand-in Wisp server of `pod-egress` (feature `standin`) on the loopback, over `ws://`.
-* Not in the network: UDP streams, and the password and key extensions of Wisp version 2.
+* Not in the network: UDP streams, and the key extension of Wisp version 2.
 
 Proof: `cargo test --workspace -- wisp_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Wisp network through wisp-server-python (version 1)". That step runs wisp-server-python 0.11.0 (Wisp version 1)

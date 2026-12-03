@@ -4,10 +4,10 @@
 //! the target of each stream and dials it. podnet has no code of these
 //! roads: they are `vless`, `shadowsocks` and `wisp` of `pod-egress`.
 //!
-//! * A spec holds no secret. The ID of a VLESS user and the key of a
-//!   Shadowsocks server come from a file or a variable of the process when
-//!   the network comes up ([`super::secret`]). A Wisp server takes no
-//!   credential.
+//! * A spec holds no secret. The ID of a VLESS user, the key of a
+//!   Shadowsocks server and the login of a Wisp server come from a file or a
+//!   variable of the process when the network comes up ([`super::secret`]).
+//!   The login of Wisp is optional.
 //! * The connections to the server use the way out of the process, or the
 //!   way below the network. The certificate of a server over TLS is checked
 //!   with the roots of podnet (`--ca-file`).
@@ -28,6 +28,7 @@ mod wisp;
 
 pub use shadowsocks::{KEY_FILE_VARIABLE as SHADOWSOCKS_KEY_FILE, KEY_VARIABLE as SHADOWSOCKS_KEY};
 pub use vless::{ID_FILE_VARIABLE as VLESS_ID_FILE, ID_VARIABLE as VLESS_ID};
+pub use wisp::{LOGIN_FILE_VARIABLE as WISP_LOGIN_FILE, LOGIN_VARIABLE as WISP_LOGIN};
 
 /// A road that a spec names.
 #[derive(Clone, Debug)]
@@ -92,7 +93,7 @@ impl Spec {
             Spec::Shadowsocks(spec) => {
                 Settings::Shadowsocks(shadowsocks::settings(get, name, spec)?)
             }
-            Spec::Wisp(_) => Settings::Wisp,
+            Spec::Wisp(spec) => Settings::Wisp(wisp::settings(get, name, spec)?),
         })
     }
 
@@ -123,7 +124,7 @@ impl Spec {
             (Spec::Shadowsocks(spec), Settings::Shadowsocks(key)) => {
                 shadowsocks::up(spec, key, way, trust).await
             }
-            (Spec::Wisp(spec), _) => wisp::up(spec, way, trust).await,
+            (Spec::Wisp(spec), Settings::Wisp(login)) => wisp::up(spec, login, way, trust).await,
             _ => unreachable!("the settings come from the same spec"),
         }
     }
@@ -133,7 +134,7 @@ impl Spec {
 pub(super) enum Settings {
     Vless(vless::Given),
     Shadowsocks(shadowsocks::Given),
-    Wisp,
+    Wisp(wisp::Given),
 }
 
 /// The bound of each step of a dial: the TCP, TLS, the upgrade.

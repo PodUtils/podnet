@@ -39,7 +39,9 @@ mod peer;
 pub(crate) mod secret;
 mod servers;
 pub use netbird::{greeting as netbird_greeting, port_from_env as netbird_port};
-pub use servers::{SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE};
+pub use servers::{
+    SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE, WISP_LOGIN, WISP_LOGIN_FILE,
+};
 mod tailscale;
 mod turn;
 mod turn_socket;
@@ -148,7 +150,7 @@ const ROWS: [Row; 16] = [
     Row {
         scheme: "wisp",
         forms: &["wisp:wss://HOST[:PORT]/PATH", "wisp:ws://HOST[:PORT]/PATH", "wisp+wss://HOST[:PORT]/PATH"],
-        about: "TCP streams over one WebSocket to a Wisp server (versions 1 and 2)",
+        about: "TCP streams over one WebSocket to a Wisp server (versions 1 and 2); a password comes from PODNET_WISP_LOGIN_FILE",
         caps: Caps::EGRESS_TCP,
     },
     Row {
