@@ -20575,7 +20575,7 @@ answers the asks of podnet #800 (COORD-142 asks 1 to 4), #802 (COORD-144), #804 
 **Milestone:** M3
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20610,3 +20610,44 @@ dial. Entries T-414, T-488 (COORD-144 #802) and the stand-in of T-673 wait for i
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
 ```
+
+## Done
+
+2026-12-03, the take of podcrates `v0.88.0` (`ccfca29`). Commits:
+
+- 140e103b: the tags and the pins. Each `pod-*` names `v0.88.0`. `noq` is 1.6 in both lock files.
+  `issue-sync.yml`, the checkout of `release.yml` (the SHA-256 of `release-index.py` is new) and
+  `scripts/install/SOURCES` name `ccfca29`. `scripts/test-machine.sh`, `scripts/test-machine-test.sh` and their
+  sums in `docs/hosted-sessions.md` are copied from the tag. `adoption/podnet/` holds no patch. The build changes:
+  `Config::ha_connections` is `Some(n)`, and the plan gives `Config::connections()`. The VLESS road keeps
+  `AnswerWait::Bound`. `WarpSource::Stored` boxes the device. The stand-in `Registration` has `leg`.
+- 1397092d (T-623, #800 ask 2): `derp::online_with` calls `pod_derp::far::home`. The search, the text match of the
+  proxy and the summary of the misses of podnet are removed.
+- 2d7d6a28 (T-630, #800 ask 4): `warp::failed` maps `Class::Permission` to exit 71. The match of the words is removed.
+- 51615222 (T-626, #800 ask 3): `check_node_name` of `pod-relay` checks a pair name. `check_pair_name` is removed.
+- 9dbe4018, 379fc90b (T-625, #800 ask 1): `fetch::send` sends through `pod-proxy`. A silent TLS peer is
+  `Stage::Tls`. `TlsWatchDial` is removed.
+- ffb77ae4 (T-476, #756): the cases of the cap test follow `move_under`. 63 MiB under 64 MiB now fits.
+- 7ee2bbe3 (T-414, T-488, #802): the keepalive of an idle MASQUE session is 5 s. `--ha-connections` defaults to 1
+  for a quick tunnel and 2 for a named tunnel.
+- 1b2ba067, fce39b92 (T-002, T-210, #804): `src/warp/l4.rs` goes from 636 to 143 lines on `pod_warp::l4::L4`. The
+  names go through resolvers over TLS. A resolver on UDP is a usage error (exit 64). `warp_plus_label` comes from
+  `pod-warp`.
+- fea92a42 (T-316, #825): the QUIC tests use `Standin::start_quic`.
+  `PodUtils/podnet@6f94db7:tests/standin/quic.rs` is removed.
+- 9802f357: the id of a block in `scripts/doc-commands.txt`.
+- e228f735 (T-368, #803 ask 1): the IRC road reads the service `irc` of `pod-services`.
+- 9e6a4bb4 (the error texts): `pod-proxy` now makes a `DialError` into a `Failure` with the text "opening the
+  connection". `network::with_dial_words` puts the words of the dial back into the text. The roads of a server, the
+  WebSocket dial and the chain check use it. The replies of the door, the forwards and the relay of `serve` give the
+  chain. The failing test was `networks::via_tests::https_proxy_dialer_through_a_test_ca`: the 407 of the proxy was
+  lost. It passes now, and `network::tests::a_dial_failure_says_the_words_of_its_dial` pins the rule. `Class::IoErr`
+  (74) exits 1, as each other class that podnet does not give.
+
+Not taken: #782 ask 5 (`AnswerWait::Open`). The VLESS road of podnet takes the stream at once (a client may speak
+first). `Open` adds a wait of 250 ms or more to each stream. T-673 stays blocked: v0.88.0 has no new mode of
+`pod_egress::standin::via`.
+
+Checks: `cargo clippy --workspace --all-targets -- -D warnings` and the same with `--features full` pass.
+`cargo test --workspace --no-fail-fast` had two failures before 9e6a4bb4 and fce39b92
+(`https_proxy_dialer_through_a_test_ca` and `each_flag_that_a_help_names_exists`). Both pass now.
