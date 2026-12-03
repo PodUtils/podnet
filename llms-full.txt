@@ -21874,7 +21874,9 @@ or a container that kills each process of its run also ends it.
   (for a program that runs podnet as its child): it is not forked and not
   restarted, its stdout and stderr stay, and its log lines go to `NAME.log`
   too. `podnet ps`, `logs`, `wait` and `stop` see it. A second process with
-  the name fails ("runs already"). `--replace` needs `--detach`.
+  the name fails ("runs already") and exits 69, as a start with `--detach`
+  and other arguments does: stop the instance first (`podnet stop NAME`), or
+  use another `--name`. `--replace` needs `--detach`.
 
 ## Autostart
 

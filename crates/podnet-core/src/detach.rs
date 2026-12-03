@@ -230,11 +230,21 @@ pub fn child_begin() -> Result<()> {
 /// `podnet ps`, `logs`, `wait` and `stop` see it. Its stderr stays the one of
 /// the caller; the log file gets a copy of the log lines.
 pub fn register(name: &str, command: &str) -> Result<()> {
-    instances::check_name(name)?;
-    let dir = instances::run_dir()?;
-    let paths = instances::paths(&dir, name)?;
-    let lock = instances::try_lock(&paths.lock)?
-        .with_context(|| format!("the instance {name} runs already"))?;
+    use crate::exit::{fault, Fault};
+    instances::check_name(name).map_err(|e| fault(Fault::Usage, e))?;
+    let dir = instances::run_dir().map_err(|e| fault(Fault::Config, e))?;
+    let paths = instances::paths(&dir, name).map_err(|e| fault(Fault::Usage, e))?;
+    // T-712: a name that a live instance holds is 69, as for `--detach`. A
+    // retry fails the same while the instance runs: it is not 75.
+    let lock = instances::try_lock(&paths.lock)?.ok_or_else(|| {
+        fault(
+            Fault::Unavailable,
+            anyhow::anyhow!(
+                "the instance {name} runs already; run `podnet stop {name}` first, \
+                 or use another --name (--replace needs --detach)"
+            ),
+        )
+    })?;
     // Issue 262: the record had the raw command line (a proxy password
     // was in ps --json).
     let (args, vars) = split_args();
