@@ -181,3 +181,6 @@ docs/quic.md 6b73d22e33 skip a cargo test; the server is downloaded above
 docs/quic.md 5659bf5812 skip a cargo test; /path is a placeholder
 docs/quic.md 549d2063ef skip a cargo test in the repository, not a temporary directory
 docs/quic.md 1a5de87ea1 skip a cargo test in the repository, not a temporary directory
+
+docs/hosted-sessions.md 6efe7a9f97 skip a check of the files of a session host: it runs in the session, not as a command of podnet
+docs/hosted-sessions.md d26fcaa865 skip the steps of a test machine of the fleet: GitHub issues, an SSH lane and a machine of the operator
