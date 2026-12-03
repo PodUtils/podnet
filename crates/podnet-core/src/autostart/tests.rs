@@ -62,14 +62,20 @@ fn the_unit_and_the_cron_line_hold_no_secret() {
     let cron = pod_unit::cron::lines(&unit).unwrap();
     assert_eq!(
         cron,
-        [format!("@reboot {line} >>/home/u/.local/state/podnet/autostart/web.log 2>&1")]
+        [format!(
+            "@reboot {line} >>/home/u/.local/state/podnet/autostart/web.log 2>&1"
+        )]
     );
 }
 
 // Issue 265: a unit takes % and $ as its own specifiers.
 #[test]
 fn the_unit_line_quotes_for_systemd() {
-    let unit = unit("web", Path::new("/opt/c f/podnet"), Path::new("/tmp/%h/$X/a\"b"));
+    let unit = unit(
+        "web",
+        Path::new("/opt/c f/podnet"),
+        Path::new("/tmp/%h/$X/a\"b"),
+    );
     let text = pod_unit::systemd::render(&unit).unwrap();
     let want = r#"ExecStart="/opt/c f/podnet" autostart run web --dir "/tmp/%%h/$$X/a\"b""#;
     assert!(text.contains(want), "{text}");
@@ -89,9 +95,16 @@ fn the_marks_of_an_older_podnet_are_podnets() {
     assert!(cron_ours(&old, &unit, "web"));
     assert!(!cron_ours(other, &unit, "web"));
     assert_eq!(crontab_without_legacy(&old, "web"), other);
-    let (new, found) = pod_unit::cron::table(other, &unit, Some(&pod_unit::cron::lines(&unit).unwrap()));
-    assert!(!found && new.starts_with(other) && cron_ours(&new, &unit, "web"), "{new}");
-    assert_eq!(pod_unit::cron::table(&new, &unit, None), (other.to_string(), true));
+    let (new, found) =
+        pod_unit::cron::table(other, &unit, Some(&pod_unit::cron::lines(&unit).unwrap()));
+    assert!(
+        !found && new.starts_with(other) && cron_ours(&new, &unit, "web"),
+        "{new}"
+    );
+    assert_eq!(
+        pod_unit::cron::table(&new, &unit, None),
+        (other.to_string(), true)
+    );
 }
 
 #[test]

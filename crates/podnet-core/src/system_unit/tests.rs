@@ -37,13 +37,19 @@ impl Host for FakeHost {
         let (code, stdout) = match (program, args.first().copied()) {
             ("id", _) => (0, "990\n"),
             ("systemctl", Some("restart")) => (self.restart, ""),
-            ("systemctl", Some("show")) => (0, "ActiveState=active\nSubState=running\nNRestarts=0\n"),
+            ("systemctl", Some("show")) => {
+                (0, "ActiveState=active\nSubState=running\nNRestarts=0\n")
+            }
             _ => (0, ""),
         };
         Ok(Ran {
             code: Some(code),
             stdout: stdout.to_string(),
-            stderr: if code == 0 { String::new() } else { "failed".into() },
+            stderr: if code == 0 {
+                String::new()
+            } else {
+                "failed".into()
+            },
         })
     }
 
@@ -97,7 +103,10 @@ fn service_print_unit_is_hardened() {
     let mut with_user = spec("web", &["tunnel", "--token", TOKEN]);
     with_user.user = Some("podnet".into());
     for (spec, account) in [
-        (spec("web", &["tunnel", "--token", TOKEN]), "DynamicUser=yes"),
+        (
+            spec("web", &["tunnel", "--token", TOKEN]),
+            "DynamicUser=yes",
+        ),
         (with_user, "User=podnet"),
     ] {
         let (unit, _) = unit(&spec, Path::new(EXE), &places(root.path()), &no_env).unwrap();
@@ -130,9 +139,27 @@ fn an_install_is_refused_before_any_write() {
     let root = tempfile::tempdir().unwrap();
     let places = places(root.path());
     let cases: [(&str, Spec, &str, FakeHost, Class); 5] = [
-        ("no root", spec("web", &["status"]), EXE, FakeHost::new(false, true), Class::Refused),
-        ("no systemd", spec("web", &["status"]), EXE, FakeHost::new(true, false), Class::Unavailable),
-        ("a bad name", spec("a/b", &["status"]), EXE, FakeHost::new(true, true), Class::Usage),
+        (
+            "no root",
+            spec("web", &["status"]),
+            EXE,
+            FakeHost::new(false, true),
+            Class::Refused,
+        ),
+        (
+            "no systemd",
+            spec("web", &["status"]),
+            EXE,
+            FakeHost::new(true, false),
+            Class::Unavailable,
+        ),
+        (
+            "a bad name",
+            spec("a/b", &["status"]),
+            EXE,
+            FakeHost::new(true, true),
+            Class::Usage,
+        ),
         (
             "a secret in an argument",
             spec("web", &["serve", "--auth-token", TOKEN]),
@@ -140,11 +167,19 @@ fn an_install_is_refused_before_any_write() {
             FakeHost::new(true, true),
             Class::Usage,
         ),
-        ("a binary in a home", spec("web", &["status"]), "/home/u/podnet", FakeHost::new(true, true), Class::Config),
+        (
+            "a binary in a home",
+            spec("web", &["status"]),
+            "/home/u/podnet",
+            FakeHost::new(true, true),
+            Class::Config,
+        ),
     ];
     for (what, spec, exe, host, class) in cases {
         let err = install(&spec, Path::new(exe), &places, &host, &no_env).unwrap_err();
-        let failure = err.downcast_ref::<Failure>().unwrap_or_else(|| panic!("{what}: {err:#}"));
+        let failure = err
+            .downcast_ref::<Failure>()
+            .unwrap_or_else(|| panic!("{what}: {err:#}"));
         assert_eq!(failure.class, class, "{what}: {err:#}");
         assert!(!root.path().join("etc").exists(), "{what}");
         assert!(host.ran.borrow().is_empty(), "{what}");
@@ -160,7 +195,12 @@ fn service_install_keeps_no_secret_in_the_unit() {
     let env = |k: &str| (k == "NO_PROXY").then(|| "localhost".to_string());
     let s = spec(
         "web",
-        &["tunnel", "--token", TOKEN, "--proxy=http://u:p$w@proxy:3128"],
+        &[
+            "tunnel",
+            "--token",
+            TOKEN,
+            "--proxy=http://u:p$w@proxy:3128",
+        ],
     );
     let done = install(&s, Path::new(EXE), &places, &host, &env).unwrap();
     assert!(done.iter().any(|l| l.contains("TUNNEL_TOKEN")), "{done:?}");
@@ -169,12 +209,18 @@ fn service_install_keeps_no_secret_in_the_unit() {
     let env_file = places.env_file("web");
     let vars = std::fs::read_to_string(&env_file).unwrap();
     assert!(vars.contains(&format!("TUNNEL_TOKEN={TOKEN}\n")), "{vars}");
-    assert!(vars.contains("PODNET_PROXY=\"http://u:p\\$w@proxy:3128\"\n"), "{vars}");
+    assert!(
+        vars.contains("PODNET_PROXY=\"http://u:p\\$w@proxy:3128\"\n"),
+        "{vars}"
+    );
     assert!(vars.contains("NO_PROXY=localhost\n"), "{vars}");
     let mode = std::fs::metadata(&env_file).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
     let ran = host.ran.borrow().join("\n");
-    assert!(ran.contains("systemctl restart podnet-web.service"), "{ran}");
+    assert!(
+        ran.contains("systemctl restart podnet-web.service"),
+        "{ran}"
+    );
 
     // The state of the service names the unit and finds no gap.
     let state = status("web", &places, &host).unwrap();
@@ -184,12 +230,25 @@ fn service_install_keeps_no_secret_in_the_unit() {
 
     // A removal removes the unit and the variables; a second exits 69.
     let removed = remove("web", &places, &host).unwrap();
-    assert!(removed.iter().any(|l| l.contains("kept the state directory")), "{removed:?}");
+    assert!(
+        removed
+            .iter()
+            .any(|l| l.contains("kept the state directory")),
+        "{removed:?}"
+    );
     assert!(!places.unit_file("web").exists() && !env_file.exists());
     let err = remove("web", &places, &host).unwrap_err();
-    assert_eq!(crate::exit::code_of(&err), crate::exit::UNAVAILABLE, "{err:#}");
+    assert_eq!(
+        crate::exit::code_of(&err),
+        crate::exit::UNAVAILABLE,
+        "{err:#}"
+    );
     let err = status("web", &places, &host).unwrap_err();
-    assert_eq!(crate::exit::code_of(&err), crate::exit::UNAVAILABLE, "{err:#}");
+    assert_eq!(
+        crate::exit::code_of(&err),
+        crate::exit::UNAVAILABLE,
+        "{err:#}"
+    );
 }
 
 /// A unit that does not start leaves no unit and no file of variables.
@@ -212,11 +271,20 @@ fn an_install_that_does_not_start_leaves_nothing() {
 #[test]
 fn a_restart_of_a_warp_service_reads_the_same_identity() {
     let root = tempfile::tempdir().unwrap();
-    let (unit, _) = unit(&spec("w", &["warp", "socks"]), Path::new(EXE), &places(root.path()), &no_env).unwrap();
+    let (unit, _) = unit(
+        &spec("w", &["warp", "socks"]),
+        Path::new(EXE),
+        &places(root.path()),
+        &no_env,
+    )
+    .unwrap();
     let text = pod_unit::systemd::render(&unit).unwrap();
     assert!(text.contains("\nStateDirectory=podnet-w\n"), "{text}");
     let fixed = format!("{STATE_ROOT}/podnet-w");
-    assert!(text.contains(&format!("\"PODNET_STATE_DIR={fixed}\"")), "{text}");
+    assert!(
+        text.contains(&format!("\"PODNET_STATE_DIR={fixed}\"")),
+        "{text}"
+    );
     // The fixed directory of the unit, under the temporary root.
     let state = root.path().join(fixed.trim_start_matches('/'));
     let start = |n: u32, with_state: bool| {
@@ -233,10 +301,16 @@ fn a_restart_of_a_warp_service_reads_the_same_identity() {
         }
     };
     for (with_state, kept) in [(true, true), (false, false)] {
-        let first = crate::state::choose(&start(1, with_state)).unwrap().unwrap();
+        let first = crate::state::choose(&start(1, with_state))
+            .unwrap()
+            .unwrap();
         std::fs::write(first.join("warp.json"), "{}").unwrap();
         let again = crate::state::find_existing_in(&start(2, with_state), "warp.json").unwrap();
-        assert_eq!(again.is_some(), kept, "PODNET_STATE_DIR in the unit: {with_state}");
+        assert_eq!(
+            again.is_some(),
+            kept,
+            "PODNET_STATE_DIR in the unit: {with_state}"
+        );
         if kept {
             assert_eq!(again.unwrap(), state.join("warp.json"));
         }

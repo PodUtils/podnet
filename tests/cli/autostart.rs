@@ -67,7 +67,9 @@ exit 2"#,
     );
     // T-219: the mark of pod-unit is the line above the lines of the entry.
     assert!(
-        cron.contains("\n# Written by podnet autostart: the lines below run the service podnet-web\n@reboot "),
+        cron.contains(
+            "\n# Written by podnet autostart: the lines below run the service podnet-web\n@reboot "
+        ),
         "{cron}"
     );
     assert!(!cron.contains(TOKEN) && !cron.contains("pw@"), "{cron}");
@@ -265,7 +267,16 @@ fn service_print_unit_is_hardened() {
             .output()
             .unwrap()
     };
-    let out = run(&["service", "install", "web", "--print-unit", "--", "podnet", "tunnel", "--hello-world"]);
+    let out = run(&[
+        "service",
+        "install",
+        "web",
+        "--print-unit",
+        "--",
+        "podnet",
+        "tunnel",
+        "--hello-world",
+    ]);
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     for line in [
@@ -284,8 +295,24 @@ fn service_print_unit_is_hardened() {
     // The family of the refusals of the command line: 64.
     for args in [
         &["service", "install", "a/b", "--print-unit", "--", "status"][..],
-        &["service", "install", "web", "--print-unit", "--", "no-such-command"],
-        &["service", "install", "web", "--print-unit", "--", "service", "status", "x"],
+        &[
+            "service",
+            "install",
+            "web",
+            "--print-unit",
+            "--",
+            "no-such-command",
+        ],
+        &[
+            "service",
+            "install",
+            "web",
+            "--print-unit",
+            "--",
+            "service",
+            "status",
+            "x",
+        ],
     ] {
         let out = run(args);
         assert_eq!(out.status.code(), Some(64), "{args:?}: {}", stderr(&out));

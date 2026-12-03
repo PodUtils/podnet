@@ -74,7 +74,9 @@ impl Places {
 
     /// The file of the unit of the service `name`.
     pub fn unit_file(&self, name: &str) -> PathBuf {
-        self.units.systemd.join(format!("{}.service", unit_name(name)))
+        self.units
+            .systemd
+            .join(format!("{}.service", unit_name(name)))
     }
 }
 
@@ -122,7 +124,10 @@ pub fn unit(
     let mut unit = Unit::new(&unit_name(&spec.name), exe, MARK)
         .system(spec.user.as_deref())
         .args(&kept)
-        .env(crate::state::STATE_DIR_VARIABLE, &state.display().to_string());
+        .env(
+            crate::state::STATE_DIR_VARIABLE,
+            &state.display().to_string(),
+        );
     unit.description = format!("podnet service {}", spec.name);
     unit.env_file = Some(places.env_file(&spec.name));
     unit.state_dir = Some(unit_name(&spec.name));
@@ -189,9 +194,16 @@ pub fn install(
     done.push(format!(
         "the variables, {} (mode 0600): {}",
         env_file.display(),
-        if keys.is_empty() { "none".to_string() } else { keys.join(", ") }
+        if keys.is_empty() {
+            "none".to_string()
+        } else {
+            keys.join(", ")
+        }
     ));
-    done.push(format!("the state directory: {}", state_dir(&spec.name).display()));
+    done.push(format!(
+        "the state directory: {}",
+        state_dir(&spec.name).display()
+    ));
     Ok(done)
 }
 
@@ -235,10 +247,14 @@ pub fn env_text_systemd(vars: &[(String, String)]) -> Result<String> {
         v.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"/._-+=:,@%".contains(&b))
     };
-    let mut out = String::from("# podnet service: the variables of this service. Mode 0600, of root.\n");
+    let mut out =
+        String::from("# podnet service: the variables of this service. Mode 0600, of root.\n");
     for (k, v) in vars {
         if v.contains(['\n', '\r']) {
-            return Err(failure(Class::Usage, format!("the variable {k} has a line break")));
+            return Err(failure(
+                Class::Usage,
+                format!("the variable {k} has a line break"),
+            ));
         }
         if plain(v) {
             out.push_str(&format!("{k}={v}\n"));
@@ -283,7 +299,10 @@ pub fn status(name: &str, places: &Places, host: &dyn Host) -> Result<Status> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(failure(
                 Class::Unavailable,
-                format!("no service {name} is installed: {} is not there", path.display()),
+                format!(
+                    "no service {name} is installed: {} is not there",
+                    path.display()
+                ),
             ))
         }
         Err(e) => return Err(anyhow::Error::new(e).context(format!("reading {}", path.display()))),

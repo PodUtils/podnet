@@ -218,18 +218,31 @@ pub fn unit(name: &str, exe: &Path, dir: &Path) -> Unit {
 /// the router makes namespaces and mounts, runs `newuidmap` (setuid), and
 /// reads links by netlink and frames by `AF_PACKET`.
 fn relax_for_any_command(hardening: &mut pod_unit::Hardening) {
-    const WHY_NS: &str = "an entry may run a pod backend, a virtual network or the router, which make namespaces";
+    const WHY_NS: &str =
+        "an entry may run a pod backend, a virtual network or the router, which make namespaces";
     let relaxed = [
-        ("NoNewPrivileges", "a pod backend runs newuidmap, which is setuid"),
+        (
+            "NoNewPrivileges",
+            "a pod backend runs newuidmap, which is setuid",
+        ),
         ("RestrictNamespaces", WHY_NS),
-        ("SystemCallFilter", "a pod backend and the router mount and change namespaces"),
+        (
+            "SystemCallFilter",
+            "a pod backend and the router mount and change namespaces",
+        ),
     ];
     for (key, why) in relaxed {
         // Each key is a line of the table of pod-unit.
         let _ = hardening.relax(key, why);
     }
-    let _ = hardening.family("AF_NETLINK", "the kernel gives the addresses and the links of the host by netlink");
-    let _ = hardening.family("AF_PACKET", "the router reads the frames of a veth by AF_PACKET");
+    let _ = hardening.family(
+        "AF_NETLINK",
+        "the kernel gives the addresses and the links of the host by netlink",
+    );
+    let _ = hardening.family(
+        "AF_PACKET",
+        "the router reads the frames of a veth by AF_PACKET",
+    );
 }
 
 /// The command that the cron line runs (words quoted for `sh`).
@@ -411,7 +424,15 @@ pub fn add(
 /// The commands that no entry runs: each one ends at once, or runs
 /// another entry.
 pub fn refused_command(first: &str) -> bool {
-    ["autostart", "service", "pod", "update", "man", "completions"].contains(&first)
+    [
+        "autostart",
+        "service",
+        "pod",
+        "update",
+        "man",
+        "completions",
+    ]
+    .contains(&first)
 }
 
 /// The canonical path of this binary, which a unit runs. A binary in a
@@ -551,7 +572,9 @@ pub fn remove(name: &str, limit: Duration) -> Result<Vec<String>> {
             }
             done.push("removed the crontab line of an older podnet".into());
         }
-        if let Removed::Done(lines) = pod_unit::install::remove(&unit, Form::Cron, &places_or_none(), &host)? {
+        if let Removed::Done(lines) =
+            pod_unit::install::remove(&unit, Form::Cron, &places_or_none(), &host)?
+        {
             done.extend(lines);
         }
     }
@@ -599,7 +622,9 @@ pub fn list() -> Result<Vec<String>> {
 /// (`Manual`).
 pub fn way_of(name: &str, limit: Duration) -> Way {
     let unit_there = places(Path::new("/")).is_ok_and(|places| {
-        let path = places.systemd_user.join(format!("{}.service", unit_name(name)));
+        let path = places
+            .systemd_user
+            .join(format!("{}.service", unit_name(name)));
         std::fs::read_to_string(path).is_ok_and(|text| systemd_ours(&text, name))
     });
     if unit_there {
