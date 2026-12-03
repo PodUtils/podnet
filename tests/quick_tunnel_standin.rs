@@ -211,29 +211,28 @@ fn a_quick_tunnel_that_the_edge_does_not_know_gets_one_new_start() {
     }
 }
 
-/// The QUIC leg against the QUIC edge of the stand-in (T-316): the tunnel
-/// registers over UDP with the ALPN `argotunnel`, a visitor request through
-/// the front reaches the local origin, and SIGTERM unregisters the
-/// connection.
+/// The QUIC leg against the QUIC edge of the stand-in of pod-cloudflare
+/// (T-316, PodUtils/podnet#825): the tunnel registers over UDP with the ALPN
+/// `argotunnel`, a visitor request through the front reaches the local
+/// origin, and SIGTERM unregisters the connection.
 #[test]
 fn quick_tunnel_standin_serves_a_visitor_over_quic() {
     test_host::need_loopback!();
-    let (standin, edge) = standin::quic::start();
+    let standin = Standin::start_quic().expect("the QUIC edge of the stand-in");
     let (port, seen) = standin::origin("origin says hello over quic\n");
     let url = format!("http://127.0.0.1:{port}");
     let mut tunnel = Process::spawn(standin.tunnel_quic(&["--url", &url, "--json"]));
     let ready = tunnel.ready();
     assert_eq!(ready["leg"], "quic", "{ready}");
-    assert_eq!(ready["locations"][0], "standin-quic1", "{ready}");
+    assert_eq!(ready["locations"][0], "standin1", "{ready}");
     let host = hostname_of(&ready);
-    assert!(edge.wait_connected(&host, 1, LONG), "{}", tunnel.stderr());
-
-    let (status, headers, body) = standin::quic::visit_at(
-        edge.front_addr,
-        &host,
-        "/some/path?q=1",
-        &[("X-Visitor", "yes")],
+    assert!(
+        standin.block_on(standin.edge.wait_registered(&host, LONG)),
+        "{}",
+        tunnel.stderr()
     );
+
+    let (status, headers, body) = standin.visit(&host, "/some/path?q=1", &[("X-Visitor", "yes")]);
     assert_eq!(status, 200, "{body}; {}", tunnel.stderr());
     assert_eq!(body, "origin says hello over quic\n");
     assert!(
@@ -248,29 +247,30 @@ fn quick_tunnel_standin_serves_a_visitor_over_quic() {
             && h.to_ascii_lowercase().contains("x-visitor: yes")),
         "{heads:?}"
     );
-    let registrations = edge.registrations.lock().unwrap().clone();
+    // The QUIC leg alone carries the tunnel: no registration on HTTP/2.
+    let registrations = standin.edge.registrations.lock().unwrap().clone();
+    assert!(!registrations.is_empty());
     assert!(
-        registrations.iter().all(|r| r.accepted),
+        registrations
+            .iter()
+            .all(|r| r.accepted && r.leg == "quic" && !r.features.is_empty()),
         "{registrations:?}"
     );
-    assert!(
-        registrations.iter().all(|r| !r.features.is_empty()),
-        "{registrations:?}"
-    );
-    // The HTTP/2 edge got no registration: the QUIC leg alone carries it.
-    assert!(standin.edge.registrations.lock().unwrap().is_empty());
 
     tunnel.signal(libc::SIGTERM);
     let status = tunnel.wait(LONG).expect("podnet stops");
     assert_eq!(status.code(), Some(0), "{}", tunnel.stderr());
     assert!(
-        edge.unregistrations
+        standin
+            .edge
+            .unregistrations
             .load(std::sync::atomic::Ordering::SeqCst)
             >= 1,
         "{}",
         tunnel.stderr()
     );
-    let (status, _, body) = standin::quic::visit_at(edge.front_addr, &host, "/", &[]);
+    assert!(standin.block_on(standin.edge.wait_closed(&host, LONG)));
+    let (status, _, body) = standin.visit(&host, "/", &[]);
     assert_eq!(status, 530, "{body}");
 }
 
@@ -280,8 +280,8 @@ fn quick_tunnel_standin_serves_a_visitor_over_quic() {
 #[test]
 fn quick_tunnel_standin_quic_refusal_gives_one_line() {
     test_host::need_loopback!();
-    let (standin, edge) = standin::quic::start();
-    edge.answer(standin::Reply::Refuse(
+    let standin = Standin::start_quic().expect("the QUIC edge of the stand-in");
+    standin.edge.answer(standin::Reply::Refuse(
         "Unauthorized: Invalid tunnel secret".into(),
     ));
     let mut tunnel = Process::spawn(standin.tunnel_quic(&["--hello-world", "--json"]));
@@ -297,7 +297,8 @@ fn quick_tunnel_standin_quic_refusal_gives_one_line() {
         "{line}"
     );
     assert_eq!(standin.api.hits(), 1, "{stderr}");
-    let registrations = edge.registrations.lock().unwrap().clone();
+    let registrations = standin.edge.registrations.lock().unwrap().clone();
     assert_eq!(registrations.len(), 1, "{registrations:?}");
     assert!(!registrations[0].accepted);
+    assert_eq!(registrations[0].leg, "quic");
 }

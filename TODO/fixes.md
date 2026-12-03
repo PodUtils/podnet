@@ -5024,7 +5024,7 @@ runs in a row. The entry stays partial for the QUIC leg.
 
 2026-12-03, the QUIC leg (step 1, "QUIC after HTTP/2"). pod-cloudflare v0.87.0 is taken: no file is frozen. Its
 stand-in (feature `standin`) has the HTTP/2 leg only, and `standin::quic::local_pair` is a QUIC pair in memory with no
-`registerConnection`. No crate of podcrates has a QUIC edge stand-in. `tests/standin/quic.rs` is the QUIC leg, in the
+`registerConnection`. No crate of podcrates has a QUIC edge stand-in. `PodUtils/podnet@6f94db7:tests/standin/quic.rs` is the QUIC leg, in the
 tests of podnet only: a QUIC server on the UDP port of the TCP edge of the stand-in (one `PODNET_EDGE` for the two
 legs), with the ALPN `argotunnel` and the name `quic.cftunnel.com`. Its test CA goes into the CA file of the stand-in,
 the hook of the HTTP/2 leg (`SSL_CERT_FILE`). The first client stream is the control stream: the bootstrap,
@@ -5037,6 +5037,14 @@ tunnel that is not connected. It uses the codecs of pod-cloudflare (`cloudflare:
 asks podcrates to take it. `ci.yml` has no named step of the stand-in: `cargo test --workspace` runs the test target.
 
 ## Done
+
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#825): the stand-in of `pod-cloudflare` serves the
+QUIC leg (`Standin::start_quic`: UDP on the port of the TCP edge, the ALPN `argotunnel`, `registerConnection`,
+visitor streams, one front for the two legs; each `Registration` names its `leg`). The two QUIC tests of
+`tests/quick_tunnel_standin.rs` use it, and `PodUtils/podnet@6f94db7:tests/standin/quic.rs` (528 lines) is removed. The tests now also
+assert that each registration has the leg `quic`, and that the edge sees the close before the front answers 530.
+The location of the QUIC leg is `standin1`, as on HTTP/2. `cargo test -p podnet --test quick_tunnel_standin`:
+6 passed.
 
 2026-12-03, commit 6f94db7 (`T-316: the QUIC leg of the quick-tunnel stand-in: an edge on UDP with the ALPN
 argotunnel, registerConnection, visitor streams and a front`). Status `done`. New tests in
@@ -20585,7 +20593,7 @@ dial. Entries T-414, T-488 (COORD-144 #802) and the stand-in of T-673 wait for i
   `src/relay_reverse/pairfile.rs` goes), #802 (a PING of an idle MASQUE session; `Config::ha_connections` is
   `Option<u8>`), #804 (the L4 door: `warp.l4()?.with_sni(sni).with_names(names)` in `src/warp/l4.rs`), #756 (the
   case `(186 << 10, 1 << 20, false)` of `a_move_over_the_cap_of_the_relay_is_refused`), #825 (the QUIC leg of the
-  stand-in edge of `pod-cloudflare`: `tests/standin/quic.rs` goes).
+  stand-in edge of `pod-cloudflare`: `PodUtils/podnet@6f94db7:tests/standin/quic.rs` goes).
 
 ## Approach
 
