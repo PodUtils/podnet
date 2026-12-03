@@ -237,8 +237,9 @@ fn passwd_uid(user: &str) -> Option<u32> {
 /// Install the service of `spec` and start it. The checks come before any
 /// write: the unit (64 for a secret in it), the account of `--user` (64 for
 /// root or for an account that is not on the host), root (77), systemd as
-/// the manager (69). The file of variables is written (mode 0600) before the
-/// unit; a unit that does not start is removed with it.
+/// the manager (69), the place of the binary (78). The file of variables is
+/// written (mode 0600) before the unit; a unit that does not start is
+/// removed with it.
 pub fn install(
     spec: &Spec,
     exe: &Path,
@@ -246,7 +247,7 @@ pub fn install(
     host: &dyn Host,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Vec<String>> {
-    let (unit, vars) = unit(spec, exe, places, env)?;
+    let (unit, vars) = build(spec, exe, places, env)?;
     pod_unit::systemd::render(&unit)?;
     if let Some(user) = &spec.user {
         if let Some(text) = check_account(user, &|u| account_uid(u, host))? {
@@ -270,6 +271,11 @@ pub fn install(
                 pod_unit::install::SYSTEMD_BOOTED
             ),
         ));
+    }
+    // The place of the binary comes after root and systemd: the first step
+    // that a user must take comes first.
+    if let Some(text) = hidden_exe(exe) {
+        return Err(failure(Class::Config, text));
     }
     let env_file = places.env_file(&spec.name);
     std::fs::create_dir_all(&places.env_dir)

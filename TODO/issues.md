@@ -529,5 +529,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | open | T-711 |
 | #848 | [qa 0.4.0-beta.22] --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 | open | T-712 |
 | #849 | [qa 0.4.0-beta.22] QA pass: a local build for the pass needs the feature `release` | closed: T-713 done (a fault of the setup of the pass: the binary had no `--features release`; the record commit, 2026-12-03) | T-713 |
+| #850 | [qa 0.4.0-beta.22] rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word | open | T-714 |
+| #851 | [qa 0.4.0-beta.22] offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" | open | T-715 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
