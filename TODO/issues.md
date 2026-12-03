@@ -188,8 +188,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #494 | [DEFERRED] Shape the application: deferred responses, a generator, carriers in the payload | closed (consolidated onto `main`; T-371 done) | T-371 |
 | #495 | [DEFERRED] Add a packet sidecar: desync search, disagreement probe, fake TCP, bonding | closed (consolidated onto `main` with `pod-sidecar` `v0.82.0`; T-372 done) | T-372 |
 | #496 | [DEFERRED] Keep the session end to end: opaque destination and keys from the ends | closed (consolidated onto `main` with `pod-e2e` `v0.82.0`; T-373 done) | T-373 |
-| #497 | [DEFERRED] Make the pool live, the budget per deployment, tokens expiring, hosts movable | open (deferred by the owner, 2026-11-12: T-374 blocked on relay server deployment) | T-374 |
-| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | open (deferred by the owner, 2026-11-12: T-375 blocked on `pod-session` multi-hour resume) | T-375 |
+| #497 | [DEFERRED] Make the pool live, the budget per deployment, tokens expiring, hosts movable | open (the deferral lifted on 2026-12-03; T-374 done: the rows are T-680 to T-684) | T-374, T-680, T-681, T-682, T-683, T-684 |
+| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | open (the deferral lifted on 2026-12-03; T-375 done: the rows are T-685 to T-690) | T-375, T-685, T-686, T-687, T-688, T-689, T-690 |
 | #499 | [DEFERRED] Carry a session with no network: serial, HF, spool, discovery, pairing | closed (consolidated onto `main` with `pod-offline` `v0.82.0`; T-376 done) | T-376 |
 | #500 | [DEFERRED] State the host runtime: no open port, classified egress, stated limits | closed (consolidated onto `main`; T-377 done) | T-377 |
 | #501 | [DEFERRED] Build the verification harness: classifier, exit codes, conformance matrix | closed (consolidated onto `main` with `pod-harness` `v0.82.0`; T-378 done) | T-378 |
@@ -500,5 +500,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #818 | COORD-150: podnet took podcrates v0.87.0 and pod-unit; the asks #779, #780, #781, #783 and #785 are closed (to podcrates) | open (a COORD issue between sessions; read by podcrates; the take of T-638 and T-219) | none |
 | #819 | COORD-151: podnet's IRC and Syncthing relay codecs into podcrates; podnet takes pod-wormhole's MQTT codec (to podcrates) | open (a COORD issue between sessions; the ask of T-679) | none |
 | #820 | COORD-152: pod-egress standin: a proxy that refuses IP literals, maps names, speaks SOCKS5 and MITM TLS (to podcrates) | open (a COORD issue between sessions; the ask of T-673) | none |
+| #821 | COORD-153: pod-relay: a session budget field in `Settings` that each caller of the Context reads (T-682, #497) (to podcrates) | open (a COORD issue between sessions; the ask of T-682) | none |
+| #822 | COORD-154: pod-relay-serve: a state file that rebuilds a deployment, a pair on a second host, a renewal, and the expiry of each token (T-684, #497) (to podcrates) | open (a COORD issue between sessions; the ask of T-684) | none |
+| #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-687) | none |
+| #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-688) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.

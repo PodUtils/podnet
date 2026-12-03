@@ -2713,3 +2713,252 @@ on the listener of `serve_tls`, a chain of the leaf and the CA served, the accou
 start that serves the kept chain with no new order; a contact that the CA refuses exits 69 and names it, nothing served)
 and `an_acme_email_is_one_address_or_exits_64` (a table of seven addresses). `docs/serve.md`, "HTTPS on a public port",
 has the flag and the exit code. The Prove of T-129 (`acme_with_a_test_directory`) now names this test.
+
+
+# T-680: relay: read the alternates of the pool again at each connect of a long run (GitHub #497)
+
+**Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the row "Live pool with a health score"; T-374.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The row of the issue: "Live pool with a health score | partial | the re-read, the score, the attribution". The rules:
+"POOL-1: the pool is a live list with a health score, re-read on a timer. POOL-2: selection is attributable. A probe
+result names the member that produced it. POOL-3: hysteresis and cooldown, not eviction on one failure. POOL-4: a
+degraded relay costs one start-up penalty, not one per attempt. POOL-6: the reverse road dials the alternates the pool
+loads." The gate: "A pool with one black-holed relay loses one start-up penalty, not one per attempt. A mid-run
+alternates re-read takes effect without a restart."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:205` says
+  "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
+  `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
+  (`src/warp/mod.rs:185` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
+  (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `spawn_pool_refresh`, after a mint) changes the next run only.
+- The rest of the row exists. `PodUtils/podcrates:crates/pod-relay/src/failures.rs` keeps a record of each host:
+  a host that failed is tried last for 10 minutes (`WINDOW`), two short sessions in a row rest a host for 5 minutes
+  (`STRIKES`, `REST`), a host that opened is tried first, and no host is left out (POOL-3, POOL-4). Each failure line
+  names its host (`OpenError::lines`, `failures::reason`; POOL-2). T-162 proves the start-up penalty:
+  `a_stalled_relay_host_is_tried_last_on_the_next_connect` and `a_demoted_relay_host_recovers_on_success` in
+  `src/ws_relay/relay_tests.rs`.
+- POOL-6 (the reverse road) is T-200 (blocked: a relay of the contract makes a pair on the control host only).
+- Not measured: how often a live pool changes on the default deployment.
+
+## Approach
+
+1. In `src/ws_relay.rs`, keep the source of the list (the default host and its pool, or an explicit list). At each
+   `connect` of a default list, read `pod_relay::pool::alternates` again, and build the list with
+   `pod_relay::relay::select_relays`. An explicit list (a list of the user, or `Relay::single`) stays as it is.
+2. Read the cache file only when its time of change differs from the last read, so that a connect does not parse
+   the file each time.
+3. Add one table test in `src/ws_relay/relay_tests.rs`: rows of (the pool at the start, the pool written during the
+   run, the list that the next connect uses), for a default list and for an explicit list.
+4. Write the behaviour in `docs/relay.md`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- ws_relay::relay_tests
+```
+
+
+# T-681: relay: a session budget for each deployment from a setting of the user (GitHub #497)
+
+**Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the row "Per-deployment budget"; T-374.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The row of the issue: "Per-deployment budget | absent | the configuration key and the override". The rule: "POOL-5: a
+relay's budget comes from the relay's published limits, and a per-deployment value overrides the compile-time
+constant. Two consequences to fix: a user on a metered host cannot state a budget, and a relay with a different
+allowance cannot be used at all." The gate: "A per-deployment budget from configuration overrides the constant."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- The published limits are done (T-163): `RelayBudget::meter_for` puts the budget under the `limits` of
+  `/relays.json` of the relay in use (`src/ws_relay.rs:128`).
+- `pod_relay::relay::byte_budget_under(env, limits)` takes the text of a setting of the user and lowers the budget
+  to it (1 MiB at least). It never raises the budget over the constant (60 MiB) or over the cap of the relay. podssh
+  gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.
+- The second consequence of the issue is not true at this commit: a relay with a smaller published cap gets a
+  smaller budget, and a relay with a larger cap works with the constant budget (the session moves earlier).
+- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:200`). The HTTP/2 edge leg is in
+  `pod-cloudflare` (`edge_h2.rs`, `byte_budget(context, None)`): T-682.
+- Not measured: a run on a metered host with a low budget.
+
+## Approach
+
+1. Read `PODNET_RELAY_SESSION_BUDGET` (bytes; the suffixes `KiB`, `MiB`, `GiB`) once, in `src/ws_relay.rs`, and
+   add the flag `--relay-budget` beside `--relay` (`src/cli/opts.rs`). podnet has no configuration file of its own
+   (`src/config.rs` is the tunnel file of `pod-cloudflare`), so the variable and the flag are the setting. A value
+   that does not parse, or that is less than 1 MiB, exits 64 with one line that names the setting.
+2. In `meter_in`, give the value to `pod_relay::relay::byte_budget(ctx, Some(..))`, with the time budget of
+   `time_budget`. The value can only lower the budget.
+3. Add one table test in `src/ws_relay/relay_tests.rs`: rows of (the setting, the cap of the pool, the budget):
+   no setting, a setting under the cap, a setting over the cap, a setting under 1 MiB, a bad text.
+4. Write the setting in `docs/relay.md` and in `docs/cli.md`. Say that the edge leg follows it after T-682.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- ws_relay::relay_tests
+```
+
+
+# T-682: relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497)
+
+**Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the row "Per-deployment budget"; T-374.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+The rule POOL-5 of the issue (T-681 keeps its text): a per-deployment value sets the budget of each relay leg. T-681
+gives the value to the leg that podnet meters. The HTTP/2 edge leg through a relay is code of `pod-cloudflare`. It
+reads no value of the user.
+
+## Premise
+
+- Read on 2026-12-03, podcrates `v0.87.0` (`59a87c9`).
+- `PodUtils/podcrates:crates/pod-cloudflare/src/edge_h2.rs` calls `pod_relay::relay::byte_budget(context, None)`.
+- `PodUtils/podcrates:crates/pod-relay/src/settings.rs`: `Settings` has no field for a budget. The README of
+  `pod-relay` says that the budget variable is the caller's own (`byte_budget(ctx, env)`).
+- Thus podnet cannot give its value to the edge leg with no change of a crate. Not checked: whether podssh wants the
+  same field.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`): a field `session_budget` of `pod_relay::Settings`, which `byte_budget(ctx, None)` takes, so that each
+   caller of the `Context` (the edge leg of `pod-cloudflare` too) follows it.
+2. After the take of that tag (T-137): set the field from the setting of T-681, and remove the own argument of
+   `meter_in`.
+3. Add a row "edge leg" to the table test of T-681.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- ws_relay::relay_tests
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (the crates `pod-relay` and `pod-cloudflare`). What unblocks it: a tag of
+podcrates with a budget field in `pod_relay::Settings` that the edge leg reads. The ask is COORD-153 (GitHub #821).
+
+
+# T-683: relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497)
+
+**Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the row "Tokens with a lifetime"; T-374.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The row of the issue: "Tokens with a lifetime | absent | expiry, scope, renewal". The rules: "TOKEN-1: every token has
+a lifetime and a scope, and the client renews before expiry rather than on failure. TOKEN-2: the short-lived form is
+the default. A long-lived form needs an explicit flag and is recorded in `status`. TOKEN-3: a token is refused after
+its lifetime, and `status` shows the remaining lifetime. TOKEN-4: issuance and expiry belong in `podkey` when it has
+source, and in `pod-identity` until then. One place, not two." The gate: "A token is refused after its lifetime; a
+renewal happens before it expires; `status` shows the remaining lifetime."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- The relay issues each token, not the client. A minted relay token has an expiry. `pod-relay` takes a cached token
+  only with 10 minutes or more left (`PodUtils/podcrates:crates/pod-relay/src/cache.rs`, `MIN_REMAINING_MS`), and mints
+  a new one before that (TOKEN-1 for the forward road). The tokens of a pair have their scope: the node token, the
+  connect token and the stop token. A pair lives 72 hours at most, and it has no renewal (T-161, blocked).
+- `relay node --json` gives `expires` and `expires_in` of its pair (`src/cli/cmd/relay.rs`). `podnet status` shows
+  no relay token and no stored pair.
+- TOKEN-2, the refusal of TOKEN-3 and TOKEN-4 are rules of the issuer: the relay server (T-684). A client cannot
+  choose the life of a token that a relay mints. `podkey` has no source.
+- Not checked: whether the mint answer of each relay of the pool has the same form of expiry.
+
+## Approach
+
+1. Add a part `relay` to the document of `podnet status` (`src/status.rs`): for the cached token of each deployment,
+   the host and the time that is left (never the token); for each stored pair (`pod_relay::pair` stores in the pairs
+   directory), the name, the relay, `expires` and the time that is left. Use `relay_reverse::left_words`.
+2. A token or a pair with less than 10 minutes left shows `expiring`; one past its expiry shows `expired`.
+3. Add one table test in `src/status.rs`: rows of (the time that is left, the words): over 1 hour, under 10 minutes,
+   0, past.
+4. Write the part in `docs/relay.md` and in the part of `podnet status` in `docs/cli.md`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- status
+```
+
+
+# T-684: relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497)
+
+**Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the rows "A deployment that moves hosts"
+and "Tokens with a lifetime"; T-374.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+The row of the issue: "A deployment that moves hosts | partial | the state file and the pair rule". The rules:
+"MOVE-1: a pair is renewable without a manual mint. MOVE-2: a pair works on a second host, so a relay can be rebuilt
+elsewhere. MOVE-3: the relay's state is a file, not a process. The state file alone rebuilds the deployment.
+MOVE-4: a moved relay keeps its pair and its name, and clients reconnect without re-pairing. MOVE-5: relocation is
+also the answer to an unreachable relay: move the name and the pair, not the clients." The gate: "A relay moved from
+one host to another keeps its pair and its name; clients reconnect without re-pairing; the state file alone
+suffices." With it, the parts of the issuer of the row "Tokens with a lifetime" (TOKEN-2: a short-lived token by
+default, a long-lived one by a flag; TOKEN-3: a token is refused after its lifetime).
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- podnet is a client of the relay. It runs no relay server. The relay role is podssh's, and podcrates plans it as
+  `pod-relay-serve` (podcrates T-036, open).
+- MOVE-1 is T-161 and MOVE-2 is T-200: both are blocked on the relay contract (PodUtils/podcrates#90: the contract has
+  no renew path, and it makes a pair on the control host only).
+- MOVE-4 at the client: a node and an operator reach a relay by its name (`PODNET_RELAY`), and a pair file keeps the
+  relay that made it. Thus a moved name needs no change of the client when the pair and its tokens stay valid.
+- H-18 (`docs/research/podnet/hard-problems.md`) names the relay operator and podcrates as the owners.
+- Not measured: a node socket on a second host for a pair of the first host.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`): `pod-relay-serve` keeps its pairs, names and token keys in one state file; a second host that reads the file
+   serves the pairs of the first host; a pair renews with the node token; the mint and the pair answers give the
+   expiry; a token past its expiry is refused.
+2. When a relay of the pool serves it: take the tag (T-137), then finish T-161 and T-200.
+3. Add a test in `tests/relay_reverse.rs` with two fake relays that share one state file: a node and an operator of a
+   pair of relay A reconnect through relay B with no new pair.
+
+## Prove
+
+```sh
+cargo test -p podnet --test relay_reverse
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (`pod-relay-serve`, podcrates T-036; `pod-relay`) and the operator of the relay
+deployment. What unblocks it: a relay that keeps its state in a file and serves a pair on a second host and a renewal.
+The ask is COORD-154 (GitHub #822).

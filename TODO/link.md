@@ -3207,3 +3207,317 @@ reader keeps the bound `MAX_PACKET_BYTES` before it reads a body. Tests: the tab
 `roads::third_party::mqtt::tests::the_reader_of_the_road_refuses_each_malformed_packet` (1 passed) and
 `cargo test -p podnet --test third_party_roads` (9 passed, with the stand-in broker on the shared `Packet`). The IRC
 and Syncthing codecs wait for podcrates (COORD-151, GitHub #819).
+
+# T-685: link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Resume measured in hours"; T-375.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The row of the issue: "Resume measured in hours | partial | the policy value and the bound". The rules: "RESUME-1: the
+resume window is a policy value with a floor of 10 minutes and a ceiling the operator chooses. RESUME-2: the state a
+resume needs is bounded: the unacknowledged window plus the replay cache, not the whole stream. RESUME-3: the digest is
+the acceptance, not the reconnection. RESUME-4: a stalled reader is isolated within the stated timeout, not left
+holding the session." The gate: "tests/link_resume.rs with a gap configurable from 10 minutes to 12 hours, and the
+1 MiB digest equal across the gap." A deployment on a satellite link or a radio window is offline for 8 to 12 hours.
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- `src/session.rs` is the glue of `pod-session` for a link (`Session::dial`, `Far`). Its window is a constant:
+  `src/session.rs:43` says "pub const RESUME_WINDOW: Duration = resume::RESUME_DEADLINE;" (10 minutes). Only the
+  library and the tests use it: `link dial`, `link connect` and `link listen` do not run a link over it
+  (`docs/link.md:315` says "the resume of"). A lost carrier ends the link.
+- `pod-session` has the policy value: `Settings::resume_deadline`, which the far end names in its `GREETING` as
+  `deadline.SECONDS`, held to 72 hours (`PodUtils/podcrates:crates/pod-session/src/deadline.rs`, `LONGEST`: a pair of
+  the relay lives 72 hours at most).
+- RESUME-2: the replay buffer of each side is bounded (`replay::MAX_CAPACITY`), and the `Keeper` of the far end has a
+  budget for all its sessions. RESUME-3: `resume_inside_the_window_carries_one_mebibyte_with_an_equal_digest` in
+  `tests/link_session.rs` checks the digest at 10 minutes. RESUME-4: `a_stalled_reader_does_not_stop_the_other_echoes`
+  in the same file.
+- The resumable layer on the reverse road is opt-in (`docs/decisions.md`, 2026-11-13, T-087). This entry keeps that
+  form for `link`.
+- Not measured: the memory of a listener that keeps many sessions for 12 hours.
+
+## Approach
+
+1. `src/session.rs`: make the window a value of the caller: a floor of 10 minutes (`RESUME_WINDOW`) and a ceiling of
+   `pod_session::deadline::LONGEST`. A value out of the range exits 64 with one line.
+2. `src/cli/cmd/link/dial.rs`, `connect.rs` and `listen.rs`: a flag `--resume[=WINDOW]` (default 10 minutes). The
+   dialer runs the link over `Session::dial`; its `connect` dials the same carrier and address again with the backoff
+   of `src/link_ctl/redial.rs`. The listener takes each carrier with `Far`, so a resume joins its session. Without the
+   flag, nothing changes on the wire.
+3. `link status`: for each link, `window`, the count of resumes and the cause of the last loss.
+4. One table test in `tests/link_session.rs` with the paused clock of tokio: rows of (window, gap, result): 10 minutes
+   and 1 hour and 12 hours with a gap of the window less 5 s carry 1 MiB with an equal digest; a gap of the window and
+   1 s ends with `ResumeExpired` (exit 69); a window of 9 minutes or of 73 hours exits 64.
+5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:315` about the resume.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_session
+```
+
+
+# T-686: link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Carrier handover without a new
+session"; T-375.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The row of the issue: "Carrier handover without a new session | absent | the identity, the sequence, the inherit".
+The rules: "HAND-1: handover needs a session identity that is not the connection, a sequence that is not the socket's,
+and a window the new carrier inherits. HAND-2: handover moves to the cheapest available carrier from the registry, not
+the first that answers. HAND-3: handover survives the old carrier disappearing mid-write, and it is a named event in
+`status` and in the log. HAND-4: carrier handover is not QUIC connection migration. It crosses protocols, and it must
+not be built on the QUIC path." The gate: "A carrier killed mid-transfer: the session continues on a second carrier
+with a matching digest, and `status` names the handover."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- HAND-1 exists in `pod-session`: a session id and a secret that are not the connection, 64-bit offsets of each side,
+  and a resume on a new link through any road, with the replay buffer and the window of the session
+  (`PodUtils/podcrates:crates/pod-session/README.md`). `Session::dial` of `src/session.rs` takes any carrier from its
+  `connect`, so the next carrier can be of another kind.
+- HAND-2: the registry gives the cost class of each carrier (`src/carriers.rs`, `Facts::cost`).
+- `link dial` takes one carrier (`--carrier`), or two halves of a split session. A lost half ends a split session
+  (`docs/decisions.md`, 2026-11-14): that ruling stays. This entry is a new form, not a fallback of a split session.
+- HAND-4: the QUIC path of `tests/quic_migration.rs` is not used.
+- Not measured: the time of a handover from `tcp` to `ws` through a proxy.
+
+## Approach
+
+1. Needs T-685. `--carrier` with `--resume` takes a list (`tcp,ws,dns`), with `--address CARRIER=ADDRESS` for each
+   carrier that is not the first. The first carrier opens the session.
+2. The `connect` of the session tries the carriers of the list that are available, in the order of the cost class of
+   the registry (the cheapest first; the order of the list for an equal class). A carrier that failed rests for its
+   backoff.
+3. A handover is one event: the log line `link: handover from CARRIER to CARRIER after LOSS: N bytes sent again`, and
+   in `link status` the fields `carrier` and `handovers`.
+4. One table test in `tests/link_session.rs`: rows of (the first carrier, the second carrier, the cost order): the
+   first carrier dies in the middle of a write of 1 MiB, the digest is equal, and the status names the handover. A
+   row with a cheaper carrier that is down takes the next one.
+5. Write the form in `docs/link.md`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_session
+```
+
+## Start condition
+
+T-685 is done.
+
+
+# T-687: link: a degraded-link profile that sets each timeout of the session (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Degraded-link profile with three
+carriers"; T-375.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+The row of the issue: "Degraded-link profile with three carriers | absent | the profile and its derived timeouts".
+The rules: "PROF-1: the degraded profile states bandwidth, latency, loss, jitter, maximum outage and reconnection
+budget. Every session timeout derives from it. PROF-2: at 572 bit/s a 1 KiB record takes 14 s, so a 30 s idle timeout
+is shorter than one record. No default may be shorter than one record under the profile. PROF-3: the profile is
+selected, not detected." The gate: "The echo benchmark under the profile at 1 Kbit/s, 5% loss and a 60 s outage,
+passed by the serial, radio and spool carriers."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- PROF-2 is true: 1024 bytes are 8192 bits, 14.3 s at 572 bit/s.
+- The timeouts are in three crates. `pod-session`: `pump::PING_EVERY` (10 s) and `pump::DEAD_AFTER` (30 s) are
+  constants (`PodUtils/podcrates:crates/pod-session/src/pump.rs`), not settings. `pod-link`: `link::Settings::dead_after`
+  (30 s) and the RTO bounds of `ArqSettings` (200 ms to 8 s) are settings; the handshake timeouts of the carriers
+  (20 s) are fields. `pod-offline`: `hf::DeferArq::DEGRADED` is one fixed policy for the `hf` carrier only.
+- podssh has the same session layer, so a profile in podnet alone gives two derivations.
+- Not measured: the echo of `tests/offline_serial.rs` at 1 kbit/s with 5 % loss.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`):
+   a type `Profile` (bandwidth, latency, loss, jitter, maximum outage, reconnection budget) in `pod-link`, with one
+   function that gives the `link::Settings`, the `ArqSettings`, the handshake timeouts of a carrier and the
+   `pod_session::Settings`; the ping and the dead time of the pump as settings of `pod-session`; and the rule that no
+   timeout is less than the time of one record under the profile.
+2. After the take (T-137): a flag `--link-profile NAME|FILE` on the commands of `link` (selected, never measured;
+   PROF-3), with the profiles `default` and `degraded` (1 kbit/s, 5 % loss, an outage of 60 s).
+3. One table test in `tests/link_arq.rs` over the lossy shim of `pod-link` with a rate limit: rows of (profile,
+   carrier kind): the echo crosses a 60 s outage under `degraded`, and each derived timeout is longer than one record.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_arq
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (`pod-link`, `pod-session`). What unblocks it: a tag of podcrates with a profile
+type and the pump times as settings. The ask is COORD-155 (GitHub #823).
+
+
+# T-688: offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Store-and-forward shell"; T-375.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+The row of the issue: "Store-and-forward shell | absent | the queue and the collect-by-id client". The rules:
+"SHELL-1: the unit is a job: a command with its environment, its input and its output, submitted to a queue and
+collected by id on the next connection. SHELL-2: output is bounded and truncated at a stated limit with the
+truncation recorded, or a `yes` in a queued command fills the disk." The gate: "A command queued while offline runs on
+reconnect and is collected by id; a 1 GiB output is truncated at the limit with the truncation recorded."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- The `exec` service of a link runs one program for each stream, and only while the stream lives
+  (`src/link_exec.rs`): no shell, an absolute path, an environment of an allow list only, at most `MAX_RUNNING`.
+- The spool of `podnet offline spool` keeps entries across a disconnect, and an entry is consumed only after the
+  receiver took it (`src/offline/mod.rs`; `a_taken_entry_survives_a_kill_before_its_consume` in
+  `tests/offline_spool.rs`).
+- `pod-job` holds the records of a CI runner (podrunner), not a queue of commands. No crate of podcrates has a queue
+  of jobs. podssh has the shell, so the queue is a shared capability ("Shared code first").
+- SHELL-1 says "a command with its environment". The rules of `exec` stay: the environment of a job is the allow
+  list of the listener, never the environment of the sender.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`):
+   a module `jobs` in `pod-offline` over its spool: a job (an argv, the names of an environment allow list, the bytes
+   of stdin) with an id; a runner that runs each job one time; the output kept to a stated limit with a mark of the
+   truncation and the count of bytes cut; a collect by id that deletes the job only after the collector took it.
+2. After the take (T-137): `podnet offline job submit|collect` and a link service `jobs` that runs the queue with the
+   rules of `exec` (`src/link_exec.rs`).
+3. One table test in `tests/offline_spool.rs`: rows of (the job, the output size, the result): a job queued with no
+   peer runs at the next connection and is collected by id; an output of 1 GiB stops at the limit with the
+   truncation recorded; a second collect of the same id gets "no such job".
+
+## Prove
+
+```sh
+cargo test -p podnet --test offline_spool
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (`pod-offline`). What unblocks it: a tag of podcrates with a queue of jobs over the
+spool. The ask is COORD-156 (GitHub #824).
+
+
+# T-689: link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Framing for lossy carriers"; T-375.
+**Category:** measurement
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The row of the issue: "Framing for lossy carriers | partial | the shared layer". The rules: "FRAME-1: sequenced chunks
+with an explicit length; consume-then-delete, so a crash does not lose an acknowledged chunk; micro-batching with a
+bounded delay. FRAME-2: the framing lives in `pod-session`, so `podnet` and `podssh` use one implementation rather than
+two." The gate: "1 MiB over a carrier that drops 1 message in 20; a consumer crash between receive and consume loses
+nothing acknowledged; 1,000 small writes produce fewer than 100 chunks."
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- The shared layer exists. The ARQ of `pod-link` (`arq::ArqStream`) has a sequence, a fragment index and count, and a
+  length for each datagram. podnet uses it (`src/link_arq.rs`). The spool of `pod-offline` consumes an entry only after
+  the receiver took it: `a_taken_entry_survives_a_kill_before_its_consume` in `tests/offline_spool.rs`. Both are
+  shared crates, so FRAME-2 holds; the framing is in `pod-link` and `pod-offline`, not in `pod-session`.
+- `tests/link_arq.rs` runs the glue at 3 % loss. Not run: 5 % loss (1 in 20) with 1 MiB.
+- Micro-batching: a write to `ArqStream` is one record. The writer of a `pod-link` link puts each frame that waits into
+  one write (`take_batch`), with no delay. Not measured: the records of 1,000 small writes.
+
+## Approach
+
+1. One table test in `tests/link_arq.rs`: rows of loss (0 %, 3 %, 5 %) with reorder and duplicates; each row carries
+   1 MiB through the glue, and the digests are equal.
+2. A measurement test in the same file: 1,000 writes of 16 bytes on one stream, then the count of records of the ARQ
+   (`ArqHandle::stats`). Write the count in the Done section.
+3. When the count is 100 or more: send a COORD issue `(to podcrates)` for a bounded delay (a linger) in the writer of
+   `pod-link`, and open an entry for the take.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_arq
+```
+
+
+# T-690: link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Full SOCKS5 surface at a peer";
+T-375.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The row of the issue: "Full SOCKS5 surface at a peer | partial | `BIND` refused by the ruleset; tests for `UDP
+ASSOCIATE`, the header cap and the half-close". The rules: "SOCKS-2: keep the header cap above 8 KiB, because a browser
+with many cookies sends more than 4 KiB. SOCKS-3: raw TCP carries 1 MiB with a half-close, so a client that shuts down
+its write side and waits for the response works." The gate: "the 8 KiB header test; the 1 MiB half-close test".
+
+## Premise
+
+- Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
+- The issue cites `MAX_HEAD_BYTES` (32 KiB) in `src/proxy.rs`. No such constant is in the tree. The proxy of a peer
+  is the `http` service, and its cap is 8 KiB: `src/link_http.rs:36` says "pub const HEAD_LIMIT: usize = 8 * 1024;".
+  A head over 8 KiB gets 431 (`a_request_the_service_does_not_take_is_refused` in `tests/link_http.rs`). The shared
+  cap of a head is 16 KiB (`pod_proxy::http::MAX_HEAD`), and the door of a pod takes 64 KiB.
+- SOCKS-3: `four_mebibytes_each_way_arrive_unchanged` (an echo while the opener writes) and
+  `a_close_of_the_opener_reaches_the_origin_and_the_answer_still_comes` (7 bytes, an answer after the end of the
+  input) are in `tests/link_raw.rs`. Not tested: an answer of 1 MiB that starts only after the end of the input.
+- The rest of the row is in the tree (T-375, Done).
+
+## Approach
+
+1. `src/link_http.rs`: set `HEAD_LIMIT` to `pod_proxy::http::MAX_HEAD` (16 KiB). Read the head with
+   `pod_proxy::http::read_head_exact` in place of the own loop when its error tells a long head from a closed stream;
+   else keep the loop. A long head still gets 431.
+2. One table test in `tests/link_http.rs`: rows of (head size, answer): 4 KiB and 8 KiB and 1 byte and 16 KiB pass; 16
+   KiB and 1 byte gets 431. Remove the 9000-byte case of `a_request_the_service_does_not_take_is_refused`.
+3. One table test in `tests/link_raw.rs` and `tests/link_socks5.rs`: rows of (service, size): `raw` and `socks5`
+   `CONNECT`, with 7 bytes and 1 MiB. The opener writes, shuts its write side, and reads an answer that the origin
+   sends only after the end of its input. The answer is equal.
+4. Change the limit in `docs/link.md:152`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_http --test link_raw --test link_socks5
+```
