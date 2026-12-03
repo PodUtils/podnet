@@ -323,7 +323,9 @@ Betas are allowed; there is no crates.io release (`docs/decisions.md`,
    pass on the commit.
    The black-box QA pass: give `scripts/agent/qa-pass.md` as it is to a new agent that has the binary of the
    commit (the artifact of `ci`), `README.md` and `docs/` only (no source, no record, no issue), and PODLAB. The agent
-   writes each finding as an issue titled `[qa VERSION] ...`. Triage each finding into an entry. The release waits
+   writes each finding as an issue titled `[qa VERSION] ...`. A local binary for the pass must be the release feature
+   set: `cargo build --release --locked --features release --target x86_64-unknown-linux-musl` (T-713); with no
+   `--features release`, the binary has no network carrier. Triage each finding into an entry. The release waits
    until each finding is an entry and each P1 and P2 finding is done.
 1. Set the version in `Cargo.toml` (the package and the `podnet-core`,
    `podnet-netns`, `podnet-serve` and `podnet-vnet` dependencies; the
