@@ -83,7 +83,8 @@ pub fn failed(failure: Failure) -> anyhow::Error {
     use pod_core::Class;
     let fault = match failure.class {
         Class::Usage => Fault::Usage,
-        Class::Config if foreign::is_os_file_fault(&failure) => Fault::OsError,
+        // A loose mode or a foreign owner of an identity file (PodUtils/podnet#800 ask 4).
+        Class::Permission => Fault::OsError,
         Class::Config | Class::Revoked => Fault::Config,
         Class::NotFound => Fault::NoInput,
         Class::TempFail => Fault::TempFail,

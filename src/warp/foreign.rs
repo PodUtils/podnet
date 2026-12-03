@@ -42,13 +42,6 @@ pub(super) fn owner(_path: &Path) -> Option<u32> {
     None
 }
 
-/// True when `pod-warp` refused an identity file for its mode or owner (exit 71).
-pub(super) fn is_os_file_fault(failure: &pod_core::Failure) -> bool {
-    let text = failure.chain();
-    text.contains("other users may read the WARP key")
-        || (text.contains("belongs to user ") && text.contains("not to this user"))
-}
-
 /// A refused identity file of another user names the consent variable.
 pub(super) fn hint(err: anyhow::Error, path: &Path) -> anyhow::Error {
     if owner(path).is_none() || consent() || crate::exit::code_of(&err) != crate::exit::OS_ERROR {

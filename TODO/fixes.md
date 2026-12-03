@@ -17995,6 +17995,13 @@ cargo test --lib -p podnet warp::a_warp_identity_with_a_wrong_mode_exits_71
 
 2026-11-27, commit `7ab4e82`. Mapped loose mode and foreign-owner errors on WARP identity files to `Fault::OsErr` (exit 71) in `src/warp/mod.rs` and `src/warp/foreign.rs`, updated `docs/warp.md` and `src/manual/facts.rs` to state 71, and filed COORD-142 (#800) for `pod-warp::files::check_private_as`. Test `warp::a_warp_identity_with_a_wrong_mode_exits_71`: control before fix failed with `assertion left == right failed: check_private mode 0644 ... left: 78, right: 71`; after fix `cargo test --lib -p podnet warp::a_warp_identity_with_a_wrong_mode_exits_71` passes (1 passed, 0 failed).
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#800 ask 4, PodUtils/podcrates@T-1683):
+`pod_warp::files::check_private` gives `Class::Permission` (exit 71) for a loose mode and for a foreign owner with no
+consent. `warp::failed` maps `Class::Permission` to `Fault::OsError`; the match of the words
+(`foreign::is_os_file_fault`) is removed. The test `warp::tests::a_warp_identity_with_a_wrong_mode_exits_71` gives
+the owner's refusal as `Class::Permission`; `cargo test -p podnet --lib warp::` passes (91 passed),
+`cargo test -p podnet --test warp_team` passes (3 passed).
+
 # T-631: warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four
 
 **Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:215-218` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
