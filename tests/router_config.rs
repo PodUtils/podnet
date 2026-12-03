@@ -162,3 +162,40 @@ fn a_bad_network_spec_gives_one_readable_line() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// T-696 (a correction): `--check` and `--check --to` build the router of
+/// the file and write nothing: a door with `quota` leaves its `state_dir`
+/// empty (no `router-usage.json`), so a dry run does not race with a
+/// running router of the same file.
+#[test]
+fn route_check_writes_nothing_to_the_state_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let sock = dir.path().join("r.sock");
+    let text = format!(
+        "networks:\n  a: direct\nstate_dir: {}\ndoors:\n  - listen: unix:{}\n    via: a\n    quota: 1GB\n    period: month\n",
+        state.display(),
+        sock.display()
+    );
+    let path = dir.path().join("r.yml");
+    std::fs::write(&path, text).unwrap();
+    let file = path.display().to_string();
+    for args in [
+        vec!["route", "--config", &file, "--check"],
+        vec![
+            "route",
+            "--config",
+            &file,
+            "--check",
+            "--to",
+            "example.com:443",
+        ],
+    ] {
+        let out = podnet(&args, dir.path());
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        let left: Vec<_> = std::fs::read_dir(&state).unwrap().flatten().collect();
+        assert!(left.is_empty(), "{args:?}: {left:?}");
+        assert!(!sock.exists(), "{args:?}: a door opened");
+    }
+}

@@ -18969,6 +18969,14 @@ cargo test --test router_config route_check_exits_78_for_a_wrong_key
 cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses
 ```
 
+## Correction
+
+2026-12-03, review of commit 8807a698. With `Router::plan` in each `--check`, a door with `quota` built a
+`door_limit::Limiter` with the usage file; its drop wrote `router-usage.json` when the file was missing or the
+usage changed. A dry run must write nothing: it can race with a running router of the same file. The plan now
+builds each door with no usage file (`Router::build_in` with `None`); the start keeps the usage file of
+`state_dir`, else of the state directory of podnet.
+
 ## Done
 
 2026-12-03, commit 8807a698. `src/router.rs` (`parse`: each spec), `src/cli/cmd/route.rs` (`Router::plan` before
@@ -18977,6 +18985,10 @@ cargo test --test router_config route_check_refuses_each_spec_that_the_run_refus
 `tests/router_config.rs` (`cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses`) (the specs `bogus://x`,
 `notaspec`, `socks4://...`, `netbird:0`, `warp:other`, `relay:ftp://x`, a group member that is not a network, a
 bad `on_exhaust`: `--check` and `--run-for 1` exit 78 with one line that names the key, and no door opens): ok.
+Correction: commit of this change. Test: `route_check_writes_nothing_to_the_state_dir` of `tests/router_config.rs`
+(`cargo test --test router_config route_check_writes_nothing_to_the_state_dir`: a door with `quota: 1GB` and
+`period: month`, a fresh empty `state_dir`; `--check` and `--check --to example.com:443` exit 0, the `state_dir`
+stays empty and no door opens): ok.
 
 # T-697: route: a bad network spec in --config exits 1, not 78
 

@@ -392,11 +392,13 @@ pub struct RouterDoor {
 impl RouterDoor {
     /// The door of `config` over the `ways`. `what` names it in an error
     /// (`doors[0]`, or `door` for a door that the control socket adds).
+    /// `usage` is the usage file of a door with limits; `None` keeps no
+    /// usage (a dry run writes nothing).
     pub(super) fn build(
         what: &str,
         door: &DoorConfig,
         ways: &HashMap<String, Way>,
-        state_dir: Option<&std::path::Path>,
+        usage: Option<PathBuf>,
     ) -> Result<RouterDoor> {
         let way = ways
             .get(&door.via)
@@ -423,7 +425,7 @@ impl RouterDoor {
         let stats = Arc::new(if limits.is_none() {
             door_stats::DoorStats::default()
         } else {
-            let file = door_limit::usage_file(state_dir).map(|f| (f, door.listen.clone()));
+            let file = usage.map(|f| (f, door.listen.clone()));
             door_stats::DoorStats::limited(Arc::new(door_limit::Limiter::new(limits, file)))
         });
         let dial: Arc<dyn Dial> = Arc::new(door_stats::Counting::new(inner, stats.clone()));
@@ -568,7 +570,8 @@ impl Router {
     /// The router of `config` with no network up and no dial: each network
     /// is a way that only names it (`route --check --to`, T-177). The specs
     /// are parsed. `route` builds it before each start and in `--check`:
-    /// a fault of the file is a fault of the plan (GitHub #832, #833).
+    /// a fault of the file is a fault of the plan (GitHub #832, #833). It
+    /// reads no usage file of the doors and writes none.
     pub fn plan(config: &Config) -> Result<Router> {
         let mut ways = HashMap::new();
         for (name, spec) in &config.networks {
@@ -579,10 +582,20 @@ impl Router {
                 Way::destination(Arc::new(Named(name.clone()))),
             );
         }
-        Router::build(config, ways)
+        Router::build_in(config, ways, None)
     }
 
-    fn build(config: &Config, mut ways: HashMap<String, Way>) -> Result<Router> {
+    fn build(config: &Config, ways: HashMap<String, Way>) -> Result<Router> {
+        let usage = door_limit::usage_file(config.state_dir.as_deref());
+        Router::build_in(config, ways, usage)
+    }
+
+    /// [`Router::build`] with the usage file `usage` of the doors.
+    fn build_in(
+        config: &Config,
+        mut ways: HashMap<String, Way>,
+        usage: Option<PathBuf>,
+    ) -> Result<Router> {
         // Each network sits behind a `Swap`: a reconnect or a rotate (T-180)
         // reaches each group, each rule and each door.
         let mut swaps = HashMap::new();
@@ -653,14 +666,7 @@ impl Router {
             .doors
             .iter()
             .enumerate()
-            .map(|(i, door)| {
-                RouterDoor::build(
-                    &format!("doors[{i}]"),
-                    door,
-                    &ways,
-                    config.state_dir.as_deref(),
-                )
-            })
+            .map(|(i, door)| RouterDoor::build(&format!("doors[{i}]"), door, &ways, usage.clone()))
             .collect::<Result<Vec<_>>>()?;
         let guests = config
             .guests
