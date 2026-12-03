@@ -89,12 +89,18 @@ pub enum Listener {
 }
 
 /// The port of the first `IP:PORT` in `text` (a word, with the marks of a
-/// line around it taken off), if there is one.
+/// line around it taken off), if there is one. A word can have a scheme and
+/// a path (`tcp://127.0.0.1:18501`, `http://[::1]:8080/`, GitHub #840), or
+/// the name `localhost`.
 fn port_in(text: &str) -> Option<u16> {
     text.split_whitespace()
         .map(|w| w.trim_matches(|c: char| matches!(c, ':' | ',' | ';' | '"' | '\'' | '(' | ')')))
-        .find_map(|w| w.parse::<std::net::SocketAddr>().ok())
-        .map(|a| a.port())
+        .map(|w| w.split_once("://").map_or(w, |(_, rest)| rest))
+        .map(|w| w.split_once('/').map_or(w, |(addr, _)| addr))
+        .find_map(|w| match w.parse::<std::net::SocketAddr>() {
+            Ok(addr) => Some(addr.port()),
+            Err(_) => w.strip_prefix("localhost:")?.parse().ok(),
+        })
 }
 
 /// The kind of the unix listener at `path`: [`Listener::UnixWritableDir`]
@@ -349,6 +355,46 @@ mod tests {
             assert!(text.contains(want), "{context}: {text}");
             assert!(!text.contains(not), "{context}: {text}");
         }
+    }
+
+    /// GitHub #840 (T-704): each command names its listener in its own
+    /// form (`tcp://IP:PORT` of connect, net proxy and warp proxy, `IP:PORT`
+    /// of forward and serve, a URL). A refused bind gives one step for each
+    /// range of ports: privilege below 1024, a unix socket above 1023.
+    #[test]
+    fn a_refused_bind_gives_one_text_in_each_command() {
+        let high = bind_step(
+            Listener::IpUnprivileged,
+            std::io::ErrorKind::PermissionDenied,
+        );
+        let low = bind_step(Listener::IpPrivileged, std::io::ErrorKind::PermissionDenied);
+        let cases = [
+            ("binding tcp://127.0.0.1:18501", high),
+            ("binding tcp://[::1]:18701", high),
+            ("binding tcp://localhost:18702", high),
+            ("-L 127.0.0.1:18601", high),
+            ("--local 127.0.0.1:18703", high),
+            ("the door http://127.0.0.1:18704/", high),
+            ("binding tcp://127.0.0.1:80", low),
+            ("binding tcp://[::1]:443", low),
+            ("-L 127.0.0.1:1023", low),
+            ("--local 127.0.0.1:1024", high),
+        ];
+        for (context, step) in cases {
+            let step = step.unwrap();
+            let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+            let err = bind_fault(anyhow::Error::new(io).context(context.to_string()));
+            let text = format!("{err:#}");
+            assert_eq!(
+                crate::exit::code_of(&err),
+                crate::exit::UNAVAILABLE,
+                "{text}"
+            );
+            assert!(text.ends_with(&format!("; {step}")), "{context}: {text}");
+            assert_eq!(text.matches(context).count(), 1, "{text}");
+        }
+        assert!(high.unwrap().contains("unix:PATH") && !high.unwrap().contains("1023"));
+        assert!(low.unwrap().contains("above 1023") && !low.unwrap().contains("unix"));
     }
 
     #[test]
