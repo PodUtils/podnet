@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**637 entries: 5 open, 6 partial, 23 blocked, 603 done.**
+**637 entries: 5 open, 6 partial, 22 blocked, 604 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
 | P2 | 5 | 2 | 9 | 312 | 328 |
-| P3 | 0 | 2 | 11 | 195 | 208 |
-| **All** | 5 | 6 | 23 | 603 | 637 |
+| P3 | 0 | 2 | 10 | 196 | 208 |
+| **All** | 5 | 6 | 22 | 604 | 637 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -340,7 +340,7 @@ M8 Overlays, M9 Later.
 | [T-292](link.md) | P3 | M | M9 | feature | done | link: an HTTP forward proxy service at a peer (GitHub #471) |
 | [T-293](link.md) | P3 | S | M9 | feature | done | link: a raw passthrough service at a peer (GitHub #471) |
 | [T-294](link.md) | P3 | M | M9 | feature | done | link: a Shadowsocks AEAD service at a peer (GitHub #471) |
-| [T-295](link.md) | P3 | M | M9 | feature | blocked | link: a Trojan service at a peer (GitHub #471) |
+| [T-295](link.md) | P3 | M | M9 | feature | done | link: a Trojan service at a peer (GitHub #471) |
 | [T-296](link.md) | P3 | M | M9 | feature | done | link: an exec adapter that runs a program for each stream (GitHub #471) |
 | [T-297](link.md) | P3 | M | M9 | feature | done | link: serve a file tree at a peer (GitHub #471) |
 | [T-298](link.md) | P3 | L | M9 | feature | done | link: the AEAD record layer with negotiated suite and rekey (GitHub #472) |

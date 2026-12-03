@@ -2158,7 +2158,7 @@ passes in both builds. COORD-140 (PodUtils/podnet#785, ask 2) asks for the accep
 **Milestone:** M9
 **Priority:** P3
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -2192,10 +2192,6 @@ cargo test --test service_trojan --features trojan
 sh scripts/agent/check.sh
 ```
 
-## Blocker
-
-COORD-140 (PodUtils/podnet#785, ask 1): `pod-egress` `v0.86.0` has the client side of Trojan only; the service needs a public parser of a Trojan request on the accept side. It unblocks at the tag of podcrates that has it.
-
 ## Start condition
 
 T-127 is done (the take of `pod-egress`), and T-266 and T-311 are done.
@@ -2203,6 +2199,31 @@ T-127 is done (the take of `pod-egress`), and T-266 and T-311 are done.
 ## Correction
 
 2026-11-26, `pod-egress` v0.86.0 has the feature `trojan` (it needs `vless` and `sha2`), and the client side alone. The public parts are `trojan::request` (it builds a request), `trojan::link::Password` (`new`, `hex`: the SHA-224 in hex) and `trojan::open`. No public function parses a request: the module `request` builds one, and the module `answer` (private) reads the first bytes of a server at the client. The service needs the accept side, and podnet does not write a codec that the crate holds. Ask for podcrates (A4, a COORD issue): a function of `pod_egress::trojan` that parses the start of a request against a `Password` (the 56 bytes of the hash in hex compared in constant time, CRLF, the command 0x01 or 0x03, the address in the form of SOCKS5, the port, CRLF) and gives the command, the host, the port and the bytes that it took, `None` while the bytes are short, and an error that tells "not this password" from "not a Trojan request" (the server then gives its static response); the vectors `pod_testkit::vectors::TROJAN` parsed back in its tests. The row of `trojan` in `podnet components` says that the code is not in the build. The entry stays blocked on the tag of `pod-egress` with this part.
+
+2026-12-03, the blocker ended: podcrates `v0.87.0` (PodUtils/podcrates@T-1531, PodUtils/podcrates@T-1532; PodUtils/podnet#785)
+has `trojan::accept::parse(buf, &Password)` (a `Request { command, host, port, used }`, `None` while the bytes are short,
+`RequestError::WrongPassword` or `RequestError::NotTrojan`, `MAX_REQUEST`) and `Password::matches` (constant time). The
+service is built: `--service trojan` of `link listen` and `link connect` (`src/link_trojan.rs`). The feature `trojan` turns
+on `pod-egress/trojan`. TLS 1.3 only, with the PEM chain of `PODNET_TROJAN_SERVICE_CERT` and the PEM key of
+`PODNET_TROJAN_SERVICE_CERT_KEY` (both required; the issue names no source of the certificate). The password comes from
+`PODNET_TROJAN_SERVICE_PASSWORD_FILE` or `PODNET_TROJAN_SERVICE_PASSWORD`, never from `argv`. A wrong password, bytes of
+no Trojan client and a request cut short get a fixed `HTTP/1.1 400 Bad Request` with no version and no byte of the peer.
+CONNECT is served; UDP ASSOCIATE is refused (TCP only, as T-294). Ask 2 of #785: T-294 takes the salt from
+`shadowsocks::Decoder::salt` in place of its own copy; it keeps the admit after the first chunk opens, so bytes of another
+key do not fill the replay window. Both services dial through `link_service::dial_target`.
+
+## Done
+
+2026-12-03, commit 1c91f714. `cargo test -p podnet --features trojan --test service_trojan`: 7 passed (the three published
+requests of `pod_testkit::vectors::TROJAN` open at the service; a 100 KB echo through the direct dial; a table of seven
+streams that do not open, each with its class, the static answer or no byte, and one line with no password; a target that
+refuses gives 69; a table of the environment (the password, both variables, no certificate, a missing file 66, a file with no
+certificate, a key of another certificate); the whole road `link listen --service trojan`, `link connect`, `forward -L
+PORT=peer:FP/trojan` with a client of TLS 1.3 to an echo target, and the static answer for another password; a table of bad
+settings at the command). `cargo test -p podnet --features trojan,ss --test service_ss --test link_features`: 7 and 13
+passed; `the_service_trojan_needs_its_feature_and_then_its_password` passes in the default build too. Not proven: a run
+against a client of another product (trojan-gfw, Xray-core, sing-box); podnet has no `trojan://` network of its own.
+
 
 # T-296: link: an exec adapter that runs a program for each stream (GitHub #471)
 
