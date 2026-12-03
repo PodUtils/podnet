@@ -1,5 +1,6 @@
 //! The probes of the lanes `masque_udp443` and `ws_upgrade` (T-260).
 
+use super::scope::{Gate, Probe};
 use super::*;
 
 /// The result of the probe of one lane.
@@ -44,9 +45,17 @@ pub(super) enum Udp {
     Sent(Egress, Duration),
 }
 
-/// Send one QUIC packet to `target`. A proxy carries no UDP: with a proxy
-/// for the target, no packet is sent. This blocks.
-pub(super) fn udp_send(target: std::net::SocketAddr, via_proxy: bool, deadline: Duration) -> Udp {
+/// Send one QUIC packet to `target` through `gate`. A proxy carries no
+/// UDP: with a proxy for the target, no packet is sent. This blocks.
+pub(super) fn udp_send(
+    target: std::net::SocketAddr,
+    via_proxy: bool,
+    deadline: Duration,
+    gate: &Gate,
+) -> Udp {
+    if let Err(why) = gate.ask(Probe::MasqueUdp, &target.ip().to_string(), target.port()) {
+        return Udp::Skipped(why.into());
+    }
     if via_proxy {
         return Udp::Skipped(format!(
             "a proxy is set for {target}, and no proxy carries UDP"
@@ -110,9 +119,13 @@ pub(super) async fn ws_upgrade(
     target: &Target,
     timeout: Duration,
     verifier: Arc<dyn ServerCertVerifier>,
+    gate: &Gate,
 ) -> LaneProbe {
+    if let Err(why) = gate.ask(Probe::WsUpgrade, &target.host, target.port) {
+        return LaneProbe::unknown(why);
+    }
     let start = Instant::now();
-    let work = ws_exchange(target, timeout, verifier);
+    let work = ws_exchange(target, timeout, verifier, gate);
     match tokio::time::timeout(timeout * 2, work).await {
         Ok(Ok(status)) if status.starts_with("HTTP/1.1 101") => LaneProbe {
             verdict: Verdict::Ok,
@@ -144,9 +157,11 @@ async fn ws_exchange(
     target: &Target,
     timeout: Duration,
     verifier: Arc<dyn ServerCertVerifier>,
+    gate: &Gate,
 ) -> Result<String, (bool, String)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let io = crate::egress::dial(&target.host, target.port, None, timeout)
+    let io = gate
+        .tcp(Probe::WsUpgrade, &target.host, target.port, timeout)
         .await
         .map_err(|err| match classify(&err, Duration::ZERO) {
             Sample::Refused(_, why) => (true, why),
@@ -191,22 +206,33 @@ pub(super) struct Pending {
 
 /// Start both probes. The UDP probe goes to the MASQUE endpoint; the
 /// WebSocket probe goes to the target `edge-name` (the edge host).
-pub(super) fn start(targets: &[Target], timeout: Duration) -> Pending {
+pub(super) fn start(targets: &[Target], timeout: Duration, gate: Arc<Gate>) -> Pending {
     let port = crate::warp::register::masque_port();
     let host = masque_address();
     let via_proxy = crate::egress::proxy_for(host, port).is_some();
     let address = host.parse::<std::net::IpAddr>();
+    let udp_gate = gate.clone();
     let udp = tokio::task::spawn_blocking(move || match address {
-        Ok(ip) => udp_send(std::net::SocketAddr::new(ip, port), via_proxy, timeout),
+        Ok(ip) => udp_send(
+            std::net::SocketAddr::new(ip, port),
+            via_proxy,
+            timeout,
+            &udp_gate,
+        ),
         Err(_) => Udp::Skipped(format!("the MASQUE address {host} is not an IP address")),
     });
     let edge = targets.iter().find(|t| t.id == "edge-name").cloned();
     let ws = tokio::spawn(async move {
         let Some(edge) = edge else {
-            return LaneProbe::unknown("the edge host is not a target");
+            // T-635: a run with no path of the edge names its scope.
+            let edge = crate::services::edge_region_name();
+            return match gate.ask(Probe::WsUpgrade, edge, 7844) {
+                Err(why) => LaneProbe::unknown(why),
+                Ok(()) => LaneProbe::unknown("the edge host is not a target"),
+            };
         };
         match tls_check::verifier(edge.tls) {
-            Ok(Some(verifier)) => ws_upgrade(&edge, timeout, verifier).await,
+            Ok(Some(verifier)) => ws_upgrade(&edge, timeout, verifier, &gate).await,
             Ok(None) => LaneProbe::unknown("no TLS verifier for the edge host"),
             Err(e) => LaneProbe::unknown(format!("the roots of podnet: {e}")),
         }

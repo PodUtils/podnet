@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 642 entries: 4 open, 6 partial, 22 blocked, 610 done.
+`TODO/INDEX.md` holds 643 entries: 4 open, 6 partial, 22 blocked, 611 done.
 
 ## State
 
@@ -58,7 +58,6 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 2. **M5, the fixes:** every entry of the triage of the QA passes (GitHub #713 to #798) is done. What stays, P1 first:
    - T-316 (partial): the stand-in of the quick tunnel runs in `ci`; its QUIC leg is not built. It needs one server
      module with the ALPN `argotunnel` in `tests/standin/`; `pod-cloudflare` is taken, so no file of it is frozen.
-   - T-635 (GitHub #811, `doctor --offline` and `--private-only`).
    - T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and
      T-415 (partial: it waits for a recurrence in `live`).
 3. **M6, the services:** the open asks of the owner for `podnet route`: T-636 (GitHub #812, egress behind a proxy). T-219 and T-220 are blocked

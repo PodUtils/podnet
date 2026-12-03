@@ -71,6 +71,58 @@ podnet doctor
 podnet doctor --json | jq '.legs'
 ```
 
+Each run also gives the row `local`: the addresses of the interfaces (no
+loopback and no link-local address), the default routes of IPv4 and IPv6,
+and the nameservers of `/etc/resolv.conf`. The row reads files and sends no
+packet.
+
+## No dial to a public host: `--offline` and `--private-only`
+
+A host with no egress to the internet (`private_only = true`, the network
+lane `L3`) cannot let the doctor dial the edge, 1.1.1.1, a public STUN
+server or a public DERP server. Two options limit the dials:
+
+* `--offline` sends no packet. The doctor gives the local rows only: `local`,
+  `proxy` (the proxy of each target), `git`, the carriers, `h3` and `ech`.
+  Each probe that dials does not run: its row is `unknown` with the reason
+  `skipped: --offline sends no packet`. The exit is 0.
+* `--private-only --probe-target URL` dials the given URLs only. A URL is
+  `http://`, `https://`, `ws://` or `wss://HOST[:PORT]` (the port is 80 or
+  443 by default), for example the relay or the proxy of your network. Give
+  `--probe-target` again for each more target. Each target is one row of
+  `paths` with the `id` `probe`: the TCP samples, and a TLS check for
+  `https://` and `wss://` (the roots of podnet: give a private root with
+  `--ca-file`). A name resolves with `--resolve HOST=IP` and the system
+  resolver only, never with DoH. The dial goes through the proxy of the
+  process when one applies to the target (`--no-proxy` or `NO_PROXY` makes it
+  direct). Each other probe does not run: its row is `unknown` with the
+  reason `skipped: --private-only dials only the --probe-target URLs`. The
+  exit is 0 when each target answers (TCP, and TLS for `https://` and
+  `wss://`), else 1.
+
+Under both options, the legs and the roads are `unknown` with the reason of
+the option, `ok` of `--json` is false, `names` is null, and `--relay` and
+`PODNET_RELAY` are not dialled. The first line of the text and the key
+`scope` of `--json` give the option and each skipped probe. These
+command lines exit 64: `--offline` with `--private-only`; either option with
+`--agent`, `--shape`, `--ssh-relay` or `--derp-server`; `--private-only` with
+no `--probe-target`; `--probe-target` with no `--private-only`.
+`--private-only` with no target would test nothing: for no dial at all, give
+`--offline`.
+
+The probes that a run of the doctor can skip, by their names in
+`scope.skipped`: `dns` (the lookup of a name of a path), `path` (the TCP
+samples), `tls`, `udp` (UDP 7844), `masque_udp443`, `ws_upgrade`, `nat`
+(STUN), `derp`, `clock`, `ssh_relay` and `ech` (the HTTPS records).
+
+```sh
+podnet doctor --offline --json | jq '.scope, .local'
+```
+
+```sh
+podnet doctor --private-only --probe-target https://relay.internal --probe-target http://proxy.internal:3128
+```
+
 ## What dev work can do: `podnet doctor --agent`
 
 ```sh
@@ -122,6 +174,8 @@ checks.
   with no credentials, or `null`).
 * `--derp-server HOST[:PORT][,HOST[:PORT]...]` (port 443 by default) gives the servers of the row `derp`, for
   example a derper of your own. A bad list exits 64.
+* `--offline` sends no packet; `--private-only --probe-target URL` dials the given URLs only (see "No dial to a
+  public host" above). A bad URL exits 64.
 * `--json`: one document.
 
 ## The JSON document
@@ -146,6 +200,8 @@ removed or renamed. A consumer ignores a key that it does not know. The tests pi
 | `derp` | derper's probe of the DERP servers: `verdict`, `status`, `server` (the first server that answered, or null), `fleet` (its fleet, or null for a server of your own), `ms` (its round trip, or null), `answered` (a count), `probed` (each `HOST:PORT` that got a probe) and `detail`. It does not change `ok`. |
 | `nat` | The NAT of this host: `verdict`, `connectivity`, `mapping` and `filtering` (words such as `behind-nat` and `endpoint-independent`, or null) and `detail`. It does not change `ok`. |
 | `h3` | The shape of an HTTP/3 server of this run (`shape`, `congestion`, `alpn_h3`, `control_stream`, `settings`, `setting_ids`) and the schedule `cid_rotation` (`min_s`, `max_s`, `jitter`, `sample_s`). `podnet warp h3` serves the selected shape; `doctor` and `warp status` report it and observe no session. The text has the rows `h3-shape`, `h3-control-stream` and `h3-cid-rotation`. |
+| `local` | The local census (T-635): `addresses` (strings), `default_route` (`ipv4` and `ipv6`, booleans), `resolvers` (the nameservers of `/etc/resolv.conf`) and `detail`. |
+| `scope` | What the run could dial (T-635): `mode` (`full`, `offline` or `private-only`), `targets` (the URLs of `--probe-target`), `skipped` (the probes that did not run) and `ok` (the verdict of the exit code). |
 | `carriers` | One object for each carrier of `podnet link` ([link.md](link.md)): `carrier`, `verdict`, `status` and `detail` (the reason when the host cannot use the carrier). The row `icmp` says whether a raw ICMP socket opens here: `ok` names `--allow-raw icmp`; `fail` gives `a raw ICMP socket needs CAP_NET_RAW or uid 0`. A carrier row does not change `ok`. |
 
 `docs/protocol.md` section 9 gives each key and its type. Section 10 is the profile for a program that

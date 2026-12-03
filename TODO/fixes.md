@@ -2356,12 +2356,12 @@ The test asserts `parse("http://127.0.0.1").unwrap().port == 80` (or the ruled n
 
 ## Problem
 
-`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:166-177`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:119-171`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
+`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:173-184`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:119-171`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
 
 ## Premise
 
 - `--relay` and `--transport` are `global = true` in `TunnelOpts` (`src/cli/opts.rs:41-51`). `TunnelOpts` is flattened only into `tunnel` and `share` (`src/cli/cmd/tunnel.rs:21`, `src/cli/cmd/share.rs:22,62,114`). `DoctorArgs` has no `--relay` (`src/cli/cmd/host.rs:14-33`). A global flag does not reach a sibling command, so `doctor --relay X` most likely fails in clap. Not run (no build).
-- `targets()` has no argument (`src/doctor.rs:118`). `doctor()` calls `Options::default()` with three fields set (`src/cli/cmd/host.rs:295-314`).
+- `targets()` has no argument (`src/doctor.rs:125`). `doctor()` calls `Options::default()` with three fields set (`src/cli/cmd/host.rs:322-341`).
 - `src/doctor.rs` has 1305 lines in `scripts/size-allow.txt`. It can only shrink: move code out in the same commit (T-033).
 
 ## Approach
@@ -3170,7 +3170,7 @@ sends no SIGTERM, waits the full timeout and sends SIGKILL.
 
 - `src/cli/cmd/agent.rs:14-35` (`Status` with no fields), `:207-213` (`instances_ps(false)`, `agent::text`).
 - `src/cli/cmd/instances.rs:41-47` (`instances_ps(json)` prints its own document).
-- `src/cli/cmd/host.rs:281-291` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:66-72`.
+- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:66-72`.
 - `T-011` (`TODO/record.md:220`) says `agent status` has no JSON form; its test is `tests/commands.rs:143`.
 
 ## Approach
@@ -3762,7 +3762,7 @@ cfb reads the document to qualify a host. The keys must not change within schema
 
 ## Premise
 
-- Read: `src/doctor.rs:254` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
+- Read: `src/doctor.rs:267` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
 - Read: `podnet doctor` has `--samples` and `--timeout` (`src/cli/cmd/host.rs`). It has no `--quick`. The default budget of the samples is 10 s (`Options::budget`).
 - Not measured: the time of a full run on a host with no egress.
 
@@ -3799,7 +3799,7 @@ Ask A-C-10 (P1): "A fixed JSON schema of the egress lanes for the node probe of 
 
 ## Premise
 
-- Read: `src/doctor.rs:230` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
+- Read: `src/doctor.rs:237` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
 - Read: the verdict words of the doctor are `ok`, `no` and others (`Verdict::name`). The lanes use `ok`, `fail` and `unknown`, so a map is necessary.
 - `ws_upgrade` has no probe now. `proxy` is the row of the proxy (T-184).
 
@@ -13934,7 +13934,7 @@ the relay leg works gives exit 0.
 ## Premise
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
-  `Report::ok` (`src/doctor.rs:256`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
+  `Report::ok` (`src/doctor.rs:269`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:297`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
@@ -18020,7 +18020,7 @@ cargo test -p podnet --test pod_log_format pod_log_format::each_podnet_pod_line_
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18045,11 +18045,57 @@ to `1.1.1.1`, STUN, or public DERP."
 2. `--private-only --probe-target URL`: each probe dials only the given URL.
 3. A test with a dial hook that fails the test at any dial outside the allowed set.
 
+## Decision
+
+- The dials of `src/doctor/` before the work (2026-12-03), each with its default host: the lookup of each name of a
+  path (the chain of podnet: the system resolver, then DoH at 1.1.1.1 and Google); the TCP samples and the TLS of
+  each path (`api.trycloudflare.com:443`, `api.cloudflareclient.com:443`, the edge name and address on 7844, MASQUE
+  `162.159.198.2:443` and its IPv6 door, the default relay); UDP 7844 to the edge (`PODNET_EDGE`, else the default
+  address); one QUIC packet to MASQUE on UDP 443; the WebSocket upgrade to the edge name on 7844; STUN to the servers
+  of `pod-services` and their lookup; derper's probe of tailcat's four DERP servers, then 8 of the main fleet; a HEAD
+  to the first API with TLS (the clock); the SSH relay of `--ssh-relay` or of a running instance; the HTTPS records of
+  `--ech`. The rows `proxy`, `git`, the carriers and `h3` send no packet.
+- One seam: `src/doctor/scope.rs`, `Gate`. Each probe asks it before its dial (`ask`), and the TCP, lookup and UDP
+  dials of the doctor go through it (`tcp`, `resolve`, `udp`). The probes of crates (`pod-natprobe`, `pod-derp`,
+  `fetch`, the relay probe, ECH) ask before they start. No crate hook was necessary: the crates dial only after the
+  doctor calls them.
+- `--private-only` with no `--probe-target` exits 64 (clap `requires`): a run that probes nothing would read as a
+  pass, and `--offline` is the run with no dial. `--probe-target` with no `--private-only` exits 64 too.
+- `--private-only` resolves a name of a target with the pins of `--resolve` and the system resolver only (no DoH). A
+  target dial goes through the proxy of the process when one applies to it.
+- The JSON stays schema 1: the keys `local` and `scope` are new; no key changes. A skipped row keeps the verdict
+  `unknown`, with the reason `skipped: --offline ...` or `skipped: --private-only ...`; `scope.skipped` names each
+  skipped probe. `ok` keeps its meaning (a leg can work); `scope.ok` is the verdict of the exit code: always true
+  for `--offline` (exit 0), each target answers for `--private-only` (else exit 1).
+- The census row `local` (addresses, default routes, the nameservers of `/etc/resolv.conf`) is in each run. A
+  shared parser would serve it: `pod-hostprobe` counts the nameservers and reads the default routes, but gives no
+  list of addresses. An ask for `pod-hostprobe` (the list of the nameservers) is for the lead.
+
 ## Prove
 
 ```sh
-cargo test --bin podnet doctor::
+cargo test -p podnet --lib doctor::
+cargo test -p podnet --test doctor -- doctor_offline_and_private_only_dial_nothing_else doctor_scope_usage_errors_exit_64 doctor_json_keys_are_fixed
 ```
+
+## Done
+
+2026-12-03, commits `879fb8bc` and `640e2de7` (branch `doctor-offline`). `src/doctor/scope.rs` (`Scope`, `ProbeTarget`,
+`Probe`, `Gate`): each probe of the doctor asks the one gate before it dials, and the TCP, lookup and UDP dials go
+through it. `src/doctor/runner.rs` holds the run; `src/doctor/census.rs` the row `local`. `podnet doctor --offline`,
+`--private-only` and `--probe-target URL` (`src/cli/cmd/host.rs`); the keys `local` and `scope` of `--json`
+(`docs/protocol.md` section 9, `docs/doctor.md`, `docs/exit-codes.md`). Tests: `cargo test -p podnet --lib doctor::`
+40 passed, with `doctor::scope::tests::a_run_dials_nothing_outside_its_scope` (a whole run under each scope with a
+hook on the gate: `--offline` makes no dial, `--private-only` dials only its two loopback targets),
+`each_probe_dials_only_what_the_scope_allows` (the table of each probe in each scope) and
+`a_probe_target_is_a_url_with_a_host_and_a_port`. `cargo test -p podnet --test doctor` 11 passed, with
+`doctor_offline_and_private_only_dial_nothing_else` (the binary through a counting proxy and a loopback UDP socket as
+`PODNET_EDGE`: no CONNECT and no datagram under `--offline`, only `relay.internal:8443` under `--private-only`) and
+`doctor_scope_usage_errors_exit_64`. `--test doctor_derp` 2 passed, `--test doctor_ssh_relay` 8 passed, `--bin
+podnet` 103 passed, `--test contracts` 2 passed, `--test exit_contract` 11 passed. A finding fixed in the work: the
+first error line of a `--probe-target` URL with user info repeated the password; the line now names no part of the
+URL. Not measured: a packet capture (the acceptance of GitHub #811); the STUN and DoH dials are proven by the hook
+of the gate only, not on the wire.
 
 # T-638: Take podcrates v0.87.0
 
@@ -18092,6 +18138,40 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 ```sh
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
+```
+
+# T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host
+
+**Source:** the work of T-635 (2026-12-03): one run of `cargo test -p podnet --test doctor` failed in this test.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`tests/doctor.rs`, `doctor_quick_ends_in_the_limit`, asserts that `podnet doctor --quick` ends in less than 17 s of
+wall time. On 2026-12-03 one run of the whole file failed at that line (`tests/doctor.rs:450`) on a host with 4 CPUs
+and a load of 6 (other builds ran in parallel). The same test alone passed in 15.38 s, and the whole file passed on
+the next run (11 passed, 24.65 s).
+
+## Premise
+
+- Read: the comment of the test gives 14.88 s alone and 2.30 s more under the load of the full suite (2026-11-21).
+- Not measured: the wall time of the failed run (the output of the test printed the document, and the grep of the
+  run cut the line of the time), and whether the time is in the launch or in the run of 13.5 s.
+
+## Approach
+
+1. Measure the launch and the run apart (the `start` and `report` marks of the trace) under a load of 6 on 4 CPUs.
+2. If the run keeps its 13.5 s and only the launch grows, bound the run in the test (the document holds no time; add
+   one, or read the trace), not the wall time.
+
+## Prove
+
+```sh
+cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit
 ```
 
 # T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release

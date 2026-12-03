@@ -101,12 +101,22 @@ pub fn lists(named: Option<&[Server]>) -> (Vec<Server>, Vec<Server>) {
 /// Start the row at the start of the doctor, with derper's probe through
 /// the way out of podnet. It ends by itself at `limit`, or at `end` of
 /// `--quick` when that comes first.
-pub fn start(
+pub(super) fn start(
     named: Option<&[Server]>,
     limit: Duration,
     end: Option<tokio::time::Instant>,
+    gate: &super::scope::Gate,
 ) -> tokio::task::JoinHandle<Derp> {
     let (first, then) = lists(named);
+    // T-635: each server asks the gate; a scope that refuses one skips the
+    // row, and no probe goes out.
+    let refused = first
+        .iter()
+        .chain(&then)
+        .find_map(|s| gate.ask(super::scope::Probe::Derp, &s.host, s.port).err());
+    if let Some(why) = refused {
+        return tokio::spawn(std::future::ready(Derp::unknown(why)));
+    }
     let until = tokio::time::Instant::now() + limit;
     let until = end.map_or(until, |end| end.min(until));
     tokio::spawn(check(first, then, crate::derp::probe_kept(), until))

@@ -17,6 +17,10 @@
 //!
 //! The end is a table of the legs (`quic`, `http2`, `quic+warp`) with the
 //! reason for each that cannot work.
+//!
+//! [`Scope`] limits the dials (T-635): `--offline` sends no packet and
+//! gives the local rows only; `--private-only --probe-target URL` dials the
+//! given URLs only. Each probe asks the one gate of [`scope`] before it dials.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -52,6 +56,8 @@ pub struct Options {
     pub deadline: Option<Duration>,
     /// The DERP servers of the row `derp` (`--derp-server`); else the fleet.
     pub derp: Option<Vec<crate::derp::Server>>,
+    /// What the run may dial (`--offline`, `--private-only`).
+    pub scope: Scope,
 }
 
 /// The time limit of `--quick`, measured from the launch of the process.
@@ -83,6 +89,7 @@ impl Default for Options {
             ssh_relay: None,
             deadline: None,
             derp: None,
+            scope: Scope::Full,
         }
     }
 }
@@ -233,6 +240,12 @@ pub struct Report {
     pub derp: Derp,
     /// TLS ECH probe row when `--ech` or `--ech-grease` is active.
     pub ech: Option<crate::ech::DoctorRow>,
+    /// The local census of this host (T-635).
+    pub local: Local,
+    /// What the run could dial (T-635).
+    pub scope: Scope,
+    /// The probes that the scope skipped, by name.
+    pub skipped: Vec<&'static str>,
 }
 
 /// The clock of this host against the `Date` header of an answer.
@@ -259,6 +272,49 @@ impl Report {
     /// True when at least one leg can work.
     pub fn ok(&self) -> bool {
         self.legs.iter().any(|l| l.verdict == Verdict::Ok)
+    }
+
+    /// The verdict of the run, for the exit code and `scope.ok`: a full run
+    /// passes when a leg can work ([`Report::ok`]); `--offline` always
+    /// passes; `--private-only` passes when each probe target has TCP (and
+    /// TLS for `https://` and `wss://`).
+    pub fn passed(&self) -> bool {
+        match &self.scope {
+            Scope::Full => self.ok(),
+            Scope::Offline => true,
+            Scope::Private(list) => !list.is_empty() && self.answering() == list.len(),
+        }
+    }
+
+    /// The probe targets that answer: TCP, and TLS for `https://`.
+    fn answering(&self) -> usize {
+        let usable = |p: &&Path| match p.target.tls {
+            Tls::Plain => p.verdict == Verdict::Ok,
+            _ => p.usable().0 == Verdict::Ok,
+        };
+        self.paths
+            .iter()
+            .filter(|p| p.target.id == "probe")
+            .filter(usable)
+            .count()
+    }
+
+    /// The line of the scope: the mode, the targets and the skipped probes.
+    fn scope_line(&self) -> String {
+        let mut line = format!("scope  {}", self.scope.word());
+        let targets: Vec<&str> = self
+            .scope
+            .targets()
+            .iter()
+            .map(|t| t.url.as_str())
+            .collect();
+        if !targets.is_empty() {
+            line.push_str(&format!(": dials only {}", targets.join(", ")));
+        }
+        if !self.skipped.is_empty() {
+            line.push_str(&format!("; skipped: {}", self.skipped.join(", ")));
+        }
+        line + "\n"
     }
 
     /// The verdict of each road of [`ROADS`], with the reason of its first
@@ -290,7 +346,8 @@ impl Report {
             Some(d) => format!("{:.1}", d.as_secs_f64() * 1000.0),
             None => "-".into(),
         };
-        let mut out = String::new();
+        let mut out = self.scope_line();
+        out.push_str(&self.local.line());
         out.push_str(&format!(
             "proxy  {}\n\n",
             self.proxy["text"].as_str().unwrap_or("")
@@ -377,10 +434,18 @@ impl Report {
             .iter()
             .filter(|l| l.verdict == Verdict::Ok)
             .count();
-        out.push_str(&format!(
-            "\npodnet doctor: {can} of {} legs can work on this host\n",
-            self.legs.len()
-        ));
+        out.push_str(&match &self.scope {
+            Scope::Full => format!(
+                "\npodnet doctor: {can} of {} legs can work on this host\n",
+                self.legs.len()
+            ),
+            Scope::Offline => "\npodnet doctor: --offline sent no packet\n".into(),
+            Scope::Private(list) => format!(
+                "\npodnet doctor: {} of {} probe targets answer\n",
+                self.answering(),
+                list.len()
+            ),
+        });
         out.push_str(&format!("next: {}\n", self.next()));
         out
     }
@@ -388,6 +453,18 @@ impl Report {
     /// The step to take now (E5): the command that uses a leg that can
     /// work, else what to look at first.
     pub fn next(&self) -> String {
+        match &self.scope {
+            Scope::Full => {}
+            Scope::Offline => {
+                return "podnet doctor --private-only --probe-target URL dials one private target; podnet doctor dials the public paths".into()
+            }
+            Scope::Private(_) if self.passed() => {
+                return "each probe target answers; podnet doctor with no --private-only also dials the public paths".into()
+            }
+            Scope::Private(_) => {
+                return "a probe target does not answer: read its path line above".into()
+            }
+        }
         if self.clock.verdict == Verdict::Refused {
             // The detail names the fix (timedatectl, ntpdate).
             return self.clock.detail.clone();
@@ -406,110 +483,6 @@ impl Report {
         } else {
             "no leg works: read the proxy and path lines above, then podnet bug-report --doctor for an issue".to_string()
         }
-    }
-}
-
-/// Run the doctor.
-pub async fn run(options: Options) -> Report {
-    crate::init_crypto();
-    let targets = targets(options.relay.as_deref());
-    let proxy = proxy_report(&targets);
-    let start = Instant::now();
-    let udp_target = crate::udp::probe_target();
-    let udp = tokio::task::spawn_blocking(move || {
-        crate::udp::probe(udp_target, crate::udp::DOCTOR_DEADLINE)
-    });
-    // The end of the run (`--quick`); a part that is late gets `unknown`.
-    let end = options.deadline.map(|d| tokio::time::Instant::now() + d);
-    let late = || async move {
-        match end {
-            Some(end) => tokio::time::sleep_until(end).await,
-            None => std::future::pending().await,
-        }
-    };
-    let lane_probes = lane_probes::start(&targets, options.timeout);
-    let derp = derp_check::start(options.derp.as_deref(), options.timeout * 3, end);
-    let paths = futures::future::join_all(targets.into_iter().map(|t| {
-        let unfinished = unfinished(&t, options.deadline);
-        let options = &options;
-        async move {
-            tokio::select! {
-                p = path(t, options, start) => p,
-                () = late() => unfinished,
-            }
-        }
-    }))
-    .await;
-    let udp = tokio::select! {
-        r = udp => r.unwrap_or_else(|e| Egress::Unknown(format!("the probe did not run: {e}"))),
-        () = late() => Egress::Unknown(LATE.into()),
-    };
-    let probes = lane_probes.finish(end, &udp).await;
-    let nat = tokio::select! {
-        n = nat_check::nat(&udp) => n,
-        () = late() => Nat::late(LATE),
-    };
-    let names = names(&paths);
-    let legs = legs(&paths, &udp);
-    let clock = tokio::select! {
-        c = clock(&paths, options.timeout) => c,
-        () = late() => Clock {
-            verdict: Verdict::Unknown,
-            skew: None,
-            detail: LATE.into(),
-        },
-    };
-    let ssh_relay = match options
-        .ssh_relay
-        .clone()
-        .or_else(ssh_relay_check::instance_target)
-    {
-        Some(target) => tokio::select! {
-            r = ssh_relay_check::ssh_relay(target, options.timeout * 3) => r,
-            () = late() => SshRelay::late(),
-        },
-        None => SshRelay::none(),
-    };
-    let derp = derp
-        .await
-        .unwrap_or_else(|e| Derp::unknown(format!("the probe did not run: {e}")));
-    let ech = crate::ech::doctor_probe_if_active(options.timeout, end, LATE).await;
-    Report {
-        derp,
-        ech,
-        proxy,
-        paths,
-        udp: (udp_target, udp),
-        names,
-        legs,
-        clock,
-        git: git_check::git("git"),
-        carriers: carrier_check::carriers(),
-        ssh_relay,
-        quick: options.deadline.is_some(),
-        probes,
-        nat,
-    }
-}
-
-/// The reason of a part that did not end in the time limit.
-const LATE: &str = "no answer in the time limit of --quick";
-
-/// The path of a target that did not end in the time limit.
-fn unfinished(target: &Target, limit: Option<Duration>) -> Path {
-    Path {
-        target: target.clone(),
-        via: crate::egress::proxy_for(&target.host, target.port).map(|p| p.label()),
-        verdict: Verdict::Unknown,
-        detail: format!("{LATE} ({} s)", limit.unwrap_or_default().as_secs()),
-        sent: 0,
-        answered: 0,
-        best: None,
-        median: None,
-        p95: None,
-        jitter: None,
-        tls: None,
-        dns: None,
     }
 }
 
@@ -534,100 +507,13 @@ mod derp_check;
 pub use derp_check::{Derp, MAIN_PROBES};
 mod proxy_row;
 use proxy_row::proxy_report;
-
-async fn path(target: Target, options: &Options, start: Instant) -> Path {
-    let via = crate::egress::proxy_for(&target.host, target.port).map(|p| p.label());
-    // Issue 128: the answer of the resolver chain, before the samples.
-    let dns = if via.is_none() && target.host.parse::<std::net::IpAddr>().is_err() {
-        let took = Instant::now();
-        Some(
-            match tokio::time::timeout(options.timeout * 3, crate::resolve::resolve(&target.host))
-                .await
-            {
-                Ok(Ok(addrs)) => Ok((addrs, took.elapsed())),
-                Ok(Err(e)) => Err(format!("{e:#}")),
-                Err(_) => Err(format!(
-                    "no answer in {:.1} s",
-                    (options.timeout * 3).as_secs_f64()
-                )),
-            },
-        )
-    } else {
-        None
-    };
-    let mut samples = Vec::new();
-    // Issue 180: a failed lookup is the answer; the samples would only
-    // fail the same lookup again (a second line for one failure).
-    let dns_failed = matches!(dns, Some(Err(_)));
-    for i in 0..if dns_failed {
-        0
-    } else {
-        options.samples.max(1)
-    } {
-        let left = options.budget.saturating_sub(start.elapsed());
-        if left.is_zero() {
-            break;
-        }
-        if i > 0 {
-            tokio::time::sleep(options.gap.min(left)).await;
-        }
-        let limit = options
-            .timeout
-            .min(options.budget.saturating_sub(start.elapsed()));
-        if limit.is_zero() {
-            break;
-        }
-        samples.push(sample(&target, limit).await);
-    }
-    let times: Vec<Duration> = samples
-        .iter()
-        .filter_map(|s| match s {
-            Sample::Open(d) | Sample::Refused(d, _) => Some(*d),
-            Sample::Lost(_) => None,
-        })
-        .collect();
-    let (verdict, detail) = if samples.iter().any(|s| matches!(s, Sample::Open(_))) {
-        let note = if target.tls == Tls::Plain {
-            "open; loopback relay, no TLS"
-        } else {
-            "open"
-        };
-        (Verdict::Ok, note.to_string())
-    } else if let Some(Sample::Refused(_, why)) =
-        samples.iter().find(|s| matches!(s, Sample::Refused(..)))
-    {
-        (Verdict::Refused, why.clone())
-    } else if let Some(Sample::Lost(why)) = samples.first() {
-        (Verdict::Unknown, why.clone())
-    } else if dns_failed {
-        (
-            Verdict::Unknown,
-            "the name does not resolve (see dns)".to_string(),
-        )
-    } else {
-        (Verdict::Unknown, "no sample in the time limit".to_string())
-    };
-    let tls = if verdict == Verdict::Ok && target.tls != Tls::Plain {
-        Some(tls(&target, options.timeout).await)
-    } else {
-        None
-    };
-    let (best, median, p95, jitter) = stats(&times);
-    Path {
-        sent: samples.len(),
-        answered: times.len(),
-        target,
-        via,
-        verdict,
-        detail,
-        best,
-        median,
-        p95,
-        jitter,
-        tls,
-        dns,
-    }
-}
+mod census;
+pub use census::Local;
+mod runner;
+pub use runner::run;
+use runner::LATE;
+pub mod scope;
+pub use scope::{ProbeTarget, Scope};
 
 /// Best, median, 95th percentile, and jitter (the mean difference of two
 /// samples in a row).
@@ -650,21 +536,6 @@ fn stats(
         sum / (times.len() - 1) as u32
     });
     (Some(sorted[0]), Some(at(0.5)), Some(at(0.95)), jitter)
-}
-
-async fn sample(target: &Target, limit: Duration) -> Sample {
-    let t = Instant::now();
-    let result = tokio::time::timeout(
-        limit,
-        crate::egress::dial(&target.host, target.port, None, limit),
-    )
-    .await;
-    let took = t.elapsed();
-    match result {
-        Err(_) => Sample::Lost(format!("no answer in {} ms", limit.as_millis())),
-        Ok(Ok(_)) => Sample::Open(took),
-        Ok(Err(err)) => classify(&err, took),
-    }
 }
 
 fn classify(err: &anyhow::Error, took: Duration) -> Sample {

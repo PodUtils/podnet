@@ -16,6 +16,11 @@ use crate::udp::Egress;
 /// The time limit of the probe and of the lookup of its servers.
 const LIMIT: Duration = Duration::from_secs(4);
 
+/// The servers of the probe and their port, as the gate of the dials names
+/// them (T-635).
+pub(super) const SERVERS: &str = "the STUN servers of pod-services";
+pub(super) const PORT: u16 = 3478;
+
 /// The NAT of this host: the verdict, the classes of IPv4 and one line.
 #[derive(Clone, Debug)]
 pub struct Nat {

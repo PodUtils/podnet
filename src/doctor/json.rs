@@ -71,6 +71,13 @@ impl Report {
                 "detail": self.udp.1.detail(),
             },
             "nat": self.nat.json(),
+            "local": self.local.json(),
+            "scope": {
+                "mode": self.scope.word(),
+                "targets": self.scope.targets().iter().map(|t| t.url.clone()).collect::<Vec<_>>(),
+                "skipped": self.skipped,
+                "ok": self.passed(),
+            },
             "derp": self.derp.json(),
             "names": self.names,
             "next": self.next(),

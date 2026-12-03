@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**642 entries: 4 open, 6 partial, 22 blocked, 610 done.**
+**643 entries: 4 open, 6 partial, 22 blocked, 611 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 4 | 2 | 9 | 317 | 332 |
-| P3 | 0 | 2 | 10 | 197 | 209 |
-| **All** | 4 | 6 | 22 | 610 | 642 |
+| P2 | 3 | 2 | 9 | 318 | 332 |
+| P3 | 1 | 2 | 10 | 197 | 210 |
+| **All** | 4 | 6 | 22 | 611 | 643 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -679,11 +679,12 @@ M8 Overlays, M9 Later.
 | [T-632](fixes.md) | P3 | S | M5 | defect | done | pod: --log-format json does not apply to the podnet pod: lines |
 | [T-633](services.md) | P2 | L | M6 | feature | done | route: add and remove a guest wire at run time over the control socket, one socket for each guest (GitHub #805) |
 | [T-634](services.md) | P2 | L | M6 | feature | done | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
-| [T-635](fixes.md) | P2 | M | M5 | feature | open | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
+| [T-635](fixes.md) | P2 | M | M5 | feature | done | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
 | [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
+| [T-651](fixes.md) | P3 | S | M5 | defect | open | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |

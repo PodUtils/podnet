@@ -162,11 +162,12 @@ fn doctor_via(
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
     cmd.env("PODNET_RUN_DIR", run);
     cmd.envs(env.iter().copied());
-    cmd.args(["--proxy", via, "doctor", "--json"])
-        .args(extra)
+    cmd.args(["--proxy", via, "doctor", "--json"]).args(extra);
+    if !env.iter().any(|(name, _)| *name == "PODNET_EDGE") {
         // A TEST-NET address: no answer, and no proxy rule exempts it.
-        .env("PODNET_EDGE", "192.0.2.1:7844")
-        .env_remove("PODNET_ERROR_PROGRAM")
+        cmd.env("PODNET_EDGE", "192.0.2.1:7844");
+    }
+    cmd.env_remove("PODNET_ERROR_PROGRAM")
         .env_remove("SSL_CERT_FILE");
     for key in ["NO_PROXY", "no_proxy"] {
         if !env.iter().any(|(name, _)| *name == key) {
@@ -318,6 +319,7 @@ fn doctor_json_keys_are_fixed() {
             "h3",
             "lanes",
             "legs",
+            "local",
             "names",
             "nat",
             "next",
@@ -328,10 +330,18 @@ fn doctor_json_keys_are_fixed() {
             "quick",
             "roads",
             "schema",
+            "scope",
             "ssh_relay",
             "udp"
         ]
     );
+    assert_eq!(
+        keys(&doc["local"]),
+        ["addresses", "default_route", "detail", "resolvers"]
+    );
+    assert_eq!(keys(&doc["local"]["default_route"]), ["ipv4", "ipv6"]);
+    assert_eq!(keys(&doc["scope"]), ["mode", "ok", "skipped", "targets"]);
+    assert_eq!(doc["scope"]["mode"], "full", "{all}");
     assert_eq!(
         keys(&doc["clock"]),
         ["detail", "skew_s", "status", "verdict"]
@@ -505,6 +515,99 @@ fn doctor_quick_dials_each_path_once() {
         "quick dials: {paths} paths, {} CONNECTs, authorities {seen:?}",
         seen.len()
     );
+}
+
+/// T-635 (GitHub #811): `--offline` sends no packet, and `--private-only`
+/// dials its probe target alone. Each TCP dial of the doctor goes through
+/// the counting proxy, and UDP 7844 goes to a loopback socket of the test
+/// (`PODNET_EDGE`): the proxy and the socket see each packet of these two
+/// kinds that leaves. The proxy terminates TLS with its own CA, so the
+/// target opens TCP and fails TLS: `--private-only` exits 1.
+#[test]
+fn doctor_offline_and_private_only_dial_nothing_else() {
+    test_host::need_loopback!();
+    let edge = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    edge.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    let edge_at = edge.local_addr().unwrap().to_string();
+    let private: &[&str] = &[
+        "--private-only",
+        "--probe-target",
+        "https://relay.internal:8443",
+    ];
+    // (arguments, the authorities that the proxy may see, the exit code,
+    // the mode)
+    let table: [(&[&str], &[&str], i32, &str); 2] = [
+        (&["--offline"], &[], 0, "offline"),
+        (private, &["relay.internal:8443"], 1, "private-only"),
+    ];
+    for (args, allowed, code, mode) in table {
+        let (port, seen) = proxy_counted(|_| Action::Terminate);
+        let via = format!("http://tester:{PASSWORD}@127.0.0.1:{port}");
+        let extra: Vec<&str> = args
+            .iter()
+            .copied()
+            .chain(["--samples", "1", "--timeout", "1"])
+            .collect();
+        let run = std::path::Path::new("/nonexistent/podnet-run");
+        let (status, doc, all) =
+            doctor_via(&via, &extra, run, &[("PODNET_EDGE", edge_at.as_str())]);
+        let seen = seen.lock().unwrap().clone();
+        assert!(
+            seen.iter().all(|a| allowed.contains(&a.as_str())),
+            "{mode}: a CONNECT outside {allowed:?}: {seen:?}\n{all}"
+        );
+        assert_eq!(seen.is_empty(), allowed.is_empty(), "{mode}: {seen:?}");
+        let mut buf = [0u8; 64];
+        assert!(
+            edge.recv_from(&mut buf).is_err(),
+            "{mode}: a UDP packet left\n{all}"
+        );
+        assert_eq!(status, Some(code), "{mode}\n{all}");
+        assert_eq!(doc["scope"]["mode"], mode, "{all}");
+        assert_eq!(doc["ok"], false, "{all}");
+        let skipped: Vec<&str> = doc["scope"]["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| s.as_str())
+            .collect();
+        for probe in ["udp", "nat", "derp", "clock", "ws_upgrade"] {
+            assert!(skipped.contains(&probe), "{mode}: {probe} in {skipped:?}");
+        }
+        for leg in doc["legs"].as_array().unwrap() {
+            assert_eq!(leg["verdict"], "unknown", "{mode}: {leg}");
+        }
+        assert_eq!(doc["derp"]["probed"].as_array().unwrap().len(), 0, "{all}");
+        assert!(doc["local"]["resolvers"].is_array(), "{all}");
+    }
+}
+
+/// T-635: the command lines that exit 64 before the network.
+#[test]
+fn doctor_scope_usage_errors_exit_64() {
+    let table: [&[&str]; 5] = [
+        &["doctor", "--private-only"],
+        &["doctor", "--probe-target", "https://relay.internal"],
+        &[
+            "doctor",
+            "--offline",
+            "--private-only",
+            "--probe-target",
+            "https://a.internal",
+        ],
+        &["doctor", "--offline", "--derp-server", "derp.internal"],
+        &[
+            "doctor",
+            "--private-only",
+            "--probe-target",
+            "ftp://relay.internal",
+        ],
+    ];
+    for args in table {
+        let (code, all) = podnet_with(args, &[]);
+        assert_eq!(code, Some(64), "{args:?}\n{all}");
+    }
 }
 
 /// T-217: `lanes` holds the seven egress lanes, each `ok`, `fail` or

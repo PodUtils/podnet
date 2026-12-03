@@ -1,6 +1,11 @@
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+/// The gate of a full run: each dial goes through.
+fn full() -> Arc<Gate> {
+    Gate::new(super::super::Scope::Full)
+}
+
 fn edge_target(port: u16) -> Target {
     Target {
         id: "edge-name",
@@ -80,7 +85,7 @@ async fn lanes_ws_upgrade_is_ok_on_101() {
         b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
     )
     .await;
-    let got = ws_upgrade(&edge_target(port), LIMIT, verifier).await;
+    let got = ws_upgrade(&edge_target(port), LIMIT, verifier, &full()).await;
     assert_eq!(got.verdict, Verdict::Ok, "{}", got.reason);
     assert!(got.time.is_some());
     assert!(got.reason.contains("101"), "{}", got.reason);
@@ -95,7 +100,7 @@ async fn lanes_ws_upgrade_fails_on_another_status() {
     crate::test_host::need_loopback!();
     let (port, verifier, _) =
         tls_server(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await;
-    let got = ws_upgrade(&edge_target(port), LIMIT, verifier).await;
+    let got = ws_upgrade(&edge_target(port), LIMIT, verifier, &full()).await;
     assert_eq!(got.verdict, Verdict::Refused, "{}", got.reason);
     assert!(got.reason.contains("403"), "{}", got.reason);
 }
@@ -106,7 +111,7 @@ async fn lanes_ws_upgrade_fails_on_a_tls_fault() {
     // The verifier of another server does not trust this one.
     let (port, _, _) = tls_server(b"HTTP/1.1 101 x\r\n\r\n").await;
     let (_, other, _) = tls_server(b"").await;
-    let got = ws_upgrade(&edge_target(port), LIMIT, other).await;
+    let got = ws_upgrade(&edge_target(port), LIMIT, other, &full()).await;
     assert_eq!(got.verdict, Verdict::Refused, "{}", got.reason);
     assert!(got.reason.contains("TLS"), "{}", got.reason);
 }
@@ -120,7 +125,7 @@ async fn lanes_ws_upgrade_fails_on_a_closed_port() {
         .unwrap()
         .port();
     let (_, verifier, _) = tls_server(b"").await;
-    let got = ws_upgrade(&edge_target(port), LIMIT, verifier).await;
+    let got = ws_upgrade(&edge_target(port), LIMIT, verifier, &full()).await;
     assert_eq!(got.verdict, Verdict::Refused, "{}", got.reason);
 }
 
@@ -129,7 +134,13 @@ async fn lanes_ws_upgrade_is_unknown_when_the_peer_is_silent() {
     crate::test_host::need_loopback!();
     // A TLS server that never sends a status line.
     let (port, verifier, _) = tls_server(b"").await;
-    let got = ws_upgrade(&edge_target(port), Duration::from_millis(100), verifier).await;
+    let got = ws_upgrade(
+        &edge_target(port),
+        Duration::from_millis(100),
+        verifier,
+        &full(),
+    )
+    .await;
     assert_eq!(got.verdict, Verdict::Unknown, "{}", got.reason);
 }
 
@@ -156,7 +167,7 @@ const DEADLINE: Duration = Duration::from_millis(300);
 fn lanes_masque_udp_is_ok_on_any_answer() {
     crate::test_host::need_loopback!();
     let edge = Egress::Unknown("x".into());
-    let got = udp_send(udp_peer(true), false, DEADLINE).lane(&edge);
+    let got = udp_send(udp_peer(true), false, DEADLINE, &full()).lane(&edge);
     assert_eq!(got.verdict, Verdict::Ok, "{}", got.reason);
     assert!(got.time.is_some());
 }
@@ -169,7 +180,7 @@ fn lanes_masque_udp_fails_on_a_refusal() {
         .local_addr()
         .unwrap();
     let edge = Egress::Unknown("x".into());
-    let got = udp_send(addr, false, DEADLINE).lane(&edge);
+    let got = udp_send(addr, false, DEADLINE, &full()).lane(&edge);
     assert_eq!(got.verdict, Verdict::Refused, "{}", got.reason);
 }
 
@@ -177,11 +188,11 @@ fn lanes_masque_udp_fails_on_a_refusal() {
 fn lanes_masque_udp_silence_is_a_fail_only_when_udp_is_open_elsewhere() {
     crate::test_host::need_loopback!();
     let open = Egress::Answered("a datagram".into());
-    let got = udp_send(udp_peer(false), false, DEADLINE).lane(&open);
+    let got = udp_send(udp_peer(false), false, DEADLINE, &full()).lane(&open);
     assert_eq!(got.verdict, Verdict::Refused, "{}", got.reason);
     assert!(got.reason.contains("UDP 7844"), "{}", got.reason);
     let shut = Egress::Unknown("no answer".into());
-    let got = udp_send(udp_peer(false), false, DEADLINE).lane(&shut);
+    let got = udp_send(udp_peer(false), false, DEADLINE, &full()).lane(&shut);
     assert_eq!(got.verdict, Verdict::Unknown, "{}", got.reason);
 }
 
@@ -189,7 +200,7 @@ fn lanes_masque_udp_silence_is_a_fail_only_when_udp_is_open_elsewhere() {
 fn lanes_masque_udp_with_a_proxy_is_unknown_and_sends_nothing() {
     // The address is not a local one: a packet would not come back.
     let target: std::net::SocketAddr = "192.0.2.1:443".parse().unwrap();
-    let got = udp_send(target, true, DEADLINE).lane(&Egress::Answered("x".into()));
+    let got = udp_send(target, true, DEADLINE, &full()).lane(&Egress::Answered("x".into()));
     assert_eq!(got.verdict, Verdict::Unknown);
     assert!(
         got.reason.contains("no proxy carries UDP"),

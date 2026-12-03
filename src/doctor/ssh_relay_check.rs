@@ -101,6 +101,16 @@ impl SshRelay {
         }
     }
 
+    /// The row of a relay that the scope of the run does not dial (T-635).
+    pub(super) fn skipped(target: SshRelayTarget, why: &str) -> Self {
+        Self {
+            verdict: Verdict::Unknown,
+            detail: format!("{} ({}): {why}", target.address, target.source),
+            target: Some(target),
+            probe: None,
+        }
+    }
+
     pub(super) fn late() -> Self {
         Self {
             verdict: Verdict::Unknown,
@@ -131,6 +141,17 @@ impl SshRelay {
     pub(super) fn line(&self) -> String {
         format!("\nssh-relay {}: {}\n", self.verdict.name(), self.detail)
     }
+}
+
+/// Ask `gate` before the probe of `target` dials it.
+pub(super) fn ask(gate: &scope::Gate, target: &SshRelayTarget) -> Result<(), &'static str> {
+    let (host, port) = target
+        .address
+        .rsplit_once(':')
+        .map_or((target.address.as_str(), 0), |(h, p)| {
+            (h, p.parse().unwrap_or(0))
+        });
+    gate.ask(scope::Probe::SshRelay, host, port)
 }
 
 /// Test `target`. All stages end in `limit`.
