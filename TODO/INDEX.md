@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**649 entries: 4 open, 7 partial, 20 blocked, 618 done.**
+**651 entries: 5 open, 7 partial, 20 blocked, 619 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 2 | 4 | 9 | 321 | 336 |
-| P3 | 2 | 2 | 9 | 199 | 212 |
-| **All** | 4 | 7 | 20 | 618 | 649 |
+| P2 | 1 | 4 | 9 | 322 | 336 |
+| P3 | 4 | 2 | 9 | 199 | 214 |
+| **All** | 5 | 7 | 20 | 619 | 651 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -680,7 +680,7 @@ M8 Overlays, M9 Later.
 | [T-633](services.md) | P2 | L | M6 | feature | done | route: add and remove a guest wire at run time over the control socket, one socket for each guest (GitHub #805) |
 | [T-634](services.md) | P2 | L | M6 | feature | done | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
 | [T-635](fixes.md) | P2 | M | M5 | feature | done | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
-| [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
+| [T-636](services.md) | P2 | M | M6 | feature | done | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | partial | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.87.0 |
 | [T-639](fixes.md) | P2 | S | M3 | chore | done | The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs |
@@ -695,3 +695,5 @@ M8 Overlays, M9 Later.
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
+| [T-673](services.md) | P3 | S | M6 | chore | open | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
+| [T-674](services.md) | P3 | S | M6 | feature | open | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |

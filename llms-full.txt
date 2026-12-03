@@ -20295,6 +20295,39 @@ so a name whose address is private reaches that address. For a guest that must n
 
 The status of each guest has `name` and `policy` (the keys of the policy).
 
+### Behind a proxy
+
+A host whose only way out is a proxy gives the proxy as a network of the router (T-636). With `dns: fake`, a TCP
+flow of a guest to a fake address goes to the proxy as its name, so a proxy that refuses an IP literal carries it.
+
+```yaml
+networks:
+  corp: http://proxy.corp.example:3128   # or https://proxy.corp.example, or socks5h://127.0.0.1:1080
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: corp
+    dns: fake
+```
+
+* `http://` and `https://` send `CONNECT NAME:PORT`. `socks5h://` sends the name as a SOCKS5 domain address.
+  `socks5://` resolves the name on this host and sends the address: do not use it with a proxy that refuses an IP
+  literal.
+* A flow to an IP literal (a guest with `dns: off`, or an address that the guest got from another resolver) goes
+  to the proxy as `CONNECT A.B.C.D:PORT`. When the proxy refuses it, the guest gets a RST.
+* `https://HOST[:PORT]` opens TLS to the proxy and checks its certificate with the roots of podnet: the file of
+  `--ca-file`, else the file of `SSL_CERT_FILE`, else the system bundle and the roots in the binary
+  ([proxies.md](proxies.md), "TLS roots"). For a proxy with its own root CA, start the router as
+  `podnet --ca-file /etc/corp-root.pem route --config router.yml`. The credentials of an `https://` proxy are a
+  setting ([networks.md](networks.md), "A proxy over TLS").
+* A proxy that inspects TLS signs the TLS of the guest with its own root CA. The router carries the bytes of the
+  guest and does not open its TLS: put that root CA in the trust store of the guest.
+* `direct` dials with no proxy, also when `HTTPS_PROXY` is set. A network that reaches a server first (`warp`,
+  `relay`, `https://` and the other roads of [egress.md](egress.md)) reaches that server through the proxy of the
+  process (`--proxy`, `HTTPS_PROXY`, `ALL_PROXY`).
+* A UDP flow of the guest needs a network that carries UDP. An HTTP or SOCKS5 proxy does not: use TCP in the
+  guest (an HTTP/3 client goes back to TCP).
+
 ### The veth wire
 
 Make a veth pair, put one end in the guest (a container or a namespace), and leave the end `NAME` in the
@@ -20462,7 +20495,8 @@ whose WARP member must go `down` when its front door refuses, and give a relay m
 
 The device is kept in the identity file: `FILE`, else `warp.json` in `state_dir/NETWORK`, else the default
 file of `podnet warp` ([warp.md](warp.md)). A file that is new is registered, and the registration is logged
-on stderr. A network of the router with a `state_dir` has a device of its own. `warp` cannot go over another
+on stderr. A network of the router with a `state_dir` has a device of its own. The start of the router, a
+reconnect, a rotate and a renewal read the same file, so a restart of the router registers no new device (T-636). `warp` cannot go over another
 way (`Ctx::below`): that gives `cannot go over another way`. `warp` can be below another network: the chain
 `wg:FILE over warp` sends the UDP of a WireGuard peer through the session ([networks.md](networks.md)).
 
@@ -21333,7 +21367,10 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
   TLS to an `https://` upstream (T-643). The network `https://HOST[:PORT]`
   of `podnet forward --network` and of a router file is another road: it
   offers HTTP/2, and its credentials come from a file
-  ([networks.md](networks.md), "A proxy over TLS").
+  ([networks.md](networks.md), "A proxy over TLS"). It checks the
+  certificate of the proxy with the same roots. A router whose guests go
+  out through a proxy that refuses an IP literal: see
+  [router.md](router.md), "Behind a proxy".
 * A proxy on a unix socket: `socks5h+unix:/PATH` (also
   `socks5h://unix:/PATH`), or `http+unix:/PATH`. The path has no user, no
   password and no host: podnet refuses `socks5h+unix://USER:PASS@HOST` and

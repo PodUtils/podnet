@@ -3159,7 +3159,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3172,10 +3172,20 @@ forwards guest HTTPS traffic cleanly via hostname `CONNECT`."
 ## Premise
 
 - Read: the text of the issue. A guest wire carries IP packets (`src/router/guest.rs`), so a name reaches the proxy
-  only when the router knows the name of a flow (a fake-IP DNS, T-634).
-- Not read: the proxy hop of the networks of the router, and where `podnet route` reads a WARP identity file. The
-  first step of the work is to read them.
-- Not measured: a run behind a proxy that refuses an IP literal.
+  only when the router knows the name of a flow (the fake-IP DNS of T-634, `dns: fake`).
+- Read (2026-12-03): the TCP path of a guest (`src/router/guest/tcp.rs`, `policy.rs`): a flow to a fake address is
+  `Target::Name`, and the way of the guest dials it as it is. A network `http://` or `socks5h://`
+  (`crate::egress::egress` over the dial of `pod-proxy`) sends `CONNECT NAME:PORT` or a SOCKS5 domain address; a
+  network `https://` (the road `via` of `pod-egress`, `src/networks/via.rs`) sends the name inside TLS, and checks
+  the proxy with the roots of podnet (`podnet_core::trust`: `--ca-file`, else `SSL_CERT_FILE`, else the system
+  bundle and the compiled-in roots). `Resolving` (`resolvers`) passes the name to a network that names inside. So
+  item 1 and item 2 held in the code; no test proved them. `names_upstream` of `pod-broker` is for a broker, not for
+  a guest wire: no code to take.
+- Read (2026-12-03): `Router::up` (`src/router.rs`) brought each network of the file up with no `state_dir`, while a
+  reconnect, a rotate and a renewal gave `state_dir/NAME`. A WARP network read the default file of `podnet warp` at
+  the start: two WARP networks of one router shared one device, and the first renewal registered a new device in
+  `state_dir/NAME/warp.json`. A restart read the same default file, so it registered no device each time.
+- Not measured: a run behind a real proxy that refuses an IP literal (the test is a stand-in on the loopback).
 
 ## Approach
 
@@ -3187,5 +3197,108 @@ forwards guest HTTPS traffic cleanly via hostname `CONNECT`."
 ## Prove
 
 ```sh
-cargo test --bin podnet router::
+cargo test --lib router::guest::proxy_tests
+cargo test --lib router::control::tests::route_restart_reuses_the_warp_json_of_each_network
+cargo test --lib router::
+```
+
+## Done
+
+2026-12-03, commit 224451f9 (the code and the tests), and the next commit (the documents, `llms-full.txt`, the
+record). `src/router.rs` (`Router::up_with`: each network of the file gets the context of a
+renewal, with `state_dir/NAME`; the control keeps the connector), `src/router/control.rs` (`ctx_in`, `registry`),
+`src/networks.rs` (`up_https_with`, a test hook: the road `https://` with a given trust),
+`src/router/guest/proxy_tests.rs` (new), `src/router/control/tests.rs`, `docs/router.md` ("Behind a proxy", and
+"WARP as a member": the start reads the same file), `docs/proxies.md`.
+
+The acceptance of the owner holds on the loopback. `guest_behind_a_mitm_proxy_sends_the_name_and_reaches_the_origin`:
+a stand-in proxy takes HTTP CONNECT on TCP, HTTP CONNECT inside TLS and SOCKS5 on one port; it refuses each
+IP-literal target (403, or the SOCKS5 reply 0x02), knows `origin.test` (the host cannot resolve it), and ends the
+TLS of the guest with a leaf of a root CA of the test (a MITM). One row for each network `http://`, `https://`
+(TLS to the proxy, with the root CA of the test alone as `--ca-file` gives it) and `socks5h://`. In each row the guest
+asks the fake-IP DNS of the router, sends HTTPS to the fake address with the root CA of the test, and reads the
+answer of the origin; the proxy saw `origin.test:443`. A flow of the guest to `93.184.216.34:443` gets the 403 of the
+proxy as a RST (`ConnectionRefused`). `route_restart_reuses_the_warp_json_of_each_network` (the WARP stand-in of
+`pod-testkit`): two WARP networks with `state_dir`, two starts of the router: one device for each network from the
+first start, `state_dir/a/warp.json` and `state_dir/b/warp.json` the same after the restart, and no new
+registration. Plant: the fake address sent as an address (not its name) fails the first test ("the connection was
+refused"); the start with no `state_dir` fails the second (one device for two networks).
+
+`cargo test --lib router::`: 87 passed. `cargo test --bin podnet`: 104 passed, 1 ignored (`llms-full.txt` written
+again for "Behind a proxy"). `cargo clippy --workspace --all-targets -- -D warnings`, `cargo doc` with
+`-D warnings`, `scripts/check-size.py`, `scripts/check-layers.py` and `scripts/doc-commands.py --check`: clean.
+Issue #812 closes when the record says so (`TODO/issues.md`, `TODO/github.txt`), and T-636 leaves the work order
+of `TODO/PROGRESS.md`.
+
+Findings: T-673 (the stand-in of a proxy that refuses an IP literal belongs to `pod-egress`), T-674 (a network of
+the router for the proxy of the process: `direct` does not read `HTTPS_PROXY`).
+
+# T-673: tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress
+
+**Source:** T-636 (a finding of the work, 2026-12-03).
+**Category:** chore
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The rule "Shared code first" (the owner, 2026-11-17) puts each stand-in of a test in a crate of podcrates. The
+stand-in of `pod_egress::standin::via` (PodUtils/podcrates v0.87.0) carries each CONNECT to the address of its
+target, and has no mode that refuses an IP-literal target, no map of names to addresses, no SOCKS5 face, and no
+MITM face. The test of T-636 (`src/router/guest/proxy_tests.rs`) keeps its own stand-in with these four parts.
+
+## Premise
+
+- Read: `pod-egress/src/standin/via.rs` at v0.87.0 (`Plan`, `Mode::{Carry, Forbid, ResetHttp2}`, `decide`).
+- Not read: a SOCKS5 stand-in of another crate of podcrates.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`) for `Mode::RefuseLiteral`, a map of names in `Plan`, a plain-TCP
+   and SOCKS5 face, and a face that ends the TLS of the client with a given leaf.
+2. Take the crate at its tag; `src/router/guest/proxy_tests.rs` uses it and drops its own stand-in.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::proxy_tests
+```
+
+# T-674: route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`)
+
+**Source:** T-636 (a finding of the work, 2026-12-03; GitHub #812 names `HTTPS_PROXY` and `ALL_PROXY`).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The ask of GitHub #812: "Ensure `podnet route` chained behind `HTTPS_PROXY`/`ALL_PROXY=socks5h://` preserves DNS
+names". The network `direct` of a router file dials with no proxy (`crate::dialers::Direct`), also when
+`HTTPS_PROXY` is set. A guest flow goes through the proxy only when the file names the proxy URL as a network. The
+networks that reach a server first (`warp`, `relay`, the roads) use the proxy of the process. An operator whose
+proxy is in `HTTPS_PROXY` copies its URL (with its credentials) into the router file.
+
+## Premise
+
+- Read: `src/networks.rs` (`Kind::Direct`, `Kind::Proxy`), `src/dialers/mod.rs` (`process`: the way of the process),
+  `docs/egress.md` (`direct`: "with no proxy").
+- Not read: whether another command of podnet has a network spec for the way of the process.
+
+## Approach
+
+1. A spec (for example `egress` or `process`) for `crate::dialers::process()`: the proxy of `--proxy`, of the
+   variables or of a tool file, with `NO_PROXY`; its label names the proxy with no credentials.
+2. The row of the spec in the registry (`docs/egress.md`), and a line in `docs/router.md`, "Behind a proxy".
+3. A test: a router whose network is that spec, with the proxy of the process at a stand-in, sends the name of a
+   guest flow (`dns: fake`) to the stand-in.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::proxy_tests
 ```
