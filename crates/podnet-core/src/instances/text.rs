@@ -21,6 +21,21 @@ pub fn forwards(ready: Option<&serde_json::Value>) -> Vec<String> {
     }
 }
 
+/// The local listeners of the ready document `ready`: the strings of its
+/// array `listens`, in its order.
+pub fn listens(ready: Option<&serde_json::Value>) -> Vec<String> {
+    ready
+        .and_then(|d| d.get("listens"))
+        .and_then(|l| l.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The table of `podnet ps` for `list`, at `now` (Unix seconds).
 pub fn table(list: &[Entry], now: u64) -> String {
     if list.is_empty() {
@@ -50,6 +65,13 @@ pub fn table(list: &[Entry], now: u64) -> String {
             "{:<24} {:<9} {:>8} {:>3} {:>7}  {}\n",
             r.name, r.state, r.pid, r.restarts, age, at
         ));
+        // T-720: each listener after the first on its own line (the
+        // doors of a `link listen` with a list of carriers).
+        for listen in listens(r.ready.as_ref()).iter().skip(1) {
+            if listen != at {
+                out.push_str(&format!("{:<24} listen {listen}\n", ""));
+            }
+        }
         // Issue 203 and T-073: each forward on its own line.
         for forward in forwards(r.ready.as_ref()) {
             out.push_str(&format!("{:<24} forward {forward}\n", ""));
@@ -123,6 +145,28 @@ mod tests {
             "fw  tcp://127.0.0.1:1 -> a.example:22\nfw  tcp://127.0.0.1:2 -> b.example:80\n"
         );
         assert!(forward_list(&list[1..]).starts_with("podnet: no forward runs"));
+    }
+
+    /// T-720: each item of `listens` shows: the first in the column, each
+    /// other one on its own row, in the order of the array.
+    #[test]
+    fn each_listener_has_a_row() {
+        let rows: [&[&str]; 3] = [
+            &["/r/l.sock"],
+            &["127.0.0.1:1", "127.0.0.1:2"],
+            &["127.0.0.1:1", "127.0.0.1:2", "127.0.0.1:3", "127.0.0.1:4"],
+        ];
+        for listens in rows {
+            let ready =
+                serde_json::json!({ "url": null, "listen": listens[0], "listens": listens });
+            let table = table(&[entry("hol", ready)], 0);
+            let lines: Vec<&str> = table.lines().collect();
+            assert_eq!(lines.len(), 1 + listens.len(), "{table}");
+            assert!(lines[1].ends_with(listens[0]), "{table}");
+            for (line, listen) in lines[2..].iter().zip(&listens[1..]) {
+                assert_eq!(line.trim(), format!("listen {listen}"), "{table}");
+            }
+        }
     }
 
     /// GitHub #641: a ready document with `url: null` shows its `listen`.

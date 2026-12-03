@@ -858,7 +858,9 @@ of any kind.
   the list with no `--address`, an `--address` of a carrier that is not in the list, a name twice in the list, or a list without
   `--resume` exits 64. The query of the address (`?key=value`) sets the flags of each carrier of the list.
 * The listener opens one door for each carrier of the list, and a resume on any door joins its session. The ready document has
-  `resume_s` and `carriers` (each `carrier` and `address`).
+  `resume_s` and `carriers` (each `carrier` and `address`). The ready event and the detached document put the address of each
+  door in `listens`, in the order of the list; `listen` is the first (T-720). `podnet ps` shows the first door in its column and
+  each other door on a row `listen ADDRESS`.
 * The lost carrier rests for the backoff of `pod_core::backoff` (1 s, then 2 s, 4 s and on to 30 s, each with a random factor),
   and so does a carrier whose dial failed. A dial has 20 s. When no carrier answers, the session tries again after its backoff,
   until the window ends.

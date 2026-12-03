@@ -128,12 +128,18 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
         Entry::One(_) => Vec::new(),
         Entry::Many(doors) => doors.addresses.clone(),
     };
+    // T-720: each door is a local listener, in the order of the list.
+    let listens: Vec<&str> = match carriers.is_empty() {
+        true => vec![address.as_str()],
+        false => carriers.iter().map(|(_, a)| a.as_str()).collect(),
+    };
     let doc = serde_json::json!({
         "carrier": args.carrier.carrier,
         "resume_s": plan.as_ref().map(|p| p.window.as_secs()),
         "carriers": carriers.iter().map(|(c, a)| serde_json::json!({"carrier": c, "address": a})).collect::<Vec<_>>(),
         "address": address,
         "listen": address,
+        "listens": listens,
         "mode": mode,
         "fingerprint": me.fingerprint(),
         "allow": allow.len(),

@@ -271,14 +271,17 @@ pub(super) async fn listen(
     for (name, at) in &plan.rungs {
         let carrier = podnet::link_split::half(name, &args.tune, me, allow, &args.options(), None)?;
         let door = podnet::link::listen(&*carrier, at).await?;
-        opened.push((name.clone(), door));
+        opened.push((name.clone(), carrier, door));
     }
     let (sent, taken) = mpsc::channel(64);
     let (mut addresses, mut tasks) = (Vec::new(), Vec::new());
-    for (name, mut door) in opened {
+    for (name, carrier, mut door) in opened {
         addresses.push((name.clone(), door.address()));
         let sent = sent.clone();
         tasks.push(tokio::spawn(async move {
+            // The door lives while its carrier lives: the drop of the
+            // `memory` carrier closes its door (T-720).
+            let _carrier = carrier;
             loop {
                 match door.accept_io().await {
                     Ok(accepted) => {
