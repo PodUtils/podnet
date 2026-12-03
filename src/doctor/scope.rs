@@ -2,7 +2,7 @@
 //! (`Scope::Full`), no probe at all (`--offline`), or the URLs of
 //! `--probe-target` alone (`--private-only`).
 //!
-//! Each probe of the doctor that sends a packet asks the [`Gate`] before it
+//! Each probe of the doctor that sends a packet asks the `Gate` before it
 //! starts: the lookup of a name, a TCP path and its TLS, the UDP probes of
 //! 7844 and of MASQUE, the WebSocket upgrade, the NAT probe, the DERP probe,
 //! the clock, the SSH relay and the ECH records. A probe that the scope

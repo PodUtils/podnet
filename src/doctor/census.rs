@@ -17,7 +17,7 @@ pub struct Local {
     pub addresses: Vec<IpAddr>,
     pub default_v4: bool,
     pub default_v6: bool,
-    /// The nameservers of [`RESOLV_CONF`], in its order.
+    /// The nameservers of `/etc/resolv.conf`, in its order.
     pub resolvers: Vec<String>,
     /// Why the resolvers are not known, when the file does not read.
     pub resolv_error: Option<String>,
