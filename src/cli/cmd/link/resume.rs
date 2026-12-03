@@ -71,6 +71,16 @@ fn usage(why: String) -> anyhow::Error {
     exit::fault(Fault::Usage, anyhow!(why))
 }
 
+/// The carriers of a value of --carrier. A value with `:` is one carrier
+/// with its address (`serial:PATH,BAUD`, `hf:PATH,BPS`): its comma is not a
+/// list. Else a comma splits a list of names (T-686).
+fn carrier_names(value: &str) -> Vec<String> {
+    if value.contains(':') {
+        return vec![value.trim().to_string()];
+    }
+    value.split(',').map(|n| n.trim().to_string()).collect()
+}
+
 /// Split the query off `address` (as `apply_query`) and, with --resume,
 /// make the plan of the session: the window, and each carrier of the list
 /// of --carrier with its address. A list without --resume, a carrier with
@@ -81,11 +91,7 @@ pub(super) fn prepare(
     carrier: &mut CarrierArgs,
     resume: &ResumeArgs,
 ) -> Result<(String, Option<Plan>)> {
-    let names: Vec<String> = carrier
-        .carrier
-        .split(',')
-        .map(|n| n.trim().to_string())
-        .collect();
+    let names = carrier_names(&carrier.carrier);
     let Some(window) = &resume.resume else {
         if names.len() > 1 {
             return Err(usage(
@@ -301,4 +307,24 @@ pub(super) async fn listen(
         taken,
         tasks,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// T-686: a carrier with its address keeps its comma; a list of names
+    /// splits on each comma.
+    #[test]
+    fn a_carrier_with_an_address_is_not_a_list() {
+        let cases: [(&str, &[&str]); 6] = [
+            ("tcp", &["tcp"]),
+            ("tcp,ws", &["tcp", "ws"]),
+            ("quic, tcp ,serial", &["quic", "tcp", "serial"]),
+            ("serial:/dev/pts/3,1200", &["serial:/dev/pts/3,1200"]),
+            ("hf:/dev/ttyUSB1,300", &["hf:/dev/ttyUSB1,300"]),
+            ("tcp,", &["tcp", ""]),
+        ];
+        for (value, want) in cases {
+            assert_eq!(super::carrier_names(value), want, "{value}");
+        }
+    }
 }

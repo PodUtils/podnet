@@ -3360,6 +3360,11 @@ that is down. `a_resume_tries_the_cheapest_class_first_and_the_list_for_a_tie` i
 the time of a handover from `tcp` to `ws` through a proxy; the carriers of the build features were not run in a
 handover (the default build has `unix` and `memory` only).
 
+2026-12-03, the fix after the merge: the split of `--carrier` on each comma took `serial:PATH,1200` for a list of two, and
+`tests/offline_serial.rs` failed ("a list of carriers needs --resume"). `src/cli/cmd/link/resume.rs` (`carrier_names`): a
+value with `:` is one carrier with its address; a list holds names only. Test: `a_carrier_with_an_address_is_not_a_list` (a
+table of six values), and `cargo test --test offline_serial`: 3 passed. `docs/link.md` names the rule.
+
 # T-687: link: a degraded-link profile that sets each timeout of the session (GitHub #498)
 
 **Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Degraded-link profile with three

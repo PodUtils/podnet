@@ -844,6 +844,8 @@ no byte lost and no new session.
 * `--resume` and `--up-carrier` exit 64: a split session does not run over the resumable layer.
 
 A list of carriers in `--carrier` gives the session more than one road (T-686). The first carrier of the list opens the session.
+A list holds names only: a value with `:` (`serial:PATH,BAUD`, `hf:PATH,BPS`) is one carrier with its address, and its comma is
+not a list.
 After a loss, the session resumes on the cheapest carrier that answers: the cost class of `link carriers` (`low` to `highest`),
 then the order of the list for an equal class. This is not the connection migration of QUIC: each carrier is its own connection,
 of any kind.
