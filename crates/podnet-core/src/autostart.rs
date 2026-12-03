@@ -1,15 +1,16 @@
 //! `podnet autostart`: start a podnet command at boot and after a logout, with
 //! no root.
 //!
-//! The way is found by a probe, in this order:
+//! The way is found by a probe of `pod-unit` (PodUtils/podcrates, T-219), in
+//! this order:
 //!
 //! 1. a systemd user unit, when `systemctl --user` answers;
 //! 2. an `@reboot` line in the crontab, when `crontab -l` answers.
 //!
 //! With neither, `add` prints the line to run at login and fails with exit
 //! 69. With `manual`, `add` installs no unit and no cron line: it writes the
-//! entry and gives the line to run at login. Each program that a probe or an install runs has a limit of
-//! [`PROGRAM_LIMIT`].
+//! entry and gives the line to run at login. Each program that a probe or an
+//! install runs has a limit of [`PROGRAM_LIMIT`].
 //!
 //! Each entry has two private files (mode 0600) in `<state>/autostart/`:
 //! `NAME.args` (the arguments of the command, one JSON list) and `NAME.env`
@@ -19,18 +20,23 @@
 //! arguments to `TUNNEL_TOKEN` and `PODNET_PROXY` in the env file, so `ps`
 //! shows no secret either.
 //!
-//! `remove` deletes only what `add` wrote: the unit file has a marker
-//! line, and the cron line ends with a marker comment.
+//! `pod-unit` renders the unit and the crontab lines, and installs and
+//! removes them. `remove` deletes only what `add` wrote: the unit file and
+//! the crontab lines have the mark of `pod-unit`. The mark of an older podnet
+//! (`# podnet autostart NAME`) counts as podnet's too.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
+use pod_unit::{Form, Host, Places, Removed, System, Unit};
 
 /// The time limit of each program that a probe or an install runs.
 pub const PROGRAM_LIMIT: Duration = Duration::from_secs(10);
+
+/// The mark of each unit and crontab line of `autostart` (`pod_unit::Unit::mark`).
+pub const MARK: &str = "podnet autostart";
 
 /// The variables that `add` copies into the env file when they are set.
 pub const COPIED: &[&str] = &[
@@ -68,85 +74,6 @@ impl Way {
             Way::Manual => "manual",
         }
     }
-}
-
-/// The output of a program with a time limit.
-#[derive(Debug)]
-pub struct Ran {
-    pub code: Option<i32>,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// Run `program` with `args` and `input` on stdin, for at most `limit`. A
-/// program that runs longer is killed, and the result is an error.
-pub fn run_limited(
-    program: &str,
-    args: &[&str],
-    input: Option<&str>,
-    limit: Duration,
-) -> Result<Ran> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("starting {program}"))?;
-    // Issue 265: the pipes are read while the program runs. Before, a
-    // program that wrote more than a pipe holds blocked until the limit.
-    fn drain(
-        pipe: Option<impl std::io::Read + Send + 'static>,
-    ) -> std::thread::JoinHandle<Vec<u8>> {
-        std::thread::spawn(move || {
-            let mut out = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut out);
-            }
-            out
-        })
-    }
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let writer = match (input, child.stdin.take()) {
-        (Some(text), Some(mut stdin)) => {
-            let text = text.to_string();
-            Some(std::thread::spawn(move || {
-                let _ = stdin.write_all(text.as_bytes());
-            }))
-        }
-        _ => None,
-    };
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!(
-                "{program} {} did not end in {} s",
-                args.join(" "),
-                limit.as_secs()
-            );
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    if let Some(writer) = writer {
-        let _ = writer.join();
-    }
-    let stdout = stdout.join().unwrap_or_default();
-    let stderr = stderr.join().unwrap_or_default();
-    Ok(Ran {
-        code: status.code(),
-        stdout: String::from_utf8_lossy(&stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&stderr).into_owned(),
-    })
 }
 
 /// Check a name: letters, digits, `-` and `_`, 1 to 64 bytes.
@@ -260,121 +187,85 @@ pub fn parse_env(text: &str) -> Vars {
         .collect()
 }
 
-/// The marker of the unit and of the cron line.
-pub fn marker(name: &str) -> String {
+/// The mark of an older podnet: the first line of its unit, and the end of
+/// its crontab line.
+pub fn legacy_marker(name: &str) -> String {
     format!("# podnet autostart {name}")
+}
+
+/// The name of the unit of the entry `name`: `podnet-NAME`.
+pub fn unit_name(name: &str) -> String {
+    format!("podnet-{name}")
+}
+
+/// The unit of the entry `name`: `podnet autostart run NAME --dir DIR`, with
+/// a restart after a failure alone (no watchdog line in the crontab), and
+/// no restart after exit 64 (usage) or 78 (configuration): another start
+/// cannot fix them (issue 74). The log is the output of the crontab line.
+pub fn unit(name: &str, exe: &Path, dir: &Path) -> Unit {
+    let mut unit = Unit::new(&unit_name(name), exe, MARK)
+        .older_mark(&legacy_marker(name))
+        .args(["autostart", "run", name, "--dir"])
+        .arg(&dir.display().to_string());
+    unit.description = format!("podnet autostart {name}");
+    unit.restart.always = false;
+    unit.log = Some(dir.join(format!("{name}.log")));
+    relax_for_any_command(&mut unit.hardening);
+    unit
+}
+
+/// An entry runs any podnet command: a pod backend, a virtual network or
+/// the router makes namespaces and mounts, runs `newuidmap` (setuid), and
+/// reads links by netlink and frames by `AF_PACKET`.
+fn relax_for_any_command(hardening: &mut pod_unit::Hardening) {
+    const WHY_NS: &str = "an entry may run a pod backend, a virtual network or the router, which make namespaces";
+    let relaxed = [
+        ("NoNewPrivileges", "a pod backend runs newuidmap, which is setuid"),
+        ("RestrictNamespaces", WHY_NS),
+        ("SystemCallFilter", "a pod backend and the router mount and change namespaces"),
+    ];
+    for (key, why) in relaxed {
+        // Each key is a line of the table of pod-unit.
+        let _ = hardening.relax(key, why);
+    }
+    let _ = hardening.family("AF_NETLINK", "the kernel gives the addresses and the links of the host by netlink");
+    let _ = hardening.family("AF_PACKET", "the router reads the frames of a veth by AF_PACKET");
 }
 
 /// The command that the cron line runs (words quoted for `sh`).
 pub fn run_line(exe: &Path, name: &str, dir: &Path) -> String {
     format!(
         "{} autostart run {name} --dir {}",
-        quote(&exe.display().to_string()),
-        quote(&dir.display().to_string())
+        pod_unit::quote::sh_word(&exe.display().to_string()),
+        pod_unit::quote::sh_word(&dir.display().to_string())
     )
 }
 
-/// The command of `ExecStart=` (issue 265): words quoted for systemd. In
-/// a unit, `%` starts a specifier and `$` a variable; the quotes of `sh`
-/// are not the quotes of systemd.
-pub fn unit_line(exe: &Path, name: &str, dir: &Path) -> String {
-    format!(
-        "{} autostart run {name} --dir {}",
-        systemd_quote(&exe.display().to_string()),
-        systemd_quote(&dir.display().to_string())
-    )
-}
-
-fn systemd_quote(s: &str) -> String {
-    if s.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"/._-+".contains(&b))
-    {
-        return s.to_string();
-    }
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '%' => out.push_str("%%"),
-            '$' => out.push_str("$$"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-fn quote(s: &str) -> String {
-    if s.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"/._-+".contains(&b))
-    {
-        s.to_string()
-    } else {
-        format!("'{}'", s.replace('\'', "'\\''"))
-    }
-}
-
-/// The text of the systemd user unit. It restarts after a failure, with
-/// no start limit, but not after exit 64 (usage) or 78 (configuration):
-/// another start cannot fix them (issue 74).
-pub fn unit_text(name: &str, line: &str) -> String {
-    format!(
-        "{}\n[Unit]\nDescription=podnet autostart {name}\nWants=network-online.target\nAfter=network-online.target\nStartLimitIntervalSec=0\n\n[Service]\nExecStart={line}\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus=64 78\n\n[Install]\nWantedBy=default.target\n",
-        marker(name)
-    )
-}
-
-/// The crontab with the line of `name` added (and an old line of `name`
-/// removed). Other lines stay as they are.
-pub fn crontab_with(current: &str, name: &str, line: &str, log: &Path) -> String {
-    let mut out = crontab_without(current, name);
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
-    }
-    out.push_str(&format!(
-        "@reboot {line} >> {} 2>&1 {}\n",
-        quote(&log.display().to_string()),
-        marker(name)
-    ));
-    out
-}
-
-/// The crontab with the line of `name` removed. Other lines stay as they
-/// are.
-pub fn crontab_without(current: &str, name: &str) -> String {
-    let mark = marker(name);
-    current
-        .split_inclusive('\n')
-        .filter(|l| !l.trim_end().ends_with(&mark))
-        .collect()
-}
-
-fn unit_path(name: &str) -> Result<PathBuf> {
+/// The places of the units of the user: the user units of systemd in
+/// `$XDG_CONFIG_HOME/systemd/user`, else `$HOME/.config/systemd/user`.
+fn places(dir: &Path) -> Result<Places> {
     let base = match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
+        Some(base) => PathBuf::from(base),
         None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?).join(".config"),
     };
-    let unit = base
-        .join("systemd/user")
-        .join(format!("podnet-{name}.service"));
-    crate::state::check_own(&unit)?;
-    Ok(unit)
+    let systemd_user = base.join("systemd/user");
+    crate::state::check_own(&systemd_user)?;
+    Ok(Places {
+        systemd_user,
+        launch_agents: PathBuf::new(),
+        scratch: dir.to_path_buf(),
+        uid: unsafe { libc::geteuid() },
+        windows_user: String::new(),
+    })
 }
 
 /// The way of this host, with the reason when there is none.
-pub fn probe(limit: Duration) -> std::result::Result<Way, String> {
-    let systemd = run_limited("systemctl", &["--user", "show-environment"], None, limit);
-    let why_systemd = match &systemd {
-        Ok(r) if r.code == Some(0) => return Ok(Way::Systemd),
-        Ok(r) => format!("systemctl --user: {}", r.stderr.trim()),
-        Err(e) => format!("{e:#}"),
-    };
-    let cron = run_limited("crontab", &["-l"], None, limit);
-    match &cron {
-        Ok(r) if r.code == Some(0) || r.stderr.contains("no crontab") => Ok(Way::Cron),
-        Ok(r) => Err(format!("{why_systemd}; crontab -l: {}", r.stderr.trim())),
-        Err(e) => Err(format!("{why_systemd}; {e:#}")),
+pub fn probe(host: &dyn Host, places: &Places) -> std::result::Result<Way, String> {
+    match pod_unit::install::probe(host, places) {
+        Ok(Form::Systemd) => Ok(Way::Systemd),
+        Ok(Form::Cron) => Ok(Way::Cron),
+        Ok(form) => Err(format!("{}: podnet runs on Linux alone", form.name())),
+        Err(e) => Err(pod_core::text::plain(&e.chain())),
     }
 }
 
@@ -428,25 +319,12 @@ pub fn add(
     let Some(first) = args.first() else {
         return Err(usage(anyhow::anyhow!("give the command after --, for example: podnet autostart add web -- tunnel --config /etc/podnet.yml")));
     };
-    if ["autostart", "pod", "update", "man", "completions"].contains(&first.as_str()) {
+    if refused_command(first) {
         return Err(usage(anyhow::anyhow!(
             "podnet {first} cannot run as an autostart entry"
         )));
     }
-    let exe = crate::self_exe::this_binary().context("the path of this binary")?;
-    let exe = exe.canonicalize().unwrap_or(exe);
-    if let Some(cleared) = cleared_dir(&exe, &cleared_dirs()) {
-        // GitHub #734: the place of the binary is a fault of the host, not
-        // of the command line (78, not 64).
-        return Err(crate::exit::fault(
-            crate::exit::Fault::Config,
-            anyhow::anyhow!(
-                "{} is in {}, which the host clears at a reboot or a logout: copy podnet to a lasting place (for example ~/.local/bin or /usr/local/bin) first",
-                exe.display(),
-                cleared.display()
-            ),
-        ));
-    }
+    let exe = lasting_binary()?;
     let dir = dir()?;
     let (kept, mut vars) = split_secrets(args, &|k| std::env::var(k).ok());
     for (key, value) in extra {
@@ -454,10 +332,14 @@ pub fn add(
         vars.push((key.clone(), value.clone()));
     }
     let line = run_line(&exe, name, &dir);
+    let host = System { limit };
+    // The places of systemd need HOME; the probe of cron does not.
+    let places = places(&dir);
+    let unit = unit(name, &exe, &dir);
     let found = if manual {
         Ok(Way::Manual)
     } else {
-        probe(limit)
+        probe(&host, places.as_ref().unwrap_or(&places_or_none()))
     };
     // GitHub #640: with no way to start at boot, the command writes no
     // entry: exit 69 leaves nothing, and a retry is clean.
@@ -479,63 +361,43 @@ pub fn add(
         &serde_json::to_string(&kept)?,
     )?;
     write_private(&dir.join(format!("{name}.env")), &env_text(&vars)?)?;
+    // GitHub #640: an install that fails leaves no entry.
+    let forget = || {
+        for ext in ["args", "env"] {
+            let _ = std::fs::remove_file(dir.join(format!("{name}.{ext}")));
+        }
+    };
     let detail = match way {
         Way::Manual => format!(
             "run this line at login (for example in ~/.profile):\n  {}",
             login_line(&line)
         ),
         Way::Systemd => {
-            let unit = unit_path(name)?;
-            if let Some(parent) = unit.parent() {
-                std::fs::create_dir_all(parent)
-                    .with_context(|| format!("making {}", parent.display()))?;
-            }
-            if unit.exists() && !is_ours(&unit, name) {
-                bail!("{} exists and podnet did not write it", unit.display());
-            }
-            std::fs::write(&unit, unit_text(name, &unit_line(&exe, name, &dir)))
-                .with_context(|| format!("writing {}", unit.display()))?;
-            let service = format!("podnet-{name}.service");
-            ok(run_limited(
-                "systemctl",
-                &["--user", "daemon-reload"],
-                None,
-                limit,
-            )?)?;
-            ok(run_limited(
-                "systemctl",
-                &["--user", "enable", "--now", &service],
-                None,
-                limit,
-            )?)?;
-            let linger = linger_hint(limit);
+            let places = places.inspect_err(|_| forget())?;
+            let done = pod_unit::install::install(&unit, Form::Systemd, &places, &host)
+                .inspect_err(|_| forget())?;
+            let service = pod_unit::systemd::file_name(&unit);
             format!(
-                "{} (systemctl --user status {service}){linger}",
-                unit.display()
+                "{} (systemctl --user status {service}){}",
+                done.join("; "),
+                linger_hint(&host)
             )
         }
         Way::Cron => {
-            let current = crontab_list(limit)?;
-            let log = dir.join(format!("{name}.log"));
-            let next = crontab_with(&current, name, &line, &log);
-            ok(run_limited("crontab", &["-"], Some(&next), limit)?)?;
+            pod_unit::install::install(&unit, Form::Cron, &places_or_none(), &host)
+                .inspect_err(|_| forget())?;
             // Issue 117: a crontab that took the input and kept nothing is
             // no way to start at boot.
-            let marker = marker(name);
-            if !crontab_list(limit)?
-                .lines()
-                .any(|l| l.trim_end().ends_with(&marker))
-            {
+            if !crontab_list(&host).is_ok_and(|t| cron_ours(&t, &unit, name)) {
                 // GitHub #640: exit 69 leaves no entry.
-                for ext in ["args", "env"] {
-                    let _ = std::fs::remove_file(dir.join(format!("{name}.{ext}")));
-                }
+                forget();
                 return Err(crate::exit::fault(
                     crate::exit::Fault::Unavailable,
                     anyhow::anyhow!("crontab - exited 0, and crontab -l has no line for {name}: cron does not keep the entry"),
                 ));
             }
             // Start it now too: cron starts it at the next boot.
+            let log = dir.join(format!("{name}.log"));
             let started = start_now(&exe, name, &dir, &log);
             format!(
                 "an @reboot line in the crontab; started now: {started}; the log: {}",
@@ -544,6 +406,31 @@ pub fn add(
         }
     };
     Ok(Added { way, detail })
+}
+
+/// The commands that no entry runs: each one ends at once, or runs
+/// another entry.
+pub fn refused_command(first: &str) -> bool {
+    ["autostart", "service", "pod", "update", "man", "completions"].contains(&first)
+}
+
+/// The canonical path of this binary, which a unit runs. A binary in a
+/// directory that the host clears at a reboot or a logout is refused with
+/// exit 78 (GitHub #734: a fault of the host, not of the command line).
+pub fn lasting_binary() -> Result<PathBuf> {
+    let exe = crate::self_exe::this_binary().context("the path of this binary")?;
+    let exe = exe.canonicalize().unwrap_or(exe);
+    if let Some(cleared) = cleared_dir(&exe, &cleared_dirs()) {
+        return Err(crate::exit::fault(
+            crate::exit::Fault::Config,
+            anyhow::anyhow!(
+                "{} is in {}, which the host clears at a reboot or a logout: copy podnet to a lasting place (for example ~/.local/bin or /usr/local/bin) first",
+                exe.display(),
+                cleared.display()
+            ),
+        ));
+    }
+    Ok(exe)
 }
 
 /// Start the entry now, in its own session (not in the process group of
@@ -589,71 +476,86 @@ fn start_now(exe: &Path, name: &str, dir: &Path, log: &Path) -> String {
     }
 }
 
-fn ok(ran: Ran) -> Result<()> {
-    if ran.code != Some(0) {
-        bail!("{}", ran.stderr.trim());
-    }
-    Ok(())
-}
-
-fn crontab_list(limit: Duration) -> Result<String> {
-    let ran = run_limited("crontab", &["-l"], None, limit)?;
-    if ran.code == Some(0) {
+/// The crontab of the user; empty when the user has none.
+fn crontab_list(host: &dyn Host) -> Result<String> {
+    let ran = host.run("crontab", &["-l"], None)?;
+    if ran.success() {
         Ok(ran.stdout)
     } else if ran.stderr.contains("no crontab") {
         Ok(String::new())
     } else {
-        bail!("crontab -l: {}", ran.stderr.trim())
+        anyhow::bail!("crontab -l: {}", ran.said())
     }
 }
 
-fn linger_hint(limit: Duration) -> String {
+/// True when `table` holds the lines of the entry `name`: the mark of
+/// `pod-unit`, or a line of an older podnet.
+fn cron_ours(table: &str, unit: &Unit, name: &str) -> bool {
+    let mark = pod_unit::cron::mark(unit);
+    let legacy = legacy_marker(name);
+    table
+        .lines()
+        .any(|l| l == mark || l.trim_end().ends_with(&legacy))
+}
+
+/// The crontab with each line of an older podnet for `name` removed (the
+/// line ended with [`legacy_marker`]). Other lines stay as they are.
+pub fn crontab_without_legacy(current: &str, name: &str) -> String {
+    let mark = legacy_marker(name);
+    current
+        .split_inclusive('\n')
+        .filter(|l| !l.trim_end().ends_with(&mark))
+        .collect()
+}
+
+fn linger_hint(host: &dyn Host) -> String {
     let user = std::env::var("USER").unwrap_or_default();
-    match run_limited(
-        "loginctl",
-        &["show-user", &user, "-p", "Linger"],
-        None,
-        limit,
-    ) {
+    match host.run("loginctl", &["show-user", &user, "-p", "Linger"], None) {
         Ok(r) if r.stdout.trim() == "Linger=yes" => String::new(),
         _ => "; the user manager stops at logout: run `loginctl enable-linger` to keep it".into(),
     }
 }
 
-fn is_ours(path: &Path, name: &str) -> bool {
-    std::fs::read_to_string(path)
-        .map(|t| t.lines().next() == Some(marker(name).as_str()))
-        .unwrap_or(false)
+/// True when the unit text is of podnet: the mark of `pod-unit`, or the
+/// first line of an older podnet.
+fn systemd_ours(text: &str, name: &str) -> bool {
+    text.starts_with(&format!("# Written by {MARK}.\n"))
+        || text.lines().next() == Some(legacy_marker(name).as_str())
 }
 
 /// Remove the entry `name`: what `add` wrote, and nothing else.
 pub fn remove(name: &str, limit: Duration) -> Result<Vec<String>> {
     check_name(name)?;
+    let host = System { limit };
+    let dir = dir();
+    let scratch = dir.as_deref().unwrap_or(Path::new("/"));
+    // Only the name and the marks of the unit count for a removal.
+    let unit = unit(name, Path::new("/podnet"), scratch);
     let mut done = Vec::new();
-    if let Ok(unit) = unit_path(name) {
-        if is_ours(&unit, name) {
-            let service = format!("podnet-{name}.service");
-            let _ = run_limited(
-                "systemctl",
-                &["--user", "disable", "--now", &service],
-                None,
-                limit,
-            );
-            std::fs::remove_file(&unit)?;
-            let _ = run_limited("systemctl", &["--user", "daemon-reload"], None, limit);
-            done.push(format!("removed {}", unit.display()));
-        } else if unit.exists() {
-            done.push(format!("kept {}: podnet did not write it", unit.display()));
+    if let Ok(places) = places(scratch) {
+        match pod_unit::install::remove(&unit, Form::Systemd, &places, &host) {
+            Ok(Removed::Done(lines)) => done.extend(lines),
+            Ok(Removed::Nothing) => {}
+            // A unit of another program: it stays.
+            Err(e) if e.class == pod_core::Class::Config => done.push(e.to_string()),
+            Err(e) => return Err(e.into()),
         }
     }
-    if let Ok(current) = crontab_list(limit) {
-        let next = crontab_without(&current, name);
-        if next != current {
-            ok(run_limited("crontab", &["-"], Some(&next), limit)?)?;
-            done.push("removed the crontab line".into());
+    // A host with no crontab has no line to remove.
+    if let Ok(current) = crontab_list(&host) {
+        let without = crontab_without_legacy(&current, name);
+        if without != current {
+            let ran = host.run("crontab", &["-"], Some(without.as_bytes()))?;
+            if !ran.success() {
+                anyhow::bail!("crontab -: {}", ran.said());
+            }
+            done.push("removed the crontab line of an older podnet".into());
+        }
+        if let Removed::Done(lines) = pod_unit::install::remove(&unit, Form::Cron, &places_or_none(), &host)? {
+            done.extend(lines);
         }
     }
-    if let Ok(dir) = dir() {
+    if let Ok(dir) = dir {
         for ext in ["args", "env", "log"] {
             let path = dir.join(format!("{name}.{ext}"));
             if path.exists() {
@@ -670,6 +572,11 @@ pub fn remove(name: &str, limit: Duration) -> Result<Vec<String>> {
         ));
     }
     Ok(done)
+}
+
+/// The places for a removal of the crontab lines, which reads none of them.
+fn places_or_none() -> Places {
+    Places::of_home(Path::new("/"), Path::new("/"), 0, "")
 }
 
 /// The names of the entries.
@@ -691,11 +598,15 @@ pub fn list() -> Result<Vec<String>> {
 /// How the entry `name` starts: its unit, its crontab line, or neither
 /// (`Manual`).
 pub fn way_of(name: &str, limit: Duration) -> Way {
-    if unit_path(name).is_ok_and(|unit| is_ours(&unit, name)) {
+    let unit_there = places(Path::new("/")).is_ok_and(|places| {
+        let path = places.systemd_user.join(format!("{}.service", unit_name(name)));
+        std::fs::read_to_string(path).is_ok_and(|text| systemd_ours(&text, name))
+    });
+    if unit_there {
         return Way::Systemd;
     }
-    let mark = marker(name);
-    if crontab_list(limit).is_ok_and(|t| t.lines().any(|l| l.trim_end().ends_with(&mark))) {
+    let unit = unit(name, Path::new("/podnet"), Path::new("/"));
+    if crontab_list(&System { limit }).is_ok_and(|t| cron_ours(&t, &unit, name)) {
         return Way::Cron;
     }
     Way::Manual
