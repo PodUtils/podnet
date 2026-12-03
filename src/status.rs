@@ -1,13 +1,15 @@
 //! `podnet status`: one line of JSON about this host, for a program to read
 //! before anything else. It opens no connection, asks no DNS, starts no
 //! process and writes nothing. It never shows a credential: the proxy is
-//! shown as its variable, host, port and kind, and the WARP identity as its
-//! path and device id.
+//! shown as its variable, host, port and kind, the WARP identity as its
+//! path and device id, and a relay token or a pair as its time left.
 
 use serde_json::{json, Value};
 
 // The variables of the proxy, in the order that podnet reads them.
 use crate::egress::PROXY_VARIABLES;
+
+mod relay;
 
 /// The proxy that podnet uses, by the choice of the dial: `--no-proxy`,
 /// `--proxy` (or `PODNET_PROXY`), else the first proxy variable that is set.
@@ -420,6 +422,7 @@ pub fn document() -> Value {
             None => Value::Null,
         },
         "dependencies": serde_json::to_value(default_dependencies()).unwrap_or(Value::Null),
+        "relay": relay::part(),
     })
 }
 
@@ -576,6 +579,7 @@ mod tests {
             "proxy",
             "warp_identity",
             "stdin_tty",
+            "relay",
         ] {
             assert!(doc.get(key).is_some(), "{key}");
         }
