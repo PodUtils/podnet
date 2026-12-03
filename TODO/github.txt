@@ -529,10 +529,10 @@
 828 issue open
 829 issue open
 830 issue open
-831 issue open
-832 issue open
-833 issue open
-834 issue open
+831 issue closed
+832 issue closed
+833 issue closed
+834 issue closed
 835 issue closed
 836 issue closed
 837 issue open
@@ -561,7 +561,8 @@
 860 issue closed
 861 issue open
 862 issue open
-863 issue open
+863 issue closed
 864 issue open
 865 issue open
 866 issue open
+867 issue open

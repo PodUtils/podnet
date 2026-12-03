@@ -510,10 +510,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
 | #829 | COORD-161: pod-relay: list each cached relay token with no token (to podcrates) | open (a COORD issue between sessions; the token list of T-683) | none |
 | #830 | COORD-162: pod-warp: retry an HTTP 5xx of an idempotent WARP API call on the same host (T-694) (to podcrates) | open (a COORD issue between sessions; the same-host retry of T-694) | none |
-| #831 | [qa 0.4.0-beta.22] route: --check exits 78 for a wrong key; the help and router.md:461 say 64 | open | T-695 |
-| #832 | [qa 0.4.0-beta.22] route: --check exits 0 for a network spec that the run refuses | open | T-696 |
-| #833 | [qa 0.4.0-beta.22] route: a bad network spec in --config exits 1, not 78 | open | T-697 |
-| #834 | [qa 0.4.0-beta.22] forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line | open | T-698 |
+| #831 | [qa 0.4.0-beta.22] route: --check exits 78 for a wrong key; the help and router.md:461 say 64 | closed: T-695 done (`8807a698`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-695 |
+| #832 | [qa 0.4.0-beta.22] route: --check exits 0 for a network spec that the run refuses | closed: T-696 done (`8807a698`, `92ca042c`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-696 |
+| #833 | [qa 0.4.0-beta.22] route: a bad network spec in --config exits 1, not 78 | closed: T-697 done (`8807a698`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-697 |
+| #834 | [qa 0.4.0-beta.22] forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line | closed: T-698 done (`c8f03f68`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-698 |
 | #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | closed: T-699 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-699 |
 | #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | closed: T-700 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-700 |
 | #837 | [qa 0.4.0-beta.22] link dial: --resume to a listener with no --resume starts a link with no resume and no line | open | T-701 |
@@ -542,9 +542,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | closed: T-725 done (`623284b9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-725 |
 | #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |
 | #862 | [qa 0.4.0-beta.22] wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 | open | T-727 |
-| #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | open | T-728 |
+| #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | closed: T-728 done (`ac62506e`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-728 |
 | #864 | COORD-163: pod-unit: Linux words for the root check and the probe of the user forms (T-706, T-708) (to podcrates) | open (a COORD issue between sessions; the stopgaps of T-706 and T-708) | none |
 | #865 | COORD-164: pod-core: one refusal of a proxy is named two times in Failure::chain (T-702) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-702) | none |
 | #866 | COORD-165: pod-link: a refused TCP listen names the loopback probe, not the address of the listen (T-723) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-723) | none |
+| #867 | COORD-166: pod-cover: refuse an unknown key of the cover script and name the key of each fault (to podcrates) | open (a COORD issue between sessions; the stopgap of T-728) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
