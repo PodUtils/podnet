@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 700 entries: 30 open, 6 partial, 25 blocked, 639 done.
+`TODO/INDEX.md` holds 702 entries: 32 open, 6 partial, 25 blocked, 639 done.
 
 ## State
 
@@ -55,8 +55,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** the black-box QA pass of `0.4.0-beta.22` (GitHub #831 to #860): T-695 to T-712, T-714 to T-721 and T-723 to T-725, and T-722 from the work. The release
-   of `v0.4.0-beta.22` waits for each P2 of them (T-695 to T-699, T-701, T-705, T-709, T-710, T-714, T-719, T-720); the P3 entries go on
+2. **M5, the fixes:** the black-box QA pass of `0.4.0-beta.22` (GitHub #831 to #862): T-695 to T-712, T-714 to T-721 and T-723 to T-727, and T-722 from the work. The release
+   of `v0.4.0-beta.22` waits for each P2 of them (T-695 to T-699, T-701, T-705, T-709, T-710, T-714, T-719, T-720, T-726); the P3 entries go on
    beside it. Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and T-415 (partial: it waits for a recurrence in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-673 (the proxy stand-in of the test) is blocked on
