@@ -52,7 +52,7 @@ mod connect;
 mod dgram;
 mod dnstcp;
 mod doctor;
-mod fakedns;
+pub mod fakedns;
 mod fdtable;
 mod flowlog;
 mod frontdoor;

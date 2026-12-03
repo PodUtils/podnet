@@ -82,6 +82,12 @@ pub(crate) struct RouteArgs {
     /// are not cut. Exit 64 when the router refuses it
     #[arg(long, value_name = "GUEST", requires = "control")]
     pub(crate) add_guest: Option<String>,
+    /// With --add-guest: a pinhole of the guest to a unix socket of the
+    /// host, NAME:PORT=unix:/PATH (the key host_gateway). Only NAME:PORT, and
+    /// the address of the router at PORT, go to that socket. Repeat the flag
+    /// for more pinholes
+    #[arg(long, value_name = "NAME:PORT=unix:/PATH", requires = "add_guest")]
+    pub(crate) host_gateway: Vec<String>,
     /// With --control: stop the guest wire WIRE (unix:/PATH, tun:NAME or
     /// veth:NAME), or the guest with the name NAME. Its flows end; the
     /// other guests are not cut
@@ -358,7 +364,22 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     } else if let Some(name) = &args.remove_network {
         ("POST", "/route/remove-network", json!({"name": name}))
     } else if let Some(guest) = &args.add_guest {
-        ("POST", "/route/add-guest", keys("--add-guest", guest)?)
+        let mut body = keys("--add-guest", guest)?;
+        if !args.host_gateway.is_empty() {
+            let mut holes = match body["host_gateway"].take() {
+                serde_json::Value::Null => Vec::new(),
+                serde_json::Value::Array(list) => list,
+                _ => {
+                    return Err(anyhow::anyhow!(
+                        "--add-guest: host_gateway is a list of NAME:PORT=unix:/PATH"
+                    ))
+                    .fault(Fault::Usage)
+                }
+            };
+            holes.extend(args.host_gateway.iter().map(|h| json!(h)));
+            body["host_gateway"] = holes.into();
+        }
+        ("POST", "/route/add-guest", body)
     } else if let Some(key) = &args.remove_guest {
         let wire = ["unix:", "tun:", "veth:"]
             .iter()

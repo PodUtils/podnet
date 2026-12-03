@@ -673,11 +673,11 @@ impl Router {
             config.state_dir.clone(),
             health.as_ref().map(|(_, t)| t.interval),
         );
-        let specs = config.guests.iter().map(guest::hot::Spec::of);
-        let live = Arc::new(live::Live::new(
-            &doors,
-            guests.iter().cloned().zip(specs).collect(),
-        ));
+        let live = Arc::new(live::Live::new(&doors));
+        for (i, (g, c)) in guests.iter().zip(&config.guests).enumerate() {
+            let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests)?;
+            live.guests.insert(g.clone(), spec);
+        }
         Ok(Router {
             ways,
             groups,

@@ -372,13 +372,22 @@ fn route_control_flags_add_and_remove() {
         "wire: unix:{}\nname: b1\nnet: 10.66.0.0/24\nvia: home",
         wire.display()
     );
-    let (code, out, err) = run(&["--add-guest", &guest]);
+    let hole = format!(
+        "gateway.pod.internal:4000=unix:{}",
+        dir.path().join("gw.sock").display()
+    );
+    let (code, out, err) = run(&["--add-guest", &guest, "--host-gateway", &hole]);
     assert_eq!(code, Some(0), "{err}");
     assert!(
         out.contains("guest unix:") && out.contains("name b1"),
         "{out}"
     );
     assert!(wire.exists());
+    let (code, out, err) = run(&["--remove-network", "idle", "--json"]);
+    assert_eq!(code, Some(0), "{err}");
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["guests"][0]["policy"]["host_gateway"], json!([hole]));
+    assert_eq!(doc["guests"][0]["policy"]["dns"], "fake");
     let (code, _, err) = run(&["--add-guest", &guest]);
     assert_eq!(code, Some(64), "{err}");
     assert!(err.contains("a guest has this wire"), "{err}");

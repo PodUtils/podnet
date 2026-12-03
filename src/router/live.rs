@@ -13,8 +13,6 @@ use podnet_vnet::door::Door;
 use tokio::task::AbortHandle;
 
 use super::door_stats::DoorStats;
-use super::guest::hot::Spec;
-use super::guest::RouterGuest;
 use super::{Router, RouterDoor};
 use crate::network::{Target, Way};
 
@@ -60,7 +58,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Live {
-    pub(super) fn new(doors: &[RouterDoor], guests: Vec<(Arc<RouterGuest>, Spec)>) -> Live {
+    pub(super) fn new(doors: &[RouterDoor]) -> Live {
         let live = Live {
             ops: Default::default(),
             doors: Default::default(),
@@ -70,9 +68,6 @@ impl Live {
             guests: Default::default(),
             failed: Default::default(),
         };
-        for (guest, spec) in guests {
-            live.guests.insert(guest, spec);
-        }
         for d in doors {
             live.insert(d);
         }

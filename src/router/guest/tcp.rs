@@ -13,7 +13,6 @@
 //!    resets the old flow, and sends its SYN again (1 s).
 
 use std::collections::{HashMap, HashSet};
-use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,10 +21,11 @@ use pod_netstack::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use super::policy::{Pass, Policy};
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
 use super::{RouterGuest, DIAL_TIMEOUT};
-use crate::network::{Class, Connected, Failure, Stage, Target};
+use crate::network::{Class, Connected, Failure, Stage};
 
 /// The time that a released SYN waits for its stream.
 const RELEASED_TTL: Duration = Duration::from_secs(30);
@@ -104,6 +104,20 @@ impl Pump {
             stats.add(&stats.tcp_syn_dropped);
             return;
         }
+        // The policy refuses before a dial and before the share: a RST at
+        // once (T-634).
+        let pass = match self.policy.tcp(key.2, key.3) {
+            Ok(pass) => pass,
+            Err(e) => {
+                stats.add(&stats.policy_refused);
+                stats.add(&stats.tcp_refused);
+                tracing::debug!("guest {}:{}: {e}", key.0, key.1);
+                if let Some(rst) = pod_hold::packet::rst_reply_for_syn(&packet) {
+                    self.link_out.push(rst);
+                }
+                return;
+            }
+        };
         // One source group cannot take the flows of the others (T-345).
         let Some(place) = self.guest.shares.take(key.0, Kind::Tcp, &stats) else {
             return;
@@ -113,8 +127,7 @@ impl Pump {
         let guest = self.guest.clone();
         let done = self.tcp.dials_tx.clone();
         tokio::spawn(async move {
-            let target = Target::Addr(SocketAddr::from((key.2, key.3)));
-            let result = dial(&guest, &target).await;
+            let result = dial(&guest, pass).await;
             let _ = done.send((key, result));
         });
     }
@@ -207,9 +220,10 @@ impl Pump {
         let stats = self.guest.stats.clone();
         stats.tcp_open.fetch_add(1, Ordering::Relaxed);
         let guest = self.guest.clone();
+        let policy = self.policy.clone();
         let open = self.tcp.open.clone();
         tokio::spawn(async move {
-            flow(&guest, stream, upstream, key).await;
+            flow(&guest, &policy, stream, upstream, key).await;
             drop(place);
             if let Ok(mut open) = open.lock() {
                 open.remove(&key);
@@ -240,16 +254,36 @@ impl Pump {
     }
 }
 
-/// Dial `target` through the way of the guest, within [`DIAL_TIMEOUT`].
-async fn dial(guest: &RouterGuest, target: &Target) -> Result<Connected, Failure> {
+/// Dial the way that the policy gave, within [`DIAL_TIMEOUT`]: a target
+/// through the way of the guest, or the unix socket of a pinhole.
+async fn dial(guest: &RouterGuest, pass: Pass) -> Result<Connected, Failure> {
     let deadline = Instant::now() + DIAL_TIMEOUT;
-    match tokio::time::timeout_at(deadline, guest.dial.dial(target, deadline)).await {
-        Ok(result) => result,
-        Err(_) => Err(Failure::new(
+    let late = |what: String| {
+        Failure::new(
             Stage::Connect,
             Class::Timeout,
-            format!("{target}: the dial took more than {DIAL_TIMEOUT:?}"),
-        )),
+            format!("{what}: the dial took more than {DIAL_TIMEOUT:?}"),
+        )
+    };
+    match pass {
+        Pass::Out(target) => {
+            match tokio::time::timeout_at(deadline, guest.dial.dial(&target, deadline)).await {
+                Ok(result) => result,
+                Err(_) => Err(late(target.to_string())),
+            }
+        }
+        Pass::Pinhole(path) => {
+            let shown = format!("unix:{}", path.display());
+            match tokio::time::timeout_at(deadline, tokio::net::UnixStream::connect(&path)).await {
+                Ok(Ok(stream)) => Ok(Connected::new(Box::new(stream))),
+                Ok(Err(e)) => Err(Failure::new(
+                    Stage::Connect,
+                    Class::Unavailable,
+                    format!("the host gateway {shown}: {e}"),
+                )),
+                Err(_) => Err(late(shown)),
+            }
+        }
     }
 }
 
@@ -259,13 +293,20 @@ async fn dial(guest: &RouterGuest, target: &Target) -> Result<Connected, Failure
 /// handshake of the guest has ended, so a failed dial resets the flow.
 async fn flow(
     guest: &RouterGuest,
+    policy: &Policy,
     mut stream: TcpStream,
     upstream: Option<Connected>,
     key: SynKey,
 ) {
     let upstream = match upstream {
         Some(upstream) => Ok(upstream),
-        None => dial(guest, &Target::Addr(SocketAddr::from((key.2, key.3)))).await,
+        None => match policy.tcp(key.2, key.3) {
+            Ok(pass) => dial(guest, pass).await,
+            Err(e) => {
+                guest.stats.add(&guest.stats.policy_refused);
+                Err(e)
+            }
+        },
     };
     let mut upstream = match upstream {
         Ok(upstream) => upstream,

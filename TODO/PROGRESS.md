@@ -16,7 +16,7 @@
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
   `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`, `pod-cloudflare`, `pod-cover`, `pod-harness`,
   `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`, `pod-natprobe`, `pod-release` (T-494,
-  `podnet update`), `pod-testkit`, and `pod-sidecar` (optional, feature `sidecar`). `pod-ts` does not exist in
+  `podnet update`), `pod-broker` (the default blocks of a guest wire, T-634), `pod-testkit`, and `pod-sidecar` (optional, feature `sidecar`). `pod-ts` does not exist in
   podcrates (T-123, T-124).
 - Frozen code: a file that a block `repo PodUtils/podnet` of `crates/*/SOURCES` in podcrates names with no `taken` line
   takes fixes only, each as a COORD issue `(to podcrates)`. Two blocks are open: `crates/podnet-netns/src/socks.rs`

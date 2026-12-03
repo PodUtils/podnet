@@ -1,10 +1,19 @@
+//! The fake-IP DNS of the pods, and of the guest wires of `podnet route`
+//! (T-634): a name gets an address of 198.18.0.0/15, and a flow to that
+//! address goes to the name.
+
 #[allow(unused_imports)]
 use crate::prelude::*;
 use std::net::Ipv6Addr;
 
 // ── fake-IP DNS ─────────────────────────────────────────────────────────────
 
-pub(crate) struct FakeDns {
+/// True when `ip` is an address of the pool of fake addresses.
+pub fn in_pool(ip: Ipv4Addr) -> bool {
+    u32::from(ip).wrapping_sub(FAKE_IP_BASE) < FAKE_IP_COUNT
+}
+
+pub struct FakeDns {
     pub(crate) by_ip: HashMap<Ipv4Addr, String>,
     pub(crate) by_name: HashMap<String, Ipv4Addr>,
     pub(crate) next: u32,
@@ -20,7 +29,7 @@ impl FakeDns {
     /// Answer a query from the pool. An A query gets the fake address of the
     /// name. Other types get an empty NOERROR answer, so the caller uses IPv4.
     /// A name that does not fit in the pool gets SERVFAIL (T-145).
-    pub(crate) fn answer(&mut self, query: &crate::dns::ParsedQuery) -> Vec<u8> {
+    pub fn answer(&mut self, query: &crate::dns::ParsedQuery) -> Vec<u8> {
         let servfail = || crate::dns::build_response(query, &[], crate::dns::RCODE_SERVFAIL);
         if query.qtype == crate::dns::TYPE_A {
             let Some(fake) = self.address_for(&query.name) else {
@@ -64,7 +73,7 @@ impl FakeDns {
         }
     }
 
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             by_ip: HashMap::new(),
             by_name: HashMap::new(),
@@ -146,7 +155,7 @@ impl FakeDns {
     /// next pool address. `None` at the end of the pool: the pool does not
     /// wrap, because a reused address would send the flows of an older name
     /// to the newer name (T-145).
-    pub(crate) fn address_for(&mut self, name: &str) -> Option<Ipv4Addr> {
+    pub fn address_for(&mut self, name: &str) -> Option<Ipv4Addr> {
         let name = crate::dns::normalize(name);
         if let Some(ip) = self.by_name.get(&name) {
             return Some(*ip);
@@ -170,8 +179,14 @@ impl FakeDns {
         Some(ip)
     }
 
-    pub(crate) fn name_for(&self, ip: Ipv4Addr) -> Option<&str> {
+    pub fn name_for(&self, ip: Ipv4Addr) -> Option<&str> {
         self.by_ip.get(&ip).map(String::as_str)
+    }
+}
+
+impl Default for FakeDns {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

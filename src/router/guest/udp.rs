@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 use pod_netstack::UdpSocket;
 use tokio::sync::mpsc;
 
+use super::policy::Policy;
 use super::pump::Pump;
 use super::share::{Held, Kind};
 use super::RouterGuest;
@@ -124,6 +125,7 @@ impl Pump {
         let last = Arc::new(AtomicU64::new(self.udp.now_ms()));
         let ctx = Ctx {
             guest: self.guest.clone(),
+            policy: self.policy.clone(),
             flows: self.udp.flows.clone(),
             replies: replies.clone(),
             epoch: self.udp.epoch,
@@ -162,6 +164,7 @@ impl Pump {
 #[derive(Clone)]
 struct Ctx {
     guest: Arc<RouterGuest>,
+    policy: Arc<Policy>,
     flows: Flows,
     replies: mpsc::Sender<Reply>,
     epoch: Instant,
@@ -208,6 +211,23 @@ async fn port_task(
 /// new. This function never waits.
 fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>) {
     let stats = &ctx.guest.stats;
+    // The fake-IP DNS takes each datagram to port 53 (T-634): the answer
+    // comes from the address that the guest asked.
+    if to.port() == 53 && ctx.policy.fake_dns() {
+        let Some(answer) = ctx.policy.answer(&data) else {
+            stats.add(&stats.dropped);
+            return;
+        };
+        let reply = Reply {
+            data: answer,
+            guest: from,
+            source: to.ip(),
+        };
+        if ctx.replies.try_send(reply).is_err() {
+            stats.add(&stats.udp_queue_dropped);
+        }
+        return;
+    }
     let key = (from, to);
     let mut flows = ctx.flows.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(queue) = flows.get(&key) {
@@ -253,16 +273,26 @@ fn deliver_new(
     tokio::spawn(flow(ctx.clone(), key, inbox, place));
 }
 
-/// The way and the socket of a flow to `dst`.
-async fn open(guest: &RouterGuest, dst: SocketAddr) -> Result<Arc<dyn Datagrams>, Failure> {
-    guest.way_for(&Target::Addr(dst))?.dial.datagrams().await
+/// The way and the socket of a flow to `dst`: the policy first (T-634).
+async fn open(
+    guest: &RouterGuest,
+    policy: &Policy,
+    dst: SocketAddr,
+) -> Result<Arc<dyn Datagrams>, Failure> {
+    let target = match dst {
+        SocketAddr::V4(v4) => policy.udp(*v4.ip(), v4.port()).inspect_err(|_| {
+            guest.stats.add(&guest.stats.policy_refused);
+        })?,
+        SocketAddr::V6(_) => Target::Addr(dst),
+    };
+    guest.way_for(&target)?.dial.datagrams().await
 }
 
 /// One flow: send its datagrams out, and bring the answers of `dst` back.
 async fn flow(ctx: Ctx, key: Key, mut inbox: mpsc::Receiver<Vec<u8>>, place: Held) {
     let (guest, dst) = key;
     let stats = ctx.guest.stats.clone();
-    match open(&ctx.guest, dst).await {
+    match open(&ctx.guest, &ctx.policy, dst).await {
         Err(e) => {
             tracing::debug!("UDP flow {guest} to {dst}: {e}");
             let end = tokio::time::Instant::now() + FAIL_HOLD;

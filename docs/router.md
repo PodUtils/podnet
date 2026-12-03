@@ -137,6 +137,16 @@ guests:
     udp_flows: 512            # optional: the UDP flows of the guest
     source_flows: 2048        # optional: the TCP flows of one source address
     source_udp_flows: 512     # optional: the UDP flows of one source address
+    egress: restricted        # optional: open or restricted (the policy, below)
+    dns: fake                 # optional: fake or off
+    allow_domains:            # optional: the names of a restricted guest
+      - api.github.com:443
+      - .npmjs.org:443
+    allow_cidrs:              # optional: the IPv4 nets of a restricted guest
+      - 93.184.216.0/24:443
+    default_blocks: true      # optional
+    host_gateway:             # optional: pinholes to unix sockets of the host
+      - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
 ```
 
 | Key | Meaning |
@@ -147,10 +157,18 @@ guests:
 | `via`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `mtu` | The MTU of the wire. Default 1500. Set it to the MTU of the guest. |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
+| `egress` | `open` or `restricted`. Default: `restricted` when the guest has `allow_domains` or `allow_cidrs`, else `open`. A restricted guest reaches only the names of `allow_domains` and the nets of `allow_cidrs`; `open` with an allow list is an error. |
+| `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
+| `allow_domains` | A list of `NAME:PORT`. `*.NAME:PORT` or `.NAME:PORT` is each name under `NAME`; the port `*` is each port. |
+| `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
+| `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
+| `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `source_flows`, `source_udp_flows` | The share of one source address of the net (T-345): its TCP flows and its UDP flows at one time. Default: `flows` and `udp_flows`. A new flow over the share is refused and counted (`share_refused`). The log gets one line for each address in each 10 s. |
 
-* The router drops a packet whose source is outside `net`, whose destination is in `net`, a multicast,
-  broadcast, loopback or link-local address, or whose protocol is not TCP or UDP. IPv6 is dropped.
+* The router drops a packet whose source is outside `net`, whose destination is in `net` (except the address of
+  the router at a port of the policy: the fake-IP DNS, a pinhole), a multicast or broadcast address, or whose
+  protocol is not TCP or UDP. IPv6 is dropped. A TCP SYN to a loopback or a link-local address gets a RST at once
+  (the policy refuses it); each other packet to these addresses is dropped.
 * TCP: the router holds the first SYN of a flow and dials the target (30 s limit) before the handshake. A dial
   that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at once. A copy of
   the SYN waits. At `flows` a new SYN is dropped, and the guest sends it again.
@@ -159,15 +177,56 @@ guests:
   dropped and counted. A flow ends after 60 s with no datagram. At most `udp_flows` flows and 256 ports. IPv4
   fragmentation (the feature `ipv4-fragmentation` of `pod-netstack`) carries a datagram over the MTU, up to
   65507 bytes.
-* The guest resolves names itself (a flow to its resolver is a UDP or TCP flow), so a `domain:` rule does not
-  match a flow of a guest. Use `cidr:` rules.
+* With `dns: off`, the guest resolves names itself (a flow to its resolver is a UDP or TCP flow), so a `domain:`
+  rule does not match a flow of the guest. Use `cidr:` rules. With `dns: fake`, a flow to a fake address goes out
+  as its name: the `domain:` rules match it, and the network resolves it.
 * `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
   `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_up`,
-  `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused` and `dropped`. The counters of the stack are
+  `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
 * `--check` prints a line for each guest.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
+
+### The policy of a guest
+
+The router checks each new TCP flow and each new UDP flow of a guest (T-634), before the rules and the dial. A flow
+that the policy refuses gets a RST at once (TCP), or its datagrams are dropped (UDP), and `policy_refused` counts
+it. The checks, in this order:
+
+1. A fake address (`198.18.0.0/15`, with `dns: fake`) goes to its name. An address of that net that this guest did
+   not get from its DNS is refused (`guest:fake-ip`): each guest has its own table, so a guest cannot use the fake
+   addresses of another guest. A UDP datagram carries an address, so UDP to a fake address is refused
+   (`guest:fake-ip-udp`); an HTTP/3 client goes back to TCP.
+2. A name and a port of `host_gateway` go to its unix socket.
+3. The default blocks of an address: the fixed denies of `pod-broker` (`pod_broker::DenyList`, PodUtils/podcrates)
+   and two nets of IPv6. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
+   cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
+   services) is refused, and the fake-IP DNS gives it NXDOMAIN.
+4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
+   literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
+
+| Rule | Nets |
+| --- | --- |
+| `fixed:private` | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` |
+| `fixed:loopback` | `127.0.0.0/8`, `::1/128` |
+| `fixed:metadata` | `169.254.169.254`, `169.254.170.2`, `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` |
+| `fixed:link-local` | `169.254.0.0/16`, `fe80::/10` |
+| `fixed:cgnat` | `100.64.0.0/10` |
+| `fixed:unspecified`, `fixed:special`, `fixed:site-local`, `fixed:multicast`, `fixed:reserved` | `0.0.0.0/8`, `::/128`, `192.0.0.0/24`, `fec0::/10`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4` |
+| `guest:ipv4-mapped` | `::ffff:0:0/96` (an IPv4 address that a block holds keeps the rule of that block) |
+| `guest:nat64` | `64:ff9b::/96`, `64:ff9b:1::/48` (the same) |
+
+The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
+for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest). The guest
+can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
+port 53 gets the answer of the router, from the address that the guest asked.
+
+A name goes out as a name: the network resolves it. A `direct` network resolves it with the resolver of this host,
+so a name whose address is private reaches that address. For a guest that must not reach private addresses, give
+`egress: restricted` with `allow_domains`, or a network that resolves at the far end.
+
+The status of each guest has `name` and `policy` (the keys of the policy).
 
 ### The veth wire
 
@@ -438,6 +497,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `rules`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
+| `--host-gateway NAME:PORT=unix:/PATH` | With `--add-guest`: a pinhole of the guest (an item of the key `host_gateway`). Repeat the flag for more pinholes. |
 | `--remove-guest WIRE\|NAME` | Removes the guest with the wire `WIRE` (`unix:/PATH`, `tun:NAME`, `veth:NAME`) or the name `NAME`. Its pump stops, its flows end, and the socket file of a `unix:` wire goes. The other guests are not cut. A guest of the file can be removed too. |
 | `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via` or in its rules file. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. |
 

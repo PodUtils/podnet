@@ -14,6 +14,7 @@ use pod_netstack::smoltcp::phy::{Checksum, ChecksumCapabilities};
 use pod_netstack::{NetStack, PacketQueue, StackConfig, Subnet};
 use tokio::time::MissedTickBehavior;
 
+use super::policy::Policy;
 use super::wire::{Listener, Opened, PacketFd, PACKET_MAX};
 use super::{tcp, udp, RouterGuest};
 
@@ -40,6 +41,8 @@ pub enum Verdict {
 
 pub struct Pump {
     pub(super) guest: Arc<RouterGuest>,
+    /// The policy of the guest (T-634).
+    pub(super) policy: Arc<Policy>,
     pub(super) stack: NetStack,
     pub(super) link_in: PacketQueue,
     pub(super) link_out: PacketQueue,
@@ -50,7 +53,7 @@ pub struct Pump {
 impl Pump {
     /// The pump of `guest`. Call it inside a runtime of tokio: the stack
     /// spawns its reactor.
-    pub fn new(guest: Arc<RouterGuest>) -> Result<Pump> {
+    pub fn new(guest: Arc<RouterGuest>, policy: Arc<Policy>) -> Result<Pump> {
         let gateway = guest.net.gateway();
         // The program end can send a partial checksum (an offload that stays
         // on): compute the checksums, do not check them.
@@ -81,6 +84,7 @@ impl Pump {
             tcp: tcp::State::new(),
             udp: udp::State::new(),
             guest,
+            policy,
         })
     }
 
@@ -170,7 +174,7 @@ impl Pump {
     }
 
     async fn packet(&mut self, packet: Vec<u8>) {
-        match screen(&self.guest, &packet) {
+        match screen(&self.guest, &self.policy, &packet) {
             Verdict::Drop => self.guest.stats.add(&self.guest.stats.dropped),
             Verdict::Pass => {
                 self.link_in.push(packet);
@@ -209,8 +213,11 @@ impl Pump {
 /// Decide what to do with `packet` of the guest. Only IPv4 TCP and UDP go
 /// on. The source must be in the net of the guest, and the destination must
 /// be a unicast address outside it: the router does not route a flow back
-/// into the net of the guest.
-pub fn screen(guest: &RouterGuest, packet: &[u8]) -> Verdict {
+/// into the net of the guest. The exceptions are the address of the router
+/// at a port of the policy (the fake-IP DNS, a pinhole). A TCP SYN to the
+/// loopback or the link-local nets goes on, so that the policy refuses it
+/// with a RST at once (T-634); each other packet to them is dropped.
+pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
     if packet.len() < 20 || packet[0] >> 4 != 4 {
         return Verdict::Drop;
     }
@@ -221,20 +228,24 @@ pub fn screen(guest: &RouterGuest, packet: &[u8]) -> Verdict {
     }
     let src = Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]);
     let dst = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
-    let routable = !(dst.is_multicast()
-        || dst.is_broadcast()
-        || dst.is_unspecified()
-        || dst.is_loopback()
-        || dst.is_link_local());
-    if !guest.net.contains(src) || guest.net.contains(dst) || !routable {
+    let routable = !(dst.is_multicast() || dst.is_broadcast() || dst.is_unspecified());
+    let local = dst.is_loopback() || dst.is_link_local();
+    let offset = u16::from_be_bytes([packet[6], packet[7]]) & 0x1fff;
+    let port = match total >= ihl + 4 && offset == 0 {
+        true => u16::from_be_bytes([packet[ihl + 2], packet[ihl + 3]]),
+        false => 0,
+    };
+    let to_router = dst == guest.net.gateway() && policy.at_gateway(packet[9], port);
+    if !guest.net.contains(src) || (guest.net.contains(dst) && !to_router) || !routable {
         return Verdict::Drop;
     }
-    let offset = u16::from_be_bytes([packet[6], packet[7]]) & 0x1fff;
     match packet[9] {
         6 => match pod_hold::packet::parse_tcp_syn(packet) {
             Some(key) => Verdict::Syn(key),
+            None if local => Verdict::Drop,
             None => Verdict::Pass,
         },
+        _ if local => Verdict::Drop,
         17 if offset == 0 && total >= ihl + 8 => {
             Verdict::Udp(u16::from_be_bytes([packet[ihl + 2], packet[ihl + 3]]))
         }

@@ -10,24 +10,31 @@ use anyhow::Result;
 use serde_json::Value;
 use tokio::task::AbortHandle;
 
+use super::policy::{GuestNets, Keys, Policy};
 use super::{GuestConfig, Opened, RouterGuest, WireSpec};
 use crate::router::control::Answer;
 use crate::router::Router;
 
-/// What the registry keeps of the keys of a guest: its name and the path of
-/// its rules file.
-#[derive(Clone, Debug, Default)]
+/// What the registry keeps of the keys of a guest: its name, the path of
+/// its rules file and its policy (T-634).
+#[derive(Clone)]
 pub struct Spec {
     pub name: Option<String>,
     pub rules: Option<std::path::PathBuf>,
+    pub policy: Arc<Policy>,
 }
 
 impl Spec {
-    pub fn of(config: &GuestConfig) -> Spec {
-        Spec {
+    /// The spec of `config` in the registry `guests`. `what` names the
+    /// guest in an error.
+    pub fn new(what: &str, config: &GuestConfig, guests: &Guests) -> Result<Spec> {
+        let (_, net) = config.check(what)?;
+        let keys = Keys::parse(what, config)?;
+        Ok(Spec {
             name: config.name.clone(),
             rules: config.rules.clone(),
-        }
+            policy: Arc::new(Policy::new(keys, net, guests.nets.clone())),
+        })
     }
 }
 
@@ -46,6 +53,8 @@ struct Entry {
 pub struct Guests {
     list: Mutex<Vec<Entry>>,
     next: Mutex<u64>,
+    /// The net of each guest: a flow of a guest to one of them is refused.
+    nets: Arc<GuestNets>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -60,6 +69,7 @@ impl Guests {
             *next += 1;
             *next
         };
+        self.nets.add(id, guest.net);
         lock(&self.list).push(Entry {
             id,
             guest,
@@ -82,6 +92,7 @@ impl Guests {
         let mut list = lock(&self.list);
         let at = list.iter().position(|e| e.id == id)?;
         let entry = list.remove(at);
+        self.nets.remove(id);
         if let Some(task) = entry.task {
             task.abort();
         }
@@ -97,6 +108,12 @@ impl Guests {
                 Key::Name(name) => e.spec.name.as_deref() == Some(name.as_str()),
             })
             .map(|e| e.id)
+    }
+
+    /// The policy of the guest at `index` of the registry (the tests).
+    #[cfg(test)]
+    pub fn policy(&self, index: usize) -> Arc<Policy> {
+        lock(&self.list)[index].spec.policy.clone()
     }
 
     /// The guests that run, in the order of their start.
@@ -122,6 +139,7 @@ impl Guests {
             .map(|e| {
                 let mut status = e.guest.status();
                 status["name"] = e.spec.name.clone().into();
+                status["policy"] = e.spec.policy.json();
                 status
             })
             .collect()
@@ -148,7 +166,7 @@ impl Router {
                 .open(replace)
                 .map_err(|e| crate::net::bind_fault_of(crate::net::Listener::Other, e))?;
             println!("podnet: route  {}", line(&guest, &spec));
-            self.serve_guest(id, guest, opened, true);
+            self.serve_guest(id, guest, spec.policy, opened, true);
         }
         Ok(())
     }
@@ -156,11 +174,18 @@ impl Router {
     /// Serve `guest` on the wire `opened` as a task of the entry `id`. When
     /// the pump stops, a guest of the file ends the router; a guest that
     /// was added leaves the registry.
-    fn serve_guest(&self, id: u64, guest: Arc<RouterGuest>, opened: Opened, file: bool) {
+    fn serve_guest(
+        &self,
+        id: u64,
+        guest: Arc<RouterGuest>,
+        policy: Arc<Policy>,
+        opened: Opened,
+        file: bool,
+    ) {
         let live = self.live.clone();
         let wire = guest.wire.to_string();
         let task = tokio::spawn(async move {
-            let Err(e) = guest.serve(opened).await else {
+            let Err(e) = guest.serve_with(opened, policy).await else {
                 return;
             };
             if file {
@@ -198,13 +223,15 @@ impl Router {
         let guest = RouterGuest::build("guest", &config, &self.ways_now())
             .map(Arc::new)
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
+        let spec = Spec::new("guest", &config, &self.live.guests)
+            .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         let opened = guest
             .open(false)
             .map_err(|e| Answer::new(502, format!("{e:#}")))?;
-        let spec = Spec::of(&config);
         eprintln!("podnet: route  add-{}", line(&guest, &spec));
+        let policy = spec.policy.clone();
         let id = self.live.guests.insert(guest.clone(), spec);
-        self.serve_guest(id, guest, opened, false);
+        self.serve_guest(id, guest, policy, opened, false);
         Ok(())
     }
 

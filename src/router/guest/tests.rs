@@ -82,6 +82,8 @@ async fn guest_wire_screen_drops_what_the_router_does_not_route() {
     let (_dir, text) = rules_file();
     let rig = Rig::new(&text, Fake::new("A"), Fake::new("B")).await;
     let guest = &rig.router.guests[0];
+    let policy = rig.router.live.guests.policy(0);
+    let screen = |guest: &RouterGuest, packet: &[u8]| screen(guest, &policy, packet);
     let packet = |proto: u8, src: [u8; 4], dst: [u8; 4], flags: u8, frag: u16| {
         let mut p = vec![0u8; 40];
         p[0] = 0x45;
@@ -115,10 +117,22 @@ async fn guest_wire_screen_drops_what_the_router_does_not_route() {
         screen(guest, &packet(6, [10, 67, 0, 4], far, 0x02, 0)),
         Verdict::Drop
     );
+    // A SYN to the loopback goes on, so that the policy answers it with a
+    // RST at once (T-634); each other packet to the loopback is dropped.
+    let lo = [127, 0, 0, 1];
+    assert!(matches!(
+        screen(guest, &packet(6, me, lo, 0x02, 0)),
+        Verdict::Syn(_)
+    ));
+    assert_eq!(screen(guest, &packet(6, me, lo, 0x10, 0)), Verdict::Drop);
+    assert_eq!(screen(guest, &packet(17, me, lo, 0, 0)), Verdict::Drop);
+    assert_eq!(
+        screen(guest, &packet(17, me, [169, 254, 169, 254], 0, 0)),
+        Verdict::Drop
+    );
     for dst in [
         [10, 66, 0, 1],
         [10, 66, 0, 9],
-        [127, 0, 0, 1],
         [224, 0, 0, 1],
         [255, 255, 255, 255],
         [0, 0, 0, 0],
