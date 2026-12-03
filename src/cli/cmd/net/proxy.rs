@@ -24,6 +24,15 @@ pub(crate) fn probability(value: &str) -> std::result::Result<f64, String> {
     Ok(p)
 }
 
+/// The value of `--import`: a virtual `IP:PORT` endpoint (T-724). A bad
+/// value is a usage error (64) before the start, with the form.
+pub(crate) fn import_endpoint(value: &str) -> std::result::Result<String, String> {
+    match value.trim().parse::<VirtAddr>() {
+        Ok(_) => Ok(value.trim().to_string()),
+        Err(err) => Err(format!("{err}; use the form --import 10.66.0.3:8080")),
+    }
+}
+
 pub(crate) async fn net_proxy(args: ProxyArgs) -> Result<()> {
     use podnet::vnet::proxy::{ProxyListen, Resolver};
 

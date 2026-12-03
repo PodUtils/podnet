@@ -627,3 +627,72 @@ fn expose_detaches_with_the_arguments_after_the_separator() {
     );
     assert_eq!(run(&["stop", "exposed"]).status.code(), Some(0));
 }
+
+/// T-724: a bad value of `net proxy --import` is a usage error (64) before
+/// the start, with the line of the value and the form. A good value passes
+/// the parse (the switch here does not exist: the start fails later, not
+/// with 64).
+#[test]
+fn a_bad_import_of_net_proxy_exits_64() {
+    let dir = tempfile::tempdir().unwrap();
+    let listen = format!("unix:{}", dir.path().join("p.socks").display());
+    let switch = format!("unix:{}", dir.path().join("none.sock").display());
+    let table = [
+        ("garbage", true),
+        ("10.66.0.3", true),
+        ("10.66.0.3:", true),
+        ("10.66.0.3:99999", true),
+        ("", true),
+        ("10.66.0.3:8080", false),
+    ];
+    for (value, bad) in table {
+        let out = podnet(&[
+            "net",
+            "proxy",
+            "--listen",
+            &listen,
+            "--switch",
+            &switch,
+            "--address",
+            "10.66.0.5",
+            "--run-for",
+            "1",
+            "--import",
+            value,
+        ]);
+        let err = stderr(&out);
+        if bad {
+            assert_eq!(out.status.code(), Some(64), "{value:?}: {err}");
+            assert!(
+                err.contains("is not an IP:port endpoint"),
+                "{value:?}: {err}"
+            );
+            assert!(err.contains("--import 10.66.0.3:8080"), "{value:?}: {err}");
+        } else {
+            assert_ne!(out.status.code(), Some(64), "{value:?}: {err}");
+        }
+    }
+}
+
+/// T-725: `--import` and `--control` of `net proxy` need `--switch`: with
+/// no switch, the command exits 64 and does not start. A bad value of
+/// `--import` gets the line of the value first (T-724).
+#[test]
+fn net_proxy_flags_of_the_switch_need_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let listen = format!("unix:{}", dir.path().join("p.socks").display());
+    let table: [(&[&str], &str); 3] = [
+        (&["--import", "10.66.0.3:8080"], "--switch"),
+        (&["--import", "garbage"], "is not an IP:port endpoint"),
+        (&["--control", "abc"], "--switch"),
+    ];
+    for (flags, word) in table {
+        let mut args = vec!["net", "proxy", "--listen", &listen, "--run-for", "1"];
+        args.extend_from_slice(flags);
+        let out = podnet(&args);
+        let err = stderr(&out);
+        assert_eq!(out.status.code(), Some(64), "{flags:?}: {err}");
+        assert!(err.contains(word), "{flags:?}: {err}");
+        assert!(out.stdout.is_empty(), "{flags:?}: it started");
+    }
+}

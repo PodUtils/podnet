@@ -246,6 +246,9 @@ Shim programs can also use the switch:
 * `--import VIRT` binds the abstract name of the remote address `VIRT` on this
   host. A shim program that connects to `VIRT` goes through the stack and the
   switch.
+* `--control` and `--import` need `--switch`: without it, the command exits
+  64. `VIRT` is `IP:PORT` (`--import 10.66.0.3:8080`); another value exits
+  64 before the start.
 * These sockets take the same user only. The control socket has
   `SO_PASSCRED` and drops a datagram of another user. `--import` closes a
   client of another user. The stack does not send a connection to an
