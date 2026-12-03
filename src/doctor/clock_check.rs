@@ -1,8 +1,15 @@
 use super::*;
 
 /// The clock of this host against the `Date` of the first API that answers
-/// TLS (issue 128).
-pub(super) async fn clock(paths: &[Path], timeout: Duration) -> Clock {
+/// TLS (issue 128). `gate` decides before the request (T-635).
+pub(super) async fn clock(paths: &[Path], timeout: Duration, gate: &scope::Gate) -> Clock {
+    if let Err(why) = gate.ask(scope::Probe::Clock, "the APIs of the paths", 443) {
+        return Clock {
+            verdict: Verdict::Unknown,
+            skew: None,
+            detail: why.into(),
+        };
+    }
     let Some(path) = paths
         .iter()
         .filter(|p| matches!(p.target.tls, Tls::Web))

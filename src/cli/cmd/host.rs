@@ -72,6 +72,31 @@ pub(crate) struct DoctorArgs {
     /// answers and its round trip.
     #[arg(long, value_name = "LIST", conflicts_with = "agent")]
     derp_server: Option<String>,
+    /// Send no packet: the local rows only (the addresses, the default
+    /// routes, the resolvers of /etc/resolv.conf, the proxy of each target,
+    /// git and the carriers). Each probe that dials is skipped, and the text
+    /// and --json name it. Exit 0.
+    #[arg(
+        long,
+        conflicts_with_all = ["agent", "private_only", "ssh_relay", "derp_server"]
+    )]
+    offline: bool,
+    /// Dial only the URLs of --probe-target: no dial to the edge, to 1.1.1.1
+    /// or another DoH server, to STUN or to DERP. A name resolves with
+    /// --resolve and the system resolver only. Exit 1 when a target does not
+    /// answer.
+    #[arg(
+        long,
+        requires = "probe_target",
+        conflicts_with_all = ["agent", "ssh_relay", "derp_server"]
+    )]
+    private_only: bool,
+    /// A target of --private-only: http://, https://, ws:// or
+    /// wss://HOST[:PORT], for example the relay or the proxy of your
+    /// network. https:// and wss:// get a TLS check. Repeat it for more
+    /// targets.
+    #[arg(long, value_name = "URL", requires = "private_only")]
+    probe_target: Vec<String>,
     /// Check the shape of the sealed record layer of each road: its
     /// declared profile (page-load, video-call, terminal, file-transfer)
     /// beside a sample of 1000 records. One line for each road says
@@ -89,7 +114,9 @@ pub(crate) struct DoctorArgs {
             "ssh_relay",
             "ssh_user",
             "connect_proxy",
-            "derp_server"
+            "derp_server",
+            "offline",
+            "private_only"
         ]
     )]
     shape: bool,
@@ -405,11 +432,27 @@ pub(crate) async fn doctor(args: DoctorArgs) -> Result<()> {
         Some(list) => Some(podnet::derp::servers_of(Some(list), None)?),
         None => None,
     };
+    // T-635: a bad URL of --probe-target exits 64 before the network.
+    let scope = if args.offline {
+        podnet::doctor::Scope::Offline
+    } else if args.private_only {
+        let targets = args
+            .probe_target
+            .iter()
+            .map(|url| podnet::doctor::ProbeTarget::parse(url))
+            .collect::<Result<Vec<_>, String>>()
+            .map_err(anyhow::Error::msg)
+            .fault(Fault::Usage)?;
+        podnet::doctor::Scope::Private(targets)
+    } else {
+        podnet::doctor::Scope::Full
+    };
     let report = podnet::doctor::run(podnet::doctor::Options {
         ssh_relay,
         derp,
         timeout: Duration::from_secs(args.timeout),
         relay: args.relay.filter(|r| !r.trim().is_empty()),
+        scope,
         ..base
     })
     .await;
@@ -418,8 +461,13 @@ pub(crate) async fn doctor(args: DoctorArgs) -> Result<()> {
     } else {
         print!("{}", report.text());
     }
-    if !report.ok() {
-        bail!("no leg can work on this host; the doctor gives the reason for each");
+    if !report.passed() {
+        match report.scope {
+            podnet::doctor::Scope::Private(_) => {
+                bail!("a probe target does not answer; the doctor gives the reason for each")
+            }
+            _ => bail!("no leg can work on this host; the doctor gives the reason for each"),
+        }
     }
     Ok(())
 }

@@ -25,6 +25,8 @@ docs/cli.md adfc11c729 skip a reference list: the last three lines have the plac
 docs/cli.md 071c676c5c scenario [needs jq] ./site, and a config.yml with a file server of the loopback as its origin
 
 docs/doctor.md 7288935548 live [needs jq] the doctor probes the ways out of this host
+docs/doctor.md da8318e6b0 run [needs jq] doctor --offline sends no packet: the local rows and the skipped probes
+docs/doctor.md fd0ddc4248 live-manual needs a relay and a proxy of a private network; relay.internal and proxy.internal are placeholders
 docs/doctor.md 6147406e3a live the doctor of the agent probes the ways out and WARP
 docs/doctor.md 9f309a6052 live bench measures https://example.com/, direct and through a SOCKS5 stand-in at 127.0.0.1:1080
 docs/doctor.md cc3c66599e live agent up starts WARP if needed and a quick tunnel of port 3000 (an HTTP server of the set-up)

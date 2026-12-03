@@ -207,7 +207,7 @@ pub fn exits() -> Vec<Exit> {
     let row = |code: i32, name: &str, meaning: &str| Exit::new(code, name, meaning);
     vec![
         row(SUCCESS, "success", "The command completed. A server command (tunnel, serve, share, proxy) exits 0 when it is stopped with Ctrl-C or when --run-for ends."),
-        row(FAILURE, "failure", "A failure that has no other code. With --check: a check of an origin or of the network failed (a bad flag or configuration has its own code). podnet doctor: no leg can work on this host. podnet bench: no request worked."),
+        row(FAILURE, "failure", "A failure that has no other code. With --check: a check of an origin or of the network failed (a bad flag or configuration has its own code). podnet doctor: no leg can work on this host, or with --private-only a probe target does not answer (--offline exits 0). podnet bench: no request worked."),
         row(NO_BACKEND, "no-backend", "podnet pod and podnet warp run: no backend can run on this host, the program is not in PATH (or cannot run), or the setup of the backend failed. pod doctor gives 3 when no backend can run."),
         // EXIT_VIOLATION of podnet-netns (crates/podnet-netns/src/learn.rs).
         row(4, "violation", "podnet pod --fail-on-violation: the program exited 0, and a destination was not in the learned file or a rule refused it. The pod writes each violation on stderr."),

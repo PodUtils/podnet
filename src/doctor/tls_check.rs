@@ -146,7 +146,7 @@ pub(super) fn connector(
 }
 
 /// One TLS handshake on the path to `target`.
-pub(super) async fn tls(target: &Target, timeout: Duration) -> TlsResult {
+pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) -> TlsResult {
     let unknown = |detail: String| TlsResult {
         verdict: Verdict::Unknown,
         issuer: None,
@@ -178,7 +178,9 @@ pub(super) async fn tls(target: &Target, timeout: Duration) -> TlsResult {
     };
     let read = Arc::new(AtomicU64::new(0));
     let work = async {
-        let io = crate::egress::dial(&target.host, target.port, None, timeout).await?;
+        let io = gate
+            .tcp(scope::Probe::Tls, &target.host, target.port, timeout)
+            .await?;
         let io = Counting {
             inner: io,
             read: read.clone(),

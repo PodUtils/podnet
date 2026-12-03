@@ -18045,10 +18045,37 @@ to `1.1.1.1`, STUN, or public DERP."
 2. `--private-only --probe-target URL`: each probe dials only the given URL.
 3. A test with a dial hook that fails the test at any dial outside the allowed set.
 
+## Decision
+
+- The dials of `src/doctor/` before the work (2026-12-03), each with its default host: the lookup of each name of a
+  path (the chain of podnet: the system resolver, then DoH at 1.1.1.1 and Google); the TCP samples and the TLS of
+  each path (`api.trycloudflare.com:443`, `api.cloudflareclient.com:443`, the edge name and address on 7844, MASQUE
+  `162.159.198.2:443` and its IPv6 door, the default relay); UDP 7844 to the edge (`PODNET_EDGE`, else the default
+  address); one QUIC packet to MASQUE on UDP 443; the WebSocket upgrade to the edge name on 7844; STUN to the servers
+  of `pod-services` and their lookup; derper's probe of tailcat's four DERP servers, then 8 of the main fleet; a HEAD
+  to the first API with TLS (the clock); the SSH relay of `--ssh-relay` or of a running instance; the HTTPS records of
+  `--ech`. The rows `proxy`, `git`, the carriers and `h3` send no packet.
+- One seam: `src/doctor/scope.rs`, `Gate`. Each probe asks it before its dial (`ask`), and the TCP, lookup and UDP
+  dials of the doctor go through it (`tcp`, `resolve`, `udp`). The probes of crates (`pod-natprobe`, `pod-derp`,
+  `fetch`, the relay probe, ECH) ask before they start. No crate hook was necessary: the crates dial only after the
+  doctor calls them.
+- `--private-only` with no `--probe-target` exits 64 (clap `requires`): a run that probes nothing would read as a
+  pass, and `--offline` is the run with no dial. `--probe-target` with no `--private-only` exits 64 too.
+- `--private-only` resolves a name of a target with the pins of `--resolve` and the system resolver only (no DoH). A
+  target dial goes through the proxy of the process when one applies to it.
+- The JSON stays schema 1: the keys `local` and `scope` are new; no key changes. A skipped row keeps the verdict
+  `unknown`, with the reason `skipped: --offline ...` or `skipped: --private-only ...`; `scope.skipped` names each
+  skipped probe. `ok` keeps its meaning (a leg can work); `scope.ok` is the verdict of the exit code: always true
+  for `--offline` (exit 0), each target answers for `--private-only` (else exit 1).
+- The census row `local` (addresses, default routes, the nameservers of `/etc/resolv.conf`) is in each run. A
+  shared parser would serve it: `pod-hostprobe` counts the nameservers and reads the default routes, but gives no
+  list of addresses. An ask for `pod-hostprobe` (the list of the nameservers) is for the lead.
+
 ## Prove
 
 ```sh
-cargo test --bin podnet doctor::
+cargo test -p podnet --lib doctor::
+cargo test -p podnet --test doctor -- doctor_offline_and_private_only_dial_nothing_else doctor_scope_usage_errors_exit_64 doctor_json_keys_are_fixed
 ```
 
 # T-638: Take podcrates v0.87.0

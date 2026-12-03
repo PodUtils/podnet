@@ -464,6 +464,8 @@ one of `answered`, `refused` and `unknown`.
 | `udp` | object | The UDP 7844 probe. |
 | `nat` | object | The class of the NAT of this host (T-543). |
 | `derp` | object | derper's probe of the DERP servers (T-128). |
+| `local` | object | The local census of this host (T-635). |
+| `scope` | object | What the run could dial: `--offline`, `--private-only` (T-635). |
 
 Each object of `roads` has `road`, `verdict`, `status` and `reason` (strings).
 Each object of `legs` has `leg`, `verdict`, `status` and `reason` (strings).
@@ -513,6 +515,21 @@ Each object of `paths`:
   user's own), `ms` (number or null: the round trip of that server),
   `answered` (number) and `probed` (strings: each `HOST:PORT` that got a
   probe, in order).
+* `local`: `addresses` (strings: the addresses of the interfaces, with no
+  loopback and no link-local address), `default_route` (object: `ipv4` and
+  `ipv6`, bool), `resolvers` (strings: the nameservers of
+  `/etc/resolv.conf`, in order) and `detail` (string). It sends no packet.
+* `scope`: `mode` (string: `full`, `offline` or `private-only`), `targets`
+  (strings: the URLs of `--probe-target`), `skipped` (strings: each probe
+  that the scope did not let dial, of `dns`, `path`, `tls`, `udp`,
+  `masque_udp443`, `ws_upgrade`, `nat`, `derp`, `clock`, `ssh_relay` and
+  `ech`) and `ok` (bool: the verdict of the exit code; `true` for
+  `offline`, each target answers for `private-only`, the key `ok` of the
+  document for `full`). A skipped row has the verdict `unknown`, and
+  `skipped:` and the option in its `detail` or `reason`. Under `offline` and
+  `private-only`, each leg is `unknown`, `ok` is false and `names` is null;
+  under `private-only`, `paths` holds one object with the `id` `probe` for
+  each target.
 
 ### Lanes
 

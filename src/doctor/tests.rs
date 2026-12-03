@@ -138,6 +138,9 @@ fn the_roads_follow_the_legs() {
         nat: super::Nat::late("untested"),
         derp: super::Derp::unknown("untested"),
         ech: None,
+        local: Local::default(),
+        scope: Scope::Full,
+        skipped: Vec::new(),
     };
     let roads = report.roads();
     assert_eq!(roads[0].0, "direct");
@@ -246,6 +249,9 @@ fn doctor_json_dns_keys_are_fixed() {
         nat: super::Nat::late("untested"),
         derp: super::Derp::unknown("untested"),
         ech: None,
+        local: Local::default(),
+        scope: Scope::Full,
+        skipped: Vec::new(),
     };
     let json = report.to_json();
     assert_eq!(keys(&json["paths"][0]["dns"]), ["addresses", "ms"]);
@@ -288,6 +294,9 @@ fn the_lanes_follow_the_legs_and_paths() {
         nat: super::Nat::late("untested"),
         derp: super::Derp::unknown("untested"),
         ech: None,
+        local: Local::default(),
+        scope: Scope::Full,
+        skipped: Vec::new(),
     };
     let lane =
         |report: &Report, name: &str| lanes(report).into_iter().find(|l| l.name == name).unwrap();
@@ -419,6 +428,9 @@ fn the_lanes_hold_the_probes() {
         nat: super::Nat::late("untested"),
         derp: super::Derp::unknown("untested"),
         ech: None,
+        local: Local::default(),
+        scope: Scope::Full,
+        skipped: Vec::new(),
     };
     report.probes.masque_udp = LaneProbe {
         verdict: Verdict::Ok,
