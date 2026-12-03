@@ -52,6 +52,30 @@ pub const DRAIN: Duration = Duration::from_secs(30);
 /// The network of a spec. The default is the registry.
 pub type Connector = Arc<dyn Fn(&str) -> Result<Arc<dyn Network>, Failure> + Send + Sync>;
 
+/// The connector of the binary: the network of the registry.
+pub fn registry() -> Connector {
+    Arc::new(|spec| {
+        let network = crate::networks::parse(spec)?;
+        Ok(Arc::new(network) as Arc<dyn Network>)
+    })
+}
+
+/// The context of the network `name` of a router with `state_dir`: the
+/// directory `state_dir/NAME` (made when it is missing) holds its identity.
+/// The start of the router and each renew give the same context, so a WARP
+/// network reads the same `warp.json` each time (T-636).
+pub fn ctx_in(state_dir: Option<&Path>, name: &str) -> Result<Ctx, String> {
+    let ctx = Ctx {
+        below: None,
+        state_dir: state_dir.map(|d| d.join(name)),
+        name: Some(name.to_string()),
+    };
+    if let Some(dir) = &ctx.state_dir {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{name}: {}: {e}", dir.display()))?;
+    }
+    Ok(ctx)
+}
+
 /// A network of a spec, kept: the spec and the network that it made.
 type Kept = (String, Arc<dyn Network>);
 
@@ -98,10 +122,7 @@ impl ControlState {
             kinds: Default::default(),
             rotate_gap: Mutex::new(ROTATE_GAP),
             drain: Mutex::new(DRAIN),
-            connector: Mutex::new(Arc::new(|spec| {
-                let network = crate::networks::parse(spec)?;
-                Ok(Arc::new(network) as Arc<dyn Network>)
-            })),
+            connector: Mutex::new(registry()),
             interval: AtomicU64::new(interval.map_or(0, |d| d.as_secs())),
             wake: Default::default(),
         }
@@ -115,16 +136,7 @@ impl ControlState {
 
     /// The context of the network `name`: its state directory.
     pub(super) fn ctx_of(&self, name: &str) -> Result<Ctx, Answer> {
-        let ctx = Ctx {
-            below: None,
-            state_dir: self.state_dir.as_ref().map(|d| d.join(name)),
-            name: Some(name.to_string()),
-        };
-        if let Some(dir) = &ctx.state_dir {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| Answer::new(502, format!("{name}: {}: {e}", dir.display())))?;
-        }
-        Ok(ctx)
+        ctx_in(self.state_dir.as_deref(), name).map_err(|e| Answer::new(502, e))
     }
 
     /// Add the network `name`: its swap, its spec and its link.

@@ -65,8 +65,7 @@ pub mod split_tcp;
 pub use control::{read_metrics, read_status};
 
 use crate::network::{
-    parse_group, Balance, Choice, Ctx, Dial, Member, Network as _, Policy, Selection, Target,
-    Thresholds, Way,
+    parse_group, Balance, Choice, Dial, Member, Policy, Selection, Target, Thresholds, Way,
 };
 
 /// The config file.
@@ -516,18 +515,24 @@ impl Dial for Named {
 impl Router {
     /// Bring up each network, build the groups and the doors.
     pub async fn up(config: &Config) -> Result<Router> {
+        Router::up_with(config, control::registry()).await
+    }
+
+    /// [`Router::up`] with the networks of `connect`. A renew of the control
+    /// uses the same connector.
+    pub async fn up_with(config: &Config, connect: control::Connector) -> Result<Router> {
         let mut ways = HashMap::new();
         let mut links = HashMap::new();
         for (name, spec) in &config.networks {
-            let network = crate::networks::parse(spec)
-                .map_err(|e| anyhow::anyhow!("networks.{name}: {}", e.text()))?;
-            // The name of the network: its settings with the suffix of the
-            // name (TURN, the roads of T-126), as a change of the control
-            // gives it.
-            let ctx = Ctx {
-                name: Some(name.clone()),
-                ..Ctx::default()
-            };
+            let network =
+                connect(spec).map_err(|e| anyhow::anyhow!("networks.{name}: {}", e.text()))?;
+            // The context that a renew gives: the name of the network (its
+            // settings with the suffix of the name: TURN, the roads of
+            // T-126) and its directory `state_dir/NAME` (its identity, so
+            // that a restart of the router registers no new WARP device,
+            // T-636).
+            let ctx = control::ctx_in(config.state_dir.as_deref(), name)
+                .map_err(|e| anyhow::anyhow!("networks.{name}: state_dir: {e}"))?;
             let link = network
                 .up(&ctx)
                 .await
@@ -540,6 +545,7 @@ impl Router {
             links.insert(name.clone(), link);
         }
         let router = Router::build(config, ways)?;
+        router.control.set_connector(connect);
         router.control.keep(links).await;
         if !router.tcp_splits.is_empty() {
             // The key of this install proves the router to the far host.

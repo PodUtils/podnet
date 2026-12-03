@@ -492,7 +492,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #805 | route: dynamic per-VM guest wires (add-guest, remove-guest), one socket for each guest, fake-IP DNS with domain rules, IPv4-mapped, NAT64 and sibling isolation, and a host-gateway pinhole | closed: T-633 and T-634 done (`ca1aa11`, `d10bd801`; the tests of `router::guest` and `tests/router_control.rs`) | T-633, T-634 |
 | #806 | Tailscale in the process: a tailnet node through a pure-Rust pod-ts, with no tailscaled (split on 2026-12-01: its other asks are #811 to #813) | open (blocked: podcrates has no `pod-ts`) | T-123, T-124 |
 | #811 | doctor: --offline and --private-only --probe-target, with no dial to a public host (from #806) | closed: T-635 done (`879fb8bc`, `640e2de7`; `doctor::` and `tests/doctor.rs` with a counting proxy: no dial outside the scope) | T-635 |
-| #812 | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses warp.json (from #806) | open | T-636 |
+| #812 | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses warp.json (from #806) | open (T-636 is done; T-674 is open) | T-636, T-674 |
 | #813 | CI: a matrix of podnet pod beside podvm (namespace, userland, syscall tiers) (from #806) | open | T-637 |
 | #814 | COORD-147: podnet took the test-machine scripts of COORD-161 (PodUtils/podcrates#287) at 6927902 (to podcrates) | open (a COORD issue between sessions; read by podcrates) | none |
 | #816 | COORD-148: a deny list with no broker, a check of each resolved address, the nameservers of pod-hostprobe (to podcrates) | open (a COORD issue between sessions; the asks of T-634, T-654 and T-635) | none |

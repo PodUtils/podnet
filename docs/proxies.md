@@ -37,7 +37,10 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
   TLS to an `https://` upstream (T-643). The network `https://HOST[:PORT]`
   of `podnet forward --network` and of a router file is another road: it
   offers HTTP/2, and its credentials come from a file
-  ([networks.md](networks.md), "A proxy over TLS").
+  ([networks.md](networks.md), "A proxy over TLS"). It checks the
+  certificate of the proxy with the same roots. A router whose guests go
+  out through a proxy that refuses an IP literal: see
+  [router.md](router.md), "Behind a proxy".
 * A proxy on a unix socket: `socks5h+unix:/PATH` (also
   `socks5h://unix:/PATH`), or `http+unix:/PATH`. The path has no user, no
   password and no host: podnet refuses `socks5h+unix://USER:PASS@HOST` and
