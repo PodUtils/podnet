@@ -543,5 +543,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |
 | #862 | [qa 0.4.0-beta.22] wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 | open | T-727 |
 | #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | open | T-728 |
+| #864 | COORD-163: pod-unit: Linux words for the root check and the probe of the user forms (T-706, T-708) (to podcrates) | open (a COORD issue between sessions; the stopgaps of T-706 and T-708) | none |
+| #865 | COORD-164: pod-core: one refusal of a proxy is named two times in Failure::chain (T-702) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-702) | none |
+| #866 | COORD-165: pod-link: a refused TCP listen names the loopback probe, not the address of the listen (T-723) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-723) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
