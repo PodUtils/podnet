@@ -19,7 +19,7 @@ podnet offline pair accept --offer offer.txt --used ./used < code.txt   # the ei
 podnet offline replica merge ./a.log ./b.log --out merged.log --json
 ```
 
-The exit codes are those of `podnet man exit-status`: 64 for a bad flag or a bad address, 65 for data that does not verify
+The exit codes are those of `podnet man exit-status`: 64 for a bad flag, a bad address or an `--out` file that exists, 65 for data that does not verify
 or a delta from another base, 66 for a missing file or an empty spool, 69 for a carrier or a device that the host cannot
 use, 71 for another failure of the file system, and 77 for a pairing code that was already used. `podnet offline spool
 check` exits 65 and names each fault at its file and offset, or 0 and prints `ok: no fault`.
@@ -41,6 +41,11 @@ the consume and reads the entry afterwards. A process that dies between the writ
 second take writes the body a second time. The spool is at least once, not exactly once: a body that must apply once
 needs an idempotent apply, with the digest of `spool list` as its key. `--out` names a new file: a file that exists exits 64, and
 the entry stays in the spool.
+
+`spool take`, `pair offer` and `pair accept` write `--out` as a new file, and do not write over a file. A file that exists
+exits 64 before any work, with one line: `--out FILE: the file exists; give a new path (COMMAND does not write over a
+file)`. The entry stays in the spool, and the code stays unused. The test
+`each_out_of_offline_refuses_a_file_that_exists_with_64` covers each of the three.
 
 `spool check DIR` reads each file and prints `FILE OFFSET WHY` for each fault, then exits 65; a spool with no fault prints
 `ok: no fault` and exits 0. An entry with a bad checksum, a bad header or a bad length is a fault, and it is not listed by

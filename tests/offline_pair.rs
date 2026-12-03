@@ -200,3 +200,104 @@ fn an_offer_in_a_spool_is_taken_once() {
     );
     assert_eq!(out.status.code(), Some(66), "{out:?}");
 }
+
+/// T-715 (GitHub #851): each `--out` of `offline` that does not write over
+/// a file (`pair offer`, `pair accept`, `spool take`) refuses a file that
+/// exists with exit 64 and one line, and does no work: the file keeps its
+/// bytes, the code stays unused and the entry stays in the spool.
+#[test]
+fn each_out_of_offline_refuses_a_file_that_exists_with_64() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let p = |name: &str| dir.path().join(name).to_str().expect("a path").to_string();
+    key(&dir.path().join("giver"));
+    key(&dir.path().join("taker"));
+    key(&dir.path().join("state"));
+    let code = offer(
+        dir.path(),
+        &dir.path().join("giver"),
+        Path::new(&p("offer")),
+    );
+    std::fs::write(p("body"), "the body of T-715\n").expect("a body");
+    let add = run(
+        dir.path(),
+        &["offline", "spool", "add", &p("spool"), "--file", &p("body")],
+        None,
+    );
+    assert_eq!(add.status.code(), Some(0), "{add:?}");
+    let present = p("present.txt");
+    std::fs::write(&present, "kept\n").expect("a file");
+    let (giver, taker, offer_file, used, spool) =
+        (p("giver"), p("taker"), p("offer"), p("used"), p("spool"));
+    // The arguments, the stdin, and the command that the line names.
+    let rows: [(Vec<&str>, Option<&[u8]>, &str); 3] = [
+        (
+            vec!["pair", "offer", "--key", &giver, "--out", &present],
+            None,
+            "pair offer",
+        ),
+        (
+            vec![
+                "pair",
+                "accept",
+                "--key",
+                &taker,
+                "--offer",
+                &offer_file,
+                "--used",
+                &used,
+                "--out",
+                &present,
+            ],
+            Some(code.as_bytes()),
+            "pair accept",
+        ),
+        (
+            vec!["spool", "take", &spool, "--out", &present],
+            None,
+            "take",
+        ),
+    ];
+    let line = format!(
+        "--out {present}: the file exists; give a new path ({{}} does not write over a file)"
+    );
+    let mut faults = Vec::new();
+    for (args, stdin, command) in &rows {
+        let mut full = vec!["offline"];
+        full.extend(args);
+        let out = run(dir.path(), &full, *stdin);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let want = line.replace("{}", command);
+        if out.status.code() != Some(64) || stderr.lines().count() != 1 || !stderr.contains(&want) {
+            faults.push(format!("{}: {out:?}", full.join(" ")));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert_eq!(std::fs::read_to_string(&present).unwrap(), "kept\n");
+    // No work was done: the code and the entry are still there.
+    let paired = p("paired");
+    let accept = run(
+        dir.path(),
+        &[
+            "offline",
+            "pair",
+            "accept",
+            "--key",
+            &taker,
+            "--offer",
+            &offer_file,
+            "--used",
+            &used,
+            "--out",
+            &paired,
+        ],
+        Some(code.as_bytes()),
+    );
+    assert_eq!(accept.status.code(), Some(0), "{accept:?}");
+    let taken = p("taken");
+    let take = run(
+        dir.path(),
+        &["offline", "spool", "take", &spool, "--out", &taken],
+        None,
+    );
+    assert_eq!(take.status.code(), Some(0), "{take:?}");
+}
