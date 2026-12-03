@@ -17432,6 +17432,14 @@ whose `Proxy` has no TLS hop to the proxy. A host whose only way out is an HTTPS
 cargo test --test road_network
 ```
 
+## Correction
+
+2026-12-03: `ci` 47084515338 on `2289da7f` failed the jobs `restricted-host` (bind(AF_INET) refused) and
+`no-loopback` in `a_blocking_tunnel_through_an_https_proxy_is_invalid_input`
+(`crates/podnet-core/src/connect/tests.rs`): the test bound `127.0.0.1` with no check of the host. The test now
+starts with `pod_testkit::need_loopback!()`, as the other loopback tests of the file do. `cargo test -p podnet-core
+connect::`: ok.
+
 ## Done
 
 2026-12-03, commit 38d53feb (`T-614, T-639: take an https:// proxy of the process; take the stand-ins of
@@ -17445,14 +17453,6 @@ T-643. Tests: `cargo test -p podnet --test road_network`, 5 passed, with
 wrong password: 407; no password in the output); `cargo test -p podnet-core connect::`, 4 passed;
 `cargo test -p podnet --lib doctor::`, 36 passed; `cargo test -p podnet-serve relay`, 38 passed. No CI run (the
 branch is not pushed).
-
-## Correction
-
-2026-12-03: `ci` 47084515338 on `2289da7f` failed the jobs `restricted-host` (bind(AF_INET) refused) and
-`no-loopback` in `a_blocking_tunnel_through_an_https_proxy_is_invalid_input`
-(`crates/podnet-core/src/connect/tests.rs`): the test bound `127.0.0.1` with no check of the host. The test now
-starts with `pod_testkit::need_loopback!()`, as the other loopback tests of the file do. `cargo test -p podnet-core
-connect::`: ok.
 
 # T-615: offline announce gives a raw I/O error and exit 1 on a host with no UDP
 
@@ -20284,3 +20284,44 @@ line, the warning that names the first hop, and each connect fails in less than 
 socket that refuses the target, before the same `https://` hop, gives one line `upstream for lab.test:80 failed`
 and no warning. `cargo test --test pod_error_lines a_chain`: 1 passed. Control: with `lib.rs` of `ef041f5f`, the
 6 rows fail (a second warning for the later hop). `docs/pods.md` says that the pod probes the first hop only.
+
+# T-730: wg serve: the error of a fault of the parse names the WireGuard file two times
+
+**Source:** the work of T-727 (2026-12-03): `podnet wg serve wgm.conf` with `MTU = 9001` prints `podnet: wgm.conf: the
+WireGuard file wgm.conf: line 4: MTU "9001" is not a number from 576 to 9000`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+An error line of `wg serve` for a fault of the parse of its file names the file two times. The rule of the error
+lines is one cause and one address, one time.
+
+## Premise
+
+- Read: `src/networks/wg_serve.rs` (`read`). It put the path of the file in front of each error of
+  `wg_quick::read_file`. Each error of `read_file` (`crates/podnet-vnet/src/wg_quick.rs`) names the file already.
+  The faults of `check` do not name the file, so they keep the prefix.
+- `src/networks/wg.rs` (`wg:FILE`) does not add the path: it is correct.
+
+## Approach
+
+1. `read` keeps the line of `read_file` as it is, with the class usage (exit 64).
+2. The table test of the faults of the file gets a row of a fault of the parse (an MTU above 9000 and a key that is
+   not known), and each row checks that the line names the file one time.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib wg_serve_file_faults_are_one_usage_line
+```
+
+## Done
+
+2026-12-03. `src/networks/wg_serve.rs` (`read`). Test: `wg_serve_file_faults_are_one_usage_line` of
+`src/networks/wg_serve_tests.rs` (8 rows: the 6 faults of the check, `MTU = 9001` and a key `Bogus`; each line is
+one line, has the class usage, and names `s.conf` one time): ok. Before the fix, the rows of the parse named the
+file two times.

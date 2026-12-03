@@ -106,9 +106,11 @@ fn holds((net, prefix): (Ipv4Addr, u8), ip: Ipv4Addr) -> bool {
     u32::from(ip) & mask(prefix) == u32::from(net) & mask(prefix)
 }
 
-/// Read and check the file. A fault is one line that names the file.
+/// Read and check the file. A fault is one line that names the file one
+/// time: each error of `wg_quick::read_file` names it already (T-730).
 pub fn read(path: &Path) -> Result<ServeFile, Failure> {
-    let conf = wg_quick::read_file(path).map_err(|e| usage(path, format!("{e:#}")))?;
+    let conf = wg_quick::read_file(path)
+        .map_err(|e| Failure::new(Stage::Connect, Class::Usage, format!("{e:#}")))?;
     check(&conf).map_err(|text| usage(path, text))
 }
 

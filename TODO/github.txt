@@ -559,8 +559,8 @@
 858 issue closed
 859 issue closed
 860 issue closed
-861 issue open
-862 issue open
+861 issue closed
+862 issue closed
 863 issue closed
 864 issue open
 865 issue open

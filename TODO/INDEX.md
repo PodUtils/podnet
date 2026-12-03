@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**704 entries: 9 open, 6 partial, 25 blocked, 664 done.**
+**705 entries: 7 open, 6 partial, 25 blocked, 667 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 4 | 3 | 9 | 336 | 352 |
-| P3 | 5 | 2 | 14 | 230 | 251 |
-| **All** | 9 | 6 | 25 | 664 | 704 |
+| P2 | 3 | 3 | 9 | 337 | 352 |
+| P3 | 4 | 2 | 14 | 232 | 252 |
+| **All** | 7 | 6 | 25 | 667 | 705 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -750,3 +750,4 @@ M8 Overlays, M9 Later.
 | [T-727](fixes.md) | P3 | S | M5 | defect | done | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
 | [T-728](fixes.md) | P2 | S | M5 | defect | done | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |
+| [T-730](fixes.md) | P3 | S | M5 | defect | done | wg serve: the error of a fault of the parse names the WireGuard file two times |

@@ -413,6 +413,8 @@ fn wg_serve_file_faults_are_one_usage_line() {
         ),
         (format!("[Interface]\nPrivateKey = {key}\nListenPort = 51820\nAddress = 10.9.0.1/24\n{peer}{peer}"), "PublicKey of an earlier"),
         (format!("[Interface]\nPrivateKey = {key}\nListenPort = 51820\nAddress = 10.9.0.1/24\n{peer}PresharedKey = c2hvcnQ=\n"), "32 bytes"),
+        (format!("[Interface]\nPrivateKey = {key}\nListenPort = 51820\nAddress = 10.9.0.1/24\nMTU = 9001\n{peer}"), "576 to 9000"),
+        (format!("[Interface]\nPrivateKey = {key}\nListenPort = 51820\nAddress = 10.9.0.1/24\nBogus = 1\n{peer}"), "no field \"bogus\""),
     ] {
         let path = dir.path().join("s.conf");
         std::fs::write(&path, &text).unwrap();
@@ -420,6 +422,9 @@ fn wg_serve_file_faults_are_one_usage_line() {
         assert_eq!(err.class, Class::Usage, "{text}");
         assert!(err.text().contains(word), "{word}: {}", err.text());
         assert!(!err.text().contains('\n'), "{}", err.text());
+        // T-730: the line names the file one time, for a fault of the
+        // parse and for a fault of the check.
+        assert_eq!(err.text().matches("s.conf").count(), 1, "{}", err.text());
     }
     let good = format!(
         "[Interface]\nPrivateKey = {key}\nListenPort = 51820\nAddress = 10.9.0.1/24\n{peer}"
