@@ -2739,7 +2739,7 @@ alternates re-read takes effect without a restart."
 - `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:205` says
   "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
   `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
-  (`src/warp/mod.rs:185` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
+  (`src/warp/mod.rs:186` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
   (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `spawn_pool_refresh`, after a mint) changes the next run only.
 - The rest of the row exists. `PodUtils/podcrates:crates/pod-relay/src/failures.rs` keeps a record of each host:
   a host that failed is tried last for 10 minutes (`WINDOW`), two short sessions in a row rest a host for 5 minutes

@@ -395,7 +395,8 @@ The commands:
 
 ## Other flags of `podnet tunnel`
 
-* `--ha-connections N` (1 to 8; default 2, else `ha-connections` of `--config`): the number of edge
+* `--ha-connections N` (1 to 8; default `ha-connections` of `--config`, else 1 for a quick tunnel and 2 for a
+  named tunnel, as `Config::connections` of `pod-cloudflare`): the number of edge
   connections. When the edge loses one, the others carry the visitors. The edge chooses the connection of
   each request, and one request uses one connection, so more connections do not make one transfer faster.
 * `--qr` prints the public URL as a QR code. `--json` prints JSON lines in place of text lines (see

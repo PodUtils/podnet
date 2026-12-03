@@ -2880,7 +2880,7 @@ Tests: a 0644 file becomes 0600 after `save`; a symlink is replaced; `load` refu
 
 ## Problem
 
-`docs/protocol.md:210` says the alternates are the first 3 hosts of the pool. The text after it says the default relay uses 6 hosts until a pool is cached. The code takes 3 (`MAX_ALTERNATES`, src/relay_pool.rs lines 39 and 119 at `7c5f87e`; the file went to `pod-relay` of PodUtils/podcrates). The seed has 6 endpoints (`ajam-relay.toml`). A connect with no pool tries the primary and 3 hosts. The stagger is 2 s each (`src/ws_relay.rs:206`).
+`docs/protocol.md:211` says the alternates are the first 3 hosts of the pool. The text after it says the default relay uses 6 hosts until a pool is cached. The code takes 3 (`MAX_ALTERNATES`, src/relay_pool.rs lines 39 and 119 at `7c5f87e`; the file went to `pod-relay` of PodUtils/podcrates). The seed has 6 endpoints (`ajam-relay.toml`). A connect with no pool tries the primary and 3 hosts. The stagger is 2 s each (`src/ws_relay.rs:206`).
 
 ## Premise
 
@@ -8583,7 +8583,7 @@ Let's Encrypt, not the pinned MASQUE key (it is an extra candidate of the script
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -8615,11 +8615,6 @@ python3 scripts/check-workflows.py
 # live: the step passes; a warning "T-414" names a recovery that needed a client
 ```
 
-## Blocker
-
-COORD-144 (PodUtils/podnet#802, to podcrates): `pod-warp` idle MASQUE HTTP/2 TCP RST detection. Steps 1 to 3 of
-podnet are done.
-
 ## Correction
 
 2026-11-17, steps 1 and 2 in `.github/workflows/live.yml`, the step "WARP proxy". Step 3 waits for the next warning.
@@ -8646,6 +8641,17 @@ that sent TCP RST (`SO_LINGER=1,0`) after 8 s idle. `pod_warp::session` logged n
 `20:36:32Z`); only when a client arrived at `20:36:32.115Z` (and failed with `curl` exit 97, SOCKS5 error 4) did
 `pod_warp::session` log `connection reset` and open a new session (`20:36:32.549Z`). Evidence filed in COORD-144
 (PodUtils/podnet#802, to podcrates).
+
+## Done
+
+2026-12-03, the take of podcrates `v0.88.0` (T-732, commit `8964f714`; PodUtils/podnet#802 ask 1,
+PodUtils/podcrates@T-1684): an idle MASQUE session over HTTP/2 sends a PING after `NetSettings::keepalive`
+(`pod_warp::net::KEEPALIVE`, 5 s), so a proxy that ended the session is found and `Live` opens a new one with no packet
+of a client. The crate's test `an_idle_session_that_a_proxy_cut_comes_back_with_no_packet_of_a_client`
+(`PodUtils/podcrates:crates/pod-warp/tests/live_session.rs`)
+holds the case of step 3 (a proxy that ends the far side of an idle session). podnet's `ip::net_settings` takes
+`..NetSettings::default()`; the test `warp::ip::tests::the_settings_keep_the_keepalive_of_an_idle_session` pins the 5 s:
+`cargo test -p podnet --lib warp::ip` passes (2 passed). The step "WARP proxy" of `live` keeps its warning "T-414".
 
 # T-415: live: the first request through the WARP proxy gets a reset 5 s after the start
 
@@ -10948,7 +10954,8 @@ cargo test -p podnet --test transfer_relay -- transfer_over_the_relay_crosses_th
 
 2026-11-26, the take of `v0.86.0` (T-612). The test `a_move_over_the_cap_of_the_relay_is_refused` (48 MiB fits 64 MiB; 63 and 64 MiB do not; 160 KiB under 1 MiB with the window of the pair does not) passes, and `transfer_over_the_relay_crosses_the_cap` passes.
 
-2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#756, PodUtils/podcrates@T-1450 to T-1452): the
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#756, PodUtils/podcrates@T-1450,
+PodUtils/podcrates@T-1451, PodUtils/podcrates@T-1452): the
 window of `pod-session` counts the head of each record, and `move_under(cap, window)` is the cap less 862,659 bytes
 with the window of the pair. Under 1 MiB the largest move is 185,917 bytes; under 64 MiB it is 66,246,205 bytes, so a
 move of 63 MiB now fits. The test `relay_reverse::resume::tests::a_move_over_the_cap_of_the_relay_is_refused` pins each
@@ -11412,7 +11419,7 @@ step "Throughput through WARP, 1 to 16 MiB" (`scripts/live-throughput.sh`); the 
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -11440,11 +11447,6 @@ first POST of 1 MiB, the same way. Each other request of the step passed.
 sh scripts/live-throughput.sh target/release/podnet quic "1 4 16" warp
 ```
 
-## Blocker
-
-COORD-144 (PodUtils/podnet#802, to podcrates): decision on whether `pod-cloudflare` defaults quick tunnels to
-`ha_connections = 1` (matching `cloudflared`) while keeping `2` for named tunnels.
-
 ## Correction
 
 2026-11-20: `live` 44712072334 on `ab0612d` (the take of podcrates `v0.79.0`, T-501) failed in the step "Throughput
@@ -11467,6 +11469,18 @@ each). QUIC over WARP (`--ha-connections 1`, 5 rounds x (1 MiB POST + 20 GETs)) 
 200 and 0 HTTP 530s before `api.trycloudflare.com` returned HTTP 429 (error 1015, Retry-After 3600 s). Source check of
 `cloudflare/cloudflared:cmd/cloudflared/tunnel/quick_tunnel.go` confirms `cloudflared` overrides `ha-connections` to
 `1` for every quick tunnel (`sc.c.Set(flags.HaConnections, "1")`). Handed off to `podcrates` in COORD-144 (#802).
+
+## Done
+
+2026-12-03, the take of podcrates `v0.88.0` (T-732, commit `8964f714`; PodUtils/podnet#802 ask 2,
+PodUtils/podcrates@T-1685): `pod_cloudflare::Config::ha_connections` is `Option<u8>`, and `Config::connections()`
+gives 1 (`QUICK_CONNECTIONS`) for a quick tunnel and 2 (`NAMED_CONNECTIONS`) for a named tunnel, as cloudflared does
+for a quick tunnel. podnet sets `Some(n)` from `--ha-connections` (`src/cli/opts.rs`) and the plan of `tunnel --check`
+reads `Config::connections()` (`src/preflight.rs`). The help of `--ha-connections`, `docs/tunnels.md` and
+`docs/protocol.md` give the two defaults. The test `startup::the_config_file_gives_the_protocol_and_the_connections`
+checks that a quick tunnel with no value plans 1 connection, the file's value, and the flag's value:
+`cargo test -p podnet --test cli -- the_config_file_gives` passes (1 passed). The measurements of 2026-11-27 saw no
+HTTP 530 with 1 or 2 connections; the live step "Throughput through WARP" now runs with one connection.
 
 # T-489: Take podcrates v0.74.0
 

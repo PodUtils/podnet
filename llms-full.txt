@@ -283,7 +283,7 @@ podnet tunnel
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -558,7 +558,7 @@ podnet tunnel inspect
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -704,7 +704,7 @@ podnet tunnel inspect list
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -854,7 +854,7 @@ podnet tunnel inspect show
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -1006,7 +1006,7 @@ podnet tunnel inspect replay
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -1151,7 +1151,7 @@ podnet tunnel inspect clear
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -1322,7 +1322,7 @@ podnet serve
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -1660,7 +1660,7 @@ podnet share
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -1959,7 +1959,7 @@ podnet git serve
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -4683,7 +4683,7 @@ podnet demo
         carry the visitors. The edge chooses the connection of each request,
         and one request uses one connection, so more connections do not make
         one transfer faster. Default: ha-connections of the file of tunnel
-        --config, else 2.
+        --config, else 1 for a quick tunnel and 2 for a named tunnel.
     --protocol PROTOCOL
         Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto (quic,
         then http2). Default: protocol of the file of tunnel --config, else
@@ -18225,7 +18225,8 @@ The commands:
 
 ## Other flags of `podnet tunnel`
 
-* `--ha-connections N` (1 to 8; default 2, else `ha-connections` of `--config`): the number of edge
+* `--ha-connections N` (1 to 8; default `ha-connections` of `--config`, else 1 for a quick tunnel and 2 for a
+  named tunnel, as `Config::connections` of `pod-cloudflare`): the number of edge
   connections. When the edge loses one, the others carry the visitors. The edge chooses the connection of
   each request, and one request uses one connection, so more connections do not make one transfer faster.
 * `--qr` prints the public URL as a QR code. `--json` prints JSON lines in place of text lines (see
@@ -22796,8 +22797,9 @@ removes `serialized_headers`, `quick_reconnects`, `allow_remote_config`,
 The answers of HTTP/2 always carry the serialized header (section 3.2).
 
 cloudflared makes one connection for a quick tunnel (`ha-connections` is
-set to 1 in `quick_tunnel.go`) and four for a named tunnel. podnet makes two
-by default for both (`--ha-connections`, 1 to 8). The extra connections are
+set to 1 in `quick_tunnel.go`) and four for a named tunnel. podnet makes one
+for a quick tunnel and two for a named tunnel by default (`--ha-connections`,
+1 to 8; `Config::connections` of `pod-cloudflare`). The extra connections are
 for redundancy: each one registers with the edge, and the edge chooses the
 connection of each visitor request. One request (one stream) uses one
 connection, so `--ha-connections` does not make one transfer faster; it can

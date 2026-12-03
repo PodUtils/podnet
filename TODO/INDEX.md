@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**707 entries: 1 open, 6 partial, 25 blocked, 675 done.**
+**707 entries: 1 open, 6 partial, 23 blocked, 677 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 1 | 1 | 2 | 97 | 101 |
-| P2 | 0 | 3 | 9 | 341 | 353 |
-| P3 | 0 | 2 | 14 | 236 | 252 |
-| **All** | 1 | 6 | 25 | 675 | 707 |
+| P2 | 0 | 3 | 8 | 342 | 353 |
+| P3 | 0 | 2 | 13 | 237 | 252 |
+| **All** | 1 | 6 | 23 | 677 | 707 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -458,7 +458,7 @@ M8 Overlays, M9 Later.
 | [T-411](fixes.md) | P2 | S | M5 | defect | done | live: speed.cloudflare.com answers HTTP 429 to the shared address of WARP, and the rate check fails |
 | [T-412](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.66.0 |
 | [T-413](fixes.md) | P2 | S | M5 | defect | done | live: warp scan gets no answer from a front door once, and the step fails |
-| [T-414](fixes.md) | P2 | S | M5 | defect | blocked | live: after a kill of its MASQUE connection, the WARP proxy opens no new session in 60 s |
+| [T-414](fixes.md) | P2 | S | M5 | defect | done | live: after a kill of its MASQUE connection, the WARP proxy opens no new session in 60 s |
 | [T-415](fixes.md) | P2 | S | M5 | defect | partial | live: the first request through the WARP proxy gets a reset 5 s after the start |
 | [T-416](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.67.0 |
 | [T-417](crates.md) | P2 | S | M3 | chore | done | One durable replace of a private file: podnet's copies call `pod_core::files::replace_private` |
@@ -532,7 +532,7 @@ M8 Overlays, M9 Later.
 | [T-485](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.72.0 |
 | [T-486](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.73.0 |
 | [T-487](fixes.md) | P1 | S | M5 | release | done | The image on ghcr.io: an attestation of its provenance, and its digests in the release notes |
-| [T-488](fixes.md) | P3 | S | M5 | research | blocked | A quick tunnel with two edge connections gets HTTP 530 for some requests |
+| [T-488](fixes.md) | P3 | S | M5 | research | done | A quick tunnel with two edge connections gets HTTP 530 for some requests |
 | [T-489](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.74.0 |
 | [T-490](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.75.0 |
 | [T-491](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.76.0 |

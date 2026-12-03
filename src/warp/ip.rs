@@ -149,4 +149,14 @@ mod tests {
         assert!(format!("{err:#}").contains(CC_VARIABLE), "{err:#}");
         assert_eq!(parse_cc("Reno").unwrap(), CongestionControl::Reno);
     }
+
+    // T-414 (PodUtils/podnet#802 ask 1): the settings of podnet keep the
+    // keepalive of `pod-warp` (5 s): an idle MASQUE session over HTTP/2 sends
+    // a PING, so a proxy that ended it is found with no packet of a client.
+    #[test]
+    fn the_settings_keep_the_keepalive_of_an_idle_session() {
+        let settings = net_settings();
+        assert_eq!(settings.keepalive, pod_warp::net::KEEPALIVE);
+        assert_eq!(settings.keepalive, std::time::Duration::from_secs(5));
+    }
 }

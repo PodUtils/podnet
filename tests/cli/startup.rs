@@ -415,9 +415,14 @@ fn the_environment_is_checked_alike() {
 }
 
 /// Issue 171: protocol and ha-connections of a config file are used; a
-/// flag wins over the file.
+/// flag wins over the file. T-488 (PodUtils/podnet#802 ask 2): with no
+/// value, a quick tunnel opens one edge connection.
 #[test]
 fn the_config_file_gives_the_protocol_and_the_connections() {
+    let out = podnet(&["tunnel", "--check", "--json", "--hello-world"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["plan"]["ha_connections"], 1, "{doc}");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.yml");
     std::fs::write(

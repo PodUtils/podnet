@@ -31,7 +31,7 @@ pub(crate) struct TunnelOpts {
     /// carry the visitors. The edge chooses the connection of each request,
     /// and one request uses one connection, so more connections do not make
     /// one transfer faster. Default: ha-connections of the file of
-    /// tunnel --config, else 2.
+    /// tunnel --config, else 1 for a quick tunnel and 2 for a named tunnel.
     #[arg(long, global = true, value_parser = clap::value_parser!(u8).range(1..=8))]
     pub(crate) ha_connections: Option<u8>,
     /// Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto
