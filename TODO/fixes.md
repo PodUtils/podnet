@@ -18443,7 +18443,7 @@ target and `road_network` passed. No CI run (the branch is not pushed).
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18486,6 +18486,33 @@ in `doctor_quick_ends_in_the_limit` (`tests/doctor.rs`). The lower bound of 14 s
 `select!` (the lookup of the STUN names of `nat_check::nat` through `resolve::plain()`, the clock, the SSH relay),
 and the rows that run after the deadline with no bound (`git_check::git`, `carrier_check::carriers`,
 `census::local`).
+
+2026-12-03, measured (temporary debug lines of each part of the run, six busy loops on 4 CPUs, load 9): no part after
+the end blocks. Each part after the end ended in 0.03 s (13.506 s to 13.527 s of the run), and the print and the exit
+took 0.32 s. The time was in the launch: from the start of the process to the start of the run 4.1 to 5.8 s
+(1.2 s with no busy loop). `main` built the model of the commands (`podnet::manual::manual`) for each line with
+`--json`, also for a line that asks for no help: 1.08 s of CPU in a debug build (`podnet doctor --shape --json` 1.16 s,
+`podnet doctor --shape` 0.05 s). The test measured its launch with `podnet --version`, which has no `--json`. At 05:04
+the whole run took 17.8 to 19.6 s. A second fault: each `select!` against the end had no order, so a part that ended
+before the end got `unknown` in about one run of two when the run looked at it after the end (`udp`,
+`masque_udp443`).
+
+## Done
+
+2026-12-03, commits `49d49bb0` and `fd2ea8c9`. `main` builds the model of the commands only for a line that can ask
+for help (`asks_help` in `src/cli/help.rs`, the launch under the busy loops now 0.14 to 0.26 s). The limit of
+`--quick` counts from the launch (`doctor::mark_launch`, the first line of `main`): the run gets 15 s less the launch
+less `QUICK_RESERVE` (0.75 s for the print and the exit). The rows `git`, `carriers` and `local` run on threads of
+their own from the start of the run, and each gets `unknown` at the end (`runner::bounded`); `udp` and the two lanes
+wait through `bounded` too, and each `select!` against the end is `biased`. The exit of `podnet doctor` does not wait
+for a blocking probe (`shutdown_timeout` of 0). By hand under six busy loops: 14.57 to 14.72 s for the whole command,
+each row true. `cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit` under six busy loops (load
+10): 15.14, 15.36 and 15.18 s (the test runs `podnet --version` three times too); the whole file 11 passed, 17.07 s
+under the load, 16.43 s alone. `cargo test -p podnet --lib doctor::runner`: 3 passed, among them
+`a_part_that_blocks_past_the_end_is_unknown_and_the_run_ends_in_time` (five rows: no part, `git`, `carriers`,
+`local`, each part blocks) and `a_part_that_ended_before_the_end_keeps_its_row`; the controls (no `biased`, a block in
+the wait) fail both. `cargo test -p podnet --bin podnet the_cheap_test_of_help`: 1 passed (nine lines). `docs/doctor.md`
+has the new budget.
 
 # T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release
 
