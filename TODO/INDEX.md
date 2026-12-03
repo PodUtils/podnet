@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**639 entries: 6 open, 7 partial, 23 blocked, 603 done.**
+**639 entries: 5 open, 7 partial, 23 blocked, 604 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 6 | 2 | 9 | 313 | 330 |
+| P2 | 5 | 2 | 9 | 314 | 330 |
 | P3 | 0 | 3 | 11 | 194 | 208 |
-| **All** | 6 | 7 | 23 | 603 | 639 |
+| **All** | 5 | 7 | 23 | 604 | 639 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -684,4 +684,4 @@ M8 Overlays, M9 Later.
 | [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
-| [T-659](fixes.md) | P2 | S | M5 | defect | open | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
+| [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |

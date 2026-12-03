@@ -18172,7 +18172,7 @@ run.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18207,3 +18207,17 @@ T-589. The FAIL of the sub-step `doctor` did not reach the run.
 cargo test -p podnet --test live_scripts
 shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh
 ```
+
+## Done
+
+2026-12-03, the commit of this entry. `scripts/live-step.sh` excuses a failed step by a cause only when no line of the
+step is a FAIL verdict of a sub-step (`^FAIL ` or `step NAME: FAIL`); it then prints
+`live-step: a sub-step gave FAIL; the cause of another sub-step does not excuse it (T-659)` and keeps the exit code.
+The sub-step `doctor` of `scripts/test_in_box.sh` gives `skip` when the leg `quic+warp` is `unknown` with the reason of
+WARP's door and `quic` and `http2` are refused; the `jq` rule gives `true` on the doctor JSON of 46754506023 and
+`false` with the leg `fail`. `docs/maintenance.md` gives the rule. The test that reproduces the report:
+`the_live_step_shell_excuses_a_cause_only_for_the_command_that_met_it` (`tests/live_scripts.rs`), nine stand-in steps,
+one of them the lines of the box of 46754506023. Control: on the script before the fix the test fails at that case
+(exit 0, want 1). After the fix: `cargo test -p podnet --test live_scripts` gives 2 passed.
+`shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh`: no finding. The doctor FAIL of 46754506023 is
+the outage of WARP's door (T-406, blocked), not a fault of podnet. The proof on the runner is the next `live` run.
