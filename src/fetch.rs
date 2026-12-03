@@ -19,7 +19,7 @@ pub use pod_proxy::client::{Request, MAX_BODY};
 pub use pod_proxy::http::Response;
 
 use crate::egress::Refusal;
-use crate::hop::{self, AtHop, Hop};
+use crate::hop::{self, AtHop};
 
 /// The client of the process.
 fn client() -> &'static pod_proxy::Client {
@@ -108,6 +108,7 @@ pub(crate) fn failed(failure: Failure, what: &str) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hop::Hop;
     use pod_core::{BoxFuture, Connected, Dial, Target};
     use std::sync::Arc;
     use std::time::Duration;
