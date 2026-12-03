@@ -3240,7 +3240,7 @@ the router for the proxy of the process: `direct` does not read `HTTPS_PROXY`).
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -3265,6 +3265,12 @@ MITM face. The test of T-636 (`src/router/guest/proxy_tests.rs`) keeps its own s
 ```sh
 cargo test --lib router::guest::proxy_tests
 ```
+
+## Blocker
+
+podcrates acts: the four asks of COORD-152 (GitHub #820) for `pod_egress::standin`. What unblocks it: a tag of
+podcrates with them; then step 2.
+
 
 # T-674: route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`)
 
