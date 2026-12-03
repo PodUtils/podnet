@@ -19523,3 +19523,236 @@ One fault gives two codes in one command family, and one line is the raw error o
 ```sh
 cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
 ```
+
+# T-716: forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value
+
+**Source:** GitHub #852 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet forge clone --seed seed --expect 5239f0386e d5` (10 hex digits) and an `--expect` of 42 digits clone the seed and exit 65 `the checkout hash does not match`. `--expect zz` exits 64. The help of `--expect`: the 40 hex digits, or 64 for a SHA-256 repository; `man exit-status` 64: a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A value of the wrong length is not refused as a bad value, and the line does not name the length.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Refuse an `--expect` that is not 40 or 64 hex digits before the clone: exit 64 with the length and the forms (`git rev-parse HEAD` gives the 40 digits).
+2. A table test of the lengths and the characters.
+
+## Prove
+
+```sh
+cargo test --workspace an_expect_of_the_wrong_length_exits_64
+```
+
+# T-717: link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2
+
+**Source:** GitHub #853 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@nohost.invalid:19099 --carrier quic` (or `udp`) exits 69 with `the resolution of nohost.invalid: failed to lookup address information: Name does not resolve`; `tcp`, `ws` and `h2` exit 68 with the step `--resolve HOST=IP`. `man exit-status` 68: the address of a peer does not resolve.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The UDP carriers resolve with another path, which gives another code, the words of the library, and no step.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The `quic` and `udp` carriers resolve through the resolver chain of podnet (the pins of `--resolve` apply) and give 68 with the line and the step of `tcp`.
+2. A table test over the carriers: a name under `.invalid` gives 68 and one line with the step.
+
+## Prove
+
+```sh
+cargo test --workspace a_name_that_does_not_resolve_exits_68_on_each_carrier
+```
+
+# T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
+
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1293`: 69 when no listener answers.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The UDP carriers do not read the ICMP port unreachable of a connected UDP socket.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Use a connected UDP socket and read ECONNREFUSED: exit 69 at once with `no listener answers at ADDRESS` and the step. Where the code is in `pod-link` or `quinn`, read the error in podnet if it surfaces, and write a COORD issue `(to podcrates)` if it does not.
+2. A table test over `quic` and `udp`: a closed loopback port exits 69 in less than 2 s.
+
+## Prove
+
+```sh
+cargo test --workspace a_closed_port_exits_69_at_once_on_the_udp_carriers
+```
+
+# T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
+
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:127`: one line, the cause, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The error chain keeps the Debug form of the TLS error under the line of podnet.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The line of an unpinned key is one line of podnet: the key once (the fingerprint form), and the step (check `--peer`, or add the key to the allow list). Cut the chain under it. If the Debug form comes from `pod-link` or `pod-tls`, cut it in podnet and write a COORD issue `(to podcrates)`.
+2. A table test over the carriers: the line has the key once, no `(` of a Debug form, and the step.
+
+## Prove
+
+```sh
+cargo test --workspace an_unpinned_key_gives_one_line_with_the_key_once
+```
+
+# T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
+
+**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:107`: a command with a local listener puts each listener in `listens`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The common key of the ready document misses the doors after the first.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `listens` holds each door of the list, in the order of the list; `podnet ps` shows each.
+2. A test of the ready and the detached document with two and four carriers.
+
+## Prove
+
+```sh
+cargo test --workspace listens_holds_each_door_of_a_list_of_carriers
+```
+
+# T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
+
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:861`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The LOSS text is the raw text of the TLS library, with a link for programmers of that library.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Map the unexpected EOF of TLS to `the far end closed the connection with no TLS close`; keep the raw text out of the lines (it may go to the debug log).
+2. A test of the loss line for an EOF with no close_notify.
+
+## Prove
+
+```sh
+cargo test --workspace a_loss_line_names_the_close_in_the_words_of_podnet
+```
+
+# T-722: net doctor: a bad --network spec gives a fail row and exits 0, not 64
+
+**Source:** the work of T-698 (2026-12-03): `podnet net doctor --network bogus://x` shows a row `fail` for the spec and exits 0. `podnet forward --network bogus://x` exits 64 for the same value. `man exit-status` 64: a bad command line, a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A value of `--network` that no parser takes is a fault of the command line, not a verdict of a check of the host. The doctor reports it as a row and exits 0.
+
+## Premise
+
+- Read: the report of the work of T-698. `docs/exit-codes.md:26` (a doctor gives 1 when no leg works; its job is the check).
+- Not read: the code of `net doctor`.
+
+## Approach
+
+1. Parse each `--network` before the checks: a spec that does not parse exits 64 with the line of `forward --network`.
+2. A spec that parses and does not work keeps its row (`fail`) and the exit code of the doctor.
+3. A table test: a bad spec exits 64; a good spec to a dead proxy gives a `fail` row.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
+```
+
+# T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
+
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:127`: one line, the cause, the address once, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line of `link listen` names a probe of the loopback (and `::1`, which the command did not give) in place of the address of the command, and gives no step.
+
+## Premise
+
+- Read: the text of the issue. T-704 makes one text for a refused bind in the other commands.
+- Not read: the code of the TCP carriers of `link listen`.
+
+## Approach
+
+1. The TCP carriers of `link listen` give the text of T-704 for a refused bind: the address of the command once, the cause, and the step (the `unix` carrier, `podnet net doctor`).
+2. Add the rows of `link listen` (`tcp`, `ws`, `h2`) to the table test of T-704.
+
+## Prove
+
+```sh
+cargo test --workspace a_refused_bind_gives_one_text_in_each_command
+```

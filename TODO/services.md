@@ -2292,6 +2292,12 @@ cargo todo check
 
 Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "A hardened system service" passes: the unit starts under systemd.
 
+2026-12-03, the second fix after `ci` 3342c207: on a runner (checkout under `/home/runner`), `service install web -- status`
+with no root exited 78 (the place of the binary) before 77 (root), and `service_print_unit_is_hardened` failed.
+`install` now checks root (77) and systemd (69) first, then the place of the binary (78): the first step that a user
+must take comes first. Check: a copy of the binary under `/root`, as root with no systemd: exit 69. `cargo test -p
+podnet-core --lib -- system_unit`: 7 passed.
+
 # T-220: `relay node` as a system service, with no operator act (PodUtils/podcrates#35, A-N-12)
 
 **Source:** PodUtils/podcrates#35 (cfb), ask A-N-12, routed by PodUtils/podcrates#40.
