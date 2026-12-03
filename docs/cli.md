@@ -46,6 +46,26 @@ start, at most 1048576. `podnet status` shows it in `nofile`. `warp exec`,
 `warp shell`, `warp run` and `autostart run` keep the limit of the shell for
 the program.
 
+The key `relay` of `podnet status` gives the time that is left of each relay
+token and of each stored pair (T-683). It reads the files of the state
+directory only, and it never shows a token:
+
+* `tokens`: the cached token of each deployment that podnet uses (the default
+  relay, and each host of `PODNET_RELAY`): `deployment`, `minted_at`.
+* `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
+  podnet cannot read has `error` in place of the time.
+* Each token and each pair has `expires` (ms since the epoch), `expires_in`
+  (s, 0 after the expiry), `left` (words) and `state`: `valid`, `expiring`
+  (less than 10 minutes left: `pod-relay` mints a new token before that) or
+  `expired`.
+* `token_variable`: `PODNET_RELAY_TOKEN` is set. podnet then sends that token
+  and does not use a cached token.
+
+`--relay-budget SIZE` (or `PODNET_RELAY_SESSION_BUDGET`) of `tunnel`, `serve`,
+`share` and `demo` lowers the bytes of one session through the relay
+([relay.md](relay.md), "Hosts and limits"). A value that does not parse, or
+that is less than 1 MiB, exits 64 before the command starts.
+
 With `--json`, `podnet tunnel`, `serve`, `share` and `demo` write JSON lines on
 stdout in place of the text lines. A line with `"event": "ready"` gives
 `url`, `tunnel_id`, `locations` and `leg` (and `pin` for `share`). `leg` is

@@ -502,3 +502,57 @@ fn a_global_flag_before_pod_does_not_panic() {
     assert_eq!(out.status.code(), Some(64), "{}", stderr(&out));
     assert!(stderr(&out).contains("-x"), "{}", stderr(&out));
 }
+
+/// T-681: a session budget of the relay that does not parse, or that is
+/// less than 1 MiB, exits 64 before the command starts, with one line that
+/// names the flag or the variable. Rows: (the arguments, the variable, the
+/// name in the line).
+#[test]
+fn a_bad_relay_budget_exits_64_and_names_its_setting() {
+    let state = tempfile::tempdir().unwrap();
+    let rows: &[(&[&str], Option<&str>, &str)] = &[
+        (
+            &["ports"],
+            Some("lots"),
+            "PODNET_RELAY_SESSION_BUDGET: \"lots\" is not a size",
+        ),
+        (
+            &["status"],
+            Some("512KiB"),
+            "PODNET_RELAY_SESSION_BUDGET: \"512KiB\" is less than 1 MiB",
+        ),
+        (
+            &["serve", "--check", "--relay-budget", "1KiB", "."],
+            None,
+            "--relay-budget: \"1KiB\" is less than 1 MiB",
+        ),
+        (
+            &[
+                "tunnel",
+                "--check",
+                "--relay-budget",
+                "32MB",
+                "--url",
+                "http://127.0.0.1:9",
+            ],
+            None,
+            "--relay-budget: \"32MB\" is not a size",
+        ),
+    ];
+    for (args, value, line) in rows {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_podnet"));
+        command
+            .args(*args)
+            .env_remove("PODNET_ERROR_PROGRAM")
+            .env_remove("PODNET_RELAY_SESSION_BUDGET")
+            .env("PODNET_STATE_DIR", state.path());
+        if let Some(value) = value {
+            command.env("PODNET_RELAY_SESSION_BUDGET", value);
+        }
+        let out = command.output().unwrap();
+        let text = stderr(&out);
+        assert_eq!(out.status.code(), Some(64), "{args:?}: {text}");
+        assert!(text.contains(line), "{args:?}: {text}");
+        assert_eq!(text.trim().lines().count(), 1, "{args:?}: one line: {text}");
+    }
+}

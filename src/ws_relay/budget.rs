@@ -105,7 +105,8 @@ mod tests {
     /// names the setting for each class of bad value.
     #[test]
     fn a_budget_parses_or_names_the_setting() {
-        let rows: &[(Option<&str>, Result<Option<u64>, &str>)] = &[
+        type Want = Result<Option<u64>, &'static str>;
+        let rows: &[(Option<&str>, Want)] = &[
             (None, Ok(None)),
             (Some(""), Ok(None)),
             (Some("  "), Ok(None)),
