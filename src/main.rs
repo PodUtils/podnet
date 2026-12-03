@@ -260,7 +260,7 @@ fn main() {
             // Issue 253: trust::roots names the file already.
             let err = podnet::exit::fault(podnet::exit::Fault::Config, err.into());
             print_error(
-                &podnet::report::error_line(&err),
+                &podnet::report::error_line_in(&err, command.as_deref()),
                 podnet::exit::code_of(&err),
             );
             let code = podnet::exit::code_of(&err);
@@ -276,7 +276,7 @@ fn main() {
             err
         };
         print_error(
-            &podnet::report::error_line(&err),
+            &podnet::report::error_line_in(&err, command.as_deref()),
             podnet::exit::code_of(&err),
         );
         let code = podnet::exit::code_of(&err);
@@ -372,7 +372,7 @@ fn main() {
     podnet::detach::unregister();
     if let Err(err) = result {
         let code = podnet::exit::code_of(&err);
-        let line = podnet::report::error_line(&err);
+        let line = podnet::report::error_line_in(&err, command.as_deref());
         // Issues 182 and 210: a supervised child tells its supervisor how
         // long the service asks to wait.
         if let Some(secs) = podnet::quicktunnel::retry_of(&err).and_then(|r| r.retry_after_s) {
