@@ -40,6 +40,9 @@ python3 -I scripts/check-size.py > "$log/size.log" 2>&1; s=$?
 echo "size $s"; [ "$s" -eq 0 ] || { rc=1; grep -v "^check-size:" "$log/size.log" | head -20; }
 RUSTDOCFLAGS="-D warnings" cargo doc -q --locked --no-deps --workspace > "$log/doc.log" 2>&1; d=$?
 echo "doc $d"; [ "$d" -eq 0 ] || { rc=1; grep -E "^(error|warning)" -A6 "$log/doc.log" | head -20; }
+# The lock file of the fuzz workspace, as the run of fuzz.yml reads it (--locked).
+cargo metadata -q --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null 2> "$log/fuzzlock.log"; z=$?
+echo "fuzz-lock $z"; [ "$z" -eq 0 ] || { rc=1; head -5 "$log/fuzzlock.log"; echo "run: (cd fuzz && cargo update --workspace)"; }
 python3 -I scripts/check-layers.py > "$log/layers.log" 2>&1; l=$?
 echo "layers $l"; [ "$l" -eq 0 ] || { rc=1; grep -v "^check-layers:" "$log/layers.log" | head -20; }
 python3 -I scripts/check-claims.py > "$log/claims.log" 2>&1; q=$?
