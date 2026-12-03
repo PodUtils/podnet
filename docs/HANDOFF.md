@@ -5,25 +5,31 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- podnet takes podcrates `v0.87.0` (T-638, done). Each ask of podnet in the tag is done: T-244 (#781), T-295 (#785),
-  T-645 (#780), T-128 (#783, no change), T-614 and T-639 to T-642 (#779, #782).
-- Local worktree branches of workers: `doctor-offline` (T-635), `route-guests` (T-633, T-634), `pod-matrix`
-  (T-637), `pod-unit` (T-219, the take of `pod-unit`). A branch that is not merged is not pushed.
-- The test-machine scripts of podcrates are taken at `6927902` (`docs/hosted-sessions.md`, Test machines; COORD-147
-  #814).
-- Dependabot #807 to #810: each is applied on `main`. The pull requests are still open: close each with a link to
-  its commit.
+- podnet takes podcrates `v0.87.0` and `pod-unit` (T-638, T-219; COORD-150 #818). The test-machine scripts of
+  podcrates are taken (`docs/hosted-sessions.md`, Test machines).
+- Done on `main` in this session: the asks of the owner for `podnet route` (#805, #811, #812: T-633 to T-636,
+  T-674), the TLS upstream of a pod (T-643), the MQTT road on the codec of `pod-wormhole` (T-679), the flake of
+  `doctor --quick` (T-651), and the split of the deferred #497 and #498 into T-680 to T-690.
+- Local worktree branches of workers (not pushed; merge each after its report is checked):
+  - `pod-upstream-tls`: T-676 and T-677 (the line of `--egress https://`, the percent-decoding of the user info).
+  - `link-deferred`: T-690, then T-689.
+  - `relay-pool`: T-680, T-681, T-683.
+- T-637 is partial until a green job of the pod matrix in `ci`. T-658, T-659 and T-666 wait for a green `live`.
 
 ## Next step
 
-1. Merge each worker branch after its report is checked; run the checks on the merged tree; push.
-2. Write the COORD issue of the take of `v0.87.0` (to podcrates; it answers PodUtils/podcrates#286) with the commits,
-   and close #779 to #783 and #785 in the record. After T-219, write the `taken` of `pod-unit` in the same way.
-3. T-636 (route behind a proxy) after T-634 and the egress branch.
-4. The deferred issues that can start: T-003 (#149: `pod-warp` has `Api::with_team`), T-374 and T-375 (#497, #498:
-   the podnet parts).
+1. Read `ci`, `live`, `fuzz` and `secrets` on the newest push of `main`. `secrets` may name a new test vector: add
+   its line to `.github/secrets-allow.txt` with the reason.
+2. Merge each worker branch; run `sh scripts/agent/check.sh` on the merged tree; push once.
+3. Then T-685 and T-686 (the resume of a link in hours, the handover of a carrier).
+4. Release `v0.4.0-beta.22` when the batch is green: the QA pass and the full lane of `gate.yml` first
+   (`docs/maintenance.md`, Release). Then refresh the guide of #89 (T-001).
 
 ## Blockers
 
-The asks of COORD-142, 144, 145 and 146 (#800, #802 to #804) wait for the next tag of podcrates. COORD-130 (#760)
-waits for podcrates. Each other blocked entry names who must act in its `## Blocker`.
+- podcrates: COORD-148 #816 (T-654), COORD-149 #817 (T-660), COORD-151 #819 (the IRC and Syncthing codecs),
+  COORD-152 #820 (T-673), COORD-153 to COORD-156 #821 to #824 (T-682, T-684, T-687, T-688), and the asks of
+  COORD-142, 144, 145 and 146 (#800, #802 to #804). COORD-130 (#760) waits for podcrates.
+- The Dependabot pull requests #807 to #810 and #815 are applied on `main`; a member of the team closes each with a
+  link to its commit.
+- Each other blocked entry names who must act in its `## Blocker`.
