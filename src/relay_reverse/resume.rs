@@ -459,11 +459,18 @@ mod tests {
     /// largest move under it; the default move fits the cap of 64 MiB.
     #[test]
     fn a_move_over_the_cap_of_the_relay_is_refused() {
-        let cases: [(u64, u64, bool); 4] = [
+        // The largest move is the cap less 862,659 bytes (the window of the
+        // pair and two records; pod-session v0.88.0, PodUtils/podnet#756):
+        // 66,246,205 bytes under 64 MiB, 185,917 bytes under 1 MiB.
+        let cases: [(u64, u64, bool); 8] = [
             (48 << 20, RELAY_CAP, true),
-            (63 << 20, RELAY_CAP, false),
+            (63 << 20, RELAY_CAP, true),
+            (66_246_205, RELAY_CAP, true),
+            (66_246_206, RELAY_CAP, false),
             (64 << 20, RELAY_CAP, false),
-            (160 << 10, 1 << 20, false),
+            (185_917, 1 << 20, true),
+            (185_918, 1 << 20, false),
+            (186 << 10, 1 << 20, false),
         ];
         for (move_bytes, cap, fits) in cases {
             let resume = Resume {

@@ -10948,6 +10948,14 @@ cargo test -p podnet --test transfer_relay -- transfer_over_the_relay_crosses_th
 
 2026-11-26, the take of `v0.86.0` (T-612). The test `a_move_over_the_cap_of_the_relay_is_refused` (48 MiB fits 64 MiB; 63 and 64 MiB do not; 160 KiB under 1 MiB with the window of the pair does not) passes, and `transfer_over_the_relay_crosses_the_cap` passes.
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#756, PodUtils/podcrates@T-1450 to T-1452): the
+window of `pod-session` counts the head of each record, and `move_under(cap, window)` is the cap less 862,659 bytes
+with the window of the pair. Under 1 MiB the largest move is 185,917 bytes; under 64 MiB it is 66,246,205 bytes, so a
+move of 63 MiB now fits. The test `relay_reverse::resume::tests::a_move_over_the_cap_of_the_relay_is_refused` pins each
+edge: 63 MiB and 66,246,205 bytes fit 64 MiB, 66,246,206 bytes and 64 MiB do not; 185,917 bytes fit 1 MiB, 185,918
+bytes and 186 KiB do not. `cargo test -p podnet --lib relay_reverse::resume` passes (2 passed);
+`cargo test -p podnet --test transfer_relay` passes (4 passed).
+
 # T-477: A refusal for now (HTTP 429, exit 75) gets the hint "does not change with a retry"
 
 **Source:** `live` 44140229441 (2026-11-17): the quick-tunnel service answered HTTP 429 with `Retry-After: 3600`.
