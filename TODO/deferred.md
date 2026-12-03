@@ -1060,7 +1060,7 @@ End-to-end session authentication, opaque destination envelopes, end-derived rec
 **Milestone:** M9
 **Priority:** P3
 **Effort:** L
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -1106,10 +1106,24 @@ cargo todo check
 
 Each row of the table of the issue has an entry, and the check passes.
 
-## Blocker
+## Done
 
-The owner deferred the issue on 2026-11-12 (`TODO/issues.md`). Who acts:
-the owner and the relay service operator. What unblocks it: the owner lifts the deferral and the relay service deploys live pool scoring, pair renewal, and token expiry per the H-18 and H-27 notes (`docs/research/podnet/hard-problems-results.md`).
+2026-12-03. The owner lifted the deferral (the prompt of the session; `docs/decisions.md`, 2026-12-03, #497 and
+#498). The issue is verified against podnet `0c9abf32` and podcrates `v0.87.0` (`59a87c9`): each row has an entry.
+
+- "Live pool with a health score": T-680 (open; the alternates are read again at each connect). The score, the
+  hysteresis, the cooldown and the attribution exist in `pod-relay` (`failures.rs`); T-162 has the tests. POOL-6 (the
+  reverse road) is T-200.
+- "Per-deployment budget": T-681 (open; the leg that podnet meters) and T-682 (blocked on podcrates; the edge leg).
+- "Tokens with a lifetime": T-683 (open; `status` shows the time that is left). The rules of the issuer go to T-684.
+- "A deployment that moves hosts": T-684 (blocked on podcrates `pod-relay-serve` and the relay operator), with T-161
+  (MOVE-1) and T-200 (MOVE-2).
+
+Not true at `0c9abf32`: "the budget is a compile-time constant" (T-163 takes the limits of `/relays.json`), and "a
+relay with a different allowance cannot be used at all" (a smaller cap gives a smaller budget; a larger cap works with
+the constant). TOKEN-4 (issuance in `podkey` or `pod-identity`) is not a rule for a client: the relay issues its
+tokens. `grep -l 'GitHub #497' TODO/*.md` gives `TODO/INDEX.md`, `TODO/PROGRESS.md`, `TODO/deferred.md` and `TODO/later.md`;
+`cargo todo check` passes.
 
 
 # T-375: Deferred: resume a session across hours, and serve the full service surface at a peer (GitHub #498)
@@ -1119,7 +1133,7 @@ the owner and the relay service operator. What unblocks it: the owner lifts the 
 **Milestone:** M9
 **Priority:** P3
 **Effort:** L
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -1167,10 +1181,29 @@ cargo todo check
 
 Each row of the table of the issue has an entry, and the check passes.
 
-## Blocker
+## Done
 
-The owner deferred the issue on 2026-11-12 (`TODO/issues.md`). Who acts:
-the owner and `podcrates` (`pod-session` multi-hour resume and carrier handover). What unblocks it: the owner lifts the deferral per the H-27 notes (`docs/research/podnet/hard-problems-results.md`).
+2026-12-03. The owner lifted the deferral (the prompt of the session; `docs/decisions.md`, 2026-12-03, #497 and
+#498). The issue is verified against podnet `0c9abf32` and podcrates `v0.87.0` (`59a87c9`): each row has an entry, or
+the tree has it.
+
+- "Resume measured in hours": T-685 (open).
+- "Carrier handover without a new session": T-686 (open; it starts after T-685).
+- "Degraded-link profile with three carriers": T-687 (blocked on podcrates).
+- "Store-and-forward shell": T-688 (blocked on podcrates).
+- "Framing for lossy carriers": T-689 (open; a measurement). The ARQ of `pod-link` and the spool of `pod-offline`
+  are the shared layer.
+- "Full SOCKS5 surface at a peer": T-690 (open; the head cap and the half-close test). The tree has the rest. `BIND`
+  at a peer is served (T-291): `a_bind_through_the_peer_listens_at_the_peer_and_relays_an_incoming_connection` in
+  `tests/link_socks5.rs`. UDP at a peer is the command 0x83 of `pod-proxy`:
+  `a_udp_datagram_goes_through_the_peer_to_an_echo_and_back`; `UDP ASSOCIATE` gets 7:
+  `udp_associate_says_command_not_supported`. The door of a pod answers `BIND` with 7, and `docs/proxies.md` says
+  it. `serve-at` exists (T-297): `tests/service_serve_at.rs`, `a_get_of_a_file_answers_the_bytes`.
+
+Not true at `0c9abf32`: "`BIND` ... is refused by the ruleset with reply `0x02`", "`podnet/src/proxy.rs` caps request
+headers at 32 KiB (`MAX_HEAD_BYTES`)" and "`serve-at` does not exist". FRAME-2 asks for the framing in `pod-session`;
+it is in `pod-link` and `pod-offline`, which podnet and podssh share, so no move is needed. `grep -l 'GitHub #498'
+TODO/*.md` gives `TODO/INDEX.md`, `TODO/deferred.md` and `TODO/link.md`; `cargo todo check` passes.
 
 
 # T-376: Deferred: carry a session with no network: serial, HF, spool, discovery, pairing (GitHub #499)

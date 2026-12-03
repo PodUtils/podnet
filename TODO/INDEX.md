@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**650 entries: 4 open, 7 partial, 20 blocked, 619 done.**
+**661 entries: 11 open, 7 partial, 22 blocked, 621 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 2 | 4 | 9 | 321 | 336 |
-| P3 | 2 | 2 | 9 | 200 | 213 |
-| **All** | 4 | 7 | 20 | 619 | 650 |
+| P3 | 9 | 2 | 11 | 202 | 224 |
+| **All** | 11 | 7 | 22 | 621 | 661 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -418,8 +418,8 @@ M8 Overlays, M9 Later.
 | [T-371](deferred.md) | P3 | L | M9 | feature | done | Deferred: shape the application: deferred responses, a generator, carriers in the payload (GitHub #494) |
 | [T-372](deferred.md) | P3 | L | M9 | feature | done | Deferred: add a packet sidecar: desync search, disagreement probe, fake TCP, bonding (GitHub #495) |
 | [T-373](deferred.md) | P3 | L | M9 | feature | done | Deferred: keep the session end to end: opaque destination and keys from the ends (GitHub #496) |
-| [T-374](deferred.md) | P3 | L | M9 | feature | blocked | Deferred: make the pool live, the budget per deployment, tokens expiring, hosts movable (GitHub #497) |
-| [T-375](deferred.md) | P3 | L | M9 | feature | blocked | Deferred: resume a session across hours, and serve the full service surface at a peer (GitHub #498) |
+| [T-374](deferred.md) | P3 | L | M9 | feature | done | Deferred: make the pool live, the budget per deployment, tokens expiring, hosts movable (GitHub #497) |
+| [T-375](deferred.md) | P3 | L | M9 | feature | done | Deferred: resume a session across hours, and serve the full service surface at a peer (GitHub #498) |
 | [T-376](deferred.md) | P3 | L | M9 | feature | done | Deferred: carry a session with no network: serial, HF, spool, discovery, pairing (GitHub #499) |
 | [T-377](deferred.md) | P3 | L | M9 | feature | done | Deferred: state the host runtime: no open port, classified egress, stated limits (GitHub #500) |
 | [T-378](deferred.md) | P3 | L | M9 | feature | done | Deferred: build the verification harness: classifier, exit codes, conformance matrix (GitHub #501) |
@@ -696,3 +696,14 @@ M8 Overlays, M9 Later.
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
 | [T-679](link.md) | P3 | S | M9 | chore | open | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |
+| [T-680](later.md) | P3 | S | M9 | feature | open | relay: read the alternates of the pool again at each connect of a long run (GitHub #497) |
+| [T-681](later.md) | P3 | S | M9 | feature | open | relay: a session budget for each deployment from a setting of the user (GitHub #497) |
+| [T-682](later.md) | P3 | S | M9 | feature | blocked | relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497) |
+| [T-683](later.md) | P3 | S | M9 | feature | open | relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497) |
+| [T-684](later.md) | P3 | M | M9 | feature | blocked | relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497) |
+| [T-685](link.md) | P3 | M | M9 | feature | open | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |
+| [T-686](link.md) | P3 | M | M9 | feature | open | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |
+| [T-687](link.md) | P3 | M | M9 | feature | blocked | link: a degraded-link profile that sets each timeout of the session (GitHub #498) |
+| [T-688](link.md) | P3 | M | M9 | feature | blocked | offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498) |
+| [T-689](link.md) | P3 | S | M9 | measurement | open | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
+| [T-690](link.md) | P3 | S | M9 | feature | open | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
