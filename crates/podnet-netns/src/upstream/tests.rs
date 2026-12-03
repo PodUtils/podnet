@@ -352,3 +352,91 @@ fn egress_alias_the_plus_unix_forms_are_pod_hops() {
     assert_eq!(p.unix_path.as_deref(), Some("/tmp/w.sock"));
     assert!(super::Proxy::parse("http+unix:").is_err());
 }
+
+/// T-677: the user and the password of a proxy URL are percent-decoded with
+/// the decoder of the proxy of the process (`pod_proxy::proxy::percent_decode`),
+/// after the split: the pod sends the Basic that the process sends. One
+/// table: the spec, the user and the password, the Basic (`None`: no
+/// header), or the words of the refusal. A refusal shows no password.
+#[tokio::test]
+async fn the_credentials_of_a_proxy_url_are_percent_decoded() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    type Case = (
+        &'static str,
+        Result<(Option<&'static str>, Option<&'static str>), &'static str>,
+    );
+    let cases: &[Case] = &[
+        (
+            "http://u%40corp:p%3Aw@127.0.0.1:8080",
+            Ok((Some("u@corp"), Some("p:w"))),
+        ),
+        (
+            "http://u%3Ax:p%2F%3F%23%25@127.0.0.1:8080",
+            Ok((Some("u:x"), Some("p/?#%"))),
+        ),
+        ("http://u:p@w@127.0.0.1:8080", Ok((Some("u"), Some("p@w")))),
+        (
+            "http://%C3%A9:%E2%82%AC@127.0.0.1:8080",
+            Ok((Some("é"), Some("€"))),
+        ),
+        ("http://u@127.0.0.1:8080", Ok((Some("u"), None))),
+        ("https://u:p%20w@127.0.0.1", Ok((Some("u"), Some("p w")))),
+        (
+            "socks5://u%40c:p%3A@127.0.0.1:1080",
+            Ok((Some("u@c"), Some("p:"))),
+        ),
+        ("http://127.0.0.1:8080", Ok((None, None))),
+        ("http://u:secret%zz@127.0.0.1:8080", Err("is not hex")),
+        ("http://u:secret%4@127.0.0.1:8080", Err("cut short")),
+        ("http://u:secret%FF@127.0.0.1:8080", Err("not UTF-8")),
+    ];
+    for (spec, want) in cases {
+        let parsed = super::Proxy::parse(spec);
+        let proxy = match (parsed, want) {
+            (Ok(proxy), Ok((user, pass))) => {
+                assert_eq!(proxy.user.as_deref(), *user, "{spec}");
+                assert_eq!(proxy.pass.as_deref(), *pass, "{spec}");
+                proxy
+            }
+            (Err(e), Err(words)) => {
+                let text = format!("{e:#}");
+                assert!(text.contains(words), "{spec}: {text}");
+                assert!(!text.contains("secret"), "{spec}: {text}");
+                assert!(text.contains("http://127.0.0.1:8080"), "{spec}: {text}");
+                continue;
+            }
+            (got, want) => panic!("{spec}: {got:?}, want {want:?}"),
+        };
+        if proxy.kind != super::ProxyKind::Http {
+            continue;
+        }
+        // The Basic on the wire: `user:password` (an empty password for a
+        // user alone, as the proxy of the process sends).
+        let (client, mut server) = tokio::io::duplex(4096);
+        let reader = tokio::spawn(async move {
+            let mut head = Vec::new();
+            let mut b = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                server.read_exact(&mut b).await.unwrap();
+                head.push(b[0]);
+            }
+            server.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+            String::from_utf8(head).unwrap()
+        });
+        super::http_connect(client, &proxy, "t.example:80")
+            .await
+            .unwrap();
+        let head = reader.await.unwrap();
+        let basic = proxy.user.as_ref().map(|u| {
+            let pair = format!("{u}:{}", proxy.pass.as_deref().unwrap_or(""));
+            format!(
+                "Proxy-Authorization: Basic {}\r\n",
+                super::base64(pair.as_bytes())
+            )
+        });
+        match basic {
+            Some(line) => assert!(head.contains(&line), "{spec}: {head}"),
+            None => assert!(!head.contains("Proxy-Authorization"), "{spec}: {head}"),
+        }
+    }
+}

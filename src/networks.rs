@@ -46,6 +46,13 @@ mod tailscale;
 mod turn;
 mod turn_socket;
 mod via;
+/// The settings of the network `https://` (credentials, versions of HTTP),
+/// which a proxy of the process and a hop of the pod do not read (T-676).
+pub const HTTPS_ROAD_VARIABLES: [&str; 3] = [
+    via::AUTH_FILE_VARIABLE,
+    via::AUTH_VARIABLE,
+    via::VERSION_VARIABLE,
+];
 mod warp;
 mod wg;
 pub mod wg_serve;

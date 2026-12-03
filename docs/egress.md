@@ -35,13 +35,18 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
   `--egress turn://...` gives one line that says that the TLS or TCP connection of the network is not a proxy of the process.
 * `devtunnel://` opens streams to ports of the tunnel host and is not a proxy. Use it with `podnet forward -L ... --network SPEC`.
   `--egress devtunnel://...` gives one line that says so.
-* `https://HOST[:PORT]` and `wstunnel:URL` open their own streams through a proxy over TLS or a wstunnel server. Use them
-  with `podnet forward -L ... --network SPEC`, a `networks:` entry of a router file, or `podnet net doctor --network SPEC`.
-  `--egress https://...` and `--egress wstunnel:...` give one line that says that the network is not a proxy of the
-  process or a hop of a pod. The proxy of the process takes `https://` with `--proxy` or `HTTPS_PROXY`
-  ([proxies.md](proxies.md)): TLS to the proxy, then CONNECT.
+* `wstunnel:URL` opens its own streams through a wstunnel server. Use it with `podnet forward -L ... --network SPEC`, a
+  `networks:` entry of a router file, or `podnet net doctor --network SPEC`. `--egress wstunnel:...` gives one line that
+  says that the network is not a proxy of the process or a hop of a pod.
+* `https://HOST[:PORT]` is a network of the registry (HTTP/2 or HTTP/1.1; credentials from `PODNET_HTTPS_PROXY_AUTH_FILE`
+  or `PODNET_HTTPS_PROXY_AUTH`) and also a proxy URL (HTTP/1.1; credentials in the URL; [proxies.md](proxies.md)).
+  `--egress https://HOST[:PORT]` of a command is `--proxy https://HOST[:PORT]`, and of `podnet pod` it is
+  `-x https://HOST[:PORT]` (T-676): TLS to the proxy, then CONNECT. When the spec names a user, or when
+  `PODNET_HTTPS_PROXY_AUTH_FILE`, `PODNET_HTTPS_PROXY_AUTH` or `PODNET_HTTPS_PROXY_VERSION` is set, a proxy URL would
+  lose that setting: `--egress` then gives one line that names `--proxy https://USER:PASSWORD@HOST[:PORT]` and
+  `--network`, and exits 64.
 * `vless://`, `ss://` and `wisp:` open their own streams through a VLESS, a Shadowsocks or a Wisp server. Use them as
-  `https://` and `wstunnel:`. `--egress` gives one line that names the network and `--network`.
+  `wstunnel:`. `--egress` gives one line that names the network and `--network`.
 * `warp` and `warp:identity=FILE` are networks of the registry: TCP and UDP through a WARP session, with names
   resolved inside the tunnel ([router.md](router.md), "WARP as a member"). Use them with
   `podnet forward --network warp` or in a `networks:` entry of a router file. `--egress warp` gives one line

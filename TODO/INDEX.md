@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**665 entries: 10 open, 7 partial, 23 blocked, 625 done.**
+**665 entries: 8 open, 7 partial, 23 blocked, 627 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 4 | 9 | 322 | 336 |
-| P3 | 9 | 2 | 12 | 205 | 228 |
-| **All** | 10 | 7 | 23 | 625 | 665 |
+| P3 | 7 | 2 | 12 | 207 | 228 |
+| **All** | 8 | 7 | 23 | 627 | 665 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -697,8 +697,8 @@ M8 Overlays, M9 Later.
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
 | [T-673](services.md) | P3 | S | M6 | chore | blocked | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
 | [T-674](services.md) | P3 | S | M6 | feature | done | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |
-| [T-676](fixes.md) | P3 | S | M5 | defect | open | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
-| [T-677](fixes.md) | P3 | S | M7 | defect | open | pod: `-x` does not percent-decode the user and the password of a proxy URL |
+| [T-676](fixes.md) | P3 | S | M5 | defect | done | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
+| [T-677](fixes.md) | P3 | S | M7 | defect | done | pod: `-x` does not percent-decode the user and the password of a proxy URL |
 | [T-679](link.md) | P3 | S | M9 | chore | done | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |
 | [T-680](later.md) | P3 | S | M9 | feature | open | relay: read the alternates of the pool again at each connect of a long run (GitHub #497) |
 | [T-681](later.md) | P3 | S | M9 | feature | open | relay: a session budget for each deployment from a setting of the user (GitHub #497) |

@@ -178,10 +178,22 @@ impl Proxy {
             Some((c, h)) => (Some(c), h),
             None => (None, rest),
         };
+        // T-677: split before the decode (a `:` escaped in the user is the
+        // user's), then decode each part with the decoder of the proxy of
+        // the process (`pod_proxy::proxy::percent_decode`): the same URL
+        // gives the same Basic to the pod and to the process.
+        let decode = |part: &str| {
+            pod_proxy::proxy::percent_decode(part).map_err(|why| {
+                anyhow::anyhow!(
+                    "proxy {}: {why} (percent-encode / ? # @ : % in the user and the password, for example %40 for @)",
+                    scheme_and_host(scheme, rest)
+                )
+            })
+        };
         let (user, pass) = match creds {
             Some(c) => match c.split_once(':') {
-                Some((u, p)) => (Some(u.to_string()), Some(p.to_string())),
-                None => (Some(c.to_string()), None),
+                Some((u, p)) => (Some(decode(u)?), Some(decode(p)?)),
+                None => (Some(decode(c)?), None),
             },
             None => (None, None),
         };
@@ -194,10 +206,10 @@ impl Proxy {
         ) {
             (true, _) => (hostport, "443"),
             (false, Some(pair)) => pair,
-            (false, None) => bail!("proxy {spec:?} needs host:port"),
+            (false, None) => bail!("proxy {} needs host:port", scheme_and_host(scheme, rest)),
         };
         if host.is_empty() {
-            bail!("proxy {spec:?} has no host");
+            bail!("proxy {} has no host", scheme_and_host(scheme, rest));
         }
         if kind == ProxyKind::Socks5 {
             check_socks5_credentials(user.as_deref(), pass.as_deref())?;
@@ -246,6 +258,13 @@ impl Proxy {
     pub fn chain_addr(&self) -> String {
         self.endpoint()
     }
+}
+
+/// `SCHEME://HOST:PORT` of a proxy URL, with no user and no password: the
+/// name of the proxy in a line of a bad URL.
+fn scheme_and_host(scheme: &str, rest: &str) -> String {
+    let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+    format!("{scheme}://{host}")
 }
 
 mod early;
@@ -618,13 +637,18 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
-pub(crate) async fn http_connect<S>(mut stream: S, proxy: &Proxy, target: &str) -> Result<S>
+/// HTTP CONNECT to `target` over `stream`, with the Basic of the user of
+/// `proxy`. Only the head of the answer is read: no byte of the tunnel.
+pub async fn http_connect<S>(mut stream: S, proxy: &Proxy, target: &str) -> Result<S>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
-    if let (Some(u), Some(p)) = (&proxy.user, &proxy.pass) {
+    // T-677: a user with no password sends `user:`, as the proxy of the
+    // process does.
+    if let Some(u) = &proxy.user {
+        let p = proxy.pass.as_deref().unwrap_or("");
         let creds = base64(format!("{u}:{p}").as_bytes());
         req.push_str(&format!("Proxy-Authorization: Basic {creds}\r\n"));
     }

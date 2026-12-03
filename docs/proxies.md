@@ -22,7 +22,8 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
   `https_proxy`, `ALL_PROXY`, `all_proxy`. A variable that is empty or does
   not parse is skipped. `--no-proxy` uses none.
 * Percent-encode `/ ? # @ :` in the user and the password of a proxy URL
-  (for example `%2F` for `/`).
+  (for example `%2F` for `/`). `podnet pod -x` decodes them the same way
+  (T-677).
 * `http://` uses `CONNECT`. `socks5://` resolves the name on this host;
   `socks5h://` gives the name to the proxy. podnet refuses `socks4://`.
 * `https://[USER:PASSWORD@]HOST[:PORT]` (port 443 by default) is a proxy

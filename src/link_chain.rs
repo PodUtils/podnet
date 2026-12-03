@@ -27,7 +27,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
 use podnet_netns::upstream::{self, Handshake, Proxy as Hop, ProxyKind};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::exit::{self, Fault};
 use crate::network::{
@@ -456,7 +455,7 @@ impl Dial for Over {
                     ProxyKind::Socks5 => {
                         upstream::socks5_hop(io, &self.hop, &to, Handshake::Serial).await
                     }
-                    _ => http_connect(io, &self.hop, &to).await,
+                    _ => upstream::http_connect(io, &self.hop, &to).await,
                 }
             };
             match tokio::time::timeout_at(end, shake).await {
@@ -466,37 +465,4 @@ impl Dial for Over {
             }
         })
     }
-}
-
-/// HTTP CONNECT to `target` over `io`, with Basic credentials if the hop has
-/// them. Only the status line and the head are read: no byte of the tunnel.
-async fn http_connect<S>(mut io: S, hop: &Hop, target: &str) -> Result<S>
-where
-    S: AsyncRead + AsyncWrite + Unpin,
-{
-    let mut head = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
-    if let (Some(user), Some(pass)) = (&hop.user, &hop.pass) {
-        let creds = upstream::base64(format!("{user}:{pass}").as_bytes());
-        head.push_str(&format!("Proxy-Authorization: Basic {creds}\r\n"));
-    }
-    head.push_str("\r\n");
-    io.write_all(head.as_bytes()).await?;
-    // Byte by byte: a read ahead would take bytes of the tunnel.
-    let mut seen = Vec::new();
-    let mut byte = [0u8; 1];
-    while !seen.ends_with(b"\r\n\r\n") {
-        if io.read(&mut byte).await? == 0 {
-            return Err(anyhow!("the proxy closed during CONNECT"));
-        }
-        seen.push(byte[0]);
-        if seen.len() > 8192 {
-            return Err(anyhow!("the CONNECT answer is too large"));
-        }
-    }
-    let text = String::from_utf8_lossy(&seen);
-    let line = text.lines().next().unwrap_or("");
-    if line.split_whitespace().nth(1) != Some("200") {
-        return Err(anyhow!("CONNECT to {target} failed: {line}"));
-    }
-    Ok(io)
 }
