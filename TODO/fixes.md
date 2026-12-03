@@ -18611,6 +18611,8 @@ gives 2 passed, 0 failed. `TUIC_SERVER=... cargo test -p podnet --test quic_tuic
 `python3 scripts/doc-commands.py --check`: 155 blocks, each with a class. The proof on the runner is the next `live`
 run.
 
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "The documented commands of the class live" passes.
+
 # T-659: live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429
 
 **Source:** GitHub #688 (live: two runs in a row failed); `live` 46754506023 (2026-12-01), the step "The test box".
@@ -18668,6 +18670,8 @@ one of them the lines of the box of 46754506023. Control: on the script before t
 `shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh`: no finding. The doctor FAIL of 46754506023 is
 the outage of WARP's door (T-406, blocked), not a fault of podnet. The proof on the runner is the next `live` run.
 
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the steps "The test box" and "The test box fails with a binary that exits 3" pass.
+
 # T-666: live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file
 
 **Source:** `live` 47024951525 (0c7e37ff, 2026-12-03), the step "A TURN network through coturn".
@@ -18703,6 +18707,8 @@ gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f re
 ## Done
 
 2026-12-03, the commit of this entry. `check-workflows.py` passes. The proof on a runner is the next `live` run.
+
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "A TURN network through coturn (UDP, and TCP over RFC 6062)" passes.
 
 # T-676: `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process
 
@@ -18892,6 +18898,8 @@ run 0, 1 and 2 times: the step goes on to the status after 0 and 1 failures, and
 retry and the warning. Test: the stub run of the Prove section: 0 failures and 1 failure reach the status, 2 failures
 give `::warning::the WARP API answered HTTP 5xx two times` and exit 0. The ask of the same-host retry is COORD-162
 (GitHub #830).
+
+Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WARP API through its second host" passes with the registration on the first try.
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
@@ -19245,4 +19253,273 @@ The line names a platform that podnet does not have.
 
 ```sh
 cargo test --workspace the_line_of_no_root_names_linux_only
+```
+
+# T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
+
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:832`: a window out of the range exits 64 with one line.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line rounds the value down to whole minutes, so it names a value in the range as out of it.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Name the value as given (or in seconds when it is not a whole number of minutes).
+2. A table test of the values at the two ends of the range and one second outside each.
+
+## Prove
+
+```sh
+cargo test --workspace the_line_of_a_window_out_of_range_names_the_given_value
+```
+
+# T-708: autostart add: the error line tries and names launchctl (macOS) on a Linux host
+
+**Source:** GitHub #844 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet autostart add web -- tunnel --url http://127.0.0.1:8080` with no systemd user manager and no crontab exits 69 (right) and prints the line to run at login (right), but the cause names `launchctl print gui/UID: it did not start`. `docs/background.md:90`: systemd user unit, else cron. podnet is for Linux only.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The probe of the forms tries the service manager of macOS and reports it.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Probe and report only the forms of Linux (systemd, cron). The probe is in `pod-unit` (`install::probe`): if podnet cannot select the forms, filter the line in podnet and ask podcrates for a Linux-only probe (a COORD issue `(to podcrates)`).
+2. A test of the line with no systemd and no cron.
+
+## Prove
+
+```sh
+cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
+```
+
+# T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
+
+**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:165` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The leg waits for a TLS result that an `http://` relay never gives.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. For an `http://` relay the leg checks TCP only (the documented check of the leg is TCP and TLS; with no TLS, TCP), and gives `ok` with the note `no TLS (http:// relay)`.
+2. A test with a loopback stand-in relay: the leg and the road are `ok`, and the exit code follows the other legs.
+
+## Prove
+
+```sh
+cargo test --workspace an_http_relay_gives_a_tcp_verdict_for_its_leg
+```
+
+# T-710: pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https"
+
+**Source:** GitHub #846 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x https://localhost:18443 -x socks5://127.0.0.1:18950 -- CMD` starts the program; each connect fails with `chaining needs SOCKS5 hops; localhost:18443 is Https`, and the exit code is the code of the program. `docs/pods.md:79`: an `https://` hop is the last hop, the hops before it are SOCKS5. `man exit-status` 64: a bad command line, nothing was done.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The chain is checked at each connect, not before the start, and the line names an internal kind.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Check the chain before the start: a hop that is not the last must be SOCKS5; exit 64 with one line that names the hop as given (`https://localhost:18443`) and the rule (put the `https://` or `http://` hop last; each hop before it is SOCKS5).
+2. A table test of the orders of the hops.
+
+## Prove
+
+```sh
+cargo test --workspace a_chain_that_cannot_work_is_a_usage_error
+```
+
+# T-711: bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict
+
+**Source:** GitHub #847 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet bench --json` gives `"ok":15` (the count of the requests that worked). In `tunnel --check --json`, `doctor --json`, `link status --json` and `pod doctor --json`, `ok` is a boolean verdict.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+One key has two meanings in the JSON documents of podnet.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Rename the count to `ok_requests` (a breaking change of the beta: name it in the release notes), add the boolean `ok` (true when no request failed, or when one request worked: choose the rule and document it in the topic document), and bump the schema of the bench document if it has one.
+2. A test of the keys of the document.
+
+## Prove
+
+```sh
+cargo test --workspace the_bench_document_keeps_ok_a_boolean
+```
+
+# T-712: --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69
+
+**Source:** GitHub #848 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With an instance `np3` running, `podnet net proxy --listen unix:np5.sock --name np3` exits 75 (`--name: the instance np3 runs already`); the same with `--detach` exits 69. `man exit-status` 75 is "try again later"; a retry fails the same while the instance runs.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+One conflict of names gives two exit codes, and 75 says to try again.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The foreground start exits 69 as `--detach` does, with the step (`podnet stop np3`, `--replace`, or another `--name`). `docs/background.md` names the code.
+2. A table test of both starts.
+
+## Prove
+
+```sh
+cargo test --workspace a_name_in_use_exits_69_in_each_start
+```
+
+# T-713: QA pass: a local build for the pass needs the feature `release`
+
+**Source:** GitHub #849 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). The binary of the black-box QA pass of 0.4.0-beta.22 (`/opt/qa-022/podnet`) was a local static build of `24c86a9a` without `--features release`. It had no network carrier, and `link carriers` said `not built`. The release (`release.yml`) and the job `static` of `ci` build with `--features release`. The finding is a fault of the setup of the pass, not of podnet.
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`scripts/agent/qa-pass.md` and the release steps do not say how to build the binary of the pass locally.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `docs/maintenance.md`, Release, step 0: a local binary for the pass is `cargo build --release --locked --features release --target x86_64-unknown-linux-musl`; the artifact of `ci` is the default.
+2. Give the pass the binary of the release feature set again, and test the network carriers.
+
+## Prove
+
+```sh
+grep -n -- '--features release' docs/maintenance.md
+```
+
+## Done
+
+2026-12-03, the commit of this entry. `docs/maintenance.md:326` (Release, step 0) gives the build of a local binary
+for the pass with `--features release`. The binary of the pass is built again from `24c86a9a` with the release
+feature set, and the pass tests the network carriers with it. Check: `grep -n -- '--features release'
+docs/maintenance.md` names the line.
+
+# T-714: rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word
+
+**Source:** GitHub #850 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet rules check polx.json` with `{"defualt":"direct","rules":[]}` says `0 rules, default refuse` and exits 0; a rule with `"famly":"ipv6"` is read as `any`. `podnet ci check ci.json` drops `"upd": true` of a need. `docs/host-runtime.md:162` lists the fields; `docs/host-runtime.md:174`: a file that cannot be parsed exits 78. `route --config` refuses an unknown key with 78.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A misspelled key changes the policy with no word: the check passes a file that does not say what its author wrote.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Refuse an unknown key in an egress policy and in a CI egress file: exit 78 with the path of the key (`rules[0].famly`) and the known keys. If the parser is a pod-* crate (`deny_unknown_fields` missing), check the keys in podnet before the parse and write a COORD issue `(to podcrates)`.
+2. Apply the same check where podnet reads a policy at run time (`PODNET_POLICY`), so the run and the check agree.
+3. A table test of misspelled keys at each level.
+
+## Prove
+
+```sh
+cargo test --workspace an_unknown_key_of_a_policy_exits_78
+```
+
+# T-715: offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)"
+
+**Source:** GitHub #851 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet offline pair offer --out offer.txt` with `offer.txt` present exits 65 with `offer.txt: File exists (os error 17)`. `offline spool take --out taken.txt` with the file present exits 64 with `the file exists; give a new path`. `docs/offline.md:22`: 65 is data that does not verify.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+One fault gives two codes in one command family, and one line is the raw error of the system.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Each `--out` of `offline` that does not write over a file exits 64 with the line of `spool take`.
+2. A table test over the `--out` flags of `offline`.
+
+## Prove
+
+```sh
+cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
 ```

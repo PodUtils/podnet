@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**681 entries: 12 open, 6 partial, 25 blocked, 638 done.**
+**690 entries: 20 open, 6 partial, 25 blocked, 639 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 7 | 3 | 9 | 326 | 345 |
-| P3 | 5 | 2 | 14 | 214 | 235 |
-| **All** | 12 | 6 | 25 | 638 | 681 |
+| P2 | 10 | 3 | 9 | 326 | 348 |
+| P3 | 10 | 2 | 14 | 215 | 241 |
+| **All** | 20 | 6 | 25 | 639 | 690 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -727,3 +727,12 @@ M8 Overlays, M9 Later.
 | [T-704](fixes.md) | P3 | S | M5 | defect | open | connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" |
 | [T-705](fixes.md) | P2 | S | M5 | defect | open | service install: --print-unit --user root prints User=root and exits 0 |
 | [T-706](fixes.md) | P3 | S | M5 | defect | open | service remove: the line with no root says "or as an administrator on Windows" |
+| [T-707](fixes.md) | P3 | S | M5 | defect | open | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
+| [T-708](fixes.md) | P3 | S | M5 | defect | open | autostart add: the error line tries and names launchctl (macOS) on a Linux host |
+| [T-709](fixes.md) | P2 | S | M5 | defect | open | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
+| [T-710](fixes.md) | P2 | S | M5 | defect | open | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
+| [T-711](fixes.md) | P3 | S | M5 | defect | open | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
+| [T-712](fixes.md) | P3 | S | M5 | defect | open | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
+| [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |
+| [T-714](fixes.md) | P2 | S | M5 | defect | open | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
+| [T-715](fixes.md) | P3 | S | M5 | defect | open | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
