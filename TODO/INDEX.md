@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**665 entries: 10 open, 7 partial, 23 blocked, 625 done.**
+**665 entries: 8 open, 7 partial, 23 blocked, 627 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 4 | 9 | 322 | 336 |
-| P3 | 9 | 2 | 12 | 205 | 228 |
-| **All** | 10 | 7 | 23 | 625 | 665 |
+| P3 | 7 | 2 | 12 | 207 | 228 |
+| **All** | 8 | 7 | 23 | 627 | 665 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -705,8 +705,8 @@ M8 Overlays, M9 Later.
 | [T-682](later.md) | P3 | S | M9 | feature | blocked | relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497) |
 | [T-683](later.md) | P3 | S | M9 | feature | open | relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497) |
 | [T-684](later.md) | P3 | M | M9 | feature | blocked | relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497) |
-| [T-685](link.md) | P3 | M | M9 | feature | open | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |
-| [T-686](link.md) | P3 | M | M9 | feature | open | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |
+| [T-685](link.md) | P3 | M | M9 | feature | done | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |
+| [T-686](link.md) | P3 | M | M9 | feature | done | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |
 | [T-687](link.md) | P3 | M | M9 | feature | blocked | link: a degraded-link profile that sets each timeout of the session (GitHub #498) |
 | [T-688](link.md) | P3 | M | M9 | feature | blocked | offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498) |
 | [T-689](link.md) | P3 | S | M9 | measurement | open | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
