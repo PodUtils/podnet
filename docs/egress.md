@@ -9,6 +9,7 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 | Scheme | Forms of the spec | What it is | Carries |
 | --- | --- | --- | --- |
 | `direct` | `direct` | TCP and UDP from this host, with no proxy. | TCP, UDP |
+| `process` | `process` | The way of the process: the proxy of `--proxy` or `PODNET_PROXY`, else of `HTTPS_PROXY`, `https_proxy`, `ALL_PROXY` or `all_proxy` (with `NO_PROXY`), else of a tool file, else direct ([proxies.md](proxies.md)). Its label names the proxy and its source, with no credentials. `--egress process` is the default way. | TCP; UDP with no proxy |
 | proxy | `http://[USER:PASS@]HOST[:PORT]`, `socks5://...`, `socks5h://...`, `SCHEME+unix:/PATH`, `SCHEME://unix:/PATH`, `SCHEME+exec:COMMAND`, `unix:/PATH`, `HOST:PORT` | An HTTP CONNECT proxy or a SOCKS5 proxy. | TCP |
 | `relay` | `relay`, `relay:URL`, `relay:HOST` | The WebSocket relay (`PODNET_RELAY`, default `https://tcp.ssh.relay.ajam.dev`). IPv4 TCP only. | TCP |
 | `tailscale` | `tailscale:/PATH/tailscaled.sock` | A tailnet, through the LocalAPI of `tailscaled` ([networks.md](networks.md)). | TCP |

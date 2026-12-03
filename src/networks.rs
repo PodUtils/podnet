@@ -65,11 +65,17 @@ pub struct Row {
     pub caps: Caps,
 }
 
-const ROWS: [Row; 16] = [
+const ROWS: [Row; 17] = [
     Row {
         scheme: "direct",
         forms: &["direct"],
         about: "TCP and UDP from this host, with no proxy",
+        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
+    },
+    Row {
+        scheme: "process",
+        forms: &["process"],
+        about: "the way of the process: the proxy of --proxy, of the variables or of a tool file, else direct",
         caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
     },
     Row {
@@ -182,6 +188,8 @@ pub fn networks() -> &'static [Row] {
 #[derive(Clone, Debug)]
 enum Kind {
     Direct,
+    /// The way of the process (T-674): `--proxy`, the variables, a tool file.
+    Process,
     /// The proxy of the process.
     Proxy(crate::egress::Proxy),
     /// One hop of the pod (`UpstreamChain`): the forms that only `pod -x`
@@ -261,6 +269,9 @@ fn kind(spec: &str) -> Result<Kind, Failure> {
     }
     if spec == "direct" {
         return Ok(Kind::Direct);
+    }
+    if spec == "process" {
+        return Ok(Kind::Process);
     }
     if spec == "relay" {
         return Ok(Kind::Relay(None));
@@ -506,6 +517,7 @@ impl SpecNetwork {
     fn dial(&self) -> Result<Arc<dyn Dial>, Failure> {
         Ok(match &self.kind {
             Kind::Direct => Arc::new(Direct),
+            Kind::Process => crate::dialers::process(),
             Kind::Proxy(proxy) => crate::dialers::proxy(proxy.clone()),
             Kind::Hop { .. } => Arc::new(
                 UpstreamChain::parse(&[self.spec.as_str()])
@@ -542,6 +554,7 @@ impl Network for SpecNetwork {
     fn scheme(&self) -> &'static str {
         match self.kind {
             Kind::Direct => "direct",
+            Kind::Process => "process",
             Kind::Proxy(_) | Kind::Hop { tailscale: false } => "proxy",
             Kind::Hop { tailscale: true } => "tailscale",
             Kind::Relay(_) => "relay",
@@ -638,6 +651,10 @@ impl Network for SpecNetwork {
                 "scheme": self.scheme(),
                 "spec": self.label(),
             });
+            if let Kind::Process = self.kind {
+                // The proxy that the process uses, with no credentials.
+                status["proxy"] = way.dial.label().into();
+            }
             if let Some(socket) = self.tailscale_socket() {
                 // T-115: the login state. A tailnet that is not Running is
                 // a warning, not a fault: the daemon can log in later.

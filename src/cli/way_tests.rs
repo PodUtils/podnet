@@ -41,6 +41,19 @@ fn egress_alias_direct_is_no_proxy() {
     );
 }
 
+/// T-674: `--egress process` is the way of the process, the default: no flag.
+#[test]
+fn egress_alias_process_is_the_default_way() {
+    same_as(
+        &["podnet", "--egress", "process", "status"],
+        &["podnet", "status"],
+    );
+    same_as(
+        &["podnet", "status", "--egress=process"],
+        &["podnet", "status"],
+    );
+}
+
 #[test]
 fn egress_alias_a_proxy_url_is_proxy() {
     same_as(

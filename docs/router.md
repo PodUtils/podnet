@@ -255,6 +255,10 @@ guests:
   setting ([networks.md](networks.md), "A proxy over TLS").
 * A proxy that inspects TLS signs the TLS of the guest with its own root CA. The router carries the bytes of the
   guest and does not open its TLS: put that root CA in the trust store of the guest.
+* `process` is the proxy of the process (T-674): `--proxy`, else `HTTPS_PROXY` or `ALL_PROXY` (with `NO_PROXY`),
+  else the proxy of a tool file, else direct. A guest flow with a name goes to that proxy as its name, as above.
+  The `via` of a guest over `process` in `--status` names the proxy and its source (`http://HOST:PORT of
+  HTTPS_PROXY`), with no credentials.
 * `direct` dials with no proxy, also when `HTTPS_PROXY` is set. A network that reaches a server first (`warp`,
   `relay`, `https://` and the other roads of [egress.md](egress.md)) reaches that server through the proxy of the
   process (`--proxy`, `HTTPS_PROXY`, `ALL_PROXY`).
