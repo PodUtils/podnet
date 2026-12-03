@@ -20109,7 +20109,7 @@ net_proxy_flags_of_the_switch_need_switch`): ok (3 rows).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20117,14 +20117,22 @@ A write to a closed pipe on the path of the shutdown stops the shutdown, so no s
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/signals.rs`, `src/main.rs` (the fmt subscriber), `crates/podnet-core/src/report.rs` (`TeeStderr`),
+  the crash log of the repro (`panic: failed printing to stderr: Broken pipe (os error 32)`, in
+  `tracing_subscriber::fmt::fmt_layer::Layer::on_event`).
+- The cause: the task of a signal logs `SIGTERM: stopping` before it sends the stop request. `TeeStderr` returns the
+  EPIPE of stderr. tracing-subscriber 0.3.23 then writes a note with the `eprintln!` of std (`log_internal_errors`
+  is on by default), and that note panics on the closed stderr. The panic ends the task of the signal before the stop
+  request, and no later signal has a reader. The print macros of podnet drop a failed write: they are not the cause.
 
 ## Approach
 
-1. Read the path of the shutdown (`src/cli/signals.rs`, `install_signals`, `shutdown_signal`, the print macros): find the write that fails (a panic of `println!`/`eprintln!` on EPIPE, or a wait on a task that died).
-2. Each write of the shutdown path ignores EPIPE (a print that cannot panic); the second signal exits at once without a write.
-3. A table test over the server commands: a pipe with no reader, SIGTERM, exit 0 in less than 3 s; and the second signal.
+1. `TeeStderr` drops a failed write to stderr, keeps the line for the report, and returns success.
+2. The fmt subscriber has `log_internal_errors(false)`: the second path, no note with `eprintln!`.
+3. The task of a signal sends the stop request before its log line. The second signal keeps the default action with
+   no write.
+4. A table test over the server commands (`net proxy`, `serve`, `forward`, `wg serve`): a pipe with no reader,
+   SIGTERM, SIGINT, SIGHUP and two SIGTERM, an end in less than 3 s with exit 0, and no crash log.
 
 ## Prove
 
@@ -20132,14 +20140,23 @@ A write to a closed pipe on the path of the shutdown stops the shutdown, so no s
 cargo test --workspace a_server_with_a_closed_stdout_stops_on_a_signal
 ```
 
+## Done
+
+2026-12-03, commit `da814e99`. A server whose stdout and stderr go to a pipe with no reader stops on SIGTERM,
+SIGINT, SIGHUP and two SIGTERM, with exit 0, in less than 3 s. `docs/cli.md` (Stop signals) says that a closed
+stdout or stderr does not stop the shutdown. Test:
+`tests/signals.rs::a_server_with_a_closed_stdout_stops_on_a_signal`
+(`cargo test --test signals a_server_with_a_closed_stdout_stops_on_a_signal`): ok (16 rows: 4 commands, 4 signal sets). Without the fix, the
+test fails at the first row (`net proxy, SIGTERM: alive after 3 s`).
+
 # T-727: wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000
 
-**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:200`: 576 to 9000.
+**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:196`: 576 to 9000.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20147,12 +20164,15 @@ The check of the MTU, the help and the document give two ranges.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-vnet/src/wg_quick.rs` (the reader of wg-quick files, a crate of podnet, not of podcrates),
+  `src/networks/wg_serve.rs` and `src/networks/wg.rs`.
+- The cause: the reader took an MTU from 576 to 65535. `wg serve` and `wg:FILE` then clamped it to 9000 with no
+  word.
 
 ## Approach
 
-1. One range, 576 to 9000 (the help, the document, and the `mtu` of a router guest): refuse a value above 9000 with exit 64 and name the range. If the parser is in a pod-* crate, check the range in podnet and write a COORD issue `(to podcrates)`.
+1. One range, 576 to 9000 (`wg_quick::MTU_RANGE`) in the reader: a value outside it is an error that names the
+   range and the line, and `wg serve` and `wg:FILE` exit 64 on it. No COORD issue: the reader is in podnet.
 2. A table test of the values at both ends.
 
 ## Prove
@@ -20161,6 +20181,14 @@ The check of the MTU, the help and the document give two ranges.
 cargo test --workspace the_mtu_of_wg_serve_is_576_to_9000
 ```
 
+## Done
+
+2026-12-03, commit `b295be82` and the commit of this entry. `MTU = 9001` and `MTU = 10000` exit 64 with
+`line 4: MTU "9001" is not a number from 576 to 9000`; `MTU = 9000` starts. `docs/networks.md` gives the range and
+the exit 64 for `wg:FILE` and `wg serve`. Test:
+`crates/podnet-vnet/src/wg_quick.rs::the_mtu_of_wg_serve_is_576_to_9000`
+(`cargo test -p podnet-vnet the_mtu_of_wg_serve_is_576_to_9000`): ok
+(11 rows: 575, 576, 9000, 9001, 65535, 70000, text).
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
 **Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1231` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1216` cannot run with the documents only.

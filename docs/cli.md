@@ -121,6 +121,8 @@ A stop before the `verified` event gives no `verified` event. The exit
 code is 0. A second signal during the shutdown stops podnet at once. Before
 the ready, each signal has its default action. A detached instance ignores
 SIGHUP. When the parent ignores SIGHUP (`nohup`), podnet ignores it too.
+A closed stdout or stderr (a pipe whose reader exited) does not stop the
+shutdown: podnet drops a log line that it cannot write.
 `podnet pod` gives a stop signal to its program and exits with the status
 of the program ([pods.md](pods.md)).
 

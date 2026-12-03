@@ -55,12 +55,15 @@ pub(crate) fn install_signals() {
                                     libc::_exit(128 + number);
                                 }
                             }
+                            // Issue 861: the stop request first, then
+                            // the log line. A log line that fails cannot
+                            // lose the stop.
+                            let _ = tx.send(true);
                             if number == libc::SIGINT {
                                 tracing::info!("Ctrl-C: stopping");
                             } else {
                                 tracing::info!("{name}: stopping");
                             }
-                            let _ = tx.send(true);
                         }
                     });
                 }

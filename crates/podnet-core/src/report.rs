@@ -315,9 +315,15 @@ pub fn clear_log_tee() {
 }
 
 impl Write for TeeStderr {
+    /// The write never fails (issue 861). A failed write to stderr (a
+    /// closed pipe: EPIPE, a full disk) is dropped, and the line stays in
+    /// the report. An error here makes tracing-subscriber write a note with
+    /// `eprintln!`, which panics on a closed stderr: the task that logs
+    /// (the stop of a signal) dies.
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let written = std::io::stderr().write(buf)?;
-        let text = String::from_utf8_lossy(&buf[..written]);
+        let _ = std::io::stderr().write_all(buf);
+        let written = buf.len();
+        let text = String::from_utf8_lossy(buf);
         for line in text.lines() {
             record(line);
         }
@@ -333,7 +339,8 @@ impl Write for TeeStderr {
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        std::io::stderr().flush()
+        let _ = std::io::stderr().flush();
+        Ok(())
     }
 }
 

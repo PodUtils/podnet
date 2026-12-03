@@ -746,7 +746,7 @@ M8 Overlays, M9 Later.
 | [T-723](fixes.md) | P3 | S | M5 | defect | done | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
 | [T-724](fixes.md) | P3 | S | M5 | defect | done | net proxy: a malformed --import value exits 1, not 64 |
 | [T-725](fixes.md) | P3 | S | M5 | defect | done | net proxy: --import and --control without --switch are dropped with no word |
-| [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
-| [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
+| [T-726](fixes.md) | P2 | S | M5 | defect | done | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
+| [T-727](fixes.md) | P3 | S | M5 | defect | done | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
 | [T-728](fixes.md) | P2 | S | M5 | defect | done | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |

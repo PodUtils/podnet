@@ -340,7 +340,11 @@ fn main() {
     };
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(podnet::report::TeeStderr);
+        .with_writer(podnet::report::TeeStderr)
+        // Issue 861: the note of a failed write uses `eprintln!` of std,
+        // which panics on a closed stderr. TeeStderr does not fail; this is
+        // the second path.
+        .log_internal_errors(false);
     if cli.log_format == "json" {
         builder.json().with_ansi(false).init();
     } else {
