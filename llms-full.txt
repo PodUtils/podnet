@@ -10659,6 +10659,20 @@ podnet link listen
         Allow a carrier that opens a raw socket: `icmp` needs `--allow-raw
         icmp` (else exit 64), and CAP_NET_RAW or uid 0 (else exit 69). Values:
         icmp.
+    --resume WINDOW
+        Run the link over a resumable session. After the loss of the carrier,
+        the session waits up to WINDOW for a new carrier. The streams then go
+        on with no byte lost and no new session. WINDOW is N, Ns, Nm or Nh
+        (seconds, minutes, hours), from 10m to 72h; --resume with no value is
+        10m. A window out of the range exits 64. Give it at both ends. With a
+        list in --carrier (tcp,ws,dns) the first carrier opens the session, and
+        a resume takes the cheapest carrier that answers: the cost class of
+        `link carriers`, then the order of the list. When the window ends, the
+        dialer exits 69.
+    --address CARRIER=ADDRESS
+        With --resume and a list in --carrier: the address of a carrier that is
+        not the first, in the form of that carrier. Give it once for each of
+        those carriers.
     --allow FILE
         The allow list: a file with one peer on each line, 4096 lines at most.
         A peer is the fingerprint that `podnet link status` shows, a `SHA256:`
@@ -10818,6 +10832,10 @@ podnet link listen
   Rules:
     Give only one of --carrier, --up-carrier.
 
+    Give only one of --resume, --up-carrier.
+
+    Give only one of --down-carrier, --resume.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -10825,6 +10843,8 @@ podnet link listen
     --up-carrier needs --down-carrier.
 
     --down-carrier needs --up-carrier.
+
+    --address needs --resume.
 
     --announce-weight needs --announce.
 
@@ -10936,6 +10956,20 @@ podnet link dial
         Allow a carrier that opens a raw socket: `icmp` needs `--allow-raw
         icmp` (else exit 64), and CAP_NET_RAW or uid 0 (else exit 69). Values:
         icmp.
+    --resume WINDOW
+        Run the link over a resumable session. After the loss of the carrier,
+        the session waits up to WINDOW for a new carrier. The streams then go
+        on with no byte lost and no new session. WINDOW is N, Ns, Nm or Nh
+        (seconds, minutes, hours), from 10m to 72h; --resume with no value is
+        10m. A window out of the range exits 64. Give it at both ends. With a
+        list in --carrier (tcp,ws,dns) the first carrier opens the session, and
+        a resume takes the cheapest carrier that answers: the cost class of
+        `link carriers`, then the order of the list. When the window ends, the
+        dialer exits 69.
+    --address CARRIER=ADDRESS
+        With --resume and a list in --carrier: the address of a carrier that is
+        not the first, in the form of that carrier. Give it once for each of
+        those carriers.
     --peer FINGERPRINT
         The fingerprint that the listener must prove (the line that its `podnet
         link listen` prints). Repeat it for more than one.
@@ -11042,6 +11076,10 @@ podnet link dial
   Rules:
     Give only one of --carrier, --up-carrier.
 
+    Give only one of --resume, --up-carrier.
+
+    Give only one of --down-carrier, --resume.
+
     Give only one of --allow, --peer.
 
     Give only one of --check, --listen.
@@ -11061,6 +11099,8 @@ podnet link dial
     --up-carrier needs --down-carrier.
 
     --down-carrier needs --up-carrier.
+
+    --address needs --resume.
 
     --resolve-at needs --listen.
 
@@ -11186,6 +11226,20 @@ podnet link connect
         Allow a carrier that opens a raw socket: `icmp` needs `--allow-raw
         icmp` (else exit 64), and CAP_NET_RAW or uid 0 (else exit 69). Values:
         icmp.
+    --resume WINDOW
+        Run the link over a resumable session. After the loss of the carrier,
+        the session waits up to WINDOW for a new carrier. The streams then go
+        on with no byte lost and no new session. WINDOW is N, Ns, Nm or Nh
+        (seconds, minutes, hours), from 10m to 72h; --resume with no value is
+        10m. A window out of the range exits 64. Give it at both ends. With a
+        list in --carrier (tcp,ws,dns) the first carrier opens the session, and
+        a resume takes the cheapest carrier that answers: the cost class of
+        `link carriers`, then the order of the list. When the window ends, the
+        dialer exits 69.
+    --address CARRIER=ADDRESS
+        With --resume and a list in --carrier: the address of a carrier that is
+        not the first, in the form of that carrier. Give it once for each of
+        those carriers.
     --peer FINGERPRINT
         The fingerprint that the listener must prove (the line that its `podnet
         link listen` prints). Repeat it for more than one.
@@ -11339,6 +11393,10 @@ podnet link connect
   Rules:
     Give only one of --carrier, --up-carrier.
 
+    Give only one of --resume, --up-carrier.
+
+    Give only one of --down-carrier, --resume.
+
     Give only one of --allow, --peer.
 
     Give only one of --announce, --check.
@@ -11354,6 +11412,8 @@ podnet link connect
     --up-carrier needs --down-carrier.
 
     --down-carrier needs --up-carrier.
+
+    --address needs --resume.
 
     --announce-weight needs --announce.
 

@@ -29,9 +29,9 @@ const FINISH_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Args, Debug, Clone, Default)]
 pub(crate) struct ResumeArgs {
-    /// Run the link over a resumable session: after the loss of the
-    /// carrier, the session waits up to WINDOW for a new carrier, and the
-    /// streams go on with no byte lost and no new session. WINDOW is N,
+    /// Run the link over a resumable session. After the loss of the
+    /// carrier, the session waits up to WINDOW for a new carrier. The
+    /// streams then go on with no byte lost and no new session. WINDOW is N,
     /// Ns, Nm or Nh (seconds, minutes, hours), from 10m to 72h; --resume
     /// with no value is 10m. A window out of the range exits 64. Give it
     /// at both ends. With a list in --carrier (tcp,ws,dns) the first
