@@ -775,13 +775,24 @@ jobs:
       # device registers, reads its status and is deleted through
       # api.devices.cloudflare.com only (PODNET_WARP_API). Exit 75 (error
       # 1015, the limit of new devices for each address) skips the step.
+      # T-694: an HTTP 5xx of the service runs the registration once more
+      # (the saved record resumes at the PATCH); a second 5xx is a warning.
       - name: WARP API through its second host
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
           set -eu
           export PODNET_WARP_API=https://api.devices.cloudflare.com
           ident="$RUNNER_TEMP/second-api.json"
           rc=0; timeout 60 target/release/podnet warp --identity "$ident" register 2> second-reg.err || rc=$?
+          if [ "$rc" != 0 ] && grep -q -E 'HTTP 5[0-9][0-9]' second-reg.err; then
+            tail -2 second-reg.err; sleep 10
+            rc=0; timeout 60 target/release/podnet warp --identity "$ident" register 2> second-reg.err || rc=$?
+            if [ "$rc" != 0 ] && grep -q -E 'HTTP 5[0-9][0-9]' second-reg.err; then
+              tail -2 second-reg.err
+              timeout 60 target/release/podnet warp --identity "$ident" delete 2> /dev/null || true
+              echo "::warning::the WARP API answered HTTP 5xx two times: the second host is not measured (T-694)"; exit 0
+            fi
+          fi
           if [ "$rc" = 75 ] && grep -q 1015 second-reg.err; then
             echo "the WARP service limits new devices for this address (1015): skipped"; exit 0
           fi

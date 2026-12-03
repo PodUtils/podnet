@@ -509,5 +509,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #827 | COORD-159: pod-link: a bounded delay (linger) in the writer of a link, so that small writes share a record (T-692, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-692) | none |
 | #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
 | #829 | COORD-161: pod-relay: list each cached relay token with no token (to podcrates) | open (a COORD issue between sessions; the token list of T-683) | none |
+| #830 | COORD-162: pod-warp: retry an HTTP 5xx of an idempotent WARP API call on the same host (T-694) (to podcrates) | open (a COORD issue between sessions; the same-host retry of T-694) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

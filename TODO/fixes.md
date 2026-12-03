@@ -18851,3 +18851,44 @@ done
 2026-12-03, the commit of this entry. The pattern of `check_quota` matches the words of `cloudflared`. Test: the
 Prove loop on the words of the run and three more forms: the four forms of 429 match, and `status 200` does not.
 The next `live` run shows the warning instead of a failure when the service refuses.
+
+# T-694: live: the step of the second WARP host fails when the WARP API answers HTTP 500 once
+
+**Source:** `live` run 47042325786 on `5a4ae87f` (2026-12-03), the step "WARP API through its second host".
+**Category:** chore
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The registration through `api.devices.cloudflare.com` failed with `enrolling the MASQUE identity: PATCH /reg/{id}:
+WARP API answered HTTP 500: Internal Server Error`. The step sets one host (`PODNET_WARP_API`), so `Api::send` of
+`pod-warp` has no next host, and it gives the 5xx back. The step skipped only error 1015, so one fault of the
+service failed the run.
+
+## Premise
+
+- Read: the log of the run, and `pod-warp` `v0.87.0`: `api.rs` (`Api::send`: a 5xx goes to the next host; the last
+  host gives its answer) and `store.rs` (a later run sends the `PATCH` of a saved partial record again).
+- Not measured: how often the API answers 5xx.
+
+## Approach
+
+1. A 5xx in the error of the registration runs it once more after 10 s; the saved record resumes at the `PATCH`.
+2. A second 5xx deletes the device (if any), writes a warning and ends the step with exit 0.
+3. Ask podcrates for a retry of a 5xx on the same host for an idempotent call (`PATCH`, `GET`, `DELETE`) in
+   `Api::send` (COORD-162, GitHub #830).
+
+## Prove
+
+Run the first 20 lines of the step with a stub `target/release/podnet` that fails `register` with the words of the
+run 0, 1 and 2 times: the step goes on to the status after 0 and 1 failures, and gives the warning and exit 0 after 2.
+
+## Done
+
+2026-12-03, the commit of this entry. `.github/workflows/live.yml`, step "WARP API through its second host": the
+retry and the warning. Test: the stub run of the Prove section: 0 failures and 1 failure reach the status, 2 failures
+give `::warning::the WARP API answered HTTP 5xx two times` and exit 0. The ask of the same-host retry is COORD-162
+(GitHub #830).
