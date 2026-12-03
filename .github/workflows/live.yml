@@ -126,7 +126,13 @@ jobs:
           pid=$!
           i=0
           until grep -q '"event":"ready"' sig.out; do
-            i=$((i + 1)); [ "$i" -lt 600 ] || { echo "no ready line"; exit 1; }
+            # T-731: print the error lines (no host of a tunnel), so that
+            # live-step.sh sees a refusal of the quick-tunnel service (T-589).
+            i=$((i + 1)); [ "$i" -lt 600 ] || {
+              echo "no ready line"
+              grep -E '^podnet:|quick-tunnel service' sig.err | grep -v 'trycloudflare\.com' || true
+              exit 1
+            }
             sleep 0.1
           done
           kill -TERM "$pid"

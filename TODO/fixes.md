@@ -20325,3 +20325,49 @@ cargo test -p podnet --lib wg_serve_file_faults_are_one_usage_line
 `src/networks/wg_serve_tests.rs` (8 rows: the 6 faults of the check, `MTU = 9001` and a key `Bogus`; each line is
 one line, has the class usage, and names `s.conf` one time): ok. Before the fix, the rows of the parse named the
 file two times.
+
+# T-731: live: two steps hide the error line of podnet when a tunnel does not get ready
+
+**Source:** `live` 47084515565 on `2289da7f` (2026-12-03) failed the step "SIGTERM between the ready line and the
+verify" with `no ready line`; the step before it met HTTP 429 and 500 of the quick-tunnel service. `live`
+47079977808 on `0d62c6df` failed the step "An IPv6-only host" with exit 124 in "survive" (`demo --detach --ready-timeout
+120`), and the log has no line of podnet.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Two steps of `live` write the stderr of podnet to a file and do not print it when the tunnel does not get ready. The
+log then does not give the cause, and `scripts/live-step.sh` cannot see a refusal of the quick-tunnel service (HTTP
+429, T-589), so the step fails and is not excused.
+
+## Premise
+
+- Read: `.github/workflows/live.yml`, the step "SIGTERM between the ready line and the verify": stderr goes to
+  `sig.err`; the step prints `no ready line` only.
+- Read: `scripts/v6only/acceptance.sh`, "survive": stderr goes to `v6survive.err`; `set -e` ends the script with the
+  exit code of `demo --detach` (124: no ready line in 120 s) and no line.
+- Read: `scripts/live-step.sh` (`excuse`): it reads the log of the step for `quick-tunnel service returned HTTP 429`.
+
+## Approach
+
+1. When the tunnel does not get ready, each step prints the lines of podnet that start with `podnet:` and the lines
+   of the quick-tunnel service, with no line that names a host of `trycloudflare.com` (the log of CI is public).
+2. `live-step.sh` then excuses a refusal of the service as T-589 says; another cause keeps its exit code and shows
+   its line.
+
+## Prove
+
+```sh
+sh -n scripts/v6only/acceptance.sh
+```
+
+## Done
+
+2026-12-03. `.github/workflows/live.yml` (the step "SIGTERM between the ready line and the verify") and
+`scripts/v6only/acceptance.sh` ("survive") print the error lines of podnet when the tunnel does not get ready.
+Test: `sh -n scripts/v6only/acceptance.sh`: ok; the YAML loads. The proof on the runner is the next `live` that
+meets the fault; a green `live` on the merged tree shows that the steps still pass.

@@ -74,7 +74,15 @@ fi
 echo "the routes of podnet1 are gone"
 
 say "survive: a detached tunnel is started again after a kill"
-$run "$bin" demo --detach --name v6survive --ready-timeout 120 > v6survive.json 2> v6survive.err
+rc=0
+$run "$bin" demo --detach --name v6survive --ready-timeout 120 > v6survive.json 2> v6survive.err || rc=$?
+if [ "$rc" -ne 0 ]; then
+    # T-731: the error lines (no host of a tunnel), so that live-step.sh
+    # sees a refusal of the quick-tunnel service (T-589).
+    echo "demo --detach exited $rc"
+    grep -E '^podnet:|quick-tunnel service' v6survive.err | grep -v 'trycloudflare\.com' || true
+    exit "$rc"
+fi
 pid1=$(tail -1 v6survive.json | jq -r '.pid')
 sudo kill -9 "$pid1"
 i=0

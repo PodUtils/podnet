@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**705 entries: 7 open, 6 partial, 25 blocked, 667 done.**
+**706 entries: 7 open, 6 partial, 25 blocked, 668 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 3 | 3 | 9 | 337 | 352 |
+| P2 | 3 | 3 | 9 | 338 | 353 |
 | P3 | 4 | 2 | 14 | 232 | 252 |
-| **All** | 7 | 6 | 25 | 667 | 705 |
+| **All** | 7 | 6 | 25 | 668 | 706 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -751,3 +751,4 @@ M8 Overlays, M9 Later.
 | [T-728](fixes.md) | P2 | S | M5 | defect | done | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |
 | [T-730](fixes.md) | P3 | S | M5 | defect | done | wg serve: the error of a fault of the parse names the WireGuard file two times |
+| [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
