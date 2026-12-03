@@ -17381,7 +17381,7 @@ exists: 64, the body unchanged; a directory that does not exist: 71; then a new 
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -17398,7 +17398,7 @@ whose `Proxy` has no TLS hop to the proxy. A host whose only way out is an HTTPS
 
 1. Take the TLS hop of `pod-proxy` when its tag has it; `--proxy https://` and `HTTPS_PROXY=https://` take it with the
    trust of podnet (`--ca-file`).
-2. A test with the stand-in of T-126 (`src/networks/road_stand.rs`) or the stand-in of the crate.
+2. A test with the stand-in of T-126 (src/networks/road_stand.rs) or the stand-in of the crate.
 
 ## Prove
 
@@ -17406,9 +17406,19 @@ whose `Proxy` has no TLS hop to the proxy. A host whose only way out is an HTTPS
 cargo test --test road_network
 ```
 
-## Blocker
+## Done
 
-COORD-134 (PodUtils/podnet#779): a TLS hop to the proxy in `pod_proxy::Dialer` (ask 1).
+2026-12-03, commit 38d53feb (`T-614, T-639: take an https:// proxy of the process; take the stand-ins of
+pod-egress`), on podcrates `v0.87.0` (COORD-134 ask 1 answered). The dialer of the process (`src/egress.rs`) and
+`dialer_via` of `crates/podnet-core/src/connect.rs` call `Dialer::with_proxy_tls` with podnet's trust (`--ca-file`).
+The other paths with a proxy of the process: the relay of `podnet-serve` dials with `stream`, so it takes the TLS hop;
+the probe of the SSH relay of `net doctor` takes `https://`; the blocking `connect_tunnel_with_auth` refuses
+`https://` with `InvalidInput` (documented, tested); `pod --upstream https://` sends CONNECT in cleartext, which is
+T-643. Tests: `cargo test -p podnet --test road_network`, 5 passed, with
+`the_proxy_of_the_process_takes_an_https_proxy` (`--proxy` and `HTTPS_PROXY` with the CA: ok; no CA: a TLS line; a
+wrong password: 407; no password in the output); `cargo test -p podnet-core connect::`, 4 passed;
+`cargo test -p podnet --lib doctor::`, 36 passed; `cargo test -p podnet-serve relay`, 38 passed. No CI run (the
+branch is not pushed).
 
 # T-615: offline announce gives a raw I/O error and exit 1 on a host with no UDP
 
@@ -18104,12 +18114,12 @@ forward proxy over TLS, of a wstunnel server, and of VLESS, Trojan, Wisp and Sha
 **Milestone:** M3
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
-podnet keeps its own stand-ins of the far ends of the roads of `pod-egress`: `src/networks/road_stand.rs` (an HTTPS
-proxy, a wstunnel server, an echo target) and `src/networks/servers_stand.rs` (VLESS, Shadowsocks and Wisp servers).
+podnet keeps its own stand-ins of the far ends of the roads of `pod-egress`: src/networks/road_stand.rs (an HTTPS
+proxy, a wstunnel server, an echo target) and src/networks/servers_stand.rs (VLESS, Shadowsocks and Wisp servers).
 The rule "Shared code first" puts a stand-in of a test in podcrates. The tests `networks::via_tests`,
 `networks::servers::tests` and `tests/road_network.rs` use the local copies.
 
@@ -18131,7 +18141,7 @@ The rule "Shared code first" puts a stand-in of a test in podcrates. The tests `
 3. The case that the crate does not cover stays local, minimal, with the reason in its file: a Shadowsocks server of
    many connections that dials each target, and ends a stream of another key at once (the probe of `up`, the
    streams of one network, the wrong key).
-4. Delete `src/networks/road_stand.rs` and `src/networks/servers_stand.rs`.
+4. Delete src/networks/road_stand.rs and src/networks/servers_stand.rs.
 
 ## Prove
 
@@ -18139,6 +18149,16 @@ The rule "Shared code first" puts a stand-in of a test in podcrates. The tests `
 cargo test -p podnet --lib networks::
 cargo test -p podnet --test road_network
 ```
+
+## Done
+
+2026-12-03, commit 38d53feb. src/networks/road_stand.rs and src/networks/servers_stand.rs are deleted. The
+tests use `standin::{echo, via, wstunnel, vless, wisp}` of `pod-egress` (a dev-dependency with `standin` and
+`shadowsocks`). `src/networks/egress_stand.rs` keeps the TLS of the stand-ins (the CA of `turn_mock.rs`) and one
+Shadowsocks server, with the reason in its module doc: `standin::shadowsocks::aead` serves one connection and does
+not dial the target. Each case of the old tests is kept (the via credentials and the 407, wstunnel's restriction,
+the VLESS ID, Wisp's streams, refusals and reopening). `cargo test -p podnet --lib networks::`, 91 passed;
+`cargo test -p podnet --test road_network`, 5 passed.
 
 # T-640: Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended
 
@@ -18149,7 +18169,7 @@ in one dial, a backoff between two, and a quiet time after a failure. The asks o
 **Milestone:** M3
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18177,6 +18197,15 @@ first" puts in `pod-egress`.
 cargo test -p podnet --lib networks::servers::tests::wisp_dialer_through_a_stand_in_server
 ```
 
+## Done
+
+2026-12-03, commit eb1b3499 (`T-640, T-642: take wisp::Reopening and wisp::Login of pod-egress`).
+`src/networks/servers/wisp.rs` opens the network with `wisp::Reopening::connect` (one connection at once; the next
+dial opens a connection again after the server ends one). `Held` and `connection_ended` are gone. The status takes the
+version and the confirmation from `opened()`. A fault of the connection names the spec and the hop.
+`cargo test -p podnet --lib networks::`, 91 passed, with the Wisp test of streams, refusals and a closed
+connection.
+
 # T-641: Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix)
 
 **Source:** PodUtils/podnet#782 ask 3 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1526):
@@ -18186,7 +18215,7 @@ JSON or Outline's YAML, a WebSocket at a `wss://` URL, and the salt prefix. The 
 **Milestone:** M3
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18215,6 +18244,18 @@ An Outline key (YAML or JSON, a WebSocket, a prefix) is refused. The file can be
 cargo test -p podnet --lib networks::servers::tests
 ```
 
+## Done
+
+2026-12-03, commits be18ddb4 (`T-641: read Outline access keys for ss:// networks`) and 90ee9625. A key that is
+not one line `METHOD:PASSWORD` goes to `shadowsocks::access_key`: an `ss://` URI with `prefix=`, the JSON of SIP008,
+the YAML of Outline with a WebSocket at `wss://`. The key file is read by `pod_core::files::read_private_up_to`
+(0600, 64 KiB). The server of the key must be the server of the spec. The status has `websocket` and `prefix`, and no
+path. Tests: `shadowsocks_dialer_through_a_stand_in_server` (5 key forms, round trips),
+`a_shadowsocks_key_of_a_websocket_proves_the_tls_of_its_server` (TLS of the server, no path in the status, another
+server refused), and the secret-fault table (a file of mode 0644: `chmod 600`). `cargo test -p podnet --lib
+networks::`, 91 passed; `cargo test -p podnet --test road_network`, 5 passed. Not proven: a stream through a
+Shadowsocks server behind a WebSocket (no stand-in of that form).
+
 # T-642: Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN)
 
 **Source:** PodUtils/podnet#782 ask 4 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1527):
@@ -18224,7 +18265,7 @@ extension, over `wss://` alone or to the loopback. The asks of T-127 (TODO/later
 **Milestone:** M3
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18251,6 +18292,16 @@ refuses podnet at `up`. `docs/networks.md` says: "Not in the network: ... the pa
 ```sh
 cargo test -p podnet --lib networks::servers::tests
 ```
+
+## Done
+
+2026-12-03, commit eb1b3499. `PODNET_WISP_LOGIN_FILE` (better) and `PODNET_WISP_LOGIN` give `USER:PASSWORD`, read
+by `wisp::Login::parse`, with the suffix `_NAME` for a network of a router file. A login with `ws://` to a host that
+is not the loopback is a usage error that names `wss://`. The status has the form of the login and no password.
+`docs/networks.md` (section "The password of Wisp"), the manual row and the help of `forward` have it.
+`wisp_dialer_sends_the_login_to_a_server_that_asks_for_it` (`Speaks::Password`): a file and a variable are taken;
+no login is a protocol line; a wrong password is refused (0xc0). `cargo test -p podnet --lib networks::`, 91
+passed.
 
 # T-643: pod: an upstream https:// sends CONNECT in cleartext
 
