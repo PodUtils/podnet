@@ -181,7 +181,8 @@ fn warp_refusal(label: &str) -> String {
 
 /// The line for `--egress https://HOST` and `--egress wstunnel:URL` (T-126):
 /// a road of `pod-egress` is a network of the registry, not a proxy URL of
-/// the process or a hop of podnet pod.
+/// the process or a hop of podnet pod. `podnet pod` takes an `https://`
+/// proxy as its hop (T-643).
 fn road_refusal(label: &str, road: &str) -> String {
     let what = match road {
         "https" => "an HTTPS proxy (TLS to the proxy, then CONNECT)",
@@ -225,7 +226,11 @@ fn pod_hops(
         if network.is_warp() {
             return Err(warp_refusal(&network.label()));
         }
-        if let Some(road) = network.road() {
+        // T-643: an HTTPS proxy is a hop of the pod: TLS to the proxy, then
+        // CONNECT. A form that the hop does not take stays a road.
+        let https_hop =
+            network.road() == Some("https") && podnet_netns::upstream::Proxy::parse(spec).is_ok();
+        if let (Some(road), false) = (network.road(), https_hop) {
             return Err(road_refusal(&network.label(), road));
         }
         if let Some(port) = network.netbird_port() {

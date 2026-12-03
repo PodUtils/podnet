@@ -66,6 +66,9 @@ fn main() {
             .map(drop)
             .map_err(|refused| refused.reason)
     });
+    // T-643: an https:// upstream of a pod (and of each other user of the
+    // hops of podnet-netns) takes the trust of podnet.
+    podnet_netns::upstream::set_proxy_tls(upstream_tls);
     let args = cloudflared_compat(args);
     // T-060: each --egress becomes its old flag (--no-proxy, --proxy,
     // --transport relay, or -x of the pod).
@@ -169,10 +172,13 @@ fn main() {
     // pod too; before, it panicked. Still one thread: the pod forks.
     if let Command::Pod { args } = &cli.command {
         if let Some(option) = pod_network_option(&cli) {
+            // T-643: the roots of the pod are its own --ca-file.
+            let instead = match option {
+                "--ca-file" => "give the roots to the pod with podnet pod --ca-file FILE",
+                _ => "give the proxy to the pod with -x",
+            };
             print_error(
-                &format!(
-                    "podnet: podnet pod does not use {option}; give the proxy to the pod with -x (podnet pod --help)"
-                ),
+                &format!("podnet: podnet pod does not use {option}; {instead} (podnet pod --help)"),
                 podnet::exit::USAGE,
             );
             std::process::exit(podnet::exit::USAGE);
@@ -386,6 +392,19 @@ fn pod_variables(args: &[String]) {
             code,
         );
         std::process::exit(code);
+    }
+}
+
+/// The trust of an `https://` upstream of the hops of `podnet-netns`
+/// (T-643): the roots of podnet, with the `--ca-file` of the pod when it
+/// gives one, as for the proxy of the process (T-614).
+fn upstream_tls(ca_file: Option<&std::path::Path>) -> podnet_netns::upstream::ProxyTls {
+    if let Some(path) = ca_file {
+        podnet::trust::set_ca_file(path.to_path_buf());
+    }
+    podnet_netns::upstream::ProxyTls {
+        context: podnet::trust::context().clone(),
+        trust: podnet::trust::ws_trust(),
     }
 }
 

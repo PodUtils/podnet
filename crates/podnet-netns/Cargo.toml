@@ -27,7 +27,8 @@ libc = "0.2"
 # The dialer and the datagrams of the front door (door.rs).
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
 # The SOCKS5 datagram path (UDP ASSOCIATE, the command 0x83, the frames and
-# the datagram header) of PodUtils/podcrates, at the git tag of the root.
+# the datagram header) and the TLS hop of an https:// upstream
+# (`hop::tls`, T-643) of PodUtils/podcrates, at the git tag of the root.
 pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
 # The generic core of the hold of PodUtils/podcrates: the seccomp filter,
 # the receive of a notification, the memory of the child, the reply, the
@@ -58,5 +59,8 @@ tracing = "0.1"
 [dev-dependencies]
 # need_loopback! of the tests of the door.
 pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
+# The trust of the tests of an https:// upstream (upstream/tls_tests.rs).
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }

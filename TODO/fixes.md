@@ -1402,7 +1402,7 @@ at the start, 311 after 100 sockets, 311 after the close. A long-lived pod runs 
 2. Give each `Sock::Datagram` a stop signal (a `tokio::sync::watch` sender or a `CancellationToken`).
    Select on it in both reader loops. Drop of the entry sends it.
 3. Send the stop from `handle_close`, `sweep` and the shutdown near `drain_relays` (`seccomp.rs:851`).
-4. Correct `crates/podnet-netns/README.md:157-159` so that it separates `read` and `write` on TCP from
+4. Correct `crates/podnet-netns/README.md:158-160` so that it separates `read` and `write` on TCP from
    the UDP path (the write part belongs to T-143).
 
 ## Prove
@@ -1446,7 +1446,7 @@ lines. `sh scripts/agent/check.sh` exits 0. CI: at the merge.
 `write(2)` on an emulated datagram socket returns success, and the datagram never leaves the pod. The
 reply never comes. `sendto`, `send`, `sendmsg` and `sendmmsg` work. Programs write datagrams with
 `write` after `connect` (C code, Python `os.write`, some Go paths). The README says that `write` works
-on the pair (`crates/podnet-netns/README.md:157-159`). That is true for TCP only.
+on the pair (`crates/podnet-netns/README.md:158-160`). That is true for TCP only.
 
 ## Premise
 
@@ -1595,7 +1595,7 @@ scripts/agent/check.sh` exits 0. CI: at the merge.
    name already holds a pool address keeps the pool address. State it in the README.
 2. `address_for` returns `Option<Ipv4Addr>`. At `next >= FAKE_IP_COUNT` it returns `None`, with no
    insert. Add `RCODE_SERVFAIL = 2`. `answer` returns SERVFAIL on `None`.
-3. Update `docs/proxies.md:74-79`: the pool bound, case-insensitivity, SERVFAIL at the end.
+3. Update `docs/proxies.md:76-81`: the pool bound, case-insensitivity, SERVFAIL at the end.
 
 ## Prove
 
@@ -2930,7 +2930,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:157` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:160` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -3170,7 +3170,7 @@ sends no SIGTERM, waits the full timeout and sends SIGKILL.
 
 - `src/cli/cmd/agent.rs:14-35` (`Status` with no fields), `:207-213` (`instances_ps(false)`, `agent::text`).
 - `src/cli/cmd/instances.rs:41-47` (`instances_ps(json)` prints its own document).
-- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:80-86`.
+- `src/cli/cmd/host.rs:308-318` (stamped report). `src/agent.rs:143-145` (`Serialize`). `docs/proxies.md:82-88`.
 - `T-011` (`TODO/record.md:220`) says `agent status` has no JSON form; its test is `tests/commands.rs:143`.
 
 ## Approach
@@ -12866,7 +12866,7 @@ supervisor for the seccomp backend, no network stack for the netns backend).
 ## Premise
 
 - Read: `podnet pod` goes to `podnet_netns::main_with_args` before the command line is parsed
-  (`src/main.rs:104`). The signal handlers of `src/cli/signals.rs` do not run for it.
+  (`src/main.rs:107`). The signal handlers of `src/cli/signals.rs` do not run for it.
 - Read: the backends install no handler for SIGTERM, SIGINT or SIGHUP. The netns reaper only ignores SIGINT and SIGQUIT
   for itself (`crates/podnet-netns/src/netns/mod.rs:194`). The seccomp supervisor (`supervise_pod`,
   `crates/podnet-netns/src/seccomp/mod.rs:71`) has none. The default action ends podnet and the program stays.
@@ -13835,7 +13835,7 @@ rep= 1
 ```
 
 (`s5.py` sends the SOCKS5 greeting `05 01 00`, then a CONNECT request, and prints the reply.) With HTTP CONNECT the door
-answers 502 for each case. The promise: `docs/proxies.md:119` to `:121`, "any other failure is a general failure (or a
+answers 502 for each case. The promise: `docs/proxies.md:121` to `:123`, "any other failure is a general failure (or a
 host unreachable, when the text says refused or denied) and HTTP 502." A refused target is "Connection refused (os error
 111)": the text says "refused", so the reply should be SOCKS5 `0x04` by this sentence. The door gives `0x01` (general
 failure) for a refused port, for a name that does not resolve and for a network that is unreachable. The client
@@ -13866,7 +13866,7 @@ document or the door is wrong.
    failure `0x01`. The HTTP side keeps 403, 504 and 502. The word search of `socks5_code_for_error` goes away.
    The other choice, which the lead may take: keep the rule of the document (refused gives `0x04`) and read
    `failure.chain()`. Curl and other clients show a different text for `0x05`, so the first choice helps the user more.
-2. `docs/proxies.md:119` to `:121` states the table of the replies. The manual (`podnet man`) gets the same table if it
+2. `docs/proxies.md:121` to `:123` states the table of the replies. The manual (`podnet man`) gets the same table if it
    has the text.
 3. One table-driven test: for each cause (a closed port, a name that does not resolve, an unreachable network, a
    policy refusal, a timeout, an other failure) and each client form (SOCKS5 CONNECT, HTTP CONNECT): the reply code or
@@ -14146,7 +14146,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 ## Premise
 
 - Read: `src/cli/opts.rs:317` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
-  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:104`),
+  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:107`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
 - The code is podnet's own. Not measured: whether the pod uses the pins at all (the manual says "all commands").
@@ -17602,7 +17602,7 @@ cargo test -p podnet --bin podnet cli::help_tests::an_unknown_word_does_not_prom
 
 # T-621: exit: the run does not end when the client closes stdin
 
-**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:186-187`: "The run ends when the client closes stdin."
+**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:188-189`: "The run ends when the client closes stdin."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18375,7 +18375,7 @@ reads `https` as `ProxyKind::Http`.
 **Milestone:** M7
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18387,22 +18387,54 @@ that the proxy speaks TLS. The proxy of the process takes `https://` with TLS si
 
 - Read: `Proxy::parse` of `crates/podnet-netns/src/upstream.rs` (`"http" | "https" => ProxyKind::Http`) and
   `connect_upstream`, `connect_upstream_with`, `dial_proxy` (a TCP or Unix stream, then `http_connect`).
-- Not measured: a run of `podnet pod -x https://` against a proxy over TLS.
-- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so).
+- Read: `pod_proxy::hop::tls` and `ProxyTls` of podcrates `v0.87.0` (async, over a stream that the caller holds);
+  the dials of the pod run on the tokio runtime of the supervisor (`connect.rs`, `netns/backend.rs`,
+  `kernel_serve.rs`, `frontdoor.rs`), so the async hop fits; no blocking face is needed.
+- Read: `handoff::plain_hop` (T-065) takes a Unix SOCKS5 or HTTP hop alone; `https://unix:` stays refused, so a TLS
+  stream never goes to the program.
+- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so). Such a proxy now fails
+  with a TLS line; `http://` is the form for it.
 
 ## Approach
 
-1. A kind `HttpsTls` of the upstream: TLS to the proxy with `pod_proxy::tls_hop::handshake` and the trust of
-   podnet, then `http_connect` over the TLS stream, in each chain step.
+1. A kind `Https` of the upstream: TLS to the proxy with `pod_proxy::hop::tls` and the trust of podnet, then
+   `http_connect` over the TLS stream, in each chain step.
 2. Else, until then: refuse `https://` with one line that names `http://` and the network `https://` of
    `podnet forward --network` (exit 64).
 3. A table test of the kinds of the upstream.
+
+## Decision
+
+- Step 1 is done; step 2 (the refusal) is not needed.
+- `podnet-netns` has no trust of its own: the program gives it with `upstream::set_proxy_tls` (podnet: the roots of
+  `podnet_core::trust`, `ws_trust`, as T-614). The pod takes `--ca-file FILE` (`upstream::set_ca_file`); the global
+  `podnet --ca-file FILE pod` stays refused (issue 189), and its line names `podnet pod --ca-file FILE`.
+- The roots load before the run when an upstream or a rule is `https://`: roots that cannot be used exit 78.
+- `podnet --egress https://HOST pod` gives the hop `-x https://HOST` (it was a road refusal).
+- A refused CONNECT and a close during CONNECT name the proxy (`the proxy https://HOST:PORT refused CONNECT
+  TARGET: HTTP/1.1 407 ...`), for `http://` too.
 
 ## Prove
 
 ```sh
 cargo test -p podnet-netns upstream::
+cargo test -p podnet --test pod_https_upstream
 ```
+
+## Done
+
+2026-12-03, commit 85e9fdef and the next commits of this entry (branch `pod-upstream-tls`). `ProxyKind::Https`
+of `crates/podnet-netns/src/upstream.rs`; the TLS hop in `upstream/tls.rs` (`pod_proxy::hop::tls`, ALPN
+`http/1.1`) in `dial_proxy` and after each SOCKS5 step of a chain; `podnet pod --ca-file`; exit 78 for roots that
+cannot be used. Tests: `cargo test -p podnet-netns upstream::`, 27 passed, with
+`each_scheme_of_an_upstream_has_its_kind` (16 kinds, 4 refused forms),
+`an_https_upstream_sends_tls_first_never_the_connect` (the first byte is 0x16; no `CONNECT`, no password) and
+`the_tls_of_a_chained_https_hop_goes_inside_the_tunnel`; `cargo test -p podnet --test pod_https_upstream`, 3 passed:
+the door of `--serve` through the `via` stand-in of `pod-egress` (`-x` and `HTTPS_PROXY`, `--ca-file` and
+`SSL_CERT_FILE`: the echo; no CA: 502 with `TLS` and `https://127.0.0.1:PORT`; a wrong password: 407), a program in
+a pod on the `netns` and `seccomp` backends of this host (root in a container), and exit 78 for a missing and a
+bad `--ca-file`. `cargo test -p podnet-netns` 183 passed; `cargo test --bin podnet` 104 passed; each `tests/pod_*`
+target and `road_network` passed. No CI run (the branch is not pushed).
 
 # T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host
 
@@ -18607,3 +18639,73 @@ gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f re
 ## Done
 
 2026-12-03, the commit of this entry. `check-workflows.py` passes. The proof on a runner is the next `live` run.
+
+# T-676: `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process
+
+**Source:** the work of T-643 (2026-12-03): `road_refusal` of `src/cli/way.rs` and the test
+`egress_alias_*` of `src/cli/way_tests.rs`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet --egress https://proxy.example:8443 status` exits 64 with `--egress https://proxy.example:8443: an HTTPS
+proxy (TLS to the proxy, then CONNECT) is a network of the registry, not a proxy of the process or a hop of podnet
+pod`. Since T-614, `--proxy https://` and `HTTPS_PROXY=https://` are a proxy of the process; since T-643,
+`podnet --egress https://... pod` gives the hop of the pod. The line is false for both.
+
+## Premise
+
+- Read: `egress_aliases` and `road_refusal` of `src/cli/way.rs`; `Kind::Via` of `src/networks.rs` takes each
+  `https://HOST` before the proxy of the process.
+- Not measured: whether a form of the network `https://` (HTTP/2, the credentials of a file) has no form of the
+  proxy of the process.
+
+## Approach
+
+1. `--egress https://...` of a command that takes `--proxy` becomes `--proxy https://...` when
+   `egress::Proxy::parse_trusted` takes the spec; else the line names the forms of each road.
+2. The line of the refusal names `--proxy https://` and `podnet pod -x https://`.
+
+## Prove
+
+```sh
+cargo test --bin podnet cli::way
+```
+
+# T-677: pod: `-x` does not percent-decode the user and the password of a proxy URL
+
+**Source:** the work of T-643 (2026-12-03): `Proxy::parse` of `crates/podnet-netns/src/upstream.rs`.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`docs/proxies.md` says: percent-encode `/ ? # @ :` in the user and the password of a proxy URL. The proxy of the
+process decodes them. The hop of the pod does not: `podnet pod -x http://u%40corp:p%3Aw@proxy:8080` sends the Basic
+of `u%40corp:p%3Aw`, and the same `HTTPS_PROXY` gives another Basic to `podnet pod` than to `podnet tunnel`. A user
+with `:` cannot be given to the pod.
+
+## Premise
+
+- Read: `Proxy::parse` (`rsplit_once('@')`, `split_once(':')`, no decode) and `shared_proxy` (it encodes the raw
+  value again for `pod_proxy`).
+- Not measured: a run against a proxy that asks for a user with `@`.
+
+## Approach
+
+1. Decode the escapes of two hex digits in the user and the password, with the words of the proxy of the process
+   for a bad escape (exit 64).
+2. A table test: `%40`, `%3A`, `%2F`, a bad escape, a raw `@` in the password.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns upstream::
+```

@@ -186,6 +186,7 @@ fn hop_label(p: &Proxy) -> String {
         ProxyKind::Tailscale => format!("tailscale:{}", p.unix_path.as_deref().unwrap_or("")),
         ProxyKind::Socks5 => format!("socks5://{}", p.endpoint()),
         ProxyKind::Http => format!("http://{}", p.endpoint()),
+        ProxyKind::Https => p.shown(),
     }
 }
 

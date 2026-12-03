@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**652 entries: 3 open, 7 partial, 21 blocked, 621 done.**
+**654 entries: 4 open, 7 partial, 21 blocked, 622 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 4 | 9 | 322 | 336 |
-| P3 | 2 | 2 | 10 | 201 | 215 |
-| **All** | 3 | 7 | 21 | 621 | 652 |
+| P3 | 3 | 2 | 10 | 202 | 217 |
+| **All** | 4 | 7 | 21 | 622 | 654 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -687,7 +687,7 @@ M8 Overlays, M9 Later.
 | [T-640](fixes.md) | P3 | S | M3 | chore | done | Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended |
 | [T-641](fixes.md) | P2 | S | M3 | feature | done | Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix) |
 | [T-642](fixes.md) | P2 | S | M3 | feature | done | Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN) |
-| [T-643](fixes.md) | P3 | M | M7 | defect | open | pod: an upstream https:// sends CONNECT in cleartext |
+| [T-643](fixes.md) | P3 | M | M7 | defect | done | pod: an upstream https:// sends CONNECT in cleartext |
 | [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
 | [T-651](fixes.md) | P3 | S | M5 | defect | done | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
@@ -697,4 +697,6 @@ M8 Overlays, M9 Later.
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
 | [T-673](services.md) | P3 | S | M6 | chore | blocked | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
 | [T-674](services.md) | P3 | S | M6 | feature | open | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |
+| [T-676](fixes.md) | P3 | S | M5 | defect | open | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
+| [T-677](fixes.md) | P3 | S | M7 | defect | open | pod: `-x` does not percent-decode the user and the password of a proxy URL |
 | [T-679](link.md) | P3 | S | M9 | chore | done | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |

@@ -134,6 +134,8 @@ Options:
   -x, --proxy <SPEC>       Upstream proxy, repeatable; more than one chains:
                              socks5://[user:pass@]host:port
                              http://[user:pass@]host:port
+                             https://[user:pass@]host[:port]  (TLS to the
+                               proxy, then CONNECT; port 443 by default)
                              socks5://unix:/path     (unix-socket proxy)
                              http://unix:/path       (HTTP CONNECT on a unix socket)
                              socks5h+unix:/path, http+unix:/path (the same)
@@ -194,6 +196,10 @@ Options:
                            A socket call above it gets EMFILE. Default: from
                            RLIMIT_NOFILE (pod doctor shows it)
       --map <NAME=ADDR>    Resolve NAME to ADDR locally, repeatable
+      --ca-file <FILE>     The only TLS roots (PEM) for the certificate of an
+                           https:// upstream. Default: $SSL_CERT_FILE, else
+                           podnet-ca.pem beside the binary, the system bundle
+                           and the roots compiled into podnet
       --keep-proxy-env     Keep HTTPS_PROXY, HTTP_PROXY, ALL_PROXY and NO_PROXY
                            (and the lower-case forms) for the program; by
                            default the program does not get them
@@ -255,7 +261,8 @@ Options:
 Exit status: the exit code of the program; 64 for a usage mistake (also no
 proxy at all); 3 when no backend can run on this host; 4 for a violation of
 --fail-on-violation when the program exits 0; 78 for a bad PODNET_RESOLVE
-or PODNET_POLICY. The pod returns when
+or PODNET_POLICY, or TLS roots that an https:// upstream cannot use. The
+pod returns when
 the program exits; a process that the program started keeps the network of
 the pod until it exits. A SIGTERM, SIGINT or SIGHUP that a process sends
 to podnet goes to the program; podnet exits with its status (128+N), and no
@@ -397,6 +404,11 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Args> {
                     })
                     .with_context(|| format!("--flow-budget {value:?}: give 64 to 1048576"))?;
                 flow_budget = Some(n);
+                i += 2;
+            }
+            "--ca-file" => {
+                let path = argv.get(i + 1).context("--ca-file needs a file")?;
+                crate::upstream::set_ca_file(std::path::PathBuf::from(path));
                 i += 2;
             }
             "--map" => {

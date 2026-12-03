@@ -27,6 +27,9 @@ where
 pub enum ProxyKind {
     Socks5,
     Http,
+    /// HTTP CONNECT inside TLS to the proxy (`https://`, T-643): the TLS hop
+    /// of `pod-proxy` with the trust of [`set_proxy_tls`], then the CONNECT.
+    Https,
     /// Not a proxy at all: dial the target through a running `tailscaled`'s
     /// LocalAPI `ts-dial` endpoint, so the tailnet is the transport.
     Tailscale,
@@ -165,8 +168,10 @@ impl Proxy {
         }
         let kind = match scheme {
             "socks5" | "socks5h" | "socks" => ProxyKind::Socks5,
-            "http" | "https" => ProxyKind::Http,
-            other => bail!("unknown proxy scheme {other:?} (socks5:// or http://)"),
+            "http" => ProxyKind::Http,
+            // T-643: TLS to the proxy, never CONNECT in cleartext.
+            "https" => ProxyKind::Https,
+            other => bail!("unknown proxy scheme {other:?} (socks5://, http:// or https://)"),
         };
         // user:pass@host:port
         let (creds, hostport) = match rest.rsplit_once('@') {
@@ -180,9 +185,20 @@ impl Proxy {
             },
             None => (None, None),
         };
-        let (host, port) = hostport
-            .rsplit_once(':')
-            .with_context(|| format!("proxy {spec:?} needs host:port"))?;
+        // An https:// proxy with no port is on 443, as the proxy of the
+        // process (T-614).
+        let no_port = !hostport.contains(':') || hostport.ends_with(']');
+        let (host, port) = match (
+            kind == ProxyKind::Https && no_port,
+            hostport.rsplit_once(':'),
+        ) {
+            (true, _) => (hostport, "443"),
+            (false, Some(pair)) => pair,
+            (false, None) => bail!("proxy {spec:?} needs host:port"),
+        };
+        if host.is_empty() {
+            bail!("proxy {spec:?} has no host");
+        }
         if kind == ProxyKind::Socks5 {
             check_socks5_credentials(user.as_deref(), pass.as_deref())?;
         }
@@ -206,6 +222,15 @@ impl Proxy {
         }
     }
 
+    /// The proxy in a message: `https://HOST:PORT` for a proxy over TLS
+    /// (the words of `pod_proxy::hop::tls`), else [`Proxy::endpoint`].
+    pub fn shown(&self) -> String {
+        match self.kind {
+            ProxyKind::Https => format!("https://{}", self.endpoint()),
+            _ => self.endpoint(),
+        }
+    }
+
     /// The context of a failed connect to this proxy. The warning of a dead
     /// upstream (T-452) finds the later failures through it by this text.
     pub(crate) fn connect_context(&self) -> String {
@@ -225,6 +250,9 @@ impl Proxy {
 
 mod early;
 pub use early::{socks5_hop, Handshake, RefusedHook, UpstreamRefused};
+
+mod tls;
+pub use tls::{check_tls, set_ca_file, set_proxy_tls, tls_hop, ProxyTls, TlsSource};
 
 pub use crate::rules::{
     domain_matches, in_cidr, load_nets, select_chain, Choice, Net, Rule, RuleAction, RuleMatch,
@@ -274,6 +302,12 @@ pub async fn connect_upstream(proxy: &Proxy, target: &str) -> Result<tokio::net:
     if proxy.kind == ProxyKind::Direct {
         return connect_direct(target).await;
     }
+    if proxy.kind == ProxyKind::Https {
+        bail!(
+            "the https:// upstream {} gives a TLS stream, not a TCP stream; use connect_upstream_async",
+            proxy.shown()
+        );
+    }
     let stream = tokio::net::TcpStream::connect(proxy.endpoint())
         .await
         .with_context(|| proxy.connect_context())?;
@@ -281,7 +315,7 @@ pub async fn connect_upstream(proxy: &Proxy, target: &str) -> Result<tokio::net:
         ProxyKind::Socks5 => socks5_connect(stream, proxy, target).await,
         ProxyKind::Http => http_connect(stream, proxy, target).await,
         ProxyKind::Tailscale => bail!("the tailscale hop is only available on the seccomp backend"),
-        ProxyKind::Direct => unreachable!("handled above"),
+        ProxyKind::Direct | ProxyKind::Https => unreachable!("handled above"),
     }
 }
 
@@ -331,7 +365,7 @@ pub async fn connect_upstream_with(
     if rest.is_empty() {
         return match first.kind {
             ProxyKind::Socks5 => socks5_hop(stream, first, target, handshake).await,
-            ProxyKind::Http => http_connect(stream, first, target).await,
+            ProxyKind::Http | ProxyKind::Https => http_connect(stream, first, target).await,
             ProxyKind::Tailscale | ProxyKind::Direct => unreachable!("handled above"),
         };
     }
@@ -348,11 +382,13 @@ pub async fn connect_upstream_with(
         // the next hop: at most pipelined.
         let step = handshake.confirmed();
         stream = socks5_hop(stream, hop, &next.chain_addr(), step).await?;
+        // T-643: an https:// hop gets its TLS inside the tunnel to it.
+        stream = tls::reach(stream, next).await?;
     }
     let last = chain.last().unwrap();
     match last.kind {
         ProxyKind::Socks5 => socks5_hop(stream, last, target, handshake).await,
-        ProxyKind::Http => http_connect(stream, last, target).await,
+        ProxyKind::Http | ProxyKind::Https => http_connect(stream, last, target).await,
         ProxyKind::Tailscale => bail!("a tailscale hop must be the only hop"),
         ProxyKind::Direct => bail!("direct must be the only hop"),
     }
@@ -599,11 +635,17 @@ where
     while !buf.ends_with(b"\r\n\r\n") {
         let n = stream.read(&mut byte).await?;
         if n == 0 {
-            bail!("proxy closed during CONNECT");
+            bail!(
+                "the proxy {} closed the connection during CONNECT {target}",
+                proxy.shown()
+            );
         }
         buf.push(byte[0]);
         if buf.len() > 8192 {
-            bail!("proxy CONNECT response too large");
+            bail!(
+                "the answer of the proxy {} to CONNECT is too large",
+                proxy.shown()
+            );
         }
     }
     let text = String::from_utf8_lossy(&buf);
@@ -612,8 +654,10 @@ where
         .nth(1)
         .and_then(|s| s.parse::<u16>().ok());
     if status != Some(200) {
+        // T-643: the line names the proxy (`https://` for one over TLS).
         bail!(
-            "proxy CONNECT to {target} failed: {}",
+            "the proxy {} refused CONNECT {target}: {}",
+            proxy.shown(),
             text.lines().next().unwrap_or("")
         );
     }
@@ -653,20 +697,22 @@ pub fn base64(data: &[u8]) -> String {
     out
 }
 
-/// Dial the proxy without sending a request; the caller speaks next.
+/// Dial the proxy without sending a request; the caller speaks next. An
+/// `https://` proxy gets its TLS first (T-643): the caller speaks inside it.
 pub async fn dial_proxy(proxy: &Proxy) -> Result<Upstream> {
-    match &proxy.unix_path {
-        Some(path) => Ok(Box::new(
+    let stream: Upstream = match &proxy.unix_path {
+        Some(path) => Box::new(
             tokio::net::UnixStream::connect(path)
                 .await
                 .with_context(|| proxy.connect_context())?,
-        )),
-        None => Ok(Box::new(
+        ),
+        None => Box::new(
             tokio::net::TcpStream::connect(proxy.endpoint())
                 .await
                 .with_context(|| proxy.connect_context())?,
-        )),
-    }
+        ),
+    };
+    tls::reach(stream, proxy).await
 }
 
 #[cfg(test)]

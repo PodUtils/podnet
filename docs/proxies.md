@@ -33,8 +33,10 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
   roots do not sign ends the stream with one line: `could not reach the
   proxy HOST:PORT: TLS: ...`. `https://` is on TCP alone: `https+unix:`
   and `https+exec:` are refused. The SSH relay (`podnet ssh-relay`,
-  `podnet doctor --ssh-relay`) takes it too. `podnet pod` does not open
-  TLS to an `https://` upstream (T-643). The network `https://HOST[:PORT]`
+  `podnet doctor --ssh-relay`) takes it too. `podnet pod -x https://...`
+  and `HTTPS_PROXY=https://...` as the upstream of a pod take it too
+  (T-643), with the roots of `podnet pod --ca-file FILE`
+  ([pods.md](pods.md), "Upstreams"). The network `https://HOST[:PORT]`
   of `podnet forward --network` and of a router file is another road: it
   offers HTTP/2, and its credentials come from a file
   ([networks.md](networks.md), "A proxy over TLS"). It checks the
