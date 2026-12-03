@@ -134,7 +134,13 @@ async fn lanes_ws_upgrade_is_unknown_when_the_peer_is_silent() {
     crate::test_host::need_loopback!();
     // A TLS server that never sends a status line.
     let (port, verifier, _) = tls_server(b"").await;
-    let got = ws_upgrade(&edge_target(port), Duration::from_millis(100), verifier, &full()).await;
+    let got = ws_upgrade(
+        &edge_target(port),
+        Duration::from_millis(100),
+        verifier,
+        &full(),
+    )
+    .await;
     assert_eq!(got.verdict, Verdict::Unknown, "{}", got.reason);
 }
 

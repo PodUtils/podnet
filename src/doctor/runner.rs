@@ -64,7 +64,7 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
     // them judges no leg.
     let (names, legs) = match full {
         true => (names(&paths), legs(&paths, &udp)),
-        false => (None, skipped_legs(&gate)),
+        false => (None, skipped_legs(&gate, &paths)),
     };
     let clock = tokio::select! {
         c = clock(&paths, options.timeout, &gate) => c,
@@ -117,14 +117,16 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>) -> Report {
 }
 
 /// The legs of a run that tests no path of the edge: each `unknown`, with
-/// the reason of the scope.
-fn skipped_legs(gate: &Gate) -> Vec<Leg> {
+/// the reason of the scope. The leg of the relay is there when its path is.
+fn skipped_legs(gate: &Gate, paths: &[Path]) -> Vec<Leg> {
     let why = match gate.scope() {
         Scope::Offline => scope::OFFLINE,
         _ => scope::PRIVATE,
     };
+    let relay = paths.iter().any(|p| p.target.id == "relay");
     ["quic", "http2", "quic+warp"]
         .into_iter()
+        .chain(relay.then_some("http2+relay"))
         .map(|name| Leg {
             name,
             verdict: Verdict::Unknown,

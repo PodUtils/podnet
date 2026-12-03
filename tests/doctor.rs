@@ -550,7 +550,8 @@ fn doctor_offline_and_private_only_dial_nothing_else() {
             .chain(["--samples", "1", "--timeout", "1"])
             .collect();
         let run = std::path::Path::new("/nonexistent/podnet-run");
-        let (status, doc, all) = doctor_via(&via, &extra, run, &[("PODNET_EDGE", edge_at.as_str())]);
+        let (status, doc, all) =
+            doctor_via(&via, &extra, run, &[("PODNET_EDGE", edge_at.as_str())]);
         let seen = seen.lock().unwrap().clone();
         assert!(
             seen.iter().all(|a| allowed.contains(&a.as_str())),
@@ -558,7 +559,10 @@ fn doctor_offline_and_private_only_dial_nothing_else() {
         );
         assert_eq!(seen.is_empty(), allowed.is_empty(), "{mode}: {seen:?}");
         let mut buf = [0u8; 64];
-        assert!(edge.recv_from(&mut buf).is_err(), "{mode}: a UDP packet left\n{all}");
+        assert!(
+            edge.recv_from(&mut buf).is_err(),
+            "{mode}: a UDP packet left\n{all}"
+        );
         assert_eq!(status, Some(code), "{mode}\n{all}");
         assert_eq!(doc["scope"]["mode"], mode, "{all}");
         assert_eq!(doc["ok"], false, "{all}");
@@ -585,9 +589,20 @@ fn doctor_scope_usage_errors_exit_64() {
     let table: [&[&str]; 5] = [
         &["doctor", "--private-only"],
         &["doctor", "--probe-target", "https://relay.internal"],
-        &["doctor", "--offline", "--private-only", "--probe-target", "https://a.internal"],
+        &[
+            "doctor",
+            "--offline",
+            "--private-only",
+            "--probe-target",
+            "https://a.internal",
+        ],
         &["doctor", "--offline", "--derp-server", "derp.internal"],
-        &["doctor", "--private-only", "--probe-target", "ftp://relay.internal"],
+        &[
+            "doctor",
+            "--private-only",
+            "--probe-target",
+            "ftp://relay.internal",
+        ],
     ];
     for args in table {
         let (code, all) = podnet_with(args, &[]);

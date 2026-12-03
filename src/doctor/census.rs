@@ -106,7 +106,10 @@ mod tests {
                 "nameserver 10.0.0.2\noptions ndots:1\nnameserver  fd00::53\n",
                 &["10.0.0.2", "fd00::53"],
             ),
-            ("nameserver\nnameserver 127.0.0.53 # local\n", &["127.0.0.53"]),
+            (
+                "nameserver\nnameserver 127.0.0.53 # local\n",
+                &["127.0.0.53"],
+            ),
         ];
         for (text, want) in table {
             assert_eq!(nameservers(text), want, "{text:?}");
@@ -115,7 +118,11 @@ mod tests {
             resolv_error: Some("No such file or directory".into()),
             ..Local::default()
         };
-        assert!(row.detail().contains("resolvers unknown"), "{}", row.detail());
+        assert!(
+            row.detail().contains("resolvers unknown"),
+            "{}",
+            row.detail()
+        );
         assert_eq!(row.json()["default_route"]["ipv6"], false);
         assert!(row.line().starts_with("local  addresses none;"));
     }

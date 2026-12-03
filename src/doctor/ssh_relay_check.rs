@@ -148,7 +148,9 @@ pub(super) fn ask(gate: &scope::Gate, target: &SshRelayTarget) -> Result<(), &'s
     let (host, port) = target
         .address
         .rsplit_once(':')
-        .map_or((target.address.as_str(), 0), |(h, p)| (h, p.parse().unwrap_or(0)));
+        .map_or((target.address.as_str(), 0), |(h, p)| {
+            (h, p.parse().unwrap_or(0))
+        });
     gate.ask(scope::Probe::SshRelay, host, port)
 }
 

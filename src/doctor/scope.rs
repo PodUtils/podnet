@@ -104,7 +104,9 @@ impl ProbeTarget {
         let text = url.trim();
         let bad = |why: &str| format!("--probe-target {text:?}: {why}");
         let Some((scheme, rest)) = text.split_once("://") else {
-            return Err(bad("give a URL: http://, https://, ws:// or wss://HOST[:PORT]"));
+            return Err(bad(
+                "give a URL: http://, https://, ws:// or wss://HOST[:PORT]",
+            ));
         };
         let (tls, default) = match scheme.to_ascii_lowercase().as_str() {
             "https" | "wss" => (true, 443),
@@ -113,7 +115,12 @@ impl ProbeTarget {
         };
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
         if authority.contains('@') {
-            return Err(bad("remove the user info: the doctor sends no credentials"));
+            // The line names no part of the URL: the user info can hold a
+            // password.
+            return Err(
+                "--probe-target: remove the user info of the URL; the doctor sends no credentials"
+                    .into(),
+            );
         }
         let (host, port) = split_authority(authority, default)
             .ok_or_else(|| bad("give HOST or HOST:PORT (a port of 1 to 65535)"))?;

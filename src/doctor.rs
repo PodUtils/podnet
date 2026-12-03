@@ -302,7 +302,12 @@ impl Report {
     /// The line of the scope: the mode, the targets and the skipped probes.
     fn scope_line(&self) -> String {
         let mut line = format!("scope  {}", self.scope.word());
-        let targets: Vec<&str> = self.scope.targets().iter().map(|t| t.url.as_str()).collect();
+        let targets: Vec<&str> = self
+            .scope
+            .targets()
+            .iter()
+            .map(|t| t.url.as_str())
+            .collect();
         if !targets.is_empty() {
             line.push_str(&format!(": dials only {}", targets.join(", ")));
         }
@@ -505,8 +510,8 @@ use proxy_row::proxy_report;
 mod census;
 pub use census::Local;
 mod runner;
-use runner::LATE;
 pub use runner::run;
+use runner::LATE;
 pub mod scope;
 pub use scope::{ProbeTarget, Scope};
 

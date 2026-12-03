@@ -15,14 +15,26 @@ fn target(url: &str) -> ProbeTarget {
 fn each_probe_dials_only_what_the_scope_allows() {
     let private = Scope::Private(vec![target("https://relay.internal:8443")]);
     let (host, port) = ("relay.internal", 8443);
-    let public = [("1.1.1.1", 443), ("derp1f.tailscale.com", 443), ("relay.internal", 443)];
+    let public = [
+        ("1.1.1.1", 443),
+        ("derp1f.tailscale.com", 443),
+        ("relay.internal", 443),
+    ];
     for probe in Probe::ALL {
         assert_eq!(Scope::Full.decide(probe, host, port), Ok(()), "{probe:?}");
-        assert_eq!(Scope::Offline.decide(probe, host, port), Err(OFFLINE), "{probe:?}");
+        assert_eq!(
+            Scope::Offline.decide(probe, host, port),
+            Err(OFFLINE),
+            "{probe:?}"
+        );
         let targeted = matches!(probe, Probe::Dns | Probe::Path | Probe::Tls);
         let want = if targeted { Ok(()) } else { Err(PRIVATE) };
         assert_eq!(private.decide(probe, host, port), want, "{probe:?}");
-        assert_eq!(private.decide(probe, "RELAY.internal", port), want, "{probe:?}");
+        assert_eq!(
+            private.decide(probe, "RELAY.internal", port),
+            want,
+            "{probe:?}"
+        );
         for (other, other_port) in public {
             // A lookup matches the host alone: relay.internal:443 is the
             // name of the target.
@@ -41,14 +53,23 @@ fn each_probe_dials_only_what_the_scope_allows() {
     assert_eq!(names.len(), sorted.len(), "{names:?}");
 }
 
+/// The host, the port and the TLS of a parsed target.
+type Parsed = (&'static str, u16, bool);
+
 // T-635: each form of --probe-target, and each URL that exits 64 with one
 // line.
 #[test]
 fn a_probe_target_is_a_url_with_a_host_and_a_port() {
-    let table: [(&str, Option<(&str, u16, bool)>); 12] = [
-        ("https://relay.internal", Some(("relay.internal", 443, true))),
+    let table: [(&str, Option<Parsed>); 12] = [
+        (
+            "https://relay.internal",
+            Some(("relay.internal", 443, true)),
+        ),
         ("http://Proxy.Corp:3128/", Some(("proxy.corp", 3128, false))),
-        ("wss://relay.internal:8443/ws?x=1", Some(("relay.internal", 8443, true))),
+        (
+            "wss://relay.internal:8443/ws?x=1",
+            Some(("relay.internal", 8443, true)),
+        ),
         ("ws://10.0.0.5", Some(("10.0.0.5", 80, false))),
         ("https://[fd00::5]:8443", Some(("fd00::5", 8443, true))),
         ("http://[::1]", Some(("::1", 80, false))),
@@ -67,7 +88,7 @@ fn a_probe_target_is_a_url_with_a_host_and_a_port() {
                 assert_eq!(t.url, url);
             }
             (None, Err(why)) => {
-                assert!(why.starts_with("--probe-target "), "{url}: {why}");
+                assert!(why.starts_with("--probe-target"), "{url}: {why}");
                 assert!(!why.contains('\n'), "{url}: {why}");
                 assert!(!why.contains("pw@"), "{url}: {why}");
             }
@@ -75,6 +96,9 @@ fn a_probe_target_is_a_url_with_a_host_and_a_port() {
         }
     }
 }
+
+/// A dial that a scope allows: the host and the port.
+type Dial = (&'static str, u16);
 
 /// A loopback listener that accepts each connection and closes it.
 async fn listener() -> u16 {
@@ -102,9 +126,18 @@ async fn a_run_dials_nothing_outside_its_scope() {
         target(&format!("https://127.0.0.1:{tls}")),
     ];
     // Each probe that dials a public host by default.
-    let public = ["path", "udp", "masque_udp443", "ws_upgrade", "nat", "derp", "clock", "ech"];
+    let public = [
+        "path",
+        "udp",
+        "masque_udp443",
+        "ws_upgrade",
+        "nat",
+        "derp",
+        "clock",
+        "ech",
+    ];
     // (scope, the allowed dials, the probes that must be skipped)
-    let table: [(Scope, Vec<(&str, u16)>, Vec<&str>); 2] = [
+    let table: [(Scope, Vec<Dial>, Vec<&str>); 2] = [
         (Scope::Offline, Vec::new(), public.to_vec()),
         (
             Scope::Private(private),
@@ -138,11 +171,18 @@ async fn a_run_dials_nothing_outside_its_scope() {
             );
         }
         for name in &skipped {
-            assert!(report.skipped.contains(name), "{word}: {name} in {:?}", report.skipped);
+            assert!(
+                report.skipped.contains(name),
+                "{word}: {name} in {:?}",
+                report.skipped
+            );
         }
         let json = report.to_json();
         assert_eq!(json["scope"]["mode"], word);
-        assert_eq!(json["scope"]["skipped"].as_array().unwrap().len(), report.skipped.len());
+        assert_eq!(
+            json["scope"]["skipped"].as_array().unwrap().len(),
+            report.skipped.len()
+        );
         for leg in &report.legs {
             assert_eq!(leg.verdict, Verdict::Unknown, "{word}: {leg:?}");
         }
@@ -151,7 +191,10 @@ async fn a_run_dials_nothing_outside_its_scope() {
                 assert!(seen.is_empty(), "{seen:?}");
                 assert!(report.passed());
                 assert!(report.text().contains("--offline sent no packet"));
-                assert!(report.paths.iter().all(|p| p.sent == 0 && p.detail == OFFLINE));
+                assert!(report
+                    .paths
+                    .iter()
+                    .all(|p| p.sent == 0 && p.detail == OFFLINE));
             }
             _ => {
                 let probes: BTreeSet<Probe> = seen.iter().map(|s| s.0).collect();
@@ -163,7 +206,12 @@ async fn a_run_dials_nothing_outside_its_scope() {
                 if direct {
                     assert!(probes.contains(&Probe::Tls), "{seen:?}");
                     // The http target answers; the https one fails its TLS.
-                    assert_eq!(report.paths[0].verdict, Verdict::Ok, "{:?}", report.paths[0]);
+                    assert_eq!(
+                        report.paths[0].verdict,
+                        Verdict::Ok,
+                        "{:?}",
+                        report.paths[0]
+                    );
                     assert!(!report.passed());
                 }
                 assert_eq!(json["scope"]["targets"].as_array().unwrap().len(), 2);
