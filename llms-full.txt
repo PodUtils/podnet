@@ -520,14 +520,16 @@ podnet tunnel inspect
 
   Commands:
     list    List the exchanges in the ring, the oldest first: the id, the
-            method, the target, the status and the state
-    show    Show one exchange: the heads and the bodies (each secret value is
-            [redacted]; a body keeps the cap of tunnel --inspect-body)
+            method, the status, the state, the ingress rule and the target
+            (with the Host of the visitor in front of it)
+    show    Show one exchange: the ingress rule, the Host of the visitor, a
+            fault of the capture, the heads and the bodies (each secret value
+            is [redacted]; a body keeps the cap of tunnel --inspect-body)
     replay  Send the request of one exchange to its origin again. The ring gets
             a new exchange that names the first. A redacted header or query
             parameter is left out, and the output says so. An open or
-            incomplete exchange, a cut request body and a WebSocket are refused
-            (exit 65)
+            incomplete exchange, a cut request body, an exchange with a fault
+            of the capture and a WebSocket are refused (exit 65)
     clear   Remove each exchange from the ring. The ids go on from the last
             one. An exchange that is open stays out of the ring; its copy goes
             on
@@ -661,7 +663,8 @@ podnet tunnel inspect
 
 podnet tunnel inspect list
   List the exchanges in the ring, the oldest first: the id, the method, the
-  target, the status and the state.
+  status, the state, the ingress rule and the target (with the Host of the
+  visitor in front of it).
 
   Usage: podnet tunnel inspect list [OPTIONS]
 
@@ -797,8 +800,9 @@ podnet tunnel inspect list
     --auth-password-file needs --auth-user.
 
 podnet tunnel inspect show
-  Show one exchange: the heads and the bodies (each secret value is [redacted];
-  a body keeps the cap of tunnel --inspect-body).
+  Show one exchange: the ingress rule, the Host of the visitor, a fault of the
+  capture, the heads and the bodies (each secret value is [redacted]; a body
+  keeps the cap of tunnel --inspect-body).
 
   Usage: podnet tunnel inspect show [OPTIONS] ID
 
@@ -941,7 +945,8 @@ podnet tunnel inspect replay
   Send the request of one exchange to its origin again. The ring gets a new
   exchange that names the first. A redacted header or query parameter is left
   out, and the output says so. An open or incomplete exchange, a cut request
-  body and a WebSocket are refused (exit 65).
+  body, an exchange with a fault of the capture and a WebSocket are refused
+  (exit 65).
 
   Usage: podnet tunnel inspect replay [OPTIONS] ID
 
@@ -1410,6 +1415,11 @@ podnet serve
     --acme-directory URL
         With --acme: the directory URL of the ACME CA (https://). Default: the
         directory of Let's Encrypt. --ca-file gives the roots of a test CA.
+    --acme-email ADDRESS
+        With --acme: the e-mail address of the account at the CA (its contact,
+        mailto: of RFC 8555). The CA can then warn about the end of a
+        certificate. An account that exists takes it at the next start.
+        Default: no contact.
     --token TOKEN
         Named-tunnel token. Prefer the variable TUNNEL_TOKEN or --token-file:
         other users of the host can read a command line. Variable:
@@ -1533,6 +1543,8 @@ podnet serve
     --listen needs --acme.
 
     --acme-directory needs --acme and --listen.
+
+    --acme-email needs --acme and --listen.
 
   Examples:
     Serve a directory.
@@ -1954,6 +1966,11 @@ podnet git serve
     --acme-directory URL
         With --acme: the directory URL of the ACME CA (https://). Default: the
         directory of Let's Encrypt. --ca-file gives the roots of a test CA.
+    --acme-email ADDRESS
+        With --acme: the e-mail address of the account at the CA (its contact,
+        mailto: of RFC 8555). The CA can then warn about the end of a
+        certificate. An account that exists takes it at the next start.
+        Default: no contact.
     --ssh LISTEN
         Serve SSH on HOST:PORT (or tcp://HOST:PORT) or unix:PATH. Only ed25519
         and ECDSA keys are accepted.
@@ -2050,6 +2067,8 @@ podnet git serve
     --listen needs --acme.
 
     --acme-directory needs --acme and --listen.
+
+    --acme-email needs --acme and --listen.
 
     --push-user needs --push-password-file.
 
@@ -10556,6 +10575,12 @@ podnet link listen
         key METHOD:PASSWORD comes from the file in
         PODNET_SHADOWSOCKS_SERVICE_KEY_FILE or from
         PODNET_SHADOWSOCKS_SERVICE_KEY, never from the command line.
+        The service `trojan` takes no target: `--service trojan` makes this end
+        a Trojan server (TLS 1.3; the build feature trojan). The password comes
+        from the file in PODNET_TROJAN_SERVICE_PASSWORD_FILE or from
+        PODNET_TROJAN_SERVICE_PASSWORD; the certificate chain and its key are
+        the PEM files in PODNET_TROJAN_SERVICE_CERT and
+        PODNET_TROJAN_SERVICE_CERT_KEY.
     --socks-bind-ip IP
         The address where `BIND` of the service `socks5` listens (default
         127.0.0.1). Give a public address only when the incoming connections
@@ -11067,6 +11092,12 @@ podnet link connect
         key METHOD:PASSWORD comes from the file in
         PODNET_SHADOWSOCKS_SERVICE_KEY_FILE or from
         PODNET_SHADOWSOCKS_SERVICE_KEY, never from the command line.
+        The service `trojan` takes no target: `--service trojan` makes this end
+        a Trojan server (TLS 1.3; the build feature trojan). The password comes
+        from the file in PODNET_TROJAN_SERVICE_PASSWORD_FILE or from
+        PODNET_TROJAN_SERVICE_PASSWORD; the certificate chain and its key are
+        the PEM files in PODNET_TROJAN_SERVICE_CERT and
+        PODNET_TROJAN_SERVICE_CERT_KEY.
     --socks-bind-ip IP
         The address where `BIND` of the service `socks5` listens (default
         127.0.0.1). Give a public address only when the incoming connections
@@ -15907,6 +15938,21 @@ ENVIRONMENT
       in a log line, an error or --json. A missing or bad key is a usage error
       (exit 64) that names the variable, before the listener listens. Used by:
       link listen and link connect --service ss (the feature ss).
+  PODNET_TROJAN_SERVICE_PASSWORD_FILE, PODNET_TROJAN_SERVICE_PASSWORD
+      The password of the Trojan service of a link end: the one line of the
+      file in PODNET_TROJAN_SERVICE_PASSWORD_FILE, else the value of
+      PODNET_TROJAN_SERVICE_PASSWORD (give one of them). The service keeps its
+      SHA-224 alone. No password is in a log line, an error or --json. A
+      missing or empty password is a usage error (exit 64) that names the
+      variable, before the listener listens. Used by: link listen and link
+      connect --service trojan (the feature trojan).
+  PODNET_TROJAN_SERVICE_CERT, PODNET_TROJAN_SERVICE_CERT_KEY
+      The paths of the PEM certificate chain and of its PEM private key for the
+      TLS 1.3 of the Trojan service of a link end. Both are required. A file
+      that cannot be read exits 66. A file with no certificate or no key is a
+      usage error (exit 64) that names the file. A key that does not fit the
+      certificate is a usage error too. Used by: link listen and link connect
+      --service trojan (the feature trojan).
   PODNET_SHADOWSOCKS_KEY_FILE, PODNET_SHADOWSOCKS_KEY
       The key of a Shadowsocks server: the one line of the file in
       PODNET_SHADOWSOCKS_KEY_FILE, else the value of PODNET_SHADOWSOCKS_KEY
@@ -16348,8 +16394,14 @@ INVENTORY
       salt that comes again within 10 minutes is refused. Duplex, cost class
       network, no privilege. Build feature ss..
   trojan
-      Kind: service. Meaning: The Trojan service over a stream of the link.
-      Cost class network, no privilege. Build feature trojan..
+      Kind: service. Meaning: The Trojan service over a stream of the link: TLS
+      1.3 with the certificate of PODNET_TROJAN_SERVICE_CERT and the key of
+      PODNET_TROJAN_SERVICE_CERT_KEY, then the request of Trojan. The password
+      comes from PODNET_TROJAN_SERVICE_PASSWORD_FILE or
+      PODNET_TROJAN_SERVICE_PASSWORD; the service checks its SHA-224 in
+      constant time. A wrong password and bytes of no Trojan client get a
+      static HTTP 400. CONNECT is served; UDP ASSOCIATE is refused. Duplex,
+      cost class network, no privilege. Build feature trojan..
 
 EXIT STATUS
   0 (success)
@@ -17368,8 +17420,17 @@ podnet tunnel inspect clear --name hooks
 * The ring keeps the last `--inspect-keep N` exchanges (default 100, 1 to
   10000). A full ring drops the oldest exchange. Each exchange has an id,
   the start time, the method, the target, the heads, the status, the time,
-  and its state: `open`, `complete` or `incomplete` (the copy ended with an
-  error).
+  the route and its state: `open`, `complete` or `incomplete` (the copy
+  ended with an error, or the capture had a fault).
+* The route is the ingress rule that took the exchange: its index in the
+  ingress, its hostname, and the `Host` of the visitor before
+  `httpHostHeader` of the rule changes it. JSON: `route` with `rule`,
+  `hostname` and `host`.
+* A chunked request body that podnet cannot decode (a bad size line, a
+  size above 2^63 - 1) gives the exchange a fault: `fault` in JSON, the
+  line `fault of the capture: ...` in `show`, `(fault)` in `list`. The
+  ring keeps no more of that body, the origin gets the same bytes, and
+  the exchange is `incomplete`.
 * Each body keeps `--inspect-body BYTES` (default 65536, at most 16 MiB).
   The ring counts the bytes that it cut. A chunked body is kept as its
   payload, with no size lines. A WebSocket keeps its two heads and no body.
@@ -17406,7 +17467,10 @@ The socket:
 The commands:
 
 * `podnet tunnel inspect list` prints one line for each exchange, the
-  oldest first. `show ID` prints the heads and the bodies. A body that is
+  oldest first. The column `RULE` has the index of the ingress rule, and
+  `TARGET` has the `Host` of the visitor in front of the target. `show ID`
+  prints the rule, the `Host` of the visitor, the fault, the heads and the
+  bodies. A body that is
   not UTF-8 is in base64 in the JSON output only.
 * `podnet tunnel inspect replay ID` sends the stored request to its origin
   again, with `Connection: close`, and the ring gets a new exchange with
@@ -17417,11 +17481,15 @@ The commands:
   prints the count. The ids go on from the last one. An exchange that is
   open when you clear the ring stays out of it, and its copy goes on.
 * `replay` refuses (exit 65) an exchange that is open or incomplete, an
-  upgrade (a WebSocket), and a request body that the cap cut. Start the
-  tunnel with a larger `--inspect-body` to replay large bodies.
-* The capture gives the head that went to the origin, not the ingress rule.
-  `replay` uses the first rule whose path matches the target and whose
-  `httpHostHeader` or hostname matches the `Host` of the stored head.
+  exchange with a fault, an upgrade (a WebSocket), and a request body that
+  the cap cut. Start the tunnel with a larger `--inspect-body` to replay
+  large bodies.
+* `replay` sends the request through the rule of the route, with the
+  `Host` of the visitor. The new exchange keeps that route. Two rules with
+  the same `httpHostHeader` stay apart. When the exchange has no route, or
+  the rule at that index has another hostname, `replay` uses the first
+  rule whose path matches the target and whose `httpHostHeader` or
+  hostname matches the `Host` of the stored head.
 * `--json` prints one JSON document with `schema` 1 and `podnet`. Exit
   codes: 66 when the ring has no such id, 69 when no tunnel with `--inspect`
   runs or the origin fails, 124 when the origin gives no full answer in 30
@@ -17578,6 +17646,13 @@ podnet git serve --root ./repos --anon-read \
   URL; another URL exits 64). `--ca-file` gives the roots of a test CA, for
   example Pebble. The requests to the CA use `--proxy` and `--egress` as
   each other client of podnet.
+* `--acme-email ADDRESS` gives the account a contact (`mailto:ADDRESS`,
+  RFC 8555): the CA can then warn about the end of a certificate. Give one
+  e-mail address (`LOCAL@DOMAIN`, no `,` and no `?`); another text exits
+  64. A new account gets the contact; an account that exists takes it at
+  the next order. With no `--acme-email`, the account has no contact. A
+  contact that the CA refuses ends the first order (exit 69), and the line
+  names the contact.
 * podnet keeps the account key and the certificate in
   `acme/HOST-DIGEST/` of the state directory: each directory has mode 0700,
   `account.key` and `DOMAIN.pem` (the key and the chain in one file) have
@@ -17597,15 +17672,15 @@ podnet git serve --root ./repos --anon-read \
 
 | Exit | Cause |
 | --- | --- |
-| 64 | A DOMAIN that TLS-ALPN-01 cannot prove (an IP address, a wildcard, a name with no dot, a bad label), a `--listen` that is not `tcp://ADDR:PORT`, an `--acme-directory` that is not `https://`, `--acme` with `--at` or `--ingress peer:`. |
+| 64 | A DOMAIN that TLS-ALPN-01 cannot prove (an IP address, a wildcard, a name with no dot, a bad label), a `--listen` that is not `tcp://ADDR:PORT`, an `--acme-directory` that is not `https://`, an `--acme-email` that is not one e-mail address, `--acme` with `--at` or `--ingress peer:`. |
 | 69 | `--listen` cannot be bound, or the first order failed: the CA refused, gave a problem or did not answer. The line names the CA and the step (`the directory`, `the account`, `the order`, `the challenge`, `the authorization of DOMAIN`, `the finalization`, `the certificate`). |
 | 71 | The state of ACME cannot be kept or read (no private directory). |
 | 78 | No state directory (`PODNET_STATE_DIR=none`): a restart must find the certificate. |
 | 124 | The first order did not end in 600 s. |
 
-The account has no contact email: `pod-acme` sends none (T-129).
-
-Proof: `cargo test -p podnet-serve --lib acme`, and the `live.yml` step "HTTPS with a certificate of ACME (Pebble)".
+Proof: `cargo test -p podnet-serve --lib acme` (with a whole order against the stand-in CA of `pod-acme`: TLS-ALPN-01 on the
+listener, the kept chain, the contact of the account, a refused contact; T-645), and the `live.yml` step "HTTPS with a
+certificate of ACME (Pebble)".
 
 `podnet serve` serves only the files in `--dir`:
 
