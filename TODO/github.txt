@@ -476,13 +476,13 @@
 775 issue closed
 776 issue closed
 777 issue closed
-778 issue open
+778 issue closed
 779 issue open
 780 issue open
 781 issue open
 782 issue open
 783 issue open
-784 issue open
+784 issue closed
 785 issue open
 786 issue closed
 787 issue closed
@@ -497,7 +497,7 @@
 796 issue closed
 797 issue closed
 798 issue closed
-799 issue open
+799 issue closed
 800 issue open
 801 issue open
 802 issue open

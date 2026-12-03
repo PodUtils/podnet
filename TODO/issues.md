@@ -462,13 +462,13 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #775 | [qa 0.4.0-beta.20] init check: a missing file is reported as "the configuration is not schema 1" | closed: T-607 done (black-box QA pass of 0.4.0-beta.20, 2026-11-26; the test is in its Done section) | T-607 |
 | #776 | COORD-131: pod-link: the TCP probe of the carriers names the IPv6 try, not the refused IPv4 bind (to podcrates) | closed (answered by podcrates `v0.86.0`, PodUtils/podcrates#272; taken in T-612) | none |
 | #777 | COORD-132: podnet v0.4.0-beta.20 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.21, COORD-143 #801) | none |
-| #778 | COORD-133: podnet took podcrates v0.86.0; the asks #753 to #756, #758 and #776 are closed (to podcrates) | open (a COORD issue between sessions; read by podcrates) | none |
+| #778 | COORD-133: podnet took podcrates v0.86.0; the asks #753 to #756, #758 and #776 are closed (to podcrates) | closed (read by podcrates: its v0.87.0 notes name the tag v0.86.0 of podnet; superseded by the take of v0.87.0, T-638) | none |
 | #779 | COORD-134: pod-proxy: a TLS hop for an https:// proxy of the process; pod-egress: its stand-ins behind a feature (to podcrates) | open (a COORD issue between sessions; the ask of T-614) | none |
 | #780 | COORD-135: pod-acme: a contact of the account, and an ACME stand-in behind a feature (to podcrates) | open (a COORD issue between sessions; the asks of T-129) | none |
 | #781 | COORD-136: pod-cloudflare: the capture hook names the ingress rule, and ends an exchange whose chunked body the decoder refuses (to podcrates) | open (a COORD issue between sessions; the asks of T-244) | none |
 | #782 | COORD-137: pod-egress: a Wisp road that opens again, stand-ins behind a feature, Shadowsocks over a WebSocket from a key file, the Wisp password (to podcrates) | open (a COORD issue between sessions; the asks of T-127) | none |
 | #783 | COORD-138: pod-derp: podnet takes it (derp node, derp connect, send --derp); neutral names of the derper tests (to podcrates) | open (a COORD issue between sessions; the asks of T-128) | none |
-| #784 | COORD-139: podnet pod removes its inbound sockets at its end; in v0.4.0-beta.21 (to podrunner) | open (a COORD issue between sessions; the answer of T-619 to PodUtils/podrunner#369) | none |
+| #784 | COORD-139: podnet pod removes its inbound sockets at its end; in v0.4.0-beta.21 (to podrunner) | closed (done: PodUtils/podrunner#369 names the fix in v0.4.0-beta.21; podrunner takes it in its own entry) | none |
 | #785 | COORD-140: pod-egress: a parser of a Trojan request on the accept side; the accept-side API of Shadowsocks (to podcrates) | open (a COORD issue between sessions; the asks of T-294 and T-295) | none |
 | #786 | [qa 0.4.0-beta.21] podnet: an unknown flag or command says that a newer release knows it | closed: T-620 done (`b87d17d`, `c51399b`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-620 |
 | #787 | [qa 0.4.0-beta.21] exit: the run does not end when the client closes stdin | closed: T-621 done (`dbc4406`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-621 |
@@ -483,7 +483,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #796 | [qa 0.4.0-beta.21] warp: a WARP identity file with mode 0644 exits 78, man exit-status gives 71 for this cause | closed: T-630 done (`7ab4e82`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-630 |
 | #797 | [qa 0.4.0-beta.21] warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four | closed: T-631 done (`a8c8a67`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-631 |
 | #798 | [qa 0.4.0-beta.21] pod: --log-format json does not apply; the lines of the pod stay plain text | closed: T-632 done (`62e7195`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-632 |
-| #799 | COORD-141: hosted-sessions role table and startup flags for Gemini / Antigravity Cloud (to podcrates) | open (a COORD issue between sessions) | none |
+| #799 | COORD-141: hosted-sessions role table and startup flags for Gemini / Antigravity Cloud (to podcrates) | closed (done: podcrates v0.87.0 carries the role table; `docs/hosted-sessions.md` has it) | none |
 | #800 | COORD-142: QA beta.21 follow-ups for pod-proxy, pod-derp, pod-core and pod-warp (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-623, T-625, T-626 and T-630) | none |
 | #801 | COORD-143: podnet v0.4.0-beta.21 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions) | none |
 | #802 | COORD-144: pod-warp idle MASQUE reset detection (T-414) and quick-tunnel ha_connections default (T-488) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-414 and T-488) | none |
