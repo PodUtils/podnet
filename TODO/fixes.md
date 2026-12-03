@@ -17740,6 +17740,15 @@ cargo test --lib -p podnet derp::the_error_line_names_one_cause_once
 
 2026-11-27, commit `69049aa`. Updated `src/derp.rs` to stop after the first unreachable-proxy failure and to group server failures by cause through `pod_proxy::group_texts`. Filed COORD-142 (#800) for `pod-derp::far::home`. Test `derp::the_error_line_names_one_cause_once`: control before fix failed with `100 servers through an unreachable proxy stop after the first failure: attempts ... left: 100, right: 1` (cause repeated 100 times, >12000 chars); after fix `cargo test --lib -p podnet derp::the_error_line_names_one_cause_once` passes (1 passed, 0 failed).
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#800 ask 2, PodUtils/podcrates@T-1681):
+`pod_derp::far::home` stops at the first failure of the proxy itself (`Unanswered::at_proxy`, `DialError::at_proxy`)
+and groups each cause once. `derp::online` calls `far::home`; podnet's own search (`strip_server_prefix`,
+`is_proxy_hop_text`, `is_proxy_hop_failure`, `summarize_missed`) is removed. The line names the servers that the
+search did not try: "N other servers not tried: each one goes through the same proxy". The test
+`derp::the_error_line_names_one_cause_once` gives a probe failure of the proxy as `Unanswered { at_proxy: true }` and
+a dial failure as `pod_derp::dial::tls` gives it; `cargo test -p podnet --lib derp::` passes (1 passed),
+`cargo test -p podnet --test derp_road --test doctor_derp` passes (2 and 2).
+
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
 **Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:277-278` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
