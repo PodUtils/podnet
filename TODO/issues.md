@@ -510,4 +510,4 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
 | #829 | COORD-161: pod-relay: list each cached relay token with no token (to podcrates) | open (a COORD issue between sessions; the token list of T-683) | none |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
