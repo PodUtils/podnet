@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**703 entries: 29 open, 6 partial, 25 blocked, 643 done.**
+**703 entries: 27 open, 6 partial, 25 blocked, 645 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 10 | 3 | 9 | 330 | 352 |
-| P3 | 19 | 2 | 14 | 215 | 250 |
-| **All** | 29 | 6 | 25 | 643 | 703 |
+| P2 | 9 | 3 | 9 | 331 | 352 |
+| P3 | 18 | 2 | 14 | 216 | 250 |
+| **All** | 27 | 6 | 25 | 645 | 703 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -742,10 +742,10 @@ M8 Overlays, M9 Later.
 | [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
 | [T-720](fixes.md) | P2 | S | M5 | defect | open | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
-| [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
+| [T-722](fixes.md) | P3 | S | M5 | defect | done | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | open | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
 | [T-724](fixes.md) | P3 | S | M5 | defect | open | net proxy: a malformed --import value exits 1, not 64 |
 | [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
-| [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
+| [T-728](fixes.md) | P2 | S | M5 | defect | done | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
