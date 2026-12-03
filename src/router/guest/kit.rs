@@ -238,7 +238,10 @@ pub struct Rig {
 
 pub fn guest_config() -> StackConfig {
     StackConfig {
+        // The gateway of this subnet (192.0.2.1) is an address of the guest
+        // stack itself: the address of the router (10.66.0.1) is not.
         subnet: Subnet {
+            v4: std::net::Ipv4Addr::new(192, 0, 2, 0),
             v4_prefix: 0,
             v6_prefix: 0,
             ..Subnet::default()
@@ -286,7 +289,13 @@ impl Rig {
         ways.insert("b".to_string(), b.way());
         let router = Router::build(&config, ways).unwrap();
         let (near, far) = seqpacket_pair().unwrap();
-        let served = tokio::spawn(router.guests[0].clone().serve(Opened::Packets(near)));
+        // The guest of the file with its policy (T-634).
+        let policy = router.live.guests.policy(0);
+        let served = tokio::spawn(
+            router.guests[0]
+                .clone()
+                .serve_with(Opened::Packets(near), policy),
+        );
         let guest = NetStack::over_link(guest_config());
         let tasks = join(&guest, far);
         Rig {

@@ -33,6 +33,8 @@ use serde::Deserialize;
 
 use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
 
+pub mod hot;
+pub mod policy;
 pub mod pump;
 pub mod share;
 pub mod tcp;
@@ -41,7 +43,11 @@ pub mod veth;
 pub mod wire;
 
 #[cfg(test)]
+mod hot_tests;
+#[cfg(test)]
 mod kit;
+#[cfg(test)]
+mod policy_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -67,6 +73,10 @@ pub const DEFAULT_MTU: usize = 1500;
 pub struct GuestConfig {
     /// `unix:/PATH`, `tun:NAME` or `veth:NAME`.
     pub wire: String,
+    /// The name of the guest (letters, digits, `-` and `_`): the id of a
+    /// box for `remove-guest` (T-633). Optional.
+    #[serde(default)]
+    pub name: Option<String>,
     /// The guest net, `A.B.C.D/N` (8 to 30). The router has the first host
     /// address; a source address outside the net is dropped.
     pub net: String,
@@ -93,6 +103,87 @@ pub struct GuestConfig {
     /// The UDP flows of one source address (default: `udp_flows`).
     #[serde(default)]
     pub source_udp_flows: Option<usize>,
+    /// `open` or `restricted` (T-634). Default: `restricted` with an allow
+    /// list, else `open`.
+    #[serde(default)]
+    pub egress: Option<String>,
+    /// `fake` (the fake-IP DNS on each UDP datagram to port 53) or `off`.
+    /// Default: `fake` with `allow_domains` or `host_gateway`, else `off`.
+    #[serde(default)]
+    pub dns: Option<String>,
+    /// The names that a restricted guest reaches: `NAME:PORT`,
+    /// `*.NAME:PORT` or `.NAME:PORT`; `*` for each port.
+    #[serde(default)]
+    pub allow_domains: Vec<String>,
+    /// The IPv4 nets that a restricted guest reaches: `A.B.C.D/N[:PORT]`.
+    #[serde(default)]
+    pub allow_cidrs: Vec<String>,
+    /// The default blocks (default true). False lifts each block except the
+    /// loopback and the link-local nets.
+    #[serde(default)]
+    pub default_blocks: Option<bool>,
+    /// The pinholes to unix sockets of the host: `NAME:PORT=unix:/PATH`.
+    #[serde(default)]
+    pub host_gateway: Vec<String>,
+}
+
+impl GuestConfig {
+    /// Check the keys of the guest that need no way: the wire, the net, the
+    /// name and the MTU. `what` names the guest in an error.
+    pub fn check(&self, what: &str) -> Result<(WireSpec, GuestNet)> {
+        let wire: WireSpec = self
+            .wire
+            .parse()
+            .map_err(|e| anyhow::anyhow!("{what}.wire: {e}"))?;
+        let net: GuestNet = self
+            .net
+            .parse()
+            .map_err(|e| anyhow::anyhow!("{what}.net: {e}"))?;
+        if let Some(name) = &self.name {
+            let good = !name.is_empty()
+                && name.len() <= 64
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !good {
+                bail!("{what}.name: {name:?}: 1 to 64 letters, digits, - and _");
+            }
+        }
+        if !(576..=9000).contains(&self.mtu.unwrap_or(DEFAULT_MTU)) {
+            bail!("{what}.mtu: give 576 to 9000");
+        }
+        policy::Keys::parse(what, self)?;
+        Ok((wire, net))
+    }
+}
+
+/// Check the `guests` of a file: the keys of each guest, a `via` of the
+/// file, and no wire or name of an earlier guest.
+pub fn check_file(guests: &[GuestConfig], is_way: impl Fn(&str) -> bool) -> Result<()> {
+    let mut wires = std::collections::HashSet::new();
+    let mut names = std::collections::HashSet::new();
+    for (i, guest) in guests.iter().enumerate() {
+        let what = format!("guests[{i}]");
+        if !is_way(&guest.via) {
+            bail!(
+                "{what}.via: {:?} is not a network or a group of the file",
+                guest.via
+            );
+        }
+        let (wire, _) = guest.check(&what)?;
+        if !wires.insert(wire.to_string()) {
+            bail!(
+                "{what}.wire: {:?} is the wire of an earlier guest",
+                guest.wire
+            );
+        }
+        if let Some(name) = &guest.name {
+            if !names.insert(name.clone()) {
+                bail!("{what}.name: {name:?} is the name of an earlier guest");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The net of a guest: its network address and its prefix.
@@ -163,6 +254,8 @@ pub struct GuestStats {
     pub udp_refused: AtomicU64,
     /// New TCP and UDP flows refused at the share of their source (T-345).
     pub share_refused: AtomicU64,
+    /// New TCP and UDP flows that the policy of the guest refused (T-634).
+    pub policy_refused: AtomicU64,
     /// Packets dropped by the screen of the wire: a source outside the net,
     /// a destination that the router does not route, a protocol other than
     /// TCP and UDP, or IPv6.
@@ -177,7 +270,7 @@ pub struct GuestStats {
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 15] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 16] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -245,6 +338,12 @@ pub const COUNTERS: [(&str, &str, &str, &str); 15] = [
         "New flows refused at the share of their source.",
     ),
     (
+        "policy_refused",
+        "podnet_route_guest_policy_refused_total",
+        "counter",
+        "New flows refused by the policy of the guest: a block, an allow list or a fake address.",
+    ),
+    (
         "dropped",
         "podnet_route_guest_dropped_total",
         "counter",
@@ -284,6 +383,7 @@ impl GuestStats {
             "udp_oversize" => &self.udp_oversize,
             "udp_refused" => &self.udp_refused,
             "share_refused" => &self.share_refused,
+            "policy_refused" => &self.policy_refused,
             "stack_udp_rx_dropped" => &self.stack_udp_rx_dropped,
             "stack_udp_tx_dropped" => &self.stack_udp_tx_dropped,
             "stack_udp_oversize" => &self.stack_udp_oversize,
@@ -324,24 +424,15 @@ pub struct RouterGuest {
 }
 
 impl RouterGuest {
-    /// The guest of `config`, over the `ways` of the router.
+    /// The guest of `config`, over the `ways` of the router. `what` names
+    /// the guest in an error (`guests[0]`, or `guest` for `add-guest`).
     pub(super) fn build(
-        i: usize,
+        what: &str,
         config: &GuestConfig,
         ways: &std::collections::HashMap<String, Way>,
     ) -> Result<RouterGuest> {
-        let wire: WireSpec = config
-            .wire
-            .parse()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].wire: {e}"))?;
-        let net: GuestNet = config
-            .net
-            .parse()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].net: {e}"))?;
+        let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
-        if !(576..=9000).contains(&mtu) {
-            bail!("guests[{i}].mtu: give 576 to 9000");
-        }
         let limits = FlowLimits::with(
             config.flows,
             config.udp_flows,
@@ -349,12 +440,12 @@ impl RouterGuest {
             config.source_udp_flows,
             1,
         )
-        .map_err(|e| anyhow::anyhow!("guests[{i}]: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
         let default = ways
             .get(&config.via)
             .with_context(|| {
                 format!(
-                    "guests[{i}].via: {:?} is not a network or a group of the file",
+                    "{what}.via: {:?} is not a network or a group of the router",
                     config.via
                 )
             })?
@@ -367,7 +458,7 @@ impl RouterGuest {
                     Some(default.clone()),
                     config.allow_shadowed_rules,
                 )
-                .with_context(|| format!("guests[{i}].rules"))?,
+                .with_context(|| format!("{what}.rules"))?,
             )),
             None => None,
         };
@@ -435,8 +526,19 @@ impl RouterGuest {
         self.wire.open(replace)
     }
 
-    /// Serve the guest on the open wire until the wire fails.
+    /// Serve the guest on the open wire until the wire fails, with no
+    /// policy keys ([`policy::Policy::none`]).
     pub async fn serve(self: Arc<Self>, opened: Opened) -> Result<()> {
-        pump::Pump::new(self)?.run(opened).await
+        self.serve_with(opened, Arc::new(policy::Policy::none()))
+            .await
+    }
+
+    /// Serve the guest on the open wire with `policy` (T-634).
+    pub async fn serve_with(
+        self: Arc<Self>,
+        opened: Opened,
+        policy: Arc<policy::Policy>,
+    ) -> Result<()> {
+        pump::Pump::new(self, policy)?.run(opened).await
     }
 }

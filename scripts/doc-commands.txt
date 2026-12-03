@@ -100,7 +100,7 @@ docs/relay.md 0be62d875f live-manual the relay service; NAME and NODE-FINGERPRIN
 docs/relay.md dfcc6deb5c live-manual a DERP server of the fleet or a derper; CLIENT-FINGERPRINT, TICKET, USER and HOST are placeholders; two hosts
 docs/relay.md c4ec711fcc live-manual an SSH reverse tunnel service; /run/user/1000 and relay.example.net are placeholders
 
-docs/router.md af8e0a4b4a skip a reference list: router.yml of the user and a running router
+docs/router.md a672e6b7ce skip a reference list: router.yml of the user and a running router
 docs/router.md a39e85b241 live-manual needs a far host that holds the allow list of the router key
 
 docs/serve.md 9ab0dfc04a live-manual a reference list of servers in the foreground; ./app, /run/site.sock and NAME are placeholders

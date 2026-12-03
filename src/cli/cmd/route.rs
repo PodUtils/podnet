@@ -11,7 +11,7 @@ use crate::cli::opts::DetachArgs;
 use crate::cli::signals::sleep_or_signal;
 
 #[derive(Args, Debug)]
-#[command(group = clap::ArgGroup::new("change").args(["select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network"]))]
+#[command(group = clap::ArgGroup::new("change").args(["select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
     /// guest wires (YAML; docs/router.md names the keys).
@@ -34,7 +34,8 @@ pub(crate) struct RouteArgs {
     /// Change a running router through its control socket (the key `control`
     /// of its file; mode 0600, the same user or root). Give one of --select,
     /// --rotate, --reconnect, --interval, --add-door, --remove-door,
-    /// --add-network and --remove-network. Exit 69 when no router answers,
+    /// --add-network, --remove-network, --add-guest and --remove-guest.
+    /// Exit 69 when no router answers,
     /// 64 when it refuses the request, 75 when a rotate came too soon
     #[arg(long, value_name = "unix:/PATH", conflicts_with_all = ["config", "check", "status"])]
     pub(crate) control: Option<String>,
@@ -75,6 +76,23 @@ pub(crate) struct RouteArgs {
     /// group uses it
     #[arg(long, value_name = "NAME", requires = "control")]
     pub(crate) remove_network: Option<String>,
+    /// With --control: add a guest wire while the router runs. GUEST holds
+    /// the keys of a guest of the file as YAML (wire, net, via, name, rules,
+    /// ...) or as a JSON object. The wire opens at once; the other guests
+    /// are not cut. Exit 64 when the router refuses it
+    #[arg(long, value_name = "GUEST", requires = "control")]
+    pub(crate) add_guest: Option<String>,
+    /// With --add-guest: a pinhole of the guest to a unix socket of the
+    /// host, NAME:PORT=unix:/PATH (the key host_gateway). Only NAME:PORT, and
+    /// the address of the router at PORT, go to that socket. Repeat the flag
+    /// for more pinholes
+    #[arg(long, value_name = "NAME:PORT=unix:/PATH", requires = "add_guest")]
+    pub(crate) host_gateway: Vec<String>,
+    /// With --control: stop the guest wire WIRE (unix:/PATH, tun:NAME or
+    /// veth:NAME), or the guest with the name NAME. Its flows end; the
+    /// other guests are not cut
+    #[arg(long, value_name = "WIRE|NAME", requires = "control")]
+    pub(crate) remove_guest: Option<String>,
     /// Read the file and bring up nothing: exit 0 when it is valid, 64 with
     /// the key that is wrong. For each tailscale:/PATH network, print the
     /// login state of tailscaled (one read of its socket).
@@ -162,19 +180,7 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     let router = Arc::new(podnet::router::Router::up(&config).await?);
     let mut servers = tokio::task::JoinSet::new();
     router.open_doors(args.detach.replace).await?;
-    for guest in &router.guests {
-        let opened = guest
-            .open(args.detach.replace)
-            .map_err(|e| podnet::net::bind_fault_of(podnet::net::Listener::Other, e))?;
-        println!(
-            "podnet: route  guest {}  net {}/{}  via {}",
-            guest.wire,
-            guest.net.network,
-            guest.net.prefix,
-            guest.label()
-        );
-        servers.spawn(guest.clone().serve(opened));
-    }
+    router.open_guests(args.detach.replace)?;
     if let Some(control) = &config.control {
         let Ok(ProxyListen::Unix(path)) = ProxyListen::parse(control) else {
             return Err(anyhow::anyhow!("control: give unix:/PATH")).fault(Fault::Usage);
@@ -339,7 +345,7 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     } else if let Some(seconds) = args.interval {
         ("PATCH", "/route/interval", json!({"seconds": seconds}))
     } else if let Some(door) = &args.add_door {
-        ("POST", "/route/add-door", door_keys(door)?)
+        ("POST", "/route/add-door", keys("--add-door", door)?)
     } else if let Some(listen) = &args.remove_door {
         ("POST", "/route/remove-door", json!({"listen": listen}))
     } else if let Some(spec) = &args.add_network {
@@ -357,9 +363,35 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
         )
     } else if let Some(name) = &args.remove_network {
         ("POST", "/route/remove-network", json!({"name": name}))
+    } else if let Some(guest) = &args.add_guest {
+        let mut body = keys("--add-guest", guest)?;
+        if !args.host_gateway.is_empty() {
+            let mut holes = match body["host_gateway"].take() {
+                serde_json::Value::Null => Vec::new(),
+                serde_json::Value::Array(list) => list,
+                _ => {
+                    return Err(anyhow::anyhow!(
+                        "--add-guest: host_gateway is a list of NAME:PORT=unix:/PATH"
+                    ))
+                    .fault(Fault::Usage)
+                }
+            };
+            holes.extend(args.host_gateway.iter().map(|h| json!(h)));
+            body["host_gateway"] = holes.into();
+        }
+        ("POST", "/route/add-guest", body)
+    } else if let Some(key) = &args.remove_guest {
+        let wire = ["unix:", "tun:", "veth:"]
+            .iter()
+            .any(|p| key.starts_with(p));
+        let body = match wire {
+            true => json!({"wire": key}),
+            false => json!({"name": key}),
+        };
+        ("POST", "/route/remove-guest", body)
     } else {
         return Err(anyhow::anyhow!(
-            "--control: give one of --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network and --remove-network"
+            "--control: give one of --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
         ))
         .fault(Fault::Usage);
     };
@@ -378,17 +410,18 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     Ok(())
 }
 
-/// The keys of a door from `--add-door`: a JSON object, or YAML.
-fn door_keys(text: &str) -> Result<serde_json::Value> {
+/// The keys of a door (`--add-door`) or of a guest (`--add-guest`): a JSON
+/// object, or YAML.
+fn keys(flag: &str, text: &str) -> Result<serde_json::Value> {
     let value = match serde_json::from_str::<serde_json::Value>(text) {
         Ok(v) => v,
         Err(_) => podnet_core::yaml::parse(text)
-            .map_err(|e| anyhow::anyhow!("--add-door: {e:#}"))
+            .map_err(|e| anyhow::anyhow!("{flag}: {e:#}"))
             .fault(Fault::Usage)?,
     };
     if !value.is_object() {
         return Err(anyhow::anyhow!(
-            "--add-door: give the keys of a door (listen, via, ...)"
+            "{flag}: give the keys as YAML or as a JSON object"
         ))
         .fault(Fault::Usage);
     }
@@ -432,6 +465,20 @@ fn print_state(status: &serde_json::Value, json: bool) {
             door["flows"],
             door["open"],
             door["bytes"]
+        );
+    }
+    for guest in status["guests"].as_array().into_iter().flatten() {
+        let name = guest["name"]
+            .as_str()
+            .map(|n| format!("  name {n}"))
+            .unwrap_or_default();
+        println!(
+            "guest {}{name}  net {}  via {}  tcp_open {}  udp_flows {}",
+            guest["wire"].as_str().unwrap_or("?"),
+            guest["net"].as_str().unwrap_or("?"),
+            guest["via"].as_str().unwrap_or("?"),
+            guest["counters"]["tcp_open"],
+            guest["counters"]["udp_flows"]
         );
     }
     for group in status["groups"].as_array().into_iter().flatten() {

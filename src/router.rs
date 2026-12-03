@@ -325,32 +325,9 @@ pub fn parse(text: &str) -> Result<Config> {
         ProxyListen::parse(&door.listen).map_err(|e| anyhow::anyhow!("doors[{i}].listen: {e}"))?;
         door.dns(i)?;
     }
-    let mut wires = std::collections::HashSet::new();
-    for (i, guest) in config.guests.iter().enumerate() {
-        if !config.networks.contains_key(&guest.via) && !config.groups.contains_key(&guest.via) {
-            bail!(
-                "guests[{i}].via: {:?} is not a network or a group of the file",
-                guest.via
-            );
-        }
-        guest
-            .wire
-            .parse::<guest::WireSpec>()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].wire: {e}"))?;
-        guest
-            .net
-            .parse::<guest::GuestNet>()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].net: {e}"))?;
-        if !wires.insert(guest.wire.as_str()) {
-            bail!(
-                "guests[{i}].wire: {:?} is the wire of an earlier guest",
-                guest.wire
-            );
-        }
-        if !(576..=9000).contains(&guest.mtu.unwrap_or(guest::DEFAULT_MTU)) {
-            bail!("guests[{i}].mtu: give 576 to 9000");
-        }
-    }
+    guest::check_file(&config.guests, |via| {
+        config.networks.contains_key(via) || config.groups.contains_key(via)
+    })?;
     if let Some(health) = &config.health {
         health
             .target
@@ -673,7 +650,9 @@ impl Router {
             .guests
             .iter()
             .enumerate()
-            .map(|(i, g)| guest::RouterGuest::build(i, g, &ways).map(Arc::new))
+            .map(|(i, g)| {
+                guest::RouterGuest::build(&format!("guests[{i}]"), g, &ways).map(Arc::new)
+            })
             .collect::<Result<Vec<_>>>()?;
         let health = match &config.health {
             Some(h) => Some((
@@ -694,14 +673,11 @@ impl Router {
             config.state_dir.clone(),
             health.as_ref().map(|(_, t)| t.interval),
         );
-        let live = Arc::new(live::Live::new(
-            &doors,
-            config
-                .guests
-                .iter()
-                .map(|g| (g.via.clone(), g.rules.clone()))
-                .collect(),
-        ));
+        let live = Arc::new(live::Live::new(&doors));
+        for (i, (g, c)) in guests.iter().zip(&config.guests).enumerate() {
+            let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests)?;
+            live.guests.insert(g.clone(), spec);
+        }
         Ok(Router {
             ways,
             groups,
@@ -767,7 +743,7 @@ impl Router {
                 }
                 status
             }).collect::<Vec<_>>(),
-            "guests": self.guests.iter().map(|g| g.status()).collect::<Vec<_>>(),
+            "guests": self.live.guests.json(),
             "interval": self.control.interval().map(|d| d.as_secs()),
         })
     }

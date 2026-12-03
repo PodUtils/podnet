@@ -503,7 +503,7 @@
 802 issue open
 803 issue open
 804 issue open
-805 issue open
+805 issue closed
 806 issue open
 807 pull open
 808 pull open

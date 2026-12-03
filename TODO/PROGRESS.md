@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 640 entries: 5 open, 6 partial, 22 blocked, 607 done.
+`TODO/INDEX.md` holds 641 entries: 4 open, 6 partial, 22 blocked, 609 done.
 
 ## State
 
@@ -16,7 +16,7 @@
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
   `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`, `pod-cloudflare`, `pod-cover`, `pod-harness`,
   `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`, `pod-natprobe`, `pod-release` (T-494,
-  `podnet update`), `pod-testkit`, and `pod-sidecar` (optional, feature `sidecar`). `pod-ts` does not exist in
+  `podnet update`), `pod-broker` (the default blocks of a guest wire, T-634), `pod-testkit`, and `pod-sidecar` (optional, feature `sidecar`). `pod-ts` does not exist in
   podcrates (T-123, T-124).
 - Frozen code: a file that a block `repo PodUtils/podnet` of `crates/*/SOURCES` in podcrates names with no `taken` line
   takes fixes only, each as a COORD issue `(to podcrates)`. Two blocks are open: `crates/podnet-netns/src/socks.rs`
@@ -61,8 +61,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    - T-635 (GitHub #811, `doctor --offline` and `--private-only`).
    - T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and
      T-415 (partial: it waits for a recurrence in `live`).
-3. **M6, the services:** the open asks of the owner for `podnet route`: T-633 and T-634 (GitHub #805, guest wires
-   added at run time and their policy), then T-636 (GitHub #812, egress behind a proxy). T-219 and T-220 are blocked
+3. **M6, the services:** the open asks of the owner for `podnet route`: T-636 (GitHub #812, egress behind a proxy). T-219 and T-220 are blocked
    (item 7); T-478 is in item 2.
 4. **M7, the pods:** T-637 (GitHub #813, a CI matrix of `podnet pod` beside `podvm`).
 5. **M8, the overlays:** T-114 and T-115 (blocked: a shared headscale harness, COORD-130 #760) and T-586 (blocked:
