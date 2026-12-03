@@ -220,7 +220,11 @@ Another key exits 78 with its path, for example `hosts[0].upd`.
 
 `podnet forge clone --seed PATH --expect HASH DEST` clones a local
 content-addressed seed with the `file` protocol only, verifies the commit
-hash of the checkout, and refuses a mismatch with exit 65.
+hash of the checkout, and refuses a mismatch with exit 65. `HASH` is the
+40 hex digits of `git rev-parse HEAD` in the seed, or 64 digits for a
+SHA-256 repository. Another length, a character that is not a hex digit,
+or an empty value exits 64 before the clone, and the line names the length
+of the value.
 
 ## The status page
 
