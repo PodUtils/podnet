@@ -407,7 +407,7 @@ fn plain_names(text: &str) -> String {
 }
 
 /// The code of a class of a failure of a crate. A class with a code that
-/// podnet does not give (76, 79, 80) exits [`FAILURE`]. `Class::Data`
+/// podnet does not give (74, 76, 79, 80) exits [`FAILURE`]. `Class::Data`
 /// (podcrates `v0.84.0`, T-1238) exits [`DATA_ERROR`].
 pub fn code_of_class(class: pod_core::Class) -> i32 {
     match i32::from(class.exit_code()) {

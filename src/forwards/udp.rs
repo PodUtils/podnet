@@ -227,7 +227,7 @@ async fn dns_tcp(
                 }
             }
             Err(e) => {
-                tracing::warn!(%upstream, way = %dial.label(), "the DNS door did not reach its upstream: {e}");
+                tracing::warn!(%upstream, way = %dial.label(), "the DNS door did not reach its upstream: {}", e.chain());
                 if let Some(reply) = servfail(&query).and_then(|r| {
                     let n = u16::try_from(r.len()).ok()?;
                     Some([&n.to_be_bytes()[..], &r].concat())

@@ -379,7 +379,7 @@ impl Door {
                 self.splice(client, &mut conn.io).await;
                 return Ok(());
             }
-            Ok(Err(e)) => e.text().to_string(),
+            Ok(Err(e)) => e.chain(),
             Err(_) => "the dial timed out".to_string(),
         };
         let _ = client.shutdown().await;
@@ -611,7 +611,7 @@ where
         Class::Timeout => (504, "Gateway Timeout"),
         _ => (502, "Bad Gateway"),
     };
-    let body = format!("{}\n", e.text().replace(['\r', '\n'], " "));
+    let body = format!("{}\n", e.chain().replace(['\r', '\n'], " "));
     socks::http_reply_with_body(stream, status, reason, &body).await
 }
 

@@ -243,7 +243,10 @@ impl Dial for Labeled {
         target: &'a Target,
         deadline: tokio::time::Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.inner.dial(target, deadline)
+        Box::pin(async move {
+            let dialed = self.inner.dial(target, deadline).await;
+            dialed.map_err(crate::network::with_dial_words)
+        })
     }
 
     fn names_inside(&self) -> bool {

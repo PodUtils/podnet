@@ -122,7 +122,7 @@ where
                 let _ = tokio::io::copy_bidirectional(&mut stream, &mut conn.io).await;
             }
             Err(e) => {
-                tracing::warn!(%target, way = %dial.label(), "a forward did not reach its target: {e}")
+                tracing::warn!(%target, way = %dial.label(), "a forward did not reach its target: {}", e.chain())
             }
         }
     });

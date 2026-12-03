@@ -237,7 +237,8 @@ impl Plan {
                 let end = tokio::time::Instant::now() + ELEMENT_LIMIT;
                 let done = way.dial.dial(&target, end).await;
                 link.close().await;
-                done.map(drop).map_err(|f| anyhow!("{}", f.text()))
+                done.map(drop)
+                    .map_err(|f| anyhow!("{}", crate::network::with_dial_words(f).text()))
             };
             match tokio::time::timeout(ELEMENT_LIMIT, dial).await {
                 Ok(Ok(())) => {}

@@ -118,7 +118,7 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
             reason,
         }) => crate::egress::proxy_refusal_error(&proxy, &target, status, &reason),
         ConnectError::Dial(dial) => {
-            let failure = pod_core::Failure::from(dial);
+            let failure = crate::network::with_dial_words(pod_core::Failure::from(dial));
             let hop = match failure.stage {
                 pod_core::Stage::Proxy => Some(crate::hop::Hop::Proxy),
                 pod_core::Stage::Dns => Some(crate::hop::Hop::Dns),

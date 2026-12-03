@@ -465,9 +465,9 @@ async fn connect_address(
         let deadline = tokio::time::Instant::now() + config.connect_timeout;
         let connected = dial.0.dial(&target, deadline).await.map_err(|e| {
             if e.stage == pod_core::Stage::Dns {
-                RelayError::NoHost(e.to_string())
+                RelayError::NoHost(e.chain())
             } else {
-                RelayError::Transport(e.to_string())
+                RelayError::Transport(e.chain())
             }
         })?;
         return Ok(PrefixedStream::new(Vec::new(), connected.io));
