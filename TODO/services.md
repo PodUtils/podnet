@@ -3027,7 +3027,7 @@ gone.
 **Milestone:** M6
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3068,7 +3068,83 @@ only `gateway.pod.internal:4000` goes to that socket.
 ## Prove
 
 ```sh
-cargo test --bin podnet router::guest
+cargo test --lib router::guest
+```
+
+## Done
+
+2026-12-03, commit d10bd80. `src/router/guest/policy.rs` (the policy: the fake-IP DNS, the default blocks, the
+allow lists, the pinholes), `src/router/guest/policy_tests.rs`, `src/router/guest/{guest.rs,pump.rs,tcp.rs,udp.rs,
+hot.rs}` (the keys `egress`, `dns`, `allow_domains`, `allow_cidrs`, `default_blocks`, `host_gateway`; the counter
+`policy_refused`; a refused SYN gets a RST before a dial), `crates/podnet-netns/src/fakedns.rs` (`FakeDns` and
+`in_pool` are public: the router takes the fake-IP DNS of the pods, with no copy), `Cargo.toml` (`pod-broker` at
+v0.87.0: its `DenyList::fixed` is the list of the default blocks), `src/cli/cmd/route.rs` (`--host-gateway
+NAME:PORT=unix:/PATH` with `--add-guest`), `docs/router.md` ("The policy of a guest"), `llms-full.txt`.
+
+The keys of the ask: `allow_domains` and `allow_cidrs` as named; `host_gateway_pinhole` is `host_gateway`;
+`egress = restricted` is `egress: restricted`. The default blocks are on by default; `default_blocks: false` keeps
+only the loopback and the link-local nets (the screen dropped them before), so a guest that reaches a private net
+over a network keeps that capability. `podnet wg serve` serves its guests with `Policy::none` (no change but a RST
+in place of a drop for a SYN to the loopback). The `--host-gateway` of `podnet pod` (T-112) is a flag of the netns
+backend (`127.0.0.1:PORT` of the host), not a pinhole to a unix socket: no code to share.
+
+`cargo test --lib router::guest`: 24 passed. `guest_policy_default_blocks_hold_each_net_of_the_list` (one table of
+29 addresses: each net of the ask, with its rule, and the addresses next to them that pass; the same table through
+the policy with and without `default_blocks`), `guest_policy_keys_name_the_key_that_is_wrong` (12 keys),
+`guest_policy_restricted_names_and_sibling_guests` (NXDOMAIN off the list; a port off the list; an IP literal
+refused when restricted; a fake address of another guest refused; the net of another guest refused),
+`guest_policy_on_the_wire_reaches_an_allowed_name_and_refuses_at_once` (acceptance criterion 2 on a wire: the DNS
+of the router, then `api.github.com:443` dialed by its name; `169.254.169.254`, `127.0.0.1`, an IP literal, an
+unknown fake address and a port off the list each refused in less than 900 ms, with no dial),
+`guest_policy_host_gateway_reaches_only_its_socket` (acceptance criterion 3: the name and the router address at
+port 4000 reach the socket; port 4001 of the name is refused; port 22 of the router gets no answer). The addresses
+`[::ffff:127.0.0.1]` and `[64:ff9b::a9fe:a9fe]` are in the table: a guest wire carries IPv4 only, so an IPv6 packet
+is dropped by the screen. Plant: with the default blocks off, the pinhole open to each port and an unknown fake
+address given a name, three of the five tests failed. `cargo test --lib router::`: 85 passed (the namespace tests
+of `router::kernel` ran: the host has nf_tables). `cargo test --test router_control`: 4 passed (the flag
+`--host-gateway`, and the policy in the status).
+
+Asks for podcrates (to file as COORD issues `(to podcrates)`): (1) move `pod_broker::deny` (`DenyList`, `Net`,
+`NameRule`) to a crate with no broker (pod-core), with a mode that denies each IPv4-mapped and NAT64 address, so
+that podnet does not link `pod-broker` for a list; (2) the check of each resolved address of a name before the
+connect, as `pod-broker` does, as a dial option that each consumer takes (T-654).
+
+# T-654: route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host
+
+**Source:** T-634 (a finding of the work, 2026-12-03).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+With `dns: fake`, a flow of a guest goes out as its name (T-634). A `direct` network resolves the name with the
+resolver of this host and dials the address that it gets. The policy of the guest checks the name and the fake
+address, not that address. A name whose A record is `127.0.0.1` or `169.254.169.254` (a name of the guest's choice
+with `egress: open`, or a rebinding name) reaches that address of the host.
+
+## Premise
+
+- Read: `src/router/guest/policy.rs` (the checks come before the dial). `pod_core::Connected::peer` is the far end
+  of the TCP connection, the proxy's for a dial through a proxy: a check after the dial cannot tell a proxy at
+  `127.0.0.1` from a target at `127.0.0.1`. `pod-broker` resolves a name once, checks each address with its
+  `DenyList`, and dials only a checked address (`PodUtils/podcrates:crates/pod-broker/README.md`).
+- Not read: where the `direct` network of podnet resolves a name (`src/networks/`).
+- Not measured: anything.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`) for a check of each resolved address before the connect, as a dial
+   option of `pod_proxy::Dialer` or a wrapper of `pod_core::Resolve`.
+2. Give the default blocks of the guest to that check when the network of the flow resolves on this host.
+3. A test: a stand-in resolver answers `127.0.0.1` for a name; the flow of the guest is refused.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
 ```
 
 # T-636: route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812)
