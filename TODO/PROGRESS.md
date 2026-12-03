@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 639 entries: 5 open, 7 partial, 23 blocked, 604 done.
+`TODO/INDEX.md` holds 640 entries: 5 open, 6 partial, 22 blocked, 607 done.
 
 ## State
 
@@ -58,7 +58,6 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 2. **M5, the fixes:** every entry of the triage of the QA passes (GitHub #713 to #798) is done. What stays, P1 first:
    - T-316 (partial): the stand-in of the quick tunnel runs in `ci`; its QUIC leg is not built. It needs one server
      module with the ALPN `argotunnel` in `tests/standin/`; `pod-cloudflare` is taken, so no file of it is frozen.
-   - T-244 (partial): `tunnel --inspect` is built and measured; the gaps of the capture hook wait for COORD-136 #781.
    - T-635 (GitHub #811, `doctor --offline` and `--private-only`).
    - T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and
      T-415 (partial: it waits for a recurrence in `live`).
@@ -73,8 +72,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
      COORD-134 #779).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).
    - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803).
-   - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`), and T-295 (a parser of
-     a Trojan request in `pod-egress`, COORD-140 #785). `docs/link.md` describes the built part. `docs/decisions.md`,
+   - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`). The Trojan service
+     is done. `docs/link.md` describes the built part. `docs/decisions.md`,
      2026-11-12, The link workstream, has the calls and the asks for podcrates.
    - Deferred by the owner, each with its issue: T-001 (#89, the test guide of the owner, refreshed for
      `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: needs a captured exchange of the official

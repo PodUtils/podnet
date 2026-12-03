@@ -805,6 +805,13 @@ server; `via` is `DERP localhost:8443`). The certificate of the derper goes into
 binary: that file adds to the roots, so the public mailbox keeps its trust; `--ca-file` and `SSL_CERT_FILE` replace
 all roots. The step "podnet doctor" asserts `derp.status == "ok"` for the fleet. Waits: a pass of these steps in `live`.
 
+2026-12-03, the answer of COORD-138 (#783, ask 1): podcrates `v0.87.0` (PodUtils/podcrates@T-1516) renames the variables
+of the ignored tests `through_derper_*` of `derp_link` from `PODSSH_DERP_TEST_SERVER` and `PODSSH_DERP_TEST_CA` to
+`POD_DERP_TEST_SERVER` and `POD_DERP_TEST_CA`. A grep of podnet (`src`, `crates`, `tests`, `scripts`, `.github/workflows`,
+`docs`) finds neither name and no run of `through_derper_*`: the step "The DERP road through a derper on the runner" of
+`live.yml` drives the binary of podnet (`derp node`, `derp connect`, `send --derp`, the row `derp` of `podnet doctor`), not
+the tests of the crate. Nothing of podnet moves.
+
 ## Done
 
 2026-11-26, `243ce625`, `5202490b` and `56d6bc77`. `live` 45846666989 (`55827e9`) passed the step "The DERP road
@@ -1788,7 +1795,7 @@ through the way of a member of the group, and a TCP flow is one stream of the se
 **Milestone:** M9
 **Priority:** P3
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1952,6 +1959,23 @@ done (the commit `T-244: tunnel inspect clear`). What stays: the two gaps of the
   - Each bound holds (8 MiB). Each stored body is 65536 bytes, `cut` is 52363264, and each exchange is
     `complete`. The control: with a cap of 16 MiB the same test fails (+16.4, +32.5 and +48.6 MiB).
 - No number misses its bound. The default of `--inspect` stays off.
+
+## Done
+
+2026-12-03, commit c6deaf1f. The two gaps of the hook are closed with podcrates `v0.87.0` (PodUtils/podcrates@T-1507, PodUtils/podcrates@T-1508;
+PodUtils/podnet#781). The sink of `src/tunnel/inspect.rs` implements `Capture::route` and `Capture::fault`.
+Each record keeps the route (the index of the ingress rule, its hostname, the `Host` of the visitor). A
+chunked request body that the crate cannot decode gives the record a fault and one end: the record is
+`incomplete`, and `replay` refuses it (exit 65). `tunnel inspect list` has the column `RULE` and the `Host`
+of the visitor in front of the target; `show` prints the rule and the fault; the JSON has `route` and
+`fault`. `replay` takes the rule of the route with the `Host` of the visitor, so two rules with the same
+`httpHostHeader` stay apart, and the new exchange keeps the route. It falls back to the first matching rule
+when the rule at that index has another hostname. Tests: `cargo test -p podnet --test tunnel_inspect` (8
+passed: `the_route_names_the_rule_and_the_replay_takes_it`, `a_bad_chunked_request_gets_a_fault_and_one_end`
+and the six of the Prove), `cargo test -p podnet --lib tunnel::inspect` (11 passed:
+`the_route_and_the_fault_go_into_the_record`, `the_replay_takes_the_rule_of_the_route`), `cargo test -p
+podnet --bin podnet the_text_shows_the_route_and_the_fault`. docs/tunnels.md, "The inspector", has the route
+and the fault.
 
 # T-248: Router: a guest-wire router that ends guest TCP on smoltcp
 
@@ -2635,3 +2659,57 @@ session comes up after the back-off), `router_split_tcp_bad_values_exit_78_with_
 router tests of the lib.
 
 
+
+# T-645: ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780)
+
+**Source:** GitHub #780 (https://github.com/PodUtils/podnet/issues/780), COORD-135; the answer of podcrates `v0.87.0`
+(PodUtils/podcrates@T-1505, PodUtils/podcrates@T-1506); T-129, its Done.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`serve --acme` and `git serve --acme` (T-129) make an account with no contact: the CA cannot warn the owner of a
+certificate before its end or about a problem. The only proof of a whole order is the Pebble step of `live.yml`. The
+release notes of podcrates `v0.87.0` for podnet: "`--acme-email` as
+`Acme::new(..)?.with_contacts(vec![Contact::mailto(email)?])`; the feature `standin` of `pod-acme` gives a stand-in CA for
+the tests of `podnet-serve` (`Standin::start(provider, Plan::new(addr))`)."
+
+## Premise
+
+- Read on 2026-12-03 at the tag `v0.87.0`: `pod_acme::Contact` (`mailto`, `parse`, `as_str`), `Acme::with_contacts`, the
+  stand-in `pod_acme::standin::{Standin, Plan, Seen}` (feature `standin`, for `[dev-dependencies]` alone), and its tests
+  `PodUtils/podcrates:crates/pod-acme/tests/standin.rs` (a whole order, a refused contact, the contacts of an account that exists).
+- The glue of podnet is `crates/podnet-serve/src/acme.rs` (`open`, `start`, `serve_tls`) and `src/cli/cmd/acme.rs`
+  (`AcmeOpts`, `bind_acme`). Nothing was run for this entry before the work.
+
+## Approach
+
+1. `--acme-email ADDRESS` in `AcmeOpts` (it needs `--acme`): `podnet::acme::contact` gives `Contact::mailto`, and a bad
+   address exits 64 before a listener or a state. `open` takes the contacts.
+2. `pod-acme` with the feature `standin` in the `[dev-dependencies]` of `podnet-serve`. A test of the glue against the
+   stand-in: the listener of `serve_tls`, the order by TLS-ALPN-01, the kept chain, and the contact of the account; a
+   contact that the CA refuses exits 69 and names it.
+3. `docs/serve.md` and the help.
+
+## Prove
+
+```sh
+cargo test -p podnet-serve --lib acme
+```
+
+## Done
+
+2026-12-03, commit 2896433a. `serve --acme` and `git serve --acme` take `--acme-email ADDRESS` (it needs `--acme`):
+`podnet::acme::contact` gives `Contact::mailto`, and `open` gives the contacts to `Acme::with_contacts`. A bad address
+exits 64 before a listener or a state (by hand: `--acme-email "a@b.org,c@d.org"` printed `podnet: --acme-email: the
+e-mail address "a@b.org,c@d.org": give one address alone: a contact has no ','` and exit 64). `podnet-serve` takes
+`pod-acme` with the feature `standin` in its `[dev-dependencies]` alone. `cargo test -p podnet-serve --lib acme`: 8
+passed, among them `acme_with_a_test_directory_orders_with_the_contact` (a whole order against the stand-in: TLS-ALPN-01
+on the listener of `serve_tls`, a chain of the leaf and the CA served, the account with `mailto:ops@example.org`, a second
+start that serves the kept chain with no new order; a contact that the CA refuses exits 69 and names it, nothing served)
+and `an_acme_email_is_one_address_or_exits_64` (a table of seven addresses). `docs/serve.md`, "HTTPS on a public port",
+has the flag and the exit code. The Prove of T-129 (`acme_with_a_test_directory`) now names this test.

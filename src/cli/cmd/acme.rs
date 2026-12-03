@@ -31,16 +31,32 @@ pub(crate) struct AcmeOpts {
     /// CA.
     #[arg(long, value_name = "URL", requires = "acme")]
     pub(crate) acme_directory: Option<String>,
+    /// With --acme: the e-mail address of the account at the CA (its
+    /// contact, mailto: of RFC 8555). The CA can then warn about the end of
+    /// a certificate. An account that exists takes it at the next start.
+    /// Default: no contact.
+    #[arg(long, value_name = "ADDRESS", requires = "acme")]
+    pub(crate) acme_email: Option<String>,
 }
 
 impl AcmeOpts {
     /// The name of --acme, checked (exit 64 for a name that TLS-ALPN-01
     /// cannot prove), or `None` with no --acme.
     pub(crate) fn domain(&self) -> Result<Option<String>> {
+        self.contacts()?;
         self.acme
             .as_deref()
             .map(podnet::acme::check_domain)
             .transpose()
+    }
+
+    /// The contacts of --acme-email, checked (exit 64 for a bad address).
+    pub(crate) fn contacts(&self) -> Result<Vec<podnet::acme::Contact>> {
+        self.acme_email
+            .as_deref()
+            .map(podnet::acme::contact)
+            .into_iter()
+            .collect()
     }
 
     /// The listener of --listen, as a row of `--check`.
@@ -76,7 +92,14 @@ pub(crate) async fn bind_acme(opts: &AcmeOpts, router: axum::Router) -> Result<O
     };
     // The listener first: a bad --listen makes no state.
     let (listener, bound) = podnet::acme::bind(listen).await?;
-    let acme = podnet::acme::open(&name, opts.acme_directory.as_deref(), http, &places)?;
+    let contacts = opts.contacts()?;
+    let acme = podnet::acme::open(
+        &name,
+        opts.acme_directory.as_deref(),
+        http,
+        &places,
+        contacts,
+    )?;
     let served = podnet::acme::Served::new(None);
     let acceptor = podnet::acme::acceptor(served.clone())?;
     let server = tokio::spawn(podnet::acme::serve_tls(listener, acceptor, router));

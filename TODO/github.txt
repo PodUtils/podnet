@@ -137,7 +137,7 @@
 432 issue closed
 433 issue closed
 434 issue closed
-435 issue open
+435 issue closed
 436 issue closed
 437 issue closed
 438 issue closed
@@ -173,7 +173,7 @@
 468 issue closed
 469 issue open
 470 issue closed
-471 issue open
+471 issue closed
 472 issue closed
 473 issue closed
 474 issue closed

@@ -2223,7 +2223,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:422-424`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:173` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:175` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-144`).
 - Not measured: two real users (a registration is spent).
 
@@ -13794,8 +13794,8 @@ cargo test -p podnet --test claims_docs
 - Change: `docs/host-runtime.md` gives `podnet init generate NODE --relay URL` (the sentence and the example) and
   `PODNET_POLICY=rules.json podnet bench --duration 1 https://example.net/file` (`bench` sends through
   `podnet::fetch`, which asks the policy). The test found four more faults, fixed in the same commit:
-  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:484` (`link listen` with no
-  `--allow`), `docs/link.md:485` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
+  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:524` (`link listen` with no
+  `--allow`), `docs/link.md:525` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
   (`link connect` with `--peer` and `--allow`, which clap refuses together: now `--allow hub.allow`).
   `scripts/doc-commands.txt` has the new hashes of the five blocks (same classes).
 - Test: `each_command_of_a_document_parses` (`src/cli/help_tests.rs`). The extraction is the one of
@@ -13806,7 +13806,7 @@ cargo test -p podnet --test claims_docs
   each with its reason. The documents have 311 lines.
 - Control: on the documents before the fix the test fails with 6 lines: `docs/harness.md:8` (unexpected argument
   `[--json]`), `docs/host-runtime.md:114` (unexpected argument `--node`), `docs/host-runtime.md:142`
-  (unrecognized subcommand `fetch`), `docs/link.md:484` (required `--allow`), `docs/link.md:485` (unexpected
+  (unrecognized subcommand `fetch`), `docs/link.md:524` (required `--allow`), `docs/link.md:525` (unexpected
   argument `--to`), `docs/serve.md:61` (`--peer` cannot be used with `--allow`).
 - `cargo test -p podnet each_command_of_a_document_parses`: 1 passed. `cargo test -p podnet --test claims_docs`:
   3 passed. `python3 -I scripts/doc-commands.py --check`: 135 blocks, each with a class.
@@ -13938,7 +13938,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:297`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:213`) and `docs/cli.md:139` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:215`) and `docs/cli.md:139` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13947,7 +13947,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:213` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:215` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:297`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
@@ -17805,7 +17805,7 @@ cargo test --lib -p podnet a_pair_name_with_an_upper_case_letter_exits_64
 
 # T-627: serve: --add-user writes the notice of a foreground server
 
-**Source:** GitHub #793 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `printf '%s\n' 'pw-alice-123' | podnet serve --add-user alice:read --users users` (stdin not a terminal) writes `podnet serve runs in the foreground until a stop signal ... add --detach ... or --run-for SECS` before `the user alice (read) is in users`, exit 0. The same notice comes with a bad role (exit 64). `--hash-password` writes no notice. Promise: `docs/serve.md:223-231`: `--add-user` serves nothing.
+**Source:** GitHub #793 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `printf '%s\n' 'pw-alice-123' | podnet serve --add-user alice:read --users users` (stdin not a terminal) writes `podnet serve runs in the foreground until a stop signal ... add --detach ... or --run-for SECS` before `the user alice (read) is in users`, exit 0. The same notice comes with a bad role (exit 64). `--hash-password` writes no notice. Promise: `docs/serve.md:230-238`: `--add-user` serves nothing.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -17838,7 +17838,7 @@ cargo test --bin podnet cli::cmd::serve::a_one_shot_serve_flag_writes_no_foregro
 
 # T-628: serve: the upload example of docs/serve.md gets 409 as written
 
-**Source:** GitHub #794 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). The example of `docs/serve.md:255-260` (`podnet serve --dir ./share --list --upload --users users --local 127.0.0.1:8080` and `curl -fsS -u bob -T report.pdf http://127.0.0.1:8080/inbox/report.pdf`) gets 409 with a new `./share`: nothing makes `./share/inbox`. The example does not show how `bob` gets the role `write`. Promise: `docs/serve.md:239-240`: "The directory of PATH must exist (else 409)."
+**Source:** GitHub #794 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). The example of `docs/serve.md:262-267` (`podnet serve --dir ./share --list --upload --users users --local 127.0.0.1:8080` and `curl -fsS -u bob -T report.pdf http://127.0.0.1:8080/inbox/report.pdf`) gets 409 with a new `./share`: nothing makes `./share/inbox`. The example does not show how `bob` gets the role `write`. Promise: `docs/serve.md:246-247`: "The directory of PATH must exist (else 409)."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -17852,7 +17852,7 @@ The example does not run as written.
 ## Premise
 
 - Read: the text of the issue.
-- Not read: `docs/serve.md:223-262`. The first step of the work is to read it.
+- Not read: `docs/serve.md:230-269`. The first step of the work is to read it.
 
 ## Approach
 

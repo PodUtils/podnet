@@ -130,7 +130,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #432 | warp: registration under a lock, save before the enrolment step (donor review) | closed | T-241 |
 | #433 | rules: a shadowed rule warns, a shadowed reject fails (donor review) | closed (T-242: the pod and the router in e7ec95c and dc5d221, warp proxy in the next commit) | T-242 |
 | #434 | net tailscale: --tailnet guard and the TS_FORCE_NOISE_443 hint (donor review) | closed | T-243 |
-| #435 | tunnel --inspect: capture, ring, redaction, replay (donor review) | open (T-244: its capture hook goes into pod-cloudflare, which podnet took) | T-244 |
+| #435 | tunnel --inspect: capture, ring, redaction, replay (donor review) | closed: T-244 done (`c6deaf1f`; the route and the fault of the capture of podcrates v0.87.0) | T-244 |
 | #436 | podnet receive: containment of the received entries (donor review) | closed (the rules of the Correction of T-105 are `src/transfer/land.rs`, d5c38c1; `cargo test --test transfer_land`: 7 passed) | T-105 |
 | #437 | COORD-019: proposals for podcrates from the donor review (to podcrates) | closed (2026-11-23: the coordinator of podcrates recorded the six proposals as PodUtils/podcrates T-189 to T-194; podcrates owns them) | none |
 | #438 | COORD-020: proposals for podssh from the donor review (to podssh) | closed (podssh recorded them in its record, PodUtils/podssh#188) | none |
@@ -166,7 +166,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #468 | link: datagram reliability, ARQ, and simplex carriers (E2) | closed (each entry done; the last are T-278, bfdc2ff, and T-279, bcfae9e) | T-276, T-277, T-278, T-279, T-280 |
 | #469 | link: DNS stream, ICMP, WireGuard and NAT traversal carriers (E3) | open | T-281, T-282, T-283, T-284, T-334 |
 | #470 | link: mesh announcements, path-vector routing, forwarding and ACLs (E4) | closed (each entry done; the last are T-285, T-287, T-289 and T-335 on 2026-11-13) | T-285, T-286, T-287, T-288, T-289, T-290, T-335 |
-| #471 | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | open | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
+| #471 | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | closed: each entry is done (T-295 last, `1c91f714`) | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
 | #472 | link: record layer (AEAD, compression, padding, replay and resume) (E6) | closed: T-298 to T-301 done; ci 43491819082 on d53df25 | T-298, T-299, T-300, T-301 |
 | #473 | link: direction split and chain composition (E7) | closed (each entry done; the last is T-302, 3623ec5) | T-302, T-303 |
 | #474 | link: C ABI (E8) | closed (ci 43382314031 at 9583ea3) | T-304 |

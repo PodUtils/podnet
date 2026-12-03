@@ -120,7 +120,7 @@ pub const COMPONENTS: &[ComponentEntry] = &[
     ComponentEntry {
         name: "trojan",
         kind: "service",
-        meaning: "The Trojan service over a stream of the link. Cost class network, no privilege. Build feature trojan.",
+        meaning: "The Trojan service over a stream of the link: TLS 1.3 with the certificate of PODNET_TROJAN_SERVICE_CERT and the key of PODNET_TROJAN_SERVICE_CERT_KEY, then the request of Trojan. The password comes from PODNET_TROJAN_SERVICE_PASSWORD_FILE or PODNET_TROJAN_SERVICE_PASSWORD; the service checks its SHA-224 in constant time. A wrong password and bytes of no Trojan client get a static HTTP 400. CONNECT is served; UDP ASSOCIATE is refused. Duplex, cost class network, no privilege. Build feature trojan.",
     },
 ];
 

@@ -162,3 +162,35 @@ pub async fn reply(stream: &mut Stream, answer: u8) -> anyhow::Result<()> {
         .context("the peer ended the stream")
         .map_err(|e| exit::fault(Fault::Unavailable, e))
 }
+
+/// The time that a connection to the target of a protocol service (`ss`,
+/// `trojan`) can take.
+pub const DIAL_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A TCP connection from this host to `host:port`, the target that a
+/// stream of the protocol service `what` names. The egress policy decides
+/// before the socket opens. A refusal or no answer within [`DIAL_LIMIT`]
+/// exits 69; the line names the service and the target.
+pub async fn dial_target(what: &str, host: String, port: u16) -> anyhow::Result<pod_core::BoxedIo> {
+    let shown = pod_proxy::host::authority(&host, port);
+    crate::policy::permit_fault(&host, port)
+        .map_err(|e| exit::fault(Fault::Unavailable, anyhow!("the target {shown}: {e:#}")))?;
+    let unavailable = |text: String| {
+        exit::fault(
+            Fault::Unavailable,
+            anyhow!("{what}: the target {shown}: {text}"),
+        )
+    };
+    let work = tokio::net::TcpStream::connect((host.as_str(), port));
+    match tokio::time::timeout(DIAL_LIMIT, work).await {
+        Err(_) => Err(unavailable(format!(
+            "no answer in {} s",
+            DIAL_LIMIT.as_secs()
+        ))),
+        Ok(Err(e)) => Err(unavailable(e.to_string())),
+        Ok(Ok(tcp)) => {
+            let _ = tcp.set_nodelay(true);
+            Ok(Box::new(tcp))
+        }
+    }
+}

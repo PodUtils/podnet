@@ -250,27 +250,54 @@ fn the_packet_sidecar_is_optional_and_its_command_names_the_feature() {
 /// missing key exits 64 and names its variable. No listener starts.
 #[test]
 fn the_service_ss_needs_its_feature_and_then_its_key() {
+    service_needs_its_feature_and_then_its_secret(
+        "ss",
+        &[
+            "PODNET_SHADOWSOCKS_SERVICE_KEY",
+            "PODNET_SHADOWSOCKS_SERVICE_KEY_FILE",
+        ],
+    );
+}
+
+#[test]
+fn the_service_trojan_needs_its_feature_and_then_its_password() {
+    service_needs_its_feature_and_then_its_secret(
+        "trojan",
+        &[
+            "PODNET_TROJAN_SERVICE_PASSWORD_FILE",
+            "PODNET_TROJAN_SERVICE_PASSWORD",
+            "PODNET_TROJAN_SERVICE_CERT",
+            "PODNET_TROJAN_SERVICE_CERT_KEY",
+        ],
+    );
+}
+
+/// `link listen --service NAME` with none of `vars`: a build with no
+/// feature NAME exits 69 and names it; a build with it exits 64 and names
+/// the first variable (a part of the name of the variable of the file). No listener comes up.
+fn service_needs_its_feature_and_then_its_secret(name: &str, vars: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("l.sock");
     let allow = dir.path().join("allow");
     std::fs::write(&allow, "").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
-        .args(["link", "listen", sock.to_str().unwrap(), "--allow"])
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
+    cmd.args(["link", "listen", sock.to_str().unwrap(), "--allow"])
         .arg(&allow)
-        .args(["--service", "ss"])
+        .args(["--service", name])
         .env("PODNET_STATE_DIR", dir.path().join("state"))
         .env("PODNET_RUN_DIR", dir.path().join("run"))
-        .env_remove("RUST_LOG")
-        .env_remove("PODNET_SHADOWSOCKS_SERVICE_KEY")
-        .env_remove("PODNET_SHADOWSOCKS_SERVICE_KEY_FILE")
-        .output()
-        .unwrap();
+        .env_remove("RUST_LOG");
+    for var in vars {
+        cmd.env_remove(var);
+    }
+    let out = cmd.output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
-    let (code, words) = match features::built("ss") {
-        true => (exit::USAGE, "PODNET_SHADOWSOCKS_SERVICE_KEY_FILE"),
-        false => (exit::UNAVAILABLE, "not built: the feature ss is off"),
+    let off = format!("not built: the feature {name} is off");
+    let (code, words) = match features::built(name) {
+        true => (exit::USAGE, vars[0].to_string()),
+        false => (exit::UNAVAILABLE, off),
     };
     assert_eq!(out.status.code(), Some(code), "{err}");
-    assert!(err.contains(words), "{err}");
+    assert!(err.contains(&words), "{err}");
     assert!(!sock.exists(), "no listener: {err}");
 }

@@ -1,4 +1,4 @@
-//! The services of a link end (T-266, T-291, T-292, T-294, T-296, T-297): what
+//! The services of a link end (T-266, T-291, T-292, T-294, T-295, T-296, T-297): what
 //! a stream that the peer opens runs. `link listen` and `link connect`
 //! share this code: the first line of the stream names the service, the
 //! grant of the peer is checked, and then the service runs.
@@ -31,6 +31,9 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 /// The name of the Shadowsocks service (T-294, the feature `ss`).
 const SHADOWSOCKS: &str = "ss";
 
+/// The name of the Trojan service (T-295, the feature `trojan`).
+const TROJAN: &str = "trojan";
+
 /// The flags that name the services of an end.
 #[derive(Args, Debug, Default)]
 pub(crate) struct ServiceArgs {
@@ -59,6 +62,13 @@ pub(crate) struct ServiceArgs {
     /// The key METHOD:PASSWORD comes from the file in
     /// PODNET_SHADOWSOCKS_SERVICE_KEY_FILE or from
     /// PODNET_SHADOWSOCKS_SERVICE_KEY, never from the command line.
+    ///
+    /// The service `trojan` takes no target: `--service trojan` makes this
+    /// end a Trojan server (TLS 1.3; the build feature trojan). The
+    /// password comes from the file in PODNET_TROJAN_SERVICE_PASSWORD_FILE
+    /// or from PODNET_TROJAN_SERVICE_PASSWORD; the certificate chain and its
+    /// key are the PEM files in PODNET_TROJAN_SERVICE_CERT and
+    /// PODNET_TROJAN_SERVICE_CERT_KEY.
     #[arg(long, value_name = "NAME=TARGET")]
     pub(crate) service: Vec<String>,
     /// The address where `BIND` of the service `socks5` listens (default
@@ -93,6 +103,9 @@ pub(super) enum Service {
     /// Serve Shadowsocks on the stream (`--service ss`, T-294).
     #[cfg(feature = "ss")]
     Shadowsocks(Arc<podnet::link_ss::Server>),
+    /// Serve Trojan on the stream (`--service trojan`, T-295).
+    #[cfg(feature = "trojan")]
+    Trojan(Arc<podnet::link_trojan::Server>),
 }
 
 impl std::fmt::Display for Service {
@@ -104,6 +117,8 @@ impl std::fmt::Display for Service {
             Service::Exec(spec) => write!(f, "{spec}"),
             #[cfg(feature = "ss")]
             Service::Shadowsocks(server) => write!(f, "{server}"),
+            #[cfg(feature = "trojan")]
+            Service::Trojan(server) => write!(f, "{server}"),
         }
     }
 }
@@ -140,21 +155,26 @@ pub(super) fn services_of(
             }
             continue;
         }
-        if item == SHADOWSOCKS {
-            if out.insert(item.clone(), shadowsocks()?).is_some() {
+        if item == SHADOWSOCKS || item == TROJAN {
+            let found = match item == TROJAN {
+                true => trojan()?,
+                false => shadowsocks()?,
+            };
+            if out.insert(item.clone(), found).is_some() {
                 return Err(usage(format!("--service {item}: given twice")));
             }
             continue;
         }
         let (name, text) = item.split_once('=').ok_or_else(|| {
             usage(format!(
-                "--service {item:?}: give NAME=TARGET (or `socks5`, `http` or `ss` with no target)"
+                "--service {item:?}: give NAME=TARGET (or `socks5`, `http`, `ss` or `trojan` with no target)"
             ))
         })?;
         service::check_name(name)?;
         if name == podnet::link_socks::NAME
             || name == podnet::link_http::NAME
             || name == SHADOWSOCKS
+            || name == TROJAN
         {
             return Err(usage(format!(
                 "--service {name}: the service {name} takes no target: give `--service {name}`"
@@ -221,6 +241,22 @@ fn shadowsocks() -> Result<Service> {
 fn shadowsocks() -> Result<Service> {
     podnet::build_features::require(SHADOWSOCKS)?;
     Err(anyhow!("the feature {SHADOWSOCKS} is off"))
+}
+
+/// The Trojan service, with its password and its certificate from the
+/// environment. A build with no feature `trojan` exits 69; a missing or bad
+/// password, certificate or key exits 64 (66 for a file that cannot be
+/// read).
+#[cfg(feature = "trojan")]
+fn trojan() -> Result<Service> {
+    let server = podnet::link_trojan::Server::from_env(&|name| std::env::var(name).ok())?;
+    Ok(Service::Trojan(Arc::new(server)))
+}
+
+#[cfg(not(feature = "trojan"))]
+fn trojan() -> Result<Service> {
+    podnet::build_features::require(TROJAN)?;
+    Err(anyhow!("the feature {TROJAN} is off"))
 }
 
 /// The address of `--socks-bind-ip`. A bad address exits 64.
@@ -426,6 +462,10 @@ pub(super) async fn bridge(
         #[cfg(feature = "ss")]
         Service::Shadowsocks(server) => {
             return over(stream, seal, |io| podnet::link_ss::serve(server, io)).await;
+        }
+        #[cfg(feature = "trojan")]
+        Service::Trojan(server) => {
+            return over(stream, seal, |io| podnet::link_trojan::serve(server, io)).await;
         }
     };
     let mut io = match connect(target).await {

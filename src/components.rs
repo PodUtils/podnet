@@ -123,8 +123,7 @@ pub const SERVICES: [Service; 2] = [
         cost: "network",
         feature: "trojan",
         entry: "T-295",
-        // The accept side of Trojan's request is not in `pod-egress` yet.
-        code: false,
+        code: cfg!(feature = "trojan"),
     },
 ];
 
@@ -273,6 +272,21 @@ mod tests {
                     .unwrap()
                     .contains(&build_features::reason(feature)));
                 assert_eq!((row.framing, row.duplex), (None, None));
+            }
+        }
+    }
+
+    /// Each service of the link has its code (T-294, T-295): a build with
+    /// its feature lists it as available, with the framing of a stream.
+    #[test]
+    fn a_service_with_its_feature_is_available() {
+        for service in SERVICES {
+            let row = from_service(&service);
+            let built = build_features::built(service.feature);
+            assert!(service.code || !built, "{}: no code", service.name);
+            assert_eq!(row.available, built, "{}", service.name);
+            if built {
+                assert_eq!((row.framing, row.reason), (Some("stream"), None));
             }
         }
     }

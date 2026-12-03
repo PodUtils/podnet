@@ -13,8 +13,8 @@ use pod_cloudflare::proxy::{serve_decoded, Runtime};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
 
-use podnet::ingress::{Ingress, Service};
-use podnet::tunnel::inspect::{header, Inspector, Options, State, REDACTED};
+use podnet::ingress::{Ingress, IngressRule, Service};
+use podnet::tunnel::inspect::{header, Inspector, Options, Routed, State, REDACTED};
 
 #[path = "tunnel_inspect/measure.rs"]
 mod measure;
@@ -24,7 +24,8 @@ type Seen = Arc<Mutex<Vec<String>>>;
 
 /// A local origin. `/hook` answers 500 to its first request and 200 to
 /// each other one; `/stream` sends 5 chunks 150 ms apart; `/bad` sends the
-/// chunk size line `ffffffffffffffff` and closes.
+/// chunk size line `ffffffffffffffff` and closes; `/upload` reads the body
+/// until it is 300 ms idle, then answers 200.
 async fn origin() -> (String, Seen) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
@@ -38,9 +39,16 @@ async fn origin() -> (String, Seen) {
             };
             let (log, hooks) = (log.clone(), hooks.clone());
             tokio::spawn(async move {
-                let text = read_request(&mut s).await;
-                log.lock().unwrap().push(text.clone());
+                let mut text = read_request(&mut s).await;
                 let path = text.split(' ').nth(1).unwrap_or_default().to_string();
+                if path == "/upload" {
+                    let mut buf = [0u8; 4096];
+                    let idle = Duration::from_millis(300);
+                    while let Ok(Ok(n @ 1..)) = tokio::time::timeout(idle, s.read(&mut buf)).await {
+                        text.push_str(&String::from_utf8_lossy(&buf[..n]));
+                    }
+                }
+                log.lock().unwrap().push(text.clone());
                 if path == "/stream" {
                     let _ = s
                         .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
@@ -56,6 +64,7 @@ async fn origin() -> (String, Seen) {
                     "/bad" => {
                         b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\n"
                     }
+                    "/upload" => b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nup",
                     _ if hooks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => {
                         b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 4\r\n\r\nfail"
                     }
@@ -119,7 +128,14 @@ struct Tunnel {
 /// A runtime of pod-cloudflare with the sink of an inspector, as
 /// `tunnel --inspect` builds it.
 fn tunnel(origin: &str, options: Options) -> Tunnel {
-    let ingress = Ingress::new().catch_all(Service::Http(origin.to_string()));
+    tunnel_of(
+        Ingress::new().catch_all(Service::Http(origin.to_string())),
+        options,
+    )
+}
+
+/// [`tunnel`] with the rules of `ingress`.
+fn tunnel_of(ingress: Ingress, options: Options) -> Tunnel {
     let inspector = Inspector::new(options, ingress.clone());
     let mut host = podnet::tunnel::base_host();
     host.capture = Some(inspector.sink(None));
@@ -368,4 +384,98 @@ async fn authorization_is_redacted_and_forwarded() {
     assert_eq!(stored("Accept").as_deref(), Some("text/plain"));
     assert_eq!(header(&two.response_headers, "set-cookie"), Some(REDACTED));
     assert!(!two.detail().to_string().contains("dXNlcjpwYXNz"));
+}
+
+/// The route of the capture names the rule that took the exchange and the
+/// Host of the visitor; two rules with the same httpHostHeader stay apart,
+/// and the replay goes to the origin of the same rule.
+#[tokio::test]
+async fn the_route_names_the_rule_and_the_replay_takes_it() {
+    pod_testkit::need_loopback!();
+    let (at_a, seen_a) = origin().await;
+    let (at_b, seen_b) = origin().await;
+    let same = |hostname: &str, at: &str| {
+        let mut rule = IngressRule::catch_all(Service::Http(at.to_string()));
+        rule.hostname = Some(hostname.to_string());
+        rule.origin.http_host_header = Some("same.internal".to_string());
+        rule
+    };
+    let ingress = Ingress::new()
+        .rule_with(same("a.example", &at_a))
+        .rule_with(same("b.example", &at_b))
+        .catch_all(Service::Http(at_a.clone()));
+    let tunnel = tunnel_of(ingress, Options::default());
+    let mut sent = request("/hook", &[]);
+    sent.metadata.retain(|(key, _)| key != HTTP_HOST_KEY);
+    sent.metadata
+        .push((HTTP_HOST_KEY.to_string(), "b.example".to_string()));
+    visit(&tunnel, sent, b"").await;
+    let one = tunnel.inspector.get(1).unwrap();
+    let want = Routed {
+        rule: 1,
+        hostname: Some("b.example".into()),
+        host: "b.example".into(),
+    };
+    assert_eq!(one.route.as_ref(), Some(&want));
+    assert_eq!(header(&one.request_headers, "host"), Some("same.internal"));
+    let doc = one.summary();
+    assert_eq!(
+        doc["route"],
+        serde_json::json!({"rule": 1, "hostname": "b.example", "host": "b.example"})
+    );
+    assert_eq!(doc["fault"], serde_json::Value::Null);
+    let replayed = tunnel.inspector.replay(1).await.unwrap();
+    assert_eq!(replayed["exchange"]["route"]["rule"], 1, "{replayed}");
+    assert_eq!(seen_b.lock().unwrap().len(), 2, "both went to rule 1");
+    assert!(seen_a.lock().unwrap().is_empty(), "none went to rule 0");
+}
+
+/// A chunked request body that the crate cannot decode gives the record a
+/// fault and one end: it is incomplete, and its replay is refused (exit
+/// 65). The origin gets the same bytes.
+#[tokio::test]
+async fn a_bad_chunked_request_gets_a_fault_and_one_end() {
+    pod_testkit::need_loopback!();
+    let (at, seen) = origin().await;
+    let tunnel = tunnel(&at, Options::default());
+    let chunked = [("Transfer-Encoding", "chunked")];
+    let table: [&[u8]; 3] = [
+        b"ffffffffffffffff\r\nab",
+        b"2\r\nok\r\nffffffffffffffff\r\ncd",
+        b"zz\r\nab",
+    ];
+    for (n, sent) in table.into_iter().enumerate() {
+        let id = n as u64 + 1;
+        let (status, _, _, _) = visit(&tunnel, request("/upload", &chunked), sent).await;
+        let text = String::from_utf8_lossy(sent);
+        assert_eq!(status, "200", "{text}");
+        let record = tunnel.inspector.get(id).unwrap();
+        assert_eq!(record.state, State::Incomplete, "{text}");
+        assert_eq!(record.status, Some(200), "the end came: {text}");
+        assert_eq!(
+            record.fault.as_deref(),
+            Some("the chunked request body is not valid"),
+            "{text}"
+        );
+        assert!(
+            record.request.bytes == b"" || record.request.bytes == b"ok",
+            "{text}"
+        );
+        assert_eq!(
+            record.summary()["fault"],
+            "the chunked request body is not valid"
+        );
+        let err = tunnel.inspector.replay(id).await.unwrap_err();
+        assert_eq!(podnet::exit::code_of(&err), 65, "{err:#}");
+        assert!(format!("{err:#}").contains("fault"), "{err:#}");
+        assert!(
+            seen.lock().unwrap()[n].ends_with(&*text),
+            "the origin got the bytes: {text}"
+        );
+    }
+    assert_eq!(
+        tunnel.inspector.list().len(),
+        3,
+        "one exchange for each visit"
+    );
 }

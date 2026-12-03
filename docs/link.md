@@ -24,7 +24,7 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 * `link listen ADDRESS --allow FILE` binds the address through the carrier. It prints the address (for the unix carrier: the
   path and its mode, 0600), the fingerprint of this install and the size of the allow list. `--service NAME=TARGET` (repeat it,
   16 at most) sets where the streams of the service NAME go; `--to TARGET` is `--service raw=TARGET`. A TARGET is `host:port` or
-  `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
+  `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
   listener at a live address exits 69. A regular file at the address exits 64 and stays. A stale socket file is replaced.
 * `link dial ADDRESS` connects, proves the key of this install, and checks the key of the listener. Give `--peer FINGERPRINT`
   (repeat it for more than one) or `--allow FILE`: the dialer trusts no listener by default (else exit 64). Then it copies stdin
@@ -236,6 +236,46 @@ of the client of `pod-egress`; the `ss://` network of podnet reaches an echo tar
 stream that does not open, a replay and a bad key). Not proven: a run against a client of another product (shadowsocks-rust,
 outline).
 
+### The service `trojan`
+
+`--service trojan` makes this end a Trojan server on each stream of the service `trojan` (T-295). It needs the build feature
+`trojan` ([build.md](build.md)): a build without it exits 69 with the reason. podnet has no code of the protocol: the parser of
+the request and the check of the password are `trojan::accept` and `trojan::Password` of `pod-egress`.
+
+```sh
+export PODNET_TROJAN_SERVICE_PASSWORD_FILE=/etc/podnet/trojan.password   # one line, mode 0600
+export PODNET_TROJAN_SERVICE_CERT=/etc/podnet/trojan.pem                 # the certificate chain (PEM)
+export PODNET_TROJAN_SERVICE_CERT_KEY=/etc/podnet/trojan.key             # its private key (PEM), mode 0600
+podnet link listen ADDRESS --allow FILE --service trojan
+# On the other host: a local port to the service. A Trojan client dials it.
+podnet forward -L 127.0.0.1:8443=peer:FP/trojan
+```
+
+* The password is the line of the file of `PODNET_TROJAN_SERVICE_PASSWORD_FILE`, or the value of
+  `PODNET_TROJAN_SERVICE_PASSWORD` (the file is the better choice). The service keeps its SHA-224 alone, and compares it in
+  constant time. A missing password, both variables and an empty password exit 64 before the listener listens. The line names
+  the variable and never holds the password. `--service trojan=TARGET` exits 64: the service takes no target.
+* TLS 1.3 only. The certificate chain and its key are the PEM files of `PODNET_TROJAN_SERVICE_CERT` and
+  `PODNET_TROJAN_SERVICE_CERT_KEY`; both are required. A file that cannot be read exits 66. A file with no certificate or no key,
+  and a key that does not fit the certificate, exit 64. The line names the file. The client checks the certificate for its name
+  (`sni` of a `trojan://` link).
+* The peer sends the TLS handshake, then the request: the SHA-224 of the password in hex, CRLF, the command, the target in the
+  address form of SOCKS5, CRLF, and the payload. The command CONNECT is served: this end dials the target from this host (10 s
+  at most), sends the payload, and copies the bytes both ways. The egress policy of this host decides on the target first, as
+  for each other service. UDP ASSOCIATE is refused with no byte back: the service carries TCP.
+* A wrong password, bytes of no Trojan client and a request cut short get the static answer `HTTP/1.1 400 Bad Request` (the same
+  bytes each time: no version, no name of the service and no byte of the peer), and the log gets one line
+  `a Trojan stream is refused: ...` (a wrong password: exit class 77; the others: 65). A failed TLS handshake and no request
+  within 30 s end the stream with one line. A stream that ends with no byte (the reach probe of a client) gets no line.
+* The listener prints `trojan (TLS 1.3)` as the target of the service, and no password.
+* `podnet components` lists the service `trojan` as available in a build with the feature.
+
+Proof: `tests/service_trojan.rs` (the published requests of `pod-testkit` open at the service; a session of 100 KB to an echo
+target; one rule for each stream that does not open; the password and the PEM files of the environment; a client of TLS 1.3
+reaches an echo target through `link listen --service trojan`, `link connect` and `forward -L PORT=peer:FP/trojan`, and another
+password gets the static answer). Not proven: a run against a client of another product (trojan-gfw, Xray-core, sing-box).
+podnet has no `trojan://` network of its own.
+
 ## The control socket
 
 `link listen` and `link connect` run a control socket for the links they hold. It is a unix socket with the mode 0600, at
@@ -400,7 +440,7 @@ carrier exits 69 with that reason.
 (`carrier` or `service`), `framing`, `duplex`, `needs_privilege`, `available`, `reason`, `cost`, `feature`, `built`, `about` and
 `address`. The names are stable, the list has at most 64 rows, and a row has at most 4 KiB in JSON. A row of a feature that this
 build leaves out has `available: false`, `built: false` and the reason; its `framing` and `duplex` are `null`. The services are
-`ss` and `trojan` (features `ss` and `trojan`). The row of `ss` is available in a build with its feature; the row of `trojan` says that the code is not in the build (T-295). The JSON also has `features` (each optional feature and whether it is built)
+`ss` and `trojan` (features `ss` and `trojan`). Each row is available in a build with its feature. The JSON also has `features` (each optional feature and whether it is built)
 and `excluded` (each feature that is off, with its reason). `podnet man inventory` is the section of the manual for
 each row, and `tests/cli/manual.rs` requires a section for each row that the build holds.
 
