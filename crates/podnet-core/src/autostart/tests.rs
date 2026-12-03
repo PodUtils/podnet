@@ -169,7 +169,9 @@ fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
         uid: 30033,
         windows_user: String::new(),
     };
-    let why = probe(&NoForm, &places).err().expect("no form");
+    let Err(why) = probe(&NoForm, &places) else {
+        panic!("a form with no program")
+    };
     for form in ["systemctl --user", "crontab -l"] {
         assert!(why.contains(form), "{form}: {why}");
     }
