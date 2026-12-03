@@ -2722,7 +2722,7 @@ has the flag and the exit code. The Prove of T-129 (`acme_with_a_test_directory`
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2767,6 +2767,19 @@ alternates re-read takes effect without a restart."
 cargo test -p podnet --lib -- ws_relay::relay_tests
 ```
 
+## Done
+
+2026-12-03, commit 99676f47. `Relay` keeps the source of its hosts (`src/ws_relay/hosts.rs`): the hosts that the user
+named stay as they are; the default relay keeps its first host and reads `pod_relay::pool::alternates` again at the
+next connect (and in `urls`) when the time of change, the size or the inode of the pool file changed, then builds the
+list with `pod_relay::relay::select_relays`. A clone shares the last read. The order of the members stays the record
+of failures of `pod-relay` (`pod_relay::open`, `failures::order`): no copy of the score in podnet.
+`cargo test -p podnet --lib -- ws_relay::relay_tests`: 7 passed, among them
+`the_next_connect_reads_the_pool_that_changed_during_the_run` (nine rows: the seed, a new pool, a new order, the same
+pool, a removed file, a host of another deployment, a file that does not parse, and two lists of the user). The
+control: with no read again (the condition of the read set to false), row 0 fails ("after the write"). `docs/relay.md`,
+"Hosts and limits", has the behaviour. POOL-6 stays T-200.
+
 
 # T-681: relay: a session budget for each deployment from a setting of the user (GitHub #497)
 
@@ -2775,7 +2788,7 @@ cargo test -p podnet --lib -- ws_relay::relay_tests
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2815,6 +2828,21 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
 ```sh
 cargo test -p podnet --lib -- ws_relay::relay_tests
 ```
+
+## Done
+
+2026-12-03, commit 99676f47 (code) and 93fa7938 (documents, the test of the binary). `--relay-budget SIZE` (the
+tunnel options) and `PODNET_RELAY_SESSION_BUDGET` (`src/ws_relay/budget.rs`): bytes, or a number with `KiB`, `MiB`
+or `GiB`, at least 1 MiB; the flag wins. `meter_in` gives the value to `pod_relay::relay::byte_budget`, with
+`time_budget` of the limits in use, so it can only lower the budget. A bad variable exits 64 in `network_options`
+before each command; a bad flag exits 64 in `TunnelOpts::apply`. The exit is 64 for both, as the Approach says and as
+`--relay`/`PODNET_RELAY` gives (a bad `PODNET_RESOLVE` stays 78). `cargo test -p podnet --lib -- ws_relay`: 10 passed,
+among them `the_budget_of_the_user_only_lowers_the_budget` (rows: no setting, a setting under the cap, over the cap,
+over the constant, 1 MiB, under 1 MiB, a bad text; the meter is spent at the budget) and
+`a_budget_parses_or_names_the_setting` (18 rows). `cargo test -p podnet --test cli --
+exit_codes::a_bad_relay_budget`: 1 passed (exit 64 and one line for the variable and the flag). `docs/relay.md`,
+`docs/cli.md` and the manual facts have the setting; they say that the HTTP/2 edge leg keeps the budget of
+`pod-relay` until T-682.
 
 
 # T-682: relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497)
@@ -2868,7 +2896,7 @@ podcrates with a budget field in `pod_relay::Settings` that the edge leg reads. 
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2907,6 +2935,20 @@ renewal happens before it expires; `status` shows the remaining lifetime."
 ```sh
 cargo test -p podnet --lib -- status
 ```
+
+## Done
+
+2026-12-03, commit 8b9e9112 (code) and 93fa7938 (documents). `podnet status` has the key `relay`
+(`src/status/relay.rs`): `tokens` (the cached token of the default deployment and of each host of `PODNET_RELAY`,
+read with `Cache::peek`, which never reads the token), `pairs` (each pair of the store in `relay` of each state
+directory that exists), each with `expires`, `expires_in`, `left` (`relay_reverse::left_words`) and `state` (`valid`,
+`expiring` under 10 minutes, `expired`), and `token_variable`. It makes no directory (by hand: `PODNET_STATE_DIR` of a
+missing directory gave empty lists and no directory). `cargo test -p podnet --lib -- status`: 19 passed, among them
+`a_lifetime_has_its_state_and_its_words` (nine rows: 72 h, over 1 h, 10 min, under 10 min, under a minute, 0, past)
+and `the_relay_part_shows_the_time_left_and_no_token` (a token, a valid pair, an expired pair, a file that is not a
+pair, a file of mode 0644 passed over; no token in the document). `docs/cli.md` and `docs/relay.md` have the part.
+There is no JSON schema of `status` in `docs/schema/`. TOKEN-2, the refusal of TOKEN-3 and TOKEN-4 stay with the
+issuer (T-684).
 
 
 # T-684: relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497)
