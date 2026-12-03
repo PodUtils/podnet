@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**667 entries: 4 open, 6 partial, 25 blocked, 632 done.**
+**667 entries: 3 open, 6 partial, 25 blocked, 633 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 1 | 3 | 9 | 323 | 336 |
+| P2 | 0 | 3 | 9 | 324 | 336 |
 | P3 | 3 | 2 | 14 | 211 | 230 |
-| **All** | 4 | 6 | 25 | 632 | 667 |
+| **All** | 3 | 6 | 25 | 633 | 667 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -690,7 +690,7 @@ M8 Overlays, M9 Later.
 | [T-643](fixes.md) | P3 | M | M7 | defect | done | pod: an upstream https:// sends CONNECT in cleartext |
 | [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
 | [T-651](fixes.md) | P3 | S | M5 | defect | open | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
-| [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
+| [T-654](services.md) | P2 | M | M6 | feature | done | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
