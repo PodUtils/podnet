@@ -9,7 +9,7 @@ use clap::{Args, Subcommand};
 use podnet::exit::{self, Fault};
 use podnet::offline::spool::Spool;
 
-use super::{hex, key, next_sequence, store_error};
+use super::{hex, key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct SpoolArgs {
@@ -141,31 +141,16 @@ fn list(args: ListArgs) -> Result<()> {
 }
 
 fn take(args: TakeArgs) -> Result<()> {
+    if let Some(path) = &args.out {
+        refuse_existing_out(path, "take")?;
+    }
     let spool = Spool::open(&args.path).map_err(store_error)?;
     let entry = spool.receive().map_err(store_error)?;
     let entry = entry.ok_or_else(|| exit::fault(Fault::NoInput, anyhow!("the spool is empty")))?;
     match &args.out {
-        Some(path) => {
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)
-                .map_err(|e| match e.kind() {
-                    // T-613: take writes a new file; the entry stays in the
-                    // spool, and nothing is done.
-                    std::io::ErrorKind::AlreadyExists => exit::fault(
-                        Fault::Usage,
-                        anyhow!(
-                            "--out {}: the file exists; give a new path (take does not write over a file)",
-                            path.display()
-                        ),
-                    ),
-                    _ => exit::fault(Fault::OsError, anyhow!("{}: {e}", path.display())),
-                })?;
-            file.write_all(&entry.body)
-                .and_then(|()| file.sync_all())
-                .map_err(|e| exit::fault(Fault::OsError, anyhow!("{}: {e}", path.display())))?;
-        }
+        // T-613: take writes a new file; the entry stays in the spool, and
+        // nothing is done.
+        Some(path) => write_new(path, &entry.body, "take")?,
         None => {
             let mut out = std::io::stdout();
             out.write_all(&entry.body)

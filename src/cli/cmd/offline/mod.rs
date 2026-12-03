@@ -129,3 +129,44 @@ pub(crate) fn next_sequence(spool: &pod_offline::spool::Spool) -> Result<u64> {
     let entries = spool.entries().map_err(store_error)?;
     Ok(entries.last().map_or(0, |entry| entry.sequence + 1))
 }
+
+/// The refusal of an `--out` file that exists (T-715, GitHub #851): exit
+/// 64 (usage) with one line. `command` names the command that does not
+/// write over a file (`take`, `pair offer`, `pair accept`).
+pub(crate) fn out_exists(path: &std::path::Path, command: &str) -> anyhow::Error {
+    podnet::exit::fault(
+        podnet::exit::Fault::Usage,
+        anyhow::anyhow!(
+            "--out {}: the file exists; give a new path ({command} does not write over a file)",
+            path.display()
+        ),
+    )
+}
+
+/// Refuse an `--out` file that exists before the work starts, so a
+/// refusal does no work (a code stays unused, an entry stays in the
+/// spool). [`write_new`] refuses again at write time.
+pub(crate) fn refuse_existing_out(path: &std::path::Path, command: &str) -> Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Err(out_exists(path, command)),
+        Err(_) => Ok(()),
+    }
+}
+
+/// Write `bytes` to the new file `path`, and sync it. A file that exists
+/// is [`out_exists`] (exit 64); another fault is exit 71 with the path.
+pub(crate) fn write_new(path: &std::path::Path, bytes: &[u8], command: &str) -> Result<()> {
+    use podnet::exit::{fault, Fault};
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => out_exists(path, command),
+            _ => fault(Fault::OsError, anyhow::anyhow!("{}: {e}", path.display())),
+        })?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| fault(Fault::OsError, anyhow::anyhow!("{}: {e}", path.display())))
+}

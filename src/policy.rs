@@ -16,6 +16,7 @@ use std::net::IpAddr;
 
 use serde::Deserialize;
 
+pub(crate) mod keys;
 mod said;
 pub use said::{refusal_in, Stop};
 
@@ -335,7 +336,17 @@ fn port_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error>
 
 impl Policy {
     /// The policy of a JSON document: `{"default": "refuse", "rules": [...]}`.
+    /// An unknown key at any level is an error with its path (T-714).
     pub fn parse(text: &str) -> anyhow::Result<Policy> {
+        Policy::parse_at(text, "")
+    }
+
+    /// [`Policy::parse`] for a policy at the path `at` of its file: the
+    /// path of an unknown key starts with `at` (`egress.rules[0].famly`).
+    pub fn parse_at(text: &str, at: &str) -> anyhow::Result<Policy> {
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|e| anyhow::anyhow!("the rules are not JSON of the policy: {e}"))?;
+        keys::policy_keys(&value, at)?;
         let raw: RawPolicy = serde_json::from_str(text)
             .map_err(|e| anyhow::anyhow!("the rules are not JSON of the policy: {e}"))?;
         Policy::from_raw(raw)
@@ -543,8 +554,8 @@ pub fn install_from_env() -> Result<(), String> {
                 path.display()
             )
         })?;
-        let policy =
-            Policy::parse(&egress.to_string()).map_err(|e| format!("{}: {e}", path.display()))?;
+        let policy = Policy::parse_at(&egress.to_string(), "egress")
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         install(policy);
         let _ = SOURCE.set((NODE_VARIABLE, path));
     }

@@ -10,7 +10,7 @@ use podnet::exit::{self, Fault};
 use podnet::offline::pairing::{take, Code, Offer, UsedCodes, WORDS_COUNT};
 use podnet::offline::spool::Spool;
 
-use super::{key, next_sequence, store_error};
+use super::{key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct PairArgs {
@@ -72,6 +72,9 @@ pub(crate) fn pair(args: PairArgs) -> Result<()> {
 }
 
 fn offer(args: OfferArgs) -> Result<()> {
+    if let Some(path) = &args.out {
+        refuse_existing_out(path, "pair offer")?;
+    }
     let me = key(&args.key, true)?;
     let mut entropy = [0u8; WORDS_COUNT];
     getrandom::fill(&mut entropy).map_err(|e| anyhow!("the entropy of the code: {e}"))?;
@@ -79,7 +82,7 @@ fn offer(args: OfferArgs) -> Result<()> {
     let offer = Offer::make(me.key(), &code);
     let encoded = offer.encode();
     if let Some(path) = &args.out {
-        write_new(path, &encoded)?;
+        write_new(path, &encoded, "pair offer")?;
     }
     if let Some(dir) = &args.spool {
         let spool = Spool::open(dir).map_err(store_error)?;
@@ -107,6 +110,10 @@ fn offer(args: OfferArgs) -> Result<()> {
 }
 
 fn accept(args: AcceptArgs) -> Result<()> {
+    // The code is used only when the record can be written.
+    if let Some(path) = &args.out {
+        refuse_existing_out(path, "pair accept")?;
+    }
     let me = key(&args.key, true)?;
     let mut text = String::new();
     // #772: on a terminal, ask for the code and read one line; else read
@@ -153,7 +160,7 @@ fn accept(args: AcceptArgs) -> Result<()> {
     let paired = take(me.key(), &codes, &offer, &code).map_err(store_error)?;
     let bytes = paired.encode();
     match &args.out {
-        Some(path) => write_new(path, &bytes)?,
+        Some(path) => write_new(path, &bytes, "pair accept")?,
         None => {
             let mut out = std::io::stdout();
             out.write_all(&bytes)
@@ -165,23 +172,5 @@ fn accept(args: AcceptArgs) -> Result<()> {
         spool.consume(&entry).map_err(store_error)?;
     }
     eprintln!("paired with {}", paired.peer.hex());
-    Ok(())
-}
-
-fn write_new(path: &PathBuf, bytes: &[u8]) -> Result<()> {
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| {
-            let fault = match e.kind() {
-                std::io::ErrorKind::AlreadyExists => Fault::DataError,
-                _ => Fault::OsError,
-            };
-            exit::fault(fault, anyhow!("{}: {e}", path.display()))
-        })?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|e| exit::fault(Fault::OsError, anyhow!("{}: {e}", path.display())))?;
     Ok(())
 }

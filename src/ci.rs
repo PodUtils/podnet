@@ -21,7 +21,12 @@
 
 use serde::Deserialize;
 
-use crate::policy::{Action, Policy};
+use crate::policy::{keys, Action, Policy};
+
+/// The known keys of a declaration.
+const DECLARATION_KEYS: &[&str] = &["schema", "kind", "hosts"];
+/// The known keys of one need of a declaration.
+const NEED_KEYS: &[&str] = &["host", "port", "udp"];
 
 /// One destination of a pipeline declaration.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -92,7 +97,12 @@ impl Report {
 }
 
 /// Read and check a declaration against `policy`.
+/// An unknown key at any level is an error with its path (T-714).
 pub fn check_text(text: &str, policy: &Policy) -> anyhow::Result<Report> {
+    let value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|e| anyhow::anyhow!("the declaration is not JSON of the CI egress schema: {e}"))?;
+    keys::known_keys(&value, "", DECLARATION_KEYS)?;
+    keys::known_keys_of_each(&value, "", "hosts", NEED_KEYS)?;
     let declaration: Declaration = serde_json::from_str(text)
         .map_err(|e| anyhow::anyhow!("the declaration is not JSON of the CI egress schema: {e}"))?;
     form_of(&declaration)?;

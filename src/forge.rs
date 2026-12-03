@@ -32,14 +32,7 @@ pub struct Cloned {
 /// path, and the process does not report a clone.
 pub fn clone_seed(seed: &Path, expect: &str, dest: &Path) -> anyhow::Result<Cloned> {
     let expect = expect.trim().to_ascii_lowercase();
-    if expect.is_empty() || !expect.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(exit::fault(
-            Fault::Usage,
-            anyhow::anyhow!(
-                "--expect {expect:?} is not a commit hash: give the 40 hex digits of the seed"
-            ),
-        ));
-    }
+    expect_form(&expect)?;
     if !seed.is_dir() {
         return Err(exit::fault(
             Fault::NoInput,
@@ -102,6 +95,31 @@ pub fn clone_seed(seed: &Path, expect: &str, dest: &Path) -> anyhow::Result<Clon
         path: dest.to_path_buf(),
         hash,
     })
+}
+
+/// The forms of a commit hash: the digits of SHA-1 and of SHA-256.
+const HASH_FORMS: &str =
+    "give the 40 hex digits of `git rev-parse HEAD` in the seed, or 64 for a SHA-256 repository";
+
+/// Refuse an `--expect` that is not a full commit hash before the clone
+/// (T-716, GitHub #852): exit 64 (usage). A short or long run of digits is
+/// a bad value, not a hash that does not match. The line names the length,
+/// and not the value: a run of 32 or more digits reads as a token.
+fn expect_form(expect: &str) -> anyhow::Result<()> {
+    let why = if expect.is_empty() {
+        "--expect is empty".to_string()
+    } else if !expect.chars().all(|c| c.is_ascii_hexdigit()) {
+        let shown: String = expect.chars().take(16).collect();
+        format!("--expect {shown:?} has a character that is not a hex digit")
+    } else if expect.len() != 40 && expect.len() != 64 {
+        format!("--expect has {} hex digits, not 40 or 64", expect.len())
+    } else {
+        return Ok(());
+    };
+    Err(exit::fault(
+        Fault::Usage,
+        anyhow::anyhow!("{why}: {HASH_FORMS}"),
+    ))
 }
 
 /// The refusal of a hash that is not the key that the caller expected.

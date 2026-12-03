@@ -144,3 +144,44 @@ fn an_existing_destination_is_refused() {
         text(&out.stderr)
     );
 }
+
+/// T-716 (GitHub #852): an `--expect` that is not 40 or 64 hex digits is a
+/// bad value. It exits 64 before the clone with one line that names the
+/// fault and the forms, and makes no tree.
+#[test]
+fn an_expect_of_the_wrong_length_exits_64() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = dir.path().join("seed");
+    let hash = make_seed(dir.path());
+    let digits = |n: usize| hash.repeat(2).chars().take(n).collect::<String>();
+    // The value, and the words that the line names.
+    let rows = [
+        (digits(10), "has 10 hex digits, not 40 or 64"),
+        (digits(39), "has 39 hex digits, not 40 or 64"),
+        (digits(41), "has 41 hex digits, not 40 or 64"),
+        (digits(42), "has 42 hex digits, not 40 or 64"),
+        (digits(63), "has 63 hex digits, not 40 or 64"),
+        (digits(65), "has 65 hex digits, not 40 or 64"),
+        ("zz".to_string(), "is not a hex digit"),
+        (format!("{}g", digits(39)), "is not a hex digit"),
+        (" ".to_string(), "--expect is empty"),
+    ];
+    let mut faults = Vec::new();
+    for (index, (value, words)) in rows.iter().enumerate() {
+        let dest = dir.path().join(format!("d{index}"));
+        let out = clone(&seed, value, &dest);
+        let err = text(&out.stderr);
+        if out.status.code() != Some(podnet::exit::USAGE)
+            || err.lines().count() != 1
+            || !err.contains(words)
+            || !err.contains("git rev-parse HEAD")
+            || dest.exists()
+        {
+            faults.push(format!(
+                "--expect {value:?}: {:?}\n{err}",
+                out.status.code()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
