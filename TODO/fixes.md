@@ -18368,7 +18368,7 @@ reads `https` as `ProxyKind::Http`.
 **Milestone:** M7
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18413,6 +18413,21 @@ that the proxy speaks TLS. The proxy of the process takes `https://` with TLS si
 cargo test -p podnet-netns upstream::
 cargo test -p podnet --test pod_https_upstream
 ```
+
+## Done
+
+2026-12-03, commit 85e9fdef and the next commits of this entry (branch `pod-upstream-tls`). `ProxyKind::Https`
+of `crates/podnet-netns/src/upstream.rs`; the TLS hop in `upstream/tls.rs` (`pod_proxy::hop::tls`, ALPN
+`http/1.1`) in `dial_proxy` and after each SOCKS5 step of a chain; `podnet pod --ca-file`; exit 78 for roots that
+cannot be used. Tests: `cargo test -p podnet-netns upstream::`, 27 passed, with
+`each_scheme_of_an_upstream_has_its_kind` (16 kinds, 4 refused forms),
+`an_https_upstream_sends_tls_first_never_the_connect` (the first byte is 0x16; no `CONNECT`, no password) and
+`the_tls_of_a_chained_https_hop_goes_inside_the_tunnel`; `cargo test -p podnet --test pod_https_upstream`, 3 passed:
+the door of `--serve` through the `via` stand-in of `pod-egress` (`-x` and `HTTPS_PROXY`, `--ca-file` and
+`SSL_CERT_FILE`: the echo; no CA: 502 with `TLS` and `https://127.0.0.1:PORT`; a wrong password: 407), a program in
+a pod on the `netns` and `seccomp` backends of this host (root in a container), and exit 78 for a missing and a
+bad `--ca-file`. `cargo test -p podnet-netns` 183 passed; `cargo test --bin podnet` 104 passed; each `tests/pod_*`
+target and `road_network` passed. No CI run (the branch is not pushed).
 
 # T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host
 
