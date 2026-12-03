@@ -504,7 +504,7 @@ mod tests {
     // Issue 862: one MTU range, 576 to 9000. A value outside it names the
     // range.
     #[test]
-    fn wg_quick_mtu_is_576_to_9000() {
+    fn the_mtu_of_wg_serve_is_576_to_9000() {
         let base = format!("[Interface]\nPrivateKey = {PRIVATE}\n");
         for (value, want) in [
             ("576", Some(576)),
