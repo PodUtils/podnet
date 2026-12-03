@@ -73,8 +73,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
      is done. `docs/link.md` describes the built part. `docs/decisions.md`,
      2026-11-12, The link workstream, has the calls and the asks for podcrates.
    - Deferred by the owner, each with its issue: T-001 (#89, the test guide of the owner, refreshed for
-     `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: needs a captured exchange of the official
-     client), T-005 and T-007 (#161) and T-006 (#222): crates.io, decided again at the first stable release; T-374
+     `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: partial; the parts of the account wait for
+     the next tag of podcrates), T-005 and T-007 (#161) and T-006 (#222): crates.io, decided again at the first stable release; T-374
      (#497) and T-375 (#498).
 7. **The asks of cfb:** T-220 (blocked on `pod-relay`). The service unit is done (`podnet service`, through `pod-unit`).
 8. **The asks of podswarm (PodUtils/podcrates#125), after podnet's own work (each has a fallback in podswarm):** N-4
