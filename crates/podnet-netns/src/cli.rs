@@ -500,6 +500,8 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Args> {
             }
         }
     }
+    // T-710: a chain that cannot work stops the pod before the program.
+    crate::upstream::check_chain(&proxies)?;
     // T-242: an earlier rule that shadows a later one.
     let lint: Vec<crate::rules::shadow::LintItem> = rules
         .iter()

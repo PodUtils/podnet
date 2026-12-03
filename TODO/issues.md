@@ -514,8 +514,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #832 | [qa 0.4.0-beta.22] route: --check exits 0 for a network spec that the run refuses | open | T-696 |
 | #833 | [qa 0.4.0-beta.22] route: a bad network spec in --config exits 1, not 78 | open | T-697 |
 | #834 | [qa 0.4.0-beta.22] forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line | open | T-698 |
-| #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | open | T-699 |
-| #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | open | T-700 |
+| #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | closed: T-699 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-699 |
+| #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | closed: T-700 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-700 |
 | #837 | [qa 0.4.0-beta.22] link dial: --resume to a listener with no --resume starts a link with no resume and no line | open | T-701 |
 | #838 | [qa 0.4.0-beta.22] bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use | open | T-702 |
 | #839 | [qa 0.4.0-beta.22] connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have | open | T-703 |
@@ -525,7 +525,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #843 | [qa 0.4.0-beta.22] link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" | open | T-707 |
 | #844 | [qa 0.4.0-beta.22] autostart add: the error line tries and names launchctl (macOS) on a Linux host | open | T-708 |
 | #845 | [qa 0.4.0-beta.22] doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 | open | T-709 |
-| #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | open | T-710 |
+| #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | closed: T-710 done (`b32e12c9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-710 |
 | #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | open | T-711 |
 | #848 | [qa 0.4.0-beta.22] --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 | open | T-712 |
 | #849 | [qa 0.4.0-beta.22] QA pass: a local build for the pass needs the feature `release` | closed: T-713 done (a fault of the setup of the pass: the binary had no `--features release`; the record commit, 2026-12-03) | T-713 |

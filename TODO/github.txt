@@ -533,8 +533,8 @@
 832 issue open
 833 issue open
 834 issue open
-835 issue open
-836 issue open
+835 issue closed
+836 issue closed
 837 issue open
 838 issue open
 839 issue open
@@ -544,7 +544,7 @@
 843 issue open
 844 issue open
 845 issue open
-846 issue open
+846 issue closed
 847 issue open
 848 issue open
 849 issue closed

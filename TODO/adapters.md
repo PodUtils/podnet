@@ -610,9 +610,9 @@ connection, not the bandwidth.
   The HTTP CONNECT arm does the same at `crates/podnet-netns/src/frontdoor.rs:226-236`.
 - The upstream client waits for two replies in turn: `crates/podnet-netns/src/upstream.rs:395-412`
   (`socks5_handshake`: the greeting, then `read_exact` of the method reply) and
-  `crates/podnet-netns/src/upstream.rs:474-507` (`socks5_connect`: the request, then `read_exact` of the
+  `crates/podnet-netns/src/upstream.rs:470-503` (`socks5_connect`: the request, then `read_exact` of the
   reply head). A hop with `proxy.user` offers the methods `[0x00, 0x02]`, a hop without it `[0x00]`
-  (`crates/podnet-netns/src/upstream.rs:401-407`).
+  (`crates/podnet-netns/src/upstream.rs:397-403`).
 - `crates/podnet-netns/src/door.rs:253` and `:279` replies after the dial too.
 - The door of podnet reads a pipelined client: `crates/podnet-netns/src/socks.rs:61` (`socks5_read_request`)
   reads the greeting, the methods and the request with sequential `read_exact`.

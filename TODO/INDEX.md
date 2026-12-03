@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**703 entries: 33 open, 6 partial, 25 blocked, 639 done.**
+**703 entries: 30 open, 6 partial, 25 blocked, 642 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 14 | 3 | 9 | 326 | 352 |
-| P3 | 19 | 2 | 14 | 215 | 250 |
-| **All** | 33 | 6 | 25 | 639 | 703 |
+| P2 | 12 | 3 | 9 | 328 | 352 |
+| P3 | 18 | 2 | 14 | 216 | 250 |
+| **All** | 30 | 6 | 25 | 642 | 703 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -719,8 +719,8 @@ M8 Overlays, M9 Later.
 | [T-696](fixes.md) | P2 | S | M5 | defect | open | route: --check exits 0 for a network spec that the run refuses |
 | [T-697](fixes.md) | P2 | S | M5 | defect | open | route: a bad network spec in --config exits 1, not 78 |
 | [T-698](fixes.md) | P2 | S | M5 | defect | open | forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line |
-| [T-699](fixes.md) | P2 | S | M5 | defect | open | pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line |
-| [T-700](fixes.md) | P3 | S | M5 | defect | open | pod: -x direct prints no line for a refused target without -v |
+| [T-699](fixes.md) | P2 | S | M5 | defect | done | pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line |
+| [T-700](fixes.md) | P3 | S | M5 | defect | done | pod: -x direct prints no line for a refused target without -v |
 | [T-701](fixes.md) | P2 | S | M5 | defect | open | link dial: --resume to a listener with no --resume starts a link with no resume and no line |
 | [T-702](fixes.md) | P3 | S | M5 | defect | open | bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use |
 | [T-703](fixes.md) | P3 | S | M5 | defect | open | connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have |
@@ -730,7 +730,7 @@ M8 Overlays, M9 Later.
 | [T-707](fixes.md) | P3 | S | M5 | defect | open | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
 | [T-708](fixes.md) | P3 | S | M5 | defect | open | autostart add: the error line tries and names launchctl (macOS) on a Linux host |
 | [T-709](fixes.md) | P2 | S | M5 | defect | open | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
-| [T-710](fixes.md) | P2 | S | M5 | defect | open | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
+| [T-710](fixes.md) | P2 | S | M5 | defect | done | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
 | [T-711](fixes.md) | P3 | S | M5 | defect | open | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
 | [T-712](fixes.md) | P3 | S | M5 | defect | open | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
 | [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |
