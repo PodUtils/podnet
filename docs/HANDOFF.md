@@ -5,32 +5,25 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- podnet takes podcrates `v0.87.0` and `pod-unit` (T-638, T-219; COORD-150 #818). The test-machine scripts of
-  podcrates are taken (`docs/hosted-sessions.md`, Test machines).
-- The record has no open entry. Each partial or blocked entry waits for podcrates, the owner or a run of `live`.
-- The release `v0.4.0-beta.22`: the bump and the notes are on `main`. The full lane of `gate.yml` passed on
-  `24c86a9a`; `live` passed on `df55b476`. The black-box QA pass ended: its findings #831 to #863 are T-695 to T-728
-  (T-713 is done). The release waits for the P2 entries (`TODO/PROGRESS.md`, item 2).
-- Local worktree branches of workers (not pushed; merge each after its report is checked): `qa-route` (T-695 to
-  T-698, then T-722, T-728), `qa-pod` (T-699, T-700, T-710), `qa-link` (T-701, T-707, T-720), `qa-texts` (T-702 to
-  T-706, T-708, T-723), `qa-more` (T-709, T-711, T-712, T-724, T-725), `qa-policy` (T-714 to T-716), `qa-carriers`
-  (T-717 to T-719, T-721), `qa-signals` (T-726, T-727).
-- T-637 is partial until a green job of the pod matrix in `ci`. T-658, T-659 and T-666 wait for a green `live`.
-  T-694 (a retry after an HTTP 5xx of the WARP API in `live`) waits for COORD-162 #830 for the shared form.
+- The release `v0.4.0-beta.22` on podcrates `v0.87.0`: each entry of the black-box QA pass (#831 to #863) is done
+  and merged on `main`. The release notes name each changed exit code and key. The release waits for a green `ci`
+  and `live` on the merged tree (`docs/decisions.md`, 2026-12-03).
+- The take of podcrates `v0.88.0` (T-732, PodUtils/podcrates#295): a worker works on the local worktree branch
+  `take-088` (`/workspace/podnet-wt-take088`, not pushed). It goes into `v0.4.0-beta.23`.
+- T-731: the steps of `live` print the error lines of podnet when a tunnel does not get ready. The next `live` that
+  meets HTTP 429 of the quick-tunnel service shows the proof.
 
 ## Next step
 
-1. Merge each worker branch when it reports; set the issue rows of its entries closed in `TODO/issues.md` and
-   `TODO/github.txt` after `ci` passes; run `sh scripts/agent/check.sh`; push.
-2. Add the breaking changes of the fixes to `docs/releases/v0.4.0-beta.22.md` (for example the key `ok` of
-   `bench --json`, T-711).
-3. When `ci` and `live` pass on the merged tree: the dry run of `release.yml`, `publish=v0.4.0-beta.22`,
-   `release-proofs.yml`, and the hand-off COORD issue. Then post the refreshed guide of #89 (T-001).
+1. When `ci` and `live` pass on `main`: the dry run of `release.yml`, `publish=v0.4.0-beta.22`, `release-proofs.yml`,
+   the hand-off COORD issue with the SHA-256 sums and the digest of the image. Then post the refreshed guide of #89
+   (T-001).
+2. Merge `take-088` when its worker reports; close the entries of the asks of #800, #802, #804, #756 and #825; file
+   the COORD issue of the take `(to podcrates)`.
 
 ## Blockers
 
-- podcrates: COORD-148 #816, COORD-149 #817 (T-660), COORD-151 #819 (the IRC and Syncthing codecs), COORD-152 #820
-  (T-673), COORD-153 to COORD-156 #821 to #824 (T-682, T-684, T-687, T-688), COORD-157 #825 (the QUIC stand-in),
-  COORD-158 to COORD-161 #826 to #829 (T-691, T-692, the pool and the tokens of `pod-relay`), COORD-162 #830 (T-694),
-  and the asks of COORD-142, 144, 145 and 146 (#800, #802 to #804). COORD-130 (#760) waits for podcrates.
+- podcrates (asks not in `v0.88.0`): COORD-148 #816, COORD-149 #817 (T-660), COORD-151 #819, COORD-152 #820 (T-673),
+  COORD-153 to COORD-156 #821 to #824 (T-682, T-684, T-687, T-688), COORD-158 to COORD-161 #826 to #829, COORD-162
+  #830 (T-694), COORD-163 to COORD-169 #864 to #870 (the stopgaps of the QA fixes), COORD-130 #760.
 - Each other blocked entry names who must act in its `## Blocker`.

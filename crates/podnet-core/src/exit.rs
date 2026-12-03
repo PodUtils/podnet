@@ -325,10 +325,10 @@ const TLS_EOF: &str = "peer closed connection without sending TLS close_notify";
 /// The start of the link to the manual of rustls after [`TLS_EOF`].
 const RUSTLS_DOCS: &str = ": https://docs.rs/rustls/";
 
-/// The words of podnet for [`TLS_EOF`].
+/// The words of podnet for `TLS_EOF`.
 pub const TLS_EOF_WORDS: &str = "the far end closed the connection with no TLS close";
 
-/// `text` with each [`TLS_EOF`] and the link to the manual of rustls after
+/// `text` with each `TLS_EOF` and the link to the manual of rustls after
 /// it written as [`TLS_EOF_WORDS`] (GitHub #857). The link is for the
 /// programmers of rustls, not for the user.
 pub fn tls_eof(text: &str) -> String {
