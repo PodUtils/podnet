@@ -66,9 +66,9 @@ doors:
 ```
 
 * The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
-  except `[]` and `{}`). A file that is missing or cannot be read, and an unknown key, exit 78 (a configuration fault, with or
-  without `--check`), and the
-  error names the key or the line.
+  except `[]` and `{}`). A file that is missing or cannot be read, an unknown key, a bad value and a network spec
+  that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the key
+  or the line. The check comes before a network comes up and before a door opens.
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.
 * `networks` maps a name to a network spec (see [egress.md](egress.md)): `direct`, a proxy URL, `relay`,
   `tailscale:/PATH`, `netbird:[PORT]`, `wg:FILE`, `turn://HOST[:PORT]` (UDP, and TCP over RFC 6062; the account of each network in its own variables,
@@ -458,8 +458,10 @@ datagrams use `Dial::datagrams` of the session. `podnet forward --network warp` 
 `--check` reads the file and brings up no network. For each `tailscale:/PATH` network, it prints a line
 `podnet: route  tailnet NAME: socket=PATH BackendState=... tailnet=...` after one read of the LocalAPI of
 `tailscaled`. A daemon that is not `Running`, or that does not answer, gives the reason in that line; the
-exit code does not change. It exits 0 when the file is valid, and 64 with the key
-that is wrong.
+exit code does not change. It builds the router of the file with no dial: it parses each network spec with the
+parser of the start, and it reads each group, door, rules file and guest. It exits 0 when the file is valid, and
+78 with the key that is wrong (`networks.a: bogus://x: ...`). The start of the same file exits 78 with the same
+line.
 
 `--check --to HOST:PORT` adds a dry run for one target. It prints, for each door (`--door INDEX` selects
 one, counted from 0), the rule, the network or the group, the member and its health, and it dials
@@ -498,7 +500,7 @@ doors:
 ```
 
 * The sizes are decimal: `5MB` is 5000000 bytes; the units are `B`, `KB`, `MB`, `GB` and `TB` (`k`, `M`, `G`, `T`
-  too). `period` and `on_exhaust` need `quota` (else exit 64).
+  too). `period` and `on_exhaust` need `quota`: else the file exits 78, and `--add-door` exits 64.
 * `rate` is a token bucket for each direction, with a burst of a tenth of a second (at least 16 KiB). A UDP datagram
   over the rate is dropped.
 * At the quota, a new flow gets "the quota of the door is used for this period" (a policy refusal). With `close`,

@@ -288,6 +288,12 @@ pub fn parse(text: &str) -> Result<Config> {
             bail!("the name {name:?}: letters, digits, - and _");
         }
     }
+    // GitHub #832, #833: the parser of the run reads each spec, with no
+    // dial. A spec that the run refuses is a fault of the file.
+    for (name, spec) in &config.networks {
+        crate::networks::parse(spec)
+            .map_err(|e| anyhow::anyhow!("networks.{name}: {}", e.text()))?;
+    }
     if let Some(name) = config
         .groups
         .keys()
@@ -561,7 +567,8 @@ impl Router {
 
     /// The router of `config` with no network up and no dial: each network
     /// is a way that only names it (`route --check --to`, T-177). The specs
-    /// are parsed.
+    /// are parsed. `route` builds it before each start and in `--check`:
+    /// a fault of the file is a fault of the plan (GitHub #832, #833).
     pub fn plan(config: &Config) -> Result<Router> {
         let mut ways = HashMap::new();
         for (name, spec) in &config.networks {
