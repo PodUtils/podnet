@@ -189,6 +189,14 @@ fn network_spec_a_bad_server_spec_is_a_usage_line_with_no_secret() {
 async fn a_server_road_secret_fault_names_the_variable_and_hides_the_value() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing").to_str().unwrap().to_string();
+    let open_file = dir.path().join("open-key");
+    std::fs::write(&open_file, "aes-256-gcm:hunter2\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::Permissions::from_mode(0o644);
+        std::fs::set_permissions(&open_file, mode).unwrap();
+    }
+    let open_file = open_file.to_str().unwrap().to_string();
     let vless = "vless://v.example:443?type=ws&security=tls";
     let ss = "ss://ss.example:8388";
     let wisp = "wisp:wss://w.example/wisp/";
@@ -274,6 +282,22 @@ async fn a_server_road_secret_fault_names_the_variable_and_hides_the_value() {
             vars(&[(SHADOWSOCKS_KEY_FILE, &missing)]),
             None,
             SHADOWSOCKS_KEY_FILE,
+        ),
+        // T-641: a key file that others can read.
+        (
+            ss,
+            vars(&[(SHADOWSOCKS_KEY_FILE, &open_file)]),
+            None,
+            "chmod 600",
+        ),
+        (
+            ss,
+            vars(&[(
+                SHADOWSOCKS_KEY,
+                "transport:\n  $type: grpc\n  secret: hunter2\n",
+            )]),
+            None,
+            SHADOWSOCKS_KEY,
         ),
         // T-642: the login of Wisp.
         (wisp, vars(&[(WISP_LOGIN, "hunter2")]), None, WISP_LOGIN),
@@ -371,19 +395,35 @@ async fn shadowsocks_dialer_through_a_stand_in_server() {
     let key = format!("{}:{}", stand::SS_METHOD, stand::SS_PASSWORD);
     let userinfo = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&key);
     let uri = format!("ss://{userinfo}@{}#home", server.addr);
+    let (host, port) = (server.addr.ip(), server.addr.port());
+    // T-641: the access keys of Outline, as `shadowsocks::access_key` reads
+    // them: SIP008's JSON, Outline's YAML, and a salt prefix.
+    let json = format!(
+        r#"{{"server":"{host}","server_port":{port},"password":"{}","method":"{}"}}"#,
+        stand::SS_PASSWORD,
+        stand::SS_METHOD
+    );
+    let yaml = format!(
+        "transport:\n  $type: tcpudp\n  tcp:\n    $type: shadowsocks\n    endpoint: {host}:{port}\n    cipher: {}\n    secret: {}\n    prefix: \"POST \"\n",
+        stand::SS_METHOD,
+        stand::SS_PASSWORD
+    );
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("key");
-    std::fs::write(&file, format!("{key}\n")).unwrap();
-    let file = file.to_str().unwrap();
-    for (given, form) in [
-        (vars(&[(SHADOWSOCKS_KEY_FILE, file)]), "file"),
-        (vars(&[(SHADOWSOCKS_KEY, &key)]), "variable"),
-        (vars(&[(SHADOWSOCKS_KEY, &uri)]), "variable"),
+    let file = private_file(&dir, "key", &format!("{key}\n"));
+    let yaml_file = private_file(&dir, "outline.yaml", &yaml);
+    for (given, form, prefix) in [
+        (vars(&[(SHADOWSOCKS_KEY_FILE, &file)]), "file", false),
+        (vars(&[(SHADOWSOCKS_KEY, &key)]), "variable", false),
+        (vars(&[(SHADOWSOCKS_KEY, &uri)]), "variable", false),
+        (vars(&[(SHADOWSOCKS_KEY, &json)]), "variable", false),
+        (vars(&[(SHADOWSOCKS_KEY_FILE, &yaml_file)]), "file", true),
     ] {
         let link = up_road(&spec, &given, None)
             .await
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(link.status["key"], form, "{}", link.status);
+        assert_eq!(link.status["prefix"], prefix, "{}", link.status);
+        assert_eq!(link.status["websocket"], false, "{}", link.status);
         assert_eq!(link.status["method"], stand::SS_METHOD, "{}", link.status);
         assert_eq!(link.way.as_ref().unwrap().label(), spec);
         assert!(!link.status.to_string().contains(stand::SS_PASSWORD));
@@ -391,7 +431,7 @@ async fn shadowsocks_dialer_through_a_stand_in_server() {
             .await
             .unwrap();
     }
-    assert_eq!(server.seen.lock().unwrap().targets.len(), 3);
+    assert_eq!(server.seen.lock().unwrap().targets.len(), 5);
     let wrong = vars(&[(SHADOWSOCKS_KEY, "aes-256-gcm:hunter2")]);
     let link = up_road(&spec, &wrong, None).await.unwrap();
     let err = exchange(&link, Target::new("127.0.0.1", echo.port), b"x")
@@ -399,6 +439,52 @@ async fn shadowsocks_dialer_through_a_stand_in_server() {
         .expect_err("a wrong password");
     assert!(!err.contains("hunter2"), "{err}");
     assert_eq!(server.seen.lock().unwrap().refused, 1);
+}
+
+/// A file of `text` in `dir` that others cannot read (mode 0600), as a key
+/// file must be: its path.
+fn private_file(dir: &tempfile::TempDir, name: &str, text: &str) -> String {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = dir.path().join(name);
+    std::fs::write(&path, text).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    path.to_str().unwrap().to_string()
+}
+
+/// T-641: an Outline key whose TCP part is a WebSocket at a `wss://` URL
+/// names the server of its URL. `up` proves the TLS of that server (a TLS
+/// stand-in with the CA of the test), and the status says `websocket` and
+/// holds no path of the URL, which is often the secret of the server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_shadowsocks_key_of_a_websocket_proves_the_tls_of_its_server() {
+    pod_testkit::need_loopback!();
+    let tls = super::super::via_tests::wstunnel().await;
+    let at = format!("127.0.0.1:{}", tls.port);
+    let yaml = format!(
+        "transport:\n  $type: shadowsocks\n  endpoint:\n    $type: websocket\n    url: wss://{at}/path-secret/tcp\n  cipher: {}\n  secret: {}\n",
+        stand::SS_METHOD,
+        stand::SS_PASSWORD
+    );
+    let link = up_road(
+        &format!("ss://{at}"),
+        &vars(&[(SHADOWSOCKS_KEY, &yaml)]),
+        None,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(link.status["websocket"], true, "{}", link.status);
+    let text = link.status.to_string();
+    assert!(
+        !text.contains("path-secret") && !text.contains(stand::SS_PASSWORD),
+        "{text}"
+    );
+    // The key of another server than the spec's is a usage line.
+    let other = format!("ss://127.0.0.1:{}", tls.port.wrapping_add(1).max(1));
+    let err = up_road(&other, &vars(&[(SHADOWSOCKS_KEY, &yaml)]), None)
+        .await
+        .expect_err("another server");
+    assert_eq!(err.class, Class::Usage, "{err}");
+    assert!(err.text().contains("another server"), "{err}");
 }
 
 /// Two streams of one connection carry the bytes; a target that the server

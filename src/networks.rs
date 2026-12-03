@@ -144,7 +144,7 @@ const ROWS: [Row; 16] = [
     Row {
         scheme: "shadowsocks",
         forms: &["ss://HOST:PORT"],
-        about: "TCP through a Shadowsocks server (the AEAD form or Shadowsocks 2022); the key comes from PODNET_SHADOWSOCKS_KEY_FILE",
+        about: "TCP through a Shadowsocks server (the AEAD form or Shadowsocks 2022); the key (METHOD:PASSWORD or an access key of Outline) comes from PODNET_SHADOWSOCKS_KEY_FILE",
         caps: Caps::EGRESS_TCP,
     },
     Row {

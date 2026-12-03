@@ -488,9 +488,18 @@ The address of the target goes in the first chunk, and the server dials it. podn
 
 * The spec is `ss://HOST:PORT`, with no key, no path, no query and no tag. A bad spec is a usage error (exit 64)
   that gives the form and does not repeat the spec: a whole `ss://` URI holds the password.
-* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file whose one line is
-  `METHOD:PASSWORD`, or the `ss://` URI of the server (SIP002, as an access key gives it), which must name the host
-  and the port of the spec. `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required.
+* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file that holds the key.
+  `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required. The text is one of these
+  (T-641; `shadowsocks::access_key` of `pod-egress` reads each form but the first):
+  * one line `METHOD:PASSWORD`;
+  * the `ss://` URI of the server (SIP002, as an access key gives it), with Outline's `prefix=` of the salt;
+  * the JSON of SIP008 (one server);
+  * the YAML of an Outline access key, whose TCP part can be a WebSocket at a `wss://` URL, and which can have a
+    `prefix`.
+* The server of the key (its host and its port, or the host and the port of its WebSocket URL) must be the server of
+  the spec. A key of another server is a usage error.
+* The file must be private: mode 0600 or less, and 64 KiB at most. A file that others can read is a usage error
+  (exit 64) that names the variable and tells you to run `chmod 600`.
 * The methods are `chacha20-ietf-poly1305`, `aes-256-gcm`, `aes-128-gcm` (the AEAD form), and
   `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm` and `2022-blake3-chacha20-poly1305` (Shadowsocks 2022, whose
   password is a key in base64). A plugin and a key of several users (`iPSK:uPSK`) are refused by name. A missing or
@@ -501,13 +510,17 @@ The address of the target goes in the first chunk, and the server dials it. podn
   `ss://ss.example:8388: the Shadowsocks server: ...`.
 * The network does not wait for the answer of the server: a client can speak first. A server that does not take
   the key says nothing and ends the stream.
-* The status of the link has the scheme, the spec, the method and the form of the key (`file` or `variable`). It has
-  no password.
+* The status of the link has the scheme, the spec, the method, the form of the key (`file` or `variable`),
+  `websocket` (`true` when the key names a WebSocket) and `prefix` (`true` when the key has a prefix of the salt). It
+  has no password and no path of a WebSocket URL.
+* With a key of a WebSocket at `wss://`, `up` also makes the TLS handshake with the server, with podnet's trust
+  (`--ca-file`).
 * `podnet net doctor --network ss://HOST:PORT` adds the row of the network: `ok` when the server takes the TCP
   connection, `fail` with the hop when it does not. The row holds no key.
 * Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/egress_stand.rs`). The
   stand-in of `pod-egress` serves one connection and does not dial a target, so this one stays in podnet.
-* Not in the network: the WebSocket of an Outline server, UDP, and a plugin.
+* Not in the network: UDP, and a plugin. A WebSocket of an Outline key at `ws://` (no TLS) is refused by
+  `pod-egress`, except to a loopback host: the path of the URL is often the secret of the server.
 
 Proof: `cargo test --workspace -- shadowsocks_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Shadowsocks network through ssserver (AEAD and 2022)". That step runs `ssserver` of shadowsocks-rust v1.25.0 on
