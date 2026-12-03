@@ -3123,7 +3123,7 @@ connect, as `pod-broker` does, as a dial option that each consumer takes (T-654)
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3138,8 +3138,14 @@ with `egress: open`, or a rebinding name) reaches that address of the host.
   of the TCP connection, the proxy's for a dial through a proxy: a check after the dial cannot tell a proxy at
   `127.0.0.1` from a target at `127.0.0.1`. `pod-broker` resolves a name once, checks each address with its
   `DenyList`, and dials only a checked address (`PodUtils/podcrates:crates/pod-broker/README.md`).
-- Not read: where the `direct` network of podnet resolves a name (`src/networks/`).
-- Not measured: anything.
+- Read (2026-12-03): where each network of the router resolves a name. On this host: `direct`
+  (`egress::dial_direct`), `relay` (`RelayDialer`, the resolver of the process), `turn://` (the TCP path, the plain
+  resolver), `socks5://` (`pod-proxy` resolves, then sends the address), and `process` when the target goes direct or
+  through a `socks5://` proxy. At the far end: `http://`, `socks5h://`, `https://` and the other roads, `warp`,
+  `wg:FILE` (the `DNS` of the file), `tailscale:`, the hops of a pod; `netbird` and `devtunnel://` take no name. A
+  chain resolves where its top layer does. `Dial::names_inside` is not a sure sign: its default is false, also for
+  `wg:FILE`.
+- Not measured: a run with a real rebinding name.
 
 ## Approach
 
@@ -3153,6 +3159,32 @@ with `egress: open`, or a rebinding name) reaches that address of the host.
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-03, commit c01c1010. The second path of podnet; the shared form stays the ask COORD-148 (#816) to podcrates
+(a check of each resolved address in the dial of `pod-proxy` or a wrapper of `pod_core::Resolve`).
+`src/router/guest/guard.rs` (new: `Guard`, task-local for the dial of one guest flow; `resolves(spec)`, where a
+network resolves; `wrap`, the guarded way), `src/router/guest/policy.rs` (`Policy::resolved`: the nets of the guests
+and the default blocks for a resolved address), `src/router/guest/tcp.rs` (the dial of a guest flow runs under its
+guard), `src/router.rs` and `src/router/change.rs` (each network of the file and of `--add-network` is wrapped by
+its spec), `src/router/resolving.rs` (the answer of a far resolver of `resolvers` goes through the guard),
+`src/router/guest.rs` (`RouterGuest::resolver`, the chain of the process; `set_resolver` for a test),
+`src/router/guest/kit.rs` (`Names`, a resolver with a table), `docs/router.md` ("The policy of a guest").
+
+`guest_guard_knows_where_each_network_resolves` (12 specs), `guest_guard_checks_each_resolved_address` (9 addresses
+with and without the default blocks: `127.0.0.1`, `169.254.169.254`, `::1`, `fe80::1`, `10.1.2.3`, `fd00::1`,
+`::ffff:10.1.2.3`, an address of another guest net, a public address; the text names the address and the rule; a name
+with a blocked and an allowed address keeps the allowed one), `guest_guard_on_the_wire_dials_only_a_checked_address`
+(a guest with `dns: fake`: names whose addresses are the loopback, the metadata address, `::1` and a private net
+get a RST and no dial; a public name and a mixed name are dialed as `93.184.216.34:443` on `direct`; a `domain:` rule
+to a `socks5h://` network sends the name). The loopback stays blocked with `default_blocks: false` (T-634), so no
+row reaches a loopback stand-in. `guest_policy_on_the_wire_reaches_an_allowed_name_and_refuses_at_once` now expects
+the checked address on `direct`. Plant: with no wrap of the networks, the two tests on the wire failed.
+`cargo test --lib router::`: 91 passed; `cargo test --lib networks::`:
+91 passed; `cargo test --bin podnet`: 106 passed, 1 ignored (`llms-full.txt` written again). fmt, clippy with
+`-D warnings`, `cargo doc` with `-D warnings`, `scripts/check-size.py`, `scripts/check-layers.py` and
+`scripts/doc-commands.py --check`: clean.
 
 # T-636: route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812)
 

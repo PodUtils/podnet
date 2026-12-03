@@ -20453,9 +20453,21 @@ for a name that the policy refuses, and SERVFAIL when the table is full (131072 
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
-A name goes out as a name: the network resolves it. A `direct` network resolves it with the resolver of this host,
-so a name whose address is private reaches that address. For a guest that must not reach private addresses, give
-`egress: restricted` with `allow_domains`, or a network that resolves at the far end.
+A name goes to the network of the flow (T-654):
+
+* A network that resolves names on this host (`direct`, `relay`, `turn://`, `socks5://`, and `process` when the
+  target goes direct or through a `socks5://` proxy): the router resolves the name with the resolver chain of podnet
+  (the pins of `--resolve` apply) and checks each address as an IP literal of the guest: the nets of the guests
+  (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback and the link-local nets).
+  `allow_cidrs` does not apply: the name passed `allow_domains`. The router dials the addresses that pass, IPv4
+  first, as IP literals; the TLS of the guest is end to end, so its SNI and its `Host` keep the name. A name with no
+  address that passes gets a RST, and the log has one warning with each address and its rule
+  (`NAME:PORT at 127.0.0.1 is refused by the policy of the guest (fixed:loopback)`).
+* A network whose far end resolves names (`http://`, `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads of
+  [egress.md](egress.md)): the name goes as it is, and the far end resolves it. The router does not see that
+  address: the proxy or the far network decides what the name reaches.
+* A network with an entry of `resolvers`: the router checks each address of the answer of the far resolver the same
+  way.
 
 The status of each guest has `name` and `policy` (the keys of the policy).
 

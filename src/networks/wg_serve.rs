@@ -311,6 +311,7 @@ pub async fn serve_on(
             }),
             file.limits,
         ),
+        resolve: Default::default(),
     });
     let (ours, theirs) = seqpacket_pair()?;
     let wire = Arc::new(PacketFd::new(ours)?);

@@ -127,7 +127,10 @@ impl Resolving {
             return reach(target.clone()).await;
         }
         let mut last = None;
-        for ip in self.lookup(host, deadline).await? {
+        // The far end answered: each address goes through the guard of a
+        // guest flow (T-654).
+        let ips = self.lookup(host, deadline).await?;
+        for ip in super::guest::guard::check_far(host, *port, ips)? {
             match reach(Target::Addr(std::net::SocketAddr::new(ip, *port))).await {
                 Ok(conn) => return Ok(conn),
                 Err(e) => last = Some(e),

@@ -33,6 +33,7 @@ use serde::Deserialize;
 
 use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
 
+pub mod guard;
 pub mod hot;
 pub mod policy;
 pub mod pump;
@@ -42,6 +43,8 @@ pub mod udp;
 pub mod veth;
 pub mod wire;
 
+#[cfg(test)]
+mod guard_tests;
 #[cfg(test)]
 mod hot_tests;
 #[cfg(test)]
@@ -423,6 +426,9 @@ pub struct RouterGuest {
     pub stats: Arc<GuestStats>,
     /// The limits of the flows, and the flows of each group of sources.
     pub shares: Arc<Shares>,
+    /// The resolver of a name whose network resolves on this host (T-654):
+    /// the chain of the process, unless a test sets another.
+    pub resolve: std::sync::OnceLock<Arc<dyn pod_core::Resolve>>,
 }
 
 impl RouterGuest {
@@ -478,7 +484,21 @@ impl RouterGuest {
             default,
             stats: Arc::new(GuestStats::default()),
             shares: Shares::new(Arc::new(share::BySource), limits),
+            resolve: std::sync::OnceLock::new(),
         })
+    }
+
+    /// The resolver of the guard of a flow ([`guard`]).
+    pub fn resolver(&self) -> Arc<dyn pod_core::Resolve> {
+        self.resolve
+            .get_or_init(|| crate::egress::resolver() as Arc<dyn pod_core::Resolve>)
+            .clone()
+    }
+
+    /// Use `resolve` in place of the chain of the process (a test). It has no
+    /// effect after the first flow.
+    pub fn set_resolver(&self, resolve: Arc<dyn pod_core::Resolve>) {
+        let _ = self.resolve.set(resolve);
     }
 
     /// The way for the datagrams of `target`: the rule that matches, else

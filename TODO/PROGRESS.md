@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 668 entries: 1 open, 6 partial, 25 blocked, 636 done.
+`TODO/INDEX.md` holds 668 entries: 0 open, 6 partial, 25 blocked, 637 done.
 
 ## State
 
@@ -56,8 +56,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
 2. **M5, the fixes:** every entry of the triage of the QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and T-415 (partial: it waits for a recurrence in `live`).
-3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-654 (a name of a
-   guest flow and a blocked address) waits for COORD-148 #816. T-673 (the proxy stand-in of the test) is blocked on
+3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-673 (the proxy stand-in of the test) is blocked on
    COORD-152 #820. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** T-637 (GitHub #813, a CI matrix of `podnet pod` beside `podvm`).
 5. **M8, the overlays:** T-114 and T-115 (blocked: a shared headscale harness, COORD-130 #760) and T-586 (blocked:
