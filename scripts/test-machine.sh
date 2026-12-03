@@ -6,11 +6,11 @@
 #   sh scripts/test-machine.sh request [--size s|m|l|xl] [--kind container|vm]
 #       [--docker yes|no] [--ttl 2h] [--kvm required|not-required]
 #       [--setup vanilla|basic|full] [--user root|user] [--disk 40G]
-#       [--repo OWNER/REPO@REF] [--key FILE.pub]... [--field NAME=VALUE]...
-#       [--open OWNER/REPO] PURPOSE...
-#   sh scripts/test-machine.sh wait OWNER/REPO#N [--timeout SECONDS]
-#   sh scripts/test-machine.sh send OWNER/REPO#N COMMAND [ARGUMENT...]
-#   sh scripts/test-machine.sh release OWNER/REPO#N [--timeout SECONDS]
+#       [--repo OWNER/NAME@REF] [--key FILE.pub]... [--field NAME=VALUE]...
+#       [--open OWNER/NAME] PURPOSE...
+#   sh scripts/test-machine.sh wait OWNER/NAME#N [--timeout SECONDS]
+#   sh scripts/test-machine.sh send OWNER/NAME#N COMMAND [ARGUMENT...]
+#   sh scripts/test-machine.sh release OWNER/NAME#N [--timeout SECONDS]
 #   sh scripts/test-machine.sh ssh [--user] NAME [COMMAND...]
 #   sh scripts/test-machine.sh --self-test   (scripts/test-machine-test.sh)
 #
@@ -293,9 +293,21 @@ EOF
     gh api "repos/$repo/issues" -f title="$title" -f body="$body" --jq '"\(.number) \(.html_url)"'
 }
 
+# The comments of the issue: each page of 100 (the mirror first, gh second)
+# until a page has fewer, as JSON lists one after the other. Nothing when a
+# read fails: a reply can be on the page that is missing.
 comments() {
-    curl -qfsS --max-time 30 "https://forge.web.pkgforge.dev/github/repos/$repo/issues/$n/comments?per_page=100&n=$$$(date +%s)" 2> /dev/null ||
-        gh api "repos/$repo/issues/$n/comments?per_page=100" 2> /dev/null
+    page=1 all=
+    while got=$(curl -qfsS --max-time 30 "https://forge.web.pkgforge.dev/github/repos/$repo/issues/$n/comments?per_page=100&page=$page&n=$$$(date +%s)" 2> /dev/null ||
+        gh api "repos/$repo/issues/$n/comments?per_page=100&page=$page" 2> /dev/null); do
+        all=$all$got$nl
+        # A page that is not a list of 100 is the last; replies checks it.
+        printf '%s' "$got" | python3 -I -c 'import json, sys; sys.exit(len(json.load(sys.stdin)) != 100)' 2> /dev/null &&
+            [ "$page" -lt 50 ] && page=$((page + 1)) && continue
+        printf '%s' "$all"
+        return 0
+    done
+    return 1
 }
 
 # The replies of the team that start with one of the words of $1 (separated
@@ -307,8 +319,13 @@ import json, sys
 team = {"OWNER", "MEMBER", "COLLABORATOR"}
 words = tuple(sys.argv[1].split("|"))
 after = int(sys.argv[2])
+text, at, data = sys.stdin.read(), 0, []
 try:
-    data = json.load(sys.stdin)
+    while at == 0 or text[at:].strip():  # the pages, one after the other
+        page, at = json.JSONDecoder().raw_decode(text, len(text) - len(text[at:].lstrip()))
+        if not isinstance(page, list):
+            sys.exit(3)
+        data += page
 except ValueError:
     sys.exit(3)
 for c in data:
@@ -330,13 +347,13 @@ for c in data:
 heads() { printf '%s\n' "$out" | grep -v '^	' | grep . || true; }
 show() { printf '%s\n' "$out" | awk -v id="$1" -F '\t' '$1 != "" { on = ($1 == id) } on { print $2 }'; }
 
-# OWNER/REPO#N, then [--timeout SECONDS]: sets repo, n and limit.
+# OWNER/NAME#N, then [--timeout SECONDS]: sets repo, n and limit.
 target() {
     cmd=$1 limit=$2
     shift 2
-    case ${1:-} in ?*/?*#*) ;; *) bad "$cmd: give OWNER/REPO#N" ;; esac
+    case ${1:-} in ?*/?*#*) ;; *) bad "$cmd: give OWNER/NAME#N" ;; esac
     repo=${1%#*} n=${1##*#}
-    case $n in '' | *[!0-9]*) bad "$cmd: give OWNER/REPO#N, not $1" ;; esac
+    case $n in '' | *[!0-9]*) bad "$cmd: give OWNER/NAME#N, not $1" ;; esac
     shift
     case $#-${1:-} in
         0-) ;;
@@ -357,10 +374,7 @@ poll() {
         rc=0
         "$3" || rc=$?
         [ "$rc" = 3 ] || return "$rc"
-        [ "$(date +%s)" -lt "$end" ] || {
-            say "no answer of the team on $repo#$n in $limit s"
-            return 2
-        }
+        [ "$(date +%s)" -lt "$end" ] || { say "no answer of the team on $repo#$n in $limit s" && return 2; }
         sleep 20
     done
 }
@@ -381,14 +395,8 @@ on_wait() {
             [ -z "$name" ] || say "connect: sh $0 ssh $name"
             return 0
             ;;
-        "Not accepted:"* | Destroyed:*)
-            printf '%s\n' "$last"
-            return 1
-            ;;
-        Queued:*)
-            [ "$last" = "$queued" ] || say "$last"
-            queued=$last
-            ;;
+        "Not accepted:"* | Destroyed:*) printf '%s\n' "$last" && return 1 ;;
+        Queued:*) [ "$last" = "$queued" ] || say "$last"; queued=$last ;;
     esac
     return 3
 }
@@ -413,7 +421,7 @@ on_answer() {
 # Post a command of the fleet as the first line of a comment, then wait
 # for its answer.
 send() {
-    [ "$#" -ge 2 ] || bad "send: give OWNER/REPO#N and a command: extend, status, key, reboot, restart, reset or retry"
+    [ "$#" -ge 2 ] || bad "send: give OWNER/NAME#N and a command: extend, status, key, reboot, restart, reset or retry"
     ref=$1 word=$2
     shift 2
     case $word in

@@ -116,8 +116,37 @@ check "the block of a reply" "$(printf '%s' "$reply" | replies "Ready:" 0 block 
 check "a Queued line is a reply" "$(printf '%s' "$reply" | replies "Queued:" 0 line | cut -f 1)" 5
 check "the answer after a command" "$(printf '%s' "$reply" | replies "Done:|Refused:" 8 line | cut -f 2)" "Done: /extend 2h."
 check "no JSON is a fault, not an empty list" "$(printf 'oops' | replies "" 0 line 2>&1 || echo $?)" 3
+check "no answer is a fault, not an empty list" "$(printf '' | replies "" 0 line 2>&1 || echo $?)" 3
+check "an object is a fault, not a list" "$(printf '[]\n{"id": 1}' | replies "" 0 line 2>&1 || echo $?)" 3
+
+# comments with stubs of curl and gh: page N is $t/pN; a file off-NAME
+# makes the stub NAME fail.
+python3 -I -c '
+import json, sys
+q = {"author_association": "MEMBER", "body": "Queued: position 1."}
+json.dump([dict(q, id=i) for i in range(1, 101)], open(sys.argv[1] + "/p1", "w"))
+json.dump([{"id": 101, "author_association": "MEMBER", "body": "Ready: eph-1-ab"}], open(sys.argv[1] + "/p2", "w"))
+' "$t"
+for c in curl gh; do
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\n[ ! -f "%s/off-%s" ] || exit 22\ncat "%s/p$(printf "%%s" "$*" | sed -n "s/.*[?&]page=\\([0-9]*\\).*/\\1/p")"\n' \
+        "$t" "$c" "$t" > "$t/bin/$c"
+done
+chmod 755 "$t/bin/curl" "$t/bin/gh"
+pages() { sh -c ". '$here/test-machine.sh'; PATH='$t/bin:$PATH' repo=O/r n=7; comments" 2> /dev/null; }
+check "comments reads the reply on the second page" "$(pages | replies "Ready:" 0 line | cut -f 1)" 101
+: > "$t/off-curl"
+check "comments reads the pages with gh when the mirror fails" "$(pages | replies "" 0 line | wc -l)" 101
+mv "$t/p2" "$t/p2.off"
+check "a failed read of a page gives no comments" "$(pages | wc -c) $(pages > /dev/null || echo failed)" "0 failed"
 
 issue "$reply"
+# The usage and the errors name OWNER/NAME#N (PodUtils/podvm#723).
+run wait_reply PodUtils/podcrates
+check "wait with no #N names OWNER/NAME#N" "$code $(cat "$t/err")" "64 test-machine: wait: give OWNER/NAME#N"
+run wait_reply PodUtils/podcrates#x
+check "wait with no number names OWNER/NAME#N" "$code $(cat "$t/err")" "64 test-machine: wait: give OWNER/NAME#N, not PodUtils/podcrates#x"
+check "the script names no OWNER/REPO" "$(grep -c 'OWNER/REPO' "$here/test-machine.sh")" 0
 run wait_reply PodUtils/podcrates#7
 check "wait: Ready is exit 0 with the block" "$code $(sed -n 3p "$t/out")" "0 name: eph-1-ab"
 check "wait: the ignored fields go to stderr" "$(grep -c 'ignored: arch' "$t/err")" 1
