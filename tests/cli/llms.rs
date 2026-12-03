@@ -67,10 +67,13 @@ fn the_help_json_of_pod_has_its_flags() {
         "report",
         "keep-proxy-env",
         "serve",
+        // T-643: the trust of an https:// upstream of the pod; the global
+        // --ca-file before `pod` stays refused (issue 189).
+        "ca-file",
     ] {
         assert!(longs.contains(&want), "no --{want}: {longs:?}");
     }
-    for global in ["color", "log-format", "ca-file"] {
+    for global in ["color", "log-format"] {
         assert!(
             !longs.contains(&global),
             "--{global} is not a flag of pod: {longs:?}"
