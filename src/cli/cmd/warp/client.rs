@@ -130,10 +130,51 @@ fn unavailable_unless_classed(err: anyhow::Error) -> anyhow::Error {
     }
 }
 
+/// The team flags of `warp register` (T-003). Two token forms, a token with
+/// --ephemeral, and --team-sni that is no DNS name are usage errors (64).
+pub(crate) fn team_flags(args: &WarpArgs) -> Result<Option<podnet::warp::team::Flags>> {
+    use podnet::warp::team::{is_dns_name, Flags, Source};
+    let super::WarpCommand::Register { team } = &args.command else {
+        return Ok(None);
+    };
+    let usage = |text: String| podnet::exit::fault(Fault::Usage, anyhow::anyhow!(text));
+    if let Some(token) = &team.team_token {
+        podnet::report::hide(token.trim());
+    }
+    let source = match (&team.team_token, &team.team_token_file) {
+        (Some(_), Some(_)) => {
+            return Err(usage(
+                "--team-token and --team-token-file (or their variables): give one of them".into(),
+            ))
+        }
+        (Some(token), None) => Source::Value(token.clone()),
+        (None, Some(path)) => Source::File(path.clone()),
+        (None, None) if team.team_sni.is_some() => {
+            return Err(usage(
+                "--team-sni goes with --team-token or --team-token-file".into(),
+            ))
+        }
+        (None, None) => return Ok(None),
+    };
+    if args.ephemeral {
+        return Err(usage(
+            "--ephemeral and a team token: a team device is kept; give --identity PATH or no --ephemeral".into(),
+        ));
+    }
+    if let Some(name) = team.team_sni.as_deref().filter(|n| !is_dns_name(n)) {
+        return Err(usage(format!("--team-sni {name:?} is not a DNS name")));
+    }
+    Ok(Some(Flags {
+        source,
+        sni: team.team_sni.clone(),
+    }))
+}
+
 pub(crate) async fn warp_client_inner(
     args: &WarpArgs,
 ) -> Result<(podnet::warp::WarpClient, Option<PathBuf>)> {
     use podnet::warp::WarpClient;
+    let team = team_flags(args)?;
     if args.ephemeral {
         return Ok((
             WarpClient::register().await.fault(Fault::Unavailable)?,
@@ -144,6 +185,14 @@ pub(crate) async fn warp_client_inner(
         Some(path) => path,
         None => match WarpClient::default_identity_path().fault(Fault::Config)? {
             Some(path) => path,
+            None if team.is_some() => {
+                return Err(podnet::exit::fault(
+                    Fault::Usage,
+                    anyhow::anyhow!(
+                        "PODNET_STATE_DIR=none and a team token: a team device is kept; give --identity PATH"
+                    ),
+                ))
+            }
             None => {
                 eprintln!("podnet: PODNET_STATE_DIR=none: the WARP device is not saved");
                 return Ok((
@@ -154,7 +203,7 @@ pub(crate) async fn warp_client_inner(
         },
     };
     Ok((
-        WarpClient::register_or_load(&path)
+        WarpClient::register_or_load_in_team(&path, team.as_ref())
             .await
             .map_err(unavailable_unless_classed)?,
         Some(path),
