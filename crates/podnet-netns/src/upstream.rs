@@ -270,6 +270,8 @@ fn scheme_and_host(scheme: &str, rest: &str) -> String {
 mod early;
 pub use early::{socks5_hop, Handshake, RefusedHook, UpstreamRefused};
 
+pub(crate) mod silent;
+
 mod tls;
 pub use tls::{check_tls, set_ca_file, set_proxy_tls, tls_hop, ProxyTls, TlsSource};
 
@@ -327,6 +329,7 @@ pub async fn connect_upstream(proxy: &Proxy, target: &str) -> Result<tokio::net:
             proxy.shown()
         );
     }
+    silent::check(&proxy.endpoint()).with_context(|| proxy.connect_context())?;
     let stream = tokio::net::TcpStream::connect(proxy.endpoint())
         .await
         .with_context(|| proxy.connect_context())?;
@@ -730,11 +733,13 @@ pub async fn dial_proxy(proxy: &Proxy) -> Result<Upstream> {
                 .await
                 .with_context(|| proxy.connect_context())?,
         ),
-        None => Box::new(
+        None => Box::new({
+            // T-699: a silent upstream refuses at once.
+            silent::check(&proxy.endpoint()).with_context(|| proxy.connect_context())?;
             tokio::net::TcpStream::connect(proxy.endpoint())
                 .await
-                .with_context(|| proxy.connect_context())?,
-        ),
+                .with_context(|| proxy.connect_context())?
+        }),
     };
     tls::reach(stream, proxy).await
 }
