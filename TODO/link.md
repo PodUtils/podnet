@@ -3592,7 +3592,7 @@ cargo test -p podnet --lib link_http
 ## Blocker
 
 The session of PodUtils/podcrates (`pod-core`). What unblocks it: a tag of podcrates in which `Exact` refuses a head
-of `max + 1` bytes. The lead files the COORD issue.
+of `max + 1` bytes. The ask is COORD-158 (GitHub #826).
 
 
 # T-692: pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498)
@@ -3638,4 +3638,4 @@ cargo test -p podnet --test link_arq
 ## Blocker
 
 The session of PodUtils/podcrates (`pod-link`). What unblocks it: a tag of podcrates with a bounded delay in the
-writer of a link. The lead files the COORD issue.
+writer of a link. The ask is COORD-159 (GitHub #827).
