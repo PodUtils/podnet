@@ -2625,8 +2625,8 @@ python3 scripts/check-size.py
 
 ## Premise
 
-- Printed at `src/cli/cmd/net/mod.rs:318-319`. `tests/cli/main.rs` has `doctor_tells_listen_from_bind`.
-- `docs/networks.md:41-43` uses `net switch --listen tcp://` as its example.
+- Printed at `src/cli/cmd/net/mod.rs:326-327`. `tests/cli/main.rs` has `doctor_tells_listen_from_bind`.
+- `docs/networks.md:45-47` uses `net switch --listen tcp://` as its example.
 
 ## Approach
 
@@ -7476,7 +7476,7 @@ documented commands" of the job `test` of `ci.yml`; set the entry `done` when th
 
 ## Done
 
-2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:583` (`net passwd-shim`,
+2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:587` (`net passwd-shim`,
 then `ssh-keygen`) in the step "The documented commands": `pass docs/networks.md:337`; `doc-commands: 4 passed, 0 failed,
 0 not run`.
 
@@ -13230,7 +13230,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   file (`crates/podnet-core/src/hop.rs:51`). `src/report.rs:88` appends it for any failure of the stage. The hop is
   too coarse: a provisioning has no token. The form of that hint ("when the edge says retry: no, ...") reads as a
   condition that the user cannot test.
-- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:177` write "the WARP API answer does
+- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:161` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
 - #697. Read: `src/ws.rs:108` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
@@ -13375,9 +13375,9 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 
 - Read: `src/preflight.rs:45`, `:215`, `:263`, `:287` and `:478` print an error with `{err:#}` (anyhow joins each cause
   with `: `). A failure of podcrates holds the text of its cause in its own text (`pod_core::Failure::caused`), so the
-  cause comes twice. `src/report.rs:99` has `chain_text`, which names a cause that is already in the line once. The
+  cause comes twice. `src/report.rs:83` has `chain_text`, which names a cause that is already in the line once. The
   rows of `--check` do not call it. The `origin` rows are the double text of `io_fail`
-  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:407`, `:417`).
+  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:391`, `:401`).
 - Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:295`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
 - Read: `src/egress.rs:416` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
@@ -18908,7 +18908,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18916,20 +18916,30 @@ The texts of one command give two exit codes for one fault.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/route.rs` (`podnet::router::load(path).fault(Fault::Config)`: each fault of the read is 78,
+  with and without `--check`) and `src/router.rs` (`parse`).
+- The help of `--export` said 64 for a file with no kernel section; the code gives 78 (`Fault::Config`), and
+  `docs/router.md` says 78.
 
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check` and `docs/router.md:461` to say 78.
-3. A test pins the code of `--check` for an unknown key and a bad value, and the help text.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:461` to say 78.
+3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
 
 ```sh
-cargo test --workspace route_check_exits_78_for_a_wrong_key
+cargo test --test router_config route_check_exits_78_for_a_wrong_key
 ```
+
+## Done
+
+2026-12-03, commit 8807a698. The help of `--check` says "78 with the key that is wrong"; the help of `--export` says
+78; `docs/router.md` says 78 for an unknown key, a bad value and a bad spec, with and without `--check`;
+`llms-full.txt` is written again. Test: `route_check_exits_78_for_a_wrong_key` of `tests/router_config.rs` (`cargo test --test router_config route_check_exits_78_for_a_wrong_key`)
+(an unknown key, `health` with `down_after: 2` and `up_after: 2`, a guest `net` of `/31`: `--check` and
+`--run-for 1` exit 78 with one line that names the key; the help of `--check` says 78): ok.
 
 # T-696: route: --check exits 0 for a network spec that the run refuses
 
@@ -18938,7 +18948,7 @@ cargo test --workspace route_check_exits_78_for_a_wrong_key
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18946,20 +18956,47 @@ cargo test --workspace route_check_exits_78_for_a_wrong_key
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/router.rs`. `parse` did not parse the network specs. `Router::up` parses them (`networks::parse`
+  through `control::registry`) and `Router::build` reads the groups, the door limits, the rules files and the
+  guests. `--check` used neither, so it also passed a group with a member that is not a network
+  (`groups.g`) and a bad door limit (`doors[0].on_exhaust`). `Router::plan` (the dry run of `--check --to`)
+  builds the router with no dial.
+- `groups`, `splits` and `resolvers` hold no network spec: a group holds names of networks, a split holds
+  members of its group, a resolver holds `HOST:PORT`.
 
 ## Approach
 
-1. `--check` parses each network spec with the parser of the run, with no dial.
-2. A bad spec gives the key (`networks.a`) and the parse error, and exits 78.
+1. `router::parse` parses each network spec with `networks::parse`, the parser of the start, with no dial.
+2. `route` builds `Router::plan` of the file before `--check` answers: a fault of a group, a door, a rules file
+   or a guest gives its key and 78.
 3. A table test: each bad spec form that the run refuses, `--check` refuses.
 
 ## Prove
 
 ```sh
-cargo test --workspace route_check_refuses_each_spec_that_the_run_refuses
+cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses
 ```
+
+## Correction
+
+2026-12-03, review of commit 8807a698. With `Router::plan` in each `--check`, a door with `quota` built a
+`door_limit::Limiter` with the usage file; its drop wrote `router-usage.json` when the file was missing or the
+usage changed. A dry run must write nothing: it can race with a running router of the same file. The plan now
+builds each door with no usage file (`Router::build_in` with `None`); the start keeps the usage file of
+`state_dir`, else of the state directory of podnet.
+
+## Done
+
+2026-12-03, commit 8807a698. `src/router.rs` (`parse`: each spec), `src/cli/cmd/route.rs` (`Router::plan` before
+`--check` and before the start). `route --check` of `networks: {a: bogus://x}` exits 78 with
+`networks.a: bogus://x: the proxy scheme bogus:// is not supported; ...`. Test: `route_check_refuses_each_spec_that_the_run_refuses` of
+`tests/router_config.rs` (`cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses`) (the specs `bogus://x`,
+`notaspec`, `socks4://...`, `netbird:0`, `warp:other`, `relay:ftp://x`, a group member that is not a network, a
+bad `on_exhaust`: `--check` and `--run-for 1` exit 78 with one line that names the key, and no door opens): ok.
+Correction: commit 92ca042c. Test: `route_check_writes_nothing_to_the_state_dir` of `tests/router_config.rs`
+(`cargo test --test router_config route_check_writes_nothing_to_the_state_dir`: a door with `quota: 1GB` and
+`period: month`, a fresh empty `state_dir`; `--check` and `--check --to example.com:443` exit 0, the `state_dir`
+stays empty and no door opens): ok.
 
 # T-697: route: a bad network spec in --config exits 1, not 78
 
@@ -18968,7 +19005,7 @@ cargo test --workspace route_check_refuses_each_spec_that_the_run_refuses
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18976,19 +19013,28 @@ A fault of the configuration file exits 1 ("a failure that has no other code"). 
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/route.rs`. The error of `Router::up` had no fault class, so it exited 1. The same held for a
+  group member that is not a network and for a bad door limit.
 
 ## Approach
 
-1. The parse of each spec of the file gives a configuration fault (78) with the key.
+1. The parse of each spec of the file gives a configuration fault (78) with the key (the fix of T-696:
+   `router::parse` and `Router::plan` before the start).
 2. The test of T-696 also runs the file without `--check` and expects 78.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_bad_spec_of_the_router_file_exits_78
+cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses
 ```
+
+## Done
+
+2026-12-03, commit 8807a698. The start reads the specs and builds `Router::plan` before a network comes up; a
+fault of the file exits 78 with its key. Test: `route_check_refuses_each_spec_that_the_run_refuses` of
+`tests/router_config.rs` (`cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses`) (each row also runs
+`--run-for 1` and expects 78): ok. The unit test `route_router_up_builds_groups_and_doors` now expects the read
+of the file to refuse `gopher://x` with `networks.home`: ok.
 
 # T-698: forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line
 
@@ -18997,7 +19043,7 @@ cargo test --workspace a_bad_spec_of_the_router_file_exits_78
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19005,20 +19051,37 @@ The filter of secrets hides a placeholder of the help text, and a usage error ge
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/report.rs` (`error_line`: `mask` of the whole line, then the hint of `hop::of`),
+  `crates/podnet-core/src/report.rs` (`mask`: each `@` in the part after `://` hides the text before it) and
+  `src/networks.rs` (`known_forms`: the row `https` gives `https://[USER@]HOST[:PORT]`; `usage` gives a
+  `Failure` of the stage `Connect` and the class `Usage`, so `hop::of` gave the hop `connect`).
+- The same list comes from `forward --network`, `forward --egress`, `route --config` and the row of
+  `net doctor --network`.
 
 ## Approach
 
-1. The list of spec forms writes the placeholder so that the filter does not take it for user info (for example `https://[USER:PASSWORD@]HOST`, or the text skips the filter as a constant).
-2. A usage error (64) gets no hint of a dial.
+1. `mask` keeps a placeholder of a help text: `[`, capital letters, `_` and `:`, then `@]`. The user part of a
+   URL cannot hold `[` (RFC 3986, 3.2.1), so each credential stays hidden. The text of the forms does not change.
+2. `error_line` gives no hint of a hop for a usage fault (64) and a configuration fault (78).
 3. A test: the line of a bad spec names each form readable, and has no second line.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_bad_network_spec_gives_one_readable_line
+cargo test --test router_config a_bad_network_spec_gives_one_readable_line
+cargo test -p podnet-core --lib mask_keeps_a_placeholder_and_hides_each_user_part
 ```
+
+## Done
+
+2026-12-03, commit c8f03f68. `crates/podnet-core/src/report.rs` (`placeholder`), `src/report.rs` (`dialed`),
+`docs/protocol.md` ("Failure causes"). `forward --network bogus://x` exits 64 with one line that reads
+`https://[USER@]HOST[:PORT]`. Test: `a_bad_network_spec_gives_one_readable_line` of `tests/router_config.rs` (`cargo test --test router_config a_bad_network_spec_gives_one_readable_line`)
+(`forward --network bogus://x`, `forward --network notaspec`: 64; `route --config` with `--check` and with
+`--run-for 1`: 78; one line, the form readable, no `<hidden>`, no "hop failed"): ok.
+`mask_keeps_a_placeholder_and_hides_each_user_part` of `crates/podnet-core/src/report.rs` (`cargo test -p podnet-core --lib mask_keeps_a_placeholder_and_hides_each_user_part`) (3 placeholders stay; a user
+part before an IPv6 host, a bracket with lower-case words, a placeholder before a real user part, `[@]` and
+`USER:PASS@` are hidden): ok.
 
 # T-699: pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line
 
@@ -19762,7 +19825,7 @@ cargo test --workspace a_name_that_does_not_resolve_exits_68_on_each_carrier
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1295`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1339`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19883,7 +19946,7 @@ cargo test --workspace a_loss_line_names_the_close_in_the_words_of_podnet
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19892,19 +19955,30 @@ A value of `--network` that no parser takes is a fault of the command line, not 
 ## Premise
 
 - Read: the report of the work of T-698. `docs/exit-codes.md:26` (a doctor gives 1 when no leg works; its job is the check).
-- Not read: the code of `net doctor`.
+- Read: `src/cli/cmd/net/mod.rs` (`network_probe`: a spec that `networks::parse` refuses gave the row
+  `fail  the spec: ...`; the doctor then exited 0).
 
 ## Approach
 
 1. Parse each `--network` before the checks: a spec that does not parse exits 64 with the line of `forward --network`.
 2. A spec that parses and does not work keeps its row (`fail`) and the exit code of the doctor.
-3. A table test: a bad spec exits 64; a good spec to a dead proxy gives a `fail` row.
+3. A table test: a bad spec exits 64; a good spec that does not come up gives a `fail` row. A proxy spec comes up
+   with no dial, so the row of the test is `turns://127.0.0.1:1` (a refused TCP connect).
 
 ## Prove
 
 ```sh
-cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
+cargo test --test net_doctor_spec a_bad_network_spec_of_net_doctor_exits_64
 ```
+
+## Done
+
+2026-12-03, commit dee8072a. `src/cli/cmd/net/mod.rs`: `net doctor` parses each `--network` before a check
+runs; a spec that does not parse exits 64 with `podnet: --network: SPEC: ...` and the list of the spec forms. The
+help of `--network` and `docs/networks.md` say it. Test: `a_bad_network_spec_of_net_doctor_exits_64` of
+`tests/net_doctor_spec.rs` (`cargo test --test net_doctor_spec a_bad_network_spec_of_net_doctor_exits_64`:
+`bogus://x`, `notaspec` and `socks4://127.0.0.1:1080` exit 64 with one line that reads `https://[USER@]HOST[:PORT]`
+and no row; `turns://127.0.0.1:1` gives the row `fail` and not 64): ok.
 
 # T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
 
@@ -20052,7 +20126,7 @@ cargo test --workspace a_server_with_a_closed_stdout_stops_on_a_signal
 
 # T-727: wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000
 
-**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:196`: 576 to 9000.
+**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:200`: 576 to 9000.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20086,7 +20160,7 @@ cargo test --workspace the_mtu_of_wg_serve_is_576_to_9000
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20095,19 +20169,39 @@ No help, document or page of `podnet man` gives the keys of the cover script, th
 ## Premise
 
 - Read: the text of the issue.
-- Not read: the parser of the cover script (podnet or a pod-* crate).
+- Read: `pod-cover` `v0.87.0`, its file `script.rs`. `Script::parse` reads the TOML into a struct with no
+  `deny_unknown_fields`: an unknown key (`split_policy`) is skipped, and the load then names the item that is missing
+  (`no split policy`). The keys are `date`, `cover_version`, `seed`, `[[record_size]]` (`min`, `max`, `count`),
+  `[[timing]]` (`micros`, `jitter_micros`, `count`) and `[split]` (`min`, `max`). The texts of `ScriptError` name
+  an item ("no split policy", "the record-size histogram is empty"), not a key.
 
 ## Approach
 
 1. `docs/link.md`, the cover: the keys of the script, their types and units, and one complete example that loads.
-2. Each error line of the load names the key (`split_policy`) and its allowed values.
+2. Each error line of the load names the key (`split_policy`) and its allowed values. `pod-cover` is a crate of
+   podcrates: `src/cover/script.rs` wraps `Script::parse`. It refuses an unknown key (top level and in each table)
+   with the list of the keys, and writes the line of each `ScriptError` with its key and values. The ask to
+   podcrates: `deny_unknown_fields` and texts that name the key in `pod-cover` (a COORD draft in the report of
+   this work).
 3. A test loads the example of the document (the test reads it from `docs/link.md`), and a table test of the missing keys checks that each line names its key.
 
 ## Prove
 
 ```sh
-cargo test --workspace the_cover_script_of_the_document_loads
+cargo test -p podnet --lib the_cover_script_of_the_document_loads
+cargo test -p podnet --lib each_fault_of_the_cover_script_names_its_key
 ```
+
+## Done
+
+2026-12-03, commit ac62506e. `docs/link.md`, "The cover script": the keys, their types, units and values, and
+one complete example. `src/cover/script.rs`: the load names the key of each fault and its values; `src/cover.rs`
+uses it (exit 78 as before). The help of `cover --script` names the keys. Tests:
+`the_cover_script_of_the_document_loads` of `src/cover/script_tests.rs`
+(`cargo test -p podnet --lib the_cover_script_of_the_document_loads`: the `toml` block of the section loads): ok.
+`each_fault_of_the_cover_script_names_its_key` of `src/cover/script_tests.rs` (no `date`, no `cover_version`, no
+`[split]`, no `[[record_size]]`, no `[[timing]]`, `split_policy = "none"`, `split.policy`, `timing.delay`, a bad
+date, a split above 16384, a count of 0, a record size above 16384: one line that names the key): ok.
 
 # T-729: pod: a chain whose hops do not answer gives no warning at the start
 

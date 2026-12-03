@@ -49,9 +49,10 @@ async fn route_router_up_builds_groups_and_doors() {
     assert_eq!(status["groups"][0]["group"], "egress");
     assert_eq!(status["groups"][0]["members"].as_array().unwrap().len(), 2);
     assert_eq!(status["doors"][0]["listen"], "unix:/tmp/r.sock");
-    let bad = parse("networks:\n  home: gopher://x\ndoors:\n  - listen: unix:/x\n    via: home\n")
-        .unwrap();
-    let err = format!("{:#}", Router::up(&bad).await.err().unwrap());
+    // GitHub #833: the read of the file refuses a spec that the start
+    // refuses, before a network comes up.
+    let bad = "networks:\n  home: gopher://x\ndoors:\n  - listen: unix:/x\n    via: home\n";
+    let err = format!("{:#}", parse(bad).unwrap_err());
     assert!(err.starts_with("networks.home"), "{err}");
 }
 

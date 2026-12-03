@@ -93,14 +93,15 @@ pub(crate) struct RouteArgs {
     /// are not cut
     #[arg(long, value_name = "GUEST", requires = "control")]
     pub(crate) remove_guest: Option<String>,
-    /// Read the file and bring up nothing: exit 0 when it is valid, 64 with
-    /// the key that is wrong. For each tailscale:/PATH network, print the
-    /// login state of tailscaled (one read of its socket).
+    /// Read the file and bring up nothing: exit 0 when it is valid, 78 with
+    /// the key that is wrong (each network spec is parsed, with no dial).
+    /// For each tailscale:/PATH network, print the login state of
+    /// tailscaled (one read of its socket).
     #[arg(long)]
     pub(crate) check: bool,
     /// Print the kernel section of the file in another form, and run
     /// nothing. mwan-json: the JSON file of the mwan director (wans and
-    /// clients). Exit 64 when the file has no kernel section
+    /// clients). Exit 78 when the file has no kernel section
     #[arg(long, value_name = "FORMAT", value_parser = ["mwan-json"], conflicts_with_all = ["check", "status"])]
     pub(crate) export: Option<String>,
     /// With --check: a dry run for the target HOST:PORT. Print the rule, the
@@ -151,8 +152,13 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         println!("{:#}", plan.mwan_json(target));
         return Ok(());
     }
+    // GitHub #832, #833: build the router of the file with no dial, before
+    // --check answers and before the start. A spec, a group, a door or a
+    // guest that the start refuses is a configuration fault (78), with its
+    // key.
+    let dry = podnet::router::Router::plan(&config).fault(Fault::Config)?;
     if let Some(to) = &args.to {
-        return check_target(&config, to, args.door);
+        return check_target(&dry, to, args.door);
     }
     if args.check {
         println!(
@@ -177,6 +183,7 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         }
         return Ok(());
     }
+    drop(dry);
     let router = Arc::new(podnet::router::Router::up(&config).await?);
     let mut servers = tokio::task::JoinSet::new();
     router.open_doors(args.detach.replace).await?;
@@ -270,12 +277,11 @@ async fn watch_kernel(
 
 /// `route --check --to HOST:PORT` (T-177): the choice of each door, with the
 /// same function as the router and no dial.
-fn check_target(config: &podnet::router::Config, to: &str, only: Option<usize>) -> Result<()> {
+fn check_target(router: &podnet::router::Router, to: &str, only: Option<usize>) -> Result<()> {
     let target: podnet::network::Target = to
         .parse()
         .map_err(|_| anyhow::anyhow!("--to {to:?}: give HOST:PORT"))
         .fault(Fault::Usage)?;
-    let router = podnet::router::Router::plan(config).fault(Fault::Config)?;
     let doors: Vec<usize> = match only {
         Some(i) if i >= router.doors.len() => {
             return Err(anyhow::anyhow!(

@@ -715,10 +715,10 @@ M8 Overlays, M9 Later.
 | [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
 | [T-693](fixes.md) | P2 | S | M5 | chore | done | live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel |
 | [T-694](fixes.md) | P2 | S | M5 | chore | done | live: the step of the second WARP host fails when the WARP API answers HTTP 500 once |
-| [T-695](fixes.md) | P2 | S | M5 | defect | open | route: --check exits 78 for a wrong key; the help and router.md:461 say 64 |
-| [T-696](fixes.md) | P2 | S | M5 | defect | open | route: --check exits 0 for a network spec that the run refuses |
-| [T-697](fixes.md) | P2 | S | M5 | defect | open | route: a bad network spec in --config exits 1, not 78 |
-| [T-698](fixes.md) | P2 | S | M5 | defect | open | forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line |
+| [T-695](fixes.md) | P2 | S | M5 | defect | done | route: --check exits 78 for a wrong key; the help and router.md:461 say 64 |
+| [T-696](fixes.md) | P2 | S | M5 | defect | done | route: --check exits 0 for a network spec that the run refuses |
+| [T-697](fixes.md) | P2 | S | M5 | defect | done | route: a bad network spec in --config exits 1, not 78 |
+| [T-698](fixes.md) | P2 | S | M5 | defect | done | forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line |
 | [T-699](fixes.md) | P2 | S | M5 | defect | done | pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line |
 | [T-700](fixes.md) | P3 | S | M5 | defect | done | pod: -x direct prints no line for a refused target without -v |
 | [T-701](fixes.md) | P2 | S | M5 | defect | open | link dial: --resume to a listener with no --resume starts a link with no resume and no line |
@@ -742,11 +742,11 @@ M8 Overlays, M9 Later.
 | [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
 | [T-720](fixes.md) | P2 | S | M5 | defect | open | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
-| [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
+| [T-722](fixes.md) | P3 | S | M5 | defect | done | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | done | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
 | [T-724](fixes.md) | P3 | S | M5 | defect | done | net proxy: a malformed --import value exits 1, not 64 |
 | [T-725](fixes.md) | P3 | S | M5 | defect | done | net proxy: --import and --control without --switch are dropped with no word |
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
-| [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
+| [T-728](fixes.md) | P2 | S | M5 | defect | done | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |

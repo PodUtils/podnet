@@ -673,6 +673,11 @@ certificate (`DnsName("x")`) is the name alone (`podnet_core::exit::tidy`).
 When a crate keeps only the text of a failed dial, the words of
 `pod_proxy::DialError` ("could not reach the proxy", "could not resolve")
 give the hop `proxy` or `dns`.
+A usage fault (exit 64) and a configuration fault (exit 78) get no second
+line: podnet refused the input before a dial, so no hop failed. The filter
+of credentials (`podnet_core::report::mask`) hides the user part of each URL
+in the line; a placeholder of a help text (`https://[USER@]HOST`,
+`http://[USER:PASS@]HOST`) stays readable.
 
 `scripts/soak.sh` runs N quick tunnels end to end, keeps one log for each
 trial, and prints the failure rate.

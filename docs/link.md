@@ -1230,8 +1230,8 @@ podnet cover --listen 127.0.0.1:8443 --site DIR --script cover.toml \
   `--server VALUE` gives another value; a value that names this project is refused. No response names PodUtils, the version or
   the contract.
 * `--script FILE` is the measurement of the cover: its record sizes, its delays and its split policy, with the date and the
-  version of the cover. A missing script, or a script with no date or no cover version, exits 78 at load (SCRIPT-2 and
-  SCRIPT-3). The first records of a tunnel follow the measured sizes of the script (SCRIPT-1). A client that pads its first
+  version of the cover ("The cover script" below gives the keys). A missing script, an unknown key, a missing key and a bad
+  value exit 78 at load with one line that names the key (SCRIPT-2 and SCRIPT-3). The first records of a tunnel follow the measured sizes of the script (SCRIPT-1). A client that pads its first
   record to the size of the cover's first record sends the proof, the four bytes `PAD1`, a two-byte big-endian padding
   length, that many zero bytes, then the first session bytes. The listener strips the marker and the padding. If the first
   record ends at the proof, the listener waits `FIRST_GAP` for the padding, so padding that arrives in a second TLS record
@@ -1242,6 +1242,52 @@ podnet cover --listen 127.0.0.1:8443 --site DIR --script cover.toml \
 * `--switch-key FILE` holds 64 hexadecimal characters. Both ends hold the key. `--name NAME` routes the name of the handshake
   to the site.
 * Exit 78: the site, the script, the certificate, the key or the switch key cannot be used. Exit 69: the listener cannot bind.
+
+### The cover script
+
+The script is a TOML file. These are its keys; each other key exits 78 and names the key.
+
+| Key | Type | Necessary | What it is |
+| --- | --- | --- | --- |
+| `date` | string, `YYYY-MM-DD` | yes | The day of the measurement (year 2000 to 2100). |
+| `cover_version` | string | yes | The version of the cover that the measurement read. |
+| `seed` | integer | no (0) | The seed of the replay. Two replays of one script are equal. |
+| `[[record_size]]` | tables, one or more | yes | The histogram of the record sizes: `min` and `max` (bytes of a record, 1 to 16384, `min` not above `max`) and `count` (records of the bucket, 1 or more). |
+| `[[timing]]` | tables, one or more | yes | The delays after a record: `micros` (microseconds), `jitter_micros` (microseconds that a replay adds or takes, 0 to 1000000, default 0) and `count` (1 or more). |
+| `[split]` | table | yes | The split of a TLS record: `min` and `max` (bytes, 16 to 16384, `min` not above `max`). |
+
+A replay picks a bucket by its `count` (a weight), a size in `min..=max`, and a delay in `micros` plus or minus
+`jitter_micros`. This script loads (the test `the_cover_script_of_the_document_loads` reads it from this file):
+
+```toml
+# cover.toml: a measurement of the cover
+date = "2026-10-30"
+cover_version = "1.7.2"
+seed = 42
+
+[[record_size]]
+min = 512
+max = 640
+count = 50
+
+[[record_size]]
+min = 641
+max = 1024
+count = 50
+
+[[timing]]
+micros = 1200
+jitter_micros = 80
+count = 70
+
+[[timing]]
+micros = 2400
+count = 30
+
+[split]
+min = 512
+max = 1600
+```
 
 ## The C library
 

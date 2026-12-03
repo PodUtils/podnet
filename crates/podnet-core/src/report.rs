@@ -160,16 +160,29 @@ pub fn mask(line: &str) -> String {
             .unwrap_or(tail.len());
         let authority = &tail[..end];
         match authority.rfind('@') {
-            Some(at) => {
+            Some(at) if !placeholder(&authority[..at], &authority[at + 1..]) => {
                 result.push_str("<hidden>");
                 result.push_str(&authority[at..]);
             }
-            None => result.push_str(authority),
+            _ => result.push_str(authority),
         }
         rest = &tail[end..];
     }
     result.push_str(rest);
     hide_hex(&hide_bearer(&hide_authorization(&result)))
+}
+
+/// True for the placeholder of a help text, `[USER@]` or `[USER:PASS@]`
+/// (GitHub #834): `[`, capital letters, `_` and `:`, then `@]`. The user
+/// part of a URL cannot hold `[` (RFC 3986, 3.2.1), so a credential does
+/// not have this form.
+fn placeholder(user: &str, after: &str) -> bool {
+    let word = user.strip_prefix('[').unwrap_or_default();
+    after.starts_with(']')
+        && !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b == b'_' || b == b':')
 }
 
 const HIDDEN: &str = "<hidden>";
@@ -601,6 +614,34 @@ mod tests {
             "dial http://<hidden>@proxy:3128 with token <hidden>"
         );
         assert_eq!(mask("http://host:80/path"), "http://host:80/path");
+    }
+
+    /// GitHub #834: a placeholder of a help text stays readable; each user
+    /// part of a URL that is not a placeholder is hidden.
+    #[test]
+    fn mask_keeps_a_placeholder_and_hides_each_user_part() {
+        let cases = [
+            (
+                "https://[USER@]HOST[:PORT], x",
+                "https://[USER@]HOST[:PORT], x",
+            ),
+            (
+                "http://[USER:PASS@]HOST[:PORT]",
+                "http://[USER:PASS@]HOST[:PORT]",
+            ),
+            (
+                "http://[USER_NAME:PASSWORD@]HOST",
+                "http://[USER_NAME:PASSWORD@]HOST",
+            ),
+            ("http://alice:pw@[::1]:3128", "http://<hidden>@[::1]:3128"),
+            ("http://[alice:pw@]host", "http://<hidden>@]host"),
+            ("http://[USER@]x:pw@host", "http://<hidden>@host"),
+            ("http://[@]host", "http://<hidden>@]host"),
+            ("http://USER:PASS@host", "http://<hidden>@host"),
+        ];
+        for (line, want) in cases {
+            assert_eq!(mask(line), want, "{line}");
+        }
     }
 
     #[test]

@@ -32,6 +32,10 @@ podnet net switch --listen unix:/tmp/podnet-vnet.switch   # connect stacks
 podnet net proxy --switch unix:/tmp/podnet-vnet.switch --address 10.66.0.3
 ```
 
+`net doctor --network SPEC` parses each spec before a check runs. A spec that does not parse exits 64 with one
+line, as `forward --network` gives it (`podnet: --network: SPEC: ...` and the list of the spec forms). A spec that
+parses and does not come up gives a `fail` row; the exit code of the doctor does not change.
+
 `net proxy` is the front door of [proxies.md](proxies.md) over the stack. The door
 answers a closed virtual port with 502 (SOCKS5 `0x05`, connection refused), and an address that nothing owns with 504
 (SOCKS5 `0x04`) after 5 s.

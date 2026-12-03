@@ -1,0 +1,201 @@
+//! A fault of the file of `podnet route --config FILE` exits 78 with one
+//! line that names the key, with and without `--check` (T-695, T-696,
+//! T-697; GitHub #831 to #833). `--check` builds the router of the file
+//! with no dial, so it refuses each file that the start refuses. A bad
+//! network spec gives one readable line, with no hint of a dial (T-698,
+//! GitHub #834).
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn podnet(args: &[&str], home: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_podnet"))
+        .args(args)
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env_remove("PODNET_POLICY")
+        .env_remove("PODNET_NODE_CONFIG")
+        .output()
+        .unwrap()
+}
+
+/// The faults of one run: the exit code, the count of the lines, the key.
+fn faults(out: &Output, code: i32, key: &str) -> Option<String> {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<&str> = stderr.lines().collect();
+    if out.status.code() != Some(code) {
+        Some(format!(
+            "exit {:?}, not {code}: {stderr}",
+            out.status.code()
+        ))
+    } else if lines.len() != 1 {
+        Some(format!("{} lines, not one: {stderr}", lines.len()))
+    } else if !lines[0].contains(key) {
+        Some(format!("the line does not name {key}: {stderr}"))
+    } else {
+        None
+    }
+}
+
+/// Each file of `rows` (the text after `networks:`, the key) as a router
+/// file: `--check` and the start both exit 78 with the key.
+fn each_file_exits_78(rows: &[(String, &str)]) {
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("r.sock");
+    let mut bad = Vec::new();
+    for (i, (body, key)) in rows.iter().enumerate() {
+        let text = body.replace("SOCK", &sock.display().to_string());
+        let path = dir.path().join(format!("r{i}.yml"));
+        std::fs::write(&path, &text).unwrap();
+        let file = path.display().to_string();
+        for args in [
+            vec!["route", "--config", &file, "--check"],
+            vec!["route", "--config", &file, "--run-for", "1"],
+        ] {
+            let out = podnet(&args, dir.path());
+            if let Some(fault) = faults(&out, 78, key) {
+                bad.push(format!("{key} ({}): {fault}", args[3]));
+            }
+        }
+        assert!(!sock.exists(), "{key}: a door opened");
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The text of a router file with the network `a` and one door over `via`,
+/// and `extra` lines.
+fn file(spec: &str, via: &str, extra: &str) -> String {
+    format!("networks:\n  a: {spec}\n{extra}doors:\n  - listen: unix:SOCK\n    via: {via}\n")
+}
+
+/// T-695: an unknown key and a bad value exit 78 with the key, with and
+/// without `--check`; the help of `--check` says 78.
+#[test]
+fn route_check_exits_78_for_a_wrong_key() {
+    let health = "health:\n  target: 192.0.2.1:443\n  down_after: 2\n  up_after: 2\n";
+    let rows = [
+        (format!("bogus: 1\n{}", file("direct", "a", "")), "bogus"),
+        (file("direct", "a", health), "health"),
+        (
+            "networks:\n  a: direct\nguests:\n  - wire: unix:SOCK\n    net: 10.66.0.0/31\n    via: a\n"
+                .to_string(),
+            "guests[0].net",
+        ),
+    ];
+    each_file_exits_78(&rows);
+    let home = tempfile::tempdir().unwrap();
+    let help = podnet(&["route", "--help"], home.path());
+    let help = String::from_utf8_lossy(&help.stdout);
+    let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    let check = help.split("--check ").nth(1).unwrap_or_default();
+    let check = check.split(" --").next().unwrap_or_default();
+    assert!(check.contains("78 with the key"), "{check}");
+}
+
+/// T-696 and T-697: each spec, group and door value that the start
+/// refuses, `--check` refuses; both exit 78 with the key, before a network
+/// comes up.
+#[test]
+fn route_check_refuses_each_spec_that_the_run_refuses() {
+    let group = "groups:\n  g: a, nonet\n";
+    let door = "doors:\n  - listen: unix:SOCK\n    via: a\n    quota: 1GB\n    on_exhaust: bogus\n";
+    let rows = [
+        (file("bogus://x", "a", ""), "networks.a"),
+        (file("notaspec", "a", ""), "networks.a"),
+        (file("socks4://127.0.0.1:1080", "a", ""), "networks.a"),
+        (file("netbird:0", "a", ""), "networks.a"),
+        (file("warp:other", "a", ""), "networks.a"),
+        (file("relay:ftp://x", "a", ""), "networks.a"),
+        (file("direct", "g", group), "groups.g"),
+        (
+            format!("networks:\n  a: direct\n{door}"),
+            "doors[0].on_exhaust",
+        ),
+    ];
+    each_file_exits_78(&rows);
+}
+
+/// T-698: a bad network spec gives one line that names each form readable
+/// (no placeholder hidden as a credential) and no hint of a dial: 64 for
+/// a flag, 78 for a file.
+#[test]
+fn a_bad_network_spec_gives_one_readable_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("r.yml");
+    let sock = dir.path().join("r.sock").display().to_string();
+    std::fs::write(&path, file("bogus://x", "a", "").replace("SOCK", &sock)).unwrap();
+    let config = path.display().to_string();
+    let rows: [(Vec<&str>, i32); 4] = [
+        (
+            vec![
+                "forward",
+                "--network",
+                "bogus://x",
+                "-L",
+                "127.0.0.1:0=example.com:443",
+            ],
+            64,
+        ),
+        (
+            vec![
+                "forward",
+                "--network",
+                "notaspec",
+                "-L",
+                "127.0.0.1:0=example.com:443",
+            ],
+            64,
+        ),
+        (vec!["route", "--config", &config, "--check"], 78),
+        (vec!["route", "--config", &config, "--run-for", "1"], 78),
+    ];
+    let mut bad = Vec::new();
+    for (args, code) in &rows {
+        let out = podnet(args, dir.path());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if let Some(fault) = faults(&out, *code, "https://[USER@]HOST[:PORT]") {
+            bad.push(format!("{args:?}: {fault}"));
+        }
+        if stderr.contains("<hidden>") || stderr.contains("hop failed") {
+            bad.push(format!("{args:?}: {stderr}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// T-696 (a correction): `--check` and `--check --to` build the router of
+/// the file and write nothing: a door with `quota` leaves its `state_dir`
+/// empty (no `router-usage.json`), so a dry run does not race with a
+/// running router of the same file.
+#[test]
+fn route_check_writes_nothing_to_the_state_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let sock = dir.path().join("r.sock");
+    let text = format!(
+        "networks:\n  a: direct\nstate_dir: {}\ndoors:\n  - listen: unix:{}\n    via: a\n    quota: 1GB\n    period: month\n",
+        state.display(),
+        sock.display()
+    );
+    let path = dir.path().join("r.yml");
+    std::fs::write(&path, text).unwrap();
+    let file = path.display().to_string();
+    for args in [
+        vec!["route", "--config", &file, "--check"],
+        vec![
+            "route",
+            "--config",
+            &file,
+            "--check",
+            "--to",
+            "example.com:443",
+        ],
+    ] {
+        let out = podnet(&args, dir.path());
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        let left: Vec<_> = std::fs::read_dir(&state).unwrap().flatten().collect();
+        assert!(left.is_empty(), "{args:?}: {left:?}");
+        assert!(!sock.exists(), "{args:?}: a door opened");
+    }
+}

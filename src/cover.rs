@@ -38,6 +38,8 @@ use pod_cover::{Frame, Lane, Mux, Outcome, Script, Site, Sites, Switch};
 use pod_tls::server::TlsAcceptor;
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+
+mod script;
 use tokio_rustls::server::TlsStream;
 
 use crate::exit::{self, Fault};
@@ -138,7 +140,8 @@ impl Cover {
             site.set_server(server.clone())
                 .map_err(|e| config_fault(format!("--server: {e}")))?;
         }
-        let script = Script::load(&config.script)
+        // T-728: each fault of the script names its key and its values.
+        let script = script::load(std::path::Path::new(&config.script))
             .map_err(|e| config_fault(format!("the cover script {}: {e}", config.script)))?;
         let mut sites = Sites::new(site.clone());
         if let Some(name) = &config.name {
