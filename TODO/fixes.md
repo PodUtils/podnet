@@ -18115,7 +18115,7 @@ of the gate only, not on the wire.
 **Milestone:** M3
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -18149,6 +18149,17 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
 ```
+
+## Done
+
+2026-12-03, commit `97c16776` (the take), `c1f05fa2` (`pin-project-lite` 0.2.19: 0.2.17 is yanked) and the
+ignore of RUSTSEC-2026-0620 for `curve25519-dalek` 4.1.3 in `deny.toml` (no fixed 4.x release; podnet sets no
+AVX-512 backend). `cargo clippy --workspace --all-targets --features full -- -D warnings` passes; `deny`
+47026489562 passes on `4377e07f`. The calls of each ask: T-244 (`c6deaf1f`, #781), T-295 (`1c91f714`, #785),
+T-645 (`2896433a`, #780), T-128 (`6a6fa288`, #783: podnet uses neither name), T-614 and T-639 (`38d53feb`, #779),
+T-640 and T-642 (`eb1b3499`, #782 asks 1 and 4), T-641 (`be18ddb4`, #782 ask 3). The take of `pod-unit` (T-219)
+uses the same tag.
+
 
 # T-639: The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs
 
