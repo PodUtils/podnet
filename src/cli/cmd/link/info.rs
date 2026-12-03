@@ -112,6 +112,17 @@ fn live_lines(live: &Value) -> Vec<String> {
                     ));
                 }
             }
+            // T-685, T-686: the resumable session and its handovers.
+            let session = &l["session"];
+            if session.is_object() {
+                line.push_str(&format!(
+                    "  session on {} (window {} s) resumes {} handovers {}",
+                    session["carrier"].as_str().unwrap_or("-"),
+                    session["window_s"],
+                    session["resumes"],
+                    session["handovers"]
+                ));
+            }
             line
         })
         .collect()

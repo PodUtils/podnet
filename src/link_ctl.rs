@@ -76,8 +76,8 @@ mod redial;
 mod util;
 mod verbs;
 pub use redial::{Dialing, Redial};
-pub use util::token_path;
 use util::{now, same};
+pub use util::{peer_list, token_path};
 
 /// The most bytes of a request line.
 pub const REQUEST_LIMIT: usize = 4096;
@@ -151,6 +151,8 @@ pub struct Held {
     /// The padded bytes, the body bytes and the records of the sealed
     /// streams of this link (T-370).
     shape: Arc<crate::link_record::ShapeCounters>,
+    /// The state of the resumable session under the link (T-685).
+    session: std::sync::OnceLock<Arc<crate::session::ladder::Status>>,
 }
 
 /// The most stream ids that a row of `status` lists.
@@ -222,6 +224,7 @@ impl Held {
             "body_bytes": self.shape.body(),
             "padded_bytes": self.shape.padded(),
             "padded_fraction": self.shape.fraction().fraction(),
+            "session": self.session.get().map(|s| s.json()),
         })
     }
 }
@@ -269,6 +272,11 @@ impl Slot {
     /// The counters of the sealed records of this link (T-370).
     pub fn shape(&self) -> Arc<crate::link_record::ShapeCounters> {
         self.held.shape.clone()
+    }
+
+    /// Show the state of the resumable session of the link in `status`.
+    pub fn attach_session(&self, status: Arc<crate::session::ladder::Status>) {
+        let _ = self.held.session.set(status);
     }
 }
 
@@ -342,6 +350,7 @@ impl Hub {
             refused_forward: AtomicU64::new(0),
             streams: Mutex::new(BTreeMap::new()),
             shape: crate::link_record::ShapeCounters::new(),
+            session: std::sync::OnceLock::new(),
         });
         self.held
             .lock()
@@ -497,20 +506,6 @@ enum Reply {
     Pipe(Stream, Value, Tracked),
     /// A document, then the connection stays until the client ends it.
     Hold(Value, accept::Claim),
-}
-
-/// The allow list of one fingerprint (the peer of `peer:FP/SERVICE`). A
-/// text that is no one fingerprint exits 64.
-pub fn peer_list(fingerprint: &str) -> anyhow::Result<AllowList> {
-    let bad = |why: String| exit::fault(Fault::Usage, anyhow!("peer {fingerprint:?}: {why}"));
-    if fingerprint.is_empty() || fingerprint.contains(char::is_whitespace) {
-        return Err(bad("give one fingerprint".into()));
-    }
-    let list = AllowList::parse(fingerprint).map_err(|e| bad(format!("{e:#}")))?;
-    if list.len() != 1 {
-        return Err(bad("give one fingerprint".into()));
-    }
-    Ok(list)
 }
 
 /// The path of the token file of a socket.

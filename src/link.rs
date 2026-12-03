@@ -122,6 +122,12 @@ impl Door {
         Ok(self.accept_peer(settings).await?.0)
     }
 
+    /// The next peer as a byte stream, with no link over it yet: the
+    /// carrier of a resumable session ([`crate::session`]).
+    pub async fn accept_io(&mut self) -> anyhow::Result<pod_link::Accepted> {
+        self.listener.accept_peer().await.map_err(carrier_fault)
+    }
+
     /// Like [`Door::accept`], with the key that the carrier proved for the
     /// peer. The `tcp` carrier proves one in its TLS handshake; the unix
     /// and memory carriers prove none (`None`), and the hello does it.

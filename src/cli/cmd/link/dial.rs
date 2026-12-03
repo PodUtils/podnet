@@ -36,6 +36,8 @@ pub(crate) struct DialArgs {
     pub(crate) address: String,
     #[command(flatten)]
     pub(crate) carrier: CarrierArgs,
+    #[command(flatten)]
+    pub(crate) resume: super::resume::ResumeArgs,
     /// The fingerprint that the listener must prove (the line that its
     /// `podnet link listen` prints). Repeat it for more than one.
     #[arg(long, value_name = "FINGERPRINT", conflicts_with = "allow")]
@@ -194,14 +196,27 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
             anyhow!("--listen does not seal the streams of its door yet: leave out --seal"),
         ));
     }
-    args.address = super::apply_query(&args.address, &mut args.carrier)?;
-    let carrier = super::open_carrier(&args.carrier)?;
+    let (address, plan) = super::resume::prepare(&args.address, &mut args.carrier, &args.resume)?;
+    args.address = address;
+    // The first carrier: an unknown name exits 64, a carrier of no build 69.
+    drop(super::open_carrier(&args.carrier)?);
     let allow = trusted(&args.allow, &args.peer)?;
     let me = Arc::new(identity::create(&identity::default_dir()?)?);
     let (chain, rows) =
         super::open_chain(&egress, &args.carrier, &args.address, args.check, args.json).await?;
     let via = chain.as_ref().map(podnet::link_chain::Opened::dial);
-    let (link, peer) = super::dial_peer(carrier, &args.address, &me, allow.clone(), via).await?;
+    let dialed = super::resume::dial(
+        plan.as_ref(),
+        &args.carrier,
+        &args.address,
+        &me,
+        allow.clone(),
+        via,
+    )
+    .await?;
+    let (link, peer) = (dialed.link, dialed.peer);
+    // The task of the layer of --resume lives as long as the link.
+    let session = dialed.session.map(|(_, end)| end);
     let grant = allow.grant(&peer).unwrap_or_default();
     let (mine, theirs) = (me.fingerprint(), peer.display_fingerprint());
     if args.check {
@@ -298,6 +313,8 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
     let stdin_done = send.is_finished();
     send.abort();
     link.close().await;
+    // The end of the window of --resume exits 69.
+    super::resume::finish(session).await?;
     // PAD-5: the summary of the transfer, with the padded fraction.
     if let Some(shape) = &shape {
         eprintln!("podnet: {}", shape.line());

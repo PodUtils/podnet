@@ -12,12 +12,15 @@
 //!   carrier and asks `connect` for a new carrier after each loss.
 //! * [`Far::accept`] is the listener. It takes each carrier: a new session
 //!   gives a [`Link`]; a resume joins the session that it names.
-//! * The window is [`RESUME_WINDOW`], 10 minutes: the setting
-//!   `resume_deadline` of `pod-session`, at both sides. After it, the far
-//!   end has forgotten the session, and the resume fails with
-//!   [`ResumeExpired`] (exit 69). [`link_settings`] sets `dead_after` of the
-//!   link to the window, so that the link does not end as dead before the
-//!   window ends.
+//! * The window is a value of the caller from [`RESUME_WINDOW`] (10
+//!   minutes) to [`LONGEST_WINDOW`] (72 hours, the ceiling of
+//!   `pod-session`): the setting `resume_deadline`, at both sides
+//!   ([`check_window`], [`parse_window`], T-685). After it, the far end has
+//!   forgotten the session, and the resume fails with [`ResumeExpired`]
+//!   (exit 69). [`link_settings`] sets `dead_after` of the link to the
+//!   window, so that the link does not end as dead before the window ends.
+//! * [`ladder`] gives the dialer a list of carriers, the cheapest first,
+//!   and the listener a [`ladder::Gate`] over many doors (T-686).
 
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,7 +34,7 @@ use pod_session::record::RefuseCode;
 use pod_session::resume;
 pub use pod_session::resume::{Next, Note};
 use pod_session::{far, Ask, End, GiveUp, LinkError, OsEntropy, Role as SessionRole};
-pub use pod_session::{Ended, Settings};
+pub use pod_session::{Ended, SessionId, Settings};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -39,8 +42,62 @@ use tokio::time::Instant;
 use crate::exit::{self, Fault};
 use crate::link::{self, Link, Role};
 
+pub mod ladder;
+
 /// How long a session waits for a new carrier after a loss: 10 minutes.
+/// It is also the shortest window that a caller can set.
 pub const RESUME_WINDOW: Duration = resume::RESUME_DEADLINE;
+
+/// The longest window: 72 hours, the ceiling of the deadline that
+/// `pod-session` names in its `GREETING`.
+pub const LONGEST_WINDOW: Duration = pod_session::deadline::LONGEST;
+
+/// The features of the layer of a link: the replay buffer and the
+/// heartbeat. No `move.v1`: no relay with a cap is between the two ends,
+/// so the session has no reason to move while its carrier lives.
+const FEATURES: &[&str] = &["replay.v1", pod_session::HEARTBEAT];
+
+fn usage(why: String) -> anyhow::Error {
+    exit::fault(Fault::Usage, anyhow!(why))
+}
+
+/// `window` when it is in the range [`RESUME_WINDOW`] to
+/// [`LONGEST_WINDOW`]; else exit 64 with one line.
+pub fn check_window(window: Duration) -> anyhow::Result<Duration> {
+    if window < RESUME_WINDOW || window > LONGEST_WINDOW {
+        return Err(usage(format!(
+            "--resume: the window of {} is out of the range {} to {}",
+            pod_session::deadline::span(window),
+            pod_session::deadline::span(RESUME_WINDOW),
+            pod_session::deadline::span(LONGEST_WINDOW)
+        )));
+    }
+    Ok(window)
+}
+
+/// The window of the text `N`, `Ns`, `Nm` or `Nh` (seconds, minutes,
+/// hours), checked by [`check_window`]. A text of another form exits 64.
+pub fn parse_window(text: &str) -> anyhow::Result<Duration> {
+    let (digits, unit) = match text.find(|c: char| !c.is_ascii_digit()) {
+        Some(at) => text.split_at(at),
+        None => (text, "s"),
+    };
+    let scale = match unit {
+        "s" => Some(1),
+        "m" => Some(60),
+        "h" => Some(3600),
+        _ => None,
+    };
+    let seconds = match (digits.parse::<u64>(), scale) {
+        (Ok(n), Some(scale)) => n.saturating_mul(scale),
+        _ => {
+            return Err(usage(format!(
+                "--resume: {text:?} is not a window: give a number and a unit (s, m or h), for example 30m or 12h"
+            )))
+        }
+    };
+    check_window(Duration::from_secs(seconds))
+}
 
 /// The bytes between the layer and the link, in each direction.
 const PIPE: usize = 256 * 1024;
@@ -48,6 +105,7 @@ const PIPE: usize = 256 * 1024;
 /// The settings of the layer for a window of `window`.
 pub fn settings(window: Duration) -> Settings {
     Settings {
+        features: FEATURES,
         resume_deadline: window,
         ..Settings::default()
     }
@@ -115,6 +173,12 @@ fn failure(why: impl std::fmt::Display) -> anyhow::Error {
 /// carrier.
 pub struct Session {
     link: Link,
+    end: SessionEnd,
+}
+
+/// The task of the layer of a [`Session`]. Its drop stops the layer, and
+/// the link above it ends: keep it while the link is in use.
+pub struct SessionEnd {
     window: Duration,
     task: Option<JoinHandle<Outcome>>,
 }
@@ -149,8 +213,10 @@ impl Session {
         let link = link::from_io(app, Role::Dialer, link_settings(link_settings_of, window))?;
         Ok(Session {
             link,
-            window,
-            task: Some(task),
+            end: SessionEnd {
+                window,
+                task: Some(task),
+            },
         })
     }
 
@@ -159,7 +225,25 @@ impl Session {
         &self.link
     }
 
+    /// The link, and the task of the layer under it.
+    pub fn into_parts(self) -> (Link, SessionEnd) {
+        (self.link, self.end)
+    }
+
     /// Wait for the end of the session. `Ok` when it ended with the link;
+    /// else the reason: [`ResumeExpired`] when the window ended.
+    pub async fn finish(self) -> anyhow::Result<()> {
+        self.end.finish().await
+    }
+}
+
+impl SessionEnd {
+    /// True when the layer has ended: the link above it ends too.
+    pub fn is_finished(&self) -> bool {
+        self.task.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Wait for the end of the layer. `Ok` when it ended with the link;
     /// else the reason: [`ResumeExpired`] when the window ended.
     pub async fn finish(mut self) -> anyhow::Result<()> {
         let Some(task) = self.task.take() else {
@@ -183,7 +267,7 @@ impl Session {
     }
 }
 
-impl Drop for Session {
+impl Drop for SessionEnd {
     fn drop(&mut self) {
         if let Some(task) = self.task.take() {
             task.abort();
@@ -222,6 +306,19 @@ impl Far {
     where
         C: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        Ok(self.take(carrier, link_settings_of).await?.1)
+    }
+
+    /// [`Far::accept`], with the id of the session that the carrier
+    /// started or resumed.
+    pub async fn take<C>(
+        &self,
+        carrier: C,
+        link_settings_of: link::Settings,
+    ) -> anyhow::Result<(SessionId, Option<Link>)>
+    where
+        C: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let accepted = far::accept(
             carrier,
             SessionRole::NODE,
@@ -232,6 +329,7 @@ impl Far {
         .await
         .map_err(failure)?;
         let (keeper, lost) = (self.keeper.clone(), self.lost.clone());
+        let id = accepted.established().id;
         if accepted.established().resumed {
             let notes = self.notes.clone();
             tokio::spawn(async move {
@@ -243,7 +341,7 @@ impl Far {
                     Err(why) => notes.lock().unwrap_or_else(|e| e.into_inner()).push(why),
                 }
             });
-            return Ok(None);
+            return Ok((id, None));
         }
         let (target, app) = tokio::io::duplex(PIPE);
         let link = link::from_io(
@@ -257,7 +355,7 @@ impl Far {
                 lost.fetch_add(1, Ordering::SeqCst);
             }
         });
-        Ok(Some(link))
+        Ok((id, Some(link)))
     }
 
     /// How many times a carrier was lost while its session stayed.

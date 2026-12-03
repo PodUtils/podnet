@@ -15,6 +15,7 @@ use podnet::link::{Link, Settings};
 use podnet::link_announce::{self as announce, Guard, Mesh};
 use podnet::link_ctl::{Hub, Slot};
 use podnet::mesh_announce::INTERVAL_MS;
+use podnet::session::ladder::Gate;
 
 use super::services::{services_of, Seal, ServiceArgs, Services, Streams};
 use super::CarrierArgs;
@@ -37,6 +38,8 @@ pub(crate) struct ListenArgs {
     pub(crate) address: String,
     #[command(flatten)]
     pub(crate) carrier: CarrierArgs,
+    #[command(flatten)]
+    pub(crate) resume: super::resume::ResumeArgs,
     /// The allow list: a file with one peer on each line, 4096 lines at most. A
     /// peer is the fingerprint that `podnet link status` shows, a `SHA256:`
     /// fingerprint, or a key in hex. The list is default deny: a peer that it
@@ -93,7 +96,8 @@ fn mode_of(carrier: &str, address: &str) -> Option<String> {
 }
 
 pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
-    args.address = super::apply_query(&args.address, &mut args.carrier)?;
+    let (address, plan) = super::resume::prepare(&args.address, &mut args.carrier, &args.resume)?;
+    args.address = address;
     let carrier = super::open_carrier(&args.carrier)?;
     let services: Services = Arc::new(services_of(
         args.to.as_deref(),
@@ -102,8 +106,14 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
     )?);
     let allow = AllowList::read(&args.allow)?;
     let me = Arc::new(identity::create(&identity::default_dir()?)?);
-    let mut door = super::listen_door(carrier, &args.address, &me, &allow).await?;
-    let address = door.address();
+    let mut entry = match &plan {
+        None => Entry::One(super::listen_door(carrier, &args.address, &me, &allow).await?),
+        Some(plan) => Entry::Many(super::resume::listen(plan, &args.carrier, &me, &allow).await?),
+    };
+    let address = match &entry {
+        Entry::One(door) => door.address(),
+        Entry::Many(doors) => doors.address_of(&args.carrier.carrier),
+    };
     let mode = mode_of(&args.carrier.carrier, &address);
     let hub = Hub::new(&me.fingerprint());
     hub.reserve(services.keys());
@@ -114,8 +124,14 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
         mesh
     });
     let control = super::start_control(&hub, args.control.as_deref())?;
+    let carriers = match &entry {
+        Entry::One(_) => Vec::new(),
+        Entry::Many(doors) => doors.addresses.clone(),
+    };
     let doc = serde_json::json!({
         "carrier": args.carrier.carrier,
+        "resume_s": plan.as_ref().map(|p| p.window.as_secs()),
+        "carriers": carriers.iter().map(|(c, a)| serde_json::json!({"carrier": c, "address": a})).collect::<Vec<_>>(),
         "address": address,
         "listen": address,
         "mode": mode,
@@ -138,6 +154,12 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
             None => address.clone(),
         };
         println!("podnet: link listening  {} {shown}", args.carrier.carrier);
+        for (carrier, at) in carriers.iter().skip(1) {
+            println!("podnet: link listening  {carrier} {at}");
+        }
+        if let Some(plan) = &plan {
+            println!("podnet: resume window   {} s", plan.window.as_secs());
+        }
         println!("podnet: fingerprint     {}", me.fingerprint());
         println!("podnet: allow list      {} entries", allow.len());
         if let Some(control) = &control {
@@ -153,29 +175,73 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
         let Ok(slot) = slots.clone().acquire_owned().await else {
             return Ok(());
         };
+        let held = |carrier: String, address: String| Held {
+            me: me.clone(),
+            allow: allow.clone(),
+            services: services.clone(),
+            hub: hub.clone(),
+            carrier,
+            address,
+            mesh: mesh.clone(),
+            weight: args.announce_weight,
+            seal: args.carrier.record.clone(),
+            session: None,
+        };
+        let door = match &mut entry {
+            Entry::One(door) => door,
+            Entry::Many(doors) => {
+                let taken = tokio::select! {
+                    _ = shutdown_signal() => return Ok(()),
+                    taken = doors.next() => taken,
+                };
+                let Some((name, accepted)) = taken else {
+                    return Ok(());
+                };
+                let held = held(name.clone(), doors.address_of(&name));
+                let gate = doors.gate.clone();
+                tokio::spawn(async move {
+                    resumed(&gate, &name, accepted, held).await;
+                    drop(slot);
+                });
+                continue;
+            }
+        };
         let accepted = tokio::select! {
             _ = shutdown_signal() => return Ok(()),
             accepted = door.accept_peer(Settings::default()) => accepted,
         };
         match accepted {
             Ok((link, proved)) => {
-                let held = Held {
-                    me: me.clone(),
-                    allow: allow.clone(),
-                    services: services.clone(),
-                    hub: hub.clone(),
-                    carrier: args.carrier.carrier.clone(),
-                    address: address.clone(),
-                    mesh: mesh.clone(),
-                    weight: args.announce_weight,
-                    seal: args.carrier.record.clone(),
-                };
+                let held = held(args.carrier.carrier.clone(), address.clone());
                 tokio::spawn(async move {
                     serve(link, proved, held).await;
                     drop(slot);
                 });
             }
             Err(err) => tracing::warn!(error = %format!("{err:#}"), "a peer could not connect"),
+        }
+    }
+}
+
+/// The doors of a listener: one carrier, or the carriers of --resume.
+enum Entry {
+    One(podnet::link::Door),
+    Many(super::resume::Doors),
+}
+
+/// A carrier of a door of --resume: a new session gets its link, served
+/// as each link; a resume joins its session.
+async fn resumed(gate: &Gate, name: &str, accepted: pod_link::Accepted, mut held: Held) {
+    match gate.accept(name, accepted.io, Settings::default()).await {
+        Ok(Some((link, status))) => {
+            held.session = Some(status);
+            serve(link, None, held).await;
+        }
+        Ok(None) => {}
+        Err(err) => {
+            tracing::warn!(error = %format!("{err:#}"), "a carrier could not join a session");
+            held.hub
+                .note_error(&format!("a carrier could not join a session: {err:#}"));
         }
     }
 }
@@ -191,6 +257,8 @@ struct Held {
     mesh: Option<Arc<Mesh>>,
     weight: Option<u32>,
     seal: Option<podnet::link_record::Options>,
+    /// The status of the resumable session of the link (--resume).
+    session: Option<Arc<podnet::session::ladder::Status>>,
 }
 
 /// One link: the hello, then the streams. A carrier that proved the key of
@@ -216,6 +284,9 @@ async fn serve(link: Link, proved: Option<PublicKey>, held: Held) {
     let slot: Slot = held
         .hub
         .hold(link.clone(), peer, &held.carrier, &held.address, "listener");
+    if let Some(status) = held.session.clone() {
+        slot.attach_session(status);
+    }
     // The guard stops the announcements and ends the route of the peer.
     let grant = held.allow.grant(&peer).unwrap_or_else(Grant::closed);
     let _guard = held
