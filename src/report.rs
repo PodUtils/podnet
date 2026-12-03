@@ -62,10 +62,19 @@ pub fn error_line(err: &anyhow::Error) -> String {
         // certificate that the door showed tells the cause.
         let hint = crate::hop::door_cert(issuer).hint();
         line.push_str(&format!("\npodnet: the MASQUE door failed; {hint}"));
-    } else if let Some(hop) = crate::hop::of(err) {
+    } else if let Some(hop) = crate::hop::of(err).filter(|_| dialed(err)) {
         line.push_str(&format!("\npodnet: the {hop} hop failed; {}", hop.hint()));
     }
     line
+}
+
+/// False for a usage fault (64) and a configuration fault (78): podnet
+/// refused the input before a dial, so no hop failed (GitHub #834).
+fn dialed(err: &anyhow::Error) -> bool {
+    !matches!(
+        crate::exit::code_of(err),
+        crate::exit::USAGE | crate::exit::CONFIG
+    )
 }
 
 /// The text of `err` and of each cause, joined with `: `, as `{:#}`
