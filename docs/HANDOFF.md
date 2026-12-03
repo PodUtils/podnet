@@ -8,8 +8,9 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 - podnet takes podcrates `v0.87.0` and `pod-unit` (T-638, T-219; COORD-150 #818). The test-machine scripts of
   podcrates are taken (`docs/hosted-sessions.md`, Test machines).
 - The record has no open entry. Each partial or blocked entry waits for podcrates, the owner or a run of `live`.
-- The release `v0.4.0-beta.22` is in preparation: the version bump and `docs/releases/v0.4.0-beta.22.md` are on the
-  local worktree branch `release-notes` (not pushed). PODLAB `v0.87.0` is in `.work/podlab-v0.87.0/`.
+- The release `v0.4.0-beta.22`: the bump and the notes are on `main` (`24c86a9a`; later commits change documents
+  only). `ci`, `live` and the full lane of `gate.yml` run on `main`. The black-box QA pass runs on a static build of
+  `24c86a9a` (`/opt/qa-022/`). Push only when `ci` is queued, not in progress: a push cancels `ci`.
 - T-637 is partial until a green job of the pod matrix in `ci`. T-658, T-659 and T-666 wait for a green `live`.
   T-694 (a retry after an HTTP 5xx of the WARP API in `live`) waits for COORD-162 #830 for the shared form.
 
@@ -17,10 +18,9 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 1. Read `ci`, `live`, `fuzz` and `secrets` on the newest push of `main`. `secrets` may name a new test vector: add
    its line to `.github/secrets-allow.txt` with the reason.
-2. Check and merge `release-notes`; push; wait for `ci` and `live`.
-3. The release gate: the full lane of `gate.yml`, and the black-box QA pass (`scripts/agent/qa-pass.md`, with the
-   artifact of `ci` and PODLAB). Triage each finding. Then the dry run of `release.yml`, `publish=v0.4.0-beta.22`,
-   `release-proofs.yml`, and the hand-off COORD issue. Then refresh the guide of #89 (T-001).
+2. Triage each `[qa 0.4.0-beta.22]` issue into an entry. Fix each P1 and P2 finding before the release.
+3. When `ci`, `live`, `gate.yml` pass and the QA findings allow it: the dry run of `release.yml`,
+   `publish=v0.4.0-beta.22`, `release-proofs.yml`, and the hand-off COORD issue. Then refresh the guide of #89 (T-001).
 
 ## Blockers
 
