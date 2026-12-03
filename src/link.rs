@@ -63,7 +63,7 @@ pub fn accept_fault(error: CarrierError) -> anyhow::Error {
 }
 
 /// [`carrier_fault`] on `side`. A refused key is one line of podnet
-/// ([`words::key_refused`], T-719): the key once and the next step, with
+/// (`words::key_refused`, T-719): the key once and the next step, with
 /// no cause under it. The text of `pod-link` goes to the debug log.
 pub fn fault_at(error: CarrierError, side: Side) -> anyhow::Error {
     if let Some(line) = words::key_refused(&error, side) {
