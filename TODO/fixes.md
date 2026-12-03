@@ -19638,7 +19638,8 @@ cargo test --workspace a_closed_port_exits_69_at_once_on_the_udp_carriers
 
 ## Done
 
-2026-12-03, commit `95f9baa2`. `link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener exits 69 in 0.2 s
+2026-12-03, commits `95f9baa2` and `e4738501` (the probe asks `policy::permit` first; `tests/egress_policy.rs`
+passes). `link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener exits 69 in 0.2 s
 with `the quic carrier: no listener answers at 127.0.0.1:19099: check the address and the port, and that podnet link
 listen runs there`. In a network namespace with no route (`unshare -rn`, the case of the lab no-loopback) both exit 69 at
 once with `no route reaches 127.0.0.1:19099: the network is unreachable from this host; ...`.
