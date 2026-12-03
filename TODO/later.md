@@ -2652,3 +2652,44 @@ session comes up after the back-off), `router_split_tcp_bad_values_exit_78_with_
 router tests of the lib.
 
 
+
+# T-645: ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780)
+
+**Source:** GitHub #780 (https://github.com/PodUtils/podnet/issues/780), COORD-135; the answer of podcrates `v0.87.0`
+(PodUtils/podcrates@T-1505, PodUtils/podcrates@T-1506); T-129, its Done.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`serve --acme` and `git serve --acme` (T-129) make an account with no contact: the CA cannot warn the owner of a
+certificate before its end or about a problem. The only proof of a whole order is the Pebble step of `live.yml`. The
+release notes of podcrates `v0.87.0` for podnet: "`--acme-email` as
+`Acme::new(..)?.with_contacts(vec![Contact::mailto(email)?])`; the feature `standin` of `pod-acme` gives a stand-in CA for
+the tests of `podnet-serve` (`Standin::start(provider, Plan::new(addr))`)."
+
+## Premise
+
+- Read on 2026-12-03 at the tag `v0.87.0`: `pod_acme::Contact` (`mailto`, `parse`, `as_str`), `Acme::with_contacts`, the
+  stand-in `pod_acme::standin::{Standin, Plan, Seen}` (feature `standin`, for `[dev-dependencies]` alone), and its tests
+  `PodUtils/podcrates:crates/pod-acme/tests/standin.rs` (a whole order, a refused contact, the contacts of an account that exists).
+- The glue of podnet is `crates/podnet-serve/src/acme.rs` (`open`, `start`, `serve_tls`) and `src/cli/cmd/acme.rs`
+  (`AcmeOpts`, `bind_acme`). Nothing was run for this entry before the work.
+
+## Approach
+
+1. `--acme-email ADDRESS` in `AcmeOpts` (it needs `--acme`): `podnet::acme::contact` gives `Contact::mailto`, and a bad
+   address exits 64 before a listener or a state. `open` takes the contacts.
+2. `pod-acme` with the feature `standin` in the `[dev-dependencies]` of `podnet-serve`. A test of the glue against the
+   stand-in: the listener of `serve_tls`, the order by TLS-ALPN-01, the kept chain, and the contact of the account; a
+   contact that the CA refuses exits 69 and names it.
+3. `docs/serve.md` and the help.
+
+## Prove
+
+```sh
+cargo test -p podnet-serve --lib acme
+```
