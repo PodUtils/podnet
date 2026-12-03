@@ -69,7 +69,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).
    - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803). The IRC and Syncthing
-     codecs of the roads wait for podcrates (COORD-151 #819; the MQTT road takes `pod-wormhole`'s codec, T-679).
+     codecs of the roads wait for podcrates (COORD-151 #819).
    - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`). The Trojan service
      is done. `docs/link.md` describes the built part. `docs/decisions.md`,
      2026-11-12, The link workstream, has the calls and the asks for podcrates.
