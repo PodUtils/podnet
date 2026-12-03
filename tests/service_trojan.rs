@@ -211,6 +211,19 @@ async fn a_session_carries_bytes_both_ways() {
     assert!(back == payload, "the echo is the payload");
 }
 
+/// A stream that does not open: its name, the wire, sent as it is (true)
+/// or over TLS, the exit code (0: no fault), the words of the line, and
+/// whether the static answer comes back.
+type Refusal = (&'static str, Vec<u8>, bool, i32, &'static str, bool);
+
+/// The variables of the environment, the exit code (0: the service starts)
+/// and the words of the line.
+type Setting<'a> = (&'a [(&'a str, &'a str)], i32, &'a str);
+
+/// A setting of the command: the word of `--service`, the variables, the
+/// exit code and the words of the line.
+type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], i32, &'a str);
+
 /// One rule for each stream that does not open: its class, the static
 /// answer or no byte back, no dial, and one line with no password.
 #[tokio::test]
@@ -222,9 +235,7 @@ async fn a_stream_that_does_not_open_gets_its_class_and_one_line() {
     udp[58] = 0x03;
     let mut command = request(PASSWORD, "h.example", 22).unwrap();
     command[58] = 0x07;
-    // The wire, sent over TLS (false) or as it is (true), the exit code
-    // (0: no fault), the words of the line, and the static answer back.
-    let table: [(&str, Vec<u8>, bool, i32, &str, bool); 7] = [
+    let table: [Refusal; 7] = [
         (
             "another password",
             request("another made-up password", "h.example", 22).unwrap(),
@@ -339,9 +350,7 @@ fn the_password_and_the_certificate_come_from_the_environment() {
     let file = file.to_str().unwrap();
     let missing = dir.path().join("missing.pem");
     let missing = missing.to_str().unwrap();
-    // The variables, and the exit code (0: the service starts) with the
-    // words of the line.
-    let table: [(&[(&str, &str)], i32, &str); 7] = [
+    let table: [Setting; 7] = [
         (&[], 64, PASSWORD_FILE_VARIABLE),
         (
             &[
@@ -606,7 +615,7 @@ fn a_bad_setting_of_the_service_exits_before_it_listens() {
     std::fs::write(&allow, host.fingerprint()).unwrap();
     let (chain, key, _) = pki(host.dir.path());
     let (chain, key) = (chain.to_str().unwrap(), key.to_str().unwrap());
-    let cases: [(&str, &[(&str, &str)], i32, &str); 3] = [
+    let cases: [Case<'_>; 3] = [
         ("trojan", &[], 64, PASSWORD_FILE_VARIABLE),
         (
             "trojan",
