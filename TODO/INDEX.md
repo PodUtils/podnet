@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**644 entries: 3 open, 7 partial, 23 blocked, 611 done.**
+**644 entries: 3 open, 7 partial, 22 blocked, 612 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 2 | 3 | 95 | 100 |
+| P1 | 0 | 2 | 2 | 96 | 100 |
 | P2 | 2 | 3 | 10 | 318 | 333 |
 | P3 | 1 | 2 | 10 | 197 | 210 |
-| **All** | 3 | 7 | 23 | 611 | 644 |
+| **All** | 3 | 7 | 22 | 612 | 644 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |

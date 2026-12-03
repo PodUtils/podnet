@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 644 entries: 3 open, 7 partial, 23 blocked, 611 done.
+`TODO/INDEX.md` holds 644 entries: 3 open, 7 partial, 22 blocked, 612 done.
 
 ## State
 
@@ -60,8 +60,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
      module with the ALPN `argotunnel` in `tests/standin/`; `pod-cloudflare` is taken, so no file of it is frozen.
    - T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-488 and T-414 (blocked on COORD-144 #802), and
      T-415 (partial: it waits for a recurrence in `live`).
-3. **M6, the services:** the open asks of the owner for `podnet route`: T-636 (GitHub #812, egress behind a proxy). T-219 and T-220 are blocked
-   (item 7); T-478 is in item 2.
+3. **M6, the services:** the open asks of the owner for `podnet route`: T-636 (GitHub #812, egress behind a proxy). T-220 is blocked (item
+   7); T-478 is in item 2.
 4. **M7, the pods:** T-637 (GitHub #813, a CI matrix of `podnet pod` beside `podvm`).
 5. **M8, the overlays:** T-114 and T-115 (blocked: a shared headscale harness, COORD-130 #760) and T-586 (blocked:
    `pod-link` p2p).
@@ -77,7 +77,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
      `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: needs a captured exchange of the official
      client), T-005 and T-007 (#161) and T-006 (#222): crates.io, decided again at the first stable release; T-374
      (#497) and T-375 (#498).
-7. **The asks of cfb:** T-219 and T-220 (blocked on `pod-unit`, `pod-relay`).
+7. **The asks of cfb:** T-220 (blocked on `pod-relay`). The service unit is done (`podnet service`, through `pod-unit`).
 8. **The asks of podswarm (PodUtils/podcrates#125), after podnet's own work (each has a fallback in podswarm):** N-4
    (one flow over several uplinks) is answered in `docs/router.md`: per flow only; the optional packet sidecar (feature
    `sidecar`, off by default) adds per-flow link bonding.

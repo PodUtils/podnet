@@ -2223,7 +2223,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:422-424`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:175` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:178` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-144`).
 - Not measured: two real users (a registration is spent).
 
@@ -3129,7 +3129,7 @@ sends no SIGTERM, waits the full timeout and sends SIGKILL.
 
 - `crates/podnet-core/src/detach.rs:166-192` (`child_begin` reads the variable). `:536-543` sets 4 detach variables and not this one.
   `crates/podnet-core/src/detach/supervise.rs:120` is the only writer (the supervisor).
-- `crates/podnet-core/src/autostart.rs:177-181` copies each `PODNET_` variable except `PODNET_ERROR_PROGRAM`.
+- `crates/podnet-core/src/autostart.rs:104-108` copies each `PODNET_` variable except `PODNET_ERROR_PROGRAM`.
 - `crates/podnet-core/src/detach.rs:714-721` (`targets()` gives `Vec::new()` for this record).
 - The default start (restart on) runs `--detach-supervise`: the supervisor sets the variable for its own child, so that
   path is right. The defect needs `--no-restart`. I did not run it.
@@ -4038,7 +4038,7 @@ above. The check to satisfy is: no other user can connect, at any instant.
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
 - The defaults in `/tmp`: `src/cli/cmd/net/mod.rs:80`, `src/cli/cmd/net/mod.rs:97` and
   `src/cli/cmd/net/mod.rs:177` (and `/tmp/podnet-vnet.switch` at `src/cli/cmd/net/mod.rs:248`).
-- `libc` is a dependency (`Cargo.toml:205`, `crates/podnet-netns/Cargo.toml:24`). No code calls
+- `libc` is a dependency (`Cargo.toml:208`, `crates/podnet-netns/Cargo.toml:24`). No code calls
   `renameat2` yet.
 - T-186 (done, GitHub #385) added `claim_unix_path` and `bind_claimed`. They do not cover the interval.
   GitHub #306 (closed) fixed the inbound directory of `accept.rs` only.
@@ -13935,10 +13935,10 @@ the relay leg works gives exit 0.
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
   `Report::ok` (`src/doctor.rs:269`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
-  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:297`) lists three legs only.
+  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:298`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:215`) and `docs/cli.md:139` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:218`) and `docs/cli.md:139` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13947,10 +13947,10 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:215` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:218` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:297`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:298`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -14212,7 +14212,7 @@ podnet logs nosuchname                 podnet: no log of nosuchname at ...: No s
   in `connect.rs:219` (the seccomp path), `kernel_serve.rs`, `frontdoor.rs`, `udp.rs`, `netns/backend.rs` and
   `netns/udpflow.rs`. Not found: why the seccomp path calls it twice for one connect (a retry of the notification, or
   two routes for one flow). Not measured with a debugger.
-- Read: `src/cli/cmd/autostart.rs:138` calls `autostart::remove(&name, ...)?` and gives its error no class: exit 1.
+- Read: `src/cli/cmd/autostart.rs:145` calls `autostart::remove(&name, ...)?` and gives its error no class: exit 1.
   `stop` and `logs` give an unknown name the class 69.
 - The code is podnet's own.
 
