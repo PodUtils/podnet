@@ -169,6 +169,13 @@ A policy file (`rules.json`):
 | `family` | no (`any`) | `any`, `ipv4` or `ipv6`: the family of the resolved address. A name has `any` until it resolves. |
 | `action` | yes | `direct`, `proxy`, `relay`, `refuse` or `queue`. |
 
+A key that the table does not list is an error, at each level: the file
+exits 78 with the path of the key and the known keys of its object, for
+example `rules[0].famly: the key is not known; the known keys are name,
+host, port, family, action`. `rules check`, `PODNET_POLICY`, the `egress`
+object of `PODNET_NODE_CONFIG` (`egress.rules[0].famly`) and
+`podnet init check` apply the same check, so a check and a run agree.
+
 `podnet bench` sends its requests through the policy: a refused destination
 is an error of each request. `podnet rules check` names each rule that an
 earlier rule covers, and exits 78 when a later rule is unreachable. A file
@@ -207,7 +214,9 @@ policy it exits 78.
 ```
 
 `schema` is 1 and `kind` is `podnet.ci-egress/1`; the older form `"schema": "podnet.ci-egress/1"` is read too. Another
-value exits 78. `udp` is `false` when it is not given.
+value exits 78. `udp` is `false` when it is not given. The known keys are
+`schema`, `kind` and `hosts`, and `host`, `port` and `udp` for each need.
+Another key exits 78 with its path, for example `hosts[0].upd`.
 
 `podnet forge clone --seed PATH --expect HASH DEST` clones a local
 content-addressed seed with the `file` protocol only, verifies the commit

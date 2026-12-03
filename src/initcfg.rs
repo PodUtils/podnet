@@ -220,7 +220,7 @@ impl NodeConfig {
             "default": self.egress.default,
             "rules": self.egress.rules,
         });
-        crate::policy::Policy::parse(&policy.to_string())
+        crate::policy::Policy::parse_at(&policy.to_string(), "egress")
             .map_err(|e| InitError::Schema(format!("the egress policy: {e}")))?;
         Ok(())
     }
