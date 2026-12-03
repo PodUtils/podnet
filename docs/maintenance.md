@@ -304,6 +304,10 @@ Facts about `live.yml`:
   `grep` the suffix `|| true` where no match is normal.
 * A step that fails stops the steps after it. The evidence of the later
   steps then comes from the next run.
+* A step that fails at the quota of the quick-tunnel service (HTTP 429) or
+  at WARP's door (T-587) gives a warning and passes. A step with sub-steps
+  handles each cause itself (skip, n.a.): a FAIL verdict of a sub-step
+  (`FAIL ...` or `step NAME: FAIL`) keeps the step red (T-659).
 * The log is public: `scripts/live-run.sh` masks the tunnel names and the
   WARP device. A new step must not print a token, a device id or a host.
 * The job sets `RUST_LOG=podnet=info`. `RUST_LOG` has priority over `-v`:

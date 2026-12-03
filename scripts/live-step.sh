@@ -8,8 +8,44 @@
 # because WARP's door shows a certificate of Let's Encrypt (T-587) gives a
 # warning and passes too. Each other failure keeps its exit code.
 #
+# T-659: a cause excuses only the command that met it. A step that gives a
+# FAIL verdict of a sub-step keeps its exit code, also with the line of a
+# cause of another sub-step in its output. A FAIL verdict is a line that
+# starts with "FAIL " (scripts/doc-commands.py) or a line with
+# "step NAME: FAIL" (scripts/test_in_box.sh). A script with sub-steps
+# handles each cause itself (skip, n.a.).
+#
 #   shell: bash scripts/live-step.sh {0}
 set -u
+
+# excuse LOG RC: give the exit code of the step. Print the warning of a
+# cause, and set LIVE_QUICK_REFUSED=1 for the quota.
+excuse() {
+    local log=$1 rc=$2
+    if [ "$rc" -eq 0 ]; then
+        return 0
+    fi
+    if grep -Eq '^FAIL |step [^:]+: FAIL( |$)' "$log"; then
+        echo "live-step: a sub-step gave FAIL; the cause of another sub-step does not excuse it (T-659)"
+        return "$rc"
+    fi
+    if grep -q 'quick-tunnel service returned HTTP 429' "$log"; then
+        echo "::warning::the quick-tunnel service refuses this runner for now (HTTP 429); the step is not measured (T-589)"
+        if [ -n "${GITHUB_ENV:-}" ]; then
+            echo "LIVE_QUICK_REFUSED=1" >> "$GITHUB_ENV"
+        fi
+        return 0
+    fi
+    if grep -q "WARP's door shows a certificate of Let's Encrypt" "$log"; then
+        # T-587: WARP's door shows a certificate of Let's Encrypt in place of
+        # its key at times (an outage of WARP's side, T-406); podnet names it
+        # and cannot go around it.
+        echo "::warning::WARP's door shows a certificate of Let's Encrypt in place of its key; the step is not measured (T-587, T-406)"
+        return 0
+    fi
+    return "$rc"
+}
+
 script=$1
 log=$(mktemp)
 # The output goes to a file, and tail streams it until the step ends: a
@@ -19,19 +55,7 @@ bash --noprofile --norc -eo pipefail "$script" > "$log" 2>&1 &
 step=$!
 tail -n +1 -f --pid="$step" "$log"
 wait "$step"
+excuse "$log" "$?"
 rc=$?
-if [ "$rc" -ne 0 ] && grep -q 'quick-tunnel service returned HTTP 429' "$log"; then
-    echo "::warning::the quick-tunnel service refuses this runner for now (HTTP 429); the step is not measured (T-589)"
-    if [ -n "${GITHUB_ENV:-}" ]; then
-        echo "LIVE_QUICK_REFUSED=1" >> "$GITHUB_ENV"
-    fi
-    rc=0
-elif [ "$rc" -ne 0 ] && grep -q "WARP's door shows a certificate of Let's Encrypt" "$log"; then
-    # T-587: WARP's door shows a certificate of Let's Encrypt in place of its
-    # key at times (an outage of WARP's side, T-406); podnet names it and
-    # cannot go around it.
-    echo "::warning::WARP's door shows a certificate of Let's Encrypt in place of its key; the step is not measured (T-587, T-406)"
-    rc=0
-fi
 rm -f "$log"
 exit "$rc"

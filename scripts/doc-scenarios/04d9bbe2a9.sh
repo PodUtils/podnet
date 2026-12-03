@@ -10,7 +10,7 @@ setup() {
 }
 
 check() {
-    echo "b608276df5ae2c662b8d264184563b252d50684389833607b2bd02249ffa3b04  ${TMPDIR:-/tmp}/tuic-server-v2" |
+    echo "e4bedb20539a59198c8547050dee3320514a8e8c1f2b7a8239e3757319b9bbf0  ${TMPDIR:-/tmp}/tuic-server-v2" |
         sha256sum -c -
     test -x "${TMPDIR:-/tmp}/tuic-server-v2"
 }

@@ -162,19 +162,25 @@ different transports for `nc`, so the command line takes one of them.
 
 ### The reference server
 
-The reference server is `tuic-server` `1.5.2` of `Itsusinn/tuic` (stable release, replacing the removed
-`v2.0.0-dev10` prerelease). The release asset `tuic-server-x86_64-linux-musl` is fetched and verified by SHA-256:
+The reference server is `tuic-server` `2.1.0` of `Itsusinn/tuic`, the newest release. The release asset
+`tuic-server-x86_64-linux-musl` is downloaded and its SHA-256 is compared with the pin:
 
 ```sh
+pin=v2.1.0
 curl -fsSL -o "${TMPDIR:-/tmp}/tuic-server-v2" \
-  "https://github.com/Itsusinn/tuic/releases/download/v1.5.2/tuic-server-x86_64-linux-musl"
+  "https://github.com/Itsusinn/tuic/releases/download/$pin/tuic-server-x86_64-linux-musl" ||
+  { echo "tuic-server $pin: no download; at HTTP 404 upstream deleted it: pin a current release" >&2; false; }
 sha256sum "${TMPDIR:-/tmp}/tuic-server-v2"
 chmod +x "${TMPDIR:-/tmp}/tuic-server-v2"
 ```
 
 ```text
-b608276df5ae2c662b8d264184563b252d50684389833607b2bd02249ffa3b04  tuic-server-v2
+e4bedb20539a59198c8547050dee3320514a8e8c1f2b7a8239e3757319b9bbf0  tuic-server-v2
 ```
+
+Upstream deletes old releases (`v2.0.0-dev10` and `1.5.2` are gone). When the download fails, the block prints one
+line with the pin and the cause. Then pin a current release: its URL, its SHA-256 and its version here and in
+`scripts/doc-scenarios/dcf8f69035.sh`.
 
 The binary says:
 
@@ -183,7 +189,7 @@ The binary says:
 ```
 
 ```text
-1.5.2
+tuic-server 2.1.0
 ```
 
 The test writes a self-signed certificate and this configuration, starts the binary with `-c`, and waits for its
@@ -217,9 +223,9 @@ Without `TUIC_SERVER` the test prints a named skip. `scripts/ci/reference-tests.
 variable is absent.
 
 ```text
-tuic reference: server=tuic-server-v2 version=tuic-server 2.0.0-dev10 udp=127.0.0.1:33661 tcp=127.0.0.1:39957 datagrams=200 tcp_bytes=21 link_dropped=4 link_passed=70 loss=5.4% queue=QueueStats { max_pending: 64, full: 7 }
+tuic reference: server=tuic-server-v2 version=tuic-server 2.1.0 udp=127.0.0.1:53880 tcp=127.0.0.1:41811 datagrams=200 tcp_bytes=21 link_dropped=4 link_passed=73 loss=5.2% queue=QueueStats { max_pending: 64, full: 7 }
 test the_reference_tuic_server_carries_udp_at_loss_and_tcp ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.09s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.05s
 ```
 
 All 200 datagrams came back once, the TCP echo returned its 21 bytes, and the queue reached its bound of 64 with no
@@ -424,7 +430,7 @@ reports `"state": "enrolment failed"` with `"failure_kind": "enrolment"`, or `"s
 | A stock HTTP/3 client completes a request | done | `quic_h3_stock`, quic-go v0.59.0, 200 |
 | A qlog shows the control stream | done | `quic_qlog`, `stream_id=3` |
 | `doctor` prints the congestion profile | done | `doctor --quick`, `h3-shape` |
-| UDP echo through TUIC at 5 percent loss with the queue bound | done | `quic_tuic`, 200 of 200, `max_pending=64`; `quic_tuic_reference`, tuic-server 2.0.0-dev10, 200 of 200 |
+| UDP echo through TUIC at 5 percent loss with the queue bound | done | `quic_tuic`, 200 of 200, `max_pending=64`; `quic_tuic_reference`, tuic-server 2.1.0, 200 of 200 |
 | A Juicity client completes a session against a reference server | done | `quic_juicity_reference`, v0.5.0, UDP and TCP |
 | A Juicity client opens a new connection after 30 streams | done | `quic_juicity`, server counts 2; `quic_juicity_reference`, 32 streams, 2 connections |
 | One TUIC implementation, with the dedupe recorded | done as a port | `src/roads/tuic/`; the podssh follow-up is the file list above |
