@@ -19286,7 +19286,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19294,19 +19294,32 @@ The line rounds the value down to whole minutes, so it names a value in the rang
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/session.rs` (`check_window`, `parse_window`) and `deadline::span` of `pod-session`.
+- The cause: `check_window` named the window with `pod_session::deadline::span`. `span` rounds down to whole minutes (from
+  120 s) and to whole hours (from 2 h with no minutes), so 599 s gave `9 min` and 259201 s gave `72 h`.
 
 ## Approach
 
-1. Name the value as given (or in seconds when it is not a whole number of minutes).
-2. A table test of the values at the two ends of the range and one second outside each.
+1. `session::window_words` names a window with no rounding: `N h` or `N min` for a whole number of hours or minutes, else
+   `N s`. `check_window` and the lines of `session::ladder` use it. `span` of `pod-session` stays as it is: its rounding
+   suits its other lines.
+2. A table test of the values at the two ends of the range and one second (or one unit) outside each.
 
 ## Prove
 
 ```sh
-cargo test --workspace the_line_of_a_window_out_of_range_names_the_given_value
+cargo test --test link_resume the_line_of_a_window_out_of_range_names_the_given_value
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 4a0ef9d4 (branch `qa-link`).
+- Result: `--resume=259201` exits 64 with `--resume: the window of 259201 s is out of the range 10 min to 72 h`; `--resume=599s`
+  with `the window of 599 s`; `--resume=73h` with `the window of 73 h`.
+- Test: `tests/link_resume.rs::the_line_of_a_window_out_of_range_names_the_given_value`
+  (`cargo test --test link_resume`): ok (10 rows: 600, 10m, 259200 and 72h pass; 599, 599s, 9m, 259201, 4321m and 73h exit
+  64 with the value).
 
 # T-708: autostart add: the error line tries and names launchctl (macOS) on a Linux host
 
