@@ -5863,6 +5863,19 @@ podnet warp register
   Usage: podnet warp register [OPTIONS]
 
   Options:
+    --team-token TOKEN
+        Enrol a new device in a Zero Trust team with this team token (a JWT of
+        Cloudflare Access). Prefer the variable or --team-token-file: a value
+        on the command line is in the process list. An expired or malformed
+        token exits 78 before any request. With a saved device, it has no
+        effect. Variable: PODNET_WARP_TEAM_TOKEN.
+    --team-token-file PATH
+        Read the team token from this file (this user's, mode 0600). Variable:
+        PODNET_WARP_TEAM_TOKEN_FILE.
+    --team-sni NAME
+        The MASQUE TLS name of the team device in place of zt-masque.DOMAIN
+        (DOMAIN: the host of the iss of the token). The identity file keeps it;
+        --masque-sni has priority. Variable: PODNET_WARP_TEAM_SNI.
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
         uses the same device. Default: warp.json in the state directory (see
@@ -16030,6 +16043,16 @@ ENVIRONMENT
       (model PC, locale en_US, no name). A bad value is a usage error (exit
       64). A saved device does not change. Used by: warp (each command that
       registers a device), tunnel --transport warp.
+  PODNET_WARP_TEAM_TOKEN, PODNET_WARP_TEAM_TOKEN_FILE, PODNET_WARP_TEAM_SNI
+      The value of --team-token, --team-token-file and --team-sni: a new device
+      of a Zero Trust team. The token is a JWT of Cloudflare Access; it goes on
+      the registration of a new device only, and podnet writes it to no file.
+      The file must be of this user with the mode 0600 (else exit 71; missing:
+      exit 66). A malformed or expired token exits 78 before any request. The
+      two token forms together, or a token with --ephemeral, are a usage error
+      (exit 64). The MASQUE TLS name is zt-masque.DOMAIN (the host of the iss
+      of the token), or the value of --team-sni; --masque-sni has priority.
+      With a saved device, they have no effect. Used by: warp register.
   PODNET_WARP_FRAGMENT, PODNET_WARP_FRAGMENT_SIZE
       The value of --fragment-client-hello (off, record or sni) and
       --fragment-size (N or MIN-MAX, 16 to 4096 bytes; default 64-160): the TLS
@@ -18389,6 +18412,50 @@ podnet warp down                    # stop it
   `warp rotate` and new sessions do not register. `--ephemeral`, a new
   `--listen-identity` file and `warp export` each register one device.
 
+## Zero Trust team
+
+`warp register` enrols a new device in a Zero Trust team (a Cloudflare One
+organization) with a team token (GitHub #149):
+
+```sh
+export PODNET_WARP_TEAM_TOKEN="$(cat team.jwt)"
+podnet warp register                                 # a new device of the team
+podnet warp register --team-token-file team.jwt      # the token of a file (mode 0600)
+podnet warp register --team-token-file team.jwt --team-sni door.example.com
+```
+
+* The token is a JWT of Cloudflare Access. `--team-token TOKEN`
+  (`PODNET_WARP_TEAM_TOKEN`) or `--team-token-file PATH`
+  (`PODNET_WARP_TEAM_TOKEN_FILE`) gives it. Use the variable or the file:
+  a value on the command line is in the process list. The file must be a
+  regular file of this user with the mode 0600 (else exit 71; a missing
+  file exits 66). podnet hides the token in each error line, and writes it
+  to no file.
+* podnet reads `iss`, `aud` and `exp` of the token, and checks no
+  signature: the WARP API decides. A malformed token, or a token whose
+  `exp` is past, exits 78 before any request; the line gives the expiry
+  date. The domain of the team is the host of `iss`.
+* The token goes on the `POST /reg` of a new device only, as the header
+  `CF-Access-Jwt-Assertion` (`pod-warp`, `Api::with_team`). The enrolment
+  of the MASQUE key and the later calls use the token of the device. A
+  refusal of the API exits 69 (HTTP 429: 75).
+* With a saved device in the identity file, the team flags have no
+  effect, and podnet reads no token (`-v` shows one debug line).
+* The identity file records `"team": {"domain": DOMAIN, "enrolled_at":
+  SECONDS}` (and `"sni"` with `--team-sni`), never the token. `warp
+  register` and `warp status` print the line `team DOMAIN`; `warp status
+  --json` has the key `team` (`null` for a consumer device).
+* The MASQUE TLS name of a team device is `zt-masque.DOMAIN`, or the name
+  of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni` has
+  priority. The name `zt-masque.DOMAIN` comes from the issue; no capture of
+  a team session measured it.
+* Usage errors (exit 64): `--team-token` with `--team-token-file` (also
+  through their variables), a team token with `--ephemeral` or with
+  `PODNET_STATE_DIR=none` and no `--identity` (a team device is kept), and
+  `--team-sni` with no token.
+* `warp license` on a team device exits 78: a team device has no license
+  of its own.
+
 ## Proxy
 
 * `podnet warp proxy` listens on `tcp://127.0.0.1:40000` by default. Use
@@ -18877,6 +18944,39 @@ one line with the cause and the next step (`use --backend seccomp`) and exit 3, 
 `backend` null, `hold` `none` and that line as `reason`. Where `auto` takes `seccomp` because `netns` cannot
 run, the line of `--name-backend` does not give `--backend netns` as a next step. When a program and WARP are the goal, use
 `podnet warp run` and `podnet warp exec` ([warp.md](warp.md)): they run a pod over WARP.
+
+
+## `podnet pod` and `podvm`
+
+podrunner holds the egress of a `podvm` unit with `podnet pod -x http://unix:EGRESS -- podvm run ...`.
+`scripts/pod-podvm-matrix.sh` (T-637) tests `podnet pod` beside and inside a unit of a pinned release of
+`podvm`, on one tier of `podvm`:
+
+| Tier | `podvm run` | The rung that `podvm inspect` must give |
+| --- | --- | --- |
+| `namespace` | no tier flag; the host must give user namespaces | `namespace` |
+| `userland` | `PODVM_USERNS=0` and `--tmpfs /tmp` | `userland` (a static program runs on the native-static rung) |
+| `syscall` | `--podvm-tier=syscall` | `userland`, tier `syscall` |
+
+Each tier has four rows: `beside-netns` and `beside-seccomp` (`podnet pod` starts `podvm run`), and
+`inside-netns` and `inside-seccomp` (`podvm run` starts `podnet pod` in the unit). The program of the
+unit is a static program (`scripts/pod-podvm-payload.c`). It connects `10.255.0.1` through the hold, and on
+the `seccomp` rows it listens on a port of `127.0.0.1`. A row passes when the pod gives the exit code of the
+program (no `SIGSYS` of a trap collision), the stand-in proxy got the `CONNECT`, the inbound socket of the
+`seccomp` backend answered during the run, and no inbound socket and no process of the row stay after the
+exit. The script prints one row for each case and one verdict line: `pass`, `fail`, or `skip` with the
+reason (a tier that `podvm` does not enter on this host). Exit codes: 0 pass, 1 fail, 3 skip, 64 usage.
+`inside-seccomp` on the `userland` and `syscall` tiers is a known fault (T-660): the row names it and does
+not fail the verdict.
+
+```sh
+sh scripts/pod-podvm-matrix.sh get .work/podvm
+sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm ./podnet namespace
+```
+
+`./podnet` must be a static binary for the `inside` rows. The job `pod-podvm` of `ci.yml` runs each tier
+with the static binary of the job `static`, and checks that a `podnet pod` killed with `SIGKILL` fails
+the check (`--plant kill`).
 
 <!-- document: docs/networks.md -->
 

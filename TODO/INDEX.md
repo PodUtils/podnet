@@ -34,21 +34,21 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**644 entries: 4 open, 7 partial, 22 blocked, 611 done.**
+**644 entries: 4 open, 8 partial, 21 blocked, 611 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 3 | 3 | 9 | 318 | 333 |
+| P2 | 3 | 4 | 8 | 318 | 333 |
 | P3 | 1 | 2 | 10 | 197 | 210 |
-| **All** | 4 | 7 | 22 | 611 | 644 |
+| **All** | 4 | 8 | 21 | 611 | 644 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
 | [T-001](deferred.md) | P3 | S | M9 | chore | blocked | Tracking: dev work in a sandbox with basic networking, and launch once and forget (GitHub #89) |
 | [T-002](deferred.md) | P2 | M | M9 | feature | done | `warp proxy --l4`: the L4 door answers 403 to each form of the CONNECT (GitHub #140) |
-| [T-003](deferred.md) | P2 | S | M9 | feature | blocked | `warp register`: enrol through a Zero Trust team token (GitHub #149) |
+| [T-003](deferred.md) | P2 | S | M9 | feature | partial | `warp register`: enrol through a Zero Trust team token (GitHub #149) |
 | [T-004](deferred.md) | P3 | M | M9 | feature | done | TLS: send an encrypted ClientHello on the hops that publish a config (GitHub #151) |
 | [T-005](deferred.md) | P2 | S | M9 | release | blocked | crates.io: publish the library and the CLI (GitHub #161) |
 | [T-006](deferred.md) | P2 | S | M9 | release | blocked | crates.io: the workspace version and the `podnet-netns` requirement are prereleases (GitHub #222) |

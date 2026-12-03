@@ -153,7 +153,7 @@ door.
 **Milestone:** M9
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -246,7 +246,7 @@ cargo test -p podnet --lib warp::team
 cargo test -p podnet --test warp_team
 ```
 
-## Blocker
+## Start condition
 
 The rest of the issue: `Account` of `pod-warp` gets `managed` and
 `organization` (PodUtils/podcrates@T-1690), and podnet prints them and
