@@ -17856,6 +17856,13 @@ cargo test --lib -p podnet a_pair_name_with_an_upper_case_letter_exits_64
 
 2026-11-27, commit `9f046fe`. Updated `src/relay_reverse/pairfile.rs` and `src/cli/cmd/relay.rs` so every pair-name entry point checks names through `check_pair_name` and exits 64 with `is not a pair name (upper-case letters are not allowed)` on ASCII upper-case letters. Filed COORD-142 (#800) for `pod-core::names::check_node_name`. Test `relay_reverse::pairfile::tests::a_pair_name_with_an_upper_case_letter_exits_64`: control before fix failed with `"UPPER" must fail: "/tmp/.tmpMP0Aw9/pair-UPPER.json"`; after fix `cargo test --lib -p podnet a_pair_name_with_an_upper_case_letter_exits_64` passes (1 passed, 0 failed).
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#800 ask 3, PodUtils/podcrates@T-1682):
+`pod_core::names::check_node_name` (`pod_relay::relay::check_node_name`) refuses an upper-case ASCII letter, with
+`"UPPER" is not a pair name ('U' is not allowed: the relay takes only lower-case letters)`. `check_pair_name` of
+`src/relay_reverse/pairfile.rs` is removed: `pairfile::file_of` calls the crate's check (exit 64). The test
+`relay_reverse::pairfile::tests::a_pair_name_with_an_upper_case_letter_exits_64` takes the words of the crate;
+`cargo test -p podnet --lib relay_reverse::pairfile` passes (4 passed).
+
 # T-627: serve: --add-user writes the notice of a foreground server
 
 **Source:** GitHub #793 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `printf '%s\n' 'pw-alice-123' | podnet serve --add-user alice:read --users users` (stdin not a terminal) writes `podnet serve runs in the foreground until a stop signal ... add --detach ... or --run-for SECS` before `the user alice (read) is in users`, exit 0. The same notice comes with a bad role (exit 64). `--hash-password` writes no notice. Promise: `docs/serve.md:230-238`: `--add-user` serves nothing.
