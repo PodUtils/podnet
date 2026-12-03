@@ -27,6 +27,14 @@ pub(crate) fn upstream_dead(context: String) {
     DEAD.lock().unwrap_or_else(|e| e.into_inner()).push(context);
 }
 
+/// Forget the upstream of `context`: a probe saw it answer (T-699). A
+/// later failure through it gets its line.
+pub(crate) fn upstream_alive(context: &str) {
+    DEAD.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|c| c != context);
+}
+
 /// True when `line` fails at the connect to an upstream of [`DEAD`]. The
 /// context ends with ": " and its cause, so 127.0.0.1:1 is not 127.0.0.1:10.
 fn through_dead(line: &str) -> bool {
@@ -36,13 +44,10 @@ fn through_dead(line: &str) -> bool {
 }
 
 /// Print the failure `e` of the upstream of a connect to `target`; `tail`
-/// says what the program sees. At the default level, a direct dial that
-/// the target refused gets no line: the program sees `ECONNREFUSED`, which
-/// is the cause.
+/// says what the program sees. T-700: each upstream kind gets the line, a
+/// direct dial that the target refused also: the program sees only
+/// `ECONNREFUSED`, and the line names the target and the way.
 pub(crate) fn upstream_failed(target: &str, e: &anyhow::Error, tail: &str, verbose: bool) {
-    if !verbose && refused_by_the_target(e) {
-        return;
-    }
     connect_failed(
         target,
         &format!("upstream for {target} failed: {e:#}{tail}"),
@@ -50,9 +55,10 @@ pub(crate) fn upstream_failed(target: &str, e: &anyhow::Error, tail: &str, verbo
     );
 }
 
-/// True when `e` is a refusal of a direct dial: an I/O error
-/// `ConnectionRefused` with no proxy in its chain.
-fn refused_by_the_target(e: &anyhow::Error) -> bool {
+/// True when `e` is a refusal of a dial from this process: an I/O error
+/// `ConnectionRefused` with no proxy in its chain. A loopback connect of
+/// the program that the host refused gets no line (T-700).
+pub(crate) fn refused_by_the_host(e: &anyhow::Error) -> bool {
     let refused = e
         .root_cause()
         .downcast_ref::<std::io::Error>()
@@ -121,22 +127,25 @@ mod tests {
 
     /// T-452: one line for the first failure of each target, none for the
     /// next failure of a target, and one last line at the limit.
+    /// T-700: only a refusal of a dial from this process is a refusal of
+    /// the host; a refusal at a proxy is not.
     #[test]
-    fn only_a_direct_refusal_is_the_cause_of_the_program() {
+    fn only_a_refusal_with_no_proxy_is_a_refusal_of_the_host() {
         let io = |kind| anyhow::Error::from(std::io::Error::from(kind));
-        let refused = io(std::io::ErrorKind::ConnectionRefused);
-        assert!(refused_by_the_target(
-            &refused.context("direct TCP to a.invalid:80")
-        ));
-        let refused = io(std::io::ErrorKind::ConnectionRefused);
-        assert!(!refused_by_the_target(
-            &refused.context("connect to proxy 127.0.0.1:1")
-        ));
-        let other = io(std::io::ErrorKind::TimedOut);
-        assert!(!refused_by_the_target(
-            &other.context("direct TCP to a.invalid:80")
-        ));
-        assert!(!refused_by_the_target(&anyhow::anyhow!("no such name")));
+        let refused = || io(std::io::ErrorKind::ConnectionRefused);
+        let rows = [
+            (refused().context("direct TCP to 127.0.0.1:1"), true),
+            (refused().context("connect 127.0.0.1:1"), true),
+            (refused().context("connect to proxy 127.0.0.1:1"), false),
+            (
+                io(std::io::ErrorKind::TimedOut).context("direct TCP to a:80"),
+                false,
+            ),
+            (anyhow::anyhow!("no such name"), false),
+        ];
+        for (e, want) in rows {
+            assert_eq!(refused_by_the_host(&e), want, "{e:#}");
+        }
     }
 
     #[test]

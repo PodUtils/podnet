@@ -514,8 +514,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #832 | [qa 0.4.0-beta.22] route: --check exits 0 for a network spec that the run refuses | open | T-696 |
 | #833 | [qa 0.4.0-beta.22] route: a bad network spec in --config exits 1, not 78 | open | T-697 |
 | #834 | [qa 0.4.0-beta.22] forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line | open | T-698 |
-| #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | open | T-699 |
-| #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | open | T-700 |
+| #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | closed: T-699 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-699 |
+| #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | closed: T-700 done (`c443e15f`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-700 |
 | #837 | [qa 0.4.0-beta.22] link dial: --resume to a listener with no --resume starts a link with no resume and no line | open | T-701 |
 | #838 | [qa 0.4.0-beta.22] bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use | open | T-702 |
 | #839 | [qa 0.4.0-beta.22] connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have | open | T-703 |
@@ -525,9 +525,23 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #843 | [qa 0.4.0-beta.22] link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" | open | T-707 |
 | #844 | [qa 0.4.0-beta.22] autostart add: the error line tries and names launchctl (macOS) on a Linux host | open | T-708 |
 | #845 | [qa 0.4.0-beta.22] doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 | open | T-709 |
-| #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | open | T-710 |
+| #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | closed: T-710 done (`b32e12c9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-710 |
 | #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | open | T-711 |
 | #848 | [qa 0.4.0-beta.22] --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 | open | T-712 |
 | #849 | [qa 0.4.0-beta.22] QA pass: a local build for the pass needs the feature `release` | closed: T-713 done (a fault of the setup of the pass: the binary had no `--features release`; the record commit, 2026-12-03) | T-713 |
+| #850 | [qa 0.4.0-beta.22] rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word | open | T-714 |
+| #851 | [qa 0.4.0-beta.22] offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" | open | T-715 |
+| #852 | [qa 0.4.0-beta.22] forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value | open | T-716 |
+| #853 | [qa 0.4.0-beta.22] link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 | open | T-717 |
+| #854 | [qa 0.4.0-beta.22] link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' | open | T-718 |
+| #855 | [qa 0.4.0-beta.22] link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times | open | T-719 |
+| #856 | [qa 0.4.0-beta.22] link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door | open | T-720 |
+| #857 | [qa 0.4.0-beta.22] link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss | open | T-721 |
+| #858 | [qa 0.4.0-beta.22] link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step | open | T-723 |
+| #859 | [qa 0.4.0-beta.22] net proxy: a malformed --import value exits 1, not 64 | open | T-724 |
+| #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | open | T-725 |
+| #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |
+| #862 | [qa 0.4.0-beta.22] wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 | open | T-727 |
+| #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | open | T-728 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

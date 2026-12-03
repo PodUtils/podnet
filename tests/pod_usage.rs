@@ -158,3 +158,69 @@ fn a_front_door_that_cannot_bind_exits_69_with_the_address() {
         assert!(text.contains(step), "{listen}: {text}");
     }
 }
+
+/// T-710 (GitHub #846): a chain whose hop before another hop is not
+/// SOCKS5 exits 64 before the program, with one line that names the hop as
+/// the command line gives it. Before, the program ran, and each connect
+/// failed with "chaining needs SOCKS5 hops; localhost:18443 is Https". The
+/// rows are the orders of the hops, through `-x` and through `--egress`.
+#[test]
+fn a_chain_that_cannot_work_is_a_usage_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("ran");
+    let https = "https://localhost:18443";
+    let socks = "socks5://127.0.0.1:18950";
+    let rows: &[(&[&str], &str)] = &[
+        (
+            &["pod", "-x", https, "-x", socks],
+            "the hop https://localhost:18443 cannot come before another hop",
+        ),
+        (
+            &["pod", "-x", "http://127.0.0.1:18951", "-x", socks],
+            "the hop http://127.0.0.1:18951 cannot come before another hop",
+        ),
+        (
+            &["pod", "-x", socks, "-x", https, "-x", socks],
+            "the hop https://localhost:18443 cannot come before another hop",
+        ),
+        (
+            &["pod", "-x", socks, "-x", "direct"],
+            "direct cannot be chained with another hop",
+        ),
+        (
+            &["--egress", https, "--egress", socks, "pod"],
+            "the hop https://localhost:18443 cannot come before another hop",
+        ),
+    ];
+    let mut faults = Vec::new();
+    for (args, want) in rows {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(*args)
+            .arg("--")
+            .arg("touch")
+            .arg(&marker)
+            .env_remove("ALL_PROXY")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("HTTP_PROXY")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let lines: Vec<&str> = stderr.lines().collect();
+        if out.status.code() != Some(64) || lines.len() != 1 || !lines[0].contains(want) {
+            faults.push(format!(
+                "{args:?}: exit {:?}, want 64 and one line with {want:?}; got {lines:?}",
+                out.status.code()
+            ));
+        }
+        if lines.iter().any(|l| l.contains("Https")) {
+            faults.push(format!(
+                "{args:?}: the line names the internal kind: {lines:?}"
+            ));
+        }
+        if marker.exists() {
+            faults.push(format!("{args:?}: the program ran"));
+            let _ = std::fs::remove_file(&marker);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

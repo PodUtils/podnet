@@ -392,7 +392,13 @@ pub(crate) fn finish(
         },
         Err(e) => {
             let tail = "; the connect of the program is refused";
-            crate::notice::upstream_failed(&target, &e, tail, verbose);
+            // T-700: a loopback connect that the host refused gets no line
+            // at the default level, as on the netns backends, where the
+            // kernel of the pod answers it.
+            let own = is_loopback_target(peer.0) && crate::notice::refused_by_the_host(&e);
+            if verbose || !own {
+                crate::notice::upstream_failed(&target, &e, tail, verbose);
+            }
             // Keep the error for SO_ERROR when no call took it (issue 302,
             // T-223): the kernel clears it when `connect` returns it.
             if !answer(libc::ECONNREFUSED) {
