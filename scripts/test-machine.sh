@@ -1,10 +1,10 @@
 #!/bin/sh
 # Ask the operator's fleet for a throwaway test machine, and reach it
-# (docs/session-protocol.md, item 7, "A test machine").
+# (docs/session-protocol.md, item 7). The fleet's side: https://eph.ajam.dev/llms.txt
 #
 #   sh scripts/test-machine.sh setup
-#   sh scripts/test-machine.sh request [--size s|m|l|xl] [--kind container|vm]
-#       [--docker yes|no] [--ttl 2h] [--kvm required|not-required]
+#   sh scripts/test-machine.sh request [--size s|m|l|xl|6v12g40d] [--kind container|vm]
+#       [--docker auto|yes|no] [--ttl 2h] [--kvm required|not-required]
 #       [--setup vanilla|basic|full] [--user root|user] [--disk 40G]
 #       [--repo OWNER/NAME@REF] [--key FILE.pub]... [--field NAME=VALUE]...
 #       [--open OWNER/NAME] PURPOSE...
@@ -14,19 +14,16 @@
 #   sh scripts/test-machine.sh ssh [--user] NAME [COMMAND...]
 #   sh scripts/test-machine.sh --self-test   (scripts/test-machine-test.sh)
 #
-# setup installs podssh (pinned by SHA-256) as the WebSocket lane of
-# eph-ssh, the OpenSSH client and rsync with apt-get or apk when they are
-# missing, a key, the host key of the gateway (checked against its pinned
-# fingerprint), and a block "Host *.<domain>" in $HOME/.ssh/config. Each
-# step is skipped when it is done. The lane works from a host whose only
-# way out is HTTPS, through HTTPS_PROXY.
-# request prints the title and the body of the issue in the form of spec 2,
-# with the public key of setup and each --key; --field adds a field that
-# this script does not know; --open files the issue with `gh api`.
+# setup installs podssh (pinned by SHA-256) as the WebSocket lane of eph-ssh
+# (through HTTPS_PROXY), the OpenSSH client and rsync, a key, the host key of
+# the gateway (checked against its pinned fingerprint), and a block
+# "Host *.<domain>" in $HOME/.ssh/config. It skips each step that is done.
+# request prints the issue of spec 2, with the key of setup and each --key;
+# --field adds a field that the script does not know; --open files it (gh).
 # wait reads the comments of the issue until the reply of the team: it
 # prints the first line and the block; exit 0 on "Ready:" or "Restarted:",
-# 1 on "Not accepted:" or "Destroyed:", 2 at the limit (900 s). "Queued:"
-# and "Expiring:" lines go to stderr.
+# 1 on "Not accepted:", "Not made:", "Stopped:" or "Destroyed:", 2 at the
+# limit (900 s). "Queued:", "Expiring:" and the notes of the block go to stderr.
 # send posts a command of the fleet (extend 2h, status, key LINE, reboot,
 # restart, reset, retry): exit 0 on "Done:", 1 on "Refused:" or on a
 # "Destroyed:" line after the command, 2 at the limit (600 s).
@@ -72,9 +69,7 @@ machine_of() {
 # OpenSSH reads the home of passwd, not $HOME: the paths are absolute, and
 # ssh_to gives the file with -F.
 write_config() {
-    key=$1
-    lane=$2
-    conf=$HOME/.ssh/config
+    key=$1 lane=$2 conf=$HOME/.ssh/config
     touch "$conf"
     tmp=$conf.test-machine.$$
     {
@@ -89,20 +84,13 @@ write_config() {
 }
 
 # The ProxyCommand: podssh carries the bytes of ssh in a WebSocket to the
-# gateway, through HTTPS_PROXY when it is set.
+# gateway (/ws/NAME), through HTTPS_PROXY when it is set. The text of the
+# program takes no expansion here.
+# shellcheck disable=SC2016
 write_lane() {
-    lane=$1
-    podssh=$2
-    tmp=$lane.$$
-    {
-        printf '#!/bin/sh\n'
-        printf '# The ProxyCommand of ssh for *.%s (scripts/test-machine.sh of podcrates).\n' "$DOMAIN"
-        # The text of the program: no expansion here.
-        # shellcheck disable=SC2016
-        printf 'm=${1%%%%.*}\n'
-        # shellcheck disable=SC2016
-        printf 'exec "%s" pipe - "wss://%s/ws/$m"\n' "$podssh" "$DOMAIN"
-    } > "$tmp"
+    lane=$1 podssh=$2 tmp=$1.$$
+    printf '#!/bin/sh\n# The ProxyCommand of ssh for *.%s (scripts/test-machine.sh of podcrates).\nm=${1%%%%.*}\nexec "%s" pipe - "wss://%s/ws/$m"\n' \
+        "$DOMAIN" "$podssh" "$DOMAIN" > "$tmp"
     chmod 755 "$tmp"
     mv "$tmp" "$lane"
 }
@@ -143,9 +131,8 @@ install_podssh() {
         Darwin-x86_64) name=x86_64-apple-darwin sum=fb3d51eb1ce1577bad6bdc1979ebd9821d1cddec0dadd2fee6605952ce44439c ;;
         *) die "no pinned podssh for $(uname -s) $(uname -m)" ;;
     esac
-    name=podssh-$name
     [ "$PODSSH_VERSION" = v1.1.0-beta.3 ] || die "the pins are for podssh v1.1.0-beta.3, not $PODSSH_VERSION"
-    dir=$tools/podssh-$PODSSH_VERSION
+    name=podssh-$name dir=$tools/podssh-$PODSSH_VERSION
     bin=$dir/$name
     mkdir -p "$dir"
     # A second setup checks the file again and downloads nothing.
@@ -189,8 +176,7 @@ install_tools() {
     # $sudo, $apt and $apk are lists of words: not quoted on purpose.
     # shellcheck disable=SC2086
     if have apt-get && [ "$sudo" != none ]; then
-        DEBIAN_FRONTEND=noninteractive
-        export DEBIAN_FRONTEND
+        export DEBIAN_FRONTEND=noninteractive
         $sudo apt-get install -y -qq --no-install-recommends $apt < /dev/null > /dev/null 2>&1 || {
             $sudo apt-get update -qq < /dev/null > /dev/null 2>&1 || true
             $sudo apt-get install -y -qq --no-install-recommends $apt < /dev/null > /dev/null
@@ -234,11 +220,8 @@ setup() {
 request() {
     fields='' repo='' keys=''
     add() { fields="$fields$1$nl"; }
-    # One of the words of $2 for the field $1.
-    one() {
-        for w in $2; do [ "$v" != "$w" ] || { add "$1: $v" && return 0; }; done
-        bad "request: --$1 is $3"
-    }
+    # The field $1 when $v matches the ERE $2 (the forms of llms.txt).
+    form() { printf '%s\n' "$v" | grep -Eq "^($2)\$" || bad "request: --$1 is $3" && add "$1: $v"; }
     while [ "$#" -gt 0 ]; do
         case $1 in
             --) shift && break ;;
@@ -246,14 +229,19 @@ request() {
             *) break ;;
         esac
         v=$2
+        # A new line in a value would add a field.
+        case $v in *"$nl"*) bad "request: the value of $1 is one line" ;; esac
         case $1 in
-            --size) one size 's m l xl' "s, m, l or xl" ;;
-            --kind) one kind 'container vm' "container or vm" ;;
-            --docker) one docker 'yes no' "yes or no" ;;
-            --kvm) one kvm 'required not-required' "required or not-required" ;;
-            --setup) one setup 'vanilla basic full' "vanilla, basic or full" ;;
-            --user) one user 'root user' "root or user" ;;
-            --ttl | --disk | --repo) add "${1#--}: $v" ;;
+            # A preset, or an exact spec: CPUs, memory (g or m), [01]k for KVM, disk.
+            --size) form size 's|m|l|xl|([a-z]+-)*[1-9][0-9]*v[1-9][0-9]*[gm]([01]k)?([1-9][0-9]*d)?' "s, m, l, xl or an exact spec, as 6v12g40d" ;;
+            --kind) form kind 'container|vm' "container or vm" ;;
+            --docker) form docker 'auto|yes|no' "auto, yes or no" ;;
+            --kvm) form kvm 'required|not-required' "required or not-required" ;;
+            --setup) form setup 'vanilla|basic|full' "vanilla, basic or full" ;;
+            --user) form user 'root|user' "root or user" ;;
+            --ttl) form ttl '[1-9][0-9]*[mhd]' "a number and m, h or d, as 2h" ;;
+            --disk) form disk '[1-9][0-9]*G' "a number of GiB, as 40G" ;;
+            --repo) form repo '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[^ ]+)?' "OWNER/NAME or OWNER/NAME@REF" ;;
             --key)
                 [ -f "$v" ] || bad "request: no file $v"
                 keys="$keys$(head -n 1 "$v")$nl"
@@ -271,6 +259,7 @@ request() {
     [ -n "$purpose" ] || bad "request: give the purpose: one line, what you will build or test"
     case $purpose in *"$nl"*) bad "request: the purpose is one line" ;; esac
     add "purpose: $purpose"
+    case $fields in *"${nl}setup: "* | "setup: "*) ;; *) say "no --setup: vanilla is a bare Debian 13 (no git, no Rust); ask for basic or full to build" ;; esac
     if key=$(key_file) && [ -f "$key.pub" ]; then
         keys="$(cat "$key.pub")$nl$keys"
     elif [ -z "$keys" ]; then
@@ -379,6 +368,18 @@ poll() {
     done
 }
 
+# The notes of the block of the reply $1, on stderr: the fields that the
+# fleet ignored, a size that it changed, a step of the setup that failed,
+# and a gateway key that is not the pin.
+notes() {
+    show "$1" | awk -v pin="$GATEWAY_KEY" '{ k = $1; v = substr($0, length(k) + 2) }
+        k == "ignored:" && v != "-" { print "the fleet ignored: " v }
+        k == "size-asked:" { print "the fleet changed the size; asked: " v }
+        k == "setup:" && v ~ /failed/ { print "a step of the setup failed: " v }
+        k == "gateway-key:" && index(v, pin) != 1 { print "the reply gives the gateway key " v ", not " pin ": read #279 of podcrates" }' |
+        sed 's/^/test-machine: /' >&2
+}
+
 # The last reply that gives the state of the machine; a "Queued:" or an
 # "Expiring:" line after it goes to stderr.
 on_wait() {
@@ -387,15 +388,14 @@ on_wait() {
     exp=$(heads | awk -F '\t' -v id="${id:-0}" '$1 > id + 0 && $2 ~ /^Expiring:/ { l = $2 } END { print l }')
     case $last in
         Ready:* | Restarted:*)
-            show "$id"
+            show "$id" && notes "$id"
             [ -z "$exp" ] || say "$exp"
-            ignored=$(show "$id" | sed -n 's/^ignored: //p')
-            [ -z "$ignored" ] || [ "$ignored" = - ] || say "the fleet ignored: $ignored"
             name=$(printf '%s\n' "$last" | grep -o 'eph-[a-z0-9-]*' | head -n 1)
             [ -z "$name" ] || say "connect: sh $0 ssh $name"
             return 0
             ;;
-        "Not accepted:"* | Destroyed:*) printf '%s\n' "$last" && return 1 ;;
+        # "Not made:" and "Stopped:" wait for /retry or /reset (send).
+        "Not accepted:"* | "Not made:"* | Stopped:* | Destroyed:*) printf '%s\n' "$last" && return 1 ;;
         Queued:*) [ "$last" = "$queued" ] || say "$last"; queued=$last ;;
     esac
     return 3
@@ -404,7 +404,7 @@ on_wait() {
 wait_reply() {
     target wait 900 "$@"
     queued=
-    poll "Ready:|Restarted:|Not accepted:|Destroyed:|Queued:|Expiring:" 0 on_wait
+    poll "Ready:|Restarted:|Not accepted:|Not made:|Stopped:|Destroyed:|Queued:|Expiring:" 0 on_wait
 }
 
 # The first answer after the command: "Done:" with its block, "Refused:",
@@ -428,7 +428,7 @@ send() {
         # The GitHub filter of the harness rewrites a comment "/release".
         release) bad "send: the release is a close of the issue: sh $0 release $ref" ;;
         status | reboot | restart | reset | retry) [ "$#" = 0 ] || bad "send: $word takes no argument" ;;
-        extend) [ "$#" = 1 ] || bad "send: extend takes one duration, as 2h" ;;
+        extend) { [ "$#" = 1 ] && printf '%s\n' "$1" | grep -Eq '^[1-9][0-9]*[mhd]$'; } || bad "send: extend takes one duration, a number and m, h or d, as 2h" ;;
         key)
             # One argument "$(cat KEY.pub)" or the words of the line.
             case $* in
@@ -460,11 +460,12 @@ release() {
     have gh || die "release needs gh"
     out=$(comments | replies "" 0 line) || die "release: could not read the comments of $repo#$n"
     after=$(heads | tail -n 1 | cut -f 1)
-    state=$(heads | grep -E '	(Ready|Restarted|Not accepted|Destroyed):' | tail -n 1 | cut -f 2-)
+    state=$(heads | grep -E '	(Ready|Restarted|Stopped|Not accepted|Not made|Destroyed):' | tail -n 1 | cut -f 2-)
     gh api -X PATCH "repos/$repo/issues/$n" -f state=closed -f state_reason=completed > /dev/null ||
         die "release: could not close $repo#$n"
     case $state in
-        Ready:* | Restarted:*) ;;
+        # A stopped machine is still there: the close deletes it.
+        Ready:* | Restarted:* | Stopped:*) ;;
         "") say "closed $repo#$n: no machine was ready" && return 0 ;;
         *) printf '%s\n' "$state" && return 0 ;;
     esac

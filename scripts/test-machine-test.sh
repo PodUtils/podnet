@@ -9,7 +9,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 export TEST_MACHINE_LIB=1
-# shellcheck source=test-machine.sh
+# shellcheck source-path=SCRIPTDIR source=test-machine.sh
 . "$here/test-machine.sh"
 
 t=$(mktemp -d)
@@ -98,7 +98,29 @@ check "the body has each field" "$(printf '%s\n' "$body" | grep -c '^[a-z]*: ')"
 check "a field that the script does not know" "$(printf '%s\n' "$body" | grep '^egress')" "egress: none"
 check "the key of setup comes first" "$(printf '%s\n' "$body" | grep pubkey | head -n 1)" "pubkey: ssh-ed25519 AAAA k"
 check "each --key is a pubkey line" "$(printf '%s\n' "$body" | grep pubkey | tail -n 1)" "pubkey: ssh-ed25519 BBBB w"
-check "the title holds the purpose" "$(request --size m run it | head -n 1)" "[test machine] requested: run it"
+check "the title holds the purpose" "$(request --size m run it 2> /dev/null | head -n 1)" "[test machine] requested: run it"
+# The forms of the fields of https://eph.ajam.dev/llms.txt.
+for v in 6v12g 6v12g40d 2v1536m20d 4v8g1k50d large-4v8g50d extra-large-8v31g; do
+    run request --size "$v" x
+    check "the exact spec $v is a size" "$code $(grep -c "^size: $v\$" "$t/out")" "0 1"
+done
+for v in xxl 6v 0v1g 6v12 6v12g40 6v12gd; do
+    run request --size "$v" x
+    check "the size $v is a usage error" "$code" 64
+done
+run request --docker auto --ttl 90m --disk 40G --repo PodUtils/podcrates x
+check "docker auto, a ttl, a disk and a repo" "$code $(grep -c -e '^docker: auto$' -e '^ttl: 90m$' -e '^disk: 40G$' -e '^repo: PodUtils/podcrates$' "$t/out")" "0 4"
+for f in "--ttl 2" "--ttl 2hours" "--disk 40" "--disk 40GB" "--repo podcrates" "--docker maybe"; do
+    # shellcheck disable=SC2086
+    run request $f x
+    check "request $f is a usage error" "$code" 64
+done
+run request --field "$(printf 'a=b\nsetup: full')" x
+check "a new line in a value is a usage error" "$code $(cat "$t/err")" "64 test-machine: request: the value of --field is one line"
+run request x
+check "no --setup names vanilla, a bare machine" "$(grep -c 'no --setup: vanilla' "$t/err")" 1
+run request --setup basic x
+check "--setup gives no note" "$(grep -c 'no --setup' "$t/err")" 0
 run request --size xxl x
 check "a size that does not exist is a usage error" "$code" 64
 run request run it --size
@@ -165,6 +187,27 @@ run wait_reply PodUtils/podcrates#7 --timeout 5m
 check "wait: a bad --timeout is a usage error" "$code" 64
 run wait_reply
 check "wait: no issue is a usage error" "$code" 64
+# The first lines and the block keys of https://eph.ajam.dev/llms-full.txt.
+issue '[{"id": 5, "author_association": "MEMBER", "body": "Not made: the host refused the create."}]'
+run wait_reply PodUtils/podcrates#7
+check "wait: Not made is exit 1" "$code $(cat "$t/out")" "1 Not made: the host refused the create."
+issue "${reply%]}, {\"id\": 14, \"author_association\": \"MEMBER\", \"body\": \"Stopped: eph-1-ab stopped with its host.\"}]"
+run wait_reply PodUtils/podcrates#7
+check "wait: Stopped after Ready is exit 1" "$code $(cat "$t/out")" "1 Stopped: eph-1-ab stopped with its host."
+issue "${reply%]}, {\"id\": 14, \"author_association\": \"MEMBER\", \"body\": \"Stopped: eph-1-ab.\"}, {\"id\": 15, \"author_association\": \"MEMBER\", \"body\": \"Restarted: eph-1-ab runs again.\"}]"
+run wait_reply PodUtils/podcrates#7
+check "wait: Restarted after Stopped is exit 0" "$code" 0
+block='Ready: test machine eph-1-ab at 100.1.2.3 until T (m vm).\n\n```text\nname: eph-1-ab\nsize: m (cpus 2, memory 2.5G, disk 25G)\nsize-asked: xl\nsetup: full (failed: zig; log /var/log/eph-setup.log)\ngateway-key: '
+end='\n```"}]'
+issue "[{\"id\": 7, \"author_association\": \"MEMBER\", \"body\": \"${block}SHA256:other (*.eph.ajam.dev)\nignored: -$end"
+run wait_reply PodUtils/podcrates#7
+check "wait: a size that the fleet changed goes to stderr" "$code $(grep -c '^test-machine: the fleet changed the size; asked: xl$' "$t/err")" "0 1"
+check "wait: a failed step of the setup goes to stderr" "$(grep -c '^test-machine: a step of the setup failed: full (failed: zig' "$t/err")" 1
+check "wait: a gateway key that is not the pin goes to stderr" "$(grep -c "gateway key SHA256:other (\*.eph.ajam.dev), not $GATEWAY_KEY" "$t/err")" 1
+check "wait: ignored - gives no note" "$(grep -c 'ignored' "$t/err")" 0
+issue "[{\"id\": 7, \"author_association\": \"MEMBER\", \"body\": \"${block}$GATEWAY_KEY (*.eph.ajam.dev)$end"
+run wait_reply PodUtils/podcrates#7
+check "wait: the pinned gateway key gives no note" "$code $(grep -c 'gateway key' "$t/err")" "0 0"
 
 issue "${reply%]}, {\"id\": 12, \"author_association\": \"MEMBER\", \"body\": \"Done: /key.\"}]"
 run send PodUtils/podcrates#7 key "$(cat "$t/w.pub")"
@@ -184,6 +227,13 @@ run send PodUtils/podcrates#7 status
 check "send stops at a Destroyed line" "$code $(cat "$t/out")" "1 Destroyed: eph-1-ab, expired."
 run send PodUtils/podcrates#7 bogus
 check "send: an unknown command is a usage error" "$code" 64
+run send PodUtils/podcrates#7 extend 2 hours
+check "send: extend with two words is a usage error" "$code" 64
+run send PodUtils/podcrates#7 extend 2x
+check "send: extend with no m, h or d is a usage error" "$code" 64
+issue "${reply%]}, {\"id\": 12, \"author_association\": \"MEMBER\", \"body\": \"Done: /extend 90m.\"}]"
+run send PodUtils/podcrates#7 extend 90m
+check "send extend 90m posts /extend 90m" "$code $(cat "$t/gh")" "0 api repos/PodUtils/podcrates/issues/7/comments -f body=/extend 90m --jq .id"
 
 issue "$reply"
 printf '%s' "${reply%]}, {\"id\": 13, \"author_association\": \"MEMBER\", \"body\": \"Destroyed: eph-1-ab, issue closed.\"}]" > "$t/after"
@@ -197,6 +247,15 @@ issue "$reply"
 printf '%s' "$reply" > "$t/after"
 run release PodUtils/podcrates#7 --timeout 0
 check "release: no Destroyed line in the limit is exit 2" "$code" 2
+stopped="${reply%]}, {\"id\": 14, \"author_association\": \"MEMBER\", \"body\": \"Stopped: eph-1-ab.\"}"
+issue "$stopped]"
+printf '%s' "$stopped, {\"id\": 15, \"author_association\": \"MEMBER\", \"body\": \"Destroyed: eph-1-ab, issue closed.\"}]" > "$t/after"
+run release PodUtils/podcrates#7
+check "release of a stopped machine waits for its Destroyed line" "$code $(cat "$t/out")" "0 Destroyed: eph-1-ab, issue closed."
+issue '[{"id": 5, "author_association": "MEMBER", "body": "Not made: the host refused the create."}]'
+printf '[]' > "$t/after"
+run release PodUtils/podcrates#7 --timeout 0
+check "release after Not made closes the issue and does not wait" "$code $(grep -c PATCH "$t/gh") $(cat "$t/out")" "0 1 Not made: the host refused the create."
 
 [ "$fail" = 0 ] && echo "test-machine self-test: passed"
 exit "$fail"
