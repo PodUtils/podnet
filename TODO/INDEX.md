@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**698 entries: 28 open, 6 partial, 25 blocked, 639 done.**
+**700 entries: 30 open, 6 partial, 25 blocked, 639 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 12 | 3 | 9 | 326 | 350 |
-| P3 | 16 | 2 | 14 | 215 | 247 |
-| **All** | 28 | 6 | 25 | 639 | 698 |
+| P3 | 18 | 2 | 14 | 215 | 249 |
+| **All** | 30 | 6 | 25 | 639 | 700 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -744,3 +744,5 @@ M8 Overlays, M9 Later.
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
 | [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | open | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
+| [T-724](fixes.md) | P3 | S | M5 | defect | open | net proxy: a malformed --import value exits 1, not 64 |
+| [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |

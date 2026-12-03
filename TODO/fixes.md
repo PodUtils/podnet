@@ -19756,3 +19756,61 @@ The line of `link listen` names a probe of the loopback (and `::1`, which the co
 ```sh
 cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 ```
+
+# T-724: net proxy: a malformed --import value exits 1, not 64
+
+**Source:** GitHub #859 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet net proxy --listen 127.0.0.1:19081 --switch unix:s.sock --address 10.66.0.5 --import garbage` (or `--import 10.66.0.3`, no port) exits 1 with `"garbage" is not an IP:port endpoint`. `podnet expose ... --as` gives the same line with 64. `man exit-status` 64: a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A bad value of a flag exits with the code of a failure.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Parse `--import` with the command line (a value parser of clap, or a check before the start): exit 64 with the line and the form (`--import 10.66.0.3:8080`).
+2. A table test of the values.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_import_of_net_proxy_exits_64
+```
+
+# T-725: net proxy: --import and --control without --switch are dropped with no word
+
+**Source:** GitHub #860 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet net proxy --listen 127.0.0.1:19081 --import garbage` (or `--control abc`) with no `--switch` starts and serves, with no word. The help says: `--import` and `--control` work with `--switch`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two flags that need another flag are taken and dropped.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `--import` and `--control` require `--switch` (clap `requires`): exit 64 with the line of clap.
+2. A test of both flags with no `--switch`.
+
+## Prove
+
+```sh
+cargo test --workspace net_proxy_flags_of_the_switch_need_switch
+```
