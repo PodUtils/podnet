@@ -18900,7 +18900,7 @@ give `::warning::the WARP API answered HTTP 5xx two times` and exit 0. The ask o
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18908,20 +18908,30 @@ The texts of one command give two exit codes for one fault.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/route.rs` (`podnet::router::load(path).fault(Fault::Config)`: each fault of the read is 78,
+  with and without `--check`) and `src/router.rs` (`parse`).
+- The help of `--export` said 64 for a file with no kernel section; the code gives 78 (`Fault::Config`), and
+  `docs/router.md` says 78.
 
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check` and `docs/router.md:461` to say 78.
-3. A test pins the code of `--check` for an unknown key and a bad value, and the help text.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:461` to say 78.
+3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
 
 ```sh
-cargo test --workspace route_check_exits_78_for_a_wrong_key
+cargo test --test router_config route_check_exits_78_for_a_wrong_key
 ```
+
+## Done
+
+2026-12-03, commit 8807a698. The help of `--check` says "78 with the key that is wrong"; the help of `--export` says
+78; `docs/router.md` says 78 for an unknown key, a bad value and a bad spec, with and without `--check`;
+`llms-full.txt` is written again. Test: `route_check_exits_78_for_a_wrong_key` of `tests/router_config.rs` (`cargo test --test router_config route_check_exits_78_for_a_wrong_key`)
+(an unknown key, `health` with `down_after: 2` and `up_after: 2`, a guest `net` of `/31`: `--check` and
+`--run-for 1` exit 78 with one line that names the key; the help of `--check` says 78): ok.
 
 # T-696: route: --check exits 0 for a network spec that the run refuses
 
@@ -18930,7 +18940,7 @@ cargo test --workspace route_check_exits_78_for_a_wrong_key
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18938,20 +18948,35 @@ cargo test --workspace route_check_exits_78_for_a_wrong_key
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/router.rs`. `parse` did not parse the network specs. `Router::up` parses them (`networks::parse`
+  through `control::registry`) and `Router::build` reads the groups, the door limits, the rules files and the
+  guests. `--check` used neither, so it also passed a group with a member that is not a network
+  (`groups.g`) and a bad door limit (`doors[0].on_exhaust`). `Router::plan` (the dry run of `--check --to`)
+  builds the router with no dial.
+- `groups`, `splits` and `resolvers` hold no network spec: a group holds names of networks, a split holds
+  members of its group, a resolver holds `HOST:PORT`.
 
 ## Approach
 
-1. `--check` parses each network spec with the parser of the run, with no dial.
-2. A bad spec gives the key (`networks.a`) and the parse error, and exits 78.
+1. `router::parse` parses each network spec with `networks::parse`, the parser of the start, with no dial.
+2. `route` builds `Router::plan` of the file before `--check` answers: a fault of a group, a door, a rules file
+   or a guest gives its key and 78.
 3. A table test: each bad spec form that the run refuses, `--check` refuses.
 
 ## Prove
 
 ```sh
-cargo test --workspace route_check_refuses_each_spec_that_the_run_refuses
+cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses
 ```
+
+## Done
+
+2026-12-03, commit 8807a698. `src/router.rs` (`parse`: each spec), `src/cli/cmd/route.rs` (`Router::plan` before
+`--check` and before the start). `route --check` of `networks: {a: bogus://x}` exits 78 with
+`networks.a: bogus://x: the proxy scheme bogus:// is not supported; ...`. Test: `route_check_refuses_each_spec_that_the_run_refuses` of
+`tests/router_config.rs` (`cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses`) (the specs `bogus://x`,
+`notaspec`, `socks4://...`, `netbird:0`, `warp:other`, `relay:ftp://x`, a group member that is not a network, a
+bad `on_exhaust`: `--check` and `--run-for 1` exit 78 with one line that names the key, and no door opens): ok.
 
 # T-697: route: a bad network spec in --config exits 1, not 78
 
@@ -18960,7 +18985,7 @@ cargo test --workspace route_check_refuses_each_spec_that_the_run_refuses
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18968,19 +18993,28 @@ A fault of the configuration file exits 1 ("a failure that has no other code"). 
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/route.rs`. The error of `Router::up` had no fault class, so it exited 1. The same held for a
+  group member that is not a network and for a bad door limit.
 
 ## Approach
 
-1. The parse of each spec of the file gives a configuration fault (78) with the key.
+1. The parse of each spec of the file gives a configuration fault (78) with the key (the fix of T-696:
+   `router::parse` and `Router::plan` before the start).
 2. The test of T-696 also runs the file without `--check` and expects 78.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_bad_spec_of_the_router_file_exits_78
+cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses
 ```
+
+## Done
+
+2026-12-03, commit 8807a698. The start reads the specs and builds `Router::plan` before a network comes up; a
+fault of the file exits 78 with its key. Test: `route_check_refuses_each_spec_that_the_run_refuses` of
+`tests/router_config.rs` (`cargo test --test router_config route_check_refuses_each_spec_that_the_run_refuses`) (each row also runs
+`--run-for 1` and expects 78): ok. The unit test `route_router_up_builds_groups_and_doors` now expects the read
+of the file to refuse `gopher://x` with `networks.home`: ok.
 
 # T-698: forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line
 
@@ -18989,7 +19023,7 @@ cargo test --workspace a_bad_spec_of_the_router_file_exits_78
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18997,20 +19031,37 @@ The filter of secrets hides a placeholder of the help text, and a usage error ge
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/report.rs` (`error_line`: `mask` of the whole line, then the hint of `hop::of`),
+  `crates/podnet-core/src/report.rs` (`mask`: each `@` in the part after `://` hides the text before it) and
+  `src/networks.rs` (`known_forms`: the row `https` gives `https://[USER@]HOST[:PORT]`; `usage` gives a
+  `Failure` of the stage `Connect` and the class `Usage`, so `hop::of` gave the hop `connect`).
+- The same list comes from `forward --network`, `forward --egress`, `route --config` and the row of
+  `net doctor --network`.
 
 ## Approach
 
-1. The list of spec forms writes the placeholder so that the filter does not take it for user info (for example `https://[USER:PASSWORD@]HOST`, or the text skips the filter as a constant).
-2. A usage error (64) gets no hint of a dial.
+1. `mask` keeps a placeholder of a help text: `[`, capital letters, `_` and `:`, then `@]`. The user part of a
+   URL cannot hold `[` (RFC 3986, 3.2.1), so each credential stays hidden. The text of the forms does not change.
+2. `error_line` gives no hint of a hop for a usage fault (64) and a configuration fault (78).
 3. A test: the line of a bad spec names each form readable, and has no second line.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_bad_network_spec_gives_one_readable_line
+cargo test --test router_config a_bad_network_spec_gives_one_readable_line
+cargo test -p podnet-core --lib mask_keeps_a_placeholder_and_hides_each_user_part
 ```
+
+## Done
+
+2026-12-03, commit c8f03f68. `crates/podnet-core/src/report.rs` (`placeholder`), `src/report.rs` (`dialed`),
+`docs/protocol.md` ("Failure causes"). `forward --network bogus://x` exits 64 with one line that reads
+`https://[USER@]HOST[:PORT]`. Test: `a_bad_network_spec_gives_one_readable_line` of `tests/router_config.rs` (`cargo test --test router_config a_bad_network_spec_gives_one_readable_line`)
+(`forward --network bogus://x`, `forward --network notaspec`: 64; `route --config` with `--check` and with
+`--run-for 1`: 78; one line, the form readable, no `<hidden>`, no "hop failed"): ok.
+`mask_keeps_a_placeholder_and_hides_each_user_part` of `crates/podnet-core/src/report.rs` (`cargo test -p podnet-core --lib mask_keeps_a_placeholder_and_hides_each_user_part`) (3 placeholders stay; a user
+part before an IPv6 host, a bracket with lower-case words, a placeholder before a real user part, `[@]` and
+`USER:PASS@` are hidden): ok.
 
 # T-699: pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line
 
