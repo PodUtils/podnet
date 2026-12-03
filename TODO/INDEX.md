@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**688 entries: 18 open, 6 partial, 25 blocked, 639 done.**
+**688 entries: 15 open, 6 partial, 25 blocked, 642 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 9 | 3 | 9 | 326 | 347 |
-| P3 | 9 | 2 | 14 | 215 | 240 |
-| **All** | 18 | 6 | 25 | 639 | 688 |
+| P2 | 8 | 3 | 9 | 327 | 347 |
+| P3 | 7 | 2 | 14 | 217 | 240 |
+| **All** | 15 | 6 | 25 | 642 | 688 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -729,8 +729,8 @@ M8 Overlays, M9 Later.
 | [T-706](fixes.md) | P3 | S | M5 | defect | open | service remove: the line with no root says "or as an administrator on Windows" |
 | [T-707](fixes.md) | P3 | S | M5 | defect | open | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
 | [T-708](fixes.md) | P3 | S | M5 | defect | open | autostart add: the error line tries and names launchctl (macOS) on a Linux host |
-| [T-709](fixes.md) | P2 | S | M5 | defect | open | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
+| [T-709](fixes.md) | P2 | S | M5 | defect | done | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
 | [T-710](fixes.md) | P2 | S | M5 | defect | open | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
-| [T-711](fixes.md) | P3 | S | M5 | defect | open | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
-| [T-712](fixes.md) | P3 | S | M5 | defect | open | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
+| [T-711](fixes.md) | P3 | S | M5 | defect | done | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
+| [T-712](fixes.md) | P3 | S | M5 | defect | done | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
 | [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |

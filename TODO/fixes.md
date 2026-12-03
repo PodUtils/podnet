@@ -19312,7 +19312,7 @@ cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19320,19 +19320,34 @@ The leg waits for a TLS result that an `http://` relay never gives.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/doctor.rs` (`Path::usable`, `legs`, `Report::roads`), `src/doctor/runner.rs` (`path`: a `Tls::Plain`
+  target gets no TLS handshake) and `src/doctor/targets.rs` (`relay_target`: a loopback `http://` relay is
+  `Tls::Plain`).
+- Cause: `Path::usable` gave `unknown` ("no TLS result") for each open path with no TLS result, also for a
+  `Tls::Plain` target, which never gets one.
 
 ## Approach
 
-1. For an `http://` relay the leg checks TCP only (the documented check of the leg is TCP and TLS; with no TLS, TCP), and gives `ok` with the note `no TLS (http:// relay)`.
-2. A test with a loopback stand-in relay: the leg and the road are `ok`, and the exit code follows the other legs.
+1. `Path::usable`: a path of a `Tls::Plain` target is usable when TCP works. The leg `http2+relay` of an `http://`
+   relay says `TCP works; no TLS (http:// relay)`. The road and the exit code follow the leg. `--quick` takes the
+   same path.
+2. A test with a loopback stand-in relay (a TCP listener) and a closed port: the path, the leg, the road and the
+   verdict of the run.
 
 ## Prove
 
 ```sh
 cargo test --workspace an_http_relay_gives_a_tcp_verdict_for_its_leg
 ```
+
+## Done
+
+2026-12-03, commit 1c014684 (branch `qa-more`). `podnet doctor --relay http://127.0.0.1:18080` with a listener on
+the port: the leg `http2+relay` and the road `relay` are `ok` (`127.0.0.1:18080: TCP works; no TLS (http:// relay);
+the relay protocol is not tried`), exit 0; `doctor --quick --json` gives the same leg and road, `ok` true, exit 0.
+`docs/doctor.md` describes the `http://` case. Test: `src/doctor/runner/tests.rs::an_http_relay_gives_a_tcp_verdict_for_its_leg`
+(`cargo test --workspace an_http_relay_gives_a_tcp_verdict_for_its_leg`): ok (2 rows: a relay that listens, a
+closed port). `cargo test --workspace doctor`: ok.
 
 # T-710: pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https"
 
@@ -19370,7 +19385,7 @@ cargo test --workspace a_chain_that_cannot_work_is_a_usage_error
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19378,19 +19393,31 @@ One key has two meanings in the JSON documents of podnet.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/bench.rs` (`document`, `text`, `bench`), `tests/commands.rs` (`bench_json_has_the_fixed_keys`,
+  `bench_counts_http_errors`) and `docs/doctor.md` (the section of `podnet bench`). The bench document has no
+  JSON schema in `docs/schema/`. The stamp (`status::stamped`) keeps a `schema` that the document gives.
 
 ## Approach
 
-1. Rename the count to `ok_requests` (a breaking change of the beta: name it in the release notes), add the boolean `ok` (true when no request failed, or when one request worked: choose the rule and document it in the topic document), and bump the schema of the bench document if it has one.
-2. A test of the keys of the document.
+1. Rename the count to `ok_requests`, and make `ok` the boolean verdict: `true` when at least one request works.
+   It is the rule of the exit code 0 (no request worked: exit 1). The document has `schema` 2. The text output
+   reads `ok_requests`. This is a breaking change of the beta: the release notes name it.
+2. A table test of the keys of the document; the integration tests read the new keys.
 
 ## Prove
 
 ```sh
 cargo test --workspace the_bench_document_keeps_ok_a_boolean
 ```
+
+## Done
+
+2026-12-03, commit 3caa72e9 (branch `qa-more`). `podnet bench http://127.0.0.1:18080/ --duration 1 --json` gives
+`"schema":2`, `"ok":true` and `"ok_requests":323`. The help of `--json` says schema 2; `docs/doctor.md` gives the
+keys and the rule of `ok`. Breaking change of the beta: the key `ok` of `bench --json` is a boolean; the count is
+`ok_requests`; the document has schema 2. Test: `src/cli/cmd/bench.rs::the_bench_document_keeps_ok_a_boolean`
+(`cargo test --workspace the_bench_document_keeps_ok_a_boolean`): ok (4 rows). `cargo test --test commands bench`:
+ok (2 tests).
 
 # T-712: --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69
 
@@ -19399,7 +19426,7 @@ cargo test --workspace the_bench_document_keeps_ok_a_boolean
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19407,19 +19434,31 @@ One conflict of names gives two exit codes, and 75 says to try again.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/main.rs` (`--name` with no `--detach` calls `detach::register` and exits `TEMPFAIL` for each error)
+  and `crates/podnet-core/src/detach.rs` (`register`: the lock of the name; `start_inner`: a live instance with
+  other arguments is `Fault::Unavailable`, 69).
+- Cause: `main` gave 75 for each error of `register`, also for a name in use.
 
 ## Approach
 
-1. The foreground start exits 69 as `--detach` does, with the step (`podnet stop np3`, `--replace`, or another `--name`). `docs/background.md` names the code.
-2. A table test of both starts.
+1. `register` classifies its errors: a bad name is 64, the run directory 78, a name in use 69 (`Fault::Unavailable`)
+   with the step (`podnet stop NAME` first, or another `--name`; `--replace` needs `--detach`). `main` takes the
+   code from the class; an error with no class stays 75. `docs/background.md` names the code.
+2. A table test of both starts (foreground and `--detach`).
 
 ## Prove
 
 ```sh
 cargo test --workspace a_name_in_use_exits_69_in_each_start
 ```
+
+## Done
+
+2026-12-03, commit 612b2fcc (branch `qa-more`). With `np3` running, `podnet net proxy --listen unix:np5.sock --name
+np3` exits 69 with `podnet: --name: the instance np3 runs already; run `podnet stop np3` first, or use another --name
+(--replace needs --detach)`; with `--detach` it exits 69 as before. Test:
+`tests/detach/names.rs::a_name_in_use_exits_69_in_each_start` (`cargo test --test detach a_name_in_use`): ok (2 rows).
+`cargo test --test detach names::`: ok (8 tests).
 
 # T-713: QA pass: a local build for the pass needs the feature `release`
 
