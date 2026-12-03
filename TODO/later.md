@@ -1788,7 +1788,7 @@ through the way of a member of the group, and a TCP flow is one stream of the se
 **Milestone:** M9
 **Priority:** P3
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1952,6 +1952,23 @@ done (the commit `T-244: tunnel inspect clear`). What stays: the two gaps of the
   - Each bound holds (8 MiB). Each stored body is 65536 bytes, `cut` is 52363264, and each exchange is
     `complete`. The control: with a cap of 16 MiB the same test fails (+16.4, +32.5 and +48.6 MiB).
 - No number misses its bound. The default of `--inspect` stays off.
+
+## Done
+
+2026-12-03, commit c6deaf1f. The two gaps of the hook are closed with podcrates `v0.87.0` (PodUtils/podcrates@T-1507, PodUtils/podcrates@T-1508;
+PodUtils/podnet#781). The sink of `src/tunnel/inspect.rs` implements `Capture::route` and `Capture::fault`.
+Each record keeps the route (the index of the ingress rule, its hostname, the `Host` of the visitor). A
+chunked request body that the crate cannot decode gives the record a fault and one end: the record is
+`incomplete`, and `replay` refuses it (exit 65). `tunnel inspect list` has the column `RULE` and the `Host`
+of the visitor in front of the target; `show` prints the rule and the fault; the JSON has `route` and
+`fault`. `replay` takes the rule of the route with the `Host` of the visitor, so two rules with the same
+`httpHostHeader` stay apart, and the new exchange keeps the route. It falls back to the first matching rule
+when the rule at that index has another hostname. Tests: `cargo test -p podnet --test tunnel_inspect` (8
+passed: `the_route_names_the_rule_and_the_replay_takes_it`, `a_bad_chunked_request_gets_a_fault_and_one_end`
+and the six of the Prove), `cargo test -p podnet --lib tunnel::inspect` (11 passed:
+`the_route_and_the_fault_go_into_the_record`, `the_replay_takes_the_rule_of_the_route`), `cargo test -p
+podnet --bin podnet the_text_shows_the_route_and_the_fault`. docs/tunnels.md, "The inspector", has the route
+and the fault.
 
 # T-248: Router: a guest-wire router that ends guest TCP on smoltcp
 
