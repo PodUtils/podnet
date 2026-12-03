@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use pod_unit::{Form, Host, Places, Removed, System, Unit};
 
 /// The time limit of each program that a probe or an install runs.
@@ -484,7 +484,7 @@ fn crontab_list(host: &dyn Host) -> Result<String> {
     } else if ran.stderr.contains("no crontab") {
         Ok(String::new())
     } else {
-        anyhow::bail!("crontab -l: {}", ran.said())
+        bail!("crontab -l: {}", ran.said())
     }
 }
 
@@ -547,7 +547,7 @@ pub fn remove(name: &str, limit: Duration) -> Result<Vec<String>> {
         if without != current {
             let ran = host.run("crontab", &["-"], Some(without.as_bytes()))?;
             if !ran.success() {
-                anyhow::bail!("crontab -: {}", ran.said());
+                bail!("crontab -: {}", ran.said());
             }
             done.push("removed the crontab line of an older podnet".into());
         }
