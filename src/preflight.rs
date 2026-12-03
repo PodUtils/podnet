@@ -314,7 +314,7 @@ pub async fn check(config: &Config) -> Report {
     report.plan = json!({
         "tunnel": tunnel,
         "legs": legs,
-        "ha_connections": config.ha_connections,
+        "ha_connections": config.connections(),
         "verify": config.verify,
         "ingress": ingress,
         "files": files,

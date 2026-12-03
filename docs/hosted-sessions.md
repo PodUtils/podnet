@@ -124,12 +124,12 @@ that the session host cannot do: the tests as a user with no root
 needs more CPUs, memory or disk. Keep no credential on it.
 
 `scripts/test-machine.sh` and `scripts/test-machine-test.sh` are the files
-of podcrates at the commit `69279028925c546fab0149776a2cb50fb060a2bd`,
+of podcrates at the commit `ccfca29070521af2dfc9c9be78b740c8642e022d`,
 unchanged. Check them before the first use in a session:
 
 ```sh
-printf '%s  %s\n' 85c8029bba1d8ae13a34047f8e36c4e07c0c707382c4e15437b5e909a58c588f scripts/test-machine.sh \
-    703ceb798ff3cc4828ab1c10c5b97654e84663c1b73d0c7975b59fee3b31c057 scripts/test-machine-test.sh | sha256sum -c
+printf '%s  %s\n' 166e7821be86cde8e091d110527a4710eb09fea415e7c7e34a8229333ae2d607 scripts/test-machine.sh \
+    58a4f14f465abc7e8f18b9db39107549a4c50d90ea01dc29a8a82702c557e8e2 scripts/test-machine-test.sh | sha256sum -c
 sh scripts/test-machine.sh --self-test
 ```
 

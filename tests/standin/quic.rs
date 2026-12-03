@@ -337,6 +337,7 @@ fn register(
         tunnel_id: Uuid::from_slice(&tunnel_id).unwrap_or_default(),
         features: client.get_text_list(1).map_err(text)?,
         accepted,
+        leg: "quic",
     });
     if let (true, Some(issued)) = (accepted, issued) {
         edge.tunnels

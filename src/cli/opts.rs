@@ -154,7 +154,7 @@ impl TunnelOpts {
         // Issue 171: a flag wins over the file; with no flag, the value of
         // the file stays.
         if let Some(n) = self.ha_connections {
-            config.ha_connections = n;
+            config.ha_connections = Some(n);
         }
         if let Some(protocol) = &self.protocol {
             config.protocol = Protocol::parse(protocol)?;

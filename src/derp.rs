@@ -78,7 +78,7 @@ pub fn tls_dial() -> Dial {
 }
 
 /// A probe of one server in progress: whether it answered.
-pub type Probing = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub type Probing = std::pin::Pin<Box<dyn Future<Output = Result<(), servers::Unanswered>> + Send>>;
 
 /// A probe of one server in progress: how long the answer took, or why
 /// none came, with the cut of the failure.
@@ -272,10 +272,11 @@ fn summarize_missed(missed: &[(Server, String)], notes: &[String]) -> String {
     }
 }
 
-async fn online_with<P, F>(me: &Identity, road: &Road, check: P) -> Result<Online>
+async fn online_with<P, F, E>(me: &Identity, road: &Road, check: P) -> Result<Online>
 where
     P: Fn(&Server) -> F,
-    F: Future<Output = Result<(), String>>,
+    F: Future<Output = Result<(), E>>,
+    E: Into<servers::Unanswered>,
 {
     let secret = Arc::new(Secret::of_node(me));
     let names = names();
@@ -297,8 +298,9 @@ where
         }
         if road.probed {
             if let Err(why) = check(server).await {
-                let cause = strip_server_prefix(server, &why);
-                if is_proxy_hop_text(&cause) {
+                let why: servers::Unanswered = why.into();
+                let cause = strip_server_prefix(server, &why.why);
+                if why.at_proxy || is_proxy_hop_text(&cause) {
                     return Err(exit::fault(
                         Fault::Unavailable,
                         anyhow!("no DERP server took the node: {cause}"),

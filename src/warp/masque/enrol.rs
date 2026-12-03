@@ -63,8 +63,14 @@ pub trait MasqueEnrolment: Send + Sync {
 /// Enrolment source for [`WarpEnrolment`].
 #[derive(Clone)]
 enum WarpSource {
-    Stored { device: Device, identity: Identity },
-    Live { api: Api, hints: DeviceHints },
+    Stored {
+        device: Box<Device>,
+        identity: Identity,
+    },
+    Live {
+        api: Api,
+        hints: DeviceHints,
+    },
 }
 
 /// Provider 1: Cloudflare WARP identity and device enrolment.
@@ -82,7 +88,10 @@ impl WarpEnrolment {
     /// Build a WARP enrolment adapter from a saved device and MASQUE identity.
     pub fn from_parts(device: Device, identity: Identity) -> Self {
         Self {
-            source: WarpSource::Stored { device, identity },
+            source: WarpSource::Stored {
+                device: Box::new(device),
+                identity,
+            },
             endpoint_override: None,
             extra_endpoints: Vec::new(),
             sni_override: None,
