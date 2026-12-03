@@ -4953,7 +4953,7 @@ instance headscale is used for stand in for tailscale"); the study in `.work/cf-
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5016,7 +5016,33 @@ system DNS, the wrong `--resolve` pin and the staggered legs with WARP. (4) The 
 it needs `PodUtils/podnet@7fe60e0:src/cloudflare/` (frozen). No frozen file changed. Commit 3654b05. `cargo test --test quick_tunnel_standin`: 15 passed, three
 runs in a row. The entry stays partial for the QUIC leg.
 
+2026-12-03, the QUIC leg (step 1, "QUIC after HTTP/2"). pod-cloudflare v0.87.0 is taken: no file is frozen. Its
+stand-in (feature `standin`) has the HTTP/2 leg only, and `standin::quic::local_pair` is a QUIC pair in memory with no
+`registerConnection`. No crate of podcrates has a QUIC edge stand-in. `tests/standin/quic.rs` is the QUIC leg, in the
+tests of podnet only: a QUIC server on the UDP port of the TCP edge of the stand-in (one `PODNET_EDGE` for the two
+legs), with the ALPN `argotunnel` and the name `quic.cftunnel.com`. Its test CA goes into the CA file of the stand-in,
+the hook of the HTTP/2 leg (`SSL_CERT_FILE`). The first client stream is the control stream: the bootstrap,
+`registerConnection` (the check of the account tag and the secret against the stand-in API, `Reply`) and
+`unregisterConnection`. The edge opens one stream for each visitor request (`ConnectRequest`, then
+`ConnectResponse` and the body). Its own front maps the `Host` of a visitor to the QUIC tunnel, and answers 530 for a
+tunnel that is not connected. It uses the codecs of pod-cloudflare (`cloudflare::capnp`, `cloudflare::schema`,
+`cloudflare::stream`) and `pod_quic::endpoint`; it copies the RPC side of pod-cloudflare's
+`PodUtils/podcrates@v0.87.0:crates/pod-cloudflare/src/standin/edge.rs`, whose functions are private. The code belongs in pod-cloudflare: a COORD issue (to podcrates)
+asks podcrates to take it. `ci.yml` has no named step of the stand-in: `cargo test --workspace` runs the test target.
+
 ## Done
+
+2026-12-03, commit 6f94db7 (`T-316: the QUIC leg of the quick-tunnel stand-in: an edge on UDP with the ALPN
+argotunnel, registerConnection, visitor streams and a front`). Status `done`. New tests in
+`tests/quick_tunnel_standin.rs`: `quick_tunnel_standin_serves_a_visitor_over_quic` (`podnet tunnel --protocol quic
+--transport direct` with `PODNET_UDP=on`: the ready line has the leg `quic` and the location of the QUIC edge, the
+HTTP/2 edge gets no registration, a visitor request through the front reaches the local origin with its path and its
+header and gets the answer, SIGTERM gives exit 0 and an `unregisterConnection`, then the front answers 530) and
+`quick_tunnel_standin_quic_refusal_gives_one_line` (a refused registration over QUIC: exit 69 and the line of the
+HTTP/2 leg). `cargo test --test quick_tunnel_standin`: 6 passed, three runs in a row (24 s to 26 s). Fail first: with
+the ALPN `h3` on the stand-in edge, the two QUIC tests fail ("peer doesn't support any known protocol") and the four
+HTTP/2 tests pass. Not proven: the real edge (`live` keeps one real quick tunnel for each leg), datagram sessions,
+the configuration push, the verify of the public URL, and the WARP and relay legs.
 
 2026-11-12, commit 8f7b1d4 (`T-316: a stand-in of the quick-tunnel service and of the HTTP/2 edge for
 tests`). Status `partial`. `tests/standin/` holds the fake provision API (`POST /tunnel`, a script of

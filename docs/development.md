@@ -452,9 +452,11 @@ pod row must fail.
   use the internet. The `live.yml` workflow does the live checks.
 * **The quick tunnel has a stand-in.** `tests/standin/` holds a stand-in of
   the quick-tunnel service and of the HTTP/2 leg of the Cloudflare edge
-  (`mod standin;`). Use it for a test of podnet that needs a tunnel: it
-  makes no call to Cloudflare. It uses `--service-url`, `PODNET_EDGE` and a
-  test CA in `SSL_CERT_FILE`. Cloudflare does not use it. It cannot prove
+  (`mod standin;`, from pod-cloudflare), and of the QUIC leg
+  (`tests/standin/quic.rs`: UDP, the ALPN `argotunnel`, its own front).
+  Use it for a test of podnet that needs a tunnel: it makes no call to
+  Cloudflare. It uses `--service-url`, `PODNET_EDGE` and a test CA in
+  `SSL_CERT_FILE`; the QUIC leg also uses `PODNET_UDP=on`. Cloudflare does not use it. It cannot prove
   that the real edge accepts a change: `live.yml` keeps one real quick
   tunnel for each leg. The design is in
   `docs/research/podnet/cf-edge-standins.md`.

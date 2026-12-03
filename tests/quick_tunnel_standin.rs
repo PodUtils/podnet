@@ -210,3 +210,94 @@ fn a_quick_tunnel_that_the_edge_does_not_know_gets_one_new_start() {
         assert_eq!(accepted, accept, "{cause}: {registrations:?}");
     }
 }
+
+/// The QUIC leg against the QUIC edge of the stand-in (T-316): the tunnel
+/// registers over UDP with the ALPN `argotunnel`, a visitor request through
+/// the front reaches the local origin, and SIGTERM unregisters the
+/// connection.
+#[test]
+fn quick_tunnel_standin_serves_a_visitor_over_quic() {
+    test_host::need_loopback!();
+    let (standin, edge) = standin::quic::start();
+    let (port, seen) = standin::origin("origin says hello over quic\n");
+    let url = format!("http://127.0.0.1:{port}");
+    let mut tunnel = Process::spawn(standin.tunnel_quic(&["--url", &url, "--json"]));
+    let ready = tunnel.ready();
+    assert_eq!(ready["leg"], "quic", "{ready}");
+    assert_eq!(ready["locations"][0], "standin-quic1", "{ready}");
+    let host = hostname_of(&ready);
+    assert!(edge.wait_connected(&host, 1, LONG), "{}", tunnel.stderr());
+
+    let (status, headers, body) = standin::quic::visit_at(
+        edge.front_addr,
+        &host,
+        "/some/path?q=1",
+        &[("X-Visitor", "yes")],
+    );
+    assert_eq!(status, 200, "{body}; {}", tunnel.stderr());
+    assert_eq!(body, "origin says hello over quic\n");
+    assert!(
+        headers
+            .iter()
+            .any(|(n, v)| n.eq_ignore_ascii_case("x-origin") && v == "standin"),
+        "{headers:?}"
+    );
+    let heads = seen.lock().unwrap().clone();
+    assert!(
+        heads.iter().any(|h| h.starts_with("GET /some/path?q=1 ")
+            && h.to_ascii_lowercase().contains("x-visitor: yes")),
+        "{heads:?}"
+    );
+    let registrations = edge.registrations.lock().unwrap().clone();
+    assert!(
+        registrations.iter().all(|r| r.accepted),
+        "{registrations:?}"
+    );
+    assert!(
+        registrations.iter().all(|r| !r.features.is_empty()),
+        "{registrations:?}"
+    );
+    // The HTTP/2 edge got no registration: the QUIC leg alone carries it.
+    assert!(standin.edge.registrations.lock().unwrap().is_empty());
+
+    tunnel.signal(libc::SIGTERM);
+    let status = tunnel.wait(LONG).expect("podnet stops");
+    assert_eq!(status.code(), Some(0), "{}", tunnel.stderr());
+    assert!(
+        edge.unregistrations
+            .load(std::sync::atomic::Ordering::SeqCst)
+            >= 1,
+        "{}",
+        tunnel.stderr()
+    );
+    let (status, _, body) = standin::quic::visit_at(edge.front_addr, &host, "/", &[]);
+    assert_eq!(status, 530, "{body}");
+}
+
+/// A registration that the QUIC edge refuses ends the start with one line
+/// and the exit code of the HTTP/2 leg (see
+/// `a_quick_tunnel_that_the_edge_does_not_know_gets_one_new_start`).
+#[test]
+fn quick_tunnel_standin_quic_refusal_gives_one_line() {
+    test_host::need_loopback!();
+    let (standin, edge) = standin::quic::start();
+    edge.answer(standin::Reply::Refuse(
+        "Unauthorized: Invalid tunnel secret".into(),
+    ));
+    let mut tunnel = Process::spawn(standin.tunnel_quic(&["--hello-world", "--json"]));
+    let status = tunnel.wait(LONG).expect("podnet exits");
+    let stderr = tunnel.stderr();
+    assert_eq!(status.code(), Some(69), "{stderr}");
+    let line = stderr
+        .lines()
+        .find(|l| l.starts_with("podnet: the edge-register hop failed"))
+        .unwrap_or_else(|| panic!("no second line: {stderr}"));
+    assert!(
+        line.contains("start podnet again to get a new quick tunnel"),
+        "{line}"
+    );
+    assert_eq!(standin.api.hits(), 1, "{stderr}");
+    let registrations = edge.registrations.lock().unwrap().clone();
+    assert_eq!(registrations.len(), 1, "{registrations:?}");
+    assert!(!registrations[0].accepted);
+}

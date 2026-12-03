@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**665 entries: 9 open, 7 partial, 23 blocked, 626 done.**
+**665 entries: 9 open, 6 partial, 23 blocked, 627 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 1 | 4 | 9 | 322 | 336 |
+| P2 | 1 | 3 | 9 | 323 | 336 |
 | P3 | 8 | 2 | 12 | 206 | 228 |
-| **All** | 9 | 7 | 23 | 626 | 665 |
+| **All** | 9 | 6 | 23 | 627 | 665 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -360,7 +360,7 @@ M8 Overlays, M9 Later.
 | [T-313](fixes.md) | P2 | S | M5 | release | done | Publish `v0.4.0-beta.6`: the dry run, the publish and the release proofs |
 | [T-314](fixes.md) | P2 | S | M5 | release | done | Publish `v0.4.0-beta.7`: the dry run, the publish and the release proofs |
 | [T-315](fixes.md) | P1 | M | M5 | defect | done | live: `relay connect` hangs on the runner after the take of pod-relay (GitHub #483) |
-| [T-316](fixes.md) | P2 | L | M5 | feature | partial | A local stand-in of the quick-tunnel service and the edge, so that CI runs the quick tunnel with no call to Cloudflare |
+| [T-316](fixes.md) | P2 | L | M5 | feature | done | A local stand-in of the quick-tunnel service and the edge, so that CI runs the quick tunnel with no call to Cloudflare |
 | [T-317](pods.md) | P1 | S | M7 | defect | done | seccomp: a mapped loopback address is dialed direct, not through the chain (PodUtils/podrunner#69) |
 | [T-318](fixes.md) | P2 | M | M5 | defect | done | ssh-relay: try the authentication methods the relay offers, and verify an RSA host key (GitHub #505) |
 | [T-319](fixes.md) | P2 | S | M5 | feature | done | ssh-relay: a remote port from a flag, and from the service data (GitHub #506) |

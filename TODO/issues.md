@@ -504,5 +504,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #822 | COORD-154: pod-relay-serve: a state file that rebuilds a deployment, a pair on a second host, a renewal, and the expiry of each token (T-684, #497) (to podcrates) | open (a COORD issue between sessions; the ask of T-684) | none |
 | #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-687) | none |
 | #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-688) | none |
+| #825 | COORD-157: pod-cloudflare: take the QUIC leg of the stand-in edge (to podcrates) | open (a COORD issue between sessions; the stand-in of T-316) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.
