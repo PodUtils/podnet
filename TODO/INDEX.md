@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**667 entries: 7 open, 6 partial, 25 blocked, 629 done.**
+**667 entries: 4 open, 6 partial, 25 blocked, 632 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 3 | 9 | 323 | 336 |
-| P3 | 6 | 2 | 14 | 208 | 230 |
-| **All** | 7 | 6 | 25 | 629 | 667 |
+| P3 | 3 | 2 | 14 | 211 | 230 |
+| **All** | 4 | 6 | 25 | 632 | 667 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -700,10 +700,10 @@ M8 Overlays, M9 Later.
 | [T-676](fixes.md) | P3 | S | M5 | defect | done | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
 | [T-677](fixes.md) | P3 | S | M7 | defect | done | pod: `-x` does not percent-decode the user and the password of a proxy URL |
 | [T-679](link.md) | P3 | S | M9 | chore | done | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |
-| [T-680](later.md) | P3 | S | M9 | feature | open | relay: read the alternates of the pool again at each connect of a long run (GitHub #497) |
-| [T-681](later.md) | P3 | S | M9 | feature | open | relay: a session budget for each deployment from a setting of the user (GitHub #497) |
+| [T-680](later.md) | P3 | S | M9 | feature | done | relay: read the alternates of the pool again at each connect of a long run (GitHub #497) |
+| [T-681](later.md) | P3 | S | M9 | feature | done | relay: a session budget for each deployment from a setting of the user (GitHub #497) |
 | [T-682](later.md) | P3 | S | M9 | feature | blocked | relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497) |
-| [T-683](later.md) | P3 | S | M9 | feature | open | relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497) |
+| [T-683](later.md) | P3 | S | M9 | feature | done | relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497) |
 | [T-684](later.md) | P3 | M | M9 | feature | blocked | relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497) |
 | [T-685](link.md) | P3 | M | M9 | feature | open | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |
 | [T-686](link.md) | P3 | M | M9 | feature | open | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |

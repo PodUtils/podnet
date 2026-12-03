@@ -2053,7 +2053,7 @@ Operators of restricted hosts need the flag: the fresh `*.trycloudflare.com` nam
 
 ## Premise
 
-- `src/cli/opts.rs:61-63` declares it (`global = true`); `src/cli/opts.rs:177` sets `config.verify`.
+- `src/cli/opts.rs:69-71` declares it (`global = true`); `src/cli/opts.rs:185` sets `config.verify`.
 - `src/cli/cmd/run.rs:23,69` read `config.verify` and gate `verify_accepting`; `PodUtils/podnet@7fe60e0:src/tunnel.rs:1182`
   runs the fetch. `crates/podnet-core/src/net.rs` takes `no_tls_verify` from the ingress rule. The two flags share no state.
 - `grep -n -e '--no-verify' README.md docs/*.md` finds nothing. `wants_verify` (`PodUtils/podnet@7fe60e0:src/tunnel.rs:1172`) has no caller.
@@ -2095,7 +2095,7 @@ has `--masque-endpoint`; `tunnel` has none.
 ## Premise
 
 - `warp_targets` builds the client with no `with_masque` (`PodUtils/podnet@7fe60e0:src/tunnel.rs:827-838`). Neither
-  `TunnelOpts` (`src/cli/opts.rs:21-109`) nor `TunnelArgs` has the flag. `with_masque` exists
+  `TunnelOpts` (`src/cli/opts.rs:21-117`) nor `TunnelArgs` has the flag. `with_masque` exists
   (src/warp/mod.rs:264 at `9c1fc4b`); `warp` uses it (`src/cli/cmd/warp/client.rs:67-74`).
 - `open_on` (src/warp/mod.rs:762-791 at `9c1fc4b`) uses `endpoint_order` (`:103-124`): the record order, IPv4 first.
   `has_default_route(true)` (v6) only decides whether the IPv6 door is included.
@@ -2106,7 +2106,7 @@ has `--masque-endpoint`; `tunnel` has none.
 1. Fix: in the `endpoint == None` branch, with no IPv4 default route (`has_default_route(false)`) and no
    won door, put the IPv6 door first. Dual-stack keeps the order. Log the family of a failed door.
 2. Flag: `--masque-endpoint IP:PORT` in `TunnelOpts`, through `Config`, to `warp_targets`
-   (as `--warp-identity`, `src/cli/opts.rs:176`, `src/tunnel.rs:157,262`).
+   (as `--warp-identity`, `src/cli/opts.rs:184`, `src/tunnel.rs:157,262`).
 
 ## Decision
 
@@ -2223,7 +2223,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:431-433`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:181` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:182` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-185`).
 - Not measured: two real users (a registration is spent).
 
@@ -2356,7 +2356,7 @@ The test asserts `parse("http://127.0.0.1").unwrap().port == 80` (or the ruled n
 
 ## Problem
 
-`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:173-184`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:119-171`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
+`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:173-184`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:128-189`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
 
 ## Premise
 
@@ -2924,7 +2924,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 ## Premise
 
 - `RelayCommand::Connect` has no `DetachArgs`: `src/cli/cmd/relay.rs:66-112`. `RelayCommand::Node` has it: `:61-62`.
-- `detach_of` has no arm for it: `src/cli/opts.rs:265-274`. `connect` has one: `:256`.
+- `detach_of` has no arm for it: `src/cli/opts.rs:277-286`. `connect` has one: `:268`.
 - Both accept loops use `accepted?`: `src/cli/cmd/relay.rs:278`, `:290`. `connect -L` logs and returns:
   `src/cli/cmd/connect.rs:208-211`.
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
@@ -3010,7 +3010,7 @@ to true. Each `serve --dir DIR` of a directory with no `index.html` logs `WARN .
 
 ## Premise
 
-- `grep -rn root_404 src` gives 3 lines: `src/cli/opts.rs:118` (field), `:128` (`root_404: false`),
+- `grep -rn root_404 src` gives 3 lines: `src/cli/opts.rs:126` (field), `:136` (`root_404: false`),
   `src/cli/cmd/run.rs:43` (read).
 - `serve` passes `args.common.show()`: `src/cli/cmd/serve.rs:239`.
 - The warn branch: `PodUtils/podnet@7fe60e0:src/tunnel.rs:1218-1222`. `static_router` gives 404 at `/` with no index: `crates/podnet-serve/src/files/mod.rs:73-137`.
@@ -3044,7 +3044,7 @@ returns `Ok`).
 
 ## Problem
 
-Each JSON document of podnet has the keys `schema` (1) and `podnet` (`status::stamped`, `src/status.rs:119-127`).
+Each JSON document of podnet has the keys `schema` (1) and `podnet` (`status::stamped`, `src/status.rs:121-129`).
 `run_share` prints its ready document with a bare `serde_json::json!`.
 
 ## Premise
@@ -13031,7 +13031,7 @@ podnet pod doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); 
 True False ['schema', 'capabilities', 'verdicts', 'backend_netns', 'backend_seccomp']
 ```
 
-The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:81`,
+The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:101`,
 "Stamp: each object has `schema` (a positive integer) and `podnet` (the version line of the binary)."; `tests/contracts.rs`
 is said to check each command that runs with no network. The documents of `status`, `ports`, `components`, `doctor`,
 `bench`, `link status`, `net doctor` and `ps` have both keys.
@@ -13042,7 +13042,7 @@ debug binary of beta.17).
 
 ## Premise
 
-- Read: `podnet::status::stamped` (`src/status.rs:123`) adds `schema` (1 unless the document has one) and `podnet`.
+- Read: `podnet::status::stamped` (`src/status.rs:125`) adds `schema` (1 unless the document has one) and `podnet`.
   `warp status --json` prints the account record with `serde_json::to_string_pretty(&account)` and does not call it
   (`src/cli/cmd/warp/account.rs:76`). `rules check` does the same (`src/cli/cmd/runtime.rs:181`, with its own
   string `schema`).
@@ -13948,7 +13948,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:139`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:159`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:58` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13964,7 +13964,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:299`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:221`) and `docs/cli.md:139` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:159` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13973,7 +13973,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:221` and `docs/cli.md:139` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:222` and `docs/cli.md:159` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:299`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
@@ -14171,7 +14171,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 
 ## Premise
 
-- Read: `src/cli/opts.rs:317` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
+- Read: `src/cli/opts.rs:329` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
   command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:107`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
@@ -17734,7 +17734,7 @@ cargo test --lib -p podnet derp::the_error_line_names_one_cause_once
 
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
-**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:259-260` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
+**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:277-278` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2

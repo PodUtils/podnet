@@ -223,12 +223,30 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   tried first for the same time. One failure moves a host. No host is left
   out. The record is a private file in the state directory
   (`pod-relay` of PodUtils/podcrates).
+* The default relay with no list takes up to 3 alternates of its pool. A
+  run reads the pool file again at the next connect when `pod-relay` wrote it
+  again (after a mint), with no new start (T-680). podnet reads the file only
+  when its time of change, its size or its inode changed. A list in `--relay`
+  stays as it is.
 * The budget of a stream through the relay (the edge leg of a tunnel and the
   MASQUE leg of WARP) follows the `limits` of the pool document of the relay
   (`max_session_bytes`, `max_session_ms`): 4 MiB under the byte cap and 30
   minutes under the time cap, never more than 60 MiB and 11.5 h. A relay with
   no `limits` keeps these values. The HTTP/2 edge leg still counts the
   constants (T-163).
+* `--relay-budget SIZE` or `PODNET_RELAY_SESSION_BUDGET` sets a session
+  budget for the deployment (T-681): bytes, or a number with `KiB`, `MiB` or
+  `GiB`, at least `1MiB`. The flag wins over the variable. The value can only
+  lower the budget: the budget is the smallest of the value, 60 MiB and the
+  budget under the cap of the relay. A value that does not parse, or that is
+  less than 1 MiB, exits 64 with one line that names the flag or the
+  variable. The MASQUE leg of WARP follows it. The HTTP/2 edge leg of a
+  tunnel keeps the budget of `pod-relay` until T-682.
+* `podnet status` gives the time that is left of each cached relay token and
+  of each stored pair in its key `relay` ([cli.md](cli.md)). A token or a
+  pair with less than 10 minutes left is `expiring`, one past its expiry is
+  `expired`. The relay sets the lifetime of each token; a pair has no
+  renewal (T-161).
 * A pair is made on the control host of the relay only. The node and the
   operator use the first host of the list (T-200).
 

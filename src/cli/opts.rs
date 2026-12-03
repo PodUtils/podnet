@@ -49,6 +49,14 @@ pub(crate) struct TunnelOpts {
     /// PODNET_RELAY) gives a token; without it, podnet mints one.
     #[arg(long, value_name = "URL", global = true, env = "PODNET_RELAY", hide_env_values = true, default_value = podnet::ws_relay::default_relay())]
     pub(crate) relay: String,
+    /// The most bytes (both directions) of one session through the relay
+    /// before podnet opens a new session: bytes, or a number with KiB, MiB
+    /// or GiB, at least 1MiB. It can only lower the budget of podnet (60
+    /// MiB, or less under the cap that the relay publishes). The variable
+    /// PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay
+    /// leg of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+    #[arg(long, value_name = "SIZE", global = true)]
+    pub(crate) relay_budget: Option<String>,
     /// Keep the WARP device and MASQUE key here and resume them next run.
     /// Without it, every run registers a new anonymous device.
     #[arg(long, value_name = "PATH", global = true)]
@@ -175,6 +183,10 @@ impl TunnelOpts {
                     .context("--auth-password-file")
                     .fault(Fault::Config)?,
             );
+        }
+        if let Some(text) = &self.relay_budget {
+            let bytes = podnet::ws_relay::parse_budget_flag(text).fault(Fault::Usage)?;
+            podnet::ws_relay::set_session_budget(bytes);
         }
         if config.transport == Transport::Relay {
             podnet::ws_relay::set(
@@ -333,6 +345,9 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
             .fault(Fault::Config)?;
     }
     podnet::ech::configure_cli(cli.ech.as_deref(), cli.ech_grease)?;
+    // T-681: a bad session budget of the relay is a usage error (64) before
+    // a command starts, also for a command with no --relay-budget.
+    podnet::ws_relay::budget_from_env().fault(Fault::Usage)?;
     if let Some(spec) = &cli.proxy {
         // Issue 95: a value with no scheme (PODNET_PROXY=notaurl) became
         // http://notaurl:8080, and each leg then failed on a name. The

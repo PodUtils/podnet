@@ -505,5 +505,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-687) | none |
 | #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-688) | none |
 | #825 | COORD-157: pod-cloudflare: take the QUIC leg of the stand-in edge (to podcrates) | open (a COORD issue between sessions; the stand-in of T-316) | none |
+| #826 | COORD-158: pod-core: `http1::Exact` takes a head of its limit and 1 byte (T-691) (to podcrates) | open (a COORD issue between sessions; the ask of T-691) | none |
+| #827 | COORD-159: pod-link: a bounded delay (linger) in the writer of a link, so that small writes share a record (T-692, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-692) | none |
+| #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
+| #829 | COORD-161: pod-relay: list each cached relay token with no token (to podcrates) | open (a COORD issue between sessions; the token list of T-683) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.

@@ -101,6 +101,7 @@ fn connector_profile_is_pinned() {
         "--quiet",
         "--ready-timeout",
         "--relay",
+        "--relay-budget",
         "--replace",
         "--resolve",
         "--run-for",

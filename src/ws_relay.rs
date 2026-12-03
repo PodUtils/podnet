@@ -39,6 +39,15 @@ use pod_relay::relay::RelayList;
 use pod_relay::{Context, Names, Settings};
 
 use crate::net::BoxedIo;
+use hosts::Hosts;
+
+pub use budget::{
+    budget_from_env, parse_budget, parse_flag as parse_budget_flag, session_budget,
+    set_session_budget, BUDGET_FLAG, BUDGET_VARIABLE, MIN_BUDGET,
+};
+
+mod budget;
+mod hosts;
 
 pub use crate::services::default_relay;
 pub use pod_relay::RelayBudget;
@@ -118,16 +127,25 @@ fn settings(token: Option<String>) -> Settings {
 /// Count the bytes of `io` against the budget of one session through the
 /// relay in use: spent at its bytes or at its age. A MASQUE session through
 /// the relay is replaced when it is spent (the owner ruling of 2026-11-04).
+/// The session budget of the user ([`session_budget`]) can lower the bytes.
 pub fn meter(io: BoxedIo) -> (BoxedIo, RelayBudget) {
-    meter_in(context(), io)
+    meter_in(context(), io, session_budget())
 }
 
 /// [`meter`] under the limits that the relay of `ctx` published in its pool
-/// document: the budget is less than the constants when the caps of the
-/// relay are less, and never more.
-fn meter_in(ctx: &Context, io: BoxedIo) -> (BoxedIo, RelayBudget) {
-    let (io, budget) = RelayBudget::meter_for(ctx, io);
+/// document and under `user` (the budget of the user, T-681): the budget is
+/// less than the constants when the caps of the relay or `user` are less,
+/// and never more.
+fn meter_in(ctx: &Context, io: BoxedIo, user: Option<u64>) -> (BoxedIo, RelayBudget) {
+    let limits = ctx.in_use();
+    let bytes = byte_budget_of(ctx, user);
+    let (io, budget) = RelayBudget::meter(io, bytes, pod_relay::relay::time_budget(&limits));
     (Box::new(io), budget)
+}
+
+/// The byte budget of a session through the relay of `ctx`, under `user`.
+fn byte_budget_of(ctx: &Context, user: Option<u64>) -> u64 {
+    pod_relay::relay::byte_budget(ctx, user.map(|n| n.to_string()).as_deref())
 }
 
 /// A WebSocket-to-TCP relay: the hosts of a list, or the default host and
@@ -135,7 +153,7 @@ fn meter_in(ctx: &Context, io: BoxedIo) -> (BoxedIo, RelayBudget) {
 /// the next one when it does not open in time or fails (`pod-relay`).
 #[derive(Clone)]
 pub struct Relay {
-    list: RelayList,
+    list: Hosts,
     /// Plain `http://` to a relay on the loopback (the tests).
     plain: bool,
     ctx: Context,
@@ -195,20 +213,25 @@ impl Relay {
     /// loopback host (tests). `token` is used as it is; with no token,
     /// podnet mints one. The default relay takes the alternates of its pool.
     pub fn new(url: &str, token: Option<String>) -> Result<Self> {
+        Self::new_in(url, context_with(token))
+    }
+
+    /// [`Relay::new`] with the relay client `ctx`. The default relay reads
+    /// its pool from the cache of `ctx` at each connect, when the pool file
+    /// changed (T-680).
+    fn new_in(url: &str, ctx: Context) -> Result<Self> {
         let (hosts, plain) = parse(url)?;
-        let ctx = context_with(token);
         let default = pod_relay::Relay {
             host: pod_relay::default_relay_host().to_string(),
             port: 443,
         };
         let list = if !plain && hosts == [default] {
-            let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());
-            pod_relay::relay::select_relays(None, None, &pool).map_err(|e| anyhow::anyhow!(e))?
+            Hosts::pool(&ctx.cache).map_err(|e| anyhow::anyhow!(e))?
         } else {
-            RelayList {
+            Hosts::Named(RelayList {
                 hosts,
                 explicit: true,
-            }
+            })
         };
         Ok(Self { list, plain, ctx })
     }
@@ -221,10 +244,10 @@ impl Relay {
             bail!("the relay URL {url:?} names more than one host");
         }
         Ok(Self {
-            list: RelayList {
+            list: Hosts::Named(RelayList {
                 hosts,
                 explicit: true,
-            },
+            }),
             plain,
             ctx: context_with(token),
         })
@@ -243,9 +266,10 @@ impl Relay {
         )
     }
 
-    /// The URLs of the hosts, the first host first.
+    /// The URLs of the hosts, the first host first: for the default
+    /// relay, its pool as the cache holds it now.
     pub fn urls(&self) -> Vec<String> {
-        self.list
+        self.hosts()
             .hosts
             .iter()
             .map(|h| url_of(h, self.plain))
@@ -254,22 +278,27 @@ impl Relay {
 
     /// The TCP port of the relay.
     pub fn port(&self) -> u16 {
-        self.list.primary().port
+        self.list.first().port
     }
 
     /// The host of the relay.
     pub fn host(&self) -> &str {
-        &self.list.primary().host
+        &self.list.first().host
     }
 
     /// The base URL of the first host, with no token.
     pub fn url(&self) -> String {
-        url_of(self.list.primary(), self.plain)
+        url_of(self.list.first(), self.plain)
     }
 
     /// The first host, as `pod-relay` names it.
     pub(crate) fn primary(&self) -> &pod_relay::Relay {
-        self.list.primary()
+        self.list.first()
+    }
+
+    /// The hosts that the next connect tries (T-680).
+    fn hosts(&self) -> RelayList {
+        self.list.current(&self.ctx.cache)
     }
 
     /// The context of the calls to this relay.
@@ -297,9 +326,10 @@ impl Relay {
             .map_err(|e| anyhow::anyhow!(e))?;
         let shown = target.to_string();
         let trust = crate::trust::ech_trust();
+        let relays = self.hosts();
         let request = pod_relay::Request {
             ctx: &self.ctx,
-            relays: &self.list,
+            relays: &relays,
             path: &path,
             trust: &trust,
             target: &shown,
