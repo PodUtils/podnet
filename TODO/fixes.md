@@ -19464,3 +19464,62 @@ grep -n -- '--features release' docs/maintenance.md
 for the pass with `--features release`. The binary of the pass is built again from `24c86a9a` with the release
 feature set, and the pass tests the network carriers with it. Check: `grep -n -- '--features release'
 docs/maintenance.md` names the line.
+
+# T-714: rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word
+
+**Source:** GitHub #850 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet rules check polx.json` with `{"defualt":"direct","rules":[]}` says `0 rules, default refuse` and exits 0; a rule with `"famly":"ipv6"` is read as `any`. `podnet ci check ci.json` drops `"upd": true` of a need. `docs/host-runtime.md:162` lists the fields; `docs/host-runtime.md:174`: a file that cannot be parsed exits 78. `route --config` refuses an unknown key with 78.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A misspelled key changes the policy with no word: the check passes a file that does not say what its author wrote.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Refuse an unknown key in an egress policy and in a CI egress file: exit 78 with the path of the key (`rules[0].famly`) and the known keys. If the parser is a pod-* crate (`deny_unknown_fields` missing), check the keys in podnet before the parse and write a COORD issue `(to podcrates)`.
+2. Apply the same check where podnet reads a policy at run time (`PODNET_POLICY`), so the run and the check agree.
+3. A table test of misspelled keys at each level.
+
+## Prove
+
+```sh
+cargo test --workspace an_unknown_key_of_a_policy_exits_78
+```
+
+# T-715: offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)"
+
+**Source:** GitHub #851 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet offline pair offer --out offer.txt` with `offer.txt` present exits 65 with `offer.txt: File exists (os error 17)`. `offline spool take --out taken.txt` with the file present exits 64 with `the file exists; give a new path`. `docs/offline.md:22`: 65 is data that does not verify.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+One fault gives two codes in one command family, and one line is the raw error of the system.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Each `--out` of `offline` that does not write over a file exits 64 with the line of `spool take`.
+2. A table test over the `--out` flags of `offline`.
+
+## Prove
+
+```sh
+cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
+```
