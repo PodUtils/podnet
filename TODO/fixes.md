@@ -18455,6 +18455,13 @@ cargo test -p podnet-netns upstream::
 cargo test -p podnet --test pod_https_upstream
 ```
 
+## Correction
+
+2026-12-03: `ci` 47117525213 on `4cec222e` failed the jobs `restricted-host` and `no-loopback` in
+`an_https_upstream_sends_tls_first_never_the_connect` and `the_tls_of_a_chained_https_hop_goes_inside_the_tunnel`
+(`crates/podnet-netns/src/upstream/tls_tests.rs`): each test bound `127.0.0.1` with no check of the host. Each now
+starts with `pod_testkit::need_loopback!()`. `unshare -rn cargo test --workspace` (the loopback down) is the check.
+
 ## Done
 
 2026-12-03, commit 85e9fdef and the next commits of this entry (branch `pod-upstream-tls`). `ProxyKind::Https`
@@ -19128,6 +19135,13 @@ The probe at the start knows that the upstream does not answer, but the connects
 ```sh
 cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
 ```
+
+## Correction
+
+2026-12-03: `ci` 47117525213 on `4cec222e` failed the job `no-loopback` in
+`a_silent_upstream_refuses_at_once_until_a_probe_sees_it` (`crates/podnet-netns/src/upstream/silent.rs`): with the
+loopback down, the bind works and the connect fails, so the skip of a refused bind did not apply. The test now starts
+with `pod_testkit::need_loopback!()`.
 
 ## Done
 
