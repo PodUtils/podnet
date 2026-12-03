@@ -2253,7 +2253,7 @@ on the edge stand-in), `warp_network_rotate_reuses_the_stored_device`. Not prove
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -2275,13 +2275,18 @@ Ask A-N-11 (P1): "Install a connector as a system service: a hardened `systemd` 
 ## Prove
 
 ```sh
-cargo test -p podnet --test cli -- service_print_unit_is_hardened service_install_keeps_no_secret_in_the_unit
+cargo test -p podnet-core --lib -- system_unit autostart
+cargo test -p podnet --test cli -- service_print_unit_is_hardened autostart_with_cron_and_with_nothing
 cargo todo check
 ```
 
-## Blocker
+## Correction
 
-The session of `PodUtils/podcrates` (the crate `pod-unit`, T-102 there). Send a COORD issue (to podcrates) for the release. The entry is unblocked when podnet takes `pod-unit` (T-137).
+2026-12-03. `pod-unit` is released in PodUtils/podcrates `v0.87.0`, and podnet takes podcrates by that tag (T-638). The take of the crate is a step of this entry, not of T-137. Read: `crates/podnet-core/src/state.rs` (`candidates`) picks the state directory, so `warp.json`, from `PODNET_STATE_DIR`, else `$XDG_STATE_HOME`, `$HOME`, `$XDG_RUNTIME_DIR`, then `$TMPDIR/podnet-UID`. Under a unit of the system with `DynamicUser=yes` and `PrivateTmp=yes`, the last candidate is a new empty directory at each start: a restart would register a new WARP device. The unit sets `PODNET_STATE_DIR` to its `StateDirectory=`.
+
+## Done
+
+2026-12-03, commits a33ede72, 7ddde8a6, 7c13a537 and the documents after them (branch `pod-unit`). podnet takes `pod-unit` (`crates/podnet-core/Cargo.toml`, root `Cargo.toml`). `crates/podnet-core/src/autostart.rs`: the user unit, the crontab lines, the probe of the forms, the install and the removal are calls of `pod-unit` (`Unit`, `install::probe`, `install::install`, `install::remove`, `systemd::render`, `cron::lines`, `quote::sh_word`); podnet keeps the command line, the files `NAME.args` and `NAME.env`, the check of a binary in a cleared directory, the check that cron kept the line (issue 117), the start now of a cron entry, the hint of linger, and the removal of a crontab line of an older podnet. `crates/podnet-core/src/system_unit.rs` and `src/cli/cmd/service.rs`: `podnet service install|remove|status NAME -- COMMAND`, with `--user ACCOUNT`, `--write-path PATH`, `--print-unit` and `status --json`. The unit (`pod_unit::install::install_system`): `DynamicUser=yes` or `User=ACCOUNT`, `EnvironmentFile=/etc/podnet/NAME.env` (mode 0600, the token and a proxy password), `StateDirectory=podnet-NAME` with `PODNET_STATE_DIR=/var/lib/podnet-NAME`, `LimitNOFILE=70000`, `Restart=always`, each line of the hardening and `AF_NETLINK`. Exit codes: 77 with no root, 69 with no systemd or an unknown name, 64 for a secret in an argument, 78 for a binary under a home. `cargo test -p podnet-core --lib -- system_unit autostart`: 12 passed (`service_print_unit_is_hardened`, `service_install_keeps_no_secret_in_the_unit`, `an_install_is_refused_before_any_write`, `an_install_that_does_not_start_leaves_nothing`, `a_restart_of_a_warp_service_reads_the_same_identity`: with the fixed state directory the second start finds the `warp.json` of the first; with none it finds no identity, the fault of the ask). `cargo test -p podnet --test cli -- service_print_unit_is_hardened autostart_with_cron_and_with_nothing`: 2 passed. `cargo test -p podnet --bin podnet`: 104 passed. A new step of `live.yml`, "A hardened system service", installs a quick tunnel as a unit of the system on the runner. Not proven here: a start under systemd (this host has no systemd); the live step proves it at the merge. Asks of `pod-unit` (a COORD issue `(to podcrates)`): a field for the limits of a unit (`LimitNOFILE=` goes through `Hardening::add` now), `StartLimitIntervalSec=0` with `Restart=on-failure` (the render ties it to `restart.always`), and a read of the state of an installed unit (podnet reads the file and `systemctl show` itself).
 
 # T-220: `relay node` as a system service, with no operator act (PodUtils/podcrates#35, A-N-12)
 
