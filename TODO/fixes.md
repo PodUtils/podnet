@@ -18380,21 +18380,38 @@ that the proxy speaks TLS. The proxy of the process takes `https://` with TLS si
 
 - Read: `Proxy::parse` of `crates/podnet-netns/src/upstream.rs` (`"http" | "https" => ProxyKind::Http`) and
   `connect_upstream`, `connect_upstream_with`, `dial_proxy` (a TCP or Unix stream, then `http_connect`).
-- Not measured: a run of `podnet pod -x https://` against a proxy over TLS.
-- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so).
+- Read: `pod_proxy::hop::tls` and `ProxyTls` of podcrates `v0.87.0` (async, over a stream that the caller holds);
+  the dials of the pod run on the tokio runtime of the supervisor (`connect.rs`, `netns/backend.rs`,
+  `kernel_serve.rs`, `frontdoor.rs`), so the async hop fits; no blocking face is needed.
+- Read: `handoff::plain_hop` (T-065) takes a Unix SOCKS5 or HTTP hop alone; `https://unix:` stays refused, so a TLS
+  stream never goes to the program.
+- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so). Such a proxy now fails
+  with a TLS line; `http://` is the form for it.
 
 ## Approach
 
-1. A kind `HttpsTls` of the upstream: TLS to the proxy with `pod_proxy::tls_hop::handshake` and the trust of
-   podnet, then `http_connect` over the TLS stream, in each chain step.
+1. A kind `Https` of the upstream: TLS to the proxy with `pod_proxy::hop::tls` and the trust of podnet, then
+   `http_connect` over the TLS stream, in each chain step.
 2. Else, until then: refuse `https://` with one line that names `http://` and the network `https://` of
    `podnet forward --network` (exit 64).
 3. A table test of the kinds of the upstream.
+
+## Decision
+
+- Step 1 is done; step 2 (the refusal) is not needed.
+- `podnet-netns` has no trust of its own: the program gives it with `upstream::set_proxy_tls` (podnet: the roots of
+  `podnet_core::trust`, `ws_trust`, as T-614). The pod takes `--ca-file FILE` (`upstream::set_ca_file`); the global
+  `podnet --ca-file FILE pod` stays refused (issue 189), and its line names `podnet pod --ca-file FILE`.
+- The roots load before the run when an upstream or a rule is `https://`: roots that cannot be used exit 78.
+- `podnet --egress https://HOST pod` gives the hop `-x https://HOST` (it was a road refusal).
+- A refused CONNECT and a close during CONNECT name the proxy (`the proxy https://HOST:PORT refused CONNECT
+  TARGET: HTTP/1.1 407 ...`), for `http://` too.
 
 ## Prove
 
 ```sh
 cargo test -p podnet-netns upstream::
+cargo test -p podnet --test pod_https_upstream
 ```
 
 # T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host

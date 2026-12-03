@@ -278,8 +278,10 @@ fn egress_alias_a_spec_that_the_command_cannot_take_is_one_usage_line() {
         ("ss://ss.example:8388", false),
         ("wisp:wss://w.example/wisp/", false),
     ] {
-        let mut refused = vec![&["podnet", "--egress", spec, "status"][..]];
-        let pod = &["podnet", "--egress", spec, "pod", "--", "true"][..];
+        let status = ["podnet", "--egress", spec, "status"];
+        let pod = ["podnet", "--egress", spec, "pod", "--", "true"];
+        let mut refused = vec![&status[..]];
+        let pod = &pod[..];
         match pod_hop {
             true => assert_eq!(
                 rewrite(&words(pod)).unwrap(),
