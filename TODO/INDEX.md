@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**704 entries: 28 open, 6 partial, 25 blocked, 645 done.**
+**704 entries: 26 open, 6 partial, 25 blocked, 647 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 11 | 3 | 9 | 329 | 352 |
-| P3 | 17 | 2 | 14 | 218 | 251 |
-| **All** | 28 | 6 | 25 | 645 | 704 |
+| P3 | 15 | 2 | 14 | 220 | 251 |
+| **All** | 26 | 6 | 25 | 647 | 704 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -744,8 +744,8 @@ M8 Overlays, M9 Later.
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
 | [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | open | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
-| [T-724](fixes.md) | P3 | S | M5 | defect | open | net proxy: a malformed --import value exits 1, not 64 |
-| [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |
+| [T-724](fixes.md) | P3 | S | M5 | defect | done | net proxy: a malformed --import value exits 1, not 64 |
+| [T-725](fixes.md) | P3 | S | M5 | defect | done | net proxy: --import and --control without --switch are dropped with no word |
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
 | [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |

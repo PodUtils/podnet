@@ -19860,7 +19860,7 @@ cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19868,19 +19868,29 @@ A bad value of a flag exits with the code of a failure.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/net/mod.rs` (`ProxyArgs`: `--import` was a `String`) and `src/cli/cmd/net/proxy.rs`
+  (`net_proxy` parsed each value as `VirtAddr` after the attach to the switch; the error had no class: exit 1).
 
 ## Approach
 
-1. Parse `--import` with the command line (a value parser of clap, or a check before the start): exit 64 with the line and the form (`--import 10.66.0.3:8080`).
-2. A table test of the values.
+1. A value parser of clap (`proxy::import_endpoint`) parses `--import` as `VirtAddr` with the command line: a bad
+   value exits 64 before the start, with the line of the value and the form (`use the form --import
+   10.66.0.3:8080`).
+2. A table test of the values. `docs/virtual-network.md` names the form and the code.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_bad_import_of_net_proxy_exits_64
 ```
+
+## Done
+
+2026-12-03, commit 623284b9 (branch `qa-more`). `podnet net proxy ... --switch S --import garbage`
+exits 64: `error: invalid value 'garbage' for '--import <VIRT>': "garbage" is not an IP:port endpoint; use the form
+--import 10.66.0.3:8080`. Test: `tests/cli/net.rs::a_bad_import_of_net_proxy_exits_64` (`cargo test --test cli
+a_bad_import_of_net_proxy_exits_64`): ok (6 rows: `garbage`, no port, an empty port, a port out of range, an empty
+value, and a good value that passes the parse).
 
 # T-725: net proxy: --import and --control without --switch are dropped with no word
 
@@ -19889,7 +19899,7 @@ cargo test --workspace a_bad_import_of_net_proxy_exits_64
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19897,19 +19907,28 @@ Two flags that need another flag are taken and dropped.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/net/mod.rs` (`ProxyArgs`: `--drop`, `--seed` and the other flags of the switch have
+  `requires = "switch"`; `--control` and `--import` did not) and `src/cli/cmd/net/proxy.rs` (the two flags are
+  read only in the branch of `--switch`).
 
 ## Approach
 
-1. `--import` and `--control` require `--switch` (clap `requires`): exit 64 with the line of clap.
-2. A test of both flags with no `--switch`.
+1. `--import` and `--control` get `requires = "switch"`: with no `--switch`, clap gives its line and the command
+   exits 64. The help does not change. `docs/virtual-network.md` names the rule.
+2. A table test of both flags with no `--switch`.
 
 ## Prove
 
 ```sh
 cargo test --workspace net_proxy_flags_of_the_switch_need_switch
 ```
+
+## Done
+
+2026-12-03, commit 623284b9 (branch `qa-more`). `podnet net proxy --listen unix:/tmp/x.socks
+--control abc` exits 64: `error: the following required arguments were not provided: --switch <SWITCH>`; it does
+not start. Test: `tests/cli/net.rs::net_proxy_flags_of_the_switch_need_switch` (`cargo test --test cli
+net_proxy_flags_of_the_switch_need_switch`): ok (3 rows).
 
 # T-726: serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server
 
