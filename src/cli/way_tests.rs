@@ -271,16 +271,23 @@ fn egress_alias_a_spec_that_the_command_cannot_take_is_one_usage_line() {
     }
     // T-126: the roads of pod-egress are networks of the registry.
     // T-127: and so are VLESS, Shadowsocks and Wisp.
-    for spec in [
-        "https://proxy.example:8443",
-        "wstunnel:wss://ws.example",
-        "ss://ss.example:8388",
-        "wisp:wss://w.example/wisp/",
+    // T-643: an HTTPS proxy is a hop of the pod (TLS, then CONNECT).
+    for (spec, pod_hop) in [
+        ("https://proxy.example:8443", true),
+        ("wstunnel:wss://ws.example", false),
+        ("ss://ss.example:8388", false),
+        ("wisp:wss://w.example/wisp/", false),
     ] {
-        for words in [
-            &["podnet", "--egress", spec, "status"][..],
-            &["podnet", "--egress", spec, "pod", "--", "true"],
-        ] {
+        let mut refused = vec![&["podnet", "--egress", spec, "status"][..]];
+        let pod = &["podnet", "--egress", spec, "pod", "--", "true"][..];
+        match pod_hop {
+            true => assert_eq!(
+                rewrite(&words(pod)).unwrap(),
+                words(&["podnet", "pod", "-x", spec, "--", "true"])
+            ),
+            false => refused.push(pod),
+        }
+        for words in refused {
             let text = err(words);
             assert!(text.contains("is a network of the registry"), "{text}");
             assert!(text.contains(&format!("--network {spec}")), "{text}");

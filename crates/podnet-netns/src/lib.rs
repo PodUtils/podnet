@@ -139,6 +139,10 @@ pub const USAGE: i32 = 64;
 /// The exit code of a listener that cannot bind (sysexits `EX_UNAVAILABLE`).
 pub const UNAVAILABLE: i32 = 69;
 
+/// The exit code of a configuration that cannot be used (sysexits
+/// `EX_CONFIG`): the TLS roots of an `https://` upstream (T-643).
+pub const CONFIG: i32 = 78;
+
 /// Run the command line of `podnet pod` with `argv` (without the program name).
 /// Return the exit status.
 pub fn main_with_args(argv: &[String]) -> i32 {
@@ -179,6 +183,14 @@ fn run_args(args: Args, report: &report::Report) -> i32 {
     };
     if let Err(e) = learned {
         return report.fail(USAGE, &format!("{e:#}"));
+    }
+    // T-643: the roots of an https:// upstream load before the run.
+    let rule_hops = args.rules.iter().filter_map(|rule| match &rule.action {
+        rules::RuleAction::Proxy(proxy) => Some(proxy),
+        rules::RuleAction::Reject => None,
+    });
+    if let Err(e) = upstream::check_tls(args.proxies.iter().chain(rule_hops)) {
+        return report.fail(CONFIG, &format!("{e:#}"));
     }
     if args.serve.is_some() {
         if args.proxies.is_empty() {

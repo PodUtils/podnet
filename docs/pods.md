@@ -66,6 +66,16 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
 `$HTTP_PROXY`. A pod with no upstream is a usage error (exit 64).
 
 * `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`.
+* `https://[user:pass@]host[:port]` (port 443 by default): an HTTP proxy over TLS. The pod opens TLS to the
+  proxy, checks its certificate for `host`, and sends `CONNECT` on HTTP/1.1 inside the TLS; the user and the
+  password go inside the TLS alone. The roots are those of podnet: `--ca-file FILE` of the pod (the only
+  roots), else `SSL_CERT_FILE`, else `podnet-ca.pem` beside the binary, the system bundle and the roots
+  compiled into podnet ([proxies.md](proxies.md), "TLS roots"). Roots that cannot be used stop the pod
+  before the program starts (exit 78). A proxy whose certificate the roots do not sign fails each connect
+  of the program, with one line: `could not reach the proxy https://HOST:PORT: TLS: ...`. The pod never
+  sends the `CONNECT` in cleartext. In a chain, an `https://` hop is the last hop (the hops before it are
+  SOCKS5); its TLS goes inside the tunnel of the hop in front of it. `https://unix:/path` is refused.
+  `podnet --egress https://... pod` gives the same hop.
 * `socks5://unix:/path` and `http://unix:/path` (also `socks5h+unix:/path` and `http+unix:/path`): a proxy
   on a unix socket.
 * `tailscale:/path/to/tailscaled.sock`: a tailnet ([networks.md](networks.md)).
@@ -186,7 +196,8 @@ podnet pod -x socks5://127.0.0.1:1080 \
   `AF_INET` and `AF_INET6` and each packet socket get `EPERM` (see `--allow-raw icmp`).
 * Exit status: the exit code of the program; 64 for a usage mistake (also no upstream); 3 when no backend
   can run on this host; 4 for a violation of `--fail-on-violation` when the program exits 0; 78 for a bad
-  `PODNET_RESOLVE` or `PODNET_POLICY`, before the program starts.
+  `PODNET_RESOLVE` or `PODNET_POLICY`, or TLS roots that an `https://` upstream cannot use, before the
+  program starts.
 * Stop signals: a SIGTERM, SIGINT or SIGHUP that a process sends to `podnet pod` (`kill`, a service manager)
   goes to the program, in each backend. podnet prints one line (`podnet pod: SIGTERM: stopping the program`),
   waits for the program, and exits with its status (128+N when the signal ended it). Then no process of the
