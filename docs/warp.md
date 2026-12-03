@@ -165,10 +165,13 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
 * `warp proxy --l4` (`PODNET_WARP_L4`): each TCP client is one HTTP/3
   `CONNECT` stream to the L4 door of WARP (UDP 443, TLS name of `--l4-sni`,
   `consumer-masque-proxy.cloudflareclient.com`), with no IP stack in
-  between. Stream 0 opens a `cf-connect-ip` session bootstrap first; each
-  TCP flow then sends an IP-literal `:authority` on its own `CONNECT`
-  stream, resolving domain targets over DoH through the L4 door (honoring
-  `--resolve` pins first) with no host DNS leak. UDP (SOCKS5 UDP ASSOCIATE)
+  between (`pod_warp::l4::L4`). Each new QUIC connection opens the
+  `cf-connect-ip` session of stream 0 first; each TCP flow then sends an IP
+  literal as `:authority` on its own `CONNECT` stream. A name becomes its
+  addresses by the pins of `--resolve`, else by DNS over TLS through the L4
+  door: the resolvers of `--resolver`, else `tls://1.1.1.1` and
+  `tls://1.0.0.1` (port 853). The host resolves no name. A `--resolver` on
+  UDP exits 64: the door carries no UDP. UDP (SOCKS5 UDP ASSOCIATE)
   is not served. The rules apply (`-r`, `--rules-file`, `--rule-default`): a
   `cidr:` rule decides an address, and a name with no other rule takes
   `--rule-default`.

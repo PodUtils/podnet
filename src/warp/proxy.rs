@@ -154,7 +154,7 @@ fn env_resolvers() -> Option<Vec<Resolver>> {
 
 /// The resolvers that were set (`--resolver`), else the ones of
 /// [`RESOLVERS_VARIABLE`]; empty for the resolver of the tunnel.
-fn resolvers_given() -> Vec<Resolver> {
+pub(crate) fn resolvers_given() -> Vec<Resolver> {
     RESOLVERS
         .get()
         .cloned()
@@ -268,22 +268,11 @@ pub fn run(live: Arc<super::Live<WarpStack>>, bound: Bound) -> WarpProxy {
     serve_on(over(live), bound)
 }
 
-/// Fixed tunnel wrapper exposing [`super::l4::L4`] as a `pod_warp::proxy::Tunnel`.
-struct FixedL4(Arc<super::l4::L4>);
-
-impl Tunnel for FixedL4 {
-    fn session(&self) -> BoxFuture<'_, std::result::Result<Arc<dyn Dial>, Failure>> {
-        let dial: Arc<dyn Dial> = self.0.clone();
-        Box::pin(async move { Ok(dial) })
-    }
-}
-
 /// Accept proxy clients on `bound` and connect each one with its own
-/// HTTP/3 CONNECT through the L4 door (issue 140). UDP is not served.
+/// HTTP/3 CONNECT through the L4 door (issue 140): `Proxy::over_l4` of
+/// `pod-warp`. UDP is not served.
 pub fn run_l4(l4: Arc<super::l4::L4>, bound: Bound) -> WarpProxy {
-    let mut proxy = Proxy::new(Arc::new(FixedL4(l4)), direct());
-    proxy.l4 = true;
-    serve_on(with_values(proxy), bound)
+    serve_on(with_values(Proxy::over_l4(l4, direct())), bound)
 }
 
 /// [`bind`] and [`run`] for one listener.

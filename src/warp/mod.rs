@@ -433,22 +433,24 @@ impl WarpClient {
         self.rebuild()
     }
 
-    /// The L4 door of `warp proxy --l4` (issue 140): the front door of the
-    /// device (or `--masque-endpoint`), the TLS name `sni`, the client
-    /// certificate and the pinned key.
+    /// The L4 door of `warp proxy --l4` (issue 140): `Warp::l4` of
+    /// `pod-warp` (the front door of the device or `--masque-endpoint`, the
+    /// client certificate and the pinned key) with the TLS name `sni`, the
+    /// form of [`l4::FORM_VARIABLE`] and the names of [`l4::names`].
     pub fn l4(&self, sni: &str) -> Result<l4::L4> {
         let mut masque = self.masque.clone();
         masque.h3 = true;
         let settings = Self::settings_of(self.proxy.as_ref(), &masque, None, None);
-        let form = std::env::var(l4::FORM_VARIABLE).ok();
-        l4::L4::from_device(
-            self.device(),
-            self.identity(),
-            provider(),
-            &settings.door,
-            sni,
-            form.as_deref(),
-        )
+        let warp =
+            pod_warp::Warp::from_parts(settings, self.device().clone(), self.identity().clone());
+        let mut door = warp.l4().warped()?.with_sni(sni).with_names(l4::names()?);
+        if let Some(form) = std::env::var(l4::FORM_VARIABLE)
+            .ok()
+            .filter(|v| !v.is_empty())
+        {
+            door = door.with_form(l4::Form::parse(&form).warped()?);
+        }
+        Ok(door)
     }
 
     /// True when the tunnel goes on WireGuard.

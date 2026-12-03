@@ -280,7 +280,15 @@ pub(crate) async fn run(
             }
             // Issue 140: one HTTP/3 CONNECT for each client, no stack.
             if l4 {
-                let door = Arc::new(client.l4(&l4_sni).fault(Fault::Config)?);
+                // A usage error (a --resolver on UDP, a door that is a
+                // name) stays 64; each other fault of the door is 78.
+                let door = client
+                    .l4(&l4_sni)
+                    .map_err(|e| match podnet::exit::code_of(&e) {
+                        podnet::exit::USAGE => e,
+                        _ => podnet::exit::fault(Fault::Config, e),
+                    })?;
+                let door = Arc::new(door);
                 door.connection().await.fault(Fault::Unavailable)?;
                 let proxies: Vec<_> = bound
                     .into_iter()

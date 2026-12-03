@@ -5858,7 +5858,8 @@ podnet warp
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6019,7 +6020,8 @@ podnet warp register
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6169,7 +6171,8 @@ podnet warp status
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6326,7 +6329,8 @@ podnet warp license
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6474,7 +6478,8 @@ podnet warp rotate
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6622,7 +6627,8 @@ podnet warp delete
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6773,7 +6779,8 @@ podnet warp probe
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6928,7 +6935,8 @@ podnet warp exit
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7104,7 +7112,8 @@ podnet warp export
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7268,7 +7277,8 @@ podnet warp scan
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7457,7 +7467,8 @@ podnet warp forward
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7690,7 +7701,8 @@ podnet warp proxy
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7886,7 +7898,8 @@ podnet warp up
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8049,7 +8062,8 @@ podnet warp down
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8204,7 +8218,8 @@ podnet warp env
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8404,7 +8419,8 @@ podnet warp exec
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8574,7 +8590,8 @@ podnet warp shell
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8746,7 +8763,8 @@ podnet warp nc
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8914,7 +8932,8 @@ podnet warp ssh-config
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9105,7 +9124,8 @@ podnet warp tun
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9263,7 +9283,8 @@ podnet warp h3
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9431,7 +9452,8 @@ podnet warp run
         A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
-        that answers wins. Variable: PODNET_WARP_RESOLVERS.
+        that answers wins. With proxy --l4, DNS over TLS only (default
+        tls://1.1.1.1 and tls://1.0.0.1). Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -19144,10 +19166,13 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
 * `warp proxy --l4` (`PODNET_WARP_L4`): each TCP client is one HTTP/3
   `CONNECT` stream to the L4 door of WARP (UDP 443, TLS name of `--l4-sni`,
   `consumer-masque-proxy.cloudflareclient.com`), with no IP stack in
-  between. Stream 0 opens a `cf-connect-ip` session bootstrap first; each
-  TCP flow then sends an IP-literal `:authority` on its own `CONNECT`
-  stream, resolving domain targets over DoH through the L4 door (honoring
-  `--resolve` pins first) with no host DNS leak. UDP (SOCKS5 UDP ASSOCIATE)
+  between (`pod_warp::l4::L4`). Each new QUIC connection opens the
+  `cf-connect-ip` session of stream 0 first; each TCP flow then sends an IP
+  literal as `:authority` on its own `CONNECT` stream. A name becomes its
+  addresses by the pins of `--resolve`, else by DNS over TLS through the L4
+  door: the resolvers of `--resolver`, else `tls://1.1.1.1` and
+  `tls://1.0.0.1` (port 853). The host resolves no name. A `--resolver` on
+  UDP exits 64: the door carries no UDP. UDP (SOCKS5 UDP ASSOCIATE)
   is not served. The rules apply (`-r`, `--rules-file`, `--rule-default`): a
   `cidr:` rule decides an address, and a name with no other rule takes
   `--rule-default`.
