@@ -17818,6 +17818,13 @@ cargo test --lib -p podnet fetch::tests::silent_tls_peer_maps_identically_for_co
 
 2026-11-27, commit `97ae863`. Added `Hop::TlsTimeout` (`"tls-timeout"`) in `crates/podnet-core/src/hop.rs` with the hint `"the peer did not answer the TLS handshake; check the service and that it speaks TLS"`, mapped silent TLS timeouts across `hop.rs`, `src/ws.rs`, `src/relay_reverse.rs`, and `src/fetch.rs` (`TlsWatchDial`), and filed COORD-142 (#800) for `pod-proxy::Client::send`. Tests `hop::a_silent_tls_peer_gets_one_hint` and `fetch::tests::silent_tls_peer_maps_identically_for_connect_bench_and_relay_connect`: control before fix failed with `pod_core TLS timeout (relay connect / pod_tls): wrong hint for tls: behind a proxy that inspects TLS, give its root with --ca-file; check the clock of the host`; after fix both tests pass (1 passed each, 0 failed).
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#800 ask 1, PodUtils/podcrates@T-1680):
+`pod_proxy::Client::send` gives a silent TLS peer as `Stage::Tls` and `Class::Timeout` ("the TLS handshake timed out
+after N s"), and `hop::of_failure` gives `tls-timeout`. The watch of podnet (`TlsWatchDial`, `SpyIo` of
+`src/fetch.rs`) is removed. The test `fetch::tests::silent_tls_peer_maps_identically_for_connect_bench_and_relay_connect`
+also checks that the first line names TLS; `cargo test -p podnet --lib fetch::` passes (2 passed),
+`cargo test -p podnet-core --lib hop::` passes (6 passed).
+
 # T-626: relay connect: a pair name with an upper-case letter passes the check, and the relay refuses it with exit 69
 
 **Source:** GitHub #792 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet relay connect ... --token abc UPPER` (and `Upper`) writes `the relay refused the session to UPPER: HTTP 400: reverse: use /v1/node/<name>, ...` and exits 69. The same name in lower case reaches the token check. Other bad names (`x/y`, `A B`) exit 64 with no request. Promise: `docs/relay.md:55`: "A name that is not a valid pair name exits 64."

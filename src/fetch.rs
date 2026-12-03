@@ -10,15 +10,10 @@
 //! up to the limit of [`Request::max_body`]. [`send`] gives a failure
 //! podnet's words and its hop.
 
-use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::task::{Context as TaskContext, Poll};
+use std::sync::OnceLock;
 
 use anyhow::{Context as _, Result};
-use pod_core::{BoxFuture, Class, Connected, Dial, Failure, Stage, Target};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::time::Instant;
+use pod_core::{Failure, Stage};
 
 pub use pod_proxy::client::{Request, MAX_BODY};
 pub use pod_proxy::http::Response;
@@ -36,132 +31,21 @@ fn client() -> &'static pod_proxy::Client {
     })
 }
 
-/// Send `request` and read the answer, the whole within its time limit.
+/// Send `request` and read the answer, the whole within its time limit. A
+/// silent TLS peer is `Stage::Tls` and `Class::Timeout` of `pod-proxy`
+/// (PodUtils/podnet#800 ask 1): the hop `tls-timeout`.
 pub async fn send(mut request: Request) -> Result<Response> {
     let what = format!("{} {}", request.method, without_query(&request.url));
-    let timeout = request.timeout;
     if request.url.starts_with("https://")
         && request.trust.is_none()
         && crate::trust::context().ech().mode() != pod_tls::ech::Mode::Off
     {
         request.trust = Some(pod_tls::Trust::Default);
     }
-    let watch = request.url.starts_with("https://").then(|| {
-        let connected = Arc::new(AtomicBool::new(false));
-        let spoke = Arc::new(AtomicBool::new(false));
-        let inner = request
-            .via
-            .take()
-            .unwrap_or_else(|| crate::egress::egress(None));
-        request.via = Some(Arc::new(TlsWatchDial {
-            inner,
-            connected: connected.clone(),
-            spoke: spoke.clone(),
-        }));
-        (connected, spoke)
-    });
-    client().send(request).await.map_err(|failure| {
-        if let Some((connected, spoke)) = watch {
-            if failure.stage == Stage::Connect
-                && failure.class == Class::Timeout
-                && connected.load(Ordering::Relaxed)
-                && !spoke.load(Ordering::Relaxed)
-            {
-                return hop::at(
-                    Hop::TlsTimeout,
-                    anyhow::anyhow!(
-                        "{what}: TLS handshake timed out after {} s",
-                        timeout.as_secs()
-                    ),
-                );
-            }
-        }
-        failed(failure, &what)
-    })
-}
-
-/// Dial wrapper that tracks whether TCP connected and whether the peer sent
-/// any byte, so a timeout during a silent TLS handshake is not misreported as
-/// a TCP connect timeout (T-625).
-struct TlsWatchDial {
-    inner: Arc<dyn Dial>,
-    connected: Arc<AtomicBool>,
-    spoke: Arc<AtomicBool>,
-}
-
-impl Dial for TlsWatchDial {
-    fn label(&self) -> String {
-        self.inner.label()
-    }
-
-    fn proxy_label(&self, target: &Target) -> Option<String> {
-        self.inner.proxy_label(target)
-    }
-
-    fn dial<'a>(
-        &'a self,
-        target: &'a Target,
-        deadline: Instant,
-    ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(async move {
-            let mut conn = self.inner.dial(target, deadline).await?;
-            self.connected.store(true, Ordering::Relaxed);
-            conn.io = Box::new(SpyIo {
-                inner: conn.io,
-                spoke: self.spoke.clone(),
-            });
-            Ok(conn)
-        })
-    }
-
-    fn names_inside(&self) -> bool {
-        self.inner.names_inside()
-    }
-
-    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn pod_core::Datagrams>, Failure>> {
-        self.inner.datagrams()
-    }
-}
-
-struct SpyIo {
-    inner: pod_core::BoxedIo,
-    spoke: Arc<AtomicBool>,
-}
-
-impl AsyncRead for SpyIo {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut TaskContext<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        let before = buf.filled().len();
-        let poll = Pin::new(&mut self.inner).poll_read(cx, buf);
-        if matches!(poll, Poll::Ready(Ok(()))) && buf.filled().len() > before {
-            self.spoke.store(true, Ordering::Relaxed);
-        }
-        poll
-    }
-}
-
-impl AsyncWrite for SpyIo {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut TaskContext<'_>,
-        buf: &[u8],
-    ) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, buf)
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_flush(cx)
-    }
-
-    fn poll_shutdown(
-        mut self: Pin<&mut Self>,
-        cx: &mut TaskContext<'_>,
-    ) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_shutdown(cx)
-    }
+    client()
+        .send(request)
+        .await
+        .map_err(|failure| failed(failure, &what))
 }
 
 /// The JSON of the body of an answer.
@@ -224,7 +108,10 @@ pub(crate) fn failed(failure: Failure, what: &str) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pod_core::{BoxFuture, Connected, Dial, Target};
+    use std::sync::Arc;
     use std::time::Duration;
+    use tokio::time::Instant;
 
     /// Direct loopback dialer for tests that must not depend on process proxy state.
     struct DirectLoopback;
@@ -325,6 +212,10 @@ mod tests {
         for (name, err) in cases {
             assert_eq!(hop::of(&err), Some(Hop::TlsTimeout), "{name}: {err:#}");
             let line = crate::report::error_line(&err);
+            assert!(
+                line.lines().next().unwrap_or_default().contains("TLS"),
+                "{name}: {line}"
+            );
             let hint = line.lines().nth(1).unwrap_or_default().to_string();
             assert!(
                 hint.contains("did not answer the TLS handshake") && hint.contains("speaks TLS"),
