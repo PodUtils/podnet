@@ -77,7 +77,7 @@ fn listens(doc: &Value, count: usize) -> Vec<String> {
 }
 
 #[test]
-fn the_ready_and_detached_documents_list_each_door() {
+fn listens_holds_each_door_of_a_list_of_carriers() {
     for row in rows() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();

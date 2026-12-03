@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**704 entries: 23 open, 6 partial, 25 blocked, 650 done.**
+**704 entries: 20 open, 6 partial, 25 blocked, 653 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 11 | 3 | 9 | 329 | 352 |
-| P3 | 12 | 2 | 14 | 223 | 251 |
-| **All** | 23 | 6 | 25 | 650 | 704 |
+| P2 | 9 | 3 | 9 | 331 | 352 |
+| P3 | 11 | 2 | 14 | 224 | 251 |
+| **All** | 20 | 6 | 25 | 653 | 704 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -721,13 +721,13 @@ M8 Overlays, M9 Later.
 | [T-698](fixes.md) | P2 | S | M5 | defect | open | forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line |
 | [T-699](fixes.md) | P2 | S | M5 | defect | done | pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line |
 | [T-700](fixes.md) | P3 | S | M5 | defect | done | pod: -x direct prints no line for a refused target without -v |
-| [T-701](fixes.md) | P2 | S | M5 | defect | open | link dial: --resume to a listener with no --resume starts a link with no resume and no line |
+| [T-701](fixes.md) | P2 | S | M5 | defect | done | link dial: --resume to a listener with no --resume starts a link with no resume and no line |
 | [T-702](fixes.md) | P3 | S | M5 | defect | done | bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use |
 | [T-703](fixes.md) | P3 | S | M5 | defect | done | connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have |
 | [T-704](fixes.md) | P3 | S | M5 | defect | done | connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" |
 | [T-705](fixes.md) | P2 | S | M5 | defect | done | service install: --print-unit --user root prints User=root and exits 0 |
 | [T-706](fixes.md) | P3 | S | M5 | defect | done | service remove: the line with no root says "or as an administrator on Windows" |
-| [T-707](fixes.md) | P3 | S | M5 | defect | open | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
+| [T-707](fixes.md) | P3 | S | M5 | defect | done | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
 | [T-708](fixes.md) | P3 | S | M5 | defect | done | autostart add: the error line tries and names launchctl (macOS) on a Linux host |
 | [T-709](fixes.md) | P2 | S | M5 | defect | open | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
 | [T-710](fixes.md) | P2 | S | M5 | defect | done | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
@@ -740,7 +740,7 @@ M8 Overlays, M9 Later.
 | [T-717](fixes.md) | P3 | S | M5 | defect | open | link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 |
 | [T-718](fixes.md) | P3 | S | M5 | defect | open | link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' |
 | [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
-| [T-720](fixes.md) | P2 | S | M5 | defect | open | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
+| [T-720](fixes.md) | P2 | S | M5 | defect | done | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
 | [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | done | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |

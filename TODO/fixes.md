@@ -19792,7 +19792,7 @@ cargo test --workspace an_unpinned_key_gives_one_line_with_the_key_once
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19800,19 +19800,39 @@ The common key of the ready document misses the doors after the first.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/cli/cmd/link/listen.rs`, `src/cli/cmd/link/resume.rs`, `podnet_core::instances::envelope`
+  and `podnet_core::instances::text::table`.
+- The cause: the ready document of `link listen` set `listen` only. `instances::envelope` makes `listens` from `listen` when
+  the document has no `listens`, so it held one item. `ps` showed `url` or `listen` alone.
+- A second fault in the same code: each door task of `resume::listen` dropped its carrier. The drop of the `memory` carrier
+  closes its door, and the task then logged `the listener is closed` each 100 ms.
 
 ## Approach
 
-1. `listens` holds each door of the list, in the order of the list; `podnet ps` shows each.
-2. A test of the ready and the detached document with two and four carriers.
+1. `listens` holds each door of the list, in the order of the list (the first is `listen`); one carrier gives one item.
+2. `podnet ps` shows the first listener in its column, and each other item of `listens` on a row `listen ADDRESS`.
+3. Each door task keeps its carrier.
+4. A test of the ready and the detached document and of `ps` with two carriers (unix, memory: the default build) and four
+   (tcp, quic, udp, h2: the features of CI); a table test of the rows of `ps`.
 
 ## Prove
 
 ```sh
-cargo test --workspace listens_holds_each_door_of_a_list_of_carriers
+cargo test --features full --test link_listen_doors listens_holds_each_door_of_a_list_of_carriers
+cargo test -p podnet-core each_listener_has_a_row
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 8bbc1fec (branch `qa-link`).
+- Result: `link listen 127.0.0.1:0 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` gives `listens` with the
+  four doors in the order of the list; `--detach` gives the same in the detached document. `podnet ps` shows the first door
+  and a row `listen ADDRESS` for each other door. The `memory` door stays open and logs no loop.
+- Tests: `tests/link_listen_doors.rs::listens_holds_each_door_of_a_list_of_carriers`
+  (`cargo test --features tcp,quic,udp,h2 --test link_listen_doors`): ok (the rows of two and four carriers);
+  `crates/podnet-core/src/instances/text.rs::each_listener_has_a_row` (`cargo test -p podnet-core each_listener_has_a_row`):
+  ok (1, 2 and 4 listeners).
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 
