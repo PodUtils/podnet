@@ -3366,7 +3366,7 @@ cargo test -p podnet --test link_arq
 ## Blocker
 
 The session of PodUtils/podcrates (`pod-link`, `pod-session`). What unblocks it: a tag of podcrates with a profile
-type and the pump times as settings. The lead files the COORD issue.
+type and the pump times as settings. The ask is COORD-155 (GitHub #823).
 
 
 # T-688: offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498)
@@ -3420,7 +3420,7 @@ cargo test -p podnet --test offline_spool
 ## Blocker
 
 The session of PodUtils/podcrates (`pod-offline`). What unblocks it: a tag of podcrates with a queue of jobs over the
-spool. The lead files the COORD issue.
+spool. The ask is COORD-156 (GitHub #824).
 
 
 # T-689: link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498)

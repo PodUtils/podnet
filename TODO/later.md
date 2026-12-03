@@ -2858,7 +2858,7 @@ cargo test -p podnet --lib -- ws_relay::relay_tests
 ## Blocker
 
 The session of PodUtils/podcrates (the crates `pod-relay` and `pod-cloudflare`). What unblocks it: a tag of
-podcrates with a budget field in `pod_relay::Settings` that the edge leg reads. The lead files the COORD issue.
+podcrates with a budget field in `pod_relay::Settings` that the edge leg reads. The ask is COORD-153 (GitHub #821).
 
 
 # T-683: relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497)
@@ -2961,4 +2961,4 @@ cargo test -p podnet --test relay_reverse
 
 The session of PodUtils/podcrates (`pod-relay-serve`, podcrates T-036; `pod-relay`) and the operator of the relay
 deployment. What unblocks it: a relay that keeps its state in a file and serves a pair on a second host and a renewal.
-The lead files the COORD issue.
+The ask is COORD-154 (GitHub #822).
