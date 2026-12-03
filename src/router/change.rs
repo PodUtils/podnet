@@ -23,7 +23,7 @@ fn valid_name(name: &str) -> bool {
 impl Router {
     /// The way named `name`: a network that was added, a network or a group
     /// of the file that was not removed.
-    fn way_named(&self, name: &str) -> Option<Way> {
+    pub(super) fn way_named(&self, name: &str) -> Option<Way> {
         self.live.live_way(name).or_else(|| {
             if self.live.is_gone(name) {
                 None
@@ -34,7 +34,7 @@ impl Router {
     }
 
     /// Each way that a door can name now.
-    fn ways_now(&self) -> HashMap<String, Way> {
+    pub(super) fn ways_now(&self) -> HashMap<String, Way> {
         let mut ways: HashMap<String, Way> = self
             .ways
             .iter()

@@ -33,6 +33,7 @@ use serde::Deserialize;
 
 use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
 
+pub mod hot;
 pub mod pump;
 pub mod share;
 pub mod tcp;
@@ -40,6 +41,8 @@ pub mod udp;
 pub mod veth;
 pub mod wire;
 
+#[cfg(test)]
+mod hot_tests;
 #[cfg(test)]
 mod kit;
 #[cfg(test)]
@@ -67,6 +70,10 @@ pub const DEFAULT_MTU: usize = 1500;
 pub struct GuestConfig {
     /// `unix:/PATH`, `tun:NAME` or `veth:NAME`.
     pub wire: String,
+    /// The name of the guest (letters, digits, `-` and `_`): the id of a
+    /// box for `remove-guest` (T-633). Optional.
+    #[serde(default)]
+    pub name: Option<String>,
     /// The guest net, `A.B.C.D/N` (8 to 30). The router has the first host
     /// address; a source address outside the net is dropped.
     pub net: String,
@@ -93,6 +100,64 @@ pub struct GuestConfig {
     /// The UDP flows of one source address (default: `udp_flows`).
     #[serde(default)]
     pub source_udp_flows: Option<usize>,
+}
+
+impl GuestConfig {
+    /// Check the keys of the guest that need no way: the wire, the net, the
+    /// name and the MTU. `what` names the guest in an error.
+    pub fn check(&self, what: &str) -> Result<(WireSpec, GuestNet)> {
+        let wire: WireSpec = self
+            .wire
+            .parse()
+            .map_err(|e| anyhow::anyhow!("{what}.wire: {e}"))?;
+        let net: GuestNet = self
+            .net
+            .parse()
+            .map_err(|e| anyhow::anyhow!("{what}.net: {e}"))?;
+        if let Some(name) = &self.name {
+            let good = !name.is_empty()
+                && name.len() <= 64
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !good {
+                bail!("{what}.name: {name:?}: 1 to 64 letters, digits, - and _");
+            }
+        }
+        if !(576..=9000).contains(&self.mtu.unwrap_or(DEFAULT_MTU)) {
+            bail!("{what}.mtu: give 576 to 9000");
+        }
+        Ok((wire, net))
+    }
+}
+
+/// Check the `guests` of a file: the keys of each guest, a `via` of the
+/// file, and no wire or name of an earlier guest.
+pub fn check_file(guests: &[GuestConfig], is_way: impl Fn(&str) -> bool) -> Result<()> {
+    let mut wires = std::collections::HashSet::new();
+    let mut names = std::collections::HashSet::new();
+    for (i, guest) in guests.iter().enumerate() {
+        let what = format!("guests[{i}]");
+        if !is_way(&guest.via) {
+            bail!(
+                "{what}.via: {:?} is not a network or a group of the file",
+                guest.via
+            );
+        }
+        let (wire, _) = guest.check(&what)?;
+        if !wires.insert(wire.to_string()) {
+            bail!(
+                "{what}.wire: {:?} is the wire of an earlier guest",
+                guest.wire
+            );
+        }
+        if let Some(name) = &guest.name {
+            if !names.insert(name.clone()) {
+                bail!("{what}.name: {name:?} is the name of an earlier guest");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The net of a guest: its network address and its prefix.
@@ -324,24 +389,15 @@ pub struct RouterGuest {
 }
 
 impl RouterGuest {
-    /// The guest of `config`, over the `ways` of the router.
+    /// The guest of `config`, over the `ways` of the router. `what` names
+    /// the guest in an error (`guests[0]`, or `guest` for `add-guest`).
     pub(super) fn build(
-        i: usize,
+        what: &str,
         config: &GuestConfig,
         ways: &std::collections::HashMap<String, Way>,
     ) -> Result<RouterGuest> {
-        let wire: WireSpec = config
-            .wire
-            .parse()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].wire: {e}"))?;
-        let net: GuestNet = config
-            .net
-            .parse()
-            .map_err(|e| anyhow::anyhow!("guests[{i}].net: {e}"))?;
+        let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
-        if !(576..=9000).contains(&mtu) {
-            bail!("guests[{i}].mtu: give 576 to 9000");
-        }
         let limits = FlowLimits::with(
             config.flows,
             config.udp_flows,
@@ -349,12 +405,12 @@ impl RouterGuest {
             config.source_udp_flows,
             1,
         )
-        .map_err(|e| anyhow::anyhow!("guests[{i}]: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
         let default = ways
             .get(&config.via)
             .with_context(|| {
                 format!(
-                    "guests[{i}].via: {:?} is not a network or a group of the file",
+                    "{what}.via: {:?} is not a network or a group of the router",
                     config.via
                 )
             })?
@@ -367,7 +423,7 @@ impl RouterGuest {
                     Some(default.clone()),
                     config.allow_shadowed_rules,
                 )
-                .with_context(|| format!("guests[{i}].rules"))?,
+                .with_context(|| format!("{what}.rules"))?,
             )),
             None => None,
         };

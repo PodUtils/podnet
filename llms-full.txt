@@ -3097,8 +3097,9 @@ podnet route
         Change a running router through its control socket (the key `control`
         of its file; mode 0600, the same user or root). Give one of --select,
         --rotate, --reconnect, --interval, --add-door, --remove-door,
-        --add-network and --remove-network. Exit 69 when no router answers, 64
-        when it refuses the request, 75 when a rotate came too soon.
+        --add-network, --remove-network, --add-guest and --remove-guest. Exit
+        69 when no router answers, 64 when it refuses the request, 75 when a
+        rotate came too soon.
     --select GROUP=MEMBER
         With --control: pin a group to one member, GROUP=MEMBER; GROUP=auto
         gives the choice back to the policy. A pinned member that is down
@@ -3128,6 +3129,15 @@ podnet route
     --remove-network NAME
         With --control: remove a network. Exit 64 when a door, a guest or a
         group uses it.
+    --add-guest GUEST
+        With --control: add a guest wire while the router runs. GUEST holds the
+        keys of a guest of the file as YAML (wire, net, via, name, rules, ...)
+        or as a JSON object. The wire opens at once; the other guests are not
+        cut. Exit 64 when the router refuses it.
+    --remove-guest WIRE|NAME
+        With --control: stop the guest wire WIRE (unix:/PATH, tun:NAME or
+        veth:NAME), or the guest with the name NAME. Its flows end; the other
+        guests are not cut.
     --check
         Read the file and bring up nothing: exit 0 when it is valid, 64 with
         the key that is wrong. For each tailscale:/PATH network, print the
@@ -3224,7 +3234,8 @@ podnet route
 
   Rules:
     Give one of --select, --rotate, --reconnect, --interval, --add-door,
-    --remove-door, --add-network, --remove-network, or none.
+    --remove-door, --add-network, --remove-network, --add-guest,
+    --remove-guest, or none.
 
     Give only one of --config, --status.
 
@@ -3275,6 +3286,10 @@ podnet route
     --add-network needs --control.
 
     --remove-network needs --control.
+
+    --add-guest needs --control.
+
+    --remove-guest needs --control.
 
     --to needs --check.
 
@@ -19343,6 +19358,8 @@ podnet route --control unix:/run/r.ctl --add-door '{"listen":"tcp://127.0.0.1:0"
 podnet route --control unix:/run/r.ctl --remove-door tcp://127.0.0.1:1081
 podnet route --control unix:/run/r.ctl --add-network lab=socks5h://127.0.0.1:1090
 podnet route --control unix:/run/r.ctl --remove-network lab
+podnet route --control unix:/run/r.ctl --add-guest '{"wire":"unix:/run/b2.sock","name":"b2","net":"10.66.0.0/24","via":"egress"}'
+podnet route --control unix:/run/r.ctl --remove-guest b2
 podnet route --config router.yml --export mwan-json     # the WANs of the kernel section as JSON
 ```
 
@@ -19443,6 +19460,7 @@ or a group, as it does for a door.
 ```yaml
 guests:
   - wire: unix:/run/g.sock    # unix:/PATH, tun:NAME or veth:NAME
+    name: b1                  # optional: the name of the guest (the id of a box)
     net: 10.66.0.0/24         # the guest net
     via: egress               # a network or a group of the file
     rules: /etc/r.rules       # optional: rules that go before `via`
@@ -19456,8 +19474,9 @@ guests:
 
 | Key | Meaning |
 | --- | --- |
-| `wire` | `unix:/PATH`: the router listens on a `SOCK_SEQPACKET` socket (mode 0600). Each message is one IPv4 packet. One guest is connected at a time; a new connection replaces the old one. `tun:NAME`: the router opens the TUN device `NAME`, which must exist or be allowed (`CAP_NET_ADMIN`). The operator sets its address and routes. `veth:NAME`: the router reads the Ethernet frames of the interface `NAME` (needs `CAP_NET_RAW` and `CAP_NET_ADMIN`). See below. |
-| `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). |
+| `wire` | `unix:/PATH`: the router listens on a `SOCK_SEQPACKET` socket (mode 0600). Each message is one IPv4 packet. One guest is connected at a time; a new connection replaces the old one. Each guest has its own socket: two guests cannot have the same wire. `tun:NAME`: the router opens the TUN device `NAME`, which must exist or be allowed (`CAP_NET_ADMIN`). The operator sets its address and routes. `veth:NAME`: the router reads the Ethernet frames of the interface `NAME` (needs `CAP_NET_RAW` and `CAP_NET_ADMIN`). See below. |
+| `name` | Optional: 1 to 64 letters, digits, `-` and `_`. `--remove-guest NAME` names the guest with it. Two guests cannot have the same name. |
+| `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
 | `via`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `mtu` | The MTU of the wire. Default 1500. Set it to the MTU of the guest. |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
@@ -19480,6 +19499,8 @@ guests:
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
 * `--check` prints a line for each guest.
+* `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
+  has its own pump: a change of one guest does not cut the flows of another guest.
 
 ### The veth wire
 
@@ -19749,6 +19770,8 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
+| `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `rules`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
+| `--remove-guest WIRE\|NAME` | Removes the guest with the wire `WIRE` (`unix:/PATH`, `tun:NAME`, `veth:NAME`) or the name `NAME`. Its pump stops, its flows end, and the socket file of a `unix:` wire goes. The other guests are not cut. A guest of the file can be removed too. |
 | `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via` or in its rules file. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. |
 
 A `MEMBER` is a network of the file. A rotate or a reconnect reaches each group, rule and door that
@@ -19773,12 +19796,16 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `POST /route/remove-door` | `{"listen": "tcp://127.0.0.1:1081"}` |
 | `POST /route/add-network` | `{"name": "lab", "spec": "direct"}` |
 | `POST /route/remove-network` | `{"name": "lab"}` |
+| `GET /route/guests` | none; the answer is `{"guests": [...]}`, the guests of `--status` |
+| `POST /route/add-guest` | the keys of a guest: `{"wire": "unix:/run/b2.sock", "name": "b2", "net": "10.66.0.0/24", "via": "egress"}` |
+| `POST /route/remove-guest` | `{"wire": "unix:/run/b2.sock"}` or `{"name": "b2"}` |
 
 A write answers with the status document of the new state. An error answers `{"error": TEXT}` with
-400 (a bad request, an unknown key of a door), 403 (the gate), 404 (an unknown path, group, member, door or
-network), 405 (a wrong method), 409 (no `health` section; a door that listens there; a name that is taken; a
-network that a door, a guest or a group uses), 429 (a rotate too soon), 431 (a request head of more than 16 KiB),
-502 (the network did not come up, or the door could not bind; the router stays as it was) or 505 (a request that is
+400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
+unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no `health` section; a door that
+listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest or a group uses),
+429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
+not bind, or the wire of the guest did not open; the router stays as it was) or 505 (a request that is
 not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
 
 ## Kernel mode

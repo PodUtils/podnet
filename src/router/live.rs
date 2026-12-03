@@ -13,6 +13,8 @@ use podnet_vnet::door::Door;
 use tokio::task::AbortHandle;
 
 use super::door_stats::DoorStats;
+use super::guest::hot::Spec;
+use super::guest::RouterGuest;
 use super::{Router, RouterDoor};
 use crate::network::{Target, Way};
 
@@ -48,8 +50,8 @@ pub struct Live {
     nets: Mutex<HashMap<String, Way>>,
     /// The networks of the file that the control socket removed.
     gone: Mutex<HashSet<String>>,
-    /// The `via` and the rules file of each guest of the file.
-    guests: Vec<(String, Option<PathBuf>)>,
+    /// The guest wires that run (T-633).
+    pub(super) guests: super::guest::hot::Guests,
     failed: Arc<Failed>,
 }
 
@@ -58,16 +60,19 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Live {
-    pub(super) fn new(doors: &[RouterDoor], guests: Vec<(String, Option<PathBuf>)>) -> Live {
+    pub(super) fn new(doors: &[RouterDoor], guests: Vec<(Arc<RouterGuest>, Spec)>) -> Live {
         let live = Live {
             ops: Default::default(),
             doors: Default::default(),
             next: Default::default(),
             nets: Default::default(),
             gone: Default::default(),
-            guests,
+            guests: Default::default(),
             failed: Default::default(),
         };
+        for (guest, spec) in guests {
+            live.guests.insert(guest, spec);
+        }
         for d in doors {
             live.insert(d);
         }
@@ -157,9 +162,10 @@ impl Live {
             }
         }
         self.guests
-            .iter()
-            .position(|(via, rules)| via == name || names(rules))
-            .map(|i| format!("the guest {i}"))
+            .users()
+            .into_iter()
+            .find(|(_, via, rules)| via == name || names(rules))
+            .map(|(wire, ..)| format!("the guest {wire}"))
     }
 
     pub(super) fn add_net(&self, name: &str, way: Way) {
@@ -185,6 +191,12 @@ impl Live {
         lock(&self.gone).contains(name)
     }
 
+    /// End the router with `text`: a door or a guest of the file stopped.
+    pub(super) fn fail(&self, text: String) {
+        *lock(&self.failed.text) = Some(text);
+        self.failed.wake.notify_one();
+    }
+
     /// Run `serve` as a task of door `id`. A door of the file that fails
     /// ends the router; a door that was added only leaves the registry.
     pub(super) fn spawn(
@@ -197,8 +209,7 @@ impl Live {
         tokio::spawn(async move {
             let Err(e) = serve.await else { return };
             if file {
-                *lock(&live.failed.text) = Some(format!("{e:#}"));
-                live.failed.wake.notify_one();
+                live.fail(format!("{e:#}"));
             } else {
                 eprintln!("podnet: route  door stopped: {e:#}");
                 live.drop_id(id);
@@ -270,12 +281,13 @@ impl Router {
         Some(self.live.spawn(id, file, serve))
     }
 
-    /// Resolve when a door of the file stops: the error that ends the router.
+    /// Resolve when a door or a guest of the file stops: the error that ends
+    /// the router.
     pub async fn door_failure(&self) -> anyhow::Error {
         loop {
             self.live.failed.wake.notified().await;
             if let Some(text) = lock(&self.live.failed.text).clone() {
-                return anyhow::anyhow!(text).context("a door stopped");
+                return anyhow::anyhow!(text).context("a door or a guest stopped");
             }
         }
     }

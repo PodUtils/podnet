@@ -14,6 +14,9 @@
 //! POST  /route/remove-door {"listen":L}      stop a door
 //! POST  /route/add-network {"name":N,"spec":S}  a network
 //! POST  /route/remove-network {"name":N}     a network that nothing uses
+//! GET   /route/guests                        the guest wires (T-633)
+//! POST  /route/add-guest   {"wire":W,"net":N,"via":V,...}  a guest (the keys of the file)
+//! POST  /route/remove-guest {"wire":W} or {"name":N}  stop one guest wire
 //! ```
 //!
 //! Each write answers with the status document of the new state. An error
@@ -35,8 +38,8 @@ use crate::network::{Ctx, Failure, Link, Network, Swap};
 
 /// The time limit of one exchange on the control socket.
 const CONTROL_LIMIT: Duration = Duration::from_secs(5);
-/// The most bytes of a request body.
-const BODY_LIMIT: usize = 4096;
+/// The most bytes of a request body: a guest with its allow lists fits.
+const BODY_LIMIT: usize = 64 * 1024;
 /// The least time between two rotations of one network.
 pub const ROTATE_GAP: Duration = Duration::from_secs(60);
 /// The least time between two renewals of one network that the health of
@@ -441,13 +444,14 @@ impl Router {
     /// One request: the new status document, or the error answer.
     pub async fn handle(&self, method: &str, route: &str, body: &[u8]) -> Result<Value, Answer> {
         let allowed = match route {
-            "/route/status" => "GET",
+            "/route/status" | "/route/guests" => "GET",
             "/route/select" | "/route/rotate" | "/route/reconnect" | "/route/add-door"
-            | "/route/remove-door" | "/route/add-network" | "/route/remove-network" => "POST",
+            | "/route/remove-door" | "/route/add-network" | "/route/remove-network"
+            | "/route/add-guest" | "/route/remove-guest" => "POST",
             "/route/interval" => "PATCH",
             _ => return Err(Answer::new(
                 404,
-                "the control socket answers /route/status, metrics, select, rotate, reconnect, interval, add-door, remove-door, add-network and remove-network"
+                "the control socket answers /route/status, metrics, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
                     .into(),
             )),
         };
@@ -456,6 +460,9 @@ impl Router {
         }
         if route == "/route/status" {
             return Ok(self.status());
+        }
+        if route == "/route/guests" {
+            return Ok(serde_json::json!({ "guests": self.live.guests.json() }));
         }
         let body: Value = serde_json::from_slice(body)
             .map_err(|e| Answer::new(400, format!("the body is not JSON: {e}")))?;
@@ -496,6 +503,8 @@ impl Router {
                     .await?
             }
             "/route/remove-network" => self.remove_network(&string_of(&body, "name")?).await?,
+            "/route/add-guest" => self.add_guest(body).await?,
+            "/route/remove-guest" => self.remove_guest(&body).await?,
             _ => {
                 let seconds = body["seconds"]
                     .as_u64()

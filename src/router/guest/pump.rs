@@ -125,7 +125,9 @@ impl Pump {
     ) -> std::io::Result<Option<PacketFd>> {
         self.link_out.clear();
         let out = self.link_out.clone();
-        let writer = {
+        // The writer stops with the session, also when `remove-guest`
+        // drops the pump at an await (T-633).
+        let _writer = Abort({
             let io = io.clone();
             tokio::spawn(async move {
                 loop {
@@ -135,10 +137,8 @@ impl Pump {
                     }
                 }
             })
-        };
-        let result = self.read_loop(&io, listener).await;
-        writer.abort();
-        result
+        });
+        self.read_loop(&io, listener).await
     }
 
     async fn read_loop(
@@ -241,6 +241,15 @@ pub fn screen(guest: &RouterGuest, packet: &[u8]) -> Verdict {
         // A later fragment of a datagram: the stack joins it.
         17 if offset != 0 => Verdict::Pass,
         _ => Verdict::Drop,
+    }
+}
+
+/// A task that stops when this value drops.
+struct Abort(tokio::task::JoinHandle<()>);
+
+impl Drop for Abort {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 

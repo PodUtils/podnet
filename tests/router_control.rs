@@ -366,6 +366,30 @@ fn route_control_flags_add_and_remove() {
     let (code, out, err) = run(&["--remove-door", &listen]);
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.matches("door tcp://127.0.0.1:").count(), 2, "{out}");
+    // T-633: a guest wire comes and goes; each guest has its own socket.
+    let wire = dir.path().join("g1.sock");
+    let guest = format!(
+        "wire: unix:{}\nname: b1\nnet: 10.66.0.0/24\nvia: home",
+        wire.display()
+    );
+    let (code, out, err) = run(&["--add-guest", &guest]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        out.contains("guest unix:") && out.contains("name b1"),
+        "{out}"
+    );
+    assert!(wire.exists());
+    let (code, _, err) = run(&["--add-guest", &guest]);
+    assert_eq!(code, Some(64), "{err}");
+    assert!(err.contains("a guest has this wire"), "{err}");
+    let (code, _, err) = run(&["--remove-network", "home"]);
+    assert_eq!(code, Some(64), "{err}");
+    let (code, out, err) = run(&["--remove-guest", "b1"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(!out.contains("guest unix:"), "{out}");
+    assert!(!wire.exists());
+    let (code, _, err) = run(&["--remove-guest", &format!("unix:{}", wire.display())]);
+    assert_eq!(code, Some(64), "{err}");
     let _ = router.kill();
     let _ = router.wait();
 }

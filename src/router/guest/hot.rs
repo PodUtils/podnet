@@ -1,0 +1,271 @@
+//! The guest wires of a router that runs (T-633): the registry of the
+//! guests, and the verbs `add-guest` and `remove-guest` of the control
+//! socket. Each guest has its own wire (a `unix:` wire is its own
+//! `SOCK_SEQPACKET` socket) and its own pump. A verb starts or stops one
+//! pump; the pumps and the flows of the other guests go on.
+
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use serde_json::Value;
+use tokio::task::AbortHandle;
+
+use super::{GuestConfig, Opened, RouterGuest, WireSpec};
+use crate::router::control::Answer;
+use crate::router::Router;
+
+/// What the registry keeps of the keys of a guest: its name and the path of
+/// its rules file.
+#[derive(Clone, Debug, Default)]
+pub struct Spec {
+    pub name: Option<String>,
+    pub rules: Option<std::path::PathBuf>,
+}
+
+impl Spec {
+    pub fn of(config: &GuestConfig) -> Spec {
+        Spec {
+            name: config.name.clone(),
+            rules: config.rules.clone(),
+        }
+    }
+}
+
+/// One guest of the registry.
+struct Entry {
+    id: u64,
+    guest: Arc<RouterGuest>,
+    spec: Spec,
+    /// The task of the pump; `None` until the wire is open.
+    task: Option<AbortHandle>,
+}
+
+/// The guests of a router: the guests of the file, and the guests that
+/// `add-guest` added.
+#[derive(Default)]
+pub struct Guests {
+    list: Mutex<Vec<Entry>>,
+    next: Mutex<u64>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Guests {
+    /// Put `guest` in the registry; the id of the entry.
+    pub(in crate::router) fn insert(&self, guest: Arc<RouterGuest>, spec: Spec) -> u64 {
+        let id = {
+            let mut next = lock(&self.next);
+            *next += 1;
+            *next
+        };
+        lock(&self.list).push(Entry {
+            id,
+            guest,
+            spec,
+            task: None,
+        });
+        id
+    }
+
+    fn started(&self, id: u64, task: AbortHandle) {
+        match lock(&self.list).iter_mut().find(|e| e.id == id) {
+            Some(entry) => entry.task = Some(task),
+            // The guest went while its wire opened.
+            None => task.abort(),
+        }
+    }
+
+    /// Remove the entry `id` and stop its pump.
+    fn drop_id(&self, id: u64) -> Option<Arc<RouterGuest>> {
+        let mut list = lock(&self.list);
+        let at = list.iter().position(|e| e.id == id)?;
+        let entry = list.remove(at);
+        if let Some(task) = entry.task {
+            task.abort();
+        }
+        Some(entry.guest)
+    }
+
+    /// The id of the guest with the wire or the name `key`.
+    fn find(&self, key: &Key) -> Option<u64> {
+        lock(&self.list)
+            .iter()
+            .find(|e| match key {
+                Key::Wire(wire) => e.guest.wire == *wire,
+                Key::Name(name) => e.spec.name.as_deref() == Some(name.as_str()),
+            })
+            .map(|e| e.id)
+    }
+
+    /// The guests that run, in the order of their start.
+    pub fn list(&self) -> Vec<Arc<RouterGuest>> {
+        lock(&self.list).iter().map(|e| e.guest.clone()).collect()
+    }
+
+    /// The wire, the `via` and the rules file of each guest.
+    pub(in crate::router) fn users(&self) -> Vec<(String, String, Option<std::path::PathBuf>)> {
+        lock(&self.list)
+            .iter()
+            .map(|e| {
+                let g = &e.guest;
+                (g.wire.to_string(), g.via.clone(), e.spec.rules.clone())
+            })
+            .collect()
+    }
+
+    /// The status document of each guest, with its name.
+    pub fn json(&self) -> Vec<Value> {
+        lock(&self.list)
+            .iter()
+            .map(|e| {
+                let mut status = e.guest.status();
+                status["name"] = e.spec.name.clone().into();
+                status
+            })
+            .collect()
+    }
+}
+
+/// The guest that `remove-guest` names.
+enum Key {
+    Wire(WireSpec),
+    Name(String),
+}
+
+impl Router {
+    /// Open the wire of each guest of the file and serve it on a task. A
+    /// wire that does not open is the error of the call. A pump of the file
+    /// that stops ends the router. Print a line for each guest.
+    pub fn open_guests(&self, replace: bool) -> Result<()> {
+        let guests: Vec<(u64, Arc<RouterGuest>, Spec)> = lock(&self.live.guests.list)
+            .iter()
+            .map(|e| (e.id, e.guest.clone(), e.spec.clone()))
+            .collect();
+        for (id, guest, spec) in guests {
+            let opened = guest
+                .open(replace)
+                .map_err(|e| crate::net::bind_fault_of(crate::net::Listener::Other, e))?;
+            println!("podnet: route  {}", line(&guest, &spec));
+            self.serve_guest(id, guest, opened, true);
+        }
+        Ok(())
+    }
+
+    /// Serve `guest` on the wire `opened` as a task of the entry `id`. When
+    /// the pump stops, a guest of the file ends the router; a guest that
+    /// was added leaves the registry.
+    fn serve_guest(&self, id: u64, guest: Arc<RouterGuest>, opened: Opened, file: bool) {
+        let live = self.live.clone();
+        let wire = guest.wire.to_string();
+        let task = tokio::spawn(async move {
+            let Err(e) = guest.serve(opened).await else {
+                return;
+            };
+            if file {
+                live.fail(format!("the guest {wire}: {e:#}"));
+            } else {
+                eprintln!("podnet: route  guest {wire} stopped: {e:#}");
+                live.guests.drop_id(id);
+            }
+        });
+        self.live.guests.started(id, task.abort_handle());
+    }
+
+    /// Add a guest: the keys of a guest of the file. Its wire opens at once.
+    pub(in crate::router) async fn add_guest(&self, body: Value) -> Result<(), Answer> {
+        let config: GuestConfig = serde_json::from_value(body)
+            .map_err(|e| Answer::new(400, format!("the guest: {e}")))?;
+        let (wire, _) = config
+            .check("guest")
+            .map_err(|e| Answer::new(400, format!("{e:#}")))?;
+        let _one = self.live.ops.lock().await;
+        if self.way_named(&config.via).is_none() {
+            return Err(Answer::new(
+                404,
+                format!("via: {:?} is not a network or a group", config.via),
+            ));
+        }
+        if self.live.guests.find(&Key::Wire(wire.clone())).is_some() {
+            return Err(Answer::new(409, format!("{wire}: a guest has this wire")));
+        }
+        if let Some(name) = &config.name {
+            if self.live.guests.find(&Key::Name(name.clone())).is_some() {
+                return Err(Answer::new(409, format!("{name}: a guest has this name")));
+            }
+        }
+        let guest = RouterGuest::build("guest", &config, &self.ways_now())
+            .map(Arc::new)
+            .map_err(|e| Answer::new(400, format!("{e:#}")))?;
+        let opened = guest
+            .open(false)
+            .map_err(|e| Answer::new(502, format!("{e:#}")))?;
+        let spec = Spec::of(&config);
+        eprintln!("podnet: route  add-{}", line(&guest, &spec));
+        let id = self.live.guests.insert(guest.clone(), spec);
+        self.serve_guest(id, guest, opened, false);
+        Ok(())
+    }
+
+    /// Remove the guest that `body` names by its `wire` or its `name`. Its
+    /// pump stops, its flows end, and the socket file of a `unix:` wire
+    /// goes. The other guests are not cut.
+    pub(in crate::router) async fn remove_guest(&self, body: &Value) -> Result<(), Answer> {
+        let key = match (body["wire"].as_str(), body["name"].as_str()) {
+            (Some(wire), None) => Key::Wire(
+                wire.parse()
+                    .map_err(|e| Answer::new(400, format!("wire: {e:#}")))?,
+            ),
+            (None, Some(name)) => Key::Name(name.to_string()),
+            _ => {
+                return Err(Answer::new(
+                    400,
+                    "give wire or name (a string), not both".into(),
+                ))
+            }
+        };
+        let _one = self.live.ops.lock().await;
+        let shown = match &key {
+            Key::Wire(wire) => wire.to_string(),
+            Key::Name(name) => name.clone(),
+        };
+        let guest = self
+            .live
+            .guests
+            .find(&key)
+            .and_then(|id| self.live.guests.drop_id(id))
+            .ok_or_else(|| Answer::new(404, format!("{shown}: no guest has this wire or name")))?;
+        if let WireSpec::Unix(path) = &guest.wire {
+            use std::os::unix::fs::FileTypeExt as _;
+            if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        eprintln!(
+            "podnet: route  remove-guest {}  tcp_dialed {}",
+            guest.wire,
+            guest
+                .stats
+                .tcp_dialed
+                .load(std::sync::atomic::Ordering::Relaxed)
+        );
+        Ok(())
+    }
+}
+
+/// The line of a guest that starts: `guest WIRE  net NET  via WAY`.
+fn line(guest: &RouterGuest, spec: &Spec) -> String {
+    let name = spec
+        .name
+        .as_ref()
+        .map(|n| format!("  name {n}"))
+        .unwrap_or_default();
+    format!(
+        "guest {}{name}  net {}/{}  via {}",
+        guest.wire,
+        guest.net.network,
+        guest.net.prefix,
+        guest.label()
+    )
+}
