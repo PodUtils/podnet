@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**638 entries: 5 open, 7 partial, 22 blocked, 604 done.**
+**638 entries: 5 open, 6 partial, 22 blocked, 605 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
 | P2 | 5 | 2 | 9 | 312 | 328 |
-| P3 | 0 | 3 | 10 | 196 | 209 |
-| **All** | 5 | 7 | 22 | 604 | 638 |
+| P3 | 0 | 2 | 10 | 197 | 209 |
+| **All** | 5 | 6 | 22 | 605 | 638 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -683,4 +683,4 @@ M8 Overlays, M9 Later.
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
-| [T-645](later.md) | P3 | S | M9 | feature | partial | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
+| [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |

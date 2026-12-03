@@ -2661,7 +2661,7 @@ router tests of the lib.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2693,3 +2693,16 @@ the tests of `podnet-serve` (`Standin::start(provider, Plan::new(addr))`)."
 ```sh
 cargo test -p podnet-serve --lib acme
 ```
+
+## Done
+
+2026-12-03, commit 2896433a. `serve --acme` and `git serve --acme` take `--acme-email ADDRESS` (it needs `--acme`):
+`podnet::acme::contact` gives `Contact::mailto`, and `open` gives the contacts to `Acme::with_contacts`. A bad address
+exits 64 before a listener or a state (by hand: `--acme-email "a@b.org,c@d.org"` printed `podnet: --acme-email: the
+e-mail address "a@b.org,c@d.org": give one address alone: a contact has no ','` and exit 64). `podnet-serve` takes
+`pod-acme` with the feature `standin` in its `[dev-dependencies]` alone. `cargo test -p podnet-serve --lib acme`: 8
+passed, among them `acme_with_a_test_directory_orders_with_the_contact` (a whole order against the stand-in: TLS-ALPN-01
+on the listener of `serve_tls`, a chain of the leaf and the CA served, the account with `mailto:ops@example.org`, a second
+start that serves the kept chain with no new order; a contact that the CA refuses exits 69 and names it, nothing served)
+and `an_acme_email_is_one_address_or_exits_64` (a table of seven addresses). `docs/serve.md`, "HTTPS on a public port",
+has the flag and the exit code. The Prove of T-129 (`acme_with_a_test_directory`) now names this test.
