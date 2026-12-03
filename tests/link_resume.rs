@@ -122,6 +122,39 @@ fn a_window_is_ten_minutes_to_seventy_two_hours_and_else_exit_64() {
     link.check().unwrap();
 }
 
+/// T-707, GitHub #843: the line of a window out of the range names the
+/// value with no rounding. The rows are the two ends of the range and one
+/// second (or one unit) outside each.
+#[test]
+fn the_line_of_a_window_out_of_range_names_the_given_value() {
+    let rows: [(&str, Option<&str>); 10] = [
+        ("600", None),
+        ("10m", None),
+        ("259200", None),
+        ("72h", None),
+        ("599", Some("599 s")),
+        ("599s", Some("599 s")),
+        ("9m", Some("9 min")),
+        ("259201", Some("259201 s")),
+        ("4321m", Some("4321 min")),
+        ("73h", Some("73 h")),
+    ];
+    for (text, words) in rows {
+        let got = session::parse_window(text);
+        let Some(words) = words else {
+            assert!(got.is_ok(), "{text:?}: {:#}", got.unwrap_err());
+            continue;
+        };
+        let e = got.expect_err(text);
+        assert_eq!(code_of(&e), USAGE, "{text:?}: {e:#}");
+        assert_eq!(
+            format!("{e:#}"),
+            format!("--resume: the window of {words} is out of the range 10 min to 72 h"),
+            "{text:?}"
+        );
+    }
+}
+
 /// Copy until `left` bytes (both ways together) have passed.
 async fn copy_until<R, W>(from: &mut R, to: &mut W, left: &AtomicI64)
 where

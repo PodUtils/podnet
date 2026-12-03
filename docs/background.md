@@ -70,6 +70,9 @@ or a container that kills each process of its run also ends it.
   line for it.
   `--no-restart` turns the supervisor off. `podnet stop` stops the supervisor
   and its instance.
+* `podnet ps` shows the URL of an instance, else its first listener. Each
+  other listener of `listens` of the ready document gets a row
+  `listen ADDRESS`, and each forward a row `forward ...`.
 * podnet never removes a lock file that a live process holds. When the
   record of a live instance cannot be read, `podnet ps` shows the instance
   with the state `unknown`, and `podnet stop` exits 69 and removes nothing.

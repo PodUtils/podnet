@@ -19196,7 +19196,7 @@ refused connect on the loopback in `each_failed_connect_names_its_cause_once` st
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19204,19 +19204,43 @@ The dialer asks for a resumable session and silently gets a link with no resume.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/session.rs`, `src/session/ladder.rs`, `src/cli/cmd/link/resume.rs`, and `client.rs` of
+  `pod-session` (podcrates v0.87.0).
+- The cause: `Session::dial` starts the layer with `pod_session::client::start`. The client waits for the first byte of the far
+  end. A byte that is not `GREETING` gives `Found::Plain`: the layer passes the bytes as they are, with no resume. A listener
+  with no `--resume` sends the preface of `pod-link` first, so the link of the dialer ran over the plain bytes. `Session::dial`
+  did not read `Client::found`.
+- The other order fails already: the plain dialer reads the `GREETING` in place of the preface of `pod-link` (exit 69).
+- `pod-session` is right to fall back for its other users (the reverse road of `relay_reverse`). The check belongs in podnet.
 
 ## Approach
 
-1. The dialer with `--resume` refuses a listener that does not answer the resume (exit 69 with one line that names `--resume` at the listener), as the other order does.
-2. A test of both orders.
+1. `Session::dial` reads `Client::found`. `Found::Plain` exits 69 with one line: `the listener has no --resume: it did not open
+   a resumable session; give --resume at both ends`. This covers `link dial` and `link connect`.
+2. `docs/link.md` and the help of `--resume` name the exit 69 of both orders.
+3. One table test in `tests/link_resume_ends.rs`: the four rows of `--resume` at the listener and at the dialer, with the real
+   binary over a unix socket.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_resume_mismatch_is_refused_in_both_orders
+cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 4492ee5f (branch `qa-link`).
+- Result: a dialer with `--resume` and a listener without it exits 69 with `the listener has no --resume: it did not open a
+  resumable session; give --resume at both ends`. No byte goes to the target. The other order exits 69 as before. Both ends
+  with `--resume`, or no end with it, carry the bytes and exit 0.
+- Second fault of the class: the other order gave exit 1 in 1 run of 6. The link of the plain dialer can end (the `GREETING`
+  breaks the protocol of `pod-link`) before the hello opens its stream, and `Class::Protocol` of `pod-link` has no exit code.
+  `hello::dial` and `hello::accept` now give a link that ends before the first stream of the hello exit 69 with `the peer
+  ended the hello: ...`, as a read of the hello. 80 runs of the test passed after the fix.
+- Test: `tests/link_resume_ends.rs::a_resume_mismatch_is_refused_in_both_orders`
+  (`cargo test --test link_resume_ends`): ok (4 rows). Without the fix, the
+  row "listener without, dialer with" fails (exit 0).
 
 # T-702: bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use
 
@@ -19415,7 +19439,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19423,19 +19447,32 @@ The line rounds the value down to whole minutes, so it names a value in the rang
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/session.rs` (`check_window`, `parse_window`) and `deadline::span` of `pod-session`.
+- The cause: `check_window` named the window with `pod_session::deadline::span`. `span` rounds down to whole minutes (from
+  120 s) and to whole hours (from 2 h with no minutes), so 599 s gave `9 min` and 259201 s gave `72 h`.
 
 ## Approach
 
-1. Name the value as given (or in seconds when it is not a whole number of minutes).
-2. A table test of the values at the two ends of the range and one second outside each.
+1. `session::window_words` names a window with no rounding: `N h` or `N min` for a whole number of hours or minutes, else
+   `N s`. `check_window` and the lines of `session::ladder` use it. `span` of `pod-session` stays as it is: its rounding
+   suits its other lines.
+2. A table test of the values at the two ends of the range and one second (or one unit) outside each.
 
 ## Prove
 
 ```sh
-cargo test --workspace the_line_of_a_window_out_of_range_names_the_given_value
+cargo test --test link_resume the_line_of_a_window_out_of_range_names_the_given_value
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 4a0ef9d4 (branch `qa-link`).
+- Result: `--resume=259201` exits 64 with `--resume: the window of 259201 s is out of the range 10 min to 72 h`; `--resume=599s`
+  with `the window of 599 s`; `--resume=73h` with `the window of 73 h`.
+- Test: `tests/link_resume.rs::the_line_of_a_window_out_of_range_names_the_given_value`
+  (`cargo test --test link_resume`): ok (10 rows: 600, 10m, 259200 and 72h pass; 599, 599s, 9m, 259201, 4321m and 73h exit
+  64 with the value).
 
 # T-708: autostart add: the error line tries and names launchctl (macOS) on a Linux host
 
@@ -19954,7 +19991,7 @@ ok (rows: 5 carriers, another key and a stranger, the dialer and the listener wh
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19962,19 +19999,39 @@ The common key of the ready document misses the doors after the first.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/cli/cmd/link/listen.rs`, `src/cli/cmd/link/resume.rs`, `podnet_core::instances::envelope`
+  and `podnet_core::instances::text::table`.
+- The cause: the ready document of `link listen` set `listen` only. `instances::envelope` makes `listens` from `listen` when
+  the document has no `listens`, so it held one item. `ps` showed `url` or `listen` alone.
+- A second fault in the same code: each door task of `resume::listen` dropped its carrier. The drop of the `memory` carrier
+  closes its door, and the task then logged `the listener is closed` each 100 ms.
 
 ## Approach
 
-1. `listens` holds each door of the list, in the order of the list; `podnet ps` shows each.
-2. A test of the ready and the detached document with two and four carriers.
+1. `listens` holds each door of the list, in the order of the list (the first is `listen`); one carrier gives one item.
+2. `podnet ps` shows the first listener in its column, and each other item of `listens` on a row `listen ADDRESS`.
+3. Each door task keeps its carrier.
+4. A test of the ready and the detached document and of `ps` with two carriers (unix, memory: the default build) and four
+   (tcp, quic, udp, h2: the features of CI); a table test of the rows of `ps`.
 
 ## Prove
 
 ```sh
-cargo test --workspace listens_holds_each_door_of_a_list_of_carriers
+cargo test --features full --test link_listen_doors listens_holds_each_door_of_a_list_of_carriers
+cargo test -p podnet-core each_listener_has_a_row
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 8bbc1fec (branch `qa-link`).
+- Result: `link listen 127.0.0.1:0 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` gives `listens` with the
+  four doors in the order of the list; `--detach` gives the same in the detached document. `podnet ps` shows the first door
+  and a row `listen ADDRESS` for each other door. The `memory` door stays open and logs no loop.
+- Tests: `tests/link_listen_doors.rs::listens_holds_each_door_of_a_list_of_carriers`
+  (`cargo test --features tcp,quic,udp,h2 --test link_listen_doors`): ok (the rows of two and four carriers);
+  `crates/podnet-core/src/instances/text.rs::each_listener_has_a_row` (`cargo test -p podnet-core each_listener_has_a_row`):
+  ok (1, 2 and 4 listeners).
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 

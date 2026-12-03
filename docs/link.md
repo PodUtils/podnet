@@ -841,9 +841,13 @@ no byte lost and no new session.
 
 * WINDOW is `N`, `Ns`, `Nm` or `Nh` (seconds, minutes, hours). `--resume` with no value is `10m`. Use `--resume=WINDOW`, with the
   `=`. The range is 10 minutes to 72 hours (the ceiling of `pod-session`). A window out of the range, or another form, exits 64
-  with one line.
+  with one line. The line names the window with no rounding: `the window of 599 s is out of the range 10 min to 72 h`.
 * Give `--resume` at both ends. The listener names its window in the first record, and the dialer waits as long as the listener
-  keeps the session. A dialer with `--resume` and a listener without it do not agree on the bytes: the link does not start.
+  keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
+  * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give
+    --resume at both ends`.
+  * A listener with `--resume` and a dialer without it: `the peer ended the hello: ...`, with the cause (most often `the peer
+    did not start with the preface of pod-link version 1`). The listener logs `a carrier could not join a session`.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.
@@ -864,7 +868,9 @@ of any kind.
   the list with no `--address`, an `--address` of a carrier that is not in the list, a name twice in the list, or a list without
   `--resume` exits 64. The query of the address (`?key=value`) sets the flags of each carrier of the list.
 * The listener opens one door for each carrier of the list, and a resume on any door joins its session. The ready document has
-  `resume_s` and `carriers` (each `carrier` and `address`).
+  `resume_s` and `carriers` (each `carrier` and `address`). The ready event and the detached document put the address of each
+  door in `listens`, in the order of the list; `listen` is the first (T-720). `podnet ps` shows the first door in its column and
+  each other door on a row `listen ADDRESS`.
 * The lost carrier rests for the backoff of `pod_core::backoff` (1 s, then 2 s, 4 s and on to 30 s, each with a random factor),
   and so does a carrier whose dial failed. A dial has 20 s. When no carrier answers, the session tries again after its backoff,
   until the window ends.

@@ -34,7 +34,8 @@ pub(crate) struct ResumeArgs {
     /// streams then go on with no byte lost and no new session. WINDOW is N,
     /// Ns, Nm or Nh (seconds, minutes, hours), from 10m to 72h; --resume
     /// with no value is 10m. A window out of the range exits 64. Give it
-    /// at both ends. With a list in --carrier (tcp,ws,dns) the first
+    /// at both ends: with --resume at one end only, the dialer exits 69.
+    /// With a list in --carrier (tcp,ws,dns) the first
     /// carrier opens the session, and a resume takes the cheapest carrier
     /// that answers: the cost class of `link carriers`, then the order of
     /// the list. When the window ends, the dialer exits 69.
@@ -270,14 +271,17 @@ pub(super) async fn listen(
     for (name, at) in &plan.rungs {
         let carrier = podnet::link_split::half(name, &args.tune, me, allow, &args.options(), None)?;
         let door = podnet::link::listen(&*carrier, at).await?;
-        opened.push((name.clone(), door));
+        opened.push((name.clone(), carrier, door));
     }
     let (sent, taken) = mpsc::channel(64);
     let (mut addresses, mut tasks) = (Vec::new(), Vec::new());
-    for (name, mut door) in opened {
+    for (name, carrier, mut door) in opened {
         addresses.push((name.clone(), door.address()));
         let sent = sent.clone();
         tasks.push(tokio::spawn(async move {
+            // The door lives while its carrier lives: the drop of the
+            // `memory` carrier closes its door (T-720).
+            let _carrier = carrier;
             loop {
                 match door.accept_io().await {
                     Ok(accepted) => {

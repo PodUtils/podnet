@@ -271,7 +271,7 @@ impl Ladder {
 
     /// Hear a note of the session: keep the status, and say one line.
     pub fn note(&self, note: Note) {
-        let window = pod_session::deadline::span(self.status.window);
+        let window = super::window_words(self.status.window);
         let line = match note {
             Note::Lost { why } => {
                 // GitHub #857: the words of podnet, not the text of rustls
