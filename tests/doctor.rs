@@ -438,16 +438,25 @@ fn doctor_json_keys_are_fixed() {
 /// (`start` 0.1 ms to `report` 15.009 s), the wall time of the test 16.34 to
 /// 16.38 s on three runs, so the launch cost 1.33 s. `QUICK_RESERVE` now
 /// leaves 1.5 s of the 15 s for the launch, and the run is 13.5 s: the wall
-/// time of the test is 14.88 s. The 17 s bound is that plus the 2.30 s that
-/// one run under the load of the full suite added to the same sections.
+/// time of the test is 14.88 s. Under a load of 6 on 4 CPUs the launch grows
+/// past the 1.5 s (T-651), so the test bounds the wall time less the launch
+/// that it measures: 15.5 s.
 #[test]
 fn doctor_quick_ends_in_the_limit() {
     test_host::need_loopback!();
     let port = proxy(|_| Action::Slow);
+    // T-651: the launch of the binary grows with the load of the host; the
+    // run of 13.5 s does not (it waits on time limits). Measure the launch
+    // under the same load, and bound the rest.
+    let launch = launch_cost();
     let begin = std::time::Instant::now();
     let (_, doc, all) = doctor_with(port, &["--quick", "--timeout", "10"]);
     let took = begin.elapsed();
-    assert!(took < Duration::from_secs(17), "{took:?}\n{all}");
+    let run = took.saturating_sub(launch);
+    assert!(
+        run < Duration::from_millis(15_500),
+        "the run took {run:?} (the wall time {took:?}, the launch {launch:?})\n{all}"
+    );
     assert!(took >= Duration::from_secs(14), "{took:?}");
     assert_eq!(doc["quick"], true);
     let api = path(&doc, "api");
@@ -460,6 +469,24 @@ fn doctor_quick_ends_in_the_limit() {
         assert_ne!(leg["verdict"], "ok", "{all}");
     }
     assert!(doc["udp"]["detail"].is_string());
+}
+
+/// The wall time of a warm launch of the binary on this host now: the
+/// shortest of three runs of `podnet --version`. The first run reads the
+/// binary into the page cache, as the tests before the doctor did.
+fn launch_cost() -> Duration {
+    (0..3)
+        .map(|_| {
+            let begin = std::time::Instant::now();
+            let status = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .arg("--version")
+                .output()
+                .expect("run podnet --version");
+            assert!(status.status.success(), "podnet --version failed");
+            begin.elapsed()
+        })
+        .min()
+        .unwrap_or_default()
 }
 
 /// T-216: `--quick` takes one sample of each path and no more. The proxy

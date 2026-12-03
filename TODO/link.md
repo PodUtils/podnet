@@ -3164,3 +3164,37 @@ cargo todo check
 
 2026-11-16, the commit of this entry. The entry 305 and the feature `portable` are removed; `full` holds each optional
 feature, and `tests/link_features.rs` checks that `FULL` equals `OPTIONAL`. #475 is closed in the record (not planned).
+
+# T-679: The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates
+
+**Source:** the review of 2026-12-03 ("Shared code first", the owner, 2026-11-17); COORD-151 (GitHub #819).
+**Category:** chore
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+T-368 (commit `8818d27`) wrote three wire codecs in podnet: `src/roads/third_party/mqtt.rs` (MQTT 3.1.1),
+`irc.rs` and `syncthing.rs` (Syncthing Relay Protocol v1). `pod-wormhole` of podcrates `v0.87.0` has a public MQTT
+3.1.1 codec: `pod_wormhole::mqtt::packet` (`encode`, `decode`, `Packet`, `encode_length`). podnet keeps a second copy.
+
+## Premise
+
+- Read: `pod-wormhole/src/mqtt/packet.rs` and `lib.rs` at podcrates `59a87c9` (`v0.87.0`): `pub mod mqtt`, with
+  public `encode`, `decode` and `Packet`. Not read: whether `Packet` holds each packet kind that the road sends.
+- Read: podcrates `v0.87.0` has no IRC codec and no codec of the Syncthing relay.
+
+## Approach
+
+1. Change `src/roads/third_party/mqtt.rs` to encode and decode its packets with `pod_wormhole::mqtt::packet`. Keep
+   the client, the stream and the endpoint of the road in podnet. Remove the own codec.
+2. Keep `irc.rs` and `syncthing.rs` until podcrates takes them (COORD-151, GitHub #819). Then take the crate (T-137).
+
+## Prove
+
+```sh
+cargo test -p podnet --test third_party_roads
+cargo test --lib roads::third_party
+```

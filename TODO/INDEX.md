@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**649 entries: 4 open, 7 partial, 20 blocked, 618 done.**
+**650 entries: 4 open, 7 partial, 20 blocked, 619 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 2 | 4 | 9 | 321 | 336 |
-| P3 | 2 | 2 | 9 | 199 | 212 |
-| **All** | 4 | 7 | 20 | 618 | 649 |
+| P3 | 2 | 2 | 9 | 200 | 213 |
+| **All** | 4 | 7 | 20 | 619 | 650 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -689,9 +689,10 @@ M8 Overlays, M9 Later.
 | [T-642](fixes.md) | P2 | S | M3 | feature | done | Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN) |
 | [T-643](fixes.md) | P3 | M | M7 | defect | open | pod: an upstream https:// sends CONNECT in cleartext |
 | [T-645](later.md) | P3 | S | M9 | feature | done | ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780) |
-| [T-651](fixes.md) | P3 | S | M5 | defect | open | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
+| [T-651](fixes.md) | P3 | S | M5 | defect | done | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
+| [T-679](link.md) | P3 | S | M9 | chore | open | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |

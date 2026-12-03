@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 649 entries: 4 open, 7 partial, 20 blocked, 618 done.
+`TODO/INDEX.md` holds 650 entries: 4 open, 7 partial, 20 blocked, 619 done.
 
 ## State
 
@@ -68,7 +68,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 6. **M9, later:**
    - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).
-   - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803).
+   - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803). T-679: the MQTT road takes
+     the codec of `pod-wormhole`; the IRC and Syncthing codecs wait for podcrates (COORD-151 #819).
    - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`). The Trojan service
      is done. `docs/link.md` describes the built part. `docs/decisions.md`,
      2026-11-12, The link workstream, has the calls and the asks for podcrates.

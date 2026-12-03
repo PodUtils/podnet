@@ -18088,6 +18088,13 @@ cargo test -p podnet --lib doctor::
 cargo test -p podnet --test doctor -- doctor_offline_and_private_only_dial_nothing_else doctor_scope_usage_errors_exit_64 doctor_json_keys_are_fixed
 ```
 
+## Correction
+
+2026-12-03, after the merge: `tests/egress_policy.rs` (`no_source_path_dials_without_a_policy_check`) found that the
+path of a probe target in `src/doctor/scope.rs` called `egress::dial_addrs` with no `policy::permit` on the name
+before the lookup. The policy of the process now decides on the name first, as `egress::dial` does.
+`cargo test -p podnet --test egress_policy`: 5 passed.
+
 ## Done
 
 2026-12-03, commits `879fb8bc` and `640e2de7` (branch `doctor-offline`). `src/doctor/scope.rs` (`Scope`, `ProbeTarget`,
@@ -18404,7 +18411,7 @@ cargo test -p podnet-netns upstream::
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18430,6 +18437,12 @@ the next run (11 passed, 24.65 s).
 ```sh
 cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit
 ```
+
+## Done
+
+2026-12-03, the commit of this entry. The test measures a warm launch of the binary under the same load (the shortest
+of three runs of `podnet --version`) and bounds the wall time less that launch at 15.5 s
+in `doctor_quick_ends_in_the_limit` (`tests/doctor.rs`). The lower bound of 14 s stays. `cargo test -p podnet --test doctor`: 11 passed (19.63 s, beside two builds of workers).
 
 # T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release
 

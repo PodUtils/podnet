@@ -318,6 +318,11 @@ impl Gate {
         self.ask(probe, host, port).map_err(|why| anyhow!(why))?;
         let direct = crate::egress::proxy_for(host, port).is_none();
         if !self.scope.is_full() && direct && host.parse::<IpAddr>().is_err() {
+            // The policy decides on the name before the lookup, as
+            // `egress::dial` does; `dial_addrs` checks each address again.
+            if let Err(refused) = crate::policy::permit(host, port) {
+                return Err(anyhow::Error::new(refused));
+            }
             let addrs: Vec<SocketAddr> = self
                 .resolve(host)
                 .await?

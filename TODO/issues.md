@@ -498,5 +498,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #816 | COORD-148: a deny list with no broker, a check of each resolved address, the nameservers of pod-hostprobe (to podcrates) | open (a COORD issue between sessions; the asks of T-634, T-654 and T-635) | none |
 | #817 | COORD-149: pod_hold::spawn::start deadlocks when the child calls close before execve (to podcrates) | open (a COORD issue between sessions; the ask of T-660) | none |
 | #818 | COORD-150: podnet took podcrates v0.87.0 and pod-unit; the asks #779, #780, #781, #783 and #785 are closed (to podcrates) | open (a COORD issue between sessions; read by podcrates; the take of T-638 and T-219) | none |
+| #819 | COORD-151: podnet's IRC and Syncthing relay codecs into podcrates; podnet takes pod-wormhole's MQTT codec (to podcrates) | open (a COORD issue between sessions; the ask of T-679) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.
