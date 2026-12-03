@@ -20,9 +20,11 @@ pub(crate) struct CoverArgs {
     /// and 404.html. A tree with no index.html exits 78.
     #[arg(long, value_name = "DIR")]
     site: PathBuf,
-    /// The cover script, as the TOML of a measurement with its date and the
-    /// version of the cover. A missing script, or one with no date, exits 78
-    /// at load (SCRIPT-2 and SCRIPT-3).
+    /// The cover script, the TOML of a measurement. Keys: date
+    /// ("YYYY-MM-DD"), cover_version, seed, [[record_size]] (min, max,
+    /// count), [[timing]] (micros, jitter_micros, count) and [split] (min,
+    /// max); docs/link.md, "The cover script", gives an example. A missing
+    /// script, key or value exits 78 at load and names the key
     #[arg(long, value_name = "FILE")]
     script: PathBuf,
     /// The certificate chain of the site, in PEM.

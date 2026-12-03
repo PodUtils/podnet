@@ -4982,7 +4982,8 @@ podnet net doctor
         /var/run/tailscale/tailscaled.sock.
     --network SPEC
         Bring up this network (a spec of the registry, as `forward --network`
-        takes it) and add its row. A failure names the stage. Repeatable.
+        takes it) and add its row. A failure names the stage. A spec that does
+        not parse exits 64. Repeatable.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -13561,9 +13562,11 @@ podnet cover
         The directory of the cover site: index.html, its assets, robots.txt and
         404.html. A tree with no index.html exits 78. Required.
     --script FILE
-        The cover script, as the TOML of a measurement with its date and the
-        version of the cover. A missing script, or one with no date, exits 78
-        at load (SCRIPT-2 and SCRIPT-3). Required.
+        The cover script, the TOML of a measurement. Keys: date ("YYYY-MM-DD"),
+        cover_version, seed, [[record_size]] (min, max, count), [[timing]]
+        (micros, jitter_micros, count) and [split] (min, max); docs/link.md,
+        "The cover script", gives an example. A missing script, key or value
+        exits 78 at load and names the key. Required.
     --cert FILE
         The certificate chain of the site, in PEM. Required.
     --key FILE
@@ -19663,6 +19666,10 @@ podnet net proxy --forward 10.66.0.2:8080=unix:/run/app.sock
 podnet net switch --listen unix:/tmp/podnet-vnet.switch   # connect stacks
 podnet net proxy --switch unix:/tmp/podnet-vnet.switch --address 10.66.0.3
 ```
+
+`net doctor --network SPEC` parses each spec before a check runs. A spec that does not parse exits 64 with one
+line, as `forward --network` gives it (`podnet: --network: SPEC: ...` and the list of the spec forms). A spec that
+parses and does not come up gives a `fail` row; the exit code of the doctor does not change.
 
 `net proxy` is the front door of [proxies.md](proxies.md) over the stack. The door
 answers a closed virtual port with 502 (SOCKS5 `0x05`, connection refused), and an address that nothing owns with 504
