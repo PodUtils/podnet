@@ -19472,7 +19472,7 @@ docs/maintenance.md` names the line.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19481,19 +19481,30 @@ A misspelled key changes the policy with no word: the check passes a file that d
 ## Premise
 
 - Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/policy.rs` (`Policy::parse`, `RawPolicy`, `RawRule`) and `src/ci.rs` (`check_text`, `Declaration`, `Need`). Both parsers are in podnet, not in a pod-* crate. serde drops a key that the struct does not name.
+- Read: `src/main.rs` (`install_from_env` exits 78) and `src/initcfg.rs` (`init check` parses the `egress` object with `Policy::parse`).
 
 ## Approach
 
-1. Refuse an unknown key in an egress policy and in a CI egress file: exit 78 with the path of the key (`rules[0].famly`) and the known keys. If the parser is a pod-* crate (`deny_unknown_fields` missing), check the keys in podnet before the parse and write a COORD issue `(to podcrates)`.
-2. Apply the same check where podnet reads a policy at run time (`PODNET_POLICY`), so the run and the check agree.
-3. A table test of misspelled keys at each level.
+1. `src/policy/keys.rs` reads the document as a `serde_json::Value` before the typed parse, and refuses a key that the object does not know: the path of the key (`rules[0].famly`) and the known keys. `Policy::parse_at` puts the path of the policy in its file in front (`egress.rules[0].famly`).
+2. `Policy::parse` and `ci::check_text` apply the check, so `rules check`, `PODNET_POLICY`, `PODNET_NODE_CONFIG`, `init check` and `ci check` agree: exit 78.
+3. A table test of misspelled keys at each level of both files.
 
 ## Prove
 
 ```sh
 cargo test --workspace an_unknown_key_of_a_policy_exits_78
 ```
+
+## Done
+
+2026-12-03, commit d492b4a7. An unknown key at any level of a policy file, of the `egress` object of a node
+configuration and of a CI declaration exits 78 with one line: `PATH: the key is not known; the known keys are ...`.
+`docs/host-runtime.md` gives the rule. No COORD issue: the parsers are in podnet.
+
+Tests: `tests/config_input.rs::an_unknown_key_of_a_policy_exits_78`, run with `cargo test -p podnet --test config_input an_unknown_key_of_a_policy_exits_78` (9 rows: `rules check` with and
+without `--json`, `bench` with `PODNET_POLICY` and `PODNET_NODE_CONFIG`, `ci check` with a bad declaration and with a
+bad policy): ok. `src/policy/keys.rs::a_misspelled_key_names_its_path_and_the_known_keys`: ok.
 
 # T-715: offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)"
 
@@ -19502,7 +19513,7 @@ cargo test --workspace an_unknown_key_of_a_policy_exits_78
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19511,18 +19522,29 @@ One fault gives two codes in one command family, and one line is the raw error o
 ## Premise
 
 - Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/cli/cmd/offline/pair.rs` (`write_new` mapped `AlreadyExists` to 65 with the raw error) and `src/cli/cmd/offline/spool.rs` (`take` had its own refusal, 64). `pair accept --out` wrote after the code was used: a file that existed used the code and wrote no record.
+- `capture merge`, `replica merge` and `bundle build` write over their output; they are not in this entry.
 
 ## Approach
 
-1. Each `--out` of `offline` that does not write over a file exits 64 with the line of `spool take`.
-2. A table test over the `--out` flags of `offline`.
+1. One shared function in `src/cli/cmd/offline/mod.rs` (`write_new`, `out_exists`, `refuse_existing_out`) for `spool take`, `pair offer` and `pair accept`: exit 64 with the line of `spool take`.
+2. The check comes before any work, so the code stays unused and the entry stays in the spool.
+3. A table test over the three `--out` flags.
 
 ## Prove
 
 ```sh
 cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
 ```
+
+## Done
+
+2026-12-03, commit 231f4e92. `spool take`, `pair offer` and `pair accept` refuse an `--out` file that exists with
+exit 64 and one line: `--out FILE: the file exists; give a new path (COMMAND does not write over a file)`. The refusal
+comes before any work. `docs/offline.md` gives the rule.
+
+Test: `tests/offline_pair.rs::each_out_of_offline_refuses_a_file_that_exists_with_64`, run with `cargo test -p podnet --test offline_pair` (the three
+flags; the file keeps its bytes, and an accept and a take after the refusals succeed): ok. `--test offline_spool`: ok.
 
 # T-716: forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value
 
@@ -19531,7 +19553,7 @@ cargo test --workspace each_out_of_offline_refuses_a_file_that_exists_with_64
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19540,11 +19562,11 @@ A value of the wrong length is not refused as a bad value, and the line does not
 ## Premise
 
 - Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/forge.rs` (`clone_seed`). The check of `--expect` refused only an empty value or a character that is not a hex digit. A value of another length reached the comparison with the HEAD of the seed and exited 65.
 
 ## Approach
 
-1. Refuse an `--expect` that is not 40 or 64 hex digits before the clone: exit 64 with the length and the forms (`git rev-parse HEAD` gives the 40 digits).
+1. `expect_form` in `src/forge.rs` refuses an `--expect` that is not 40 or 64 hex digits before the clone: exit 64 with the length and the forms (`git rev-parse HEAD` gives the 40 digits). The line does not quote a long value: a run of 32 or more hex digits reads as a token to the redaction.
 2. A table test of the lengths and the characters.
 
 ## Prove
@@ -19552,6 +19574,15 @@ A value of the wrong length is not refused as a bad value, and the line does not
 ```sh
 cargo test --workspace an_expect_of_the_wrong_length_exits_64
 ```
+
+## Done
+
+2026-12-03, commit 3a3dc063. `forge clone --expect` with 10, 39, 41, 42, 63 or 65 hex digits, a character that is not
+a hex digit, or an empty value exits 64 before the clone, with one line that names the fault and the forms.
+`docs/host-runtime.md` gives the rule.
+
+Test: `tests/forge.rs::an_expect_of_the_wrong_length_exits_64`, run with `cargo test -p podnet --test forge` (9 rows; no tree is made): ok.
+`--test forge`: 5 passed.
 
 # T-717: link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2
 

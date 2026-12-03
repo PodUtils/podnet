@@ -201,6 +201,9 @@ fn an_offer_in_a_spool_is_taken_once() {
     assert_eq!(out.status.code(), Some(66), "{out:?}");
 }
 
+/// The arguments, the stdin, and the command that the line names.
+type Row<'a> = (Vec<&'a str>, Option<&'a [u8]>, &'a str);
+
 /// T-715 (GitHub #851): each `--out` of `offline` that does not write over
 /// a file (`pair offer`, `pair accept`, `spool take`) refuses a file that
 /// exists with exit 64 and one line, and does no work: the file keeps its
@@ -228,8 +231,7 @@ fn each_out_of_offline_refuses_a_file_that_exists_with_64() {
     std::fs::write(&present, "kept\n").expect("a file");
     let (giver, taker, offer_file, used, spool) =
         (p("giver"), p("taker"), p("offer"), p("used"), p("spool"));
-    // The arguments, the stdin, and the command that the line names.
-    let rows: [(Vec<&str>, Option<&[u8]>, &str); 3] = [
+    let rows: [Row; 3] = [
         (
             vec!["pair", "offer", "--key", &giver, "--out", &present],
             None,

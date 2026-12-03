@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**698 entries: 28 open, 6 partial, 25 blocked, 639 done.**
+**698 entries: 25 open, 6 partial, 25 blocked, 642 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 12 | 3 | 9 | 326 | 350 |
-| P3 | 16 | 2 | 14 | 215 | 247 |
-| **All** | 28 | 6 | 25 | 639 | 698 |
+| P2 | 11 | 3 | 9 | 327 | 350 |
+| P3 | 14 | 2 | 14 | 217 | 247 |
+| **All** | 25 | 6 | 25 | 642 | 698 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -734,9 +734,9 @@ M8 Overlays, M9 Later.
 | [T-711](fixes.md) | P3 | S | M5 | defect | open | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
 | [T-712](fixes.md) | P3 | S | M5 | defect | open | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
 | [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |
-| [T-714](fixes.md) | P2 | S | M5 | defect | open | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
-| [T-715](fixes.md) | P3 | S | M5 | defect | open | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
-| [T-716](fixes.md) | P3 | S | M5 | defect | open | forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value |
+| [T-714](fixes.md) | P2 | S | M5 | defect | done | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
+| [T-715](fixes.md) | P3 | S | M5 | defect | done | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
+| [T-716](fixes.md) | P3 | S | M5 | defect | done | forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value |
 | [T-717](fixes.md) | P3 | S | M5 | defect | open | link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 |
 | [T-718](fixes.md) | P3 | S | M5 | defect | open | link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' |
 | [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
