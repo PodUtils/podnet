@@ -69,8 +69,8 @@ pub fn window_words(window: Duration) -> String {
     let seconds = window.as_secs();
     match seconds {
         0 => "0 s".to_string(),
-        _ if seconds % 3600 == 0 => format!("{} h", seconds / 3600),
-        _ if seconds % 60 == 0 => format!("{} min", seconds / 60),
+        _ if seconds.is_multiple_of(3600) => format!("{} h", seconds / 3600),
+        _ if seconds.is_multiple_of(60) => format!("{} min", seconds / 60),
         _ => format!("{seconds} s"),
     }
 }

@@ -7,7 +7,7 @@
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -53,7 +53,7 @@ fn echo(path: &Path) {
 }
 
 /// Wait until `path` exists.
-fn wait_for(path: &PathBuf, listener: &mut Proc) {
+fn wait_for(path: &Path, listener: &mut Proc) {
     let start = Instant::now();
     while !path.exists() {
         if let Ok(Some(status)) = listener.0.try_wait() {
