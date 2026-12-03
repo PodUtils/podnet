@@ -18892,3 +18892,357 @@ run 0, 1 and 2 times: the step goes on to the status after 0 and 1 failures, and
 retry and the warning. Test: the stub run of the Prove section: 0 failures and 1 failure reach the status, 2 failures
 give `::warning::the WARP API answered HTTP 5xx two times` and exit 0. The ask of the same-host retry is COORD-162
 (GitHub #830).
+
+# T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
+
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:461` promise 64; `docs/router.md:69` says 78.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The texts of one command give two exit codes for one fault.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
+2. Correct the help of `--check` and `docs/router.md:461` to say 78.
+3. A test pins the code of `--check` for an unknown key and a bad value, and the help text.
+
+## Prove
+
+```sh
+cargo test --workspace route_check_exits_78_for_a_wrong_key
+```
+
+# T-696: route: --check exits 0 for a network spec that the run refuses
+
+**Source:** GitHub #832 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad4.yml --check` with `networks: {a: bogus://x}` (or `a: notaspec`) prints the summary and exits 0. The run of the same file fails at the spec.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`--check` does not parse the network specs, so it says that a file is valid that does not start.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `--check` parses each network spec with the parser of the run, with no dial.
+2. A bad spec gives the key (`networks.a`) and the parse error, and exits 78.
+3. A table test: each bad spec form that the run refuses, `--check` refuses.
+
+## Prove
+
+```sh
+cargo test --workspace route_check_refuses_each_spec_that_the_run_refuses
+```
+
+# T-697: route: a bad network spec in --config exits 1, not 78
+
+**Source:** GitHub #833 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad4.yml --run-for 2` with `networks: {a: bogus://x}` exits 1 with `networks.a: bogus://x: the proxy scheme bogus:// is not supported`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A fault of the configuration file exits 1 ("a failure that has no other code"). `man exit-status` 78 and `docs/router.md:68` promise 78.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The parse of each spec of the file gives a configuration fault (78) with the key.
+2. The test of T-696 also runs the file without `--check` and expects 78.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_spec_of_the_router_file_exits_78
+```
+
+# T-698: forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line
+
+**Source:** GitHub #834 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet forward --network bogus://x -L 18601=example.com:443` exits 64 with the list of the spec forms, in which the form reads `https://<hidden>@]HOST[:PORT]`, and a second line: `the connect hop failed; check the host and the port of the target ...`. `route --config` gives the same list.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The filter of secrets hides a placeholder of the help text, and a usage error gets the hint of a failed dial.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The list of spec forms writes the placeholder so that the filter does not take it for user info (for example `https://[USER:PASSWORD@]HOST`, or the text skips the filter as a constant).
+2. A usage error (64) gets no hint of a dial.
+3. A test: the line of a bad spec names each form readable, and has no second line.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_network_spec_gives_one_readable_line
+```
+
+# T-699: pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line
+
+**Source:** GitHub #835 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x http://192.0.2.1:3128 -- curl ...` warns at the start that the upstream does not answer (timed out). Then each connect of the program waits 30 s and gets a second line `upstream for target.test:18080 failed: upstream connect timed out after 30s`. Same with `socks5://`, `https://`, `--backend netns` and the default backend. `docs/pods.md:96` to `docs/pods.md:107` promise ECONNREFUSED at once and no second line.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The probe at the start knows that the upstream does not answer, but the connects do not use that result.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. When the probe at the start found a time-out, the connects through that upstream fail at once with ECONNREFUSED and no second line, until a probe again sees the upstream answer (a short re-probe interval, so a late upstream still works).
+2. A test with a stand-in upstream that does not answer: the connect fails in less than 1 s, and the stderr has one line.
+
+## Prove
+
+```sh
+cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
+```
+
+# T-700: pod: -x direct prints no line for a refused target without -v
+
+**Source:** GitHub #836 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet pod -x direct -- curl -sS http://192.0.2.2:1/` (a refused port) prints no line of podnet; with `-v` the line `upstream for 192.0.2.2:1 failed: direct TCP ...: Connection refused` comes. `docs/pods.md:101` to `docs/pods.md:106` promise one line for a refused target, once for each target.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A refused target through `direct` is silent, and a refused target through a proxy is not.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Print the line of a failed connect through `direct` as through a proxy: once for each target, with no `-v`.
+2. A table test over the upstream kinds: a refused target gives one line.
+
+## Prove
+
+```sh
+cargo test --workspace a_refused_target_gives_one_line_for_each_upstream
+```
+
+# T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
+
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:835` to `docs/link.md:836`: a dialer with `--resume` and a listener without it do not start.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The dialer asks for a resumable session and silently gets a link with no resume.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The dialer with `--resume` refuses a listener that does not answer the resume (exit 69 with one line that names `--resume` at the listener), as the other order does.
+2. A test of both orders.
+
+## Prove
+
+```sh
+cargo test --workspace a_resume_mismatch_is_refused_in_both_orders
+```
+
+# T-702: bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use
+
+**Source:** GitHub #838 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet bench --duration 1 https://x.invalid/` behind a proxy gives `the proxy ... refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed: the proxy ... refused CONNECT x.invalid:443: 502 Bad Gateway: ...` and a second line `a host that reaches out only through a proxy needs --proxy`. The log of `tunnel` has the same doubled text.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The cause comes two times, and the hint names a step that the command already took.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Name the refusal of the proxy once (drop the cause that repeats its source).
+2. The hint of a failed dial through a proxy names the proxy and the target, not `--proxy`.
+3. A test of the error line of bench behind a stand-in proxy that answers 502.
+
+## Prove
+
+```sh
+cargo test --workspace the_502_of_a_proxy_is_named_once
+```
+
+# T-703: connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have
+
+**Source:** GitHub #839 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet relay connect qa --token abc --relay https://relay.invalid` and `podnet connect wss://x.invalid/__podnet/ws -L ...` behind a proxy that answers 502 say `check the address of the destination (--masque-endpoint, --url, the edge)`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The step names flags of other commands.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. The hint after a 502 names the flag or argument of the command that runs (`--relay`, REMOTE), or names no flag.
+2. A table test over the commands that dial: the hint names only flags that the command has.
+
+## Prove
+
+```sh
+cargo test --workspace the_hint_of_a_502_names_a_flag_of_the_command
+```
+
+# T-704: connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023"
+
+**Source:** GitHub #840 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet connect ... -L tcp://127.0.0.1:18501` gives `Permission denied ...; this host refuses the bind (a port below 1024 needs privilege, ...); give a port above 1023, or a unix socket`. `net proxy` and `warp proxy` give the same. `forward`, `serve --local` and a door of `route` give another text for the same fault. `docs/cli.md`: one line, the cause, the address once, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The hint names a low port for a high port, and the commands give two texts for one fault.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. One text for a refused bind in each command: the low-port part only for a port below 1024; for a high port, say that the host refuses TCP listeners and give a unix socket.
+2. A table test over the listeners and both port ranges.
+
+## Prove
+
+```sh
+cargo test --workspace a_refused_bind_gives_one_text_in_each_command
+```
+
+# T-705: service install: --print-unit --user root prints User=root and exits 0
+
+**Source:** GitHub #841 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service install web --print-unit --user root -- tunnel ...` prints a unit with `User=root` and exits 0 with no line. `--user nosuchuser` gives `User=nosuchuser` and exit 0. `docs/background.md:163` to `docs/background.md:164`: `--user ACCOUNT` must exist and must not be root.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The print path does not check the account, so an operator can copy a unit that runs as root.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. `--user root` (and uid 0) is a usage error (64) for the print and the install.
+2. An account that does not exist: the install refuses it (64); the print writes a warning line and exits 0, as for a binary under a home.
+3. A table test of the accounts.
+
+## Prove
+
+```sh
+cargo test --workspace the_account_of_a_unit_is_checked_for_the_print_and_the_install
+```
+
+# T-706: service remove: the line with no root says "or as an administrator on Windows"
+
+**Source:** GitHub #842 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service remove web` with no root: `run it as root (such as with sudo), or as an administrator on Windows`, exit 77. podnet is for Linux only (`README.md`, `docs/install.md`).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line names a platform that podnet does not have.
+
+## Premise
+
+- Read: the text of the issue.
+- Not read: the code of the command. The first step of the work is to read it.
+
+## Approach
+
+1. Give the line of `service install`: `run it as root (sudo podnet service remove web)`.
+2. Find each other text that names Windows or macOS and correct it (it may come from a shared crate: then a COORD issue `(to podcrates)`).
+3. A test of the line.
+
+## Prove
+
+```sh
+cargo test --workspace the_line_of_no_root_names_linux_only
+```

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**669 entries: 0 open, 6 partial, 25 blocked, 638 done.**
+**681 entries: 12 open, 6 partial, 25 blocked, 638 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 0 | 3 | 9 | 326 | 338 |
-| P3 | 0 | 2 | 14 | 214 | 230 |
-| **All** | 0 | 6 | 25 | 638 | 669 |
+| P2 | 7 | 3 | 9 | 326 | 345 |
+| P3 | 5 | 2 | 14 | 214 | 235 |
+| **All** | 12 | 6 | 25 | 638 | 681 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -715,3 +715,15 @@ M8 Overlays, M9 Later.
 | [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
 | [T-693](fixes.md) | P2 | S | M5 | chore | done | live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel |
 | [T-694](fixes.md) | P2 | S | M5 | chore | done | live: the step of the second WARP host fails when the WARP API answers HTTP 500 once |
+| [T-695](fixes.md) | P2 | S | M5 | defect | open | route: --check exits 78 for a wrong key; the help and router.md:461 say 64 |
+| [T-696](fixes.md) | P2 | S | M5 | defect | open | route: --check exits 0 for a network spec that the run refuses |
+| [T-697](fixes.md) | P2 | S | M5 | defect | open | route: a bad network spec in --config exits 1, not 78 |
+| [T-698](fixes.md) | P2 | S | M5 | defect | open | forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line |
+| [T-699](fixes.md) | P2 | S | M5 | defect | open | pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line |
+| [T-700](fixes.md) | P3 | S | M5 | defect | open | pod: -x direct prints no line for a refused target without -v |
+| [T-701](fixes.md) | P2 | S | M5 | defect | open | link dial: --resume to a listener with no --resume starts a link with no resume and no line |
+| [T-702](fixes.md) | P3 | S | M5 | defect | open | bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use |
+| [T-703](fixes.md) | P3 | S | M5 | defect | open | connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have |
+| [T-704](fixes.md) | P3 | S | M5 | defect | open | connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" |
+| [T-705](fixes.md) | P2 | S | M5 | defect | open | service install: --print-unit --user root prints User=root and exits 0 |
+| [T-706](fixes.md) | P3 | S | M5 | defect | open | service remove: the line with no root says "or as an administrator on Windows" |

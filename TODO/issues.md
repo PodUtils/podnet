@@ -510,5 +510,17 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
 | #829 | COORD-161: pod-relay: list each cached relay token with no token (to podcrates) | open (a COORD issue between sessions; the token list of T-683) | none |
 | #830 | COORD-162: pod-warp: retry an HTTP 5xx of an idempotent WARP API call on the same host (T-694) (to podcrates) | open (a COORD issue between sessions; the same-host retry of T-694) | none |
+| #831 | [qa 0.4.0-beta.22] route: --check exits 78 for a wrong key; the help and router.md:461 say 64 | open | T-695 |
+| #832 | [qa 0.4.0-beta.22] route: --check exits 0 for a network spec that the run refuses | open | T-696 |
+| #833 | [qa 0.4.0-beta.22] route: a bad network spec in --config exits 1, not 78 | open | T-697 |
+| #834 | [qa 0.4.0-beta.22] forward: the error of a bad --network spec hides the form `https://[user:password@]HOST` and adds a wrong "connect hop" line | open | T-698 |
+| #835 | [qa 0.4.0-beta.22] pod: an upstream that timed out at the start still makes each connect wait 30 s and print a second line | open | T-699 |
+| #836 | [qa 0.4.0-beta.22] pod: -x direct prints no line for a refused target without -v | open | T-700 |
+| #837 | [qa 0.4.0-beta.22] link dial: --resume to a listener with no --resume starts a link with no resume and no line | open | T-701 |
+| #838 | [qa 0.4.0-beta.22] bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use | open | T-702 |
+| #839 | [qa 0.4.0-beta.22] connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have | open | T-703 |
+| #840 | [qa 0.4.0-beta.22] connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023" | open | T-704 |
+| #841 | [qa 0.4.0-beta.22] service install: --print-unit --user root prints User=root and exits 0 | open | T-705 |
+| #842 | [qa 0.4.0-beta.22] service remove: the line with no root says "or as an administrator on Windows" | open | T-706 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
