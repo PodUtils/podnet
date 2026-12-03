@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**641 entries: 4 open, 6 partial, 22 blocked, 609 done.**
+**642 entries: 4 open, 6 partial, 22 blocked, 610 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 4 | 2 | 9 | 316 | 331 |
+| P2 | 4 | 2 | 9 | 317 | 332 |
 | P3 | 0 | 2 | 10 | 197 | 209 |
-| **All** | 4 | 6 | 22 | 609 | 641 |
+| **All** | 4 | 6 | 22 | 610 | 642 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -687,3 +687,4 @@ M8 Overlays, M9 Later.
 | [T-654](services.md) | P2 | M | M6 | feature | open | route: a name of a guest flow can resolve to a blocked address through a network that resolves on this host |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
+| [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |

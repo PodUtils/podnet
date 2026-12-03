@@ -476,7 +476,8 @@ jobs:
         timeout-minutes: 5
         run: |
           set -eu
-          command -v sshd > /dev/null || sh scripts/retry.sh sudo apt-get install -y -q openssh-server
+          command -v sshd > /dev/null || { sh scripts/retry.sh sudo apt-get update -qq
+            sh scripts/retry.sh sudo apt-get install -y -q openssh-server; }
           sudo systemctl start ssh || sudo service ssh start
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/relay_key"
@@ -812,6 +813,9 @@ jobs:
         # stream to a TCP echo go through a TURN network of podnet forward.
         run: |
           set -eu
+          # T-666: the package index of the runner image can name a file that the
+          # mirror no longer has (HTTP 404); read the index first.
+          sh scripts/retry.sh sudo apt-get update -qq
           sh scripts/retry.sh sudo apt-get install -y -qq coturn > /dev/null
           # The package starts its own service on port 3478: stop it, and use a
           # port of this step.

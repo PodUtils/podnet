@@ -18221,3 +18221,39 @@ one of them the lines of the box of 46754506023. Control: on the script before t
 (exit 0, want 1). After the fix: `cargo test -p podnet --test live_scripts` gives 2 passed.
 `shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh`: no finding. The doctor FAIL of 46754506023 is
 the outage of WARP's door (T-406, blocked), not a fault of podnet. The proof on the runner is the next `live` run.
+
+# T-666: live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file
+
+**Source:** `live` 47024951525 (0c7e37ff, 2026-12-03), the step "A TURN network through coturn".
+**Category:** chore
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The step ran `apt-get install coturn` with the package index of the runner image. The mirror gave HTTP 404 for
+`libevent-extra-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb` and `libevent-openssl-2.1-7t64`, five times, and the
+step exited 100. Each later step of the job was skipped.
+
+## Premise
+
+- Read: the job log of 47024951525. The index of the image named a version that the mirror replaced.
+- `ci.yml` and `gate.yml` run `apt-get update` before each install; `live.yml` did not, for coturn and for
+  `openssh-server`.
+
+## Approach
+
+1. Run `sh scripts/retry.sh sudo apt-get update -qq` before each `apt-get install` of `live.yml`.
+
+## Prove
+
+```sh
+python3 scripts/check-workflows.py
+gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f ref=main
+```
+
+## Done
+
+2026-12-03, the commit of this entry. `check-workflows.py` passes. The proof on a runner is the next `live` run.
