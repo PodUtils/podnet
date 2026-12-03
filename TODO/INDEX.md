@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**667 entries: 10 open, 7 partial, 25 blocked, 625 done.**
+**667 entries: 8 open, 7 partial, 25 blocked, 627 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 4 | 9 | 322 | 336 |
-| P3 | 9 | 2 | 14 | 205 | 230 |
-| **All** | 10 | 7 | 25 | 625 | 667 |
+| P3 | 7 | 2 | 14 | 207 | 230 |
+| **All** | 8 | 7 | 25 | 627 | 667 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -709,7 +709,7 @@ M8 Overlays, M9 Later.
 | [T-686](link.md) | P3 | M | M9 | feature | open | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |
 | [T-687](link.md) | P3 | M | M9 | feature | blocked | link: a degraded-link profile that sets each timeout of the session (GitHub #498) |
 | [T-688](link.md) | P3 | M | M9 | feature | blocked | offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498) |
-| [T-689](link.md) | P3 | S | M9 | measurement | open | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
-| [T-690](link.md) | P3 | S | M9 | feature | open | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
+| [T-689](link.md) | P3 | S | M9 | measurement | done | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
+| [T-690](link.md) | P3 | S | M9 | feature | done | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
 | [T-691](link.md) | P3 | S | M9 | defect | blocked | pod-core: `http1::Exact` takes a head of its limit and 1 byte |
 | [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |

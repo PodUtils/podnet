@@ -3438,7 +3438,7 @@ spool. The ask is COORD-156 (GitHub #824).
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3474,6 +3474,19 @@ nothing acknowledged; 1,000 small writes produce fewer than 100 chunks."
 cargo test -p podnet --test link_arq
 ```
 
+## Done
+
+2026-12-03, commit `20fd9b6a`. `cargo test -p podnet --test link_arq`: 9 passed.
+
+- `one_mebibyte_crosses_the_arq_whole_at_each_loss_up_to_one_in_twenty`: 1 MiB crosses the glue with an equal
+  SHA-256 at a loss of 0, 0.03 and 0.05 (with 1 % reorder and 1 % sent two times), and the shims lost datagrams in
+  each row with loss.
+- `the_records_of_a_thousand_small_writes`: 1,000 writes of 16 bytes give 1 ARQ record with no pause, and 1000
+  records with a pause of 1 ms after each write. The writer of a `pod-link` link has no bounded delay, so the gate
+  "fewer than 100 chunks" holds only for writes that come together. The ask of a linger is T-692 (blocked on
+  podcrates).
+- Consume-then-delete is `a_taken_entry_survives_a_kill_before_its_consume` in `tests/offline_spool.rs` (T-376).
+
 
 # T-690: link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498)
 
@@ -3483,7 +3496,7 @@ T-375.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3521,6 +3534,23 @@ its write side and waits for the response works." The gate: "the 8 KiB header te
 ```sh
 cargo test -p podnet --test link_http --test link_raw --test link_socks5
 ```
+
+## Done
+
+2026-12-03, commit `20fd9b6a`. `src/link_http.rs` reads the head of the `http` service with `pod_core::http1::Exact`
+to `HEAD_LIMIT` = `pod_core::http1::MAX_HEAD` (16 KiB); a longer head gets 431, and the 431 text names the limit.
+`docs/link.md` and the help of `--service` (with `llms-full.txt`) say 16 KiB. The tests:
+
+- `link_http::tests::a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not` (rows 4 KiB, 8 KiB and 1 byte,
+  16 KiB, 16 KiB and 2 bytes, 64 KiB): `cargo test -p podnet --lib link_http`, 2 passed.
+- `a_head_over_eight_kib_reaches_the_origin_and_one_over_sixteen_gets_431` in `tests/link_http.rs` (rows 4096,
+  9000, 16384 and 17408 bytes through a peer): 7 passed in the file. At `0c9abf32` the service refused each head over
+  8192 bytes with 431 (the 9000-byte case of `a_request_the_service_does_not_take_is_refused`).
+- `a_close_of_the_opener_reaches_the_origin_and_the_answer_still_comes` in `tests/link_raw.rs` (rows 7 bytes and
+  1 MiB): 4 passed in the file. `a_half_closed_connect_gets_the_whole_answer_after_the_end_of_its_input` in
+  `tests/link_socks5.rs` (rows 7 bytes and 1 MiB): 10 passed in the file.
+
+The head that ends at the byte after the limit is taken by `Exact`: T-691 (blocked on podcrates).
 
 
 # T-691: pod-core: `http1::Exact` takes a head of its limit and 1 byte
