@@ -31,8 +31,9 @@ pub(crate) enum ServiceCommand {
         /// `podnet` (one is dropped). The command must parse.
         #[arg(last = true, required = true)]
         args: Vec<String>,
-        /// Run as this account (User=ACCOUNT), which must exist. The default
-        /// is an account of the service alone (DynamicUser=yes).
+        /// Run as this account (User=ACCOUNT), which must exist and must not
+        /// be root (exit 64). The default is an account of the service alone
+        /// (DynamicUser=yes).
         #[arg(long, value_name = "ACCOUNT")]
         user: Option<String>,
         /// A path that the service writes, past its state directory
@@ -87,8 +88,10 @@ pub(crate) fn service(command: ServiceCommand) -> Result<()> {
             };
             let exe = podnet::autostart::lasting_binary()?;
             if print_unit {
-                print!("{}", system_unit::render(&spec, &exe, &places)?);
-                if let Some(text) = system_unit::hidden_exe(&exe) {
+                let uid_of = |user: &str| system_unit::account_uid(user, &host);
+                let (text, warnings) = system_unit::render(&spec, &exe, &places, &uid_of)?;
+                print!("{text}");
+                for text in warnings {
                     eprintln!("podnet: warning: {text}");
                 }
                 return Ok(());

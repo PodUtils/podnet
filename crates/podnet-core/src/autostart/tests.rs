@@ -139,3 +139,21 @@ fn a_binary_is_refused_only_in_a_directory_that_the_host_clears() {
     }
     assert!(!cleared_dirs().contains(&PathBuf::from("/var/tmp")));
 }
+
+/// T-706: the reasons of a failed probe name no tool of another platform.
+#[test]
+fn the_reasons_of_a_probe_name_no_tool_of_macos() {
+    let cases = [
+        (
+            "no form of a service of the user: systemctl --user show-environment: failed; launchctl print gui/0: No such file or directory (os error 2); crontab -l: not found",
+            "no form of a service of the user: systemctl --user show-environment: failed; crontab -l: not found",
+        ),
+        (
+            "no form of a service of the user: systemctl: failed",
+            "no form of a service of the user: systemctl: failed",
+        ),
+    ];
+    for (text, want) in cases {
+        assert_eq!(linux_reasons(text), want);
+    }
+}

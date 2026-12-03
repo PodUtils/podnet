@@ -161,7 +161,11 @@ sudo podnet service remove web
   this file before the start (`EnvironmentFile=`). A word of the command
   that looks like a secret is refused with exit 64.
 * The service runs as an account of the service alone (`DynamicUser=yes`),
-  or as `--user ACCOUNT`, which must exist and must not be root.
+  or as `--user ACCOUNT`, which must exist and must not be root. podnet
+  reads the account in the passwd database, then with `id -u`. root (the
+  name, or an account of uid 0) gives exit 64 for `install` and for
+  `--print-unit`. An account that is not on the host gives exit 64 for
+  `install`, before the check of root.
 * The state directory is fixed: `StateDirectory=podnet-NAME` and
   `PODNET_STATE_DIR=/var/lib/podnet-NAME`. Each start reads the same
   `warp.json`, so a restart makes no new WARP device.
@@ -176,10 +180,12 @@ sudo podnet service remove web
   binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
   it to `/usr/local/bin`.
 * `--print-unit` prints the unit and writes nothing. It needs no root. A
-  binary under `/home`, `/root` or `/run/user` gives a warning line on stderr,
-  and the exit code is 0.
-* `install` and `remove` need root: with no root they exit 77. A host with
-  no systemd as its service manager exits 69.
+  binary under `/home`, `/root` or `/run/user`, or a `--user ACCOUNT` that is
+  not on the host, gives a warning line on stderr, and the exit code is 0.
+* `install` and `remove` need root: with no root they exit 77, and the
+  line names the command with `sudo` (for example
+  `sudo podnet service remove web`). A host with no systemd as its service
+  manager exits 69.
 * `remove` removes the unit and `/etc/podnet/NAME.env`. The state directory
   stays: a new install takes it again. A name that no service has exits 69.
 * `status` prints the unit, the state of systemd (`ActiveState`,
