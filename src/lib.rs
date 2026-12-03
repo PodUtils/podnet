@@ -138,6 +138,8 @@ pub mod link_split;
 pub mod link_ss;
 #[cfg(feature = "tcp")]
 pub mod link_tcp;
+#[cfg(feature = "trojan")]
+pub mod link_trojan;
 #[cfg(feature = "udp")]
 pub mod link_udp;
 #[cfg(feature = "ws")]

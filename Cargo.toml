@@ -352,8 +352,8 @@ smtp = ["pod-link/smtp"]
 imap = ["pod-link/imap"]
 # The Shadowsocks service (T-294).
 ss = []
-# The Trojan service (T-295).
-trojan = []
+# The Trojan service (T-295): the accept side of Trojan of pod-egress.
+trojan = ["pod-egress/trojan"]
 # The packet sidecar (GitHub #495): the five desync primitives, the local
 # middlebox simulator, the genetic search, the three-valued probe, split and
 # tamper, fake TCP and the per-flow bond. It needs a raw socket or a TUN

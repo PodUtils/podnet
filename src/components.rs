@@ -123,8 +123,7 @@ pub const SERVICES: [Service; 2] = [
         cost: "network",
         feature: "trojan",
         entry: "T-295",
-        // The accept side of Trojan's request is not in `pod-egress` yet.
-        code: false,
+        code: cfg!(feature = "trojan"),
     },
 ];
 

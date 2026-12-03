@@ -47,7 +47,7 @@ pub const KEY_VARIABLE: &str = "PODNET_SHADOWSOCKS_SERVICE_KEY";
 pub const FIRST_LIMIT: Duration = Duration::from_secs(30);
 
 /// The time that a connection to the target can take.
-pub const CONNECT_LIMIT: Duration = Duration::from_secs(10);
+pub const CONNECT_LIMIT: Duration = crate::link_service::DIAL_LIMIT;
 
 /// The bytes of one read.
 const READ: usize = 16 * 1024;
@@ -202,23 +202,21 @@ where
 {
     let method = server.key.method;
     let mut decoder = Decoder::new(method, &server.key.master);
-    let opened = tokio::time::timeout(
-        FIRST_LIMIT,
-        first_chunk(&mut stream, &mut decoder, method.salt_len()),
-    )
-    .await
-    .map_err(|_| {
-        refused(
-            Fault::Timeout,
-            format!("no first chunk within {} s", FIRST_LIMIT.as_secs()),
-        )
-    })??;
-    let Some((first, salt)) = opened else {
+    let opened = tokio::time::timeout(FIRST_LIMIT, first_chunk(&mut stream, &mut decoder))
+        .await
+        .map_err(|_| {
+            refused(
+                Fault::Timeout,
+                format!("no first chunk within {} s", FIRST_LIMIT.as_secs()),
+            )
+        })??;
+    let Some(first) = opened else {
         return Ok(());
     };
     // The salt goes into the window only after its chunk opened: bytes of
-    // another key do not fill it.
-    if server.replay.admit(&salt) == Admitted::Repeat {
+    // another key do not fill it. The decoder keeps the salt of the peer.
+    let salt = decoder.salt().unwrap_or_default();
+    if server.replay.admit(salt) == Admitted::Repeat {
         return Err(refused(
             Fault::NoPermission,
             "the salt of the stream came before: a replay".into(),
@@ -236,38 +234,37 @@ where
     splice(stream, decoder, &first[used..], target, encoder).await
 }
 
-/// Read until the first chunk opens: its plain text, and the salt of the
-/// stream; `None` when the peer ended the stream with no byte.
+/// Read until the first chunk opens: its plain text; `None` when the peer
+/// ended the stream with no byte. The decoder keeps the salt
+/// ([`Decoder::salt`]).
 async fn first_chunk<S: AsyncRead + Unpin>(
     stream: &mut S,
     decoder: &mut Decoder,
-    salt_len: usize,
-) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
-    let mut salt = Vec::with_capacity(salt_len);
+) -> Result<Option<Vec<u8>>> {
+    let mut seen = false;
     let mut buf = vec![0u8; READ];
     loop {
         if let Some(plain) = decoder.chunk().map_err(chunk_fault)? {
-            return Ok(Some((plain, salt)));
+            return Ok(Some(plain));
         }
         let n = stream
             .read(&mut buf)
             .await
             .context("a Shadowsocks stream: reading the peer")?;
-        if n == 0 && salt.is_empty() {
+        if n == 0 && !seen {
             return Ok(None);
         }
         if n == 0 {
-            let what = match salt.len() < salt_len {
-                true => "its salt",
-                false => "its first chunk",
+            let what = match decoder.salt() {
+                None => "its salt",
+                Some(_) => "its first chunk",
             };
             return Err(refused(
                 Fault::DataError,
                 format!("the peer ended the stream before {what}"),
             ));
         }
-        let want = salt_len - salt.len();
-        salt.extend_from_slice(&buf[..n.min(want)]);
+        seen = true;
         decoder.feed(&buf[..n]);
     }
 }
@@ -339,28 +336,8 @@ where
     Ok(())
 }
 
-/// A TCP connection from this host to the target of a stream. The egress
-/// policy decides before the socket opens.
+/// A TCP connection from this host to the target of a stream
+/// ([`crate::link_service::dial_target`]).
 async fn direct(host: String, port: u16) -> Result<BoxedIo> {
-    let shown = pod_proxy::host::authority(&host, port);
-    crate::policy::permit_fault(&host, port)
-        .map_err(|e| exit::fault(Fault::Unavailable, anyhow!("the target {shown}: {e:#}")))?;
-    let unavailable = |text: String| {
-        exit::fault(
-            Fault::Unavailable,
-            anyhow!("a Shadowsocks stream: the target {shown}: {text}"),
-        )
-    };
-    let work = tokio::net::TcpStream::connect((host.as_str(), port));
-    match tokio::time::timeout(CONNECT_LIMIT, work).await {
-        Err(_) => Err(unavailable(format!(
-            "no answer in {} s",
-            CONNECT_LIMIT.as_secs()
-        ))),
-        Ok(Err(e)) => Err(unavailable(e.to_string())),
-        Ok(Ok(tcp)) => {
-            let _ = tcp.set_nodelay(true);
-            Ok(Box::new(tcp))
-        }
-    }
+    crate::link_service::dial_target("a Shadowsocks stream", host, port).await
 }
