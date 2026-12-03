@@ -149,7 +149,8 @@ SYNOPSIS
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -426,7 +427,8 @@ podnet tunnel
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -605,7 +607,8 @@ podnet tunnel inspect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -742,7 +745,8 @@ podnet tunnel inspect list
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -883,7 +887,8 @@ podnet tunnel inspect show
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1026,7 +1031,8 @@ podnet tunnel inspect replay
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1163,7 +1169,8 @@ podnet tunnel inspect clear
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1424,7 +1431,8 @@ podnet serve
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1687,7 +1695,8 @@ podnet share
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1776,7 +1785,8 @@ podnet git
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -1991,7 +2001,8 @@ podnet git serve
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2084,7 +2095,8 @@ podnet git init
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2158,7 +2170,8 @@ podnet git urls
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2228,7 +2241,8 @@ podnet forge
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2300,7 +2314,8 @@ podnet forge clone
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2367,7 +2382,8 @@ podnet ci
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2437,7 +2453,8 @@ podnet ci check
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2558,7 +2575,8 @@ podnet send
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2679,7 +2697,8 @@ podnet receive
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2801,7 +2820,8 @@ podnet connect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2895,7 +2915,8 @@ podnet expose
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -2999,11 +3020,12 @@ podnet forward
         (TCP through a VLESS server; the ID comes from PODNET_VLESS_ID_FILE),
         or ss://HOST:PORT (TCP through a Shadowsocks server; the key comes from
         PODNET_SHADOWSOCKS_KEY_FILE), or wisp:wss://HOST/PATH (TCP through a
-        Wisp server), or warp or warp:identity=FILE (TCP and UDP through a WARP
-        session; names resolve inside the tunnel; the device is kept in FILE,
-        else in the default identity file of podnet warp). A SOCKS5 or HTTP
-        proxy carries no UDP. Default: the way out of the process (--proxy, the
-        variables, else direct).
+        Wisp server; a password, when the server asks for one, comes from
+        PODNET_WISP_LOGIN_FILE), or warp or warp:identity=FILE (TCP and UDP
+        through a WARP session; names resolve inside the tunnel; the device is
+        kept in FILE, else in the default identity file of podnet warp). A
+        SOCKS5 or HTTP proxy carries no UDP. Default: the way out of the
+        process (--proxy, the variables, else direct).
     --run-for SECONDS
         Stop after this many seconds.
     --ca-file PATH
@@ -3012,7 +3034,8 @@ podnet forward
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3177,7 +3200,8 @@ podnet route
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3365,7 +3389,8 @@ podnet ssh-relay
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3459,7 +3484,8 @@ podnet sidecar
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3528,7 +3554,8 @@ podnet sidecar probe
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3596,7 +3623,8 @@ podnet sidecar search
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3662,7 +3690,8 @@ podnet sidecar run
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3725,7 +3754,8 @@ podnet sidecar split
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3790,7 +3820,8 @@ podnet sidecar faketcp
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3853,7 +3884,8 @@ podnet sidecar bond
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -3930,7 +3962,8 @@ podnet bench
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4007,7 +4040,8 @@ podnet exit
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4074,7 +4108,8 @@ podnet ports
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4143,7 +4178,8 @@ podnet components
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4214,7 +4250,8 @@ podnet bug-report
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4289,7 +4326,8 @@ podnet completions
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4364,7 +4402,8 @@ podnet update
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4441,7 +4480,8 @@ podnet qr
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4606,7 +4646,8 @@ podnet demo
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4698,7 +4739,8 @@ podnet net
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4760,7 +4802,8 @@ podnet net demo
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4830,7 +4873,8 @@ podnet net doctor
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4919,7 +4963,8 @@ podnet net shim
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -4985,7 +5030,8 @@ podnet net addresses
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5118,7 +5164,8 @@ podnet net proxy
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5232,7 +5279,8 @@ podnet net switch
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5318,7 +5366,8 @@ podnet net tailscale
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5397,7 +5446,8 @@ podnet net socksify
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5477,7 +5527,8 @@ podnet net passwd-shim
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5555,7 +5606,8 @@ podnet net ts-shims
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5764,7 +5816,8 @@ podnet warp
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -5911,7 +5964,8 @@ podnet warp register
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6060,7 +6114,8 @@ podnet warp status
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6216,7 +6271,8 @@ podnet warp license
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6363,7 +6419,8 @@ podnet warp rotate
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6510,7 +6567,8 @@ podnet warp delete
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6660,7 +6718,8 @@ podnet warp probe
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6814,7 +6873,8 @@ podnet warp exit
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -6989,7 +7049,8 @@ podnet warp export
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -7152,7 +7213,8 @@ podnet warp scan
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -7340,7 +7402,8 @@ podnet warp forward
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -7572,7 +7635,8 @@ podnet warp proxy
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -7767,7 +7831,8 @@ podnet warp up
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -7929,7 +7994,8 @@ podnet warp down
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8083,7 +8149,8 @@ podnet warp env
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8282,7 +8349,8 @@ podnet warp exec
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8451,7 +8519,8 @@ podnet warp shell
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8622,7 +8691,8 @@ podnet warp nc
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8789,7 +8859,8 @@ podnet warp ssh-config
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -8979,7 +9050,8 @@ podnet warp tun
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9136,7 +9208,8 @@ podnet warp h3
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9303,7 +9376,8 @@ podnet warp run
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9386,7 +9460,8 @@ podnet wg
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9475,7 +9550,8 @@ podnet wg serve
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9552,7 +9628,8 @@ podnet relay
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9621,7 +9698,8 @@ podnet relay pair
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9745,7 +9823,8 @@ podnet relay node
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9876,7 +9955,8 @@ podnet relay connect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -9954,7 +10034,8 @@ podnet relay stop
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10029,7 +10110,8 @@ podnet derp
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10145,7 +10227,8 @@ podnet derp node
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10232,7 +10315,8 @@ podnet derp connect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10360,7 +10444,8 @@ podnet link
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10620,7 +10705,8 @@ podnet link listen
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -10843,7 +10929,8 @@ podnet link dial
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11133,7 +11220,8 @@ podnet link connect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11234,7 +11322,8 @@ podnet link status
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11317,7 +11406,8 @@ podnet link mesh
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11390,7 +11480,8 @@ podnet link close
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11462,7 +11553,8 @@ podnet link reconnect
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11532,7 +11624,8 @@ podnet link rotate
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11612,7 +11705,8 @@ podnet link p2p
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11765,7 +11859,8 @@ podnet link carriers
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11850,7 +11945,8 @@ podnet offline
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11920,7 +12016,8 @@ podnet offline spool
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -11992,7 +12089,8 @@ podnet offline spool add
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12059,7 +12157,8 @@ podnet offline spool list
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12128,7 +12227,8 @@ podnet offline spool take
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12193,7 +12293,8 @@ podnet offline spool check
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12261,7 +12362,8 @@ podnet offline discover
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12337,7 +12439,8 @@ podnet offline discover announce
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12407,7 +12510,8 @@ podnet offline discover listen
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12474,7 +12578,8 @@ podnet offline bundle
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12549,7 +12654,8 @@ podnet offline bundle build
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12615,7 +12721,8 @@ podnet offline bundle apply
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12681,7 +12788,8 @@ podnet offline bundle verify
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12749,7 +12857,8 @@ podnet offline capture
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12823,7 +12932,8 @@ podnet offline capture merge
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12892,7 +13002,8 @@ podnet offline pair
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -12962,7 +13073,8 @@ podnet offline pair offer
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13036,7 +13148,8 @@ podnet offline pair accept
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13105,7 +13218,8 @@ podnet offline replica
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13178,7 +13292,8 @@ podnet offline replica merge
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13273,7 +13388,8 @@ podnet cover
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13614,7 +13730,8 @@ podnet man
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13695,7 +13812,8 @@ podnet status
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13772,7 +13890,8 @@ podnet host
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13843,7 +13962,8 @@ podnet host probe
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13922,7 +14042,8 @@ podnet stat
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -13991,7 +14112,8 @@ podnet rules
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14063,7 +14185,8 @@ podnet rules check
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14132,7 +14255,8 @@ podnet init
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14202,7 +14326,8 @@ podnet init generate
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14271,7 +14396,8 @@ podnet init check
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14350,7 +14476,8 @@ podnet init enroll
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14421,7 +14548,8 @@ podnet harness
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14527,7 +14655,8 @@ podnet doctor
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14642,7 +14771,8 @@ podnet autostart
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14720,7 +14850,8 @@ podnet autostart add
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14789,7 +14920,8 @@ podnet autostart remove
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14855,7 +14987,8 @@ podnet autostart list
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14925,7 +15058,8 @@ podnet autostart run
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -14996,7 +15130,8 @@ podnet agent
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15068,7 +15203,8 @@ podnet agent up
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15135,7 +15271,8 @@ podnet agent down
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15200,7 +15337,8 @@ podnet agent status
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15264,7 +15402,8 @@ podnet ps
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15338,7 +15477,8 @@ podnet stop
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15412,7 +15552,8 @@ podnet logs
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15480,7 +15621,8 @@ podnet wait
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
         and the compiled-in roots.
     --proxy URL
-        The proxy for each connection: http://, socks5:// or socks5h://
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
         [user:password@]host[:port]. A proxy on a unix socket:
         socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
         stdout of a command, one for each connection (as ProxyCommand of SSH):
@@ -15533,10 +15675,12 @@ podnet wait
 ENVIRONMENT
   HTTPS_PROXY, https_proxy, ALL_PROXY, all_proxy
       The proxy for each connection of podnet, when --proxy and --no-proxy are
-      not given: http://, socks5:// (this host resolves the name) or socks5h://
-      (the proxy resolves it), [user:password@]host[:port]. The first variable
-      that is set and can be parsed is used. With a proxy, --protocol auto does
-      not try QUIC on UDP 7844. podnet pod uses the value as its default
+      not given: http://, https:// (TLS to the proxy, with the roots of
+      --ca-file; port 443 by default), socks5:// (this host resolves the name)
+      or socks5h:// (the proxy resolves it), [user:password@]host[:port]. The
+      first variable that is set and can be parsed is used. With a proxy,
+      --protocol auto does not try QUIC on UDP 7844. podnet pod uses the value
+      as its default upstream; podnet pod does not open TLS to an https://
       upstream. Used by: tunnel, warp, edge discovery, pod.
   NO_PROXY, no_proxy
       The targets that do not use the proxy, separated by commas: * (all), a
@@ -15643,12 +15787,12 @@ ENVIRONMENT
       discovery. A value that cannot be parsed is a configuration error (exit
       78). Used by: tunnel, serve, share, demo, doctor, net doctor.
   PODNET_PROXY
-      The value of --proxy when the flag is not given: http://, socks5:// or
-      socks5h://HOST:PORT, SCHEME+unix:/PATH, or SCHEME+exec:COMMAND (a proxy
-      at the stdin and stdout of a command). It keeps a proxy password out of
-      the command line; podnet autostart puts it in the private env file of an
-      entry. The env file of podnet warp up with no TCP listener sets it to the
-      unix socket. Used by: all commands.
+      The value of --proxy when the flag is not given: http://, https://,
+      socks5:// or socks5h://HOST:PORT, SCHEME+unix:/PATH, or
+      SCHEME+exec:COMMAND (a proxy at the stdin and stdout of a command). It
+      keeps a proxy password out of the command line; podnet autostart puts it
+      in the private env file of an entry. The env file of podnet warp up with
+      no TCP listener sets it to the unix socket. Used by: all commands.
   PODNET_WARP_SHELL
       Set in a shell that podnet warp shell started; the block of --persist
       then does not start it again. Used by: warp shell, the block of warp up
@@ -15908,16 +16052,31 @@ ENVIRONMENT
       (exit 64) that names the variable, before the listener listens. Used by:
       link listen and link connect --service ss (the feature ss).
   PODNET_SHADOWSOCKS_KEY_FILE, PODNET_SHADOWSOCKS_KEY
-      The key of a Shadowsocks server: the one line of the file in
+      The key of a Shadowsocks server: the text of the file in
       PODNET_SHADOWSOCKS_KEY_FILE, else the value of PODNET_SHADOWSOCKS_KEY
-      (give one of them). The line is METHOD:PASSWORD, or the ss:// URI of the
-      server (SIP002), which must name the host and the port of the spec. The
-      methods are chacha20-ietf-poly1305, aes-256-gcm, aes-128-gcm and the
-      three of Shadowsocks 2022. The key is required. A network NAME of a
-      router file reads the variables with the suffix _NAME when one of them is
-      set. A spec holds no key, and no key is in a log line, an error or
-      --json. A missing or bad key is a usage error (exit 64) that names the
-      variable. Used by: the network ss://HOST:PORT (forward --network, a
+      (give one of them). The file must be private (mode 0600, 64 KiB at most).
+      The text is one line METHOD:PASSWORD, or an access key. An access key is
+      the ss:// URI of the server (SIP002, with a prefix=), the JSON of SIP008,
+      or the YAML of an Outline key. The TCP part of the YAML can be a
+      WebSocket at a wss:// URL. The server of the key must be the server of
+      the spec. The methods are chacha20-ietf-poly1305, aes-256-gcm,
+      aes-128-gcm and the three of Shadowsocks 2022. The key is required. A
+      network NAME of a router file reads the variables with the suffix _NAME
+      when one of them is set. A spec holds no key, and no key is in a log
+      line, an error or --json. A missing or bad key is a usage error (exit 64)
+      that names the variable. Used by: the network ss://HOST:PORT (forward
+      --network, a networks: entry of route, net doctor --network).
+  PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN
+      The user name and the password of a Wisp server of version 2 that asks
+      for them (its password extension): the one line USER:PASSWORD of the file
+      in PODNET_WISP_LOGIN_FILE, else the value of PODNET_WISP_LOGIN (give one
+      of them). The login is optional. It goes over wss:// alone, or to a
+      loopback host: with ws:// to another host it is a usage error (exit 64).
+      A network NAME of a router file reads the variables with the suffix _NAME
+      when one of them is set. A spec holds no password, and no password is in
+      a log line, an error or --json. A bad line is a usage error (exit 64)
+      that names the variable; a server that refuses the login fails at up.
+      Used by: the network wisp:wss://HOST[:PORT]/PATH (forward --network, a
       networks: entry of route, net doctor --network).
   PODNET_WARP_DEVICE_NAME, PODNET_WARP_DEVICE_MODEL, PODNET_WARP_DEVICE_LOCALE
       The value of --device-name, --device-model and --device-locale: what a
@@ -19130,12 +19289,14 @@ of this road: it is `via` of `pod-egress` (PodUtils/podcrates).
   code.example:22: 407 Proxy Authentication Required; ...`.
 * The status of the link has the scheme, the spec, the form of the credentials (`file`, `variable` or `none`) and
   the versions offered. It has no user and no password.
-* `--egress https://...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process. The
-  proxy of the process (`--proxy`, `HTTPS_PROXY`) does not take `https://` ([proxies.md](proxies.md)).
+* `--egress https://...` refuses the network by name: it is not a proxy of the process or a hop of a pod. The
+  proxy of the process (`--proxy`, `HTTPS_PROXY`) takes `https://` as a proxy over TLS, with the credentials in
+  its URL and CONNECT on HTTP/1.1 ([proxies.md](proxies.md)). `podnet pod -x https://` does not open TLS
+  (T-643).
 * `podnet net doctor --network https://HOST:PORT` adds the row of the network: `ok` when the TLS handshake with the
   proxy passes, `fail` with the hop when it does not. The row holds no credential.
-* Tests use a stand-in proxy on the loopback with a CA of the test (`src/networks/road_stand.rs`,
-  `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
+* Tests use the stand-in proxy of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`, `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
 
 ## wstunnel: `wstunnel:wss://HOST[:PORT]`
 
@@ -19173,8 +19334,8 @@ names the target. The server dials the target before it answers. podnet has no c
 * `--egress wstunnel:...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process.
 * `podnet net doctor --network wstunnel:wss://HOST` adds the row of the network: `ok` when the server takes the
   connection, `fail` with the hop when it does not. The row holds no secret.
-* Tests use a stand-in wstunnel server on the loopback with a CA of the test (`src/networks/road_stand.rs`). The
-  run against the binary of wstunnel is a test of `pod-egress`.
+* Tests use the stand-in wstunnel server of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`). The run against the binary of wstunnel is a test of `pod-egress`.
 * Not in the network: the HTTP/2 transport of wstunnel, a reverse tunnel, and UDP.
 
 ## VLESS: `vless://HOST:PORT?type=ws&security=tls&path=/PATH`
@@ -19210,8 +19371,8 @@ has no code of this road: it is `vless` of `pod-egress` (PodUtils/podcrates).
   the ID (`file` or `variable`). It has no ID.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the server takes the connection, `fail`
   with the hop when it does not. The row holds no ID.
-* Tests use a stand-in VLESS server on the loopback (`src/networks/servers_stand.rs`,
-  `src/networks/servers/tests.rs`, `tests/road_network.rs`).
+* Tests use the stand-in VLESS server of `pod-egress` (feature `standin`) on the loopback
+  (`src/networks/servers/tests.rs`, `tests/road_network.rs`).
 * Not in the network: early data (0-RTT), UDP, and the VMess and Trojan protocols.
 
 Proof: `cargo test --workspace -- vless_dialer_`, `tests/road_network.rs`, and the `live.yml` step
@@ -19234,9 +19395,18 @@ The address of the target goes in the first chunk, and the server dials it. podn
 
 * The spec is `ss://HOST:PORT`, with no key, no path, no query and no tag. A bad spec is a usage error (exit 64)
   that gives the form and does not repeat the spec: a whole `ss://` URI holds the password.
-* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file whose one line is
-  `METHOD:PASSWORD`, or the `ss://` URI of the server (SIP002, as an access key gives it), which must name the host
-  and the port of the spec. `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required.
+* The key is a setting, not a part of the spec. `PODNET_SHADOWSOCKS_KEY_FILE` is a file that holds the key.
+  `PODNET_SHADOWSOCKS_KEY` is the same text (give one of them). The key is required. The text is one of these
+  (T-641; `shadowsocks::access_key` of `pod-egress` reads each form but the first):
+  * one line `METHOD:PASSWORD`;
+  * the `ss://` URI of the server (SIP002, as an access key gives it), with Outline's `prefix=` of the salt;
+  * the JSON of SIP008 (one server);
+  * the YAML of an Outline access key, whose TCP part can be a WebSocket at a `wss://` URL, and which can have a
+    `prefix`.
+* The server of the key (its host and its port, or the host and the port of its WebSocket URL) must be the server of
+  the spec. A key of another server is a usage error.
+* The file must be private: mode 0600 or less, and 64 KiB at most. A file that others can read is a usage error
+  (exit 64) that names the variable and tells you to run `chmod 600`.
 * The methods are `chacha20-ietf-poly1305`, `aes-256-gcm`, `aes-128-gcm` (the AEAD form), and
   `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm` and `2022-blake3-chacha20-poly1305` (Shadowsocks 2022, whose
   password is a key in base64). A plugin and a key of several users (`iPSK:uPSK`) are refused by name. A missing or
@@ -19247,12 +19417,17 @@ The address of the target goes in the first chunk, and the server dials it. podn
   `ss://ss.example:8388: the Shadowsocks server: ...`.
 * The network does not wait for the answer of the server: a client can speak first. A server that does not take
   the key says nothing and ends the stream.
-* The status of the link has the scheme, the spec, the method and the form of the key (`file` or `variable`). It has
-  no password.
+* The status of the link has the scheme, the spec, the method, the form of the key (`file` or `variable`),
+  `websocket` (`true` when the key names a WebSocket) and `prefix` (`true` when the key has a prefix of the salt). It
+  has no password and no path of a WebSocket URL.
+* With a key of a WebSocket at `wss://`, `up` also makes the TLS handshake with the server, with podnet's trust
+  (`--ca-file`).
 * `podnet net doctor --network ss://HOST:PORT` adds the row of the network: `ok` when the server takes the TCP
   connection, `fail` with the hop when it does not. The row holds no key.
-* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/servers_stand.rs`).
-* Not in the network: the WebSocket of an Outline server, UDP, and a plugin.
+* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/egress_stand.rs`). The
+  stand-in of `pod-egress` serves one connection and does not dial a target, so this one stays in podnet.
+* Not in the network: UDP, and a plugin. A WebSocket of an Outline key at `ws://` (no TLS) is refused by
+  `pod-egress`, except to a loopback host: the path of the URL is often the secret of the server.
 
 Proof: `cargo test --workspace -- shadowsocks_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Shadowsocks network through ssserver (AEAD and 2022)". That step runs `ssserver` of shadowsocks-rust v1.25.0 on
@@ -19264,6 +19439,9 @@ echo, and no key is in the output.
 
 ```sh
 podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
+printf 'ann:%s\n' "$WISP_PASSWORD" > /etc/podnet/wisp-login   # USER:PASSWORD, for a server that asks
+export PODNET_WISP_LOGIN_FILE=/etc/podnet/wisp-login
+podnet forward -L 127.0.0.1:2222=code.example:22 --network wisp:wss://w.example/wisp/
 ```
 
 A host that reaches only a WebSocket can use a Wisp server (the Wisp protocol of Mercury Workshop, versions 1 and
@@ -19274,7 +19452,16 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
   80). `wisp:HOST[:PORT]/PATH` is the same as `wss://`. `wisp+wss://` and `wisp+ws://` (the form of a forwarder
   template) are the same. The URL takes no user and no password: a usage error (exit 64). `wisp:PORT` is still the
   SOCKS5 hop of a host named `wisp`.
-* The server takes no credential of this client. A server that requires a password or a key is refused at `up`.
+* A server of version 2 can ask for a user name and a password (the password extension). The login is a setting,
+  not a part of the spec: `PODNET_WISP_LOGIN_FILE` is a file whose one line is `USER:PASSWORD`, and
+  `PODNET_WISP_LOGIN` is the same line (give one of them; the file is the better choice). The login is optional,
+  and goes only to a server that lists the password extension. It goes over `wss://` alone, or to a loopback host:
+  a login with `ws://` to another host is a usage error (exit 64) that names the variable. A bad line is a usage
+  error that names the variable and not the value. A network `NAME` of a router file reads the variables with the
+  suffix `_NAME` when one of them is set.
+* A server that requires a login gets none: `up` fails with `the Wisp server requires a user name and a password,
+  and none was given`. A server that refuses the login: `up` fails with `the Wisp server refused the connection:
+  0xc0, a wrong user name or password`. A server that requires a key's signature is refused at `up`.
 * The connection to the server uses the way out of the process, or the way below the network. The certificate is
   checked with the roots of podnet (`--ca-file`).
 * `up` opens the connection: the WebSocket and the opening of Wisp. A fault starts with the label and names the hop:
@@ -19282,13 +19469,15 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
 * A target that the server cannot reach fails the stream with the reason of the server: `the Wisp server closed the
   stream: 0x44, the destination refused the connection`. A server of version 1 does not confirm a stream: a stream
   that the server does not close in 3 s is taken as open.
-* When the server closed the connection, the next stream opens a new connection, one time.
-* The status of the link has the scheme, the label, `tls`, the version of Wisp and `confirms` (the server confirms
-  each stream).
+* When the server closed the connection, the next stream opens a new connection (`wisp::Reopening` of
+  `pod-egress`): 3 connections at most in one stream, with a backoff between two. After a stream that found no
+  connection, each stream in the backoff fails at once with the same words. A refused login is not tried again.
+* The status of the link has the scheme, the label, `tls`, the version of Wisp, `confirms` (the server confirms
+  each stream) and `login` (`file`, `variable` or `none`). It has no password.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the connection opens, `fail` with the
   hop when it does not.
-* Tests use a stand-in Wisp server of version 2 on the loopback (`src/networks/servers_stand.rs`).
-* Not in the network: UDP streams, and the password and key extensions of Wisp version 2.
+* Tests use the stand-in Wisp server of `pod-egress` (feature `standin`) on the loopback, over `ws://`.
+* Not in the network: UDP streams, and the key extension of Wisp version 2.
 
 Proof: `cargo test --workspace -- wisp_dialer_`, `tests/road_network.rs`, and the `live.yml` step
 "A Wisp network through wisp-server-python (version 1)". That step runs wisp-server-python 0.11.0 (Wisp version 1)
@@ -20328,8 +20517,8 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 | `https` | `https://[USER@]HOST[:PORT]` | A forward proxy over TLS: TLS to the proxy, then CONNECT on HTTP/2 or HTTP/1.1 (`via` of `pod-egress`). The credentials come from `PODNET_HTTPS_PROXY_AUTH_FILE` or `PODNET_HTTPS_PROXY_AUTH`, never from the spec ([networks.md](networks.md), "A proxy over TLS"). | TCP |
 | `wstunnel` | `wstunnel:wss://HOST[:PORT]`, `wstunnel:ws://HOST[:PORT]`, `wstunnel:HOST[:PORT]` | A server of erebe/wstunnel, 9.1 to 11 (`wstunnel` of `pod-egress`). The path prefix and the credentials come from `PODNET_WSTUNNEL_SECRET_FILE` or `PODNET_WSTUNNEL_SECRET`, never from the spec ([networks.md](networks.md), "wstunnel"). | TCP |
 | `vless` | `vless://HOST:PORT?type=ws\|xhttp&security=tls\|none&sni=&host=&path=&mode=` | A VLESS server (Xray-core, sing-box) over a WebSocket or XHTTP (`vless` of `pod-egress`). The spec is the share link with no ID. The ID comes from `PODNET_VLESS_ID_FILE` or `PODNET_VLESS_ID`, never from the spec ([networks.md](networks.md), "VLESS"). | TCP |
-| `shadowsocks` | `ss://HOST:PORT` | A Shadowsocks server, in the AEAD form or Shadowsocks 2022, on TCP (`shadowsocks` of `pod-egress`). The key (`METHOD:PASSWORD`, or the `ss://` URI of the server) comes from `PODNET_SHADOWSOCKS_KEY_FILE` or `PODNET_SHADOWSOCKS_KEY`, never from the spec ([networks.md](networks.md), "Shadowsocks"). | TCP |
-| `wisp` | `wisp:wss://HOST[:PORT]/PATH`, `wisp:ws://HOST[:PORT]/PATH`, `wisp+wss://HOST[:PORT]/PATH` | Many TCP streams over one WebSocket to a Wisp server, versions 1 and 2 (`wisp` of `pod-egress`). The server takes no credential ([networks.md](networks.md), "Wisp"). | TCP |
+| `shadowsocks` | `ss://HOST:PORT` | A Shadowsocks server, in the AEAD form or Shadowsocks 2022, on TCP (`shadowsocks` of `pod-egress`). The key (`METHOD:PASSWORD`, or an access key: an `ss://` URI, the JSON of SIP008, or the YAML of Outline with its WebSocket and its prefix) comes from `PODNET_SHADOWSOCKS_KEY_FILE` or `PODNET_SHADOWSOCKS_KEY`, never from the spec ([networks.md](networks.md), "Shadowsocks"). | TCP |
+| `wisp` | `wisp:wss://HOST[:PORT]/PATH`, `wisp:ws://HOST[:PORT]/PATH`, `wisp+wss://HOST[:PORT]/PATH` | Many TCP streams over one WebSocket to a Wisp server, versions 1 and 2 (`wisp` of `pod-egress`). A password of version 2 comes from `PODNET_WISP_LOGIN_FILE` or `PODNET_WISP_LOGIN`, never from the spec ([networks.md](networks.md), "Wisp"). | TCP |
 | chain | `SPEC over SPEC` | A network over the way of the network below it: `wg:FILE over warp` sends the UDP of WireGuard through a WARP session. The top layer comes first. The chain carries what its top layer carries ([networks.md](networks.md), "A chain of networks"). | as the top layer |
 | `peer` | `peer:FINGERPRINT/SERVICE` | One stream to a service of a peer, over a link that a running `podnet link connect` or `link listen` instance holds ([link.md](link.md)). A peer way: it meets a peer and dials no destination. | TCP |
 
@@ -20346,7 +20535,8 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 * `https://HOST[:PORT]` and `wstunnel:URL` open their own streams through a proxy over TLS or a wstunnel server. Use them
   with `podnet forward -L ... --network SPEC`, a `networks:` entry of a router file, or `podnet net doctor --network SPEC`.
   `--egress https://...` and `--egress wstunnel:...` give one line that says that the network is not a proxy of the
-  process or a hop of a pod. The proxy of the process does not take `https://` ([proxies.md](proxies.md)).
+  process or a hop of a pod. The proxy of the process takes `https://` with `--proxy` or `HTTPS_PROXY`
+  ([proxies.md](proxies.md)): TLS to the proxy, then CONNECT.
 * `vless://`, `ss://` and `wisp:` open their own streams through a VLESS, a Shadowsocks or a Wisp server. Use them as
   `https://` and `wstunnel:`. `--egress` gives one line that names the network and `--network`.
 * `warp` and `warp:identity=FILE` are networks of the registry: TCP and UDP through a WARP session, with names
@@ -20420,7 +20610,7 @@ is in [networks.md](networks.md).
 | The protocol of the proxy | CONNECT of RFC 9110 (section 9.3.6) and of RFC 9113 (section 8.5), over TLS | 2026-11-26 |
 | The protocol of wstunnel | the WebSocket transport of erebe/wstunnel 9.1 to 11 (its token, its path prefix) | 2026-11-26 |
 | The client | `pod-egress` of PodUtils/podcrates (features `via` and `wstunnel`), at the tag of `Cargo.toml` | 2026-11-26 |
-| The test servers | stand-ins on the loopback (`src/networks/road_stand.rs`); the runs against wstunnel and Caddy are tests of `pod-egress` | 2026-11-26 |
+| The test servers | the stand-ins of `pod-egress` (feature `standin`) on the loopback, with the CA of `src/networks/egress_stand.rs`; the runs against wstunnel and Caddy are tests of `pod-egress` | 2026-12-03 |
 
 ## VLESS, Shadowsocks and Wisp
 
@@ -20444,10 +20634,10 @@ service `ss` of a peer, reached through `forward -L PORT=peer:FP/ss` ([link.md](
 | Item | Value | Checked |
 | --- | --- | --- |
 | The protocol of VLESS | the request and the answer of Xray-core (`proxy/vless/encoding`), over a WebSocket or XHTTP | 2026-11-26 |
-| The protocol of Shadowsocks | the AEAD form of shadowsocks.org and SIP022 (Shadowsocks 2022); the URI of SIP002 | 2026-11-26 |
+| The protocol of Shadowsocks | the AEAD form of shadowsocks.org and SIP022 (Shadowsocks 2022); the URI of SIP002, the JSON of SIP008 and the access keys of Outline (`shadowsocks::access_key` of `pod-egress`) | 2026-12-03 |
 | The protocol of Wisp | the Wisp protocol of Mercury Workshop, versions 1 and 2 (`protocol.md`) | 2026-11-26 |
 | The client | `pod-egress` of PodUtils/podcrates (features `vless`, `shadowsocks` and `wisp`), at the tag of `Cargo.toml` | 2026-11-26 |
-| The test servers | stand-ins on the loopback (`src/networks/servers_stand.rs`); the published vectors of each protocol are tests of `pod-egress` | 2026-11-26 |
+| The test servers | the stand-ins of `pod-egress` (feature `standin`) on the loopback, and the Shadowsocks server of `src/networks/egress_stand.rs`; the published vectors of each protocol are tests of `pod-egress` | 2026-12-03 |
 
 ## TURN servers
 
@@ -20487,6 +20677,7 @@ proxy:
 ```sh
 podnet --proxy socks5h://127.0.0.1:1080 tunnel --url http://127.0.0.1:8080
 PODNET_PROXY="$PROXY_URL" podnet demo --exit-on-verify    # PROXY_URL: http://[USER:PASSWORD@]HOST:PORT
+HTTPS_PROXY=https://proxy.example:443 podnet --ca-file /etc/corp-root.pem warp register
 NO_PROXY=127.0.0.1,.internal podnet warp register
 podnet --no-proxy tunnel --url http://127.0.0.1:8080
 ```
@@ -20497,9 +20688,19 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
 * Percent-encode `/ ? # @ :` in the user and the password of a proxy URL
   (for example `%2F` for `/`).
 * `http://` uses `CONNECT`. `socks5://` resolves the name on this host;
-  `socks5h://` gives the name to the proxy. podnet refuses `socks4://` and
-  `https://` as the proxy of the process. A proxy over TLS is the network
-  `https://HOST[:PORT]` of `podnet forward --network` and of a router file
+  `socks5h://` gives the name to the proxy. podnet refuses `socks4://`.
+* `https://[USER:PASSWORD@]HOST[:PORT]` (port 443 by default) is a proxy
+  over TLS (T-614): podnet opens TLS to the proxy, checks its certificate
+  for HOST with the roots of podnet (`--ca-file`, `SSL_CERT_FILE`, "TLS
+  roots" below), and sends `CONNECT` on HTTP/1.1 inside the TLS. The user
+  and the password go inside the TLS alone. A proxy whose certificate the
+  roots do not sign ends the stream with one line: `could not reach the
+  proxy HOST:PORT: TLS: ...`. `https://` is on TCP alone: `https+unix:`
+  and `https+exec:` are refused. The SSH relay (`podnet ssh-relay`,
+  `podnet doctor --ssh-relay`) takes it too. `podnet pod` does not open
+  TLS to an `https://` upstream (T-643). The network `https://HOST[:PORT]`
+  of `podnet forward --network` and of a router file is another road: it
+  offers HTTP/2, and its credentials come from a file
   ([networks.md](networks.md), "A proxy over TLS").
 * A proxy on a unix socket: `socks5h+unix:/PATH` (also
   `socks5h://unix:/PATH`), or `http+unix:/PATH`. The path has no user, no
