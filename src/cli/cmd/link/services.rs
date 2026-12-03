@@ -45,7 +45,7 @@ pub(crate) struct ServiceArgs {
     /// command 0x83; a name resolves here; BIND listens here on the loopback or --socks-bind-ip; command 3 gets reply 7).
     /// The service `http` takes no target either: `--service http` makes
     /// this end an HTTP proxy (`CONNECT` and absolute form, one request for
-    /// each stream, 8 KiB of head at most). A target is the name of
+    /// each stream, 16 KiB of head at most). A target is the name of
     /// another service of this listener; there is no DNS lookup.
     /// Repeat it: 16 services at most.
     ///

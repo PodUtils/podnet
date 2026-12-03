@@ -170,6 +170,25 @@ fn echo() -> u16 {
     port
 }
 
+/// A TCP origin that reads its input to the end, then answers `seen:` and
+/// the input. It gives the port.
+fn answer_after_the_end() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut conn = conn;
+                let mut all = Vec::new();
+                if conn.read_to_end(&mut all).is_ok() {
+                    let _ = conn.write_all(&[b"seen:", all.as_slice()].concat());
+                }
+            });
+        }
+    });
+    port
+}
+
 /// Send `bytes`, read the method answer and the reply of the request.
 fn handshake(dial: &mut Child, bytes: &[u8]) -> ([u8; 2], [u8; 10]) {
     dial.stdin.as_mut().unwrap().write_all(bytes).unwrap();
@@ -203,6 +222,38 @@ fn a_connect_through_the_peer_reaches_an_origin_at_the_peer() {
     let mut dial = through(&pair, &request(1, 1, &[127, 0, 0, 1], port));
     say(&mut dial, b"through socks5");
     say(&mut dial, b"and again");
+}
+
+/// A `CONNECT` through the peer, then the opener shuts its write side and
+/// waits for an answer that the origin sends only after the end of its
+/// input (T-690, GitHub #498 SOCKS-3). Each row: the bytes of the request.
+#[test]
+fn a_half_closed_connect_gets_the_whole_answer_after_the_end_of_its_input() {
+    test_host::need_loopback!();
+    let pair = pair();
+    let port = answer_after_the_end();
+    for len in [7usize, 1 << 20] {
+        let request: Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(31)).collect();
+        let mut dial = through(&pair, &request_of(port));
+        let mut stdin = dial.stdin.take().unwrap();
+        let copy = request.clone();
+        // The write ends with the drop of stdin: the half-close.
+        let writer = std::thread::spawn(move || stdin.write_all(&copy).unwrap());
+        let mut got = Vec::new();
+        dial.stdout.as_mut().unwrap().read_to_end(&mut got).unwrap();
+        writer.join().unwrap();
+        assert_eq!(dial.wait().unwrap().code(), Some(0), "{len} bytes");
+        assert_eq!(got.len(), len + 5);
+        assert!(
+            got == [b"seen:", request.as_slice()].concat(),
+            "the answer to {len} bytes changed on the way"
+        );
+    }
+}
+
+/// A `CONNECT` to `127.0.0.1:port`.
+fn request_of(port: u16) -> Vec<u8> {
+    request(1, 1, &[127, 0, 0, 1], port)
 }
 
 #[test]

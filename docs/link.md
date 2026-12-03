@@ -149,8 +149,9 @@ no service runs.
 
 * A target is the name of a service of the listener (`--service NAME=TARGET`; `--to` is `raw`). The port of the request is not used:
   the name stands for the target of the service. A host that is no such name, and each IP address, gets 403. The proxy does no DNS lookup.
-* The request head is 8 KiB at most (else 431). A `CONNECT` with a body (`Content-Length` other than 0, or `Transfer-Encoding`) gets 400. A
-  request that is neither `CONNECT` nor absolute form (`GET /x`) gets 400. A target that does not answer gets 502 or 504.
+* The request head is 16 KiB at most, the head limit of `pod-core` (else 431). A `CONNECT` with a body (`Content-Length`
+  other than 0, or `Transfer-Encoding`) gets 400. A request that is neither `CONNECT` nor absolute form (`GET /x`) gets 400. A
+  target that does not answer gets 502 or 504.
 * There is no cache and no user and password. `http` takes no target: `--service http=TARGET` exits 64.
 
 Proof: `tests/link_http.rs`.
