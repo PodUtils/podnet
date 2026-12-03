@@ -34,9 +34,9 @@ fn git_of_path() -> Git {
     git_check::git("git")
 }
 
-/// The result of the blocking part `work`; `late(reason)` when it does not
-/// end by `end` (`--quick`) or does not run.
-async fn bounded<T>(
+/// The result of the task `work`; `late(reason)` when it does not end by
+/// `end` (`--quick`) or does not run.
+pub(super) async fn bounded<T>(
     work: tokio::task::JoinHandle<T>,
     end: Option<tokio::time::Instant>,
     late: fn(&str) -> T,
@@ -51,7 +51,7 @@ async fn bounded<T>(
     // after `end`: the work comes first.
     tokio::select! {
         biased;
-        r = work => r.unwrap_or_else(|e| late(&format!("the check did not run: {e}"))),
+        r = work => r.unwrap_or_else(|e| late(&format!("the probe did not run: {e}"))),
         () = wait => late(LATE),
     }
 }
@@ -78,6 +78,8 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>, locals: Locals) 
         })
     };
     // The end of the run (`--quick`); a part that is late gets `unknown`.
+    // Each select is `biased`: a part that has its answer keeps it, also
+    // when the run looks at it after the end (T-651).
     let end = options.deadline.map(|d| tokio::time::Instant::now() + d);
     let late = || async move {
         match end {
@@ -92,19 +94,18 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>, locals: Locals) 
         let (options, gate) = (&options, &gate);
         async move {
             tokio::select! {
+                biased;
                 p = path(t, options, start, gate) => p,
                 () = late() => unfinished,
             }
         }
     }))
     .await;
-    let udp = tokio::select! {
-        r = udp => r.unwrap_or_else(|e| Egress::Unknown(format!("the probe did not run: {e}"))),
-        () = late() => Egress::Unknown(LATE.into()),
-    };
+    let udp = bounded(udp, end, |why| Egress::Unknown(why.into())).await;
     let probes = lane_probes.finish(end, &udp).await;
     let nat = match gate.ask(Probe::Nat, nat_check::SERVERS, nat_check::PORT) {
         Ok(()) => tokio::select! {
+            biased;
             n = nat_check::nat(&udp) => n,
             () = late() => Nat::late(LATE),
         },
@@ -117,6 +118,7 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>, locals: Locals) 
         false => (None, skipped_legs(&gate, &paths)),
     };
     let clock = tokio::select! {
+        biased;
         c = clock(&paths, options.timeout, &gate) => c,
         () = late() => Clock {
             verdict: Verdict::Unknown,
@@ -131,6 +133,7 @@ pub(super) async fn run_with(options: Options, gate: Arc<Gate>, locals: Locals) 
     {
         Some(target) => match ssh_relay_check::ask(&gate, &target) {
             Ok(()) => tokio::select! {
+                biased;
                 r = ssh_relay_check::ssh_relay(target, options.timeout * 3) => r,
                 () = late() => SshRelay::late(),
             },

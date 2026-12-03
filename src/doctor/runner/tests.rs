@@ -174,7 +174,9 @@ fn the_limit_of_quick_counts_from_the_launch() {
 
 // T-651: a part that ended before the end keeps its row, also when the run
 // looks at it after the end. A select with no order gave `unknown` in about
-// one run of two (by hand, 2026-12-03: `local` and `carriers` late).
+// one run of two (by hand, 2026-12-03: `udp`, `masque_udp443`, `local` and
+// `carriers` late). The rows `udp` and the two lanes wait through
+// `bounded` too.
 #[tokio::test]
 async fn a_part_that_ended_before_the_end_keeps_its_row() {
     let past = tokio::time::Instant::now();
