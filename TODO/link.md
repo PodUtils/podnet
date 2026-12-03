@@ -3232,7 +3232,7 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 - `src/session.rs` is the glue of `pod-session` for a link (`Session::dial`, `Far`). Its window is a constant:
   `src/session.rs:43` says "pub const RESUME_WINDOW: Duration = resume::RESUME_DEADLINE;" (10 minutes). Only the
   library and the tests use it: `link dial`, `link connect` and `link listen` do not run a link over it
-  (`docs/link.md:315` says "the resume of"). A lost carrier ends the link.
+  (`docs/link.md:316` says "the resume of"). A lost carrier ends the link.
 - `pod-session` has the policy value: `Settings::resume_deadline`, which the far end names in its `GREETING` as
   `deadline.SECONDS`, held to 72 hours (`PodUtils/podcrates:crates/pod-session/src/deadline.rs`, `LONGEST`: a pair of
   the relay lives 72 hours at most).
@@ -3256,7 +3256,7 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 4. One table test in `tests/link_session.rs` with the paused clock of tokio: rows of (window, gap, result): 10 minutes
    and 1 hour and 12 hours with a gap of the window less 5 s carry 1 MiB with an equal digest; a gap of the window and
    1 s ends with `ResumeExpired` (exit 69); a window of 9 minutes or of 73 hours exits 64.
-5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:315` about the resume.
+5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:316` about the resume.
 
 ## Prove
 
@@ -3438,7 +3438,7 @@ spool. The ask is COORD-156 (GitHub #824).
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3474,6 +3474,19 @@ nothing acknowledged; 1,000 small writes produce fewer than 100 chunks."
 cargo test -p podnet --test link_arq
 ```
 
+## Done
+
+2026-12-03, commit `20fd9b6a`. `cargo test -p podnet --test link_arq`: 9 passed.
+
+- `one_mebibyte_crosses_the_arq_whole_at_each_loss_up_to_one_in_twenty`: 1 MiB crosses the glue with an equal
+  SHA-256 at a loss of 0, 0.03 and 0.05 (with 1 % reorder and 1 % sent two times), and the shims lost datagrams in
+  each row with loss.
+- `the_records_of_a_thousand_small_writes`: 1,000 writes of 16 bytes give 1 ARQ record with no pause, and 1000
+  records with a pause of 1 ms after each write. The writer of a `pod-link` link has no bounded delay, so the gate
+  "fewer than 100 chunks" holds only for writes that come together. The ask of a linger is T-692 (blocked on
+  podcrates).
+- Consume-then-delete is `a_taken_entry_survives_a_kill_before_its_consume` in `tests/offline_spool.rs` (T-376).
+
 
 # T-690: link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498)
 
@@ -3483,7 +3496,7 @@ T-375.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3496,7 +3509,7 @@ its write side and waits for the response works." The gate: "the 8 KiB header te
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
 - The issue cites `MAX_HEAD_BYTES` (32 KiB) in `src/proxy.rs`. No such constant is in the tree. The proxy of a peer
-  is the `http` service, and its cap is 8 KiB: `src/link_http.rs:36` says "pub const HEAD_LIMIT: usize = 8 * 1024;".
+  is the `http` service, and its cap is 8 KiB: `src/link_http.rs` held "pub const HEAD_LIMIT: usize = 8 * 1024;" (line 36 at `0c9abf32`).
   A head over 8 KiB gets 431 (`a_request_the_service_does_not_take_is_refused` in `tests/link_http.rs`). The shared
   cap of a head is 16 KiB (`pod_proxy::http::MAX_HEAD`), and the door of a pod takes 64 KiB.
 - SOCKS-3: `four_mebibytes_each_way_arrive_unchanged` (an echo while the opener writes) and
@@ -3521,3 +3534,108 @@ its write side and waits for the response works." The gate: "the 8 KiB header te
 ```sh
 cargo test -p podnet --test link_http --test link_raw --test link_socks5
 ```
+
+## Done
+
+2026-12-03, commit `20fd9b6a`. `src/link_http.rs` reads the head of the `http` service with `pod_core::http1::Exact`
+to `HEAD_LIMIT` = `pod_core::http1::MAX_HEAD` (16 KiB); a longer head gets 431, and the 431 text names the limit.
+`docs/link.md` and the help of `--service` (with `llms-full.txt`) say 16 KiB. The tests:
+
+- `link_http::tests::a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not` (rows 4 KiB, 8 KiB and 1 byte,
+  16 KiB, 16 KiB and 2 bytes, 64 KiB): `cargo test -p podnet --lib link_http`, 2 passed.
+- `a_head_over_eight_kib_reaches_the_origin_and_one_over_sixteen_gets_431` in `tests/link_http.rs` (rows 4096,
+  9000, 16384 and 17408 bytes through a peer): 7 passed in the file. At `0c9abf32` the service refused each head over
+  8192 bytes with 431 (the 9000-byte case of `a_request_the_service_does_not_take_is_refused`).
+- `a_close_of_the_opener_reaches_the_origin_and_the_answer_still_comes` in `tests/link_raw.rs` (rows 7 bytes and
+  1 MiB): 4 passed in the file. `a_half_closed_connect_gets_the_whole_answer_after_the_end_of_its_input` in
+  `tests/link_socks5.rs` (rows 7 bytes and 1 MiB): 10 passed in the file.
+
+The head that ends at the byte after the limit is taken by `Exact`: T-691 (blocked on podcrates).
+
+
+# T-691: pod-core: `http1::Exact` takes a head of its limit and 1 byte
+
+**Source:** the work of T-690 (GitHub #498), 2026-12-03.
+**Category:** defect
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+`pod_core::http1::Exact::new(max)` says "A head of at most `max` bytes". `Exact::push` checks the end of the head
+before its length, so a head whose empty line ends at the byte `max + 1` is taken. The first length that it refuses
+is `max + 2`. The `http` service of a link reads its head with `Exact` (T-690), so it takes a head of 16385 bytes.
+
+## Premise
+
+- Read on 2026-12-03: `PodUtils/podcrates:crates/pod-core/src/http1.rs` at `v0.87.0` (`59a87c9`), `Exact::push`.
+- Measured: `link_http::tests::a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not` in `src/link_http.rs`
+  takes a head of `HEAD_LIMIT` bytes and refuses one of `HEAD_LIMIT + 2` bytes. The row of `HEAD_LIMIT + 1` bytes is
+  left out of the table, with a comment.
+- The bound is one byte. No head of the limit and 2 bytes or more passes. Not checked: each other caller of `Exact`.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`): `Exact::push` refuses a byte that makes the head longer than
+   `max`, also when that byte ends the head, with a table test of `max - 1`, `max` and `max + 1`.
+2. After the take (T-137): add the row `(HEAD_LIMIT + 1, false)` to the table test of `src/link_http.rs`, and remove
+   the comment.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib link_http
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (`pod-core`). What unblocks it: a tag of podcrates in which `Exact` refuses a head
+of `max + 1` bytes. The ask is COORD-158 (GitHub #826).
+
+
+# T-692: pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498)
+
+**Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Framing for lossy carriers"; the
+measurement of T-689, 2026-12-03.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+The rule FRAME-1 of the issue asks for "micro-batching with a bounded delay", and the gate says "1,000 small writes
+produce fewer than 100 chunks". The writer of a `pod-link` link writes each frame that waits at once. An application
+that writes a little at a time sends one ARQ record for each write.
+
+## Premise
+
+- Measured on 2026-12-03 (T-689), `the_records_of_a_thousand_small_writes` in `tests/link_arq.rs`, podcrates
+  `v0.87.0`: 1,000 writes of 16 bytes with no pause give 1 record; with a pause of 1 ms after each write they give
+  1000 records.
+- Read: `PodUtils/podcrates:crates/pod-link/src/link.rs` (`write_loop`) and `state.rs` (`take_batch`): a batch is the
+  frames that wait when the writer runs, with no delay. `pod_link::Settings` has no linger.
+- Not measured: the time of 1,000 small writes on a carrier of 1 kbit/s.
+
+## Approach
+
+1. Ask podcrates (a COORD issue `(to podcrates)`): a setting `linger` of `pod_link::Settings` (default 0, at most
+   1 s): the writer waits at most `linger` after the first frame that waits, then writes the batch; control frames
+   go at once.
+2. After the take (T-137): a flag `--link-linger DURATION` of the commands of `link` (default 0).
+3. In `tests/link_arq.rs`, add the row (a linger of 20 ms, a pause of 1 ms, at most 99 records) to
+   `the_records_of_a_thousand_small_writes`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test link_arq
+```
+
+## Blocker
+
+The session of PodUtils/podcrates (`pod-link`). What unblocks it: a tag of podcrates with a bounded delay in the
+writer of a link. The ask is COORD-159 (GitHub #827).

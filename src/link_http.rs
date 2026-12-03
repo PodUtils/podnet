@@ -12,7 +12,8 @@
 //! stands for the target of the service. A host that is no such name, and
 //! each IP address, is refused with 403. This end does no DNS lookup.
 //!
-//! Limits: the request head is 8 KiB at most (else 431). A `CONNECT` with a
+//! Limits: the request head is 16 KiB at most, the head limit of
+//! `pod-core` (else 431; T-690). A `CONNECT` with a
 //! body (`Content-Length` other than 0, or `Transfer-Encoding`) gets 400.
 //! A request that is neither `CONNECT` nor absolute form gets 400. The
 //! door adds `Connection: close` to a forwarded request and caches
@@ -23,6 +24,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
+use pod_core::http1::Exact;
 use pod_core::{BoxFuture, Class, Connected, Dial, Failure, Stage, Target};
 use podnet_netns::door::{Door, REQUEST_LIMIT};
 use podnet_netns::socks::http_reply_with_body;
@@ -32,8 +34,10 @@ use tokio::time::Instant;
 /// The name of the service.
 pub const NAME: &str = "http";
 
-/// The most bytes of a request head.
-pub const HEAD_LIMIT: usize = 8 * 1024;
+/// The most bytes of a request head, its empty line with them: the head
+/// limit of `pod-core`. A browser with many cookies sends more than 8 KiB
+/// (GitHub #498, SOCKS-2).
+pub const HEAD_LIMIT: usize = pod_core::http1::MAX_HEAD;
 
 /// What a service name stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,21 +118,24 @@ impl Dial for ByName {
     }
 }
 
-/// Read the head of a request: up to the first empty line, `HEAD_LIMIT`
-/// bytes at most. `None` means the head is too long.
+/// Read the head of a request with the reader of `pod-core`
+/// ([`Exact`]): up to the first empty line and not a byte further,
+/// [`HEAD_LIMIT`] bytes at most. `None` means the head is too long.
 async fn read_head<R: AsyncRead + Unpin>(read: &mut R) -> Result<Option<Vec<u8>>> {
-    let mut head = Vec::with_capacity(512);
+    let mut head = Exact::new(HEAD_LIMIT);
     let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        if head.len() >= HEAD_LIMIT {
-            return Ok(None);
-        }
+    loop {
         if read.read(&mut byte).await? == 0 {
             bail!("the stream ended before the request head was complete");
         }
-        head.push(byte[0]);
+        match head.push(byte[0]) {
+            Ok(true) => return Ok(Some(head.into_bytes())),
+            Ok(false) => {}
+            // `Exact` says InvalidData only for a head past its limit.
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Ok(None),
+            Err(e) => return Err(e.into()),
+        }
     }
-    Ok(Some(head))
 }
 
 /// The reason to refuse a head with 400, or `None`.
@@ -166,7 +173,7 @@ where
             &mut write,
             431,
             "Request Header Fields Too Large",
-            "the request head is 8 KiB at most\n",
+            &format!("the request head is {} KiB at most\n", HEAD_LIMIT / 1024),
         )
         .await?;
         bail!("the request head of the service {NAME} is over {HEAD_LIMIT} bytes");
@@ -183,6 +190,46 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A request head of `len` bytes, its empty line with them.
+    fn head_of(len: usize) -> Vec<u8> {
+        let mut head = b"GET http://echo/ HTTP/1.1\r\nX-Fill: ".to_vec();
+        head.resize(len - 4, b'a');
+        head.extend_from_slice(b"\r\n\r\n");
+        head
+    }
+
+    /// The head limit is the one of `pod-core` (16 KiB), above the 8 KiB
+    /// of a browser with many cookies (T-690, GitHub #498 SOCKS-2). Each
+    /// row: the bytes of the head, and whether the service takes it.
+    #[tokio::test]
+    async fn a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not() {
+        assert_eq!(HEAD_LIMIT, 16 * 1024);
+        for (len, taken) in [
+            (4 * 1024, true),
+            (8 * 1024 + 1, true),
+            (HEAD_LIMIT, true),
+            // `Exact` of `pod-core` v0.87.0 takes a head whose end comes
+            // at the byte after its limit (T-691): the first refused
+            // length is the limit and 2 bytes.
+            (HEAD_LIMIT + 2, false),
+            (64 * 1024, false),
+        ] {
+            let mut bytes = head_of(len);
+            // The bytes after the head stay in the stream.
+            bytes.extend_from_slice(b"body");
+            let mut read = bytes.as_slice();
+            let got = read_head(&mut read).await.unwrap();
+            assert_eq!(got.is_some(), taken, "a head of {len} bytes");
+            if let Some(head) = got {
+                assert_eq!(head.len(), len);
+                assert_eq!(read, b"body");
+            }
+        }
+        // A stream that ends inside the head is an error, not a long head.
+        let mut short = &b"GET http://echo/ HTTP/1.1\r\n"[..];
+        assert!(read_head(&mut short).await.is_err());
+    }
 
     #[test]
     fn a_connect_with_a_body_is_bad() {

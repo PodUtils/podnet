@@ -173,19 +173,33 @@ fn pattern(len: usize, seed: u8) -> Vec<u8> {
         .collect()
 }
 
+/// The opener writes, shuts its write side, and waits: the origin answers
+/// only after it saw the end of its input (T-690, GitHub #498 SOCKS-3).
+/// Each row: the bytes of the request. The answer is `seen:` and the
+/// request, whole.
 #[test]
 fn a_close_of_the_opener_reaches_the_origin_and_the_answer_still_comes() {
-    // The origin answers only after it saw the end of its input.
     let pair = pair(|mut c| {
         let mut all = Vec::new();
         c.read_to_end(&mut all).unwrap();
         let _ = c.write_all(&[b"seen:", all.as_slice()].concat());
     });
-    let mut dial = pair.dial();
-    dial.stdin.take().unwrap().write_all(b"request").unwrap();
-    let out = dial.wait_with_output().unwrap();
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(out.stdout, b"seen:request");
+    for request in [b"request".to_vec(), pattern(1 << 20, 3)] {
+        let mut dial = pair.dial();
+        let mut stdin = dial.stdin.take().unwrap();
+        let copy = request.clone();
+        // The write ends with the drop of stdin: the half-close.
+        let writer = std::thread::spawn(move || stdin.write_all(&copy).unwrap());
+        let out = dial.wait_with_output().unwrap();
+        writer.join().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{} bytes", request.len());
+        assert_eq!(out.stdout.len(), request.len() + 5);
+        assert!(
+            out.stdout == [b"seen:", request.as_slice()].concat(),
+            "the answer to {} bytes changed on the way",
+            request.len()
+        );
+    }
 }
 
 #[test]

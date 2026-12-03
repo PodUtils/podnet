@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 665 entries: 9 open, 6 partial, 23 blocked, 627 done.
+`TODO/INDEX.md` holds 667 entries: 7 open, 6 partial, 25 blocked, 629 done.
 
 ## State
 
@@ -76,8 +76,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    - Deferred by the owner, each with its issue: T-001 (#89, the test guide of the owner, refreshed for
      `v0.4.0-beta.21`; it stays open), T-003 (#149, Zero Trust enrolment: partial; the parts of the account wait for
      the next tag of podcrates), T-005 and T-007 (#161) and T-006 (#222): crates.io, decided again at the first stable release.
-   - GitHub #497 and #498 (the deferral lifted on 2026-12-03), in this order: T-690, T-689, T-680, T-681, T-683, T-685,
-     T-686 (after T-685); blocked on podcrates or the relay operator: T-682, T-684, T-687, T-688.
+   - GitHub #497 and #498 (the deferral lifted on 2026-12-03), in this order: T-685, T-686 (after T-685); blocked on
+     podcrates or the relay operator: T-682, T-684, T-687, T-688, T-691, T-692.
 7. **The asks of cfb:** T-220 (blocked on `pod-relay`). The service unit is done (`podnet service`, through `pod-unit`).
 8. **The asks of podswarm (PodUtils/podcrates#125), after podnet's own work (each has a fallback in podswarm):** N-4
    (one flow over several uplinks) is answered in `docs/router.md`: per flow only; the optional packet sidecar (feature

@@ -233,6 +233,72 @@ async fn a_reset_stream_closes_alone_and_the_link_goes_on() {
     assert!(dialer.arq.stats().retransmitted > 0);
 }
 
+/// 1 MiB crosses the glue whole at each loss of the table, with 1 % of the
+/// datagrams reordered and 1 % sent two times (T-689, GitHub #498 FRAME-1:
+/// a carrier that drops 1 message in 20). Each row: the loss, and the seed.
+#[tokio::test(start_paused = true)]
+async fn one_mebibyte_crosses_the_arq_whole_at_each_loss_up_to_one_in_twenty() {
+    for (loss, seed) in [(0.0, 31), (0.03, 32), (0.05, 33)] {
+        let (sa, sb) = shims(Faults { loss, ..GATE }, seed);
+        let (dialer, listener) = links(
+            sa.clone(),
+            sb.clone(),
+            ArqSettings::default(),
+            (Rekey::Above, Rekey::Above),
+        );
+        let data = bytes(1 << 20, seed);
+        let (hash, n) = carry(&dialer, &listener, data.clone()).await;
+        assert_eq!((n, hash), (data.len(), sha(&data)), "at a loss of {loss}");
+        assert!(dialer.arq.error().is_none() && listener.arq.error().is_none());
+        let lost = sa.stats().lost + sb.stats().lost;
+        assert_eq!(lost > 0, loss > 0.0, "{lost} lost at a loss of {loss}");
+    }
+}
+
+/// The records that the ARQ sends for 1,000 writes of 16 bytes on one
+/// stream of a link (T-689, GitHub #498 FRAME-1: "1,000 small writes
+/// produce fewer than 100 chunks"). Each row: the pause after each write,
+/// and the least and the most records. Writes with no pause share the
+/// records of the writer of the link (2026-12-03: 1 record). A pause of 1
+/// ms gives one record for each write, as the writer has no bounded delay
+/// (2026-12-03: 1000 records; T-692 asks `pod-link` for one).
+#[tokio::test(start_paused = true)]
+async fn the_records_of_a_thousand_small_writes() {
+    for (pause, least, most) in [
+        (None, 1u64, 99u64),
+        (Some(Duration::from_millis(1)), 1000, 1000),
+    ] {
+        let (a, b) = memory::pair(memory::DEFAULT_MTU, memory::DEFAULT_DEPTH);
+        let (dialer, listener) = links(a, b, ArqSettings::default(), (Rekey::Above, Rekey::Above));
+        let mut s = dialer.link.open().unwrap();
+        s.write_all(b"open").await.unwrap();
+        let mut got = listener.link.accept().await.unwrap();
+        let mut first = [0; 4];
+        timeout(LIMIT, got.read_exact(&mut first))
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let before = dialer.arq.stats().records_sent;
+        for _ in 0..1000 {
+            s.write_all(&[7; 16]).await.unwrap();
+            if let Some(pause) = pause {
+                tokio::time::sleep(pause).await;
+            }
+        }
+        let mut all = vec![0; 16_000];
+        timeout(LIMIT, got.read_exact(&mut all))
+            .await
+            .unwrap()
+            .unwrap();
+        let records = dialer.arq.stats().records_sent - before;
+        assert!(
+            (least..=most).contains(&records),
+            "pause {pause:?}: {records} records for 1000 writes"
+        );
+    }
+}
+
 /// The carrier goes silent: the link ends with the class of a timeout
 /// (exit 124), its streams fail, and the ARQ ends with `arq-timeout`
 /// (exit 124).

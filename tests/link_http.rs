@@ -270,12 +270,36 @@ fn a_request_the_service_does_not_take_is_refused() {
         b"CONNECT echo:80 HTTP/1.1\r\nContent-Length: 4\r\n\r\nabcd",
     );
     assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
-    // A head of more than 8 KiB.
-    let mut long = b"GET http://echo/ HTTP/1.1\r\nX-Fill: ".to_vec();
-    long.extend(std::iter::repeat_n(b'a', 9000));
-    long.extend_from_slice(b"\r\n\r\n");
-    let answer = once(&pair, &long);
-    assert!(answer.starts_with("HTTP/1.1 431"), "{answer}");
+}
+
+/// An absolute-form request head of `len` bytes, its empty line with them.
+fn head_of(len: usize) -> Vec<u8> {
+    let mut head = b"GET http://echo/ HTTP/1.1\r\nHost: echo\r\nX-Fill: ".to_vec();
+    head.resize(len - 4, b'a');
+    head.extend_from_slice(b"\r\n\r\n");
+    head
+}
+
+/// The head limit of the service is 16 KiB (T-690, GitHub #498 SOCKS-2): a
+/// head of a browser with many cookies (over 8 KiB) reaches the origin, and
+/// a longer head gets 431. Each row: the bytes of the head, and the status.
+#[test]
+fn a_head_over_eight_kib_reaches_the_origin_and_one_over_sixteen_gets_431() {
+    test_host::need_loopback!();
+    let pair = pair(http_origin());
+    for (len, status) in [
+        (4 * 1024, "200"),
+        (9000, "200"),
+        (16 * 1024, "200"),
+        (17 * 1024, "431"),
+    ] {
+        let answer = once(&pair, &head_of(len));
+        assert!(
+            answer.starts_with(&format!("HTTP/1.1 {status}")),
+            "a head of {len} bytes: {}",
+            &answer[..answer.len().min(200)]
+        );
+    }
 }
 
 #[test]
