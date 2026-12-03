@@ -19027,7 +19027,7 @@ cargo test --workspace a_bad_network_spec_gives_one_readable_line
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19035,19 +19035,41 @@ The probe at the start knows that the upstream does not answer, but the connects
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/lib.rs` (`warn_unreachable`, `unreachable_line`), `notice.rs`, `upstream.rs`
+  (`dial_proxy`, `within_timeout`). The probe at the start only printed the warning and recorded the connect
+  context for `notice::through_dead`. Each dial of the upstream connected again and waited for
+  `UPSTREAM_TIMEOUT` (30 s); the error of `within_timeout` has no connect context, so `through_dead` did not
+  find it and the second line came.
 
 ## Approach
 
-1. When the probe at the start found a time-out, the connects through that upstream fail at once with ECONNREFUSED and no second line, until a probe again sees the upstream answer (a short re-probe interval, so a late upstream still works).
-2. A test with a stand-in upstream that does not answer: the connect fails in less than 1 s, and the stderr has one line.
+1. The probe at the start marks a TCP upstream that timed out (`ErrorKind::TimedOut`) as silent
+   (`crates/podnet-netns/src/upstream/silent.rs`). `dial_proxy` and `connect_upstream` refuse a dial of a silent
+   upstream at once (`ConnectionRefused`, with the connect context: `through_dead` finds it, no second line).
+2. A dial of a silent upstream starts a probe in the background: one at a time, at most one each 3 s, with a
+   limit of 2 s. A probe that sees the upstream answer removes the mark and the entry of `through_dead`: a late
+   upstream works. A refused upstream gets no mark (each dial is refused at once in any case).
+3. A test with a stand-in upstream that does not answer: a listener on the loopback with a backlog of 0 and a
+   full accept queue (the kernel drops each next SYN).
 
 ## Prove
 
 ```sh
 cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
 ```
+
+## Done
+
+2026-12-03, commit c443e15f (`T-699, T-700: pod: a silent upstream refuses at once; a refused direct target
+gets its line`). The test `a_silent_upstream_refuses_each_connect_at_once` (`tests/pod_error_lines.rs`) runs the
+upstream kinds `socks5h://`, `http://` and `https://` to the silent stand-in on each backend of the host
+(seccomp, netns, netns-kernel): each connect fails in less than 1 s (refused, or reset on netns-kernel), exit 0,
+and stderr has the warning only. `cargo test --test pod_error_lines`: 6 passed. Control: with
+`crates/podnet-netns` of `3342c207` (the new tests kept), each of the 9 rows fails (seccomp: the 30 s line and
+the `timeout 60` of the test; netns and netns-kernel: the program times out). The unit test
+`a_silent_upstream_refuses_at_once_until_a_probe_sees_it` (`upstream/silent.rs`) shows that a probe that sees
+the upstream answer opens it again: `cargo test -p podnet-netns`: 186 passed. `docs/pods.md` has the probe
+again.
 
 # T-700: pod: -x direct prints no line for a refused target without -v
 
@@ -19056,7 +19078,7 @@ cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19064,19 +19086,37 @@ A refused target through `direct` is silent, and a refused target through a prox
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/notice.rs`. `upstream_failed` dropped the line at the default level for a
+  refusal of a dial with no proxy in the chain (`refused_by_the_target`, T-452: "the program sees
+  `ECONNREFUSED`, the true cause"). `docs/pods.md` named "a refused target" as a cause with a line.
+- A connect to the loopback: the netns backends never see it (the kernel of the pod answers). The seccomp
+  backend dials it from this process (`connect_loopback`), so the old filter also kept that line away.
 
 ## Approach
 
-1. Print the line of a failed connect through `direct` as through a proxy: once for each target, with no `-v`.
-2. A table test over the upstream kinds: a refused target gives one line.
+1. `upstream_failed` prints the line for each kind of upstream, a refusal of `direct` also: once for each
+   target, at most 64 targets, as through a proxy.
+2. A loopback connect that this host refused stays with no line on the seccomp backend
+   (`notice::refused_by_the_host`, called in `connect.rs`), as on the netns backends: the backends agree.
+3. A table test over the upstream kinds: `direct` to a refused port of an address of this host that is not the
+   loopback, and a SOCKS5 proxy on a unix socket that refuses the target (reply `0x05`).
 
 ## Prove
 
 ```sh
 cargo test --workspace a_refused_target_gives_one_line_for_each_upstream
 ```
+
+## Done
+
+2026-12-03, commit c443e15f (`T-699, T-700: pod: a silent upstream refuses at once; a refused direct target
+gets its line`). The test `a_refused_target_gives_one_line_for_each_upstream` (`tests/pod_error_lines.rs`) runs
+both rows on each backend of the host (seccomp, netns, netns-kernel): each row gives exactly one line `upstream
+for TARGET failed`, for two connects, and exit 0. `cargo test --test pod_error_lines`: 6 passed (the row of a
+refused connect on the loopback in `each_failed_connect_names_its_cause_once` still has no line). Control: with
+`crates/podnet-netns` of `3342c207`, the row of `direct` fails on each backend (no line). The unit test
+`only_a_refusal_with_no_proxy_is_a_refusal_of_the_host` (`notice.rs`) passes. `docs/pods.md` names the line of
+`direct` and the loopback.
 
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
@@ -19349,7 +19389,7 @@ cargo test --workspace an_http_relay_gives_a_tcp_verdict_for_its_leg
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19357,19 +19397,36 @@ The chain is checked at each connect, not before the start, and the line names a
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-netns/src/cli.rs` (`parse_args`), `upstream.rs` (`connect_upstream_with`). The chain
+  was checked only in `connect_upstream_with`, at each connect, and the line gave `{:?}` of the kind
+  (`Https`). `podnet --egress A --egress B pod` becomes `pod -x A -x B` (`src/cli/way.rs`): one check covers
+  both. A rule has one hop, not a chain.
 
 ## Approach
 
-1. Check the chain before the start: a hop that is not the last must be SOCKS5; exit 64 with one line that names the hop as given (`https://localhost:18443`) and the rule (put the `https://` or `http://` hop last; each hop before it is SOCKS5).
-2. A table test of the orders of the hops.
+1. `upstream::check_chain` (`crates/podnet-netns/src/upstream/chain.rs`): `direct` and a tailscale hop are the
+   only hop; each hop before the last is SOCKS5. The line names the hop as the command line gives it
+   (`hop_as_given`: no user, no password) and the rule.
+2. `parse_args` calls it: exit 64 before the program starts. `connect_upstream_with` calls it too, for a caller
+   that did not check (the same line).
+3. A table test of the orders of the hops (unit), and a test of the command line through `-x` and `--egress`.
 
 ## Prove
 
 ```sh
 cargo test --workspace a_chain_that_cannot_work_is_a_usage_error
 ```
+
+## Done
+
+2026-12-03, commit b32e12c9 (`T-710: pod: check the chain of hops before the start`). The test
+`a_chain_that_cannot_work_is_a_usage_error` (`tests/pod_usage.rs`) runs 5 rows (`https://` before SOCKS5,
+`http://` before SOCKS5, `https://` in the middle, `direct` after SOCKS5, and `--egress https:// --egress
+socks5://`): each exits 64 with one line that names the hop (`the hop https://localhost:18443 cannot come
+before another hop; put the https:// or http:// hop last, each hop before it is SOCKS5`), no line has `Https`,
+and the program does not run. `cargo test --test pod_usage a_chain`: 1 passed. The unit test
+`a_hop_before_another_must_be_socks5` (`upstream/chain.rs`, 10 orders; a user and password do not show)
+passes. `docs/pods.md` names the exit 64 of a bad chain.
 
 # T-711: bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict
 
