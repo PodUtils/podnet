@@ -2963,7 +2963,7 @@ CI: ci 43560703081 (with the step "Interop with the Python magic-wormhole": 7 pa
 **Milestone:** M6
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2995,8 +2995,30 @@ stream on the first box stays open with zero packet loss."
 ## Prove
 
 ```sh
-cargo test --bin podnet router::guest
+cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-03, commit ca1aa11. `src/router/guest/hot.rs` (the registry of the guests, `add-guest`, `remove-guest`,
+`open_guests`), `src/router/control.rs` (`GET /route/guests`, `POST /route/add-guest`, `POST /route/remove-guest`;
+a body of up to 64 KiB), `src/router/guest.rs` (the key `name`, the checks of a guest in one function),
+`src/router/guest/pump.rs` (the writer task of a pump stops when the pump drops), `src/cli/cmd/route.rs`
+(`--add-guest`, `--remove-guest`, a line for each guest in the state), `docs/router.md`, `llms-full.txt`. A guest
+takes the keys of a guest of the file. Each guest has its own wire and its own pump; a `unix:` wire is its own
+`SOCK_SEQPACKET` socket, and two guests cannot have the same wire or name (409). The ask names `guest_id` and
+`socket_path`: they are the keys `name` and `wire`.
+
+The Prove named `cargo test --bin podnet router::guest`; the tests of `src/router` are in the library target, so the
+Prove is now `--lib`. `cargo test --lib router::guest`: 19 passed, among them
+`guest_wires_add_and_remove_keep_the_stream_of_another_guest` (a stream of 2000000 bytes of the first guest runs
+while a second guest is added, carries a flow and is removed; each byte comes back in order; the flow of the
+second guest ends) and `guest_wires_add_and_remove_refuse_with_a_code` (11 refusals: 400, 404, 409; a GET only for
+`/route/guests`). Plant: with `remove-guest` changed to stop the pump of each guest, the first test failed (the
+writer of the first guest had no result in 60 s). `cargo test --test router_control`: 4 passed
+(`route_control_flags_add_and_remove` adds and removes a guest with the flags; exit 64 for the same wire twice).
+`cargo test --lib router::`: 80 passed. The guest of a removed wire gets no RST for its open flows: its link is
+gone.
 
 # T-634: route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805)
 
