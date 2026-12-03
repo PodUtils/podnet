@@ -18093,3 +18093,102 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
 ```
+
+# T-658: live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release
+
+**Source:** GitHub #688 (live: two runs in a row failed); `live` 46144258175 (`7d7167cb`, 2026-11-28),
+46439134805 (`7d7167cb`), 46623166728 (`ec788452`) and 46754506023 (2026-12-01), the step "The documented commands of
+the class live".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The scheduled `live` workflow is red since 2026-11-28 at the step "The documented commands of the class live". Two
+blocks of `docs/quic.md` at `98c3b28` (the download, `docs/quic.md:168` in the log, scenario `777e8fadfa`, and the
+`--version` block, `docs/quic.md:181` in the log, scenario `dcf8f69035`) download
+`https://github.com/Itsusinn/tuic/releases/download/v1.5.2/tuic-server-x86_64-linux-musl`. The URL now gives HTTP 404:
+upstream deleted the release `v1.5.2`. The log shows only `curl: (22) The requested URL returned error: 404`, with no
+name of the pin.
+
+## Premise
+
+- Read: the job log of 46754506023: `FAIL docs/quic.md:168 777e8fadfa (exit 22, 0 s)` with the 404 line, and
+  `FAIL docs/quic.md:181 dcf8f69035 (exit 22, 0 s)`. The log of 46144258175 has the same two lines, 10 hours after the
+  pin of `v1.5.2` (`98c3b28`).
+- Read: the releases of `Itsusinn/tuic` (forge service, 2026-12-03): only `v2.1.0` (2026-12-01) and `v2.0.0`
+  (2026-11-28) exist. Upstream deleted `v2.0.0-dev10` and `v1.5.2`. The digest of the asset
+  `tuic-server-x86_64-linux-musl` of `v2.1.0` is
+  `sha256:e4bedb20539a59198c8547050dee3320514a8e8c1f2b7a8239e3757319b9bbf0`.
+- Measured: the download of `v2.1.0` gives that SHA-256; `--version` prints `tuic-server 2.1.0`; the example of
+  `tuic-server -i` keeps the keys of the documented configuration (`server`, `[users]`, `[tls]`, `[experimental]`).
+- Measured: the URL of `v1.5.2` gives 404.
+- Read: `scripts/ci/reference-tests.sh` takes the binary from `TUIC_SERVER`; no workflow downloads tuic.
+
+## Approach
+
+1. Pin `v2.1.0` in `docs/quic.md` (the URL, the SHA-256, the `--version` text, the output of the test),
+   `scripts/doc-scenarios/dcf8f69035.sh`, the scenario of the new download block and `tests/quic_tuic_reference.rs`.
+2. The download block of `docs/quic.md` and the set-up of `dcf8f69035.sh` give one line that names the pin and the
+   cause when the download fails.
+
+## Decision
+
+Keep the upstream URL of `Itsusinn/tuic` on `github.com`. A mirror needs a new host or a release of PodUtils that
+copies a third-party binary. The pin is a reference of interoperability: the newest release of upstream is the
+reference. When upstream deletes the pinned release, the block fails with one line that names the pin, the cause and
+the fix (pin a current release), and a session re-pins it.
+
+## Prove
+
+```sh
+TUIC_SERVER="${TMPDIR:-/tmp}/tuic-server-v2" cargo test -p podnet --test quic_tuic_reference -- --nocapture
+python3 scripts/doc-commands.py --check
+python3 scripts/doc-commands.py --run --class live --only docs/quic.md
+```
+
+# T-659: live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429
+
+**Source:** GitHub #688 (live: two runs in a row failed); `live` 46754506023 (2026-12-01), the step "The test box".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In `live` 46754506023 the step "The test box" (`scripts/test_in_box.sh`) printed
+`box step doctor: FAIL (the legs are not quic refused, http2 refused, quic+warp ok)` and `box: 6 ok, 1 FAIL, 2 skip`,
+and exited 1. The sub-step `warp` met the quota of the quick-tunnel service (`quick-tunnel service returned HTTP 429`)
+and gave `skip`. `scripts/live-step.sh` found the 429 line in the log of the step and passed the step with the warning of
+T-589. The FAIL of the sub-step `doctor` did not reach the run.
+
+## Premise
+
+- Read: the job log of 46754506023 (job 143026277662). The doctor JSON gives the leg `quic+warp` `unknown` with the
+  reason "WARP's door shows a certificate of Let's Encrypt at times in place of its key" (T-587, T-406).
+- Read: `scripts/live-step.sh` excuses a failed step when the log holds the 429 line or the line of WARP's door,
+  anywhere in the log. `scripts/test_in_box.sh` already gives `skip` for its own 429; `scripts/doc-commands.py` gives
+  `n.a.` for each block with a quota line.
+- Not measured: the other steps with a sub-step verdict.
+
+## Approach
+
+1. `scripts/live-step.sh` excuses a failed step by a known cause only when no sub-step of the step gives a FAIL
+   verdict: a line that starts with `FAIL ` (`scripts/doc-commands.py`) or holds `step NAME: FAIL`
+   (`scripts/test_in_box.sh`). A script with sub-steps handles each known cause itself.
+2. The sub-step `doctor` of `scripts/test_in_box.sh` gives `skip` with the reason when the leg `quic+warp` is
+   `unknown` because WARP's door shows a certificate of Let's Encrypt, and the legs `quic` and `http2` are refused as
+   expected (the rule of T-587 for one sub-step).
+3. A table-driven test runs `scripts/live-step.sh` over stand-in steps.
+
+## Prove
+
+```sh
+cargo test -p podnet --test live_scripts
+shellcheck -S warning scripts/live-step.sh scripts/test_in_box.sh
+```
