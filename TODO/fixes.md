@@ -18594,3 +18594,73 @@ gh api -X POST repos/PodUtils/podnet/actions/workflows/live.yml/dispatches -f re
 ## Done
 
 2026-12-03, the commit of this entry. `check-workflows.py` passes. The proof on a runner is the next `live` run.
+
+# T-676: `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process
+
+**Source:** the work of T-643 (2026-12-03): `road_refusal` of `src/cli/way.rs` and the test
+`egress_alias_*` of `src/cli/way_tests.rs`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet --egress https://proxy.example:8443 status` exits 64 with `--egress https://proxy.example:8443: an HTTPS
+proxy (TLS to the proxy, then CONNECT) is a network of the registry, not a proxy of the process or a hop of podnet
+pod`. Since T-614, `--proxy https://` and `HTTPS_PROXY=https://` are a proxy of the process; since T-643,
+`podnet --egress https://... pod` gives the hop of the pod. The line is false for both.
+
+## Premise
+
+- Read: `egress_aliases` and `road_refusal` of `src/cli/way.rs`; `Kind::Via` of `src/networks.rs` takes each
+  `https://HOST` before the proxy of the process.
+- Not measured: whether a form of the network `https://` (HTTP/2, the credentials of a file) has no form of the
+  proxy of the process.
+
+## Approach
+
+1. `--egress https://...` of a command that takes `--proxy` becomes `--proxy https://...` when
+   `egress::Proxy::parse_trusted` takes the spec; else the line names the forms of each road.
+2. The line of the refusal names `--proxy https://` and `podnet pod -x https://`.
+
+## Prove
+
+```sh
+cargo test --bin podnet cli::way
+```
+
+# T-677: pod: `-x` does not percent-decode the user and the password of a proxy URL
+
+**Source:** the work of T-643 (2026-12-03): `Proxy::parse` of `crates/podnet-netns/src/upstream.rs`.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`docs/proxies.md` says: percent-encode `/ ? # @ :` in the user and the password of a proxy URL. The proxy of the
+process decodes them. The hop of the pod does not: `podnet pod -x http://u%40corp:p%3Aw@proxy:8080` sends the Basic
+of `u%40corp:p%3Aw`, and the same `HTTPS_PROXY` gives another Basic to `podnet pod` than to `podnet tunnel`. A user
+with `:` cannot be given to the pod.
+
+## Premise
+
+- Read: `Proxy::parse` (`rsplit_once('@')`, `split_once(':')`, no decode) and `shared_proxy` (it encodes the raw
+  value again for `pod_proxy`).
+- Not measured: a run against a proxy that asks for a user with `@`.
+
+## Approach
+
+1. Decode the escapes of two hex digits in the user and the password, with the words of the proxy of the process
+   for a bad escape (exit 64).
+2. A table test: `%40`, `%3A`, `%2F`, a bad escape, a raw `@` in the password.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns upstream::
+```

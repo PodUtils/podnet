@@ -695,3 +695,5 @@ M8 Overlays, M9 Later.
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
+| [T-676](fixes.md) | P3 | S | M5 | defect | open | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
+| [T-677](fixes.md) | P3 | S | M7 | defect | open | pod: `-x` does not percent-decode the user and the password of a proxy URL |

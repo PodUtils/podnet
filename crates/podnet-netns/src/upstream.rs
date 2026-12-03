@@ -632,11 +632,11 @@ where
     while !buf.ends_with(b"\r\n\r\n") {
         let n = stream.read(&mut byte).await?;
         if n == 0 {
-            bail!("proxy closed during CONNECT");
+            bail!("the proxy {} closed the connection during CONNECT {target}", proxy.shown());
         }
         buf.push(byte[0]);
         if buf.len() > 8192 {
-            bail!("proxy CONNECT response too large");
+            bail!("the answer of the proxy {} to CONNECT is too large", proxy.shown());
         }
     }
     let text = String::from_utf8_lossy(&buf);
@@ -645,8 +645,10 @@ where
         .nth(1)
         .and_then(|s| s.parse::<u16>().ok());
     if status != Some(200) {
+        // T-643: the line names the proxy (`https://` for one over TLS).
         bail!(
-            "proxy CONNECT to {target} failed: {}",
+            "the proxy {} refused CONNECT {target}: {}",
+            proxy.shown(),
             text.lines().next().unwrap_or("")
         );
     }
