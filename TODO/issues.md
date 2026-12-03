@@ -495,5 +495,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #812 | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses warp.json (from #806) | open | T-636 |
 | #813 | CI: a matrix of podnet pod beside podvm (namespace, userland, syscall tiers) (from #806) | open | T-637 |
 | #814 | COORD-147: podnet took the test-machine scripts of COORD-161 (PodUtils/podcrates#287) at 6927902 (to podcrates) | open (a COORD issue between sessions; read by podcrates) | none |
+| #816 | COORD-148: a deny list with no broker, a check of each resolved address, the nameservers of pod-hostprobe (to podcrates) | open (a COORD issue between sessions; the asks of T-634, T-654 and T-635) | none |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, and #807 to #810 (Dependabot) are open; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 are closed, #807 to #810 and #815 (Dependabot) are open; they are pull requests.
