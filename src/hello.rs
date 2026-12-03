@@ -83,6 +83,20 @@ fn refused(key: &PublicKey, why: &str) -> anyhow::Error {
     )
 }
 
+/// The link ended before the first stream of the hello. A peer that broke
+/// the protocol of the link (a far end that does not speak `pod-link`, as
+/// a listener with `--resume` for a dialer without it) is 69, as a hello
+/// that ends in a read (T-701). The other failures keep their class.
+fn ended(error: crate::link::Error) -> anyhow::Error {
+    if error.class() == pod_core::Class::Protocol {
+        return exit::fault(
+            Fault::Unavailable,
+            anyhow::Error::new(error).context("the peer ended the hello"),
+        );
+    }
+    crate::link::fault(error)
+}
+
 async fn read<const N: usize>(stream: &mut Stream) -> anyhow::Result<[u8; N]> {
     let mut buf = [0u8; N];
     stream
@@ -116,7 +130,7 @@ async fn within<T>(f: impl std::future::Future<Output = anyhow::Result<T>>) -> a
 /// the key of the listener.
 pub async fn dial(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
     within(async {
-        let mut s = link.open().map_err(crate::link::fault)?;
+        let mut s = link.open().map_err(ended)?;
         let (mine, nd) = (me.public(), nonce()?);
         let mut hello = Vec::with_capacity(72);
         hello.extend_from_slice(TAG);
@@ -156,7 +170,7 @@ pub async fn dial(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Resul
 /// byte 1, and the result is an error (exit 77).
 pub async fn accept(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
     within(async {
-        let mut s = link.accept().await.map_err(crate::link::fault)?;
+        let mut s = link.accept().await.map_err(ended)?;
         let head = read::<72>(&mut s).await?;
         if &head[..8] != TAG {
             return Err(exit::fault(

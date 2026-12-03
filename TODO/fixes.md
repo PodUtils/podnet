@@ -19123,6 +19123,10 @@ cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
 - Result: a dialer with `--resume` and a listener without it exits 69 with `the listener has no --resume: it did not open a
   resumable session; give --resume at both ends`. No byte goes to the target. The other order exits 69 as before. Both ends
   with `--resume`, or no end with it, carry the bytes and exit 0.
+- Second fault of the class: the other order gave exit 1 in 1 run of 6. The link of the plain dialer can end (the `GREETING`
+  breaks the protocol of `pod-link`) before the hello opens its stream, and `Class::Protocol` of `pod-link` has no exit code.
+  `hello::dial` and `hello::accept` now give a link that ends before the first stream of the hello exit 69 with `the peer
+  ended the hello: ...`, as a read of the hello. 80 runs of the test passed after the fix.
 - Test: `tests/link_resume_ends.rs::a_resume_mismatch_is_refused_in_both_orders`
   (`cargo test --test link_resume_ends`): ok (4 rows). Without the fix, the
   row "listener without, dialer with" fails (exit 0).

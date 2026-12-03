@@ -836,8 +836,8 @@ no byte lost and no new session.
   keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
   * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give
     --resume at both ends`.
-  * A listener with `--resume` and a dialer without it: `the peer did not start with the preface of pod-link version 1`. The
-    listener logs `a carrier could not join a session`.
+  * A listener with `--resume` and a dialer without it: `the peer ended the hello: ...`, with the cause (most often `the peer
+    did not start with the preface of pod-link version 1`). The listener logs `a carrier could not join a session`.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.
