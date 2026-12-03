@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**690 entries: 20 open, 6 partial, 25 blocked, 639 done.**
+**702 entries: 32 open, 6 partial, 25 blocked, 639 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
-| P2 | 10 | 3 | 9 | 326 | 348 |
-| P3 | 10 | 2 | 14 | 215 | 241 |
-| **All** | 20 | 6 | 25 | 639 | 690 |
+| P2 | 13 | 3 | 9 | 326 | 351 |
+| P3 | 19 | 2 | 14 | 215 | 250 |
+| **All** | 32 | 6 | 25 | 639 | 702 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -736,3 +736,15 @@ M8 Overlays, M9 Later.
 | [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |
 | [T-714](fixes.md) | P2 | S | M5 | defect | open | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
 | [T-715](fixes.md) | P3 | S | M5 | defect | open | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
+| [T-716](fixes.md) | P3 | S | M5 | defect | open | forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value |
+| [T-717](fixes.md) | P3 | S | M5 | defect | open | link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 |
+| [T-718](fixes.md) | P3 | S | M5 | defect | open | link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' |
+| [T-719](fixes.md) | P2 | S | M5 | defect | open | link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times |
+| [T-720](fixes.md) | P2 | S | M5 | defect | open | link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door |
+| [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
+| [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
+| [T-723](fixes.md) | P3 | S | M5 | defect | open | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
+| [T-724](fixes.md) | P3 | S | M5 | defect | open | net proxy: a malformed --import value exits 1, not 64 |
+| [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |
+| [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
+| [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
