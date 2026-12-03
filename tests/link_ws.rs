@@ -308,10 +308,7 @@ async fn a_listener_with_another_key_than_the_pinned_one_exits_77() {
         panic!("the listener takes no peer")
     };
     assert_eq!(code_of(&refused), 77, "{refused:#}");
-    assert!(
-        format!("{e:#}").contains(&b.public().fingerprint()),
-        "{e:#}"
-    );
+    assert!(format!("{e:#}").contains(&b.fingerprint()), "{e:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

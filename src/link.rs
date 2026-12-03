@@ -20,6 +20,7 @@ pub use pod_link::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::exit::{self, Fault};
+use crate::hop::Hop;
 
 /// The exit class of a failure of pod-link, when podnet has one. A bad
 /// value is 64, a missing or held or refused path is 69.
@@ -44,32 +45,54 @@ pub fn fault(error: Error) -> anyhow::Error {
     }
 }
 
-/// True when a handshake refused a key: the pin of this end refused the
-/// key of the peer (`Refused` with a `pod_tls::peer::Refusal`), or the peer
-/// refused the key of this end (`KeyRefused` of `pod-link`, on the dial and
-/// on the accept of each carrier since v0.45.0). A refusal of
-/// the host (a bind that `EACCES` denies) is not one.
-fn key_refused(error: &CarrierError) -> bool {
-    match error.kind {
-        CarrierErrorKind::KeyRefused => true,
-        CarrierErrorKind::Refused => pod_tls::peer::refusal(error).is_some(),
-        _ => false,
-    }
-}
+mod words;
+
+pub use words::Side;
 
 /// A failure of a carrier with the exit class of podnet: 64 for an
 /// address that cannot be used, 77 for a key that a handshake refused,
-/// 69 for the others.
+/// 69 for the others. The side is the dial: a door gives its failures
+/// with [`accept_fault`].
 pub fn carrier_fault(error: CarrierError) -> anyhow::Error {
-    if key_refused(&error) {
-        return exit::fault(Fault::NoPermission, anyhow::Error::new(error));
+    fault_at(error, Side::Dial)
+}
+
+/// [`carrier_fault`] for the accept of a door.
+pub fn accept_fault(error: CarrierError) -> anyhow::Error {
+    fault_at(error, Side::Accept)
+}
+
+/// [`carrier_fault`] on `side`. A refused key is one line of podnet
+/// ([`words::key_refused`], T-719): the key once and the next step, with
+/// no cause under it. The text of `pod-link` goes to the debug log.
+pub fn fault_at(error: CarrierError, side: Side) -> anyhow::Error {
+    if let Some(line) = words::key_refused(&error, side) {
+        tracing::debug!(error = %exit::text_of(&error), "a handshake refused a key");
+        return exit::fault(Fault::NoPermission, anyhow::anyhow!(line));
     }
     let class = error.class();
-    let error = anyhow::Error::new(error);
+    let dns = failure_in(&error).and_then(crate::hop::of_failure) == Some(Hop::Dns);
+    let mut error = anyhow::Error::new(error);
+    if dns {
+        // T-717: a name that does not resolve (the resolver of `quic` and
+        // `udp`) is at the hop `dns`: exit 68 and the step `--resolve`.
+        error = crate::hop::at(Hop::Dns, error);
+    }
     match fault_of(class) {
         Some(f) => exit::fault(f, error),
         None => error,
     }
+}
+
+/// The failure of a crate under `error`: `pod-link` keeps it in the
+/// `io::Error` of its source, where the chain of the error does not show it.
+fn failure_in(error: &CarrierError) -> Option<&pod_core::Failure> {
+    use std::error::Error as _;
+    error
+        .source()?
+        .downcast_ref::<std::io::Error>()?
+        .get_ref()?
+        .downcast_ref::<pod_core::Failure>()
 }
 
 /// Start a link over a byte stream that already exists (a socket pair, the
@@ -125,7 +148,7 @@ impl Door {
     /// The next peer as a byte stream, with no link over it yet: the
     /// carrier of a resumable session ([`crate::session`]).
     pub async fn accept_io(&mut self) -> anyhow::Result<pod_link::Accepted> {
-        self.listener.accept_peer().await.map_err(carrier_fault)
+        self.listener.accept_peer().await.map_err(accept_fault)
     }
 
     /// Like [`Door::accept`], with the key that the carrier proved for the
@@ -135,7 +158,7 @@ impl Door {
         &mut self,
         settings: Settings,
     ) -> anyhow::Result<(Link, Option<PublicKey>)> {
-        let accepted = self.listener.accept_peer().await.map_err(carrier_fault)?;
+        let accepted = self.listener.accept_peer().await.map_err(accept_fault)?;
         Ok((
             from_io(accepted.io, Role::Listener, settings)?,
             accepted.peer,

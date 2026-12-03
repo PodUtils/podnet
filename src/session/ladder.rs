@@ -274,6 +274,10 @@ impl Ladder {
         let window = pod_session::deadline::span(self.status.window);
         let line = match note {
             Note::Lost { why } => {
+                // GitHub #857: the words of podnet, not the text of rustls
+                // and its link; the raw text goes to the debug log.
+                tracing::debug!(why = %why, "the carrier was lost");
+                let why = exit::tidy(&why);
                 self.status.lost(&why);
                 format!(
                     "link: the carrier {} was lost: {why}; the session waits up to {window} for a carrier",
@@ -281,7 +285,8 @@ impl Ladder {
                 )
             }
             Note::Retry { why, wait } => format!(
-                "link: no carrier took the session: {why}; the next try in {} s",
+                "link: no carrier took the session: {}; the next try in {} s",
+                exit::tidy(&why),
                 wait.as_secs().max(1)
             ),
             Note::Resumed { resent, .. } => {
@@ -380,5 +385,46 @@ impl Gate {
             (self.say)(&line);
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GitHub #857: the loss line, the line of the resume after it and
+    /// `last_loss` name a TCP close with no TLS close_notify in the words of
+    /// podnet, with no text or link of rustls.
+    #[test]
+    fn a_loss_line_names_the_close_in_the_words_of_podnet() {
+        let raw = "the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof";
+        let unix = crate::carriers::open("unix", &crate::carriers::Options::default()).unwrap();
+        let rung = Rung::new("tcp", "/nowhere", Arc::from(unix));
+        let said: Arc<Mutex<Vec<String>>> = Arc::default();
+        let into = said.clone();
+        let say: Say = Arc::new(move |line: &str| lock(&into).push(line.to_string()));
+        let ladder = Ladder::new(vec![rung], Duration::from_secs(600), say).unwrap();
+        ladder.note(Note::Lost { why: raw.into() });
+        ladder.note(Note::Resumed {
+            resent: 7,
+            after: Duration::from_secs(1),
+        });
+        let lines = lock(&said).clone();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        let want = "the link failed: the far end closed the connection with no TLS close";
+        assert!(
+            lines[0].starts_with("link: the carrier tcp was lost: "),
+            "{}",
+            lines[0]
+        );
+        let kept = ladder.status().json()["last_loss"]
+            .as_str()
+            .map(str::to_string);
+        for line in lines.iter().chain(kept.iter()) {
+            assert!(line.contains(want), "{line}");
+            for raw in ["close_notify", "docs.rs", "rustls", "https://"] {
+                assert!(!line.contains(raw), "{raw}: {line}");
+            }
+        }
     }
 }

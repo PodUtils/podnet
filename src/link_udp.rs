@@ -23,7 +23,7 @@ use pod_link::{Link, Settings};
 
 use crate::identity::{AllowList, Identity};
 use crate::link::{carrier_fault, Door};
-use crate::link_keyed::{dialed, listen_on, Tune};
+use crate::link_keyed::{dialed, listen_on, raced, Tune};
 use crate::link_probe::{self, Probe};
 use crate::link_tcp::{key_of, keys, provider};
 
@@ -47,9 +47,14 @@ pub fn kcp(tune: &Tune) -> KcpSettings {
 }
 
 /// The carrier of this install: it presents the key of `me`, a listener
-/// takes the clients of `allow`, and KCP has the settings of `tune`.
+/// takes the clients of `allow`, and KCP has the settings of `tune`. A
+/// name of a dial address resolves through the resolver chain of podnet
+/// (T-717): the pins of `--resolve` apply, and a name that does not
+/// resolve exits 68.
 pub fn carrier(me: &Identity, allow: &AllowList, tune: &Tune) -> Udp {
-    let mut udp = Udp::new(provider(), key_of(me)).with_clients(keys(allow));
+    let mut udp = Udp::new(provider(), key_of(me))
+        .with_clients(keys(allow))
+        .with_resolver(crate::egress::resolver());
     udp.kcp = kcp(tune);
     udp
 }
@@ -70,7 +75,8 @@ pub async fn dial(
 ) -> anyhow::Result<(Link, PublicKey)> {
     let (name, target) = Udp::address(address).map_err(carrier_fault)?;
     pod_link::Carrier::available(udp).map_err(carrier_fault)?;
-    dialed(udp.connect(&target, &name).await, allow, settings)
+    let connect = udp.connect(&target, &name);
+    dialed(raced("udp", &target, connect).await, allow, settings)
 }
 
 /// The carrier for the registry: the facts and the host check, no key of
