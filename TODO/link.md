@@ -3172,7 +3172,7 @@ feature, and `tests/link_features.rs` checks that `FULL` equals `OPTIONAL`. #475
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3198,3 +3198,12 @@ T-368 (commit `8818d27`) wrote three wire codecs in podnet: `src/roads/third_par
 cargo test -p podnet --test third_party_roads
 cargo test --lib roads::third_party
 ```
+
+## Done
+
+2026-12-03, the commit of this entry. `src/roads/third_party/mqtt.rs` encodes and decodes with
+`pod_wormhole::mqtt::packet` (`Packet`, `Connect`, `encode`, `decode`); the own codec (264 lines) is removed. The
+reader keeps the bound `MAX_PACKET_BYTES` before it reads a body. Tests: the table test
+`roads::third_party::mqtt::tests::the_reader_of_the_road_refuses_each_malformed_packet` (1 passed) and
+`cargo test -p podnet --test third_party_roads` (9 passed, with the stand-in broker on the shared `Packet`). The IRC
+and Syncthing codecs wait for podcrates (COORD-151, GitHub #819).

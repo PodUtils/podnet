@@ -1,8 +1,8 @@
 //! MQTT 3.1.1 third-party road (`mqtt://HOST:PORT/TOPIC`) (T-368).
 //!
-//! Implements the MQTT 3.1.1 binary packet codec (`CONNECT`, `CONNACK`, `SUBSCRIBE`,
-//! `SUBACK`, `PUBLISH`, `PINGREQ`, `PINGRESP`, `DISCONNECT`) over TCP and bridges
-//! bidirectional byte streams.
+//! The client speaks MQTT 3.1.1 over TCP with the shared packet codec of
+//! `pod-wormhole` (`pod_wormhole::mqtt::packet`, T-679), and bridges a
+//! byte stream over `PUBLISH` packets.
 
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
@@ -92,190 +92,54 @@ impl MqttEndpoint {
     }
 }
 
-/// MQTT 3.1.1 control packets used by the road client and stand-in broker.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Packet {
-    Connect {
-        client_id: String,
-        keep_alive: u16,
-        clean_session: bool,
-    },
-    ConnAck {
-        session_present: bool,
-        return_code: u8,
-    },
-    Publish {
-        topic: String,
-        payload: Vec<u8>,
-    },
-    Subscribe {
-        packet_id: u16,
-        topic: String,
-        qos: u8,
-    },
-    SubAck {
-        packet_id: u16,
-        return_code: u8,
-    },
-    PingReq,
-    PingResp,
-    Disconnect,
-}
+use pod_wormhole::mqtt::packet::{decode, encode, REFUSED};
+/// The packets of MQTT 3.1.1: the shared codec of `pod-wormhole` (T-679).
+pub use pod_wormhole::mqtt::packet::{Connect, Packet};
 
 /// Encode an MQTT 3.1.1 packet into wire bytes.
 pub fn encode_packet(packet: &Packet) -> Result<Vec<u8>> {
-    let (header_byte, body) = match packet {
-        Packet::Connect {
-            client_id,
-            keep_alive,
-            clean_session,
-        } => {
-            let mut body = Vec::new();
-            write_mqtt_str(&mut body, "MQTT")?;
-            body.push(4); // Protocol level 4 = MQTT 3.1.1.
-            body.push(if *clean_session { 0x02 } else { 0x00 });
-            body.extend_from_slice(&keep_alive.to_be_bytes());
-            write_mqtt_str(&mut body, client_id)?;
-            (0x10u8, body)
-        }
-        Packet::ConnAck {
-            session_present,
-            return_code,
-        } => (
-            0x20u8,
-            vec![if *session_present { 0x01 } else { 0x00 }, *return_code],
-        ),
-        Packet::Publish { topic, payload } => {
-            let mut body = Vec::new();
-            write_mqtt_str(&mut body, topic)?;
-            body.extend_from_slice(payload);
-            (0x30u8, body)
-        }
-        Packet::Subscribe {
-            packet_id,
-            topic,
-            qos,
-        } => {
-            let mut body = Vec::new();
-            body.extend_from_slice(&packet_id.to_be_bytes());
-            write_mqtt_str(&mut body, topic)?;
-            body.push(*qos & 0x03);
-            (0x82u8, body)
-        }
-        Packet::SubAck {
-            packet_id,
-            return_code,
-        } => {
-            let mut body = Vec::with_capacity(3);
-            body.extend_from_slice(&packet_id.to_be_bytes());
-            body.push(*return_code);
-            (0x90u8, body)
-        }
-        Packet::PingReq => (0xC0u8, Vec::new()),
-        Packet::PingResp => (0xD0u8, Vec::new()),
-        Packet::Disconnect => (0xE0u8, Vec::new()),
-    };
-
-    let mut out = Vec::with_capacity(5 + body.len());
-    out.push(header_byte);
-    encode_remaining_length(body.len(), &mut out)?;
-    out.extend_from_slice(&body);
-    Ok(out)
+    encode(packet).map_err(|e| anyhow!("MQTT: {e}"))
 }
 
-/// Read and decode one MQTT 3.1.1 packet from `reader`.
+/// Read and decode one MQTT 3.1.1 packet from `reader`. A packet with a
+/// remaining length over [`MAX_PACKET_BYTES`] is refused before its body
+/// is read.
 pub async fn read_packet<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Packet> {
-    let mut head = [0u8; 1];
+    let mut bytes = vec![0u8; 1];
     reader
-        .read_exact(&mut head)
+        .read_exact(&mut bytes)
         .await
         .context("read MQTT fixed header")?;
-    let packet_type = head[0] >> 4;
-    let flags = head[0] & 0x0F;
-    let remaining = read_remaining_length(reader).await?;
+    loop {
+        if bytes.len() == 5 {
+            bail!("malformed MQTT remaining length");
+        }
+        let mut byte = [0u8; 1];
+        reader
+            .read_exact(&mut byte)
+            .await
+            .context("read MQTT remaining length")?;
+        bytes.push(byte[0]);
+        if byte[0] & 0x80 == 0 {
+            break;
+        }
+    }
+    let remaining = bytes[1..]
+        .iter()
+        .rev()
+        .fold(0usize, |sum, byte| sum * 128 + usize::from(byte & 0x7f));
     if remaining > MAX_PACKET_BYTES {
         bail!("MQTT packet length {remaining} exceeds limit {MAX_PACKET_BYTES}");
     }
-    let mut body = vec![0u8; remaining];
+    let head = bytes.len();
+    bytes.resize(head + remaining, 0);
     reader
-        .read_exact(&mut body)
+        .read_exact(&mut bytes[head..])
         .await
         .context("read MQTT packet body")?;
-
-    match packet_type {
-        1 => {
-            let (proto, mut pos) = read_mqtt_str(&body, 0)?;
-            if proto != "MQTT" {
-                bail!("unsupported MQTT protocol name {proto:?}");
-            }
-            if pos + 4 > body.len() {
-                bail!("truncated MQTT CONNECT header");
-            }
-            let level = body[pos];
-            if level != 4 {
-                bail!("unsupported MQTT protocol level {level}");
-            }
-            let connect_flags = body[pos + 1];
-            let keep_alive = u16::from_be_bytes([body[pos + 2], body[pos + 3]]);
-            pos += 4;
-            let (client_id, _) = read_mqtt_str(&body, pos)?;
-            Ok(Packet::Connect {
-                client_id,
-                keep_alive,
-                clean_session: (connect_flags & 0x02) != 0,
-            })
-        }
-        2 => {
-            if body.len() != 2 {
-                bail!("invalid MQTT CONNACK length {}", body.len());
-            }
-            Ok(Packet::ConnAck {
-                session_present: (body[0] & 0x01) != 0,
-                return_code: body[1],
-            })
-        }
-        3 => {
-            let qos = (flags >> 1) & 0x03;
-            let (topic, mut pos) = read_mqtt_str(&body, 0)?;
-            if qos > 0 {
-                if pos + 2 > body.len() {
-                    bail!("truncated MQTT PUBLISH packet id");
-                }
-                pos += 2;
-            }
-            Ok(Packet::Publish {
-                topic,
-                payload: body[pos..].to_vec(),
-            })
-        }
-        8 => {
-            if body.len() < 4 {
-                bail!("truncated MQTT SUBSCRIBE packet");
-            }
-            let packet_id = u16::from_be_bytes([body[0], body[1]]);
-            let (topic, pos) = read_mqtt_str(&body, 2)?;
-            let qos = *body
-                .get(pos)
-                .ok_or_else(|| anyhow!("missing QoS in MQTT SUBSCRIBE"))?;
-            Ok(Packet::Subscribe {
-                packet_id,
-                topic,
-                qos,
-            })
-        }
-        9 => {
-            if body.len() < 3 {
-                bail!("truncated MQTT SUBACK packet");
-            }
-            Ok(Packet::SubAck {
-                packet_id: u16::from_be_bytes([body[0], body[1]]),
-                return_code: body[2],
-            })
-        }
-        12 => Ok(Packet::PingReq),
-        13 => Ok(Packet::PingResp),
-        14 => Ok(Packet::Disconnect),
-        other => bail!("unsupported MQTT packet type {other}"),
+    match decode(&bytes, MAX_PACKET_BYTES).map_err(|e| anyhow!("MQTT: {e}"))? {
+        Some((packet, _)) => Ok(packet),
+        None => bail!("MQTT: a packet that is not whole"),
     }
 }
 
@@ -304,36 +168,33 @@ impl MqttClient {
             .with_context(|| format!("connect MQTT road {}", endpoint.authority()))?;
         write_packet(
             &mut stream,
-            &Packet::Connect {
+            &Packet::Connect(Connect {
                 client_id: endpoint.client_id.clone(),
                 keep_alive: endpoint.keep_alive,
-                clean_session: true,
-            },
+                clean: true,
+                login: None,
+            }),
         )
         .await?;
         match read_packet(&mut stream).await? {
-            Packet::ConnAck { return_code: 0, .. } => {}
-            Packet::ConnAck { return_code, .. } => {
-                bail!("MQTT broker refused CONNECT with code {return_code}");
+            Packet::ConnAck { code: 0, .. } => {}
+            Packet::ConnAck { code, .. } => {
+                bail!("MQTT broker refused CONNECT with code {code}");
             }
             other => bail!("expected MQTT CONNACK, got {other:?}"),
         }
         write_packet(
             &mut stream,
             &Packet::Subscribe {
-                packet_id: 1,
-                topic: endpoint.rx_topic.clone(),
-                qos: 0,
+                id: 1,
+                filters: vec![(endpoint.rx_topic.clone(), 0)],
             },
         )
         .await?;
         match read_packet(&mut stream).await? {
-            Packet::SubAck {
-                packet_id: 1,
-                return_code,
-            } if return_code != 0x80 => {}
-            Packet::SubAck { return_code, .. } => {
-                bail!("MQTT broker refused SUBSCRIBE with code {return_code:#x}");
+            Packet::SubAck { id: 1, codes } if codes.first().is_some_and(|c| *c != REFUSED) => {}
+            Packet::SubAck { codes, .. } => {
+                bail!("MQTT broker refused SUBSCRIBE with codes {codes:x?}");
             }
             other => bail!("expected MQTT SUBACK, got {other:?}"),
         }
@@ -363,7 +224,7 @@ impl MqttClient {
         tokio::spawn(async move {
             while let Ok(pkt) = read_packet(&mut tcp_read).await {
                 match pkt {
-                    Packet::Publish { topic, payload } if topic == rx_topic => {
+                    Packet::Publish { topic, payload, .. } if topic == rx_topic => {
                         if payload.is_empty() {
                             let _ = bridge_write.shutdown().await;
                             break;
@@ -389,6 +250,7 @@ impl MqttClient {
                             &Packet::Publish {
                                 topic: tx_topic.clone(),
                                 payload: Vec::new(),
+                                retain: false,
                             },
                         )
                         .await;
@@ -399,6 +261,7 @@ impl MqttClient {
                         let pkt = Packet::Publish {
                             topic: tx_topic.clone(),
                             payload: buf[..n].to_vec(),
+                            retain: false,
                         };
                         if write_packet(&mut tcp_write, &pkt).await.is_err() {
                             break;
@@ -459,65 +322,6 @@ impl AsyncWrite for MqttStream {
     }
 }
 
-fn write_mqtt_str(out: &mut Vec<u8>, s: &str) -> Result<()> {
-    let len = u16::try_from(s.len()).map_err(|_| anyhow!("MQTT string exceeds 65535 bytes"))?;
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(s.as_bytes());
-    Ok(())
-}
-
-fn read_mqtt_str(buf: &[u8], pos: usize) -> Result<(String, usize)> {
-    if pos + 2 > buf.len() {
-        bail!("truncated MQTT string length");
-    }
-    let len = u16::from_be_bytes([buf[pos], buf[pos + 1]]) as usize;
-    let start = pos + 2;
-    let end = start + len;
-    if end > buf.len() {
-        bail!("truncated MQTT string body");
-    }
-    let text = std::str::from_utf8(&buf[start..end])
-        .context("invalid UTF-8 in MQTT string")?
-        .to_string();
-    Ok((text, end))
-}
-
-fn encode_remaining_length(mut len: usize, out: &mut Vec<u8>) -> Result<()> {
-    if len > 268_435_455 {
-        bail!("MQTT remaining length exceeds protocol maximum");
-    }
-    loop {
-        let mut byte = (len % 128) as u8;
-        len /= 128;
-        if len > 0 {
-            byte |= 0x80;
-        }
-        out.push(byte);
-        if len == 0 {
-            break;
-        }
-    }
-    Ok(())
-}
-
-async fn read_remaining_length<R: AsyncRead + Unpin>(reader: &mut R) -> Result<usize> {
-    let mut multiplier: usize = 1;
-    let mut value: usize = 0;
-    for _ in 0..4 {
-        let mut byte = [0u8; 1];
-        reader
-            .read_exact(&mut byte)
-            .await
-            .context("read MQTT remaining length")?;
-        value += usize::from(byte[0] & 0x7F) * multiplier;
-        if (byte[0] & 0x80) == 0 {
-            return Ok(value);
-        }
-        multiplier *= 128;
-    }
-    bail!("malformed MQTT remaining length")
-}
-
 fn default_client_id() -> String {
     let mut raw = [0u8; 4];
     let _ = getrandom::fill(&mut raw);
@@ -525,4 +329,53 @@ fn default_client_id() -> String {
         "podnet-{:02x}{:02x}{:02x}{:02x}",
         raw[0], raw[1], raw[2], raw[3]
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // T-679: the reader of the road keeps the bounds of the shared codec:
+    // a whole packet reads; a length of five bytes, a length over the
+    // bound, a short body and a reserved flag each give an error.
+    #[tokio::test]
+    async fn the_reader_of_the_road_refuses_each_malformed_packet() {
+        let publish = encode_packet(&Packet::Publish {
+            topic: "t".into(),
+            payload: b"hi".to_vec(),
+            retain: false,
+        })
+        .unwrap();
+        let mut over = vec![0x30];
+        encode_remaining(MAX_PACKET_BYTES + 1, &mut over);
+        let table: [(&str, Vec<u8>, Option<&str>); 5] = [
+            ("whole", publish.clone(), None),
+            (
+                "five length bytes",
+                vec![0x30, 0xff, 0xff, 0xff, 0xff, 0x01],
+                Some("remaining length"),
+            ),
+            ("over the bound", over, Some("exceeds limit")),
+            (
+                "short body",
+                publish[..publish.len() - 1].to_vec(),
+                Some("packet body"),
+            ),
+            ("reserved flags", vec![0xc1, 0x00], Some("MQTT")),
+        ];
+        for (name, bytes, want) in table {
+            let got = read_packet(&mut bytes.as_slice()).await;
+            match want {
+                None => assert!(got.is_ok(), "{name}: {got:?}"),
+                Some(words) => {
+                    let err = format!("{:#}", got.expect_err(name));
+                    assert!(err.contains(words), "{name}: {err}");
+                }
+            }
+        }
+    }
+
+    fn encode_remaining(length: usize, out: &mut Vec<u8>) {
+        pod_wormhole::mqtt::packet::encode_length(length, out).unwrap();
+    }
 }

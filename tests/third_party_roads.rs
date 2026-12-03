@@ -239,32 +239,30 @@ async fn spawn_mqtt_standin() -> SocketAddr {
                     match pkt {
                         Packet::Connect { .. } => {
                             let _ = out_tx.send(Packet::ConnAck {
-                                session_present: false,
-                                return_code: 0,
+                                present: false,
+                                code: 0,
                             });
                         }
-                        Packet::Subscribe {
-                            packet_id,
-                            topic,
-                            qos,
-                        } => {
-                            subs.lock()
-                                .await
-                                .entry(topic)
-                                .or_default()
-                                .push(out_tx.clone());
-                            let _ = out_tx.send(Packet::SubAck {
-                                packet_id,
-                                return_code: qos,
-                            });
+                        Packet::Subscribe { id, filters } => {
+                            let mut codes = Vec::new();
+                            for (topic, qos) in filters {
+                                subs.lock()
+                                    .await
+                                    .entry(topic)
+                                    .or_default()
+                                    .push(out_tx.clone());
+                                codes.push(qos);
+                            }
+                            let _ = out_tx.send(Packet::SubAck { id, codes });
                         }
-                        Packet::Publish { topic, payload } => {
+                        Packet::Publish { topic, payload, .. } => {
                             let targets =
                                 subs.lock().await.get(&topic).cloned().unwrap_or_default();
                             for target in targets {
                                 let _ = target.send(Packet::Publish {
                                     topic: topic.clone(),
                                     payload: payload.clone(),
+                                    retain: false,
                                 });
                             }
                         }
