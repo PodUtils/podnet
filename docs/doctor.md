@@ -157,8 +157,9 @@ checks.
 
 ## Options of `podnet doctor`
 
-* `--quick`: one sample for each path and 15 s for the whole run, measured from the launch of the process. 1.5 s is reserved for the launch, and the probes get 13.5 s. A part (the two
-  lane probes too) that does not end in time gets the verdict `unknown`. The JSON document keeps the same keys.
+* `--quick`: one sample for each path and 15 s for the whole run, measured from the launch of the process. The probes
+  get the time that the launch leaves, less 0.75 s for the print and the exit (14.25 s after a launch of 0 s). A part
+  (the two lane probes, `git`, `carriers` and `local` too) that does not end in time gets the verdict `unknown`. The JSON document keeps the same keys.
 * `--samples N` (1 to 9; default 9) and `--timeout SECS` (default 3, for one connection and one TLS
   handshake) make the run shorter.
 * `--relay URL` (`PODNET_RELAY`) selects the relay to test. A loopback `http://` relay is allowed.

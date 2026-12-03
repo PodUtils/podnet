@@ -288,6 +288,15 @@ pub(crate) fn word_hint(word: &str) -> Option<String> {
     None
 }
 
+/// Whether `words` (the line without `argv[0]`) can ask for help: `-h` or
+/// `--help` before `--`, or `help` as the first word. It is the cheap test
+/// in front of `pod_manual::help::request`, which needs the whole model of
+/// the commands (T-651); it says yes for each line that the request takes.
+pub(crate) fn asks_help(words: &[String]) -> bool {
+    let mut words = words.iter().take_while(|w| *w != "--").peekable();
+    words.peek().is_some_and(|w| *w == "help") || words.any(|w| w == "-h" || w == "--help")
+}
+
 /// Whether `argv` asks for `--log-format json` (before a parse).
 pub(crate) fn json_wanted(argv: &[String]) -> bool {
     argv.windows(2)

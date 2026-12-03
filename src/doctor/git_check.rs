@@ -23,6 +23,16 @@ impl Git {
         })
     }
 
+    /// The row of a check that did not end in the time limit of `--quick`
+    /// (T-651).
+    pub(super) fn late(reason: &str) -> Git {
+        Git {
+            verdict: Verdict::Unknown,
+            version: None,
+            detail: reason.to_string(),
+        }
+    }
+
     pub(super) fn line(&self) -> String {
         format!("\ngit    {}: {}\n", self.verdict.name(), self.detail)
     }

@@ -162,7 +162,12 @@ async fn a_run_dials_nothing_outside_its_scope() {
             scope: scope.clone(),
             ..Options::default()
         };
-        let report = runner::run_with(options, Gate::with_hook(scope.clone(), hook)).await;
+        let report = runner::run_with(
+            options,
+            Gate::with_hook(scope.clone(), hook),
+            runner::Locals::HOST,
+        )
+        .await;
         let seen = seen.lock().unwrap().clone();
         for (probe, host, port) in &seen {
             assert!(

@@ -21,6 +21,9 @@ pub struct Local {
     pub resolvers: Vec<String>,
     /// Why the resolvers are not known, when the file does not read.
     pub resolv_error: Option<String>,
+    /// Why the census is not known, when its read did not end in the time
+    /// limit of `--quick` (T-651).
+    pub unknown: Option<String>,
 }
 
 impl Local {
@@ -34,8 +37,19 @@ impl Local {
         })
     }
 
+    /// The row of a census that did not end in the time limit of `--quick`.
+    pub(super) fn late(reason: &str) -> Local {
+        Local {
+            unknown: Some(reason.to_string()),
+            ..Local::default()
+        }
+    }
+
     /// One line of words.
     pub fn detail(&self) -> String {
+        if let Some(why) = &self.unknown {
+            return format!("unknown: {why}");
+        }
         let yes = |b: bool| if b { "yes" } else { "no" };
         let addresses = match self.addresses.len() {
             0 => "none".to_string(),
@@ -76,6 +90,7 @@ pub(super) fn local() -> Local {
         default_v6: crate::resolve::has_default_route(true),
         resolvers,
         resolv_error,
+        unknown: None,
     }
 }
 
