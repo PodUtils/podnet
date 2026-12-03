@@ -276,6 +276,21 @@ mod tests {
         }
     }
 
+    /// Each service of the link has its code (T-294, T-295): a build with
+    /// its feature lists it as available, with the framing of a stream.
+    #[test]
+    fn a_service_with_its_feature_is_available() {
+        for service in SERVICES {
+            let row = from_service(&service);
+            let built = build_features::built(service.feature);
+            assert!(service.code || !built, "{}: no code", service.name);
+            assert_eq!(row.available, built, "{}", service.name);
+            if built {
+                assert_eq!((row.framing, row.reason), (Some("stream"), None));
+            }
+        }
+    }
+
     #[test]
     fn the_manual_has_an_entry_for_each_row() {
         for row in rows(&Options::default()) {
