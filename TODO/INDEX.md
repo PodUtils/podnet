@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**652 entries: 3 open, 7 partial, 21 blocked, 621 done.**
+**652 entries: 2 open, 7 partial, 21 blocked, 622 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 97 | 100 |
 | P2 | 1 | 4 | 9 | 322 | 336 |
-| P3 | 2 | 2 | 10 | 201 | 215 |
-| **All** | 3 | 7 | 21 | 621 | 652 |
+| P3 | 1 | 2 | 10 | 202 | 215 |
+| **All** | 2 | 7 | 21 | 622 | 652 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -696,5 +696,5 @@ M8 Overlays, M9 Later.
 | [T-660](pods.md) | P2 | M | M7 | defect | blocked | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
 | [T-673](services.md) | P3 | S | M6 | chore | blocked | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
-| [T-674](services.md) | P3 | S | M6 | feature | open | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |
+| [T-674](services.md) | P3 | S | M6 | feature | done | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |
 | [T-679](link.md) | P3 | S | M9 | chore | done | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |

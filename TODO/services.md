@@ -3279,7 +3279,7 @@ podcrates with them; then step 2.
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3294,6 +3294,9 @@ proxy is in `HTTPS_PROXY` copies its URL (with its credentials) into the router 
 - Read: `src/networks.rs` (`Kind::Direct`, `Kind::Proxy`), `src/dialers/mod.rs` (`process`: the way of the process),
   `docs/egress.md` (`direct`: "with no proxy").
 - Not read: whether another command of podnet has a network spec for the way of the process.
+- Read (2026-12-03): no spec `process` or `env` in `docs/egress.md`, `src/networks.rs` or `src/cli/way.rs`; the
+  word `process` is free as a network spec. The proxy settings of the process are one `OnceLock` of
+  `src/egress.rs` (`way()`), so a test cannot set them per test: it needs a dialer of its own.
 
 ## Approach
 
@@ -3308,3 +3311,21 @@ proxy is in `HTTPS_PROXY` copies its URL (with its credentials) into the router 
 ```sh
 cargo test --lib router::guest::proxy_tests
 ```
+
+## Done
+
+2026-12-03, commit 7f9a410a. `src/networks.rs` (`Kind::Process`, the row `process` of the registry: TCP, and UDP
+with no proxy; the status of the link has `proxy`, the label of the dialer), `src/egress.rs` (`Egress` takes a dialer
+of its own; `process_with`, a test hook: the proxy variables from a table and a given trust, so that no test changes
+the variables of the process), `src/cli/way.rs` (`--egress process` gives no flag: the default way),
+`docs/egress.md` (the row), `docs/router.md` ("Behind a proxy"), `llms-full.txt`.
+
+`guest_behind_the_proxy_of_the_process_sends_the_name` (one row each: `HTTPS_PROXY=http://`,
+`ALL_PROXY=socks5h://`, `HTTPS_PROXY=https://` with the root CA of the test as `--ca-file` gives it): the label is
+`URL of VARIABLE` with no credentials, and it is the `via` of the guest in the status; the guest (`dns: fake`)
+reaches `origin.test` by its name through the MITM stand-in of T-636, and an IP literal gets the refusal of the
+proxy as a RST. `network_spec_the_table_has_one_row_for_each_scheme` (the row and the caps of `process`),
+`egress_alias_process_is_the_default_way`. `cargo test --lib router::`: 88 passed;
+`cargo test --lib networks::`: 91 passed; `cargo test --bin podnet`: 105 passed, 1 ignored. fmt, clippy with
+`-D warnings`, `cargo doc` with `-D warnings`, `scripts/check-size.py`, `scripts/check-layers.py` and
+`scripts/doc-commands.py --check`: clean. Not measured: a run of the binary with a real `HTTPS_PROXY`.
