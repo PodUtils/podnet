@@ -18682,6 +18682,7 @@ pod`. Since T-614, `--proxy https://` and `HTTPS_PROXY=https://` are a proxy of 
 
 ```sh
 cargo test --bin podnet cli::way
+cargo test -p podnet --test road_network
 ```
 
 ## Done
@@ -18690,7 +18691,9 @@ cargo test --bin podnet cli::way
 `src/cli/way.rs`; `networks::HTTPS_ROAD_VARIABLES`; `road_refusal` names no `https://`; `docs/egress.md`.
 `cargo test --bin podnet cli::way`: passed, with `an_https_egress_is_a_proxy_url_only_when_no_setting_is_lost` (6
 cases: no setting, the default port, a user, each of the three variables) and the alias test (`status` gives
-`--proxy`, `pod` gives `-x`). `cargo test --bin podnet`: 106 passed. No CI run.
+`--proxy`, `pod` gives `-x`). `cargo test --bin podnet`: 106 passed. `cargo test -p podnet --test road_network`: 5
+passed (`--egress https://user@H doctor`, and with `PODNET_HTTPS_PROXY_AUTH` or `PODNET_HTTPS_PROXY_VERSION` set:
+exit 64, the line names `--proxy https://USER:PASSWORD@HOST` and `--network`, no password). No CI run.
 
 # T-677: pod: `-x` does not percent-decode the user and the password of a proxy URL
 

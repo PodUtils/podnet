@@ -19295,7 +19295,10 @@ a program an address in place of a name.
 makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_PROXY`, `$HTTPS_PROXY` or
 `$HTTP_PROXY`. A pod with no upstream is a usage error (exit 64).
 
-* `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`.
+* `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`. Percent-encode `/ ? # @ : %` in the user and
+  the password (for example `%40` for `@`): the pod decodes them as the proxy of the process does, so one URL gives
+  the same credentials to each command (T-677). A bad escape is a usage error (exit 64) that does not show the
+  password. A user with no password sends Basic with an empty password.
 * `https://[user:pass@]host[:port]` (port 443 by default): an HTTP proxy over TLS. The pod opens TLS to the
   proxy, checks its certificate for `host`, and sends `CONNECT` on HTTP/1.1 inside the TLS; the user and the
   password go inside the TLS alone. The roots are those of podnet: `--ca-file FILE` of the pod (the only
@@ -19305,7 +19308,7 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   of the program, with one line: `could not reach the proxy https://HOST:PORT: TLS: ...`. The pod never
   sends the `CONNECT` in cleartext. In a chain, an `https://` hop is the last hop (the hops before it are
   SOCKS5); its TLS goes inside the tunnel of the hop in front of it. `https://unix:/path` is refused.
-  `podnet --egress https://... pod` gives the same hop.
+  `podnet --egress https://... pod` gives the same hop ([egress.md](egress.md)).
 * `socks5://unix:/path` and `http://unix:/path` (also `socks5h+unix:/path` and `http+unix:/path`): a proxy
   on a unix socket.
 * `tailscale:/path/to/tailscaled.sock`: a tailnet ([networks.md](networks.md)).
@@ -21226,13 +21229,18 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
   `--egress turn://...` gives one line that says that the TLS or TCP connection of the network is not a proxy of the process.
 * `devtunnel://` opens streams to ports of the tunnel host and is not a proxy. Use it with `podnet forward -L ... --network SPEC`.
   `--egress devtunnel://...` gives one line that says so.
-* `https://HOST[:PORT]` and `wstunnel:URL` open their own streams through a proxy over TLS or a wstunnel server. Use them
-  with `podnet forward -L ... --network SPEC`, a `networks:` entry of a router file, or `podnet net doctor --network SPEC`.
-  `--egress https://...` and `--egress wstunnel:...` give one line that says that the network is not a proxy of the
-  process or a hop of a pod. The proxy of the process takes `https://` with `--proxy` or `HTTPS_PROXY`
-  ([proxies.md](proxies.md)): TLS to the proxy, then CONNECT.
+* `wstunnel:URL` opens its own streams through a wstunnel server. Use it with `podnet forward -L ... --network SPEC`, a
+  `networks:` entry of a router file, or `podnet net doctor --network SPEC`. `--egress wstunnel:...` gives one line that
+  says that the network is not a proxy of the process or a hop of a pod.
+* `https://HOST[:PORT]` is a network of the registry (HTTP/2 or HTTP/1.1; credentials from `PODNET_HTTPS_PROXY_AUTH_FILE`
+  or `PODNET_HTTPS_PROXY_AUTH`) and also a proxy URL (HTTP/1.1; credentials in the URL; [proxies.md](proxies.md)).
+  `--egress https://HOST[:PORT]` of a command is `--proxy https://HOST[:PORT]`, and of `podnet pod` it is
+  `-x https://HOST[:PORT]` (T-676): TLS to the proxy, then CONNECT. When the spec names a user, or when
+  `PODNET_HTTPS_PROXY_AUTH_FILE`, `PODNET_HTTPS_PROXY_AUTH` or `PODNET_HTTPS_PROXY_VERSION` is set, a proxy URL would
+  lose that setting: `--egress` then gives one line that names `--proxy https://USER:PASSWORD@HOST[:PORT]` and
+  `--network`, and exits 64.
 * `vless://`, `ss://` and `wisp:` open their own streams through a VLESS, a Shadowsocks or a Wisp server. Use them as
-  `https://` and `wstunnel:`. `--egress` gives one line that names the network and `--network`.
+  `wstunnel:`. `--egress` gives one line that names the network and `--network`.
 * `warp` and `warp:identity=FILE` are networks of the registry: TCP and UDP through a WARP session, with names
   resolved inside the tunnel ([router.md](router.md), "WARP as a member"). Use them with
   `podnet forward --network warp` or in a `networks:` entry of a router file. `--egress warp` gives one line
@@ -21380,7 +21388,8 @@ podnet --no-proxy tunnel --url http://127.0.0.1:8080
   `https_proxy`, `ALL_PROXY`, `all_proxy`. A variable that is empty or does
   not parse is skipped. `--no-proxy` uses none.
 * Percent-encode `/ ? # @ :` in the user and the password of a proxy URL
-  (for example `%2F` for `/`).
+  (for example `%2F` for `/`). `podnet pod -x` decodes them the same way
+  (T-677).
 * `http://` uses `CONNECT`. `socks5://` resolves the name on this host;
   `socks5h://` gives the name to the proxy. podnet refuses `socks4://`.
 * `https://[USER:PASSWORD@]HOST[:PORT]` (port 443 by default) is a proxy
