@@ -27,20 +27,85 @@ fn test_tls(_: Option<&Path>) -> ProxyTls {
 fn each_scheme_of_an_upstream_has_its_kind() {
     use ProxyKind::*;
     let cases: &[(&str, ProxyKind, &str, &str)] = &[
-        ("socks5://127.0.0.1:1080", Socks5, "127.0.0.1:1080", "127.0.0.1:1080"),
-        ("socks5h://proxy.test:1080", Socks5, "proxy.test:1080", "proxy.test:1080"),
-        ("socks://proxy.test:1080", Socks5, "proxy.test:1080", "proxy.test:1080"),
-        ("proxy.test:1080", Socks5, "proxy.test:1080", "proxy.test:1080"),
-        ("http://proxy.test:8080", Http, "proxy.test:8080", "proxy.test:8080"),
-        ("https://proxy.test:8443", Https, "proxy.test:8443", "https://proxy.test:8443"),
-        ("https://u:p@proxy.test", Https, "proxy.test:443", "https://proxy.test:443"),
-        ("https://[::1]:8443", Https, "[::1]:8443", "https://[::1]:8443"),
+        (
+            "socks5://127.0.0.1:1080",
+            Socks5,
+            "127.0.0.1:1080",
+            "127.0.0.1:1080",
+        ),
+        (
+            "socks5h://proxy.test:1080",
+            Socks5,
+            "proxy.test:1080",
+            "proxy.test:1080",
+        ),
+        (
+            "socks://proxy.test:1080",
+            Socks5,
+            "proxy.test:1080",
+            "proxy.test:1080",
+        ),
+        (
+            "proxy.test:1080",
+            Socks5,
+            "proxy.test:1080",
+            "proxy.test:1080",
+        ),
+        (
+            "http://proxy.test:8080",
+            Http,
+            "proxy.test:8080",
+            "proxy.test:8080",
+        ),
+        (
+            "https://proxy.test:8443",
+            Https,
+            "proxy.test:8443",
+            "https://proxy.test:8443",
+        ),
+        (
+            "https://u:p@proxy.test",
+            Https,
+            "proxy.test:443",
+            "https://proxy.test:443",
+        ),
+        (
+            "https://[::1]:8443",
+            Https,
+            "[::1]:8443",
+            "https://[::1]:8443",
+        ),
         ("https://[::1]", Https, "[::1]:443", "https://[::1]:443"),
-        ("unix:/run/p.sock", Socks5, "unix:/run/p.sock", "unix:/run/p.sock"),
-        ("socks5h+unix:/run/p.sock", Socks5, "unix:/run/p.sock", "unix:/run/p.sock"),
-        ("http+unix:/run/p.sock", Http, "unix:/run/p.sock", "unix:/run/p.sock"),
-        ("http://unix:/run/p.sock", Http, "unix:/run/p.sock", "unix:/run/p.sock"),
-        ("tailscale:/run/ts.sock", Tailscale, "unix:/run/ts.sock", "unix:/run/ts.sock"),
+        (
+            "unix:/run/p.sock",
+            Socks5,
+            "unix:/run/p.sock",
+            "unix:/run/p.sock",
+        ),
+        (
+            "socks5h+unix:/run/p.sock",
+            Socks5,
+            "unix:/run/p.sock",
+            "unix:/run/p.sock",
+        ),
+        (
+            "http+unix:/run/p.sock",
+            Http,
+            "unix:/run/p.sock",
+            "unix:/run/p.sock",
+        ),
+        (
+            "http://unix:/run/p.sock",
+            Http,
+            "unix:/run/p.sock",
+            "unix:/run/p.sock",
+        ),
+        (
+            "tailscale:/run/ts.sock",
+            Tailscale,
+            "unix:/run/ts.sock",
+            "unix:/run/ts.sock",
+        ),
         ("netbird:1081", Socks5, "127.0.0.1:1081", "127.0.0.1:1081"),
         ("direct", Direct, "direct", "direct"),
     ];
@@ -89,7 +154,10 @@ async fn an_https_upstream_sends_tls_first_never_the_connect() {
     // 0x16: the content type of a TLS handshake record (RFC 8446, 5.1).
     assert_eq!(bytes.first(), Some(&0x16), "{bytes:?}");
     let text = String::from_utf8_lossy(&bytes);
-    assert!(!text.contains("CONNECT") && !text.contains("secret"), "{text}");
+    assert!(
+        !text.contains("CONNECT") && !text.contains("secret"),
+        "{text}"
+    );
     assert!(
         err.contains(&format!("https://localhost:{port}")) && err.contains("TLS"),
         "{err}"
@@ -118,7 +186,9 @@ async fn the_tls_of_a_chained_https_hop_goes_inside_the_tunnel() {
         let mut rest = vec![0u8; head[4] as usize + 2];
         peer.read_exact(&mut rest).await.unwrap();
         kept.lock().unwrap().0 = rest;
-        peer.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+        peer.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+            .await
+            .unwrap();
         let mut buf = [0u8; 4096];
         if let Ok(n) = peer.read(&mut buf).await {
             kept.lock().unwrap().1.extend_from_slice(&buf[..n]);
@@ -128,9 +198,14 @@ async fn the_tls_of_a_chained_https_hop_goes_inside_the_tunnel() {
         Proxy::parse(&format!("socks5://127.0.0.1:{port}")).unwrap(),
         Proxy::parse("https://proxy.test:8443").unwrap(),
     ];
-    assert!(connect_upstream_async(&chain, "target.test:80").await.is_err());
+    assert!(connect_upstream_async(&chain, "target.test:80")
+        .await
+        .is_err());
     let (asked, after) = seen.lock().unwrap().clone();
-    assert!(String::from_utf8_lossy(&asked).starts_with("proxy.test"), "{asked:?}");
+    assert!(
+        String::from_utf8_lossy(&asked).starts_with("proxy.test"),
+        "{asked:?}"
+    );
     assert_eq!(after.first(), Some(&0x16), "{after:?}");
     assert!(!String::from_utf8_lossy(&after).contains("CONNECT"));
 }

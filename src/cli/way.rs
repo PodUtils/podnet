@@ -228,8 +228,8 @@ fn pod_hops(
         }
         // T-643: an HTTPS proxy is a hop of the pod: TLS to the proxy, then
         // CONNECT. A form that the hop does not take stays a road.
-        let https_hop = network.road() == Some("https")
-            && podnet_netns::upstream::Proxy::parse(spec).is_ok();
+        let https_hop =
+            network.road() == Some("https") && podnet_netns::upstream::Proxy::parse(spec).is_ok();
         if let (Some(road), false) = (network.road(), https_hop) {
             return Err(road_refusal(&network.label(), road));
         }

@@ -235,7 +235,10 @@ async fn the_door_of_a_pod_reaches_an_https_upstream_over_tls() {
         .iter()
         .filter(|c| c.authorization == basic && c.target == target)
         .count();
-    assert!(carried >= 3, "the three streams with the right roots: {carried}");
+    assert!(
+        carried >= 3,
+        "the three streams with the right roots: {carried}"
+    );
 }
 
 /// TLS roots that cannot be used stop the pod before the program starts:
@@ -249,16 +252,9 @@ fn roots_that_cannot_be_used_stop_the_pod_with_exit_78() {
     std::fs::write(&garbage, "not a certificate\n").unwrap();
     let garbage = garbage.display().to_string();
     for (file, words) in [(&missing, "no-such-ca.pem"), (&garbage, "garbage.pem")] {
-        let out: Output = pod(&[
-            "-x",
-            "https://127.0.0.1:9",
-            "--ca-file",
-            file,
-            "--",
-            "true",
-        ])
-        .output()
-        .unwrap();
+        let out: Output = pod(&["-x", "https://127.0.0.1:9", "--ca-file", file, "--", "true"])
+            .output()
+            .unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(78), "{file}: {err}");
         assert!(
@@ -372,8 +368,14 @@ async fn a_program_in_a_pod_reaches_its_target_through_an_https_upstream() {
     let heads = heads.lock().unwrap().clone();
     assert!(!heads.is_empty());
     for head in heads {
-        assert!(head.starts_with("CONNECT 192.0.2.7:8776 HTTP/1.1"), "{head}");
-        assert!(head.contains(&format!("Proxy-Authorization: {basic}")), "{head}");
+        assert!(
+            head.starts_with("CONNECT 192.0.2.7:8776 HTTP/1.1"),
+            "{head}"
+        );
+        assert!(
+            head.contains(&format!("Proxy-Authorization: {basic}")),
+            "{head}"
+        );
     }
 }
 

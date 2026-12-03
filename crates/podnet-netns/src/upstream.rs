@@ -188,7 +188,10 @@ impl Proxy {
         // An https:// proxy with no port is on 443, as the proxy of the
         // process (T-614).
         let no_port = !hostport.contains(':') || hostport.ends_with(']');
-        let (host, port) = match (kind == ProxyKind::Https && no_port, hostport.rsplit_once(':')) {
+        let (host, port) = match (
+            kind == ProxyKind::Https && no_port,
+            hostport.rsplit_once(':'),
+        ) {
             (true, _) => (hostport, "443"),
             (false, Some(pair)) => pair,
             (false, None) => bail!("proxy {spec:?} needs host:port"),
@@ -632,11 +635,17 @@ where
     while !buf.ends_with(b"\r\n\r\n") {
         let n = stream.read(&mut byte).await?;
         if n == 0 {
-            bail!("the proxy {} closed the connection during CONNECT {target}", proxy.shown());
+            bail!(
+                "the proxy {} closed the connection during CONNECT {target}",
+                proxy.shown()
+            );
         }
         buf.push(byte[0]);
         if buf.len() > 8192 {
-            bail!("the answer of the proxy {} to CONNECT is too large", proxy.shown());
+            bail!(
+                "the answer of the proxy {} to CONNECT is too large",
+                proxy.shown()
+            );
         }
     }
     let text = String::from_utf8_lossy(&buf);
