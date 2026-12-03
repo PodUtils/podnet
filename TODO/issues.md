@@ -524,22 +524,22 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #842 | [qa 0.4.0-beta.22] service remove: the line with no root says "or as an administrator on Windows" | closed: T-706 done (`5bf251d4`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-706 |
 | #843 | [qa 0.4.0-beta.22] link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" | open | T-707 |
 | #844 | [qa 0.4.0-beta.22] autostart add: the error line tries and names launchctl (macOS) on a Linux host | closed: T-708 done (`836dc80d`, `5632c7c8`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-708 |
-| #845 | [qa 0.4.0-beta.22] doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 | open | T-709 |
+| #845 | [qa 0.4.0-beta.22] doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 | closed: T-709 done (`1c014684`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-709 |
 | #846 | [qa 0.4.0-beta.22] pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" | closed: T-710 done (`b32e12c9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-710 |
-| #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | open | T-711 |
-| #848 | [qa 0.4.0-beta.22] --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 | open | T-712 |
+| #847 | [qa 0.4.0-beta.22] bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict | closed: T-711 done (`3caa72e9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-711 |
+| #848 | [qa 0.4.0-beta.22] --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 | closed: T-712 done (`612b2fcc`, `271fb9a1`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-712 |
 | #849 | [qa 0.4.0-beta.22] QA pass: a local build for the pass needs the feature `release` | closed: T-713 done (a fault of the setup of the pass: the binary had no `--features release`; the record commit, 2026-12-03) | T-713 |
-| #850 | [qa 0.4.0-beta.22] rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word | open | T-714 |
-| #851 | [qa 0.4.0-beta.22] offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" | open | T-715 |
-| #852 | [qa 0.4.0-beta.22] forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value | open | T-716 |
+| #850 | [qa 0.4.0-beta.22] rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word | closed: T-714 done (`d492b4a7`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-714 |
+| #851 | [qa 0.4.0-beta.22] offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" | closed: T-715 done (`231f4e92`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-715 |
+| #852 | [qa 0.4.0-beta.22] forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value | closed: T-716 done (`3a3dc063`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-716 |
 | #853 | [qa 0.4.0-beta.22] link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 | open | T-717 |
 | #854 | [qa 0.4.0-beta.22] link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' | open | T-718 |
 | #855 | [qa 0.4.0-beta.22] link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times | open | T-719 |
 | #856 | [qa 0.4.0-beta.22] link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door | open | T-720 |
 | #857 | [qa 0.4.0-beta.22] link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss | open | T-721 |
 | #858 | [qa 0.4.0-beta.22] link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step | closed: T-723 done (`5c178ffe`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-723 |
-| #859 | [qa 0.4.0-beta.22] net proxy: a malformed --import value exits 1, not 64 | open | T-724 |
-| #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | open | T-725 |
+| #859 | [qa 0.4.0-beta.22] net proxy: a malformed --import value exits 1, not 64 | closed: T-724 done (`623284b9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-724 |
+| #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | closed: T-725 done (`623284b9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-725 |
 | #861 | [qa 0.4.0-beta.22] serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server | open | T-726 |
 | #862 | [qa 0.4.0-beta.22] wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 | open | T-727 |
 | #863 | [qa 0.4.0-beta.22] cover: no help or document gives the keys of the --script TOML; a user cannot start the cover | open | T-728 |

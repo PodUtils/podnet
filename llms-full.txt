@@ -19468,9 +19468,10 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   through the first upstream, which must be SOCKS5. BIND gets `0x07`. `--early-reply` answers a CONNECT
   before the dial (see [proxies.md](proxies.md), "Early reply").
 
-At the start, the pod connects to each upstream (a 2 s limit). An upstream that does not answer gives the
-line `warning: the upstream ... does not answer (...); each connection of the program through it fails with
-ECONNREFUSED`. The program still runs. Each TCP `connect` through that upstream fails with `ECONNREFUSED`;
+At the start, the pod connects to the upstream, the first hop of a chain (a 2 s limit). The pod does not
+probe a later hop of a chain: the hop in front of it reaches it, not this host. An upstream that does not
+answer gives the line `warning: the upstream ... does not answer (...); each connection of the program
+through it fails with ECONNREFUSED`. The program still runs. Each TCP `connect` through that upstream fails with `ECONNREFUSED`;
 it does not wait for the time limit of the program. On the netns-kernel backend the connect works and the
 connection is reset: the line then ends with `is reset`. `direct` gets no line.
 
