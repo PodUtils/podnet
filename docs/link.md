@@ -833,7 +833,11 @@ no byte lost and no new session.
   `=`. The range is 10 minutes to 72 hours (the ceiling of `pod-session`). A window out of the range, or another form, exits 64
   with one line.
 * Give `--resume` at both ends. The listener names its window in the first record, and the dialer waits as long as the listener
-  keeps the session. A dialer with `--resume` and a listener without it do not agree on the bytes: the link does not start.
+  keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
+  * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give
+    --resume at both ends`.
+  * A listener with `--resume` and a dialer without it: `the peer did not start with the preface of pod-link version 1`. The
+    listener logs `a carrier could not join a session`.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.

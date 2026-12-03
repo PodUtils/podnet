@@ -34,7 +34,8 @@ pub(crate) struct ResumeArgs {
     /// streams then go on with no byte lost and no new session. WINDOW is N,
     /// Ns, Nm or Nh (seconds, minutes, hours), from 10m to 72h; --resume
     /// with no value is 10m. A window out of the range exits 64. Give it
-    /// at both ends. With a list in --carrier (tcp,ws,dns) the first
+    /// at both ends: with --resume at one end only, the dialer exits 69.
+    /// With a list in --carrier (tcp,ws,dns) the first
     /// carrier opens the session, and a resume takes the cheapest carrier
     /// that answers: the cost class of `link carriers`, then the order of
     /// the list. When the window ends, the dialer exits 69.

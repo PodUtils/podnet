@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::anyhow;
-use pod_session::client::{self, Outcome};
+use pod_session::client::{self, Found, Outcome};
 use pod_session::keep::Keeper;
 use pod_session::record::RefuseCode;
 use pod_session::resume;
@@ -165,6 +165,18 @@ pub fn expired(end: &End, window: Duration) -> Option<ResumeExpired> {
     Some(ResumeExpired { window, reason })
 }
 
+/// The far end opened no resumable session: `pod-session` would pass the
+/// bytes as they are, with no resume (T-701, GitHub #837). `first` is the
+/// first byte of the far end; `None` when it sent nothing in
+/// `client::FIRST_BYTE_WAIT` or closed the carrier. Exit 69.
+fn no_layer(first: Option<u8>) -> anyhow::Error {
+    let why = match first {
+        Some(_) => "the listener has no --resume: it did not open a resumable session",
+        None => "the listener opened no resumable session: it sent nothing",
+    };
+    failure(format!("{why}; give --resume at both ends"))
+}
+
 fn failure(why: impl std::fmt::Display) -> anyhow::Error {
     exit::fault(Fault::Unavailable, anyhow!("{why}"))
 }
@@ -206,6 +218,9 @@ impl Session {
         let client = client::start(first, Ask::New, layer, &mut OsEntropy)
             .await
             .map_err(failure)?;
+        if let Found::Plain { first } = client.found() {
+            return Err(no_layer(*first));
+        }
         let (app, app_end) = tokio::io::duplex(PIPE);
         let task = tokio::spawn(async move {
             resume::run(client, app_end, connect, note, &mut OsEntropy).await
