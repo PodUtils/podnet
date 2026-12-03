@@ -382,12 +382,14 @@ of this road: it is `via` of `pod-egress` (PodUtils/podcrates).
   code.example:22: 407 Proxy Authentication Required; ...`.
 * The status of the link has the scheme, the spec, the form of the credentials (`file`, `variable` or `none`) and
   the versions offered. It has no user and no password.
-* `--egress https://...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process. The
-  proxy of the process (`--proxy`, `HTTPS_PROXY`) does not take `https://` ([proxies.md](proxies.md)).
+* `--egress https://...` refuses the network by name: it is not a proxy of the process or a hop of a pod. The
+  proxy of the process (`--proxy`, `HTTPS_PROXY`) takes `https://` as a proxy over TLS, with the credentials in
+  its URL and CONNECT on HTTP/1.1 ([proxies.md](proxies.md)). `podnet pod -x https://` does not open TLS
+  (T-643).
 * `podnet net doctor --network https://HOST:PORT` adds the row of the network: `ok` when the TLS handshake with the
   proxy passes, `fail` with the hop when it does not. The row holds no credential.
-* Tests use a stand-in proxy on the loopback with a CA of the test (`src/networks/road_stand.rs`,
-  `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
+* Tests use the stand-in proxy of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`, `src/networks/via_tests.rs`, `tests/road_network.rs`). They need no account.
 
 ## wstunnel: `wstunnel:wss://HOST[:PORT]`
 
@@ -425,8 +427,8 @@ names the target. The server dials the target before it answers. podnet has no c
 * `--egress wstunnel:...` and `podnet pod -x` refuse the network by name: it is not a proxy of the process.
 * `podnet net doctor --network wstunnel:wss://HOST` adds the row of the network: `ok` when the server takes the
   connection, `fail` with the hop when it does not. The row holds no secret.
-* Tests use a stand-in wstunnel server on the loopback with a CA of the test (`src/networks/road_stand.rs`). The
-  run against the binary of wstunnel is a test of `pod-egress`.
+* Tests use the stand-in wstunnel server of `pod-egress` (feature `standin`) on the loopback with a CA of the test
+  (`src/networks/egress_stand.rs`). The run against the binary of wstunnel is a test of `pod-egress`.
 * Not in the network: the HTTP/2 transport of wstunnel, a reverse tunnel, and UDP.
 
 ## VLESS: `vless://HOST:PORT?type=ws&security=tls&path=/PATH`
@@ -462,8 +464,8 @@ has no code of this road: it is `vless` of `pod-egress` (PodUtils/podcrates).
   the ID (`file` or `variable`). It has no ID.
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the server takes the connection, `fail`
   with the hop when it does not. The row holds no ID.
-* Tests use a stand-in VLESS server on the loopback (`src/networks/servers_stand.rs`,
-  `src/networks/servers/tests.rs`, `tests/road_network.rs`).
+* Tests use the stand-in VLESS server of `pod-egress` (feature `standin`) on the loopback
+  (`src/networks/servers/tests.rs`, `tests/road_network.rs`).
 * Not in the network: early data (0-RTT), UDP, and the VMess and Trojan protocols.
 
 Proof: `cargo test --workspace -- vless_dialer_`, `tests/road_network.rs`, and the `live.yml` step
@@ -503,7 +505,8 @@ The address of the target goes in the first chunk, and the server dials it. podn
   no password.
 * `podnet net doctor --network ss://HOST:PORT` adds the row of the network: `ok` when the server takes the TCP
   connection, `fail` with the hop when it does not. The row holds no key.
-* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/servers_stand.rs`).
+* Tests use a stand-in Shadowsocks server of the AEAD form on the loopback (`src/networks/egress_stand.rs`). The
+  stand-in of `pod-egress` serves one connection and does not dial a target, so this one stays in podnet.
 * Not in the network: the WebSocket of an Outline server, UDP, and a plugin.
 
 Proof: `cargo test --workspace -- shadowsocks_dialer_`, `tests/road_network.rs`, and the `live.yml` step
@@ -539,7 +542,7 @@ dials it. podnet has no code of this road: it is `wisp` of `pod-egress` (PodUtil
   each stream).
 * `podnet net doctor --network SPEC` adds the row of the network: `ok` when the connection opens, `fail` with the
   hop when it does not.
-* Tests use a stand-in Wisp server of version 2 on the loopback (`src/networks/servers_stand.rs`).
+* Tests use the stand-in Wisp server of `pod-egress` (feature `standin`) on the loopback, over `ws://`.
 * Not in the network: UDP streams, and the password and key extensions of Wisp version 2.
 
 Proof: `cargo test --workspace -- wisp_dialer_`, `tests/road_network.rs`, and the `live.yml` step

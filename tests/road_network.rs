@@ -2,28 +2,70 @@
 //! `--network vless://...`, `--network ss://...` and `--network wisp:...`
 //! (T-127): a TCP stream goes through a forward proxy over TLS, a wstunnel
 //! server, a VLESS server, a Shadowsocks server or a Wisp server. The
-//! servers are the stand-ins of `src/networks/road_stand.rs` and
-//! `src/networks/servers_stand.rs` on the loopback, with a CA that
-//! `--ca-file` gives: no public server and no account. The secrets come from
-//! the environment, never from `argv`.
+//! servers are the stand-ins of `pod-egress` (feature `standin`, T-639) and
+//! the Shadowsocks server of `src/networks/egress_stand.rs` on the loopback,
+//! with a CA that `--ca-file` gives: no public server and no account. The
+//! secrets come from the environment, never from `argv`.
 
 mod test_host;
 
 #[path = "../src/networks/turn_mock.rs"]
 mod turn_mock;
 
-#[path = "../src/networks/road_stand.rs"]
-mod road_stand;
-
-#[path = "../src/networks/servers_stand.rs"]
-mod servers_stand;
+#[path = "../src/networks/egress_stand.rs"]
+mod egress_stand;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use road_stand as stand;
+use egress_stand as stand;
+use pod_egress::standin::wstunnel as wst_stand;
+use pod_egress::standin::{self, via as proxy_stand, vless as vless_stand, wisp as wisp_stand};
+
+/// The user of the proxy stand-in.
+const USER: &str = "proxy-user";
+/// The password of the proxy stand-in (a made-up value).
+const PASSWORD: &str = "proxy-secret-for-tests";
+/// The path prefix of the wstunnel stand-in (a made-up value).
+const PREFIX: &str = "prefix-secret-for-tests";
+/// The path of the WebSocket of the Wisp stand-in.
+const WISP_PATH: &str = "/wisp/";
+
+/// A forward proxy over TLS: CONNECT on HTTP/1.1 with Basic of
+/// [`USER`]:[`PASSWORD`].
+async fn https_proxy() -> proxy_stand::Stand {
+    let plan = proxy_stand::Plan {
+        alpn: vec![b"http/1.1".to_vec()],
+        mode: proxy_stand::Mode::Carry,
+        credentials: Some((USER.into(), PASSWORD.into())),
+    };
+    proxy_stand::start(stand::server_config(), plan)
+        .await
+        .unwrap()
+}
+
+/// A wstunnel server over TLS that takes the prefix [`PREFIX`] alone.
+async fn wstunnel() -> wst_stand::Stand {
+    let wst = wst_stand::Wst {
+        restrict: Some(PREFIX.into()),
+        ..wst_stand::Wst::v11()
+    };
+    wst_stand::start(wst, Some(stand::server_config()))
+        .await
+        .unwrap()
+}
+
+/// A Wisp server of version 2.1 that confirms each stream, with no TLS.
+async fn wisp() -> wisp_stand::Stand {
+    let confirm = pod_egress::wisp::packet::ext::CONFIRM;
+    let speaks = wisp_stand::Speaks::V2 {
+        extensions: vec![(confirm, Vec::new())],
+        refuse: None,
+    };
+    wisp_stand::Stand::start(speaks, 64).await.unwrap()
+}
 
 /// The variables of the roads and of the proxy of the host are removed
 /// first, so that the host's own do not reach the command.
@@ -45,6 +87,8 @@ fn podnet(sub: &[&str], args: &[&str]) -> Command {
         "https_proxy",
         "ALL_PROXY",
         "all_proxy",
+        "NO_PROXY",
+        "no_proxy",
         "SSL_CERT_FILE",
         "RUST_LOG",
     ] {
@@ -85,34 +129,33 @@ fn files(dir: &tempfile::TempDir, secret: &str) -> (String, String) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tcp_forward_goes_through_each_road_of_pod_egress() {
     test_host::need_loopback!();
-    let echo = stand::echo().await;
-    let (proxy, wst) = (stand::https_proxy().await, stand::wstunnel().await);
-    let (vless, ss) = (
-        servers_stand::vless().await,
-        servers_stand::shadowsocks().await,
-    );
-    let wisp = servers_stand::wisp().await;
-    let line = format!("{}:{}", stand::USER, stand::PASSWORD);
-    let key = format!(
-        "{}:{}",
-        servers_stand::SS_METHOD,
-        servers_stand::SS_PASSWORD
-    );
+    let echo = standin::echo().await.unwrap();
+    let echo_at = format!("127.0.0.1:{}", echo.port);
+    let (proxy, wst) = (https_proxy().await, wstunnel().await);
+    let vless = vless_stand::ws_server(stand::server_config())
+        .await
+        .unwrap();
+    let (ss, wisp) = (stand::shadowsocks().await, wisp().await);
+    let line = format!("{USER}:{PASSWORD}");
+    let key = format!("{}:{}", stand::SS_METHOD, stand::SS_PASSWORD);
     let roads = [
         (
-            format!("https://{}", proxy.addr),
+            format!("https://127.0.0.1:{}", proxy.port),
             "PODNET_HTTPS_PROXY_AUTH_FILE",
             line.as_str(),
         ),
         (
-            format!("wstunnel:wss://{}", wst.addr),
+            format!("wstunnel:wss://127.0.0.1:{}", wst.port),
             "PODNET_WSTUNNEL_SECRET_FILE",
-            stand::PREFIX,
+            PREFIX,
         ),
         (
-            format!("vless://{}?type=ws&security=tls&path=%2Fvless", vless.addr),
+            format!(
+                "vless://127.0.0.1:{}?type=ws&security=tls&path=%2Fws",
+                vless.port
+            ),
             "PODNET_VLESS_ID_FILE",
-            servers_stand::VLESS_ID,
+            vless_stand::ID,
         ),
         (
             format!("ss://{}", ss.addr),
@@ -121,7 +164,7 @@ async fn a_tcp_forward_goes_through_each_road_of_pod_egress() {
         ),
         // A Wisp server takes no secret: the file is not read.
         (
-            format!("wisp:wss://{}{}", wisp.stand.addr, servers_stand::WISP_PATH),
+            format!("wisp:ws://127.0.0.1:{}{WISP_PATH}", wisp.port),
             "PODNET_UNUSED_FILE",
             "no-secret-of-wisp",
         ),
@@ -130,7 +173,7 @@ async fn a_tcp_forward_goes_through_each_road_of_pod_egress() {
         let dir = tempfile::tempdir().unwrap();
         let (ca, file) = files(&dir, secret);
         let port = free_tcp_port();
-        let listen = format!("127.0.0.1:{port}={echo}");
+        let listen = format!("127.0.0.1:{port}={echo_at}");
         let args = [
             "-L",
             &listen,
@@ -151,21 +194,12 @@ async fn a_tcp_forward_goes_through_each_road_of_pod_egress() {
         stdout.read_line(&mut first).unwrap();
         assert!(first.starts_with("podnet: forward"), "{network}: {first:?}");
         let label = match network.split_once('?') {
-            Some((at, _)) => format!("{at}/vless"),
+            Some((at, _)) => format!("{at}/ws"),
             None => network.clone(),
         };
         assert!(first.contains(&format!("via {label}")), "{first:?}");
         for text in ["first", "second"] {
-            let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            client
-                .set_read_timeout(Some(Duration::from_secs(15)))
-                .unwrap();
-            client.write_all(text.as_bytes()).unwrap();
-            let mut back = vec![0u8; text.len()];
-            client
-                .read_exact(&mut back)
-                .expect("an echo through the road");
-            assert_eq!(back, text.as_bytes());
+            echo_through(port, text);
         }
         let _ = child.0.kill();
         let mut output = first;
@@ -184,15 +218,121 @@ async fn a_tcp_forward_goes_through_each_road_of_pod_egress() {
             "a secret is in the output: {output}"
         );
     }
-    for (seen, road) in [
-        (&proxy.seen, "https"),
-        (&wst.seen, "wstunnel"),
-        (&vless.seen, "vless"),
-        (&ss.seen, "ss"),
-        (&wisp.stand.seen, "wisp"),
+    for (count, road) in [
+        (proxy.seen.connects().len(), "https"),
+        (wst.seen.lock().unwrap().targets.len(), "wstunnel"),
+        (vless.seen.targets.lock().unwrap().len(), "vless"),
+        (ss.seen.lock().unwrap().targets.len(), "ss"),
+        (wisp.seen.lock().unwrap().connects.len(), "wisp"),
     ] {
-        assert_eq!(seen.lock().unwrap().targets.len(), 2, "{road}");
+        assert_eq!(count, 2, "{road}");
     }
+}
+
+/// One connection to the listener of a forward at `port`: the banner of the
+/// echo, then `text` back.
+fn echo_through(port: u16, text: &str) {
+    let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .unwrap();
+    client.write_all(text.as_bytes()).unwrap();
+    let mut back = vec![0u8; standin::BANNER.len() + text.len()];
+    client
+        .read_exact(&mut back)
+        .expect("an echo through the road");
+    assert_eq!(&back[..standin::BANNER.len()], standin::BANNER);
+    assert_eq!(&back[standin::BANNER.len()..], text.as_bytes());
+}
+
+/// A case of the proxy of the process: the flag or the variable, its value,
+/// whether `--ca-file` gives the CA of the proxy, and the words of the
+/// failure (none: the stream carries the bytes).
+type ProxyCase<'a> = (&'a str, &'a str, bool, Option<&'a str>);
+
+/// T-614: the proxy of the process takes `https://` (`--proxy`,
+/// `HTTPS_PROXY`): TLS to the proxy with the roots of `--ca-file`, then
+/// CONNECT with Basic inside the TLS. A proxy whose CA the roots do not hold,
+/// and wrong credentials, end the stream with a line that names the proxy;
+/// no password is in the output.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_proxy_of_the_process_takes_an_https_proxy() {
+    test_host::need_loopback!();
+    let echo = standin::echo().await.unwrap();
+    let proxy = https_proxy().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (ca, _) = files(&dir, "unused");
+    let at = format!("127.0.0.1:{}", proxy.port);
+    let right = format!("https://{USER}:{PASSWORD}@{at}");
+    let wrong = format!("https://{USER}:hunter2@{at}");
+    let cases: [ProxyCase<'_>; 4] = [
+        ("--proxy", &right, true, None),
+        ("HTTPS_PROXY", &right, true, None),
+        ("--proxy", &right, false, Some("TLS")),
+        ("--proxy", &wrong, true, Some("407")),
+    ];
+    for (given, value, with_ca, fails) in cases {
+        let port = free_tcp_port();
+        let listen = format!("127.0.0.1:{port}=127.0.0.1:{}", echo.port);
+        let mut args = vec!["-L", &listen, "--run-for", "60"];
+        if with_ca {
+            args.extend(["--ca-file", &ca]);
+        }
+        let mut cmd = podnet(&["forward"], &args);
+        match given {
+            "--proxy" => cmd.env("PODNET_PROXY", value),
+            variable => cmd.env(variable, value),
+        };
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = Proc(cmd.spawn().unwrap());
+        let mut stdout = BufReader::new(child.0.stdout.take().unwrap());
+        let mut first = String::new();
+        stdout.read_line(&mut first).unwrap();
+        assert!(first.starts_with("podnet: forward"), "{given}: {first:?}");
+        match fails {
+            None => echo_through(port, "through the proxy of the process"),
+            Some(_) => {
+                let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                client
+                    .set_read_timeout(Some(Duration::from_secs(15)))
+                    .unwrap();
+                let _ = client.write_all(b"x");
+                let mut back = Vec::new();
+                let _ = client.read_to_end(&mut back);
+                assert!(!back.starts_with(standin::BANNER), "{given}: an echo");
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+        let _ = child.0.kill();
+        let mut output = first;
+        stdout.read_to_string(&mut output).unwrap();
+        let mut err = String::new();
+        let mut stderr = child.0.stderr.take().unwrap();
+        stderr.read_to_string(&mut err).unwrap();
+        output.push_str(&err);
+        if let Some(words) = fails {
+            assert!(
+                err.contains(words) && err.contains(&format!("https://{at}")),
+                "{given} {words}: {err}"
+            );
+        }
+        assert!(
+            !output.contains(PASSWORD) && !output.contains("hunter2"),
+            "{given}: a password is in the output: {output}"
+        );
+    }
+    let basic = proxy_stand::Plan {
+        credentials: Some((USER.into(), PASSWORD.into())),
+        ..proxy_stand::Plan::new()
+    }
+    .basic();
+    let carried = proxy
+        .seen
+        .connects()
+        .iter()
+        .filter(|c| c.authorization == basic)
+        .count();
+    assert_eq!(carried, 2, "the two streams with the right credentials");
 }
 
 /// A case of a fault: the spec, the variables, and the text that the line
@@ -306,23 +446,23 @@ fn doctor_row(network: &str, ca: &str, variable: &str, file: &str) -> serde_json
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn net_doctor_has_a_row_for_each_road_that_names_the_hop() {
     test_host::need_loopback!();
-    let (proxy, wst) = (stand::https_proxy().await, stand::wstunnel().await);
+    let (proxy, wst) = (https_proxy().await, wstunnel().await);
     let dir = tempfile::tempdir().unwrap();
-    let line = format!("{}:{}", stand::USER, stand::PASSWORD);
+    let line = format!("{USER}:{PASSWORD}");
     let (ca, auth) = files(&dir, &line);
     let dir2 = tempfile::tempdir().unwrap();
-    let (_, prefix) = files(&dir2, stand::PREFIX);
+    let (_, prefix) = files(&dir2, PREFIX);
     let closed = free_tcp_port();
     let rows = [
         (
-            format!("https://{}", proxy.addr),
+            format!("https://127.0.0.1:{}", proxy.port),
             "PODNET_HTTPS_PROXY_AUTH_FILE",
             auth.clone(),
             "ok",
             "",
         ),
         (
-            format!("wstunnel:wss://{}", wst.addr),
+            format!("wstunnel:wss://127.0.0.1:{}", wst.port),
             "PODNET_WSTUNNEL_SECRET_FILE",
             prefix.clone(),
             "ok",
@@ -355,10 +495,7 @@ async fn net_doctor_has_a_row_for_each_road_that_names_the_hop() {
             "{row}"
         );
         let text = row.to_string();
-        assert!(
-            !text.contains(stand::PASSWORD) && !text.contains(stand::PREFIX),
-            "{text}"
-        );
+        assert!(!text.contains(PASSWORD) && !text.contains(PREFIX), "{text}");
     }
 }
 
@@ -369,27 +506,34 @@ async fn net_doctor_has_a_row_for_each_road_that_names_the_hop() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn net_doctor_has_a_row_for_each_server_road_that_names_the_hop() {
     test_host::need_loopback!();
-    let (vless, ss) = (
-        servers_stand::vless().await,
-        servers_stand::shadowsocks().await,
-    );
-    let wisp = servers_stand::wisp().await;
-    let key = format!(
-        "{}:{}",
-        servers_stand::SS_METHOD,
-        servers_stand::SS_PASSWORD
-    );
+    let vless = vless_stand::ws_server(stand::server_config())
+        .await
+        .unwrap();
+    let (ss, wisp) = (stand::shadowsocks().await, wisp().await);
+    let key = format!("{}:{}", stand::SS_METHOD, stand::SS_PASSWORD);
     let (dir, dir2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (ca, id) = files(&dir, servers_stand::VLESS_ID);
+    let (ca, id) = files(&dir, vless_stand::ID);
     let (_, key_file) = files(&dir2, &key);
     let closed = free_tcp_port();
-    let vless_at = |at: String| format!("vless://{at}?type=ws&security=tls&path=%2Fvless");
+    let vless_at = |at: String| format!("vless://{at}?type=ws&security=tls&path=%2Fws");
     let (id_var, key_var) = ("PODNET_VLESS_ID_FILE", "PODNET_SHADOWSOCKS_KEY_FILE");
-    let wisp_at = |at: String| format!("wisp:wss://{at}{}", servers_stand::WISP_PATH);
+    let wisp_at = |at: String| format!("wisp:ws://{at}{WISP_PATH}");
     let rows = [
-        (vless_at(vless.addr.to_string()), id_var, &id, "ok", ""),
+        (
+            vless_at(format!("127.0.0.1:{}", vless.port)),
+            id_var,
+            &id,
+            "ok",
+            "",
+        ),
         (format!("ss://{}", ss.addr), key_var, &key_file, "ok", ""),
-        (wisp_at(wisp.stand.addr.to_string()), id_var, &id, "ok", ""),
+        (
+            wisp_at(format!("127.0.0.1:{}", wisp.port)),
+            id_var,
+            &id,
+            "ok",
+            "",
+        ),
         (
             vless_at(format!("127.0.0.1:{closed}")),
             id_var,
@@ -424,7 +568,7 @@ async fn net_doctor_has_a_row_for_each_server_road_that_names_the_hop() {
         );
         let text = row.to_string();
         assert!(
-            !text.contains(servers_stand::VLESS_ID) && !text.contains(servers_stand::SS_PASSWORD),
+            !text.contains(vless_stand::ID) && !text.contains(stand::SS_PASSWORD),
             "{text}"
         );
     }

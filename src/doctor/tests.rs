@@ -458,6 +458,11 @@ fn the_ssh_relay_proxy_is_the_flag_then_the_resolved_proxy() {
     );
     // No proxy is a direct dial.
     assert_eq!(choose_proxy(None, None), Ok(None));
+    // T-614: a proxy inside TLS keeps its scheme, so that the probe opens TLS.
+    assert_eq!(
+        choose_proxy(None, Some(&parsed("https://tls.example:8443"))),
+        Ok(Some("https://tls.example:8443".into()))
+    );
 }
 
 // T-322: the probe sends CONNECT with no credentials, so it takes an HTTP

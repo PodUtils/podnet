@@ -1,6 +1,7 @@
 //! `vless://`, `ss://` and `wisp:` (T-127): the specs, the secrets, and a
-//! dial through each road against the stand-ins of `servers_stand.rs` on the
-//! loopback, with the CA of the stands as the only root.
+//! dial through each road against the stand-ins of `pod-egress` (feature
+//! `standin`, T-639) and the Shadowsocks server of `egress_stand.rs` on the
+//! loopback, with the CA of the stand-ins as the only root.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -9,9 +10,11 @@ use std::time::Duration;
 use base64::Engine as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::super::road_stand;
-use super::super::servers_stand as stand;
-use super::super::via_tests::{round_trip, stand_tls, vars};
+use pod_egress::standin::{vless as vless_stand, wisp as wisp_stand};
+use pod_egress::wisp::packet::ext;
+
+use super::super::egress_stand as stand;
+use super::super::via_tests::{echo, round_trip, stand_tls, vars};
 use super::super::*;
 use super::{SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE};
 use crate::dialers::Direct;
@@ -37,9 +40,25 @@ async fn up_road(
     }
 }
 
-/// The spec of the VLESS stand at `at`.
-fn vless_spec(at: std::net::SocketAddr) -> String {
-    format!("vless://{at}?type=ws&security=tls&path=%2Fvless")
+/// The spec of the VLESS stand-in at `at`.
+fn vless_spec(at: &str) -> String {
+    format!("vless://{at}?type=ws&security=tls&path=%2Fws")
+}
+
+/// The path of the WebSocket of the Wisp stand-in (it takes any path).
+const WISP_PATH: &str = "/wisp/";
+/// The DATA packets that the Wisp stand-in buffers for each stream.
+const WISP_BUFFER: u32 = 64;
+
+/// A Wisp server of version 2.1 that confirms each stream, with no TLS.
+async fn wisp_server() -> wisp_stand::Stand {
+    let speaks = wisp_stand::Speaks::V2 {
+        extensions: vec![(ext::CONFIRM, Vec::new())],
+        refuse: None,
+    };
+    wisp_stand::Stand::start(speaks, WISP_BUFFER)
+        .await
+        .expect("the Wisp stand-in")
 }
 
 /// A stream through `link` to `target`: the bytes of `text` go, and the
@@ -272,15 +291,19 @@ async fn a_server_road_secret_fault_names_the_variable_and_hides_the_value() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn vless_dialer_through_a_stand_in_server() {
     pod_testkit::need_loopback!();
-    let (server, echo) = (stand::vless().await, road_stand::echo().await);
-    let spec = vless_spec(server.addr);
+    let server = vless_stand::ws_server(stand::server_config())
+        .await
+        .expect("the VLESS stand-in");
+    let echo = echo().await;
+    let at = format!("127.0.0.1:{}", server.port);
+    let spec = vless_spec(&at);
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("id");
-    std::fs::write(&file, format!("{}\n", stand::VLESS_ID)).unwrap();
+    std::fs::write(&file, format!("{}\n", vless_stand::ID)).unwrap();
     let file = file.to_str().unwrap();
     for (given, form) in [
         (vars(&[(VLESS_ID_FILE, file)]), "file"),
-        (vars(&[(VLESS_ID, stand::VLESS_ID)]), "variable"),
+        (vars(&[(VLESS_ID, vless_stand::ID)]), "variable"),
     ] {
         let link = up_road(&spec, &given, None)
             .await
@@ -289,20 +312,23 @@ async fn vless_dialer_through_a_stand_in_server() {
         assert_eq!(link.status["transport"], "a WebSocket", "{}", link.status);
         assert_eq!(
             link.way.as_ref().unwrap().label(),
-            format!("vless://{}/vless", server.addr)
+            format!("vless://{at}/ws")
         );
-        assert!(!link.status.to_string().contains(stand::VLESS_ID));
-        round_trip(&link, echo, b"through VLESS").await.unwrap();
+        assert!(!link.status.to_string().contains(vless_stand::ID));
+        round_trip(&link, echo.port, b"through VLESS")
+            .await
+            .unwrap();
     }
-    assert_eq!(server.seen.lock().unwrap().targets.len(), 2);
+    assert_eq!(server.seen.targets.lock().unwrap().len(), 2);
     let link = up_road(&spec, &vars(&[(VLESS_ID, "another-id")]), None)
         .await
         .unwrap();
-    let err = exchange(&link, Target::new("127.0.0.1", echo.port()), b"x")
+    let err = exchange(&link, Target::new("127.0.0.1", echo.port), b"x")
         .await
         .expect_err("a wrong ID");
     assert!(err.contains("refused the ID"), "{err}");
-    assert_eq!(server.seen.lock().unwrap().refused, 1);
+    // The stand-in dials the target of the right ID alone.
+    assert_eq!(server.seen.targets.lock().unwrap().len(), 2);
 }
 
 /// `METHOD:PASSWORD` from a file and from a variable, and the `ss://` URI
@@ -310,7 +336,7 @@ async fn vless_dialer_through_a_stand_in_server() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn shadowsocks_dialer_through_a_stand_in_server() {
     pod_testkit::need_loopback!();
-    let (server, echo) = (stand::shadowsocks().await, road_stand::echo().await);
+    let (server, echo) = (stand::shadowsocks().await, echo().await);
     let spec = format!("ss://{}", server.addr);
     let key = format!("{}:{}", stand::SS_METHOD, stand::SS_PASSWORD);
     let userinfo = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&key);
@@ -331,14 +357,14 @@ async fn shadowsocks_dialer_through_a_stand_in_server() {
         assert_eq!(link.status["method"], stand::SS_METHOD, "{}", link.status);
         assert_eq!(link.way.as_ref().unwrap().label(), spec);
         assert!(!link.status.to_string().contains(stand::SS_PASSWORD));
-        round_trip(&link, echo, b"through Shadowsocks")
+        round_trip(&link, echo.port, b"through Shadowsocks")
             .await
             .unwrap();
     }
     assert_eq!(server.seen.lock().unwrap().targets.len(), 3);
     let wrong = vars(&[(SHADOWSOCKS_KEY, "aes-256-gcm:hunter2")]);
     let link = up_road(&spec, &wrong, None).await.unwrap();
-    let err = exchange(&link, Target::new("127.0.0.1", echo.port()), b"x")
+    let err = exchange(&link, Target::new("127.0.0.1", echo.port), b"x")
         .await
         .expect_err("a wrong password");
     assert!(!err.contains("hunter2"), "{err}");
@@ -351,22 +377,22 @@ async fn shadowsocks_dialer_through_a_stand_in_server() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wisp_dialer_through_a_stand_in_server() {
     pod_testkit::need_loopback!();
-    let (server, echo) = (stand::wisp().await, road_stand::echo().await);
-    let at = server.stand.addr;
-    let spec = format!("wisp:wss://{at}{}", stand::WISP_PATH);
+    let (server, echo) = (wisp_server().await, echo().await);
+    let spec = format!("wisp:ws://127.0.0.1:{}{WISP_PATH}", server.port);
     let link = up_road(&spec, &vars(&[]), None)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(link.status["version"], "2.1", "{}", link.status);
     assert_eq!(link.status["confirms"], true, "{}", link.status);
     assert_eq!(link.way.as_ref().unwrap().label(), spec);
-    round_trip(&link, echo, b"first through Wisp")
+    round_trip(&link, echo.port, b"first through Wisp")
         .await
         .unwrap();
-    round_trip(&link, echo, b"second through Wisp")
+    round_trip(&link, echo.port, b"second through Wisp")
         .await
         .unwrap();
-    assert_eq!(*server.connections.lock().unwrap(), 1, "one WebSocket");
+    let upgrades = || server.seen.lock().unwrap().headers.len();
+    assert_eq!(upgrades(), 1, "one WebSocket");
     let closed = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -375,11 +401,15 @@ async fn wisp_dialer_through_a_stand_in_server() {
         .await
         .expect_err("a refused target");
     assert!(err.contains("0x44"), "{err}");
-    server.close_all.notify_waiters();
+    server.end_all().await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    round_trip(&link, echo, b"after the close").await.unwrap();
-    assert_eq!(*server.connections.lock().unwrap(), 2, "a new WebSocket");
-    assert_eq!(server.stand.seen.lock().unwrap().targets.len(), 3);
+    round_trip(&link, echo.port, b"after the close")
+        .await
+        .unwrap();
+    assert_eq!(upgrades(), 2, "a new WebSocket");
+    let to_echo = |c: &&(u32, String, u16)| c.2 == echo.port;
+    let connects = server.seen.lock().unwrap().connects.clone();
+    assert_eq!(connects.iter().filter(to_echo).count(), 3, "{connects:?}");
 }
 
 /// A server that does not answer fails at `up`, and the line starts with
@@ -394,8 +424,8 @@ async fn a_server_road_with_no_server_fails_at_up_and_names_the_hop() {
         .port();
     for (spec, given, hop) in [
         (
-            vless_spec(format!("127.0.0.1:{port}").parse().unwrap()),
-            vars(&[(VLESS_ID, stand::VLESS_ID)]),
+            vless_spec(&format!("127.0.0.1:{port}")),
+            vars(&[(VLESS_ID, vless_stand::ID)]),
             "the VLESS server",
         ),
         (

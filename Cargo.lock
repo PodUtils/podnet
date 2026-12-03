@@ -2728,9 +2728,11 @@ name = "pod-egress"
 version = "0.87.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.87.0#59a87c93e40e61e7764b585f416639f4a27ff490"
 dependencies = [
+ "aes-gcm 0.11.1",
  "base64",
  "blake3",
  "bytes",
+ "chacha20poly1305",
  "hkdf 0.13.0",
  "hmac 0.13.0",
  "http",

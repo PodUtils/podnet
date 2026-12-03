@@ -343,7 +343,7 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
                 None => spec.clone(),
             };
             bail!(
-                "--proxy (or PODNET_PROXY) {shown:?} has no scheme; give http://, socks5:// or socks5h://HOST:PORT"
+                "--proxy (or PODNET_PROXY) {shown:?} has no scheme; give http://, https://, socks5:// or socks5h://HOST:PORT"
             );
         }
         for secret in Proxy::secret_parts(spec) {

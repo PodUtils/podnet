@@ -90,7 +90,7 @@ docs/networks.md 36f396629b run  [needs ssh-keygen] the passwd shim, then ssh-ke
 docs/pods.md 6fab913969 live-manual each line needs a proxy of the user or the internet; proxy:3128, /run/proxy.sock and ./static-binary are placeholders
 docs/pods.md 441ddc0e98 scenario [needs curl] a SOCKS5 stand-in at 127.0.0.1:1080 and ./program (curl of http://web.test/); n.a. with no pod backend
 
-docs/proxies.md 5cac6b1d15 live-manual tunnels in the foreground; $PROXY_URL is the proxy of the user
+docs/proxies.md d66cd51772 live-manual tunnels in the foreground; $PROXY_URL is the proxy of the user, proxy.example and /etc/corp-root.pem are placeholders
 docs/proxies.md 5b065c3f7f live-manual a quick tunnel and WARP; /etc/corp-root.pem is a placeholder
 
 docs/relay.md 4bbc510365 live-manual the relay service of pod-services; <connect token> and NAME are placeholders; two hosts

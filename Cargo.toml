@@ -390,6 +390,11 @@ pod-wormhole = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0",
 pod-derp = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0", features = ["standin"] }
 # The stand-in of the S3 API on the loopback (tests/link_s3.rs).
 pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0", features = ["s3-standin"] }
+# The stand-ins of the far ends of the roads: a forward proxy over TLS, a
+# wstunnel server, VLESS, Wisp and Shadowsocks servers, an echo target
+# (src/networks/via_tests.rs, src/networks/servers/tests.rs,
+# tests/road_network.rs; T-639).
+pod-egress = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0", features = ["standin", "shadowsocks"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 

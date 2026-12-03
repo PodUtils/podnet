@@ -40,6 +40,10 @@ pub fn connect_tunnel(
 
 /// Open a CONNECT tunnel, optionally authenticating to the proxy.
 ///
+/// The tunnel is a plain [`TcpStream`]: an `https://` proxy (TLS to the
+/// proxy) is refused with [`io::ErrorKind::InvalidInput`] and the one line
+/// of `pod-proxy`. The async [`dialer_via`] takes it.
+///
 /// A `Proxy-Authorization: Basic` header is sent when credentials are given,
 /// and a Digest answer when the proxy asks for Digest. Proxies that require
 /// it answer `407` rather than `403`, and the status is surfaced so a
@@ -102,10 +106,13 @@ pub fn proxy_of(
 }
 
 /// The async dialer that reaches each target through `proxy` (its names
-/// by the system resolver).
+/// by the system resolver). An `https://` proxy gets TLS with the roots of
+/// the process (`--ca-file`, `SSL_CERT_FILE`; T-614): take its stream with
+/// `Dialer::stream`, as `Dialer::tcp` gives plain TCP alone.
 pub fn dialer_via(proxy: pod_proxy::Proxy) -> pod_proxy::Dialer {
     let settings = pod_proxy::Settings::new(APP, pod_proxy::ProxyChoice::Via(proxy));
     pod_proxy::Dialer::new(settings, Arc::new(pod_proxy::resolve::System::new()))
+        .with_proxy_tls(crate::trust::context().clone(), crate::trust::ws_trust())
 }
 
 /// The error of a dial as an error of I/O: a refusal of the proxy is

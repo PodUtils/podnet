@@ -37,7 +37,8 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 * `https://HOST[:PORT]` and `wstunnel:URL` open their own streams through a proxy over TLS or a wstunnel server. Use them
   with `podnet forward -L ... --network SPEC`, a `networks:` entry of a router file, or `podnet net doctor --network SPEC`.
   `--egress https://...` and `--egress wstunnel:...` give one line that says that the network is not a proxy of the
-  process or a hop of a pod. The proxy of the process does not take `https://` ([proxies.md](proxies.md)).
+  process or a hop of a pod. The proxy of the process takes `https://` with `--proxy` or `HTTPS_PROXY`
+  ([proxies.md](proxies.md)): TLS to the proxy, then CONNECT.
 * `vless://`, `ss://` and `wisp:` open their own streams through a VLESS, a Shadowsocks or a Wisp server. Use them as
   `https://` and `wstunnel:`. `--egress` gives one line that names the network and `--network`.
 * `warp` and `warp:identity=FILE` are networks of the registry: TCP and UDP through a WARP session, with names
@@ -111,7 +112,7 @@ is in [networks.md](networks.md).
 | The protocol of the proxy | CONNECT of RFC 9110 (section 9.3.6) and of RFC 9113 (section 8.5), over TLS | 2026-11-26 |
 | The protocol of wstunnel | the WebSocket transport of erebe/wstunnel 9.1 to 11 (its token, its path prefix) | 2026-11-26 |
 | The client | `pod-egress` of PodUtils/podcrates (features `via` and `wstunnel`), at the tag of `Cargo.toml` | 2026-11-26 |
-| The test servers | stand-ins on the loopback (`src/networks/road_stand.rs`); the runs against wstunnel and Caddy are tests of `pod-egress` | 2026-11-26 |
+| The test servers | the stand-ins of `pod-egress` (feature `standin`) on the loopback, with the CA of `src/networks/egress_stand.rs`; the runs against wstunnel and Caddy are tests of `pod-egress` | 2026-12-03 |
 
 ## VLESS, Shadowsocks and Wisp
 
@@ -138,7 +139,7 @@ service `ss` of a peer, reached through `forward -L PORT=peer:FP/ss` ([link.md](
 | The protocol of Shadowsocks | the AEAD form of shadowsocks.org and SIP022 (Shadowsocks 2022); the URI of SIP002 | 2026-11-26 |
 | The protocol of Wisp | the Wisp protocol of Mercury Workshop, versions 1 and 2 (`protocol.md`) | 2026-11-26 |
 | The client | `pod-egress` of PodUtils/podcrates (features `vless`, `shadowsocks` and `wisp`), at the tag of `Cargo.toml` | 2026-11-26 |
-| The test servers | stand-ins on the loopback (`src/networks/servers_stand.rs`); the published vectors of each protocol are tests of `pod-egress` | 2026-11-26 |
+| The test servers | the stand-ins of `pod-egress` (feature `standin`) on the loopback, and the Shadowsocks server of `src/networks/egress_stand.rs`; the published vectors of each protocol are tests of `pod-egress` | 2026-12-03 |
 
 ## TURN servers
 

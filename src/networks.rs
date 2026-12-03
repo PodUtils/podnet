@@ -722,9 +722,7 @@ impl Network for SpecNetwork {
 #[cfg(test)]
 mod devtunnel_tests;
 #[cfg(test)]
-mod road_stand;
-#[cfg(test)]
-mod servers_stand;
+mod egress_stand;
 #[cfg(test)]
 mod tailscale_tests;
 #[cfg(test)]

@@ -12,9 +12,10 @@
 //!
 //! `NO_PROXY` (or `no_proxy`) names the targets that do not use the proxy,
 //! `--proxy`'s too, by the rules of [`rules`]. A proxy can be HTTP
-//! (`CONNECT`, Basic or Digest) or SOCKS5 (`socks5://` resolves the name on
-//! this host, `socks5h://` gives the name to the proxy), on TCP, on a Unix
-//! socket or at a command. A direct dial resolves the name with the chain
+//! (`CONNECT`, Basic or Digest), HTTP inside TLS (`https://`, with the roots
+//! of podnet) or SOCKS5 (`socks5://` resolves the name on this host,
+//! `socks5h://` gives the name to the proxy), on TCP, on a Unix socket or at
+//! a command (`https://` is on TCP alone). A direct dial resolves the name with the chain
 //! of [`crate::resolve`] and races its addresses (RFC 8305). Each dial is
 //! one decision `egress` of [`crate::decisions`].
 //!
@@ -228,17 +229,25 @@ fn dialer_and_resolver(proxy: pod_proxy::ProxyChoice) -> (Dialer, Arc<pod_dns::R
     let mut settings = Settings::new("podnet", proxy);
     settings.lowat = None;
     let plain = crate::resolve::plain();
-    let doh_dial = Dialer::new(settings.clone(), plain.clone())
+    let doh_dial = with_proxy_tls(Dialer::new(settings.clone(), plain.clone()))
         .with_proxy_resolver(plain.clone())
         .with_observer(counters());
     if pod_core::Dial::names_inside(&doh_dial) {
         crate::resolve::note_names_inside();
     }
     let resolver = Arc::new(crate::resolve::with_doh(Arc::new(doh_dial)));
-    let dialer = Dialer::new(settings, resolver.clone())
+    let dialer = with_proxy_tls(Dialer::new(settings, resolver.clone()))
         .with_proxy_resolver(plain)
         .with_observer(counters());
     (dialer, resolver)
+}
+
+/// T-614: `dialer` with the TLS of an `https://` proxy: the context of the
+/// process and the trust of its roots (`--ca-file`, `SSL_CERT_FILE`), as for
+/// each other TLS server of podnet. The CONNECT and its credentials go inside
+/// the TLS alone.
+fn with_proxy_tls(dialer: Dialer) -> Dialer {
+    dialer.with_proxy_tls(crate::trust::context().clone(), crate::trust::ws_trust())
 }
 
 /// The proxy for `host:port`, after `NO_PROXY`, or `None` for a direct
