@@ -270,6 +270,9 @@ fn scheme_and_host(scheme: &str, rest: &str) -> String {
 mod early;
 pub use early::{socks5_hop, Handshake, RefusedHook, UpstreamRefused};
 
+mod chain;
+pub use chain::{check_chain, hop_as_given};
+
 pub(crate) mod silent;
 
 mod tls;
@@ -362,16 +365,13 @@ pub async fn connect_upstream_with(
     handshake: Handshake,
 ) -> Result<Upstream> {
     let (first, rest) = chain.split_first().context("no proxy configured")?;
+    // T-710: the pod checks the chain before the start; a caller that did
+    // not gets the same line here.
+    check_chain(chain)?;
     if first.kind == ProxyKind::Direct {
-        if !rest.is_empty() {
-            bail!("direct cannot be chained with a proxy hop");
-        }
         return Ok(Box::new(connect_direct(target).await?));
     }
     if first.kind == ProxyKind::Tailscale {
-        if !rest.is_empty() {
-            bail!("a tailscale hop cannot be chained with a proxy hop");
-        }
         let path = first
             .unix_path
             .as_deref()
@@ -392,13 +392,6 @@ pub async fn connect_upstream_with(
         };
     }
     for (i, hop) in chain.iter().enumerate().take(chain.len() - 1) {
-        if hop.kind != ProxyKind::Socks5 {
-            bail!(
-                "chaining needs SOCKS5 hops; {} is {:?}",
-                hop.endpoint(),
-                hop.kind
-            );
-        }
         let next = &chain[i + 1];
         // A hop in front of the last one is confirmed before the bytes of
         // the next hop: at most pipelined.

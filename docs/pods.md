@@ -77,7 +77,10 @@ makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_P
   before the program starts (exit 78). A proxy whose certificate the roots do not sign fails each connect
   of the program, with one line: `could not reach the proxy https://HOST:PORT: TLS: ...`. The pod never
   sends the `CONNECT` in cleartext. In a chain, an `https://` hop is the last hop (the hops before it are
-  SOCKS5); its TLS goes inside the tunnel of the hop in front of it. `https://unix:/path` is refused.
+  SOCKS5); its TLS goes inside the tunnel of the hop in front of it. A chain with an `https://` or
+  `http://` hop before another hop stops the pod before the program starts: exit 64, with one line that
+  names the hop (`the hop https://HOST:PORT cannot come before another hop; ...`). `https://unix:/path` is
+  refused.
   `podnet --egress https://... pod` gives the same hop ([egress.md](egress.md)).
 * `socks5://unix:/path` and `http://unix:/path` (also `socks5h+unix:/path` and `http+unix:/path`): a proxy
   on a unix socket.
