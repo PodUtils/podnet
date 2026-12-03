@@ -92,3 +92,6 @@ uuid = { version = "1", features = ["v4", "serde"] }
 pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0", features = ["refused"] }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
+# The stand-in of an ACME CA on the loopback (T-645): a whole order in the
+# tests of the glue. The feature is for the tests alone.
+pod-acme = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0", features = ["standin"] }

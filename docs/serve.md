@@ -122,6 +122,13 @@ podnet git serve --root ./repos --anon-read \
   URL; another URL exits 64). `--ca-file` gives the roots of a test CA, for
   example Pebble. The requests to the CA use `--proxy` and `--egress` as
   each other client of podnet.
+* `--acme-email ADDRESS` gives the account a contact (`mailto:ADDRESS`,
+  RFC 8555): the CA can then warn about the end of a certificate. Give one
+  e-mail address (`LOCAL@DOMAIN`, no `,` and no `?`); another text exits
+  64. A new account gets the contact; an account that exists takes it at
+  the next order. With no `--acme-email`, the account has no contact. A
+  contact that the CA refuses ends the first order (exit 69), and the line
+  names the contact.
 * podnet keeps the account key and the certificate in
   `acme/HOST-DIGEST/` of the state directory: each directory has mode 0700,
   `account.key` and `DOMAIN.pem` (the key and the chain in one file) have
@@ -141,15 +148,15 @@ podnet git serve --root ./repos --anon-read \
 
 | Exit | Cause |
 | --- | --- |
-| 64 | A DOMAIN that TLS-ALPN-01 cannot prove (an IP address, a wildcard, a name with no dot, a bad label), a `--listen` that is not `tcp://ADDR:PORT`, an `--acme-directory` that is not `https://`, `--acme` with `--at` or `--ingress peer:`. |
+| 64 | A DOMAIN that TLS-ALPN-01 cannot prove (an IP address, a wildcard, a name with no dot, a bad label), a `--listen` that is not `tcp://ADDR:PORT`, an `--acme-directory` that is not `https://`, an `--acme-email` that is not one e-mail address, `--acme` with `--at` or `--ingress peer:`. |
 | 69 | `--listen` cannot be bound, or the first order failed: the CA refused, gave a problem or did not answer. The line names the CA and the step (`the directory`, `the account`, `the order`, `the challenge`, `the authorization of DOMAIN`, `the finalization`, `the certificate`). |
 | 71 | The state of ACME cannot be kept or read (no private directory). |
 | 78 | No state directory (`PODNET_STATE_DIR=none`): a restart must find the certificate. |
 | 124 | The first order did not end in 600 s. |
 
-The account has no contact email: `pod-acme` sends none (T-129).
-
-Proof: `cargo test -p podnet-serve --lib acme`, and the `live.yml` step "HTTPS with a certificate of ACME (Pebble)".
+Proof: `cargo test -p podnet-serve --lib acme` (with a whole order against the stand-in CA of `pod-acme`: TLS-ALPN-01 on the
+listener, the kept chain, the contact of the account, a refused contact; T-645), and the `live.yml` step "HTTPS with a
+certificate of ACME (Pebble)".
 
 `podnet serve` serves only the files in `--dir`:
 

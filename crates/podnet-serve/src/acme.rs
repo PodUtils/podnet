@@ -4,7 +4,8 @@
 //! The client is `pod-acme` of PodUtils/podcrates (RFC 8555). This module
 //! holds the parts of podnet:
 //!
-//! * the check of the name ([`check_domain`]);
+//! * the check of the name ([`check_domain`]) and of the contact of the
+//!   account ([`contact`], `--acme-email`);
 //! * the place of the state: the state directory ([`places`]). The crate
 //!   keeps `acme/HOST-DIGEST/account.key` and `acme/HOST-DIGEST/NAME.pem`
 //!   there: each directory has mode 0700, each file mode 0600;
@@ -31,7 +32,7 @@ use tokio_rustls::TlsAcceptor;
 
 pub use pod_acme::certs::Leaf;
 pub use pod_acme::client::Http;
-pub use pod_acme::{about, lets_encrypt, renew_at, utc, Acme, Failed, REQUEST};
+pub use pod_acme::{about, lets_encrypt, renew_at, utc, Acme, Contact, Failed, REQUEST};
 pub use pod_tls::server::Served;
 
 /// The limit of one TLS handshake of a visitor or of the CA.
@@ -101,6 +102,13 @@ pub fn check_domain(given: &str) -> Result<String> {
     Ok(name)
 }
 
+/// The contact of the account for `--acme-email ADDRESS`: one e-mail
+/// address, as `mailto:` of RFC 8555. A bad address exits 64.
+pub fn contact(address: &str) -> Result<Contact> {
+    Contact::mailto(address)
+        .map_err(|why| exit::fault(Fault::Usage, anyhow::anyhow!("--acme-email: {why}")))
+}
+
 /// The places of the state of ACME: the state directory `state`. With no
 /// state directory (`PODNET_STATE_DIR=none`), `--acme` is refused (exit
 /// 78): a restart must find the certificate, else each start asks the CA
@@ -120,13 +128,21 @@ pub fn places(state: Option<PathBuf>) -> Result<Vec<PathBuf>> {
 
 /// The client of `name` at the CA of `directory` (Let's Encrypt with
 /// `None`), through `http`, its state in `places`, its events to the log of
-/// podnet.
-pub fn open(name: &str, directory: Option<&str>, http: Http, places: &[PathBuf]) -> Result<Acme> {
+/// podnet. The account has `contacts` (`--acme-email`): a new account gets
+/// them, and an account that exists takes the ones that it lacks.
+pub fn open(
+    name: &str,
+    directory: Option<&str>,
+    http: Http,
+    places: &[PathBuf],
+    contacts: Vec<Contact>,
+) -> Result<Acme> {
     let events = podnet_core::decisions::report().events;
-    Acme::new(name, directory, http, places, events).map_err(|failed| match failed {
+    let acme = Acme::new(name, directory, http, places, events).map_err(|failed| match failed {
         Failed::Directory(_) => failure(failed).context("--acme-directory"),
         failed => failure(failed),
-    })
+    })?;
+    Ok(acme.with_contacts(contacts))
 }
 
 /// A failure of the crate with its exit code: 64 for a directory URL that

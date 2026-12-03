@@ -101,7 +101,7 @@ fn no_state_directory_and_a_bad_directory_url_are_refused() {
     let state = tempfile::tempdir().unwrap();
     let places = places(Some(state.path().to_path_buf())).unwrap();
     for directory in ["http://ca.test/dir", "ca.test/dir"] {
-        let err = open(NAME, Some(directory), http(), &places).unwrap_err();
+        let err = open(NAME, Some(directory), http(), &places, Vec::new()).unwrap_err();
         assert_eq!(code(&err), 64, "{directory}: {err:#}");
         assert!(
             format!("{err:#}").starts_with("--acme-directory: "),
@@ -115,7 +115,14 @@ async fn a_kept_certificate_is_served_with_no_order_and_renewed_30_days_before_i
     let state = tempfile::tempdir().unwrap();
     let places = places(Some(state.path().to_path_buf())).unwrap();
     // A CA that does not exist: an order would fail at once.
-    let acme = open(NAME, Some("https://ca.invalid/dir"), http(), &places).unwrap();
+    let acme = open(
+        NAME,
+        Some("https://ca.invalid/dir"),
+        http(),
+        &places,
+        Vec::new(),
+    )
+    .unwrap();
     let now = pod_acme::order::now_secs();
     keep_own(&acme, NAME, now);
     let served = Served::new(None);
@@ -143,7 +150,7 @@ async fn a_first_order_that_fails_exits_69_and_names_the_ca() {
     let state = tempfile::tempdir().unwrap();
     let places = places(Some(state.path().to_path_buf())).unwrap();
     let directory = silent_ca().await;
-    let acme = open(NAME, Some(&directory), http(), &places).unwrap();
+    let acme = open(NAME, Some(&directory), http(), &places, Vec::new()).unwrap();
     let now = pod_acme::order::now_secs();
     // Each kept file that cannot be served now: an order runs, and fails.
     for what in ["none", "expired", "another name", "not a pair"] {
@@ -196,7 +203,14 @@ async fn the_listener_serves_https_and_answers_the_challenge_of_the_ca_alone() {
     pod_testkit::need_loopback!();
     let state = tempfile::tempdir().unwrap();
     let places = places(Some(state.path().to_path_buf())).unwrap();
-    let acme = open(NAME, Some("https://ca.invalid/dir"), http(), &places).unwrap();
+    let acme = open(
+        NAME,
+        Some("https://ca.invalid/dir"),
+        http(),
+        &places,
+        Vec::new(),
+    )
+    .unwrap();
     let now = pod_acme::order::now_secs();
     let kept = keep_own(&acme, NAME, now);
     let served = Served::new(None);
@@ -262,5 +276,104 @@ async fn a_unix_or_malformed_listen_address_is_refused_with_64() {
     ] {
         let err = bind(listen).await.expect_err(listen);
         assert_eq!(code(&err), 64, "{listen}: {err:#}");
+    }
+}
+
+/// One rule for each address of `--acme-email`: one e-mail address goes in
+/// `mailto:`; each other text exits 64 and names the flag.
+#[test]
+fn an_acme_email_is_one_address_or_exits_64() {
+    let table: [(&str, Option<&str>); 7] = [
+        ("ops@example.org", Some("mailto:ops@example.org")),
+        (
+            "first.last+tls@files.example.com",
+            Some("mailto:first.last+tls@files.example.com"),
+        ),
+        ("", None),
+        ("ops", None),
+        ("a@example.org,b@example.org", None),
+        ("ops@example.org?subject=x", None),
+        ("ops@localhost", None),
+    ];
+    for (given, want) in table {
+        match (contact(given), want) {
+            (Ok(got), Some(want)) => assert_eq!(got.as_str(), want, "{given}"),
+            (Err(err), None) => {
+                assert_eq!(code(&err), 64, "{given}: {err:#}");
+                assert!(format!("{err:#}").starts_with("--acme-email: "), "{err:#}");
+            }
+            (got, want) => panic!("{given:?}: {:?}, not {want:?}", got.map(|c| c.to_string())),
+        }
+    }
+}
+
+/// A whole order against the stand-in CA of `pod-acme` (T-645): the
+/// listener of `serve_tls` answers TLS-ALPN-01, the chain of the CA is kept
+/// and served, and the account has the contact of `--acme-email`; a second
+/// start serves the kept chain with no new order. A contact that the CA
+/// refuses exits 69 and names it, and nothing is served.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn acme_with_a_test_directory_orders_with_the_contact() {
+    use pod_acme::standin::{Plan, Standin};
+    pod_testkit::need_loopback!();
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let email = "mailto:ops@example.org";
+    for refused in [false, true] {
+        let (listener, bound) = bind("tcp://127.0.0.1:0").await.unwrap();
+        let served = Served::new(None);
+        let tls = acceptor(served.clone()).unwrap();
+        let server = tokio::spawn(serve_tls(listener, tls, axum::Router::new()));
+        let mut plan = Plan::new(bound);
+        if refused {
+            plan.refused_contacts = vec![email.into()];
+        }
+        let standin = Standin::start(provider.clone(), plan).await.unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let places = places(Some(state.path().to_path_buf())).unwrap();
+        let acme_of = || {
+            let contacts = vec![contact("ops@example.org").unwrap()];
+            open(
+                NAME,
+                Some(&standin.directory),
+                standin.http().unwrap(),
+                &places,
+                contacts,
+            )
+            .unwrap()
+        };
+        let started = start(acme_of(), served.clone()).await;
+        let seen = standin.seen();
+        match (started, refused) {
+            (Ok((leaf, keep)), false) => {
+                keep.abort();
+                assert_eq!(leaf.names, [NAME]);
+                assert_eq!(
+                    served.current().unwrap().cert.len(),
+                    2,
+                    "the leaf and the CA"
+                );
+                assert_eq!(seen.accounts, [vec![email.to_string()]]);
+                assert_eq!(seen.validations, [(NAME.to_string(), Ok(()))]);
+                assert_eq!(seen.issued, [vec![NAME.to_string()]]);
+                let again = Served::new(None);
+                let (held, keep) = start(acme_of(), again.clone()).await.unwrap();
+                keep.abort();
+                assert_eq!(held, leaf, "the kept chain");
+                assert!(again.current().is_some());
+                assert_eq!(standin.seen().issued.len(), 1, "no new order");
+            }
+            (Err(err), true) => {
+                let text = format!("{err:#}");
+                assert_eq!(code(&err), 69, "{text}");
+                assert!(
+                    text.contains(&format!("refuses the contact {email}")),
+                    "{text}"
+                );
+                assert!(served.current().is_none(), "nothing is served");
+                assert!(seen.issued.is_empty(), "{seen:?}");
+            }
+            (got, refused) => panic!("refused {refused}: {:?}", got.map(|(leaf, _)| leaf.names)),
+        }
+        server.abort();
     }
 }
