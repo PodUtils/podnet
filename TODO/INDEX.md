@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**639 entries: 5 open, 7 partial, 23 blocked, 604 done.**
+**640 entries: 5 open, 8 partial, 23 blocked, 604 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 5 | 2 | 9 | 314 | 330 |
+| P2 | 5 | 3 | 9 | 314 | 331 |
 | P3 | 0 | 3 | 11 | 194 | 208 |
-| **All** | 5 | 7 | 23 | 604 | 639 |
+| **All** | 5 | 8 | 23 | 604 | 640 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -681,7 +681,8 @@ M8 Overlays, M9 Later.
 | [T-634](services.md) | P2 | L | M6 | feature | open | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
 | [T-635](fixes.md) | P2 | M | M5 | feature | open | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
-| [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
+| [T-637](pods.md) | P2 | M | M7 | chore | partial | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
 | [T-658](fixes.md) | P2 | S | M5 | defect | done | live: the documented download of tuic-server gives HTTP 404, because upstream deleted the pinned release |
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
+| [T-660](pods.md) | P2 | M | M7 | defect | open | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
