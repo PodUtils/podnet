@@ -19727,3 +19727,32 @@ A value of `--network` that no parser takes is a fault of the command line, not 
 ```sh
 cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
 ```
+
+# T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
+
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:127`: one line, the cause, the address once, the next step.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line of `link listen` names a probe of the loopback (and `::1`, which the command did not give) in place of the address of the command, and gives no step.
+
+## Premise
+
+- Read: the text of the issue. T-704 makes one text for a refused bind in the other commands.
+- Not read: the code of the TCP carriers of `link listen`.
+
+## Approach
+
+1. The TCP carriers of `link listen` give the text of T-704 for a refused bind: the address of the command once, the cause, and the step (the `unix` carrier, `podnet net doctor`).
+2. Add the rows of `link listen` (`tcp`, `ws`, `h2`) to the table test of T-704.
+
+## Prove
+
+```sh
+cargo test --workspace a_refused_bind_gives_one_text_in_each_command
+```
