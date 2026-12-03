@@ -18020,7 +18020,7 @@ cargo test -p podnet --test pod_log_format pod_log_format::each_podnet_pod_line_
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18078,6 +18078,25 @@ cargo test -p podnet --lib doctor::
 cargo test -p podnet --test doctor -- doctor_offline_and_private_only_dial_nothing_else doctor_scope_usage_errors_exit_64 doctor_json_keys_are_fixed
 ```
 
+## Done
+
+2026-12-03, commits `879fb8bc` and `640e2de7` (branch `doctor-offline`). `src/doctor/scope.rs` (`Scope`, `ProbeTarget`,
+`Probe`, `Gate`): each probe of the doctor asks the one gate before it dials, and the TCP, lookup and UDP dials go
+through it. `src/doctor/runner.rs` holds the run; `src/doctor/census.rs` the row `local`. `podnet doctor --offline`,
+`--private-only` and `--probe-target URL` (`src/cli/cmd/host.rs`); the keys `local` and `scope` of `--json`
+(`docs/protocol.md` section 9, `docs/doctor.md`, `docs/exit-codes.md`). Tests: `cargo test -p podnet --lib doctor::`
+40 passed, with `doctor::scope::tests::a_run_dials_nothing_outside_its_scope` (a whole run under each scope with a
+hook on the gate: `--offline` makes no dial, `--private-only` dials only its two loopback targets),
+`each_probe_dials_only_what_the_scope_allows` (the table of each probe in each scope) and
+`a_probe_target_is_a_url_with_a_host_and_a_port`. `cargo test -p podnet --test doctor` 11 passed, with
+`doctor_offline_and_private_only_dial_nothing_else` (the binary through a counting proxy and a loopback UDP socket as
+`PODNET_EDGE`: no CONNECT and no datagram under `--offline`, only `relay.internal:8443` under `--private-only`) and
+`doctor_scope_usage_errors_exit_64`. `--test doctor_derp` 2 passed, `--test doctor_ssh_relay` 8 passed, `--bin
+podnet` 103 passed, `--test contracts` 2 passed, `--test exit_contract` 11 passed. A finding fixed in the work: the
+first error line of a `--probe-target` URL with user info repeated the password; the line now names no part of the
+URL. Not measured: a packet capture (the acceptance of GitHub #811); the STUN and DoH dials are proven by the hook
+of the gate only, not on the wire.
+
 # T-638: Take podcrates v0.87.0
 
 **Source:** PodUtils/podcrates release `v0.87.0` (tag at `59a87c9`): it carries the asks of podnet #779 to #783
@@ -18119,4 +18138,38 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 ```sh
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
+```
+
+# T-651: test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host
+
+**Source:** the work of T-635 (2026-12-03): one run of `cargo test -p podnet --test doctor` failed in this test.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`tests/doctor.rs`, `doctor_quick_ends_in_the_limit`, asserts that `podnet doctor --quick` ends in less than 17 s of
+wall time. On 2026-12-03 one run of the whole file failed at that line (`tests/doctor.rs:450`) on a host with 4 CPUs
+and a load of 6 (other builds ran in parallel). The same test alone passed in 15.38 s, and the whole file passed on
+the next run (11 passed, 24.65 s).
+
+## Premise
+
+- Read: the comment of the test gives 14.88 s alone and 2.30 s more under the load of the full suite (2026-11-21).
+- Not measured: the wall time of the failed run (the output of the test printed the document, and the grep of the
+  run cut the line of the time), and whether the time is in the launch or in the run of 13.5 s.
+
+## Approach
+
+1. Measure the launch and the run apart (the `start` and `report` marks of the trace) under a load of 6 on 4 CPUs.
+2. If the run keeps its 13.5 s and only the launch grows, bound the run in the test (the document holds no time; add
+   one, or read the trace), not the wall time.
+
+## Prove
+
+```sh
+cargo test -p podnet --test doctor -- doctor_quick_ends_in_the_limit
 ```

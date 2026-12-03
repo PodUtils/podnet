@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**637 entries: 5 open, 7 partial, 23 blocked, 602 done.**
+**638 entries: 5 open, 7 partial, 23 blocked, 603 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 5 | 2 | 9 | 312 | 328 |
-| P3 | 0 | 3 | 11 | 194 | 208 |
-| **All** | 5 | 7 | 23 | 602 | 637 |
+| P2 | 4 | 2 | 9 | 313 | 328 |
+| P3 | 1 | 3 | 11 | 194 | 209 |
+| **All** | 5 | 7 | 23 | 603 | 638 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -679,7 +679,8 @@ M8 Overlays, M9 Later.
 | [T-632](fixes.md) | P3 | S | M5 | defect | done | pod: --log-format json does not apply to the podnet pod: lines |
 | [T-633](services.md) | P2 | L | M6 | feature | open | route: add and remove a guest wire at run time over the control socket, one socket for each guest (GitHub #805) |
 | [T-634](services.md) | P2 | L | M6 | feature | open | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
-| [T-635](fixes.md) | P2 | M | M5 | feature | open | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
+| [T-635](fixes.md) | P2 | M | M5 | feature | done | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
+| [T-651](fixes.md) | P3 | S | M5 | defect | open | test: `doctor_quick_ends_in_the_limit` takes more than 17 s on a loaded host |
