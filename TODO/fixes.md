@@ -19697,3 +19697,33 @@ The LOSS text is the raw text of the TLS library, with a link for programmers of
 ```sh
 cargo test --workspace a_loss_line_names_the_close_in_the_words_of_podnet
 ```
+
+# T-722: net doctor: a bad --network spec gives a fail row and exits 0, not 64
+
+**Source:** the work of T-698 (2026-12-03): `podnet net doctor --network bogus://x` shows a row `fail` for the spec and exits 0. `podnet forward --network bogus://x` exits 64 for the same value. `man exit-status` 64: a bad command line, a bad value.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A value of `--network` that no parser takes is a fault of the command line, not a verdict of a check of the host. The doctor reports it as a row and exits 0.
+
+## Premise
+
+- Read: the report of the work of T-698. `docs/exit-codes.md:26` (a doctor gives 1 when no leg works; its job is the check).
+- Not read: the code of `net doctor`.
+
+## Approach
+
+1. Parse each `--network` before the checks: a spec that does not parse exits 64 with the line of `forward --network`.
+2. A spec that parses and does not work keeps its row (`fail`) and the exit code of the doctor.
+3. A table test: a bad spec exits 64; a good spec to a dead proxy gives a `fail` row.
+
+## Prove
+
+```sh
+cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
+```
