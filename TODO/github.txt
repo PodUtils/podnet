@@ -535,13 +535,13 @@
 834 issue closed
 835 issue closed
 836 issue closed
-837 issue open
+837 issue closed
 838 issue closed
 839 issue closed
 840 issue closed
 841 issue closed
 842 issue closed
-843 issue open
+843 issue closed
 844 issue closed
 845 issue closed
 846 issue closed
@@ -554,7 +554,7 @@
 853 issue closed
 854 issue closed
 855 issue closed
-856 issue open
+856 issue closed
 857 issue closed
 858 issue closed
 859 issue closed
@@ -567,3 +567,5 @@
 866 issue open
 867 issue open
 868 issue open
+869 issue open
+870 issue open
