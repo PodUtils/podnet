@@ -189,3 +189,75 @@ async fn a_part_that_ended_before_the_end_keeps_its_row() {
         assert_eq!(git.verdict, Verdict::Ok, "{git:?}");
     }
 }
+
+// T-709: a loopback `http://` relay has no TLS. Its path, its leg
+// `http2+relay` and the road `relay` follow TCP only, and the verdict of the
+// run follows the leg. The stand-in relay is a TCP listener; the closed
+// port is a socket that is bound and does not listen.
+#[tokio::test]
+async fn an_http_relay_gives_a_tcp_verdict_for_its_leg() {
+    crate::test_host::need_loopback!();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let table = [
+        (
+            "a relay that listens",
+            listener.local_addr().unwrap(),
+            Verdict::Ok,
+        ),
+        (
+            "a closed port",
+            held.local_addr().unwrap(),
+            Verdict::Refused,
+        ),
+    ];
+    let options = Options {
+        samples: 1,
+        timeout: Duration::from_secs(2),
+        ..Options::default()
+    };
+    for (name, addr, want) in table {
+        let target = targets::relay_target(Some(&format!("http://{addr}"))).unwrap();
+        assert_eq!(target.tls, Tls::Plain, "{name}");
+        let gate = Gate::new(Scope::Full);
+        let path = path(target, &options, Instant::now(), &gate).await;
+        assert_eq!(path.verdict, want, "{name}: {}", path.detail);
+        let udp = Egress::Refused("off".into());
+        let mut report = run_with(
+            Options {
+                scope: Scope::Offline,
+                ..Options::default()
+            },
+            Gate::new(Scope::Offline),
+            Locals {
+                git: git_now,
+                carriers: carriers_now,
+                local: local_now,
+            },
+        )
+        .await;
+        // Only the relay has a path here: the run judges its leg alone.
+        report.legs = legs(std::slice::from_ref(&path), &udp)
+            .into_iter()
+            .filter(|l| l.name == "http2+relay")
+            .collect();
+        report.scope = Scope::Full;
+        let leg = report
+            .legs
+            .iter()
+            .find(|l| l.name == "http2+relay")
+            .unwrap();
+        assert_eq!(leg.verdict, want, "{name}: {}", leg.reason);
+        if want == Verdict::Ok {
+            assert!(
+                leg.reason.contains("no TLS (http:// relay)"),
+                "{}",
+                leg.reason
+            );
+        }
+        let road = report.roads().into_iter().find(|r| r.0 == "relay").unwrap();
+        assert_eq!(road.1, want, "{name}: {}", road.2);
+        assert_eq!(report.passed(), want == Verdict::Ok, "{name}");
+    }
+}

@@ -55,7 +55,8 @@ check gives `ok`, `fail` or `unknown`.
   code.
 
 Then a table of the legs `quic`, `http2`, `quic+warp` and `http2+relay`
-(TCP and TLS to the relay; the relay protocol is not tried), with the
+(TCP and TLS to the relay; for a loopback `http://` relay, TCP only, with
+the note `no TLS (http:// relay)`; the relay protocol is not tried), with the
 reason for each leg that cannot work, and the roads: `direct` (quic or
 http2), `warp` (quic+warp) and `relay` (http2+relay). The last line,
 `next:`, gives the step to take: the `podnet tunnel` command for the legs
@@ -162,7 +163,8 @@ checks.
   (the two lane probes, `git`, `carriers` and `local` too) that does not end in time gets the verdict `unknown`. The JSON document keeps the same keys.
 * `--samples N` (1 to 9; default 9) and `--timeout SECS` (default 3, for one connection and one TLS
   handshake) make the run shorter.
-* `--relay URL` (`PODNET_RELAY`) selects the relay to test. A loopback `http://` relay is allowed.
+* `--relay URL` (`PODNET_RELAY`) selects the relay to test. A loopback `http://` relay is allowed: its path and
+  its leg `http2+relay` check TCP only, and give `ok` when TCP works.
 * `--ssh-relay HOST:PORT` and `--ssh-user USER` add the row `ssh_relay`: the TCP connect, the SSH banner and
   the login of the user (the methods of [relay.md](relay.md); the key `auth_method` names the one that the relay took), with no session and no forward. With no flag, the row reads the relay of
   a running `podnet ssh-relay` instance; with no relay, the verdict is `unknown` ([relay.md](relay.md)).
