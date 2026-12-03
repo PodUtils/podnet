@@ -19077,7 +19077,7 @@ cargo test --workspace a_refused_target_gives_one_line_for_each_upstream
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19085,19 +19085,39 @@ The dialer asks for a resumable session and silently gets a link with no resume.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: the text of the issue, `src/session.rs`, `src/session/ladder.rs`, `src/cli/cmd/link/resume.rs`, and `client.rs` of
+  `pod-session` (podcrates v0.87.0).
+- The cause: `Session::dial` starts the layer with `pod_session::client::start`. The client waits for the first byte of the far
+  end. A byte that is not `GREETING` gives `Found::Plain`: the layer passes the bytes as they are, with no resume. A listener
+  with no `--resume` sends the preface of `pod-link` first, so the link of the dialer ran over the plain bytes. `Session::dial`
+  did not read `Client::found`.
+- The other order fails already: the plain dialer reads the `GREETING` in place of the preface of `pod-link` (exit 69).
+- `pod-session` is right to fall back for its other users (the reverse road of `relay_reverse`). The check belongs in podnet.
 
 ## Approach
 
-1. The dialer with `--resume` refuses a listener that does not answer the resume (exit 69 with one line that names `--resume` at the listener), as the other order does.
-2. A test of both orders.
+1. `Session::dial` reads `Client::found`. `Found::Plain` exits 69 with one line: `the listener has no --resume: it did not open
+   a resumable session; give --resume at both ends`. This covers `link dial` and `link connect`.
+2. `docs/link.md` and the help of `--resume` name the exit 69 of both orders.
+3. One table test in `tests/link_resume_ends.rs`: the four rows of `--resume` at the listener and at the dialer, with the real
+   binary over a unix socket.
 
 ## Prove
 
 ```sh
-cargo test --workspace a_resume_mismatch_is_refused_in_both_orders
+cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
 ```
+
+## Done
+
+- Date: 2026-12-03.
+- Commit: 4492ee5f (branch `qa-link`).
+- Result: a dialer with `--resume` and a listener without it exits 69 with `the listener has no --resume: it did not open a
+  resumable session; give --resume at both ends`. No byte goes to the target. The other order exits 69 as before. Both ends
+  with `--resume`, or no end with it, carry the bytes and exit 0.
+- Test: `tests/link_resume_ends.rs::a_resume_mismatch_is_refused_in_both_orders`
+  (`cargo test --test link_resume_ends`): ok (4 rows). Without the fix, the
+  row "listener without, dialer with" fails (exit 0).
 
 # T-702: bench: the error line names the HTTP 502 of the proxy two times, and its hint asks for --proxy that is in use
 
