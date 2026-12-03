@@ -228,8 +228,12 @@ fn quick_tunnel_standin_serves_a_visitor_over_quic() {
     let host = hostname_of(&ready);
     assert!(edge.wait_connected(&host, 1, LONG), "{}", tunnel.stderr());
 
-    let (status, headers, body) =
-        standin::quic::visit_at(edge.front_addr, &host, "/some/path?q=1", &[("X-Visitor", "yes")]);
+    let (status, headers, body) = standin::quic::visit_at(
+        edge.front_addr,
+        &host,
+        "/some/path?q=1",
+        &[("X-Visitor", "yes")],
+    );
     assert_eq!(status, 200, "{body}; {}", tunnel.stderr());
     assert_eq!(body, "origin says hello over quic\n");
     assert!(
@@ -245,7 +249,10 @@ fn quick_tunnel_standin_serves_a_visitor_over_quic() {
         "{heads:?}"
     );
     let registrations = edge.registrations.lock().unwrap().clone();
-    assert!(registrations.iter().all(|r| r.accepted), "{registrations:?}");
+    assert!(
+        registrations.iter().all(|r| r.accepted),
+        "{registrations:?}"
+    );
     assert!(
         registrations.iter().all(|r| !r.features.is_empty()),
         "{registrations:?}"

@@ -252,10 +252,7 @@ async fn rpc(
     let boot = b.init_struct(root, 0, 1, 1);
     b.set_u32(boot, 0, 7);
     send(&mut write, &b.to_bytes()).await?;
-    while let Some(message) = Message::read(&mut read)
-        .await
-        .map_err(|e| e.to_string())?
-    {
+    while let Some(message) = Message::read(&mut read).await.map_err(|e| e.to_string())? {
         let root = message.root().map_err(|e| e.to_string())?;
         match root.get_u16(0) {
             MSG_BOOTSTRAP => {
@@ -430,7 +427,12 @@ async fn front_request(
                 })
                 .collect();
             let method = request.method.unwrap_or("GET").to_string();
-            break (len, method, request.path.unwrap_or("/").to_string(), headers);
+            break (
+                len,
+                method,
+                request.path.unwrap_or("/").to_string(),
+                headers,
+            );
         }
         let n = stream.read(&mut chunk).await?;
         if n == 0 || buf.len() > 64 * 1024 {
@@ -467,7 +469,13 @@ async fn front_request(
         .await
         // The real edge answers 530 with error 1033 for a tunnel that is
         // not connected.
-        .unwrap_or_else(|err| (530, Vec::new(), format!("error code: 1033 ({err})").into_bytes()));
+        .unwrap_or_else(|err| {
+            (
+                530,
+                Vec::new(),
+                format!("error code: 1033 ({err})").into_bytes(),
+            )
+        });
     let mut head = format!("HTTP/1.1 {status} Stand-in\r\n");
     for (name, value) in &answer_headers {
         if hop[1..].iter().any(|skip| name.eq_ignore_ascii_case(skip)) {
