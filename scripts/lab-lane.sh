@@ -596,7 +596,9 @@ print(data.decode(errors="replace"))
             timeout 300 "$podnet" demo --exit-on-verify >"$dir/out.txt" 2>&1
         fi
         code=$?
-        grep -v '^ ' "$dir/out.txt" | grep -v trycloudflare.com | tail -20
+        # T-731: the lines of podnet (PROOF, NOT PROVED) and the log, with
+        # the host of the tunnel masked (the log of CI is public).
+        grep -E '^[^ ]|^  podnet:' "$dir/out.txt" | sed -E 's/[a-z0-9-]+\.trycloudflare\.com/<host>/g' | tail -20
         echo "demo exit $code"
         test $code -eq 0 && grep -q -E 'verified (public URL|https://[^ ]+ HTTP 200)' "$dir/out.txt"
         exit $?

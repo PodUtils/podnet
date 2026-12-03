@@ -283,9 +283,13 @@ for name, doc in rows:
         f"{name:<12} {str(reqs):>8} {fmt(rps):>8} "
         f"{fmt(lat.get('p50')):>8} {fmt(lat.get('p95')):>8} {fmt(lat.get('p99')):>8} {str(errs):>8}"
     )
+    # T-711: schema 2 of `bench --json`: `ok` is a boolean verdict, and
+    # `ok_requests` is the count of the requests that worked.
     schema = doc.get("schema")
-    if schema != 1 or isinstance(schema, bool):
-        faults.append(f"{name}: expected schema 1, got {schema!r}")
+    if schema != 2 or isinstance(schema, bool):
+        faults.append(f"{name}: expected schema 2, got {schema!r}")
+    if doc.get("ok") is not True:
+        faults.append(f"{name}: expected ok true, got {doc.get('ok')!r}")
     if not isinstance(reqs, int) or isinstance(reqs, bool) or reqs <= 0:
         faults.append(f"{name}: expected requests > 0, got {reqs!r}")
     if not isinstance(errs, int) or isinstance(errs, bool) or errs != 0:

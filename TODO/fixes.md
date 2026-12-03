@@ -19634,6 +19634,12 @@ One key has two meanings in the JSON documents of podnet.
 cargo test --workspace the_bench_document_keeps_ok_a_boolean
 ```
 
+## Correction
+
+2026-12-03: `live` 47117524924 on `4cec222e` failed the step "Benchmark comparison, podnet vs cloudflared":
+`scripts/live-bench-compare.sh` expected schema 1 of `bench --json`. The script now expects schema 2 and `ok` true.
+The lane case `net-bench` (`scripts/lab-lane.sh`) reads `requests`, `errors` and `status` only, which do not change.
+
 ## Done
 
 2026-12-03, commit 3caa72e9 (branch `qa-more`). `podnet bench http://127.0.0.1:18080/ --duration 1 --json` gives
@@ -20492,6 +20498,13 @@ log then does not give the cause, and `scripts/live-step.sh` cannot see a refusa
 ```sh
 sh -n scripts/v6only/acceptance.sh
 ```
+
+## Correction
+
+2026-12-03: `gate` 47117532607 on `4cec222e` failed the case `way-tunnel` of the lab `way-out` with `demo exit 0`
+and no `verified` line. The case hid each line of podnet that starts with a space (`  podnet: PROOF` and `  podnet:
+NOT PROVED`) and each line that names the host of the tunnel. The case now prints the lines of podnet and the log
+with the host masked as `<host>`, so that the next run shows the cause.
 
 ## Done
 
