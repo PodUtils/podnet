@@ -241,8 +241,14 @@ fn main() {
                 if let Err(err) =
                     podnet::detach::register(name, command.as_deref().unwrap_or_default())
                 {
+                    // T-712: the class of the error gives the code (a name in
+                    // use is 69); an error with no class stays 75.
                     eprintln!("podnet: --name: {}", podnet::exit::text(&err));
-                    std::process::exit(podnet::detach::TEMPFAIL);
+                    let code = podnet::exit::code_of(&err);
+                    std::process::exit(match code {
+                        podnet::exit::FAILURE => podnet::detach::TEMPFAIL,
+                        code => code,
+                    });
                 }
             }
             None if detach.no_restart => {

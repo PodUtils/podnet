@@ -638,7 +638,8 @@ fn local_server(env: &Env) -> Server {
     }
 }
 
-/// T-221: `bench URL --json` has the fixed keys of schema 1.
+/// T-221: `bench URL --json` has the fixed keys of schema 2 (T-711: `ok` is
+/// the boolean verdict, `ok_requests` the count).
 #[test]
 fn bench_json_has_the_fixed_keys() {
     test_host::need_loopback!();
@@ -675,6 +676,7 @@ fn bench_json_has_the_fixed_keys() {
             "first_error",
             "latency_ms",
             "ok",
+            "ok_requests",
             "podnet",
             "rate",
             "requests",
@@ -683,15 +685,16 @@ fn bench_json_has_the_fixed_keys() {
         ],
         "{doc}"
     );
-    assert_eq!(doc["schema"], 1);
+    assert_eq!(doc["schema"], 2);
     assert_eq!(doc["url"], url.as_str());
     assert_eq!(doc["connections"], 2);
     assert_eq!(doc["errors"], 0, "{doc}");
-    assert!(doc["ok"].as_u64().unwrap() > 0, "{doc}");
-    assert_eq!(doc["requests"], doc["ok"]);
+    assert_eq!(doc["ok"], true, "{doc}");
+    assert!(doc["ok_requests"].as_u64().unwrap() > 0, "{doc}");
+    assert_eq!(doc["requests"], doc["ok_requests"]);
     assert_eq!(
         doc["bytes"].as_u64().unwrap(),
-        doc["ok"].as_u64().unwrap() * 5
+        doc["ok_requests"].as_u64().unwrap() * 5
     );
     assert!(doc["rate"].as_f64().unwrap() > 0.0, "{doc}");
     let lat = doc["latency_ms"].as_object().unwrap();
@@ -715,7 +718,8 @@ fn bench_counts_http_errors() {
     assert!(!out.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert!(doc["errors"].as_u64().unwrap() > 0, "{doc}");
-    assert_eq!(doc["ok"], 0, "{doc}");
+    assert_eq!(doc["ok"], false, "{doc}");
+    assert_eq!(doc["ok_requests"], 0, "{doc}");
     assert_eq!(doc["first_error"], "HTTP 404", "{doc}");
     assert!(doc["latency_ms"]["p50"].is_null(), "{doc}");
     // GitHub #639: the exit code is 1, and the help names it.

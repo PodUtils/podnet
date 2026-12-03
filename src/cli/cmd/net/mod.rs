@@ -243,11 +243,11 @@ pub(crate) struct ProxyArgs {
     /// With --switch: serve the shim control socket with this abstract name.
     /// A shim program with PODNET_VNET_CONTROL=NAME that binds a virtual address
     /// can then accept connections from other hosts.
-    #[arg(long)]
+    #[arg(long, requires = "switch")]
     control: Option<String>,
     /// With --switch: make a remote virtual address reachable for shim
     /// programs on this host, repeatable: --import 10.66.0.3:8080
-    #[arg(long = "import", value_name = "VIRT")]
+    #[arg(long = "import", value_name = "VIRT", value_parser = proxy::import_endpoint, requires = "switch")]
     imports: Vec<String>,
 }
 

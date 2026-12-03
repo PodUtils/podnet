@@ -729,10 +729,10 @@ M8 Overlays, M9 Later.
 | [T-706](fixes.md) | P3 | S | M5 | defect | done | service remove: the line with no root says "or as an administrator on Windows" |
 | [T-707](fixes.md) | P3 | S | M5 | defect | open | link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h" |
 | [T-708](fixes.md) | P3 | S | M5 | defect | done | autostart add: the error line tries and names launchctl (macOS) on a Linux host |
-| [T-709](fixes.md) | P2 | S | M5 | defect | open | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
+| [T-709](fixes.md) | P2 | S | M5 | defect | done | doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1 |
 | [T-710](fixes.md) | P2 | S | M5 | defect | done | pod: a chain with an https:// hop before another hop starts the program; each connect fails with "is Https" |
-| [T-711](fixes.md) | P3 | S | M5 | defect | open | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
-| [T-712](fixes.md) | P3 | S | M5 | defect | open | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
+| [T-711](fixes.md) | P3 | S | M5 | defect | done | bench: the JSON key "ok" is a count of requests; in each other document "ok" is a boolean verdict |
+| [T-712](fixes.md) | P3 | S | M5 | defect | done | --name with no --detach: a name that a live instance holds exits 75 (tempfail); --detach gives 69 |
 | [T-713](fixes.md) | P3 | S | M5 | chore | done | QA pass: a local build for the pass needs the feature `release` |
 | [T-714](fixes.md) | P2 | S | M5 | defect | done | rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word |
 | [T-715](fixes.md) | P3 | S | M5 | defect | done | offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" |
@@ -744,8 +744,8 @@ M8 Overlays, M9 Later.
 | [T-721](fixes.md) | P3 | S | M5 | defect | open | link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss |
 | [T-722](fixes.md) | P3 | S | M5 | defect | open | net doctor: a bad --network spec gives a fail row and exits 0, not 64 |
 | [T-723](fixes.md) | P3 | S | M5 | defect | done | link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step |
-| [T-724](fixes.md) | P3 | S | M5 | defect | open | net proxy: a malformed --import value exits 1, not 64 |
-| [T-725](fixes.md) | P3 | S | M5 | defect | open | net proxy: --import and --control without --switch are dropped with no word |
+| [T-724](fixes.md) | P3 | S | M5 | defect | done | net proxy: a malformed --import value exits 1, not 64 |
+| [T-725](fixes.md) | P3 | S | M5 | defect | done | net proxy: --import and --control without --switch are dropped with no word |
 | [T-726](fixes.md) | P2 | S | M5 | defect | open | serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server |
 | [T-727](fixes.md) | P3 | S | M5 | defect | open | wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000 |
 | [T-728](fixes.md) | P2 | S | M5 | defect | open | cover: no help or document gives the keys of the --script TOML; a user cannot start the cover |

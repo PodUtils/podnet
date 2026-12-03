@@ -108,6 +108,64 @@ fn a_named_foreground_process_is_in_ps_and_stops() {
     assert!(env.ps()["instances"].as_array().unwrap().is_empty());
 }
 
+// T-712: a name that a live instance holds exits 69 in each start: in the
+// foreground (`--name`) and with `--detach` and other arguments. The
+// foreground line names the step.
+#[test]
+fn a_name_in_use_exits_69_in_each_start() {
+    let env = Env::new();
+    let switch = env.switch();
+    let start = env.run(&[
+        "net", "switch", "--listen", &switch, "--detach", "--name", "np3",
+    ]);
+    assert!(
+        start.status.success(),
+        "{}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    let table: [(&str, &[&str], &str); 2] = [
+        (
+            "foreground",
+            &[
+                "net",
+                "switch",
+                "--listen",
+                "unix:/nonexistent/a",
+                "--name",
+                "np3",
+            ],
+            "podnet stop np3",
+        ),
+        (
+            "detach",
+            &[
+                "net",
+                "switch",
+                "--listen",
+                "unix:/nonexistent/b",
+                "--detach",
+                "--name",
+                "np3",
+            ],
+            "--replace",
+        ),
+    ];
+    for (name, args, step) in table {
+        let out = env.run(args);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(69), "{name}: {err}");
+        assert!(err.contains("np3 runs"), "{name}: {err}");
+        assert!(err.contains(step), "{name}: {err}");
+        assert_eq!(err.lines().count(), 1, "{name}: one line: {err}");
+    }
+    let stop = env.run(&["stop", "np3", "--timeout", "5"]);
+    assert!(
+        stop.status.success(),
+        "{}",
+        String::from_utf8_lossy(&stop.stderr)
+    );
+}
+
 // Issue 182: wait for a name that never existed says so.
 #[test]
 fn wait_for_a_name_that_never_existed_says_so() {

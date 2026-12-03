@@ -217,10 +217,14 @@ impl Path {
         }
     }
 
-    /// The verdict of the path and of its TLS together.
+    /// The verdict of the path and of its TLS together. A path with no TLS
+    /// (an `http://` target) is usable when TCP works (T-709).
     pub fn usable(&self) -> (Verdict, String) {
         match (&self.verdict, &self.tls) {
             (Verdict::Ok, Some(tls)) => (tls.verdict, tls.detail.clone()),
+            (Verdict::Ok, None) if self.target.tls == Tls::Plain => {
+                (Verdict::Ok, self.detail.clone())
+            }
             (Verdict::Ok, None) => (Verdict::Unknown, "no TLS result".into()),
             (verdict, _) => (*verdict, self.detail.clone()),
         }
@@ -660,6 +664,10 @@ fn legs(paths: &[Path], udp: &Egress) -> Vec<Leg> {
                 };
             }
         }
+        // T-709: an `http://` relay has no TLS; its leg checks TCP only.
+        let plain = ids
+            .iter()
+            .any(|id| find(id).is_some_and(|p| p.target.tls == Tls::Plain));
         Leg {
             name,
             verdict: Verdict::Ok,
@@ -668,7 +676,10 @@ fn legs(paths: &[Path], udp: &Egress) -> Vec<Leg> {
                 .filter_map(|id| find(id).map(|p| p.target.authority()))
                 .collect::<Vec<_>>()
                 .join(" and ")
-                + ": TCP and TLS work",
+                + match plain {
+                    true => ": TCP works; no TLS (http:// relay)",
+                    false => ": TCP and TLS work",
+                },
         }
     };
     // The front door of IPv6 counts when the one of IPv4 does not work.
