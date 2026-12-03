@@ -19114,7 +19114,7 @@ cargo test --workspace a_resume_mismatch_is_refused_in_both_orders
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19122,8 +19122,8 @@ The cause comes two times, and the hint names a step that the command already to
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/egress.rs` (`dial_failure`: a Failure with the words of podnet and the typed `DialError::ProxyRefused` of `pod-proxy` as its cause), `pod_core::failure::chain_of` and `podnet_core::exit::text_of` (they join a cause that the text does not hold word for word), `src/cli/cmd/bench.rs` (`no_request` made a plain error and lost the `Refusal`, so the step came from the hop `connect`), `pod-cloudflare` `tunnel/verify.rs` (the log line joins `Failure::chain`).
+- The doubled text comes from the two forms of one refusal: `the proxy P refused CONNECT to T with HTTP S: R` (podnet) and `the proxy P refused CONNECT T: S R` (`pod-proxy`).
 
 ## Approach
 
@@ -19137,6 +19137,15 @@ The cause comes two times, and the hint names a step that the command already to
 cargo test --workspace the_502_of_a_proxy_is_named_once
 ```
 
+## Done
+
+2026-12-03. Commits `f2499645` (the fix), `07f18d0e` (the step of the 502, T-703).
+
+- `exit::tidy` drops the cause of `pod-proxy` after the words of podnet for the same refusal (`refusal_once`). `fetch::failed` joins with `exit::text_of`. The events of the crates (`decisions::report`) go through `exit::tidy`, so the log line of `tunnel` names the cause once. `bench` keeps the `Refusal` of the first error: the step is `the proxy answered HTTP 502: ... (URL)`, not `--proxy`.
+- Test: `the_502_of_a_proxy_is_named_once` (crates/podnet-core/src/exit.rs; the error line and the log line of tunnel). `cargo test -p podnet-core --lib -- exit::`: ok. Test: `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` (src/fetch.rs, a stand-in proxy that answers 502 to each CONNECT). `cargo test -p podnet --lib -- fetch:: report::`: 12 passed.
+- Control: before the fix of `refusal_once`, `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` failed with 2 refusals in the line (`left: 2, right: 1`), the text of the issue.
+- Binary: `HTTPS_PROXY=http://127.0.0.1:46311 podnet bench --duration 1 https://x.invalid/` behind a proxy that answers 502 gives one refusal and the step `check the address of the destination (URL)`, exit 1.
+
 # T-703: connect, relay connect: the step after HTTP 502 names --masque-endpoint and --url, which these commands do not have
 
 **Source:** GitHub #839 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet relay connect qa --token abc --relay https://relay.invalid` and `podnet connect wss://x.invalid/__podnet/ws -L ...` behind a proxy that answers 502 say `check the address of the destination (--masque-endpoint, --url, the edge)`.
@@ -19144,7 +19153,7 @@ cargo test --workspace the_502_of_a_proxy_is_named_once
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19152,8 +19161,7 @@ The step names flags of other commands.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `src/report.rs` (`error_line`: one fixed step for 502 to 504 of a proxy, with `--masque-endpoint, --url, the edge`), `src/main.rs` (the name of the command, `command_name`, is at hand where the line is printed).
 
 ## Approach
 
@@ -19166,6 +19174,15 @@ The step names flags of other commands.
 cargo test --workspace the_hint_of_a_502_names_a_flag_of_the_command
 ```
 
+## Done
+
+2026-12-03. Commit `07f18d0e`.
+
+- `report::error_line_in` takes the words of the command. `report::destination_of` gives its flag or argument: `REMOTE` (connect), `URL` (bench), `--relay` (relay), `--masque-endpoint` (warp), `--service-url, --masque-endpoint, the edge` (tunnel). Another command gets a step with no flag.
+- Test: `the_hint_of_a_502_names_a_flag_of_the_command` (src/cli/argv_tests.rs): it walks each command of the clap tree and checks each flag and argument of the step against the command, and checks the line of connect, relay connect, warp proxy, serve and no command. `cargo test -p podnet --bin podnet -- argv_tests bench`: 9 passed.
+- Control: on the code before the fix the step of each command held `--masque-endpoint, --url`, the text of the issue (#839).
+- Binary, behind a proxy that answers 502: `relay connect` gives `(--relay)`, `connect` gives `(REMOTE)`, exit 69.
+
 # T-704: connect, net proxy, warp proxy: a refused bind of port 18501 says "give a port above 1023"
 
 **Source:** GitHub #840 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet connect ... -L tcp://127.0.0.1:18501` gives `Permission denied ...; this host refuses the bind (a port below 1024 needs privilege, ...); give a port above 1023, or a unix socket`. `net proxy` and `warp proxy` give the same. `forward`, `serve --local` and a door of `route` give another text for the same fault. `docs/cli.md`: one line, the cause, the address once, the next step.
@@ -19173,7 +19190,7 @@ cargo test --workspace the_hint_of_a_502_names_a_flag_of_the_command
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19181,8 +19198,7 @@ The hint names a low port for a high port, and the commands give two texts for o
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-core/src/net.rs` (`bind_fault_of` reads the port from the line with `port_in`; `port_in` read only a bare `IP:PORT`, so `tcp://127.0.0.1:18501` of connect, net proxy and warp proxy had no port and got the step of an unknown port), `crates/podnet-netns/src/frontdoor.rs` (a third text for the door of a pod).
 
 ## Approach
 
@@ -19195,6 +19211,15 @@ The hint names a low port for a high port, and the commands give two texts for o
 cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 ```
 
+## Done
+
+2026-12-03. Commit `c8744c94`.
+
+- `port_in` reads a word with a scheme or a path (`tcp://IP:PORT`, `http://IP:PORT/`) and `localhost:PORT`. Each command now gives the step of its port: `a port below 1024 needs privilege; give a port above 1023` below 1024; `this host refuses the TCP listener ...; give a unix socket (unix:PATH) where the command takes one` above 1023. The door of a pod gives the same words. `docs/cli.md` says it.
+- Test: `a_refused_bind_gives_one_text_in_each_command` (crates/podnet-core/src/net.rs, EACCES for the forms of each command and both port ranges). `cargo test -p podnet-core --lib -- net::`: ok.
+- Control: before the fix, `binding tcp://127.0.0.1:18501` gave `give a port above 1023, or a unix socket`, the text of the issue (#840).
+- Lab: `podlab run bind-denied` with the binary: `connect -L tcp://127.0.0.1:18501`, `net proxy --listen tcp://127.0.0.1:18701`, `warp proxy --listen tcp://127.0.0.1:18702` and `forward -L 18601=...` give the same step, exit 69.
+
 # T-705: service install: --print-unit --user root prints User=root and exits 0
 
 **Source:** GitHub #841 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service install web --print-unit --user root -- tunnel ...` prints a unit with `User=root` and exits 0 with no line. `--user nosuchuser` gives `User=nosuchuser` and exit 0. `docs/background.md:163` to `docs/background.md:164`: `--user ACCOUNT` must exist and must not be root.
@@ -19202,7 +19227,7 @@ cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19210,8 +19235,7 @@ The print path does not check the account, so an operator can copy a unit that r
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `crates/podnet-core/src/system_unit.rs` (`render` of `--print-unit` checked no account; `install` left the check to `pod-unit`, which runs `id -u` after the check of root, so a user with no root got 77 first), `src/cli/cmd/service.rs`.
 
 ## Approach
 
@@ -19225,6 +19249,15 @@ The print path does not check the account, so an operator can copy a unit that r
 cargo test --workspace the_account_of_a_unit_is_checked_for_the_print_and_the_install
 ```
 
+## Done
+
+2026-12-03. Commits `5bf251d4`, `d4594306` (merge with `10700ff9`: the account comes before root, root before systemd and the place of the binary).
+
+- `system_unit::check_account`: root (the name, or uid 0) is a usage error (64) of `--print-unit` and of `install`. An account that the host does not have is a warning line of `--print-unit` (exit 0) and a usage error (64) of `install`, before the check of root. `system_unit::account_uid` reads the passwd database (`getpwnam_r` of libc), then `id -u` (an account of LDAP or sssd; a static binary reads `/etc/passwd` alone). `docs/background.md` and the help of `--user` say it.
+- Test: `the_account_of_a_unit_is_checked_for_the_print_and_the_install` (crates/podnet-core/src/system_unit/tests.rs, a table of podnet, root, an alias of uid 0 and an unknown account). `cargo test -p podnet-core --lib -- system_unit`: ok.
+- Control: before the fix, `render` of `--user root` gave `User=root` with no error, the text of the issue (#841).
+- Binary: `service install web --print-unit --user root -- status` exits 64; `--user nosuchuser` warns and exits 0; `install --user nosuchuser` exits 64 as root and as `nobody`.
+
 # T-706: service remove: the line with no root says "or as an administrator on Windows"
 
 **Source:** GitHub #842 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service remove web` with no root: `run it as root (such as with sudo), or as an administrator on Windows`, exit 77. podnet is for Linux only (`README.md`, `docs/install.md`).
@@ -19232,7 +19265,7 @@ cargo test --workspace the_account_of_a_unit_is_checked_for_the_print_and_the_in
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19240,8 +19273,7 @@ The line names a platform that podnet does not have.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `pod-unit` `install_system.rs` (`need_admin`: `run it as root (such as with sudo), or as an administrator on Windows`; `install::probe` also runs `launchctl` on Linux), `crates/podnet-core/src/system_unit.rs` (`remove` left the check of root to `pod-unit`). No text of podnet itself names Windows or macOS as a platform.
 
 ## Approach
 
@@ -19254,6 +19286,16 @@ The line names a platform that podnet does not have.
 ```sh
 cargo test --workspace the_line_of_no_root_names_linux_only
 ```
+
+## Done
+
+2026-12-03. Commit `5bf251d4`.
+
+- `system_unit::remove` checks root first with the line of podnet: `podnet service remove changes the services of the host: run it as root (sudo podnet service remove NAME)`, exit 77. `autostart::linux_reasons` drops the reason of `launchctl` from a failed probe of `pod-unit` (T-708).
+- Test: `the_line_of_no_root_names_linux_only` (crates/podnet-core/src/system_unit/tests.rs: install and remove with no root, exit 77, the sudo command, no Windows, administrator, macOS or launchd, no program run). `cargo test -p podnet-core --lib -- system_unit`: ok.
+- Control: before the fix, `remove` gave the line of `pod-unit` with `or as an administrator on Windows`, the text of the issue (#842).
+- Binary: `runuser -u nobody -- podnet service remove web` gives the line of podnet, exit 77.
+- A COORD draft to podcrates asks for a `need_admin` and a `probe` with the words of the platform that runs.
 
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
@@ -19291,7 +19333,7 @@ cargo test --workspace the_line_of_a_window_out_of_range_names_the_given_value
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19299,8 +19341,7 @@ The probe of the forms tries the service manager of macOS and reports it.
 
 ## Premise
 
-- Read: the text of the issue.
-- Not read: the code of the command. The first step of the work is to read it.
+- Read: `pod-unit` `install.rs` (`probe` tries `systemctl --user`, then `launchctl print gui/UID`, then `crontab -l` on each Unix, and joins each reason), `crates/podnet-core/src/autostart.rs` (`probe` gives the text of `pod-unit`). podnet cannot select the forms of the probe.
 
 ## Approach
 
@@ -19312,6 +19353,16 @@ The probe of the forms tries the service manager of macOS and reports it.
 ```sh
 cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 ```
+
+## Done
+
+2026-12-03. Commits `5bf251d4` (the filter), `836dc80d`, `5632c7c8` (the test).
+
+- `autostart::linux_reasons` drops the reason of `launchctl` from the line of a failed probe. The line names `systemctl --user` and `crontab -l` only.
+- Test: `the_line_of_no_autostart_names_only_the_forms_of_linux` (crates/podnet-core/src/autostart/tests.rs: a host where each program fails, the real `pod-unit` probe). `cargo test -p podnet-core --lib -- autostart`: ok.
+- Control: before the filter, the line held `launchctl print gui/UID: ...`, the text of the issue (#844).
+- Binary: `runuser -u qa -- podnet autostart add qtest -- status` gives `no form of a service of the user: systemctl: ...; crontab -l: ...`, exit 69.
+- A COORD draft to podcrates asks for a probe of the forms of the platform that runs.
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
@@ -19735,7 +19786,7 @@ cargo test --workspace a_bad_network_spec_of_net_doctor_exits_64
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19743,8 +19794,7 @@ The line of `link listen` names a probe of the loopback (and `::1`, which the co
 
 ## Premise
 
-- Read: the text of the issue. T-704 makes one text for a refused bind in the other commands.
-- Not read: the code of the TCP carriers of `link listen`.
+- Read: `pod-link` `loopback.rs` (`tcp_available` binds `127.0.0.1:0` and `[::1]:0` before the listen and names both), `src/cli/cmd/link/mod.rs` (`listen_door` gives the keyed carriers tcp, ws and h2 their address).
 
 ## Approach
 
@@ -19756,6 +19806,15 @@ The line of `link listen` names a probe of the loopback (and `::1`, which the co
 ```sh
 cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 ```
+
+## Done
+
+2026-12-03. Commit `5c178ffe`.
+
+- `listen_door` of a keyed carrier: on exit 69, podnet binds the address of the command. When that bind fails with a refused kind, `net::carrier_bind_fault` gives the line: `binding ADDRESS: CAUSE; STEP`, with the step of T-704 below port 1024 and the unix carrier (`net::CARRIER_STEP`) above 1023. Another error stays as it is. `docs/link.md` says it.
+- Test: `a_refused_bind_gives_one_text_in_each_command` (crates/podnet-core/src/net.rs) has the rows of link listen (127.0.0.1, 0.0.0.0, [::1], a low port). `cargo test -p podnet-core --lib -- net::`: ok.
+- Control: before the fix, the line named the probe of the loopback and `::1`, the text of the issue (#858).
+- Lab: `podlab run bind-denied` with a binary of `--features release`: `link listen` on 127.0.0.1:19051 and 0.0.0.0:19051 with `--carrier tcp`, `ws` and `h2` names the address and the unix carrier; 127.0.0.1:443 names the port below 1024; exit 69.
 
 # T-724: net proxy: a malformed --import value exits 1, not 64
 
