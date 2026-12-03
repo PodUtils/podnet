@@ -532,11 +532,11 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #850 | [qa 0.4.0-beta.22] rules check, ci check: an unknown key ("defualt", "famly", "upd") is dropped with no word | closed: T-714 done (`d492b4a7`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-714 |
 | #851 | [qa 0.4.0-beta.22] offline pair offer: an --out file that exists exits 65 with a raw "File exists (os error 17)" | closed: T-715 done (`231f4e92`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-715 |
 | #852 | [qa 0.4.0-beta.22] forge clone: an --expect of 10 or 42 hex digits exits 65 'does not match', not 64 for a bad value | closed: T-716 done (`3a3dc063`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-716 |
-| #853 | [qa 0.4.0-beta.22] link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 | open | T-717 |
-| #854 | [qa 0.4.0-beta.22] link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' | open | T-718 |
-| #855 | [qa 0.4.0-beta.22] link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times | open | T-719 |
+| #853 | [qa 0.4.0-beta.22] link dial: a name that does not resolve exits 69 on quic and udp, and 68 on tcp, ws and h2 | closed: T-717 done (`95f9baa2`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-717 |
+| #854 | [qa 0.4.0-beta.22] link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers' | closed: T-718 done (`95f9baa2`, `e4738501`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-718 |
+| #855 | [qa 0.4.0-beta.22] link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times | closed: T-719 done (`95f9baa2`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-719 |
 | #856 | [qa 0.4.0-beta.22] link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door | open | T-720 |
-| #857 | [qa 0.4.0-beta.22] link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss | open | T-721 |
+| #857 | [qa 0.4.0-beta.22] link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss | closed: T-721 done (`95f9baa2`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-721 |
 | #858 | [qa 0.4.0-beta.22] link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step | closed: T-723 done (`5c178ffe`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-723 |
 | #859 | [qa 0.4.0-beta.22] net proxy: a malformed --import value exits 1, not 64 | closed: T-724 done (`623284b9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-724 |
 | #860 | [qa 0.4.0-beta.22] net proxy: --import and --control without --switch are dropped with no word | closed: T-725 done (`623284b9`, black-box QA pass of 0.4.0-beta.22, 2026-12-03; the test is in its Done section) | T-725 |
@@ -547,5 +547,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #865 | COORD-164: pod-core: one refusal of a proxy is named two times in Failure::chain (T-702) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-702) | none |
 | #866 | COORD-165: pod-link: a refused TCP listen names the loopback probe, not the address of the listen (T-723) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-723) | none |
 | #867 | COORD-166: pod-cover: refuse an unknown key of the cover script and name the key of each fault (to podcrates) | open (a COORD issue between sessions; the stopgap of T-728) | none |
+| #868 | COORD-167: pod-link: the text of a refused key, the stage of a resolution, and the faults of the UDP dial (to podcrates) | open (a COORD issue between sessions; the stopgaps of T-717, T-718 and T-719) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
