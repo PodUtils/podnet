@@ -1533,7 +1533,7 @@ removes nothing. The test asserts that the check makes no connection to a live s
 **Milestone:** M7
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -1556,8 +1556,99 @@ sockets on exit."
    asserts that no inbound socket of podnet stays after the exit.
 2. A tier that a runner cannot give is a named skip with its reason, not a silent pass.
 
+Done (2026-12-03): steps 1 and 2. `scripts/pod-podvm-matrix.sh` runs one tier and prints one verdict line;
+`scripts/pod-podvm-payload.c` is the static program of the unit; the job `pod-podvm` of `ci.yml` runs the three
+tiers and the plant `--plant kill`; `docs/pods.md` has the section "`podnet pod` and `podvm`". Not done: the first
+CI run of the job. It is the proof; the entry stays `partial` until that run passes.
+
+## Decision
+
+- The job is in `ci.yml` (each push, each pull request, a dispatch), not in a workflow of its own: it takes the
+  static binary of the job `static` (an artifact, no second build), it is about 5 minutes for each tier, and a
+  regression of the hold beside `podvm` must fail the status `all`.
+- `podvm` is the release asset `podvm-x86_64` of `v0.2.0-beta.41`, pinned by its version and its SHA-256 (the line
+  of the SHA256SUMS of the release) in the script. The check is the SHA-256 only, as `deny.yml` checks
+  `cargo-deny`; the cosign bundle of `podvm` is not checked. podcrates has `PodUtils/podcrates:scripts/ci/fetch-tool.sh` (a
+  fetch with a check of the SHA-256) as a script of its own CI, not as a shared crate; the fetch here is
+  eight lines and uses `scripts/retry.sh`.
+- The tiers: `namespace` is `podvm run` with no tier flag (the job sets
+  `kernel.apparmor_restrict_unprivileged_userns=0`); `userland` is `PODVM_USERNS=0` with `--tmpfs /tmp`
+  (`podvm` enters the userland rung also as root); `syscall` is `--podvm-tier=syscall`. The script reads the
+  entered rung with `podvm inspect --format '{{.Rung}} {{.Tier}}'`. A tier that `podvm` does not enter is a
+  skip (exit 3): the job writes a warning and a row of the summary.
+- "Beside" is the hold of podrunner: `podnet pod` starts `podvm run`
+  (`PodUtils/podrunner:crates/podrunner-podvm/src/unit/hold.rs`). "Inside" is `podnet pod` as the program of the unit. The inside rows use no `-v`: a
+  volume makes `podvm` leave the namespace rung. They use the TCP port of the stand-in proxy, and `TMPDIR=/w`,
+  a directory of the tree of the unit, so that the check after the exit can read the inbound directory.
+- The inbound socket of the seccomp backend is `TMPDIR/podnet-netns-inbound-UID/PORT.sock` (the default of
+  `crates/podnet-netns/src/listen.rs`; podrunner gives no `--inbound-dir`). The script finds it in
+  `/proc/net/unix`, reaches it through `/proc/PID/root` in the unit, and connects to it.
+- The row `inside-seccomp` of the `userland` and `syscall` tiers waits at its time limit (T-660). The row says
+  `known: T-660` and does not fail the verdict; any other failure of that row fails.
+
 ## Prove
 
 ```sh
-gh workflow run ci.yml
+sh scripts/pod-podvm-matrix.sh get .work/podvm
+sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm target/x86_64-unknown-linux-musl/release/podnet namespace
+gh api -X POST repos/PodUtils/podnet/actions/workflows/ci.yml/dispatches -f ref=main
 ```
+
+Pass: the run of `ci.yml` has the jobs `pod-podvm (namespace)`, `pod-podvm (userland)` and `pod-podvm (syscall)`
+green, each with the verdict `pass` in the summary, and the step "The check fails on its plant" green.
+
+## Correction
+
+2026-12-03, read and measured on this host (a container, root, user namespaces, `/dev/net/tun`; `podvm`
+`v0.2.0-beta.41`, a static debug build of podnet at `11fd2cd3`): the release of `podvm` has a static binary
+for each architecture (`podvm-x86_64`), `SHA256SUMS` and a sigstore bundle; the manual is the asset
+`podvm-llms.txt`. `podvm import` makes an image from a plain rootfs tar, so the job needs no registry. The
+results of the script: `namespace` pass (4 rows); `userland` pass (3 rows, `inside-seccomp` known: T-660);
+`syscall` the same 3 rows pass and `inside-seccomp` waits at its limit; `--plant kill` fails with "an
+inbound socket is left after the exit". Not measured: a GitHub runner (uid 1001, no root).
+
+# T-660: `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit
+
+**Source:** T-637 (the run of `scripts/pod-podvm-matrix.sh` on 2026-12-03).
+**Category:** defect
+**Milestone:** M7
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podvm run --podvm-tier=syscall IMAGE /podnet pod --backend seccomp -x http://127.0.0.1:PORT -- /payload ...`
+(and the same with `PODVM_USERNS=0 --tmpfs /tmp`, the userland rung) prints nothing and waits until
+`timeout 60` stops it (exit 124). The proxy gets no `CONNECT`. The same command with `--backend netns`
+passes, and the seccomp backend passes beside the unit (`podnet pod -- podvm run ...`) and in the unit on the
+namespace rung.
+
+## Premise
+
+- Measured (2026-12-03, `podvm` `v0.2.0-beta.41`, root in a container): on the native-static rung `podvm`
+  runs a static program in a `podvm` process of its own, and Syscall User Dispatch gives each system call of
+  the program to `podvm` (the `--verbose` banner). During the wait, the process of the program has
+  `Seccomp: 2`, `Seccomp_filters: 1`, and waits in `seccomp_do_user_notification` on system call 3
+  (`close`). One process of `podnet pod` waits in `poll` with a time of 200 ms, another in a read of a pipe.
+- The filter and the start of the program are `pod_hold::spawn::start` (`pod-hold` of PodUtils/podcrates;
+  `crates/podnet-netns/src/seccomp/filter.rs`).
+- Not read: how `podvm` emulates `fork`, `seccomp` and the passing of the notification descriptor under
+  Syscall User Dispatch. Not measured: a GitHub runner; a dynamic program on the loader family of the
+  userland rung.
+
+## Approach
+
+1. Find which side does not answer: run the row with `PODNET_LOG=debug` (or strace of the supervisor on
+   the host) and see whether the supervisor holds the notification descriptor and polls it.
+2. If the cause is in `pod-hold` or in `podvm`, write it as a COORD issue `(to podcrates)` or `(to podvm)`;
+   else fix it in podnet.
+3. Remove the known rule of the row in `scripts/pod-podvm-matrix.sh`: the row must pass on each tier.
+
+## Prove
+
+```sh
+sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm target/x86_64-unknown-linux-musl/release/podnet syscall
+```
+
+Pass: the row `inside-seccomp` is `pass`, not `known: T-660`.

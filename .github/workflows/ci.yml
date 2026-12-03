@@ -9,6 +9,8 @@ name: ci
 # * static: static musl binaries for x86_64 and aarch64, with their sizes; on
 #   x86_64, the consumer .NET HttpClient and the consumer Python HTTP
 #   client under the shim (T-358 step 3).
+# * pod-podvm: podnet pod beside and inside a podvm unit on the namespace,
+#   userland and syscall tiers of podvm (T-637, scripts/pod-podvm-matrix.sh).
 # * workflows: the rules of scripts/check-workflows.py, and the size of the
 #   Rust files (scripts/check-size.py).
 # * record: the tests of the checker of the work record (crates/podnet-todo),
@@ -439,6 +441,66 @@ jobs:
           name: podnet-${{ matrix.target }}
           path: dist/*
 
+  # T-637 (GitHub #813): podnet pod (the netns and seccomp backends) beside
+  # and inside a unit of the pinned podvm, on each tier of podvm. A row
+  # fails at a trap collision, at an inbound socket left after the exit, or
+  # at a process that stays. A tier that podvm does not enter on the runner
+  # is a skip with its reason: a warning and a row of the summary, not a
+  # silent pass.
+  pod-podvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: static
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [namespace, userland, syscall]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: podnet-x86_64-unknown-linux-musl
+          path: ${{ runner.temp }}/podnet
+      # The namespace rung of podvm and the netns backend of podnet need
+      # user namespaces; Ubuntu 24.04 restricts them with AppArmor.
+      - name: User namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: podvm, pinned by its version and SHA-256
+        run: sh scripts/pod-podvm-matrix.sh get "$RUNNER_TEMP/podvm"
+      - name: podnet pod and podvm on the ${{ matrix.tier }} tier
+        env:
+          TIER: ${{ matrix.tier }}
+        run: |
+          set -u
+          podnet="$RUNNER_TEMP/podnet/podnet-x86_64-unknown-linux-musl"
+          chmod 755 "$podnet"
+          sh scripts/pod-podvm-matrix.sh run "$RUNNER_TEMP/podvm/podvm" "$podnet" "$TIER" > "$RUNNER_TEMP/matrix.txt" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/matrix.txt"
+          verdict=$(tail -n 1 "$RUNNER_TEMP/matrix.txt")
+          echo "| $TIER | $verdict |" >> "$GITHUB_STEP_SUMMARY"
+          case $code in
+          0) ;;
+          3) echo "::warning title=pod-podvm $TIER::$verdict" ;;
+          *) exit 1 ;;
+          esac
+      # The plant: podnet pod killed with SIGKILL cannot remove its inbound
+      # socket. The check must fail, and name the socket that is left.
+      - name: The check fails on its plant
+        if: matrix.tier == 'namespace'
+        run: |
+          set -u
+          podnet="$RUNNER_TEMP/podnet/podnet-x86_64-unknown-linux-musl"
+          if sh scripts/pod-podvm-matrix.sh run --plant kill "$RUNNER_TEMP/podvm/podvm" "$podnet" namespace \
+            > "$RUNNER_TEMP/plant.txt" 2>&1; then
+            cat "$RUNNER_TEMP/plant.txt"
+            echo "the planted kill passed"
+            exit 1
+          fi
+          grep -m1 'an inbound socket is left' "$RUNNER_TEMP/plant.txt" || { cat "$RUNNER_TEMP/plant.txt"; echo "the plant failed for another cause"; exit 1; }
+
   workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -629,7 +691,7 @@ jobs:
   all:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [test, restricted-host, no-loopback, msrv, features, c-abi, static, workflows, record, plant]
+    needs: [test, restricted-host, no-loopback, msrv, features, c-abi, static, pod-podvm, workflows, record, plant]
     if: always()
     steps:
       - name: Each job passed

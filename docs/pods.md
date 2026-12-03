@@ -212,3 +212,35 @@ one line with the cause and the next step (`use --backend seccomp`) and exit 3, 
 run, the line of `--name-backend` does not give `--backend netns` as a next step. When a program and WARP are the goal, use
 `podnet warp run` and `podnet warp exec` ([warp.md](warp.md)): they run a pod over WARP.
 
+
+## `podnet pod` and `podvm`
+
+podrunner holds the egress of a `podvm` unit with `podnet pod -x http://unix:EGRESS -- podvm run ...`.
+`scripts/pod-podvm-matrix.sh` (T-637) tests `podnet pod` beside and inside a unit of a pinned release of
+`podvm`, on one tier of `podvm`:
+
+| Tier | `podvm run` | The rung that `podvm inspect` must give |
+| --- | --- | --- |
+| `namespace` | no tier flag; the host must give user namespaces | `namespace` |
+| `userland` | `PODVM_USERNS=0` and `--tmpfs /tmp` | `userland` (a static program runs on the native-static rung) |
+| `syscall` | `--podvm-tier=syscall` | `userland`, tier `syscall` |
+
+Each tier has four rows: `beside-netns` and `beside-seccomp` (`podnet pod` starts `podvm run`), and
+`inside-netns` and `inside-seccomp` (`podvm run` starts `podnet pod` in the unit). The program of the
+unit is a static program (`scripts/pod-podvm-payload.c`). It connects `10.255.0.1` through the hold, and on
+the `seccomp` rows it listens on a port of `127.0.0.1`. A row passes when the pod gives the exit code of the
+program (no `SIGSYS` of a trap collision), the stand-in proxy got the `CONNECT`, the inbound socket of the
+`seccomp` backend answered during the run, and no inbound socket and no process of the row stay after the
+exit. The script prints one row for each case and one verdict line: `pass`, `fail`, or `skip` with the
+reason (a tier that `podvm` does not enter on this host). Exit codes: 0 pass, 1 fail, 3 skip, 64 usage.
+`inside-seccomp` on the `userland` and `syscall` tiers is a known fault (T-660): the row names it and does
+not fail the verdict.
+
+```sh
+sh scripts/pod-podvm-matrix.sh get .work/podvm
+sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm ./podnet namespace
+```
+
+`./podnet` must be a static binary for the `inside` rows. The job `pod-podvm` of `ci.yml` runs each tier
+with the static binary of the job `static`, and checks that a `podnet pod` killed with `SIGKILL` fails
+the check (`--plant kill`).
