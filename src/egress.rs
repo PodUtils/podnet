@@ -590,6 +590,8 @@ pub fn refusal(err: &anyhow::Error) -> Option<&Refusal> {
 /// with podnet's words; the error is the cause of the failure.
 pub struct Egress {
     via: Option<Proxy>,
+    /// A dialer in place of the way of the process (a test, T-674).
+    own: Option<Arc<Dialer>>,
 }
 
 /// The datagrams of a way, with the policy of the process in front of each
@@ -651,7 +653,24 @@ impl pod_core::Datagrams for CheckedDatagrams {
 
 /// The dial of the process, or through `via` alone.
 pub fn egress(via: Option<Proxy>) -> Arc<dyn Dial> {
-    Arc::new(Egress { via })
+    Arc::new(Egress { via, own: None })
+}
+
+/// The way of a process whose proxy variables `get` gives, with `tls` and
+/// `trust` for an `https://` proxy: a test of the network `process` that
+/// changes no variable of the process (T-674).
+#[cfg(test)]
+pub(crate) fn process_with(
+    get: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    tls: Arc<pod_tls::Context>,
+    trust: pod_tls::Trust,
+) -> Arc<dyn Dial> {
+    let env = Environment::read_with(get, rules());
+    let mut settings = Settings::new("podnet", pod_proxy::ProxyChoice::FromEnvironment(env));
+    settings.lowat = None;
+    let dialer = Dialer::new(settings, crate::resolve::plain()).with_proxy_tls(tls, trust);
+    let own = Some(Arc::new(dialer.with_observer(counters())));
+    Arc::new(Egress { via: None, own })
 }
 
 /// The way out of one request through `proxy`, or the client's with none
@@ -662,9 +681,9 @@ pub fn via(proxy: Option<&Proxy>) -> Option<Arc<dyn Dial>> {
 
 impl Dial for Egress {
     fn label(&self) -> String {
-        match &self.via {
-            Some(proxy) => proxy.label(),
-            None => way().dialer.label(),
+        match (&self.via, &self.own) {
+            (Some(proxy), _) => proxy.label(),
+            (None, own) => own.as_deref().unwrap_or(&way().dialer).label(),
         }
     }
 
@@ -682,7 +701,15 @@ impl Dial for Egress {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             let limit = deadline.saturating_duration_since(Instant::now());
-            match dial(&target.host(), target.port(), self.via.as_ref(), limit).await {
+            let (host, port) = (target.host(), target.port());
+            let done = match &self.own {
+                Some(own) => match crate::policy::permit_fault(&host, port) {
+                    Ok(()) => open(own, &host, port, limit).await,
+                    Err(e) => Err(e),
+                },
+                None => dial(&host, port, self.via.as_ref(), limit).await,
+            };
+            match done {
                 Ok(io) => Ok(Connected::new(Box::new(io))),
                 Err(e) => {
                     let class = class_of(&e, Class::Unavailable);
@@ -695,7 +722,7 @@ impl Dial for Egress {
     fn names_inside(&self) -> bool {
         match &self.via {
             Some(proxy) => proxy.kind() != (ProxyKind::Socks5 { remote_dns: false }),
-            None => way().dialer.names_inside(),
+            None => self.own.as_deref().unwrap_or(&way().dialer).names_inside(),
         }
     }
 

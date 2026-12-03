@@ -265,7 +265,7 @@ async fn way_of(spec: &str, dir: &std::path::Path) -> Way {
 
 /// The router with one guest (`dns: fake`) over `way`, and the guest stack.
 struct Behind {
-    _router: Router,
+    router: Router,
     guest: pod_netstack::NetStack,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
@@ -290,7 +290,7 @@ async fn behind(way: Way) -> Behind {
         let _ = served.await;
     }));
     Behind {
-        _router: router,
+        router,
         guest,
         tasks,
     }
@@ -370,18 +370,58 @@ async fn guest_behind_a_mitm_proxy_sends_the_name_and_reaches_the_origin() {
         let (port, seen) = mitm(HashMap::from([(ORIGIN.to_string(), origin)])).await;
         let spec = format!("{scheme}://127.0.0.1:{port}");
         let rig = behind(way_of(&spec, dir.path()).await).await;
-        let fake = rig.resolve(ORIGIN).await;
+        rig.reaches_by_name(&seen, what).await;
+    }
+}
+
+/// GitHub #812 with the proxy of the process (T-674): the network `process`
+/// takes `HTTPS_PROXY` or `ALL_PROXY`, and the roots of podnet for an
+/// `https://` proxy. The variables come from a table, not from the process.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn guest_behind_the_proxy_of_the_process_sends_the_name() {
+    crate::test_host::need_loopback!();
+    let dir = tempfile::tempdir().unwrap();
+    let origin = origin().await;
+    let rows: &[(&str, &str, &str)] = &[
+        ("HTTPS_PROXY", "http", "HTTPS_PROXY=http://"),
+        ("ALL_PROXY", "socks5h", "ALL_PROXY=socks5h://"),
+        (
+            "HTTPS_PROXY",
+            "https",
+            "HTTPS_PROXY=https:// with --ca-file",
+        ),
+    ];
+    for (var, scheme, what) in rows {
+        let (port, seen) = mitm(HashMap::from([(ORIGIN.to_string(), origin)])).await;
+        let url = format!("{scheme}://127.0.0.1:{port}");
+        let vars = HashMap::from([(var.to_string(), url.clone())]);
+        let get = move |name: &str| vars.get(name).map(std::ffi::OsString::from);
+        let (tls, trust) = podnet_tls(dir.path());
+        let dial = crate::egress::process_with(&get, tls, trust);
+        assert_eq!(dial.label(), format!("{url} of {var}"), "{what}");
+        let rig = behind(Way::destination(dial)).await;
+        let via = rig.router.status()["guests"][0]["via"].clone();
+        assert_eq!(via, format!("{url} of {var}"), "{what}: the status");
+        rig.reaches_by_name(&seen, what).await;
+    }
+}
+
+impl Behind {
+    /// The guest reaches the origin by its name through the proxy, and an IP
+    /// literal gets the refusal of the proxy as a RST.
+    async fn reaches_by_name(&self, seen: &Seen, what: &str) {
+        let fake = self.resolve(ORIGIN).await;
         assert!(podnet_netns::fakedns::in_pool(match fake {
             IpAddr::V4(v4) => v4,
             IpAddr::V6(_) => panic!("{what}: an IPv6 answer"),
         }));
-        let body = rig.https_get(fake, ORIGIN).await;
+        let body = self.https_get(fake, ORIGIN).await;
         assert_eq!(
             body.as_deref().map_err(|e| e.to_string()),
             Ok("origin origin.test"),
             "{what}"
         );
-        let refused = rig.https_get(LITERAL.parse().unwrap(), ORIGIN).await;
+        let refused = self.https_get(LITERAL.parse().unwrap(), ORIGIN).await;
         assert_eq!(
             refused.map_err(|e| e.kind()),
             Err(std::io::ErrorKind::ConnectionRefused),

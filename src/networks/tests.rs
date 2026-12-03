@@ -146,6 +146,7 @@ fn network_spec_the_table_has_one_row_for_each_scheme() {
         schemes,
         [
             "direct",
+            "process",
             "proxy",
             "relay",
             "tailscale",
@@ -169,6 +170,13 @@ fn network_spec_the_table_has_one_row_for_each_scheme() {
         assert_eq!(network.caps(), network.row().caps);
     }
     assert!(parse("direct").unwrap().caps().contains(Caps::EGRESS_UDP));
+    // T-674: the way of the process is a network of its own.
+    let process = parse("process").unwrap();
+    assert_eq!(
+        (process.scheme(), process.label()),
+        ("process", "process".into())
+    );
+    assert_eq!(process.caps(), process.row().caps);
     assert!(!parse("relay").unwrap().caps().contains(Caps::EGRESS_UDP));
 }
 

@@ -295,6 +295,8 @@ fn process_way(
     }
     let flags: Vec<String> = match (network.scheme(), network.relay_url()) {
         ("direct", _) => vec!["--no-proxy".into()],
+        // The way of the process is the default: no flag.
+        ("process", _) => Vec::new(),
         (_, Some(url)) => {
             if !takes(command, "transport") {
                 return Err(format!(
