@@ -32,6 +32,10 @@ pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", ve
 # configuration file, of PodUtils/podcrates (src/metrics.rs, race.rs,
 # udp.rs, yaml.rs).
 pod-cloudflare = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
+# The units of `autostart` and `service` (T-219): the systemd user unit,
+# the lines of the crontab and the hardened system unit, of
+# PodUtils/podcrates.
+pod-unit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
 anyhow = "1"
 futures = "0.3"
 getrandom = "0.4"

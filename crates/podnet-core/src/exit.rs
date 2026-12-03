@@ -112,7 +112,7 @@ pub const CONTRACT: [(i32, &str, &str, &str); 6] = [
         UNAVAILABLE,
         "unavailable",
         "a carrier, listener or relay disabled by policy, or not answering",
-        "link, relay, init, harness",
+        "link, relay, init, harness, service",
     ),
     (
         OS_ERROR,
@@ -124,7 +124,7 @@ pub const CONTRACT: [(i32, &str, &str, &str); 6] = [
         NO_PERM,
         "no-perm",
         "authentication failed or the peer is not in the allow list",
-        "link, send, receive, relay",
+        "link, send, receive, relay, service",
     ),
     (
         CONFIG,

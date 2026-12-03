@@ -33,96 +33,78 @@ fn the_secrets_leave_the_arguments() {
     assert!(env_text(&[("A".into(), "x\ny".into())]).is_err());
 }
 
+/// The unit and the crontab lines of `pod-unit`: no secret, the run line,
+/// no restart after 64 and 78, a restart after a failure alone (no
+/// watchdog line in the crontab), and the log after the crontab line.
 #[test]
 fn the_unit_and_the_cron_line_hold_no_secret() {
-    let line = run_line(
-        Path::new("/home/u/.local/bin/podnet"),
-        "web",
-        Path::new("/home/u/.local/state/podnet/autostart"),
-    );
+    let exe = Path::new("/home/u/.local/bin/podnet");
+    let dir = Path::new("/home/u/.local/state/podnet/autostart");
+    let line = run_line(exe, "web", dir);
     assert_eq!(
         line,
         "/home/u/.local/bin/podnet autostart run web --dir /home/u/.local/state/podnet/autostart"
     );
-    let unit = unit_text("web", &line);
-    assert!(unit.starts_with("# podnet autostart web\n"));
-    assert!(unit.contains("ExecStart=/home/u/.local/bin/podnet autostart run web"));
-    assert!(unit.contains("\nRestartPreventExitStatus=64 78\n"));
-    assert!(unit.contains("\nStartLimitIntervalSec=0\n"));
-    assert!(!unit.contains(TOKEN));
+    let unit = unit("web", exe, dir);
+    let text = pod_unit::systemd::render(&unit).unwrap();
+    for want in [
+        "# Written by podnet autostart.\n",
+        &format!("\nExecStart={line}\n"),
+        "\nRestart=on-failure\n",
+        "\nRestartPreventExitStatus=64 78\n",
+        "\nWantedBy=default.target\n",
+        "AF_NETLINK",
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    assert!(!text.contains(TOKEN));
+    assert!(systemd_ours(&text, "web"));
+    let cron = pod_unit::cron::lines(&unit).unwrap();
+    assert_eq!(
+        cron,
+        [format!(
+            "@reboot {line} >>/home/u/.local/state/podnet/autostart/web.log 2>&1"
+        )]
+    );
 }
 
 // Issue 265: a unit takes % and $ as its own specifiers.
 #[test]
 fn the_unit_line_quotes_for_systemd() {
-    let line = unit_line(
-        Path::new("/opt/c f/podnet"),
+    let unit = unit(
         "web",
+        Path::new("/opt/c f/podnet"),
         Path::new("/tmp/%h/$X/a\"b"),
     );
-    assert_eq!(
-        line,
-        r#""/opt/c f/podnet" autostart run web --dir "/tmp/%%h/$$X/a\"b""#
-    );
-    let plain = unit_line(Path::new("/b/podnet"), "web", Path::new("/d"));
-    assert_eq!(plain, "/b/podnet autostart run web --dir /d");
-    let unit = unit_text("web", &line);
-    assert!(unit.contains(&format!("\nExecStart={line}\n")), "{unit}");
+    let text = pod_unit::systemd::render(&unit).unwrap();
+    let want = r#"ExecStart="/opt/c f/podnet" autostart run web --dir "/tmp/%%h/$$X/a\"b""#;
+    assert!(text.contains(want), "{text}");
 }
 
-// Issue 265: a program that writes more than a pipe holds ends in time.
+/// A unit and a crontab line of an older podnet count as podnet's: an
+/// upgrade replaces and removes them. Other lines stay.
 #[test]
-fn run_limited_reads_a_large_output() {
-    let ran = run_limited(
-        "sh",
-        &[
-            "-c",
-            "head -c 300000 /dev/zero; head -c 200000 /dev/zero >&2",
-        ],
-        None,
-        Duration::from_secs(20),
-    )
-    .unwrap();
-    assert_eq!(ran.code, Some(0));
-    assert_eq!(ran.stdout.len(), 300000);
-    assert_eq!(ran.stderr.len(), 200000);
-}
-
-#[test]
-fn the_crontab_keeps_other_lines() {
+fn the_marks_of_an_older_podnet_are_podnets() {
+    let old_unit = "# podnet autostart web\n[Unit]\nDescription=podnet autostart web\n";
+    assert!(systemd_ours(old_unit, "web"));
+    assert!(!systemd_ours(old_unit, "webx"));
+    assert!(!systemd_ours("[Unit]\n", "web"));
+    let unit = unit("web", Path::new("/b/podnet"), Path::new("/d"));
     let other = "MAILTO=\"\"\n0 3 * * * backup # podnet autostart webx\n@daily x\n";
-    let with = crontab_with(
-        other,
-        "web",
-        "/b/podnet autostart run web --dir /d",
-        Path::new("/d/web.log"),
+    let old = format!("{other}@reboot /b/podnet autostart run web --dir /d >> /d/web.log 2>&1 # podnet autostart web\n");
+    assert!(cron_ours(&old, &unit, "web"));
+    assert!(!cron_ours(other, &unit, "web"));
+    assert_eq!(crontab_without_legacy(&old, "web"), other);
+    let (new, found) =
+        pod_unit::cron::table(other, &unit, Some(&pod_unit::cron::lines(&unit).unwrap()));
+    assert!(
+        !found && new.starts_with(other) && cron_ours(&new, &unit, "web"),
+        "{new}"
     );
-    assert!(with.starts_with(other));
-    assert!(with.ends_with(
-        "@reboot /b/podnet autostart run web --dir /d >> /d/web.log 2>&1 # podnet autostart web\n"
-    ));
-    // Again: one line, not two.
-    let twice = crontab_with(
-        &with,
-        "web",
-        "/b/podnet autostart run web --dir /d",
-        Path::new("/d/web.log"),
+    assert_eq!(
+        pod_unit::cron::table(&new, &unit, None),
+        (other.to_string(), true)
     );
-    assert_eq!(twice, with);
-    assert_eq!(crontab_without(&with, "web"), other);
-    // No newline at the end of the old crontab.
-    let bare = crontab_with("@daily x", "web", "c", Path::new("/l"));
-    assert!(bare.starts_with("@daily x\n@reboot c"));
-}
-
-#[test]
-fn a_hung_program_ends_at_the_limit() {
-    let start = Instant::now();
-    let err = run_limited("sleep", &["30"], None, Duration::from_millis(500)).unwrap_err();
-    assert!(start.elapsed() < Duration::from_secs(5));
-    assert!(format!("{err:#}").contains("did not end"), "{err:#}");
-    let ran = run_limited("cat", &[], Some("in"), Duration::from_secs(5)).unwrap();
-    assert_eq!(ran.stdout, "in");
 }
 
 #[test]

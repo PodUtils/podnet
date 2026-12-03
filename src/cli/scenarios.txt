@@ -75,6 +75,9 @@ relay stop | live:SSH through the reverse relay; live:File server through the re
 route | live:Router with WARP, the relay and a failover
 send | live:100 MiB by code through the mailbox, a transit relay and the podnet relay; live:The DERP road through a derper on the runner
 serve | live:File server through a quick tunnel; live:File server through the reverse relay; live:HTTPS with a certificate of ACME (Pebble)
+service install | live:A hardened system service
+service remove | live:A hardened system service
+service status | live:A hardened system service
 share | live:Large share uploads, QUIC and HTTP/2
 sidecar probe |
 sidecar search |

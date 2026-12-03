@@ -68,7 +68,14 @@ pub(crate) enum AutostartCommand {
 /// (or a path to it) is dropped, and the rest must parse as a podnet command.
 /// Before, `-- podnet warp up` was kept as `podnet podnet warp up`, which failed
 /// at each boot with no message.
-pub(crate) fn autostart_args(mut args: Vec<String>) -> Result<Vec<String>> {
+pub(crate) fn autostart_args(args: Vec<String>) -> Result<Vec<String>> {
+    command_args(args, "autostart add")
+}
+
+/// The arguments of a command that a service manager runs (`autostart add`,
+/// `service install`): a first argument `podnet` is dropped, the options of
+/// a detached start are removed, and the rest must parse.
+pub(crate) fn command_args(mut args: Vec<String>, what: &str) -> Result<Vec<String>> {
     let is_podnet = |arg: &str| std::path::Path::new(arg).file_name() == Some("podnet".as_ref());
     if args.first().is_some_and(|a| is_podnet(a)) {
         args.remove(0);
@@ -77,7 +84,7 @@ pub(crate) fn autostart_args(mut args: Vec<String>) -> Result<Vec<String>> {
     // service manager saw the parent end.
     let kept = podnet::detach::without_start_options(&args);
     if kept != args {
-        eprintln!("podnet: autostart add: --detach, --name, --ready-timeout and --no-restart are removed; the entry runs in the foreground");
+        eprintln!("podnet: {what}: --detach, --name, --ready-timeout and --no-restart are removed; the command runs in the foreground");
         args = kept;
     }
     if let Err(err) = Cli::try_parse_from(std::iter::once("podnet".to_string()).chain(args.clone()))
@@ -91,7 +98,7 @@ pub(crate) fn autostart_args(mut args: Vec<String>) -> Result<Vec<String>> {
         return Err(podnet::exit::fault(
             Fault::Usage,
             anyhow::anyhow!(
-                "autostart add: `podnet {}` is not a podnet command: {first}",
+                "{what}: `podnet {}` is not a podnet command: {first}",
                 args.join(" ")
             ),
         ));

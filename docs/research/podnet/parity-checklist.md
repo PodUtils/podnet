@@ -687,13 +687,13 @@ Pinned by: `tests/cli.rs` (`log_controls`, `log_format_json_gives_json_lines_onl
 
 ### `podnet autostart`
 
-- [ ] command exists: Start a podnet command at boot, with no root: a systemd user unit (it stops at logout unless linger is on), else an @reboot line in the crontab
+- [x] command exists: Start a podnet command at boot, with no root: a systemd user unit (it stops at logout unless linger is on), else an @reboot line in the crontab
 - tests: none found
 - live: -
 
 ### `podnet autostart add`
 
-- [ ] command exists: Add an entry that runs `podnet ARGS`. The token and a proxy password go to a private env file (mode 0600), not to the unit, the crontab or the command line. Exit 69 when this host has no systemd user manager and no crontab
+- [x] command exists: Add an entry that runs `podnet ARGS`. The token and a proxy password go to a private env file (mode 0600), not to the unit, the crontab or the command line. Exit 69 when this host has no systemd user manager and no crontab
   - [ ] `<NAME>` (required)
   - [ ] `<ARGS>...` (repeatable)
   - [ ] `--from <INSTANCE>`
@@ -702,20 +702,20 @@ Pinned by: `tests/cli.rs` (`log_controls`, `log_format_json_gives_json_lines_onl
 
 ### `podnet autostart remove`
 
-- [ ] command exists: Remove an entry: its unit or its crontab line, and its files. Other units and crontab lines stay as they are
+- [x] command exists: Remove an entry: its unit or its crontab line, and its files. Other units and crontab lines stay as they are
   - [ ] `<NAME>` (required)
 - tests: `cli.rs::autostart_with_cron_and_with_nothing`
 - live: L317
 
 ### `podnet autostart list`
 
-- [ ] command exists: List the entries
+- [x] command exists: List the entries
 - tests: `cli.rs::autostart_with_cron_and_with_nothing`
 - live: -
 
 ### `podnet autostart run`
 
-- [ ] command exists: Run an entry in the place of this process: the unit and the crontab line call this. It reads NAME.args and NAME.env in DIR
+- [x] command exists: Run an entry in the place of this process: the unit and the crontab line call this. It reads NAME.args and NAME.env in DIR
   - [ ] `<NAME>` (required)
   - [ ] `--dir <DIR>` (required)
 - tests: none found
@@ -887,7 +887,7 @@ split must widen the scan to each crate), and `tests/cli.rs::the_environment_is_
 - [ ] `$TMPDIR/podnet-vnet, $TMPDIR/podnet-socks, $TMPDIR/podnet-ts-shims`
 - [x] `<state directory>/warp-carry.json`, `warp-wg.json` (export), the door cache of WARP (`{"schema":1,"door","at"}`)
 - [ ] `<state directory>/relay-pool-HOST.json`, `relay-token-HOST.json`, relay pair files (mode 0600)
-- [ ] `<state directory>/autostart/*.env` (mode 0600), systemd user unit `podnet-NAME`, crontab `@reboot` line
+- [x] `<state directory>/autostart/*.env` (mode 0600), systemd user unit `podnet-NAME`, crontab `@reboot` line (T-219: rendered by `pod-unit`; the mark is a line above the `@reboot` line)
 - [ ] run directory (`PODNET_RUN_DIR`): one record and one log for each instance (`ps`, `logs`, `stop`, `wait`)
 - [x] marker blocks: `>>> podnet warp up >>>` in `~/.profile` and `~/.bashrc` (`warp up --persist`), the block of `warp ssh-config --write`
 - [ ] the shims built in `$TMPDIR/podnet-vnet`, `$TMPDIR/podnet-socks`, `$TMPDIR/podnet-ts-shims` (`libpodnet-vnet.so`, `libpodnet-socks.so`)

@@ -428,6 +428,47 @@ jobs:
           "$podnet" autostart remove secret
           if systemctl --user cat podnet-live > /dev/null 2>&1; then echo "the unit is still there"; exit 1; fi
           test -z "$(ls "$HOME/.local/state/podnet/autostart")"
+      # podnet service (T-219, A-N-11): a hardened system unit as root.
+      # systemd starts a quick tunnel, the URL answers, no token is in a
+      # unit, the file of variables is 0600, and the state directory stays.
+      - name: A hardened system service
+        timeout-minutes: 9
+        run: |
+          set -eu
+          sudo install -m 0755 target/release/podnet /usr/local/bin/podnet
+          podnet=/usr/local/bin/podnet
+          "$podnet" service install live --print-unit -- tunnel --hello-world --json | grep -q '^ProtectSystem=strict$'
+          if "$podnet" service install live -- tunnel --hello-world --json; then echo "an install with no root"; exit 1; fi
+          sudo "$podnet" service install live -- tunnel --hello-world --json
+          token=eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=
+          sudo env TUNNEL_TOKEN="$token" "$podnet" service install secret -- status --proxy=http://u:pw@127.0.0.1:9
+          i=0
+          until sudo journalctl -u podnet-live -o cat 2> /dev/null | grep -q '"event":"ready"'; do
+            i=$((i + 1)); [ "$i" -lt 90 ] || {
+              systemctl status podnet-live | tail -5 || true
+              sudo journalctl -u podnet-live -o cat | grep -v '"event"' | tail -30 || true
+              exit 1
+            }
+            sleep 1
+          done
+          url=$(sudo journalctl -u podnet-live -o cat | grep '"event":"ready"' | tail -1 | jq -r .url)
+          echo "::add-mask::${url#https://}"
+          sh scripts/live-wait-name.sh "${url#https://}" 240
+          i=0
+          until curl -fsS --max-time 10 "$url/" | grep -q 'Hello, world'; do
+            i=$((i + 1)); [ "$i" -lt 30 ] || { echo "the URL of the service does not answer"; exit 1; }; sleep 2
+          done
+          "$podnet" service status live | tee service-status.out
+          grep -q '^ActiveState: active$' service-status.out
+          grep -q '^hardening: each line$' service-status.out
+          if systemctl cat podnet-secret podnet-live | grep -E "$token|pw@"; then echo "a secret is in a unit"; exit 1; fi
+          test "$(sudo stat -c %a /etc/podnet/secret.env)" = 600
+          "$podnet" service remove live 2> remove.err && { echo "a removal with no root"; exit 1; }
+          sudo "$podnet" service remove live
+          sudo "$podnet" service remove secret
+          if systemctl cat podnet-live > /dev/null 2>&1; then echo "the unit is still there"; exit 1; fi
+          sudo test ! -e /etc/podnet/live.env
+          sudo test -d /var/lib/private/podnet-live
       - name: Quick tunnel, QUIC through WARP (TCP 443)
         timeout-minutes: 5
         # T-397: the WARP steps of the quick tunnel share one device. A new

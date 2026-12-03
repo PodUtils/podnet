@@ -76,6 +76,9 @@ pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", vers
 # The HTTP date of a time (the log of detach, the tests of the clock); the
 # dial, the resolver and the failures of pod-proxy.
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
+# The host of `podnet service` (T-219): the programs of the install of a
+# unit of the system, of PodUtils/podcrates.
+pod-unit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", version = "0.87.0" }
 # The way out of each TCP connection (src/egress.rs: the proxies, Digest, the
 # race of addresses, the proxy of a tool's file), the HTTP client
 # (src/fetch.rs) and the credentials of a served proxy, of PodUtils/podcrates,

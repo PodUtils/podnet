@@ -264,7 +264,7 @@ M8 Overlays, M9 Later.
 | [T-216](fixes.md) | P1 | S | M5 | feature | done | Freeze `doctor --json` as schema 1, with `--quick` (PodUtils/podcrates#35, A-N-04) |
 | [T-217](fixes.md) | P1 | S | M5 | feature | done | `doctor --json`: a fixed block for the egress lanes (PodUtils/podcrates#35, A-C-10) |
 | [T-218](rename.md) | P0 | M | M1 | release | done | A connector profile that holds within a minor version (PodUtils/podcrates#35, A-N-05) |
-| [T-219](services.md) | P1 | M | M6 | feature | blocked | `podnet service install`: a hardened system unit (PodUtils/podcrates#35, A-N-11) |
+| [T-219](services.md) | P1 | M | M6 | feature | done | `podnet service install`: a hardened system unit (PodUtils/podcrates#35, A-N-11) |
 | [T-220](services.md) | P1 | S | M6 | feature | blocked | `relay node` as a system service, with no operator act (PodUtils/podcrates#35, A-N-12) |
 | [T-221](services.md) | P2 | M | M6 | feature | done | `podnet bench URL --json` (PodUtils/podcrates#35, A-N-15) |
 | [T-222](fixes.md) | P2 | S | M5 | feature | done | `llms.txt`, `llms-full.txt` and `--help --json` (PodUtils/podcrates#35, A-X-19) |

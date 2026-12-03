@@ -49,7 +49,7 @@ LAYER = {
     "race": "core", "util": "core", "qr": "core", "ports": "core",
     "net": "core", "trust": "core", "ech": "core", "egress": "core", "resolve": "core",
     "fetch": "core", "udp": "core", "connect": "core", "detach": "core",
-    "instances": "core", "autostart": "core",
+    "instances": "core", "autostart": "core", "system_unit": "core",
     "vnet": "vnet",
     # The C ABI (crates/podnet-capi, T-304): one module over the root crate.
     "capi": "podnet",

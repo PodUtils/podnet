@@ -147,6 +147,10 @@ llms-full.txt has the manual and the documents in one file.
 - `podnet autostart remove`: Remove an entry: its unit or its crontab line, and its files. Other units and crontab lines stay as they are
 - `podnet autostart list`: List the entries
 - `podnet autostart run`: Run an entry in the place of this process: the unit and the crontab line call this. It reads NAME.args and NAME.env in DIR
+- `podnet service`: Run a podnet command as a hardened systemd service of the system, as root: its own account, the token in a private file of variables, a fixed state directory, LimitNOFILE=70000 and Restart=always
+- `podnet service install`: Install a systemd unit of the system, podnet-NAME, that runs `podnet ARGS` at each boot, and start it. It needs root (else exit 77) and systemd (else exit 69). The token and a proxy password go to /etc/podnet/NAME.env (mode 0600), not to the unit. The unit has its own account, the state directory /var/lib/podnet-NAME (a restart reads the same warp.json), LimitNOFILE=70000, Restart=always and the hardening of pod-unit (NoNewPrivileges=yes, ProtectSystem=strict)
+- `podnet service remove`: Remove the service: its unit and /etc/podnet/NAME.env. The state directory stays. Exit 69 when no service NAME is installed
+- `podnet service status`: Show the service: its unit, the state of systemd, its file of variables and the lines of the hardening that its unit lacks. Exit 69 when no service NAME is installed
 - `podnet agent`: One command for a sandbox with basic networking: test what works, start WARP when it is needed, expose ports, and print what works now and the commands to use
 - `podnet agent up`: Test the host (podnet doctor --agent), and start podnet warp up when direct networking does not do each task. Start a detached quick tunnel for each --expose PORT, and print one JSON document
 - `podnet agent down`: Stop what podnet agent up started and put back each change
@@ -171,7 +175,7 @@ llms-full.txt has the manual and the documents in one file.
 - [docs/relay.md](https://github.com/PodUtils/podnet/blob/main/docs/relay.md): podnet relay, podnet derp and podnet ssh-relay.
 - [docs/egress.md](https://github.com/PodUtils/podnet/blob/main/docs/egress.md): Network specs and --egress.
 - [docs/proxies.md](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md): Proxies, DNS and TLS roots.
-- [docs/background.md](https://github.com/PodUtils/podnet/blob/main/docs/background.md): --detach, ps, logs, wait, stop and autostart.
+- [docs/background.md](https://github.com/PodUtils/podnet/blob/main/docs/background.md): --detach, ps, logs, wait, stop, autostart and service.
 - [docs/doctor.md](https://github.com/PodUtils/podnet/blob/main/docs/doctor.md): doctor, pod doctor, net doctor, status, bench, bug-report and agent.
 - [docs/cli.md](https://github.com/PodUtils/podnet/blob/main/docs/cli.md): The manual, JSON help, the llms files, global flags and exit codes.
 - [docs/library.md](https://github.com/PodUtils/podnet/blob/main/docs/library.md): The Rust library.

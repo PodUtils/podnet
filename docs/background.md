@@ -1,4 +1,4 @@
-# Background runs and autostart
+# Background runs, autostart and system services
 
 ## Run in the background: `--detach`
 
@@ -115,8 +115,15 @@ podnet autostart remove web
   says so.
 * A systemd user manager stops at logout unless linger is on:
   `loginctl enable-linger`.
-* `remove` deletes only what `add` wrote (a marker line in the unit, a
-  marker comment on the crontab line).
+* `pod-unit` (PodUtils/podcrates) renders the unit and the crontab lines,
+  and installs and removes them. The unit restarts the entry after a
+  failure, not after exit 64 or 78. It has the lines of seccomp of the
+  hardening of `pod-unit` that a user manager applies; the lines that a pod
+  backend, a virtual network or the router needs are relaxed, each with its
+  reason in a comment.
+* `remove` deletes only what `add` wrote: the unit and the crontab lines
+  have the mark `# Written by podnet autostart`. A unit or a crontab line
+  of an older podnet (`# podnet autostart NAME`) counts as podnet's too.
 * Each program that `add` or `remove` runs has a limit of 10 s.
 * `podnet autostart run NAME --dir DIR` is the entry point of the unit and of the crontab line. It reads
   `NAME.args` and `NAME.env` in DIR and runs the command in the place of its own process. The default
@@ -130,3 +137,49 @@ podnet autostart remove web
   `~/.profile`). No entry is written, so a retry is clean. `add --manual`
   writes the entry, prints the same line and exits 0. A crontab that takes
   the line and keeps nothing also exits 69 with no entry.
+
+## A system service
+
+`podnet service` runs a podnet command as a hardened systemd service of the
+system. root installs it, and the host starts it at each boot, with no user
+logged in. Use `podnet autostart` on a host with no root.
+
+```sh
+sudo env TUNNEL_TOKEN=... podnet service install web -- tunnel --url http://127.0.0.1:8080
+podnet service install web --print-unit -- tunnel --url http://127.0.0.1:8080
+podnet service status web
+podnet service status web --json
+sudo podnet service remove web
+```
+
+* `install` writes the unit `/etc/systemd/system/podnet-NAME.service`, then
+  enables and starts it. `pod-unit` (PodUtils/podcrates) renders and
+  installs the unit. A unit that does not start is removed.
+* The unit holds no secret. `TUNNEL_TOKEN`, the proxy variables,
+  `SSL_CERT_FILE`, the `PODNET_*` variables, `--token` and a `--proxy` with a
+  password go to `/etc/podnet/NAME.env` (mode 0600, of root). systemd reads
+  this file before the start (`EnvironmentFile=`). A word of the command
+  that looks like a secret is refused with exit 64.
+* The service runs as an account of the service alone (`DynamicUser=yes`),
+  or as `--user ACCOUNT`, which must exist and must not be root.
+* The state directory is fixed: `StateDirectory=podnet-NAME` and
+  `PODNET_STATE_DIR=/var/lib/podnet-NAME`. Each start reads the same
+  `warp.json`, so a restart makes no new WARP device.
+* The unit has `LimitNOFILE=70000`, `Restart=always` (not after exit 64 or
+  78), and each line of the hardening of `pod-unit`: `NoNewPrivileges=yes`,
+  `ProtectSystem=strict`, `ProtectHome=tmpfs`, `PrivateTmp=yes`, the filter
+  of system calls and the others. `AF_NETLINK` is added to the address
+  families, as the kernel gives the addresses of the host by netlink.
+* The tree is read-only for the service, and the homes are hidden. Put the
+  files of the command (for example a `--config` file) under `/etc`. Give
+  each other path that the service writes with `--write-path PATH`. The
+  binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
+  it to `/usr/local/bin`.
+* `--print-unit` prints the unit and writes nothing. It needs no root.
+* `install` and `remove` need root: with no root they exit 77. A host with
+  no systemd as its service manager exits 69.
+* `remove` removes the unit and `/etc/podnet/NAME.env`. The state directory
+  stays: a new install takes it again. A name that no service has exits 69.
+* `status` prints the unit, the state of systemd (`ActiveState`,
+  `SubState`, `MainPID`, `NRestarts`), the mode of the file of variables,
+  the state directory and each line of the hardening that the unit lacks.
