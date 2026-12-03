@@ -19960,3 +19960,32 @@ No help, document or page of `podnet man` gives the keys of the cover script, th
 ```sh
 cargo test --workspace the_cover_script_of_the_document_loads
 ```
+
+# T-729: pod: a chain whose hops do not answer gives no warning at the start
+
+**Source:** the work of T-699 (2026-12-03): `podnet pod -x socks5://127.0.0.1:18950 -x https://localhost:18443 -- CMD` with both hops down gives no line `the upstream ... does not answer` at the start. A single upstream that does not answer gives that warning (`docs/pods.md:96`).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The probe at the start covers a single upstream, not the first hop of a chain. A chain that cannot carry a connection starts with no word.
+
+## Premise
+
+- Read: the report of the work of T-699.
+- Not read: the probe at the start for a chain (`crates/podnet-netns/src/upstream/`).
+
+## Approach
+
+1. Probe the first hop of a chain at the start, as a single upstream: the warning names that hop; the silent mark of T-699 applies to the chain.
+2. A test with a chain whose first hop does not answer: one warning at the start, and each connect fails at once.
+
+## Prove
+
+```sh
+cargo test --workspace a_chain_whose_first_hop_is_silent_warns_at_the_start
+```
