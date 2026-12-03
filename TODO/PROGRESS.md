@@ -41,7 +41,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   take of `v0.88.0` (T-732, PodUtils/podcrates#295) is in work; `v0.4.0-beta.22` ships on `v0.87.0`
+   take of `v0.88.0` (T-732, PodUtils/podcrates#295) is done on the branch `wip/take-088`; `v0.4.0-beta.22` ships on `v0.87.0`
    (`docs/decisions.md`, 2026-12-03).
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
