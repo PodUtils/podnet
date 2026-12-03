@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 pub use pod_cloudflare::standin::{Answer, Reply, Standin};
 
+pub mod quic;
+
 /// The commands of podnet against a stand-in.
 pub trait Cli {
     /// The run directory of the detached instances of a test.
@@ -24,6 +26,9 @@ pub trait Cli {
     /// `podnet tunnel` with `args`, on the stand-in API, HTTP/2, direct,
     /// with no check of the URL.
     fn tunnel(&self, args: &[&str]) -> Command;
+    /// `podnet tunnel` with `args`, on the stand-in API, QUIC on UDP with
+    /// no probe, direct, with no check of the URL (see [`quic`]).
+    fn tunnel_quic(&self, args: &[&str]) -> Command;
 }
 
 impl Cli for Standin {
@@ -71,6 +76,23 @@ impl Cli for Standin {
         ];
         all.extend_from_slice(args);
         self.podnet(&all)
+    }
+
+    fn tunnel_quic(&self, args: &[&str]) -> Command {
+        let mut all = vec![
+            "tunnel",
+            "--service-url",
+            &self.api_url,
+            "--protocol",
+            "quic",
+            "--transport",
+            "direct",
+            "--no-verify",
+        ];
+        all.extend_from_slice(args);
+        let mut command = self.podnet(&all);
+        command.env("PODNET_UDP", "on");
+        command
     }
 }
 
