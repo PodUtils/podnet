@@ -30,7 +30,7 @@ pub(crate) struct WarpArgs {
     /// A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
     /// IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853;
     /// the certificate must have NAME, or the IP address). Repeatable; the
-    /// first that answers wins. With proxy --l4, DNS over TLS only (default
+    /// first that answers wins. For the L4 door of warp proxy, DNS over TLS only (default
     /// tls://1.1.1.1 and tls://1.0.0.1).
     #[arg(
         long,
