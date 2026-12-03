@@ -10,9 +10,13 @@
 //!   the answer names it (`left_out`).
 //! * The replay uses new counters: it is not a visitor request in the
 //!   metrics of the tunnel.
-//! * The capture gives the head that went to the origin, not the ingress
-//!   rule: the rule is the first one whose path matches the target and
-//!   whose `httpHostHeader` or hostname matches the `Host` of the head.
+//! * The rule is the ingress rule that took the exchange (the route of the
+//!   capture), with the `Host` of the visitor. An exchange with no route,
+//!   or a route whose rule the ingress no longer has, takes the first rule
+//!   whose path matches the target and whose `httpHostHeader` or hostname
+//!   matches the `Host` of the head.
+//! * An exchange with a fault of the capture is refused (exit 65): its
+//!   stored request body is not whole.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,7 +29,7 @@ use pod_cloudflare::origin::Origins;
 use pod_cloudflare::proxy::{forward_http, EdgeReader, EdgeWriter};
 use serde_json::{json, Value};
 
-use super::{header, Exchange, Inspector, State, REDACTED};
+use super::{header, Exchange, Inspector, Routed, State, REDACTED};
 use crate::exit::{self, Fault};
 use crate::ingress::{Ingress, IngressRule, Service};
 
@@ -49,6 +53,11 @@ const NOT_COPIED: &[&str] = &[
 /// Why the exchange cannot be sent again, or `None`.
 pub(super) fn refusal(exchange: &Exchange) -> Option<String> {
     let id = exchange.id;
+    if let Some(fault) = &exchange.fault {
+        return Some(format!(
+            "exchange {id} has a fault of the capture ({fault}): the stored request body is not whole"
+        ));
+    }
     match exchange.state {
         State::Open => return Some(format!("exchange {id} is still open")),
         State::Incomplete => return Some(format!("exchange {id} is incomplete")),
@@ -87,6 +96,25 @@ pub(super) fn pick_rule<'a>(
                 .is_some()
         };
         path && (by_header || by_name())
+    })
+}
+
+/// The rule of the ingress for `exchange`, and the `Host` of the visitor
+/// for the replay. The route of the capture names the rule; its rule must
+/// have the same hostname in `ingress`. Else the rule comes from the
+/// stored `Host` and `target` ([`pick_rule`]).
+pub(super) fn rule_of<'a>(
+    ingress: &'a Ingress,
+    exchange: &Exchange,
+    target: &str,
+) -> Option<(&'a IngressRule, String)> {
+    let routed = exchange.route.as_ref().and_then(|route: &Routed| {
+        let rule = ingress.rules.get(route.rule)?;
+        (rule.hostname == route.hostname).then(|| (rule, route.host.clone()))
+    });
+    routed.or_else(|| {
+        let host = header(&exchange.request_headers, "host").unwrap_or_default();
+        pick_rule(ingress, host, target).map(|rule| (rule, host.to_string()))
     })
 }
 
@@ -166,14 +194,12 @@ pub(super) async fn replay(inspector: &Arc<Inspector>, id: u64) -> Result<Value>
     if let Some(why) = refusal(&exchange) {
         return Err(exit::fault(Fault::DataError, anyhow!("{why}; no replay")));
     }
-    let host_header = header(&exchange.request_headers, "host")
-        .unwrap_or_default()
-        .to_string();
     let mut left_out = Vec::new();
     let target = target_of(&exchange.target, &mut left_out);
-    let rule = pick_rule(&inspector.ingress, &host_header, &target)
-        .filter(|rule| matches!(rule.service, Service::Http(_) | Service::Unix(_) | Service::UnixTls(_)))
+    let (rule, host_header) = rule_of(&inspector.ingress, &exchange, &target)
+        .filter(|(rule, _)| matches!(rule.service, Service::Http(_) | Service::Unix(_) | Service::UnixTls(_)))
         .ok_or_else(|| {
+            let host_header = header(&exchange.request_headers, "host").unwrap_or_default();
             exit::fault(
                 Fault::DataError,
                 anyhow!("no HTTP origin of the ingress matches Host {host_header:?} and {target}; no replay"),
@@ -190,7 +216,7 @@ pub(super) async fn replay(inspector: &Arc<Inspector>, id: u64) -> Result<Value>
         conn_type: ConnectionType::Http,
         metadata: metadata(&exchange, &host_header, &mut left_out),
     };
-    let sink = inspector.sink(Some(id));
+    let sink = inspector.sink_routed(Some(id), exchange.route.clone());
     let origins = Origins::new(host.tls.clone())
         .with_report(host.report.clone())
         .with_words(host.settings.words.clone())

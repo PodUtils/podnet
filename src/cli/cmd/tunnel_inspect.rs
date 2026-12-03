@@ -25,9 +25,11 @@ pub(crate) enum TunnelAction {
 #[derive(Subcommand, Debug)]
 pub(crate) enum InspectCommand {
     /// List the exchanges in the ring, the oldest first: the id, the
-    /// method, the target, the status and the state.
+    /// method, the status, the state, the ingress rule and the target (with
+    /// the Host of the visitor in front of it).
     List(InspectTarget),
-    /// Show one exchange: the heads and the bodies (each secret value is
+    /// Show one exchange: the ingress rule, the Host of the visitor, a
+    /// fault of the capture, the heads and the bodies (each secret value is
     /// [redacted]; a body keeps the cap of tunnel --inspect-body).
     Show {
         /// The id of the exchange (from list).
@@ -38,8 +40,8 @@ pub(crate) enum InspectCommand {
     /// Send the request of one exchange to its origin again. The ring gets
     /// a new exchange that names the first. A redacted header or query
     /// parameter is left out, and the output says so. An open or
-    /// incomplete exchange, a cut request body and a WebSocket are refused
-    /// (exit 65).
+    /// incomplete exchange, a cut request body, an exchange with a fault
+    /// of the capture and a WebSocket are refused (exit 65).
     Replay {
         /// The id of the exchange (from list).
         id: u64,
@@ -173,7 +175,7 @@ pub(crate) fn list_text(doc: &Value) -> String {
         );
     }
     let mut out = String::from(
-        "ID     TIME      METHOD  STATUS  MS      IN/OUT BYTES       STATE       TARGET\n",
+        "ID     TIME      METHOD  STATUS  MS      IN/OUT BYTES       STATE       RULE  TARGET\n",
     );
     for row in rows {
         let mut note = String::new();
@@ -183,8 +185,12 @@ pub(crate) fn list_text(doc: &Value) -> String {
         if row["cut"].as_u64().unwrap_or(0) > 0 {
             note.push_str(" (body cut)");
         }
+        if row["fault"].is_string() {
+            note.push_str(" (fault)");
+        }
+        let route = &row["route"];
         out.push_str(&format!(
-            "{:<6} {}  {:<7} {:<7} {:<7} {:<18} {:<11} {}{note}\n",
+            "{:<6} {}  {:<7} {:<7} {:<7} {:<18} {:<11} {:<5} {}{}{note}\n",
             number(&row["id"]),
             clock(row["started_ms"].as_u64().unwrap_or(0)),
             row["method"].as_str().unwrap_or("-"),
@@ -196,6 +202,8 @@ pub(crate) fn list_text(doc: &Value) -> String {
                 number(&row["response_bytes"])
             ),
             row["state"].as_str().unwrap_or("-"),
+            number(&route["rule"]),
+            route["host"].as_str().unwrap_or_default(),
             row["target"].as_str().unwrap_or("-"),
         ));
     }
@@ -249,6 +257,20 @@ pub(crate) fn show_text(exchange: &Value) -> String {
     if let Some(from) = exchange["replayed_from"].as_u64() {
         out.push_str(&format!("a replay of exchange {from}\n"));
     }
+    let route = &exchange["route"];
+    if route.is_object() {
+        let hostname = route["hostname"].as_str().unwrap_or("no hostname");
+        out.push_str(&format!(
+            "ingress rule {} ({hostname}), Host of the visitor {}\n",
+            number(&route["rule"]),
+            route["host"].as_str().unwrap_or("-"),
+        ));
+    }
+    if let Some(fault) = exchange["fault"].as_str() {
+        out.push_str(&format!(
+            "fault of the capture: {fault} (the stored request body is not whole)\n"
+        ));
+    }
     let first = format!(
         "{} {}",
         exchange["method"].as_str().unwrap_or("-"),
@@ -297,4 +319,46 @@ pub(crate) fn replay_text(doc: &Value) -> String {
         number(&exchange["id"])
     ));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `list` and `show` give the rule, the Host of the visitor and the
+    /// fault when the exchange has them, and a dash when it has none.
+    #[test]
+    fn the_text_shows_the_route_and_the_fault() {
+        let routed = json!({
+            "id": 1, "method": "POST", "target": "/hook", "state": "incomplete",
+            "route": {"rule": 2, "hostname": "b.example", "host": "b.example"},
+            "fault": "the chunked request body is not valid",
+        });
+        let bare = json!({
+            "id": 2, "method": "GET", "target": "/x", "state": "complete",
+            "route": null, "fault": null,
+        });
+        let list = list_text(&json!({"exchanges": [routed.clone(), bare.clone()]}));
+        let lines: Vec<&str> = list.lines().collect();
+        assert!(lines[0].contains("RULE  TARGET"), "{list}");
+        assert!(lines[1].contains(" 2     b.example/hook (fault)"), "{list}");
+        assert!(lines[2].contains(" -     /x"), "{list}");
+        let table = [
+            (
+                &routed,
+                "ingress rule 2 (b.example), Host of the visitor b.example",
+                true,
+            ),
+            (&bare, "ingress rule", false),
+            (
+                &routed,
+                "fault of the capture: the chunked request body is not valid",
+                true,
+            ),
+            (&bare, "fault of the capture", false),
+        ];
+        for (doc, words, shown) in table {
+            assert_eq!(show_text(doc).contains(words), shown, "{words}");
+        }
+    }
 }

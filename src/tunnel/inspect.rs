@@ -2,8 +2,10 @@
 //!
 //! pod-cloudflare calls a capture sink ([`pod_cloudflare::capture::Capture`],
 //! `Host::capture`) after each write of an HTTP exchange of an origin: the
-//! request head that went to the origin, the payload of each body, the
-//! answer head and the end. The [`Inspector`] keeps the last `keep`
+//! ingress rule and the `Host` of the visitor ([`Routed`]), the request
+//! head that went to the origin, the payload of each body, the answer
+//! head, a fault of the capture and the end. The [`Inspector`] keeps the
+//! last `keep`
 //! exchanges in a ring in memory. The ring is lost at exit and is never
 //! written to a file.
 //!
@@ -29,7 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
-use pod_cloudflare::capture::{Capture, Direction, End, Head, Line, Refused};
+use pod_cloudflare::capture::{Capture, Direction, End, Fault, Head, Line, Refused, Route};
 use serde_json::{json, Value};
 
 use super::Host;
@@ -80,7 +82,8 @@ pub enum State {
     Open,
     /// The copy ended with no error.
     Complete,
-    /// The copy ended with an error, or the sink stopped.
+    /// The copy ended with an error, the capture of the request body had a
+    /// fault, or the sink stopped.
     Incomplete,
 }
 
@@ -134,6 +137,34 @@ impl Body {
     }
 }
 
+/// The ingress rule that took an exchange, and the visitor of it (from
+/// [`Route`] of the crate).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Routed {
+    /// The index of the rule in the ingress of the tunnel.
+    pub rule: usize,
+    /// The hostname of the rule; `None` for a rule with no hostname.
+    pub hostname: Option<String>,
+    /// The `Host` of the visitor, before `httpHostHeader` of the rule.
+    pub host: String,
+}
+
+impl From<&Route> for Routed {
+    fn from(route: &Route) -> Routed {
+        Routed {
+            rule: route.rule,
+            hostname: route.hostname.clone(),
+            host: route.host.clone(),
+        }
+    }
+}
+
+impl Routed {
+    fn json(&self) -> Value {
+        json!({"rule": self.rule, "hostname": self.hostname, "host": self.host})
+    }
+}
+
 /// One exchange in the ring.
 #[derive(Clone, Debug)]
 pub struct Exchange {
@@ -157,6 +188,11 @@ pub struct Exchange {
     pub replayed_from: Option<u64>,
     /// The names of the headers and the query parameters that are redacted.
     pub redacted: Vec<String>,
+    /// The ingress rule and the visitor; `None` when the crate gave no
+    /// route.
+    pub route: Option<Routed>,
+    /// The fault of the capture: the stored request body is not whole.
+    pub fault: Option<String>,
     /// The key of the crate: the source of the sink and the exchange.
     key: (u64, u64),
 }
@@ -182,6 +218,8 @@ impl Exchange {
             "cut": self.request.cut() + self.response.cut(),
             "replayed_from": self.replayed_from,
             "upgrade": self.upgrade(),
+            "route": self.route.as_ref().map(Routed::json),
+            "fault": self.fault,
         })
     }
 
@@ -367,10 +405,22 @@ impl Inspector {
     /// ids of the exchanges of two runtimes do not mix. A sink of a replay
     /// names the exchange that it replays.
     pub fn sink(self: &Arc<Self>, replayed_from: Option<u64>) -> Arc<Sink> {
+        self.sink_routed(replayed_from, None)
+    }
+
+    /// A sink that gives `route` to each exchange with no route of the
+    /// crate (a replay keeps the route of the first exchange).
+    pub fn sink_routed(
+        self: &Arc<Self>,
+        replayed_from: Option<u64>,
+        route: Option<Routed>,
+    ) -> Arc<Sink> {
         Arc::new(Sink {
             inspector: self.clone(),
             source: self.sources.fetch_add(1, Ordering::Relaxed),
             replayed_from,
+            routes: Mutex::new(HashMap::new()),
+            fixed: route,
             last: Mutex::new(None),
         })
     }
@@ -433,6 +483,10 @@ pub struct Sink {
     inspector: Arc<Inspector>,
     source: u64,
     replayed_from: Option<u64>,
+    /// The route of each exchange of the crate before its request head.
+    routes: Mutex<HashMap<u64, Routed>>,
+    /// The route of each exchange of a replay: the route of the first.
+    fixed: Option<Routed>,
     /// The id in the ring of the last exchange that this sink began.
     last: Mutex<Option<u64>>,
 }
@@ -443,7 +497,30 @@ impl Sink {
         *self.last.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn routes(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Routed>> {
+        self.routes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keep the route of `exchange` for its request head. The crate gives
+    /// it once, before the head.
+    pub fn routed(&self, exchange: u64, route: Routed) {
+        self.routes().insert(exchange, route);
+    }
+
+    /// Mark the fault of the capture of `exchange`: its stored request body
+    /// is not whole. The end follows.
+    pub fn faulted(&self, exchange: u64, fault: &str) {
+        let mut ring = self.inspector.ring();
+        if let Some(record) = ring.of((self.source, exchange)) {
+            record.fault = Some(fault.to_string());
+        }
+    }
+
     fn begin(&self, exchange: u64, method: &str, target: &str, headers: &[(String, String)]) {
+        let route = self
+            .routes()
+            .remove(&exchange)
+            .or_else(|| self.fixed.clone());
         let raw = self.inspector.options.raw;
         let mut redacted = Vec::new();
         let target = redact_target(target, raw, &mut redacted);
@@ -466,6 +543,8 @@ impl Sink {
             state: State::Open,
             replayed_from: self.replayed_from,
             redacted,
+            route,
+            fault: None,
             key: (self.source, exchange),
         });
         *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
@@ -473,6 +552,15 @@ impl Sink {
 }
 
 impl Capture for Sink {
+    fn route(&self, exchange: u64, route: &Route) -> Result<(), Refused> {
+        self.routed(exchange, Routed::from(route));
+        Ok(())
+    }
+
+    fn fault(&self, exchange: u64, fault: Fault) {
+        self.faulted(exchange, &fault.to_string());
+    }
+
     fn head(&self, exchange: u64, head: &Head) -> Result<(), Refused> {
         match &head.line {
             Line::Request { method, target } => {
@@ -504,12 +592,14 @@ impl Capture for Sink {
     }
 
     fn end(&self, exchange: u64, end: &End) {
+        // A route with no head (the dial failed) goes with the end.
+        self.routes().remove(&exchange);
         let mut ring = self.inspector.ring();
         let key = (self.source, exchange);
         if let Some(record) = ring.of(key) {
             record.status = end.status.or(record.status);
             record.elapsed_ms = Some(end.elapsed.as_millis() as u64);
-            record.state = if end.complete {
+            record.state = if end.complete && record.fault.is_none() {
                 State::Complete
             } else {
                 State::Incomplete

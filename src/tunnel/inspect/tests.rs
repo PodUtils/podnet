@@ -4,10 +4,10 @@
 
 use std::time::{Duration, SystemTime};
 
-use pod_cloudflare::capture::{Capture, Direction, End, Head, Line, Refused};
+use pod_cloudflare::capture::{Capture, Direction, End, Fault, Head, Line, Refused};
 use serde_json::json;
 
-use super::replay::{metadata, pick_rule, refusal, target_of};
+use super::replay::{metadata, pick_rule, refusal, rule_of, target_of};
 use super::*;
 use crate::ingress::{IngressRule, OriginOptions, PathPattern, Service};
 
@@ -363,4 +363,111 @@ async fn clear_empties_the_ring_and_the_ids_go_on() {
     assert_eq!(doc["cleared"], 1);
     let doc = ask(json!({"verb": "clear"})).await;
     assert_eq!(doc["cleared"], 0, "an empty ring clears with no error");
+}
+
+/// The route of an exchange comes before its head and goes into its record;
+/// a route with no head goes with the end. A fault makes the record
+/// incomplete with an end that is complete, and the replay refuses it.
+#[test]
+fn the_route_and_the_fault_go_into_the_record() {
+    let inspector = inspector(4, 64);
+    let sink = inspector.sink(None);
+    let route = |rule: usize| Routed {
+        rule,
+        hostname: Some("a.example".into()),
+        host: "a.example".into(),
+    };
+    // 1: a route, a head, a fault, an end. 2: a route and an end (no
+    // dial). 3: a head with no route.
+    sink.routed(1, route(0));
+    sink.head(1, &request("/up", &[])).unwrap();
+    sink.fault(1, Fault::RequestChunking);
+    sink.end(1, &end(true));
+    sink.routed(2, route(1));
+    sink.end(2, &end(false));
+    sink.head(3, &request("/plain", &[])).unwrap();
+    sink.end(3, &end(true));
+    assert!(sink.routes().is_empty(), "no route stays");
+    let one = inspector.get(1).unwrap();
+    assert_eq!(one.route, Some(route(0)));
+    assert_eq!(one.state, State::Incomplete);
+    let doc = one.summary();
+    assert_eq!(
+        doc["route"],
+        json!({"rule": 0, "hostname": "a.example", "host": "a.example"})
+    );
+    assert_eq!(doc["fault"], "the chunked request body is not valid");
+    assert!(refusal(&one).unwrap().contains("fault of the capture"));
+    assert_eq!(inspector.list().len(), 2, "the route alone makes no record");
+    let three = inspector.get(2).unwrap();
+    assert_eq!((three.route.clone(), three.fault.clone()), (None, None));
+    assert_eq!(three.summary()["route"], serde_json::Value::Null);
+    assert_eq!(three.state, State::Complete);
+    // The sink of a replay gives the route of the first exchange.
+    let replay = inspector.sink_routed(Some(1), Some(route(0)));
+    replay.head(9, &request("/up", &[])).unwrap();
+    assert_eq!(
+        inspector.get(replay.last().unwrap()).unwrap().route,
+        Some(route(0))
+    );
+}
+
+/// The rule of a replay: the index of the route while the ingress has the
+/// same hostname there; else the stored Host and the target.
+#[test]
+fn the_replay_takes_the_rule_of_the_route() {
+    let rule = |host: &str, url: &str| IngressRule {
+        hostname: Some(host.to_string()),
+        path: None,
+        service: Service::Http(url.into()),
+        origin: OriginOptions {
+            http_host_header: Some("same.internal".into()),
+            ..OriginOptions::default()
+        },
+    };
+    let ingress = Ingress::new()
+        .rule_with(rule("a.example", "http://127.0.0.1:1"))
+        .rule_with(rule("b.example", "http://127.0.0.1:2"));
+    let inspector = inspector(4, 64);
+    let sink = inspector.sink(None);
+    let routed = |rule: usize, hostname: &str| Routed {
+        rule,
+        hostname: Some(hostname.into()),
+        host: hostname.into(),
+    };
+    // The route, the route of a rule that changed, an index out of the
+    // ingress, and no route: the last three take the first rule of Host.
+    let table = [
+        (
+            Some(routed(1, "b.example")),
+            "http://127.0.0.1:2",
+            "b.example",
+        ),
+        (
+            Some(routed(1, "c.example")),
+            "http://127.0.0.1:1",
+            "same.internal",
+        ),
+        (
+            Some(routed(7, "b.example")),
+            "http://127.0.0.1:1",
+            "same.internal",
+        ),
+        (None, "http://127.0.0.1:1", "same.internal"),
+    ];
+    for (n, (route, want, host)) in table.into_iter().enumerate() {
+        let id = n as u64 + 1;
+        if let Some(route) = &route {
+            sink.routed(id, route.clone());
+        }
+        sink.head(id, &request("/", &[("Host", "same.internal")]))
+            .unwrap();
+        let exchange = inspector.get(id).unwrap();
+        let (got, got_host) = rule_of(&ingress, &exchange, "/").unwrap();
+        assert_eq!(
+            (got.service.describe().as_str(), got_host.as_str()),
+            (want, host),
+            "{route:?}"
+        );
+    }
 }

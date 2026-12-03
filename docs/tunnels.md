@@ -316,8 +316,17 @@ podnet tunnel inspect clear --name hooks
 * The ring keeps the last `--inspect-keep N` exchanges (default 100, 1 to
   10000). A full ring drops the oldest exchange. Each exchange has an id,
   the start time, the method, the target, the heads, the status, the time,
-  and its state: `open`, `complete` or `incomplete` (the copy ended with an
-  error).
+  the route and its state: `open`, `complete` or `incomplete` (the copy
+  ended with an error, or the capture had a fault).
+* The route is the ingress rule that took the exchange: its index in the
+  ingress, its hostname, and the `Host` of the visitor before
+  `httpHostHeader` of the rule changes it. JSON: `route` with `rule`,
+  `hostname` and `host`.
+* A chunked request body that podnet cannot decode (a bad size line, a
+  size above 2^63 - 1) gives the exchange a fault: `fault` in JSON, the
+  line `fault of the capture: ...` in `show`, `(fault)` in `list`. The
+  ring keeps no more of that body, the origin gets the same bytes, and
+  the exchange is `incomplete`.
 * Each body keeps `--inspect-body BYTES` (default 65536, at most 16 MiB).
   The ring counts the bytes that it cut. A chunked body is kept as its
   payload, with no size lines. A WebSocket keeps its two heads and no body.
@@ -354,7 +363,10 @@ The socket:
 The commands:
 
 * `podnet tunnel inspect list` prints one line for each exchange, the
-  oldest first. `show ID` prints the heads and the bodies. A body that is
+  oldest first. The column `RULE` has the index of the ingress rule, and
+  `TARGET` has the `Host` of the visitor in front of the target. `show ID`
+  prints the rule, the `Host` of the visitor, the fault, the heads and the
+  bodies. A body that is
   not UTF-8 is in base64 in the JSON output only.
 * `podnet tunnel inspect replay ID` sends the stored request to its origin
   again, with `Connection: close`, and the ring gets a new exchange with
@@ -365,11 +377,15 @@ The commands:
   prints the count. The ids go on from the last one. An exchange that is
   open when you clear the ring stays out of it, and its copy goes on.
 * `replay` refuses (exit 65) an exchange that is open or incomplete, an
-  upgrade (a WebSocket), and a request body that the cap cut. Start the
-  tunnel with a larger `--inspect-body` to replay large bodies.
-* The capture gives the head that went to the origin, not the ingress rule.
-  `replay` uses the first rule whose path matches the target and whose
-  `httpHostHeader` or hostname matches the `Host` of the stored head.
+  exchange with a fault, an upgrade (a WebSocket), and a request body that
+  the cap cut. Start the tunnel with a larger `--inspect-body` to replay
+  large bodies.
+* `replay` sends the request through the rule of the route, with the
+  `Host` of the visitor. The new exchange keeps that route. Two rules with
+  the same `httpHostHeader` stay apart. When the exchange has no route, or
+  the rule at that index has another hostname, `replay` uses the first
+  rule whose path matches the target and whose `httpHostHeader` or
+  hostname matches the `Host` of the stored head.
 * `--json` prints one JSON document with `schema` 1 and `podnet`. Exit
   codes: 66 when the ring has no such id, 69 when no tunnel with `--inspect`
   runs or the origin fails, 124 when the origin gives no full answer in 30
