@@ -78,6 +78,50 @@ podnet warp down                    # stop it
   `warp rotate` and new sessions do not register. `--ephemeral`, a new
   `--listen-identity` file and `warp export` each register one device.
 
+## Zero Trust team
+
+`warp register` enrols a new device in a Zero Trust team (a Cloudflare One
+organization) with a team token (GitHub #149):
+
+```sh
+export PODNET_WARP_TEAM_TOKEN="$(cat team.jwt)"
+podnet warp register                                 # a new device of the team
+podnet warp register --team-token-file team.jwt      # the token of a file (mode 0600)
+podnet warp register --team-token-file team.jwt --team-sni door.example.com
+```
+
+* The token is a JWT of Cloudflare Access. `--team-token TOKEN`
+  (`PODNET_WARP_TEAM_TOKEN`) or `--team-token-file PATH`
+  (`PODNET_WARP_TEAM_TOKEN_FILE`) gives it. Use the variable or the file:
+  a value on the command line is in the process list. The file must be a
+  regular file of this user with the mode 0600 (else exit 71; a missing
+  file exits 66). podnet hides the token in each error line, and writes it
+  to no file.
+* podnet reads `iss`, `aud` and `exp` of the token, and checks no
+  signature: the WARP API decides. A malformed token, or a token whose
+  `exp` is past, exits 78 before any request; the line gives the expiry
+  date. The domain of the team is the host of `iss`.
+* The token goes on the `POST /reg` of a new device only, as the header
+  `CF-Access-Jwt-Assertion` (`pod-warp`, `Api::with_team`). The enrolment
+  of the MASQUE key and the later calls use the token of the device. A
+  refusal of the API exits 69 (HTTP 429: 75).
+* With a saved device in the identity file, the team flags have no
+  effect, and podnet reads no token (`-v` shows one debug line).
+* The identity file records `"team": {"domain": DOMAIN, "enrolled_at":
+  SECONDS}` (and `"sni"` with `--team-sni`), never the token. `warp
+  register` and `warp status` print the line `team DOMAIN`; `warp status
+  --json` has the key `team` (`null` for a consumer device).
+* The MASQUE TLS name of a team device is `zt-masque.DOMAIN`, or the name
+  of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni` has
+  priority. The name `zt-masque.DOMAIN` comes from the issue; no capture of
+  a team session measured it.
+* Usage errors (exit 64): `--team-token` with `--team-token-file` (also
+  through their variables), a team token with `--ephemeral` or with
+  `PODNET_STATE_DIR=none` and no `--identity` (a team device is kept), and
+  `--team-sni` with no token.
+* `warp license` on a team device exits 78: a team device has no license
+  of its own.
+
 ## Proxy
 
 * `podnet warp proxy` listens on `tcp://127.0.0.1:40000` by default. Use

@@ -168,7 +168,7 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         return up::nc_session(client, host, *port, *udp, *idle, *shutdown).await;
     }
     match args.command {
-        WarpCommand::Register
+        WarpCommand::Register { .. }
         | WarpCommand::Status { .. }
         | WarpCommand::License { .. }
         | WarpCommand::Rotate

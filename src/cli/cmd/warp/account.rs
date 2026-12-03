@@ -23,7 +23,9 @@ pub(crate) async fn run(
     };
 
     match args.command {
-        WarpCommand::Register => print_device(&client, path.as_deref(), args.masque_endpoint),
+        WarpCommand::Register { .. } => {
+            print_device(&client, path.as_deref(), args.masque_endpoint)
+        }
         WarpCommand::Status { json } => {
             // QUIC-5: an enrolment failure and a transport failure have
             // distinct phases, JSON fields, and exit classes.
@@ -85,6 +87,8 @@ pub(crate) async fn run(
                     // the account; warp_plus_active is.
                     doc.insert("warp_plus_active".into(), active.into());
                     doc.insert("h3".into(), podnet::warp::h3::doc());
+                    // T-003: the team of a team device, else null.
+                    doc.insert("team".into(), serde_json::to_value(client.team())?);
                     if let Some(ep) = args.masque_endpoint {
                         doc.insert("masque_endpoint".into(), ep.to_string().into());
                     }
@@ -137,6 +141,15 @@ pub(crate) async fn run(
             }
         }
         WarpCommand::License { key } => {
+            if let Some(team) = client.team() {
+                return Err(podnet::exit::fault(
+                    Fault::Config,
+                    anyhow::anyhow!(
+                        "the device is of the Zero Trust team {}: a team device has no license of its own, and the plan of the team applies",
+                        team.domain
+                    ),
+                ));
+            }
             let key = if key == "-" {
                 let mut text = String::new();
                 std::io::Read::read_to_string(
@@ -224,6 +237,9 @@ fn print_device(
         )
     );
     println!("protocol    {}", device.policy.tunnel_protocol);
+    if let Some(team) = client.team() {
+        println!("team        {}", team.domain);
+    }
     match path {
         Some(path) => println!("saved       {}", path.display()),
         None => println!("saved       no (--ephemeral or PODNET_STATE_DIR=none)"),

@@ -153,7 +153,7 @@ door.
 **Milestone:** M9
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -203,17 +203,68 @@ of the proposal is not measured.
 3. Test the parse of the token, the header and the exit codes against a
    loopback API stand-in (`PODNET_WARP_API`).
 
+## Decision
+
+2026-12-03 (the calls of this work; the lead records a ruling in
+`docs/decisions.md` when one must change):
+
+- The team flags are options of `warp register` only. Another command
+  with no identity file registers an anonymous device, as before.
+- The flags have no effect when the identity file holds a device (complete,
+  or a file that the load reports). podnet then reads no token: an expired
+  token in a CI variable does not stop a run with a saved device. A file
+  in the state `created` (a `POST /reg` with no `PATCH`) takes the token,
+  and the record `team` goes into the file after the enrolment.
+- A team token with `--ephemeral`, or with `PODNET_STATE_DIR=none` and no
+  `--identity`, is a usage error (64): a team device is kept.
+- The local parse needs `iss` (`https://DOMAIN`, a DNS name) and `exp` (a
+  number). `aud` is optional (a string or a list of strings). The header
+  of the token must be a JSON object; the signature part must be base64url.
+  No signature check: the API decides.
+- A token file is read through `pod_core::files::read_private_up_to`
+  (16 KiB at most): a missing file exits 66, a file that is not this
+  user's with mode 0600 exits 71, as a loose identity file.
+- A value of `--team-token` is in the process list; the help and
+  `docs/warp.md` say to use the variable or the file. podnet hides the
+  token in its report lines (`report::hide`).
+- The identity file keeps `"team": {"domain", "enrolled_at"}`, and
+  `"sni"` only with `--team-sni`. `WarpClient::save` writes the record again
+  after each save of `pod-warp` (which writes `device`, `cert_pem` and
+  `key_pem` only). The MASQUE TLS name of each later command is
+  `--masque-sni`, else the name of `--masque-endpoint`, else the name of the
+  record (`zt-masque.DOMAIN` or `sni`).
+- `warp license` on a device with the record `team` exits 78 before any
+  request. `warp register` and `warp status` print `team DOMAIN`; `warp
+  status --json` has the key `team`.
+- The JWT parse is in podnet (`src/warp/team.rs`): no crate of podcrates
+  has a parse of JWT claims. It is small, and specific to this flag.
+
 ## Prove
 
 ```sh
-cargo test -p podnet --lib warp::register
+cargo test -p podnet --lib warp::team
+cargo test -p podnet --test warp_team
 ```
 
-## Blocker
+## Start condition
 
-A captured exchange of the official client against a test Zero Trust
-team. A tester or the owner gives it. The ruling "#149" of 2026-11-04 in
-`docs/decisions.md` holds the work until it comes.
+The rest of the issue: `Account` of `pod-warp` gets `managed` and
+`organization` (PodUtils/podcrates@T-1690), and podnet prints them and
+refuses `warp license` by them. It is not in podcrates `v0.87.0`; podnet
+takes it with the next tag of podcrates (T-137). Also not measured: the
+name `zt-masque.DOMAIN` and the answer of the API to a real team token
+(podnet has no Zero Trust organization; a tester or the owner can run
+`warp register --team-token-file` and then `warp probe`).
+
+## Correction
+
+2026-12-03: `pod-warp` `v0.87.0` (PodUtils/podcrates) has
+`Api::with_team(token)`: `create_device` sends the token as
+`CF-Access-Jwt-Assertion` on the `POST /reg` (`register.rs`, line 133).
+podnet does not write the protocol, so no captured exchange is necessary
+for the header. The owner lifted the deferral of #149 on 2026-12-03.
+podnet's side (the flags, the parse, the record, the exit codes) is done
+in the commit of this section; the Blocker names what remains.
 
 # T-004: TLS: send an encrypted ClientHello on the hops that publish a config (GitHub #151)
 

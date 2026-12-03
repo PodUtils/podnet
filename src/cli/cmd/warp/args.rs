@@ -209,10 +209,49 @@ pub(crate) struct WarpArgs {
     pub(crate) command: WarpCommand,
 }
 
+/// The team flags of `warp register` (T-003, GitHub #149): a new device of
+/// a Zero Trust team.
+#[derive(Args, Debug, Default)]
+pub(crate) struct TeamArgs {
+    /// Enrol a new device in a Zero Trust team with this team token (a JWT
+    /// of Cloudflare Access). Prefer the variable or --team-token-file: a
+    /// value on the command line is in the process list. An expired or
+    /// malformed token exits 78 before any request. With a saved device,
+    /// it has no effect.
+    #[arg(
+        long,
+        value_name = "TOKEN",
+        env = "PODNET_WARP_TEAM_TOKEN",
+        hide_env_values = true
+    )]
+    pub(crate) team_token: Option<String>,
+    /// Read the team token from this file (this user's, mode 0600).
+    #[arg(
+        long,
+        value_name = "PATH",
+        env = "PODNET_WARP_TEAM_TOKEN_FILE",
+        hide_env_values = true
+    )]
+    pub(crate) team_token_file: Option<PathBuf>,
+    /// The MASQUE TLS name of the team device in place of
+    /// zt-masque.DOMAIN (DOMAIN: the host of the iss of the token). The
+    /// identity file keeps it; --masque-sni has priority.
+    #[arg(
+        long,
+        value_name = "NAME",
+        env = "PODNET_WARP_TEAM_SNI",
+        hide_env_values = true
+    )]
+    pub(crate) team_sni: Option<String>,
+}
+
 #[derive(Subcommand, Debug)]
 pub(crate) enum WarpCommand {
     /// Register a device (or load the saved one) and print it.
-    Register,
+    Register {
+        #[command(flatten)]
+        team: TeamArgs,
+    },
     /// Print the device and the account (type, WARP+ state, quota).
     Status {
         /// Print the account record as JSON.
