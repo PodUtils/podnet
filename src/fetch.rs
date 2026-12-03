@@ -202,8 +202,9 @@ pub(crate) fn failed(failure: Failure, what: &str) -> anyhow::Error {
             format!("{what}: TLS: {}", hop::tls_text(io)),
             Some(hop::tls_hop(io)),
         ),
+        // exit::text_of says a refusal and its typed cause once (#838).
         _ => (
-            failure.chain(),
+            crate::exit::text_of(&failure),
             dialed.or_else(|| hop::of_failure(&failure)),
         ),
     };
@@ -246,6 +247,46 @@ mod tests {
                 Ok(Connected::new(Box::new(stream)))
             })
         }
+    }
+
+    /// GitHub #838 (T-702): a proxy that answers 502 to each CONNECT. The
+    /// error line names its refusal once, and the step names the refusal
+    /// of the proxy, not --proxy.
+    #[tokio::test]
+    async fn a_502_of_a_stand_in_proxy_is_named_once_in_the_line() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        crate::init_crypto();
+        crate::test_host::need_loopback!();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut head = Vec::new();
+                let mut byte = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).await.unwrap_or(0) == 1
+                {
+                    head.push(byte[0]);
+                }
+                let body = "upstream dial failed";
+                let answer = format!(
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(answer.as_bytes()).await;
+            }
+        });
+        let proxy = crate::egress::Proxy::parse_trusted(&format!("http://{addr}")).unwrap();
+        let mut req = Request::new("GET", "https://x.invalid/").timeout(Duration::from_secs(5));
+        req.via = crate::egress::via(Some(&proxy));
+        let err = send(req).await.unwrap_err();
+        server.abort();
+        let line = crate::report::error_line_in(&err, Some("bench"));
+        assert_eq!(line.matches("refused CONNECT").count(), 1, "{line}");
+        assert_eq!(line.matches("upstream dial failed").count(), 1, "{line}");
+        let hint = line.lines().nth(1).unwrap_or_default();
+        assert!(hint.contains("the proxy answered HTTP 502"), "{line}");
+        assert!(hint.contains("(URL)"), "{line}");
+        assert!(!hint.contains("--proxy"), "{line}");
     }
 
     /// T-625 (GitHub #791): a silent TLS peer produces Hop::TlsTimeout and one
