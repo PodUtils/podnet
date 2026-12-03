@@ -805,6 +805,13 @@ server; `via` is `DERP localhost:8443`). The certificate of the derper goes into
 binary: that file adds to the roots, so the public mailbox keeps its trust; `--ca-file` and `SSL_CERT_FILE` replace
 all roots. The step "podnet doctor" asserts `derp.status == "ok"` for the fleet. Waits: a pass of these steps in `live`.
 
+2026-12-03, the answer of COORD-138 (#783, ask 1): podcrates `v0.87.0` (PodUtils/podcrates@T-1516) renames the variables
+of the ignored tests `through_derper_*` of `derp_link` from `PODSSH_DERP_TEST_SERVER` and `PODSSH_DERP_TEST_CA` to
+`POD_DERP_TEST_SERVER` and `POD_DERP_TEST_CA`. A grep of podnet (`src`, `crates`, `tests`, `scripts`, `.github/workflows`,
+`docs`) finds neither name and no run of `through_derper_*`: the step "The DERP road through a derper on the runner" of
+`live.yml` drives the binary of podnet (`derp node`, `derp connect`, `send --derp`, the row `derp` of `podnet doctor`), not
+the tests of the crate. Nothing of podnet moves.
+
 ## Done
 
 2026-11-26, `243ce625`, `5202490b` and `56d6bc77`. `live` 45846666989 (`55827e9`) passed the step "The DERP road
