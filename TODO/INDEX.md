@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**637 entries: 5 open, 7 partial, 23 blocked, 602 done.**
+**642 entries: 10 open, 7 partial, 23 blocked, 602 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 2 | 3 | 95 | 100 |
-| P2 | 5 | 2 | 9 | 312 | 328 |
-| P3 | 0 | 3 | 11 | 194 | 208 |
-| **All** | 5 | 7 | 23 | 602 | 637 |
+| P2 | 8 | 2 | 9 | 312 | 331 |
+| P3 | 2 | 3 | 11 | 194 | 210 |
+| **All** | 10 | 7 | 23 | 602 | 642 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -683,3 +683,8 @@ M8 Overlays, M9 Later.
 | [T-636](services.md) | P2 | M | M6 | feature | open | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
 | [T-637](pods.md) | P2 | M | M7 | chore | open | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | partial | Take podcrates v0.87.0 |
+| [T-639](fixes.md) | P2 | S | M3 | chore | open | The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs |
+| [T-640](fixes.md) | P3 | S | M3 | chore | open | Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended |
+| [T-641](fixes.md) | P2 | S | M3 | feature | open | Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix) |
+| [T-642](fixes.md) | P2 | S | M3 | feature | open | Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN) |
+| [T-643](fixes.md) | P3 | M | M7 | defect | open | pod: an upstream https:// sends CONNECT in cleartext |

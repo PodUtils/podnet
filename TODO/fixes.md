@@ -18093,3 +18093,198 @@ podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dal
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
 ```
+
+# T-639: The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs
+
+**Source:** PodUtils/podnet#779 ask 2 and #782 ask 2 (COORD-134, COORD-137), answered by podcrates `v0.87.0`
+(PodUtils/podcrates@T-1432): the feature `standin` of `pod-egress` (with `shadowsocks`) has the stand-ins of a
+forward proxy over TLS, of a wstunnel server, and of VLESS, Trojan, Wisp and Shadowsocks servers. The asks of T-127
+(TODO/later.md).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podnet keeps its own stand-ins of the far ends of the roads of `pod-egress`: `src/networks/road_stand.rs` (an HTTPS
+proxy, a wstunnel server, an echo target) and `src/networks/servers_stand.rs` (VLESS, Shadowsocks and Wisp servers).
+The rule "Shared code first" puts a stand-in of a test in podcrates. The tests `networks::via_tests`,
+`networks::servers::tests` and `tests/road_network.rs` use the local copies.
+
+## Premise
+
+- Read: `pod-egress/src/standin.rs` and `src/standin/*.rs` at `59a87c9`. `via::start(config, Plan)` (HTTP/1.1 and
+  HTTP/2 CONNECT, Basic, 407, `Seen::connects`), `wstunnel::start(Wst, config)` (`restrict`: the one path prefix,
+  400 "Invalid request"), `vless::ws_server(config)` (at `/ws`, the ID `vless::ID`, a Close of 1000 for another ID),
+  `wisp::Stand::start(Speaks, buffer)` (no TLS, `end_all`, `Seen::headers`), `echo()` (a banner, then the echo).
+- Read: `standin::shadowsocks::aead(method, password, banner)` serves one connection, answers the banner, and echoes
+  the bytes itself; it does not dial the target, and it stays silent to another key until the client goes.
+- Not measured: the time of the tests before and after.
+
+## Approach
+
+1. `pod-egress` with the features `standin` and `shadowsocks` in `[dev-dependencies]`.
+2. The tests take the stand-ins of the crate, with a `rustls::ServerConfig` of the CA of `turn_mock.rs`
+   (`pod_tls::server::server_config`). A round trip reads `standin::BANNER` first.
+3. The case that the crate does not cover stays local, minimal, with the reason in its file: a Shadowsocks server of
+   many connections that dials each target, and ends a stream of another key at once (the probe of `up`, the
+   streams of one network, the wrong key).
+4. Delete `src/networks/road_stand.rs` and `src/networks/servers_stand.rs`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::
+cargo test -p podnet --test road_network
+```
+
+# T-640: Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended
+
+**Source:** PodUtils/podnet#782 ask 1 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1525):
+`wisp::Reopening` opens a new connection on the next dial after the old one ended, with `TRIES` connections at most
+in one dial, a backoff between two, and a quiet time after a failure. The asks of T-127 (TODO/later.md).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`src/networks/servers/wisp.rs` has its own `Held` (one road at a time, a new connection after the end) and
+`connection_ended` (which reads the cause of a failure). This is a retry of a road, which the rule "Shared code
+first" puts in `pod-egress`.
+
+## Premise
+
+- Read: `pod-egress/src/wisp/reopen.rs` at `59a87c9`: `Reopening::connect(url, connect, at_end)` opens the first
+  connection at once (one try); `opened()`; a `pod_core::Dial` with the label `wisp URL`.
+- Read: `Held` of podnet names a failure to open as `LABEL: the Wisp server: ...`. `Reopening` gives the words of
+  the crate.
+
+## Approach
+
+1. `up` calls `Reopening::connect` with `AtEnd::AfterPeer`. The status reads `opened()`.
+2. A thin dial keeps the label of the spec and the words `LABEL: the Wisp server: ...` for a failure of the
+   connection (a `WispError` of the dial, the opening or stream 0).
+3. Delete `Held` and `connection_ended`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests::wisp_dialer_through_a_stand_in_server
+```
+
+# T-641: Shadowsocks: the key file is read by shadowsocks::access_key (Outline keys, wss://, the prefix)
+
+**Source:** PodUtils/podnet#782 ask 3 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1526):
+`shadowsocks::key_file(path)` reads an access key in a private file of 64 KiB at most: an `ss://` link, SIP008's
+JSON or Outline's YAML, a WebSocket at a `wss://` URL, and the salt prefix. The asks of T-127 (TODO/later.md).
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`src/networks/servers/shadowsocks.rs` has its own reader of the key: one line, `METHOD:PASSWORD` or an `ss://` URI.
+An Outline key (YAML or JSON, a WebSocket, a prefix) is refused. The file can be readable by other users.
+
+## Premise
+
+- Read: `pod-egress/src/shadowsocks/key.rs` at `59a87c9`: `key_file(path)` is `pod_core::files::read_private_up_to`
+  (64 KiB) and `access_key(text)`. `access_key` does not read `METHOD:PASSWORD`, the form of podnet.
+- Read: `Node::ws` is the WebSocket of the key; `Node::host` and `port` are then the host and the port of its URL.
+- Read: the `live.yml` step of Shadowsocks writes its key files with mode 0600.
+
+## Approach
+
+1. The file of `PODNET_SHADOWSOCKS_KEY_FILE`: a private file (`pod_core::files::read_private_up_to`, 64 KiB, as
+   `key_file`). A text that is one line `METHOD:PASSWORD` is the form of podnet; each other text goes to
+   `shadowsocks::access_key`. `PODNET_SHADOWSOCKS_KEY` takes the same text.
+2. The server of the key must be the server of the spec (host and port; for a WebSocket, of its URL).
+3. `up` probes the server over TLS when the key names a `wss://` URL. The status names `websocket` and `prefix`.
+4. A table test for each form, and one for a file that others can read.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests
+```
+
+# T-642: Wisp: the password of Wisp version 2 (PODNET_WISP_LOGIN_FILE, PODNET_WISP_LOGIN)
+
+**Source:** PodUtils/podnet#782 ask 4 (COORD-137), answered by podcrates `v0.87.0` (PodUtils/podcrates@T-1527):
+`wisp::Login` (`new`, `parse("USER:PASSWORD")`) in `Connect::login`, sent to a server that lists the password
+extension, over `wss://` alone or to the loopback. The asks of T-127 (TODO/later.md).
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The network `wisp:` sends no login (`login: None`, T-638). A Wisp server of version 2 that requires a password
+refuses podnet at `up`. `docs/networks.md` says: "Not in the network: ... the password and key extensions".
+
+## Premise
+
+- Read: `pod-egress/src/wisp/login.rs` and `wisp/mod.rs` at `59a87c9`: the crate refuses a login over `ws://` to a
+  host that is not the loopback; a refused credential is a CLOSE 0xc0 to 0xc2 (stage relay, class refused).
+- Read: the other secrets of the roads (`src/networks/secret.rs`): a file variable and a value variable, the suffix
+  `_NAME` of a router network, a usage error that names the variable.
+
+## Approach
+
+1. `PODNET_WISP_LOGIN_FILE` (one line `USER:PASSWORD`) or `PODNET_WISP_LOGIN` (the same text), read when the
+   network comes up, with the suffix `_NAME` of a router network. No login: as before.
+2. A login with a `ws://` URL to a host that is not the loopback is a usage error (exit 64) that names the variable.
+3. The status of the link has `login` (`file`, `variable` or `none`), never the password.
+4. Document it in `docs/networks.md`, `docs/egress.md` and the manual (`src/manual/facts.rs`).
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::servers::tests
+```
+
+# T-643: pod: an upstream https:// sends CONNECT in cleartext
+
+**Source:** T-614 (2026-12-03), the check of each path that takes a proxy: `crates/podnet-netns/src/upstream.rs`
+reads `https` as `ProxyKind::Http`.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podnet pod -x https://proxy.example:443 -- CMD`, and `HTTPS_PROXY=https://...` as the default upstream of a pod, open
+TCP to the proxy and send `CONNECT` in cleartext. A proxy over TLS ends the connection, and the line does not say
+that the proxy speaks TLS. The proxy of the process takes `https://` with TLS since T-614.
+
+## Premise
+
+- Read: `Proxy::parse` of `crates/podnet-netns/src/upstream.rs` (`"http" | "https" => ProxyKind::Http`) and
+  `connect_upstream`, `connect_upstream_with`, `dial_proxy` (a TCP or Unix stream, then `http_connect`).
+- Not measured: a run of `podnet pod -x https://` against a proxy over TLS.
+- Some users write `https://` for a proxy that speaks plain HTTP (curl before 7.52 did so).
+
+## Approach
+
+1. A kind `HttpsTls` of the upstream: TLS to the proxy with `pod_proxy::tls_hop::handshake` and the trust of
+   podnet, then `http_connect` over the TLS stream, in each chain step.
+2. Else, until then: refuse `https://` with one line that names `http://` and the network `https://` of
+   `podnet forward --network` (exit 64).
+3. A table test of the kinds of the upstream.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns upstream::
+```
