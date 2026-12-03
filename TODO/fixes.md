@@ -18521,6 +18521,13 @@ cargo test -p podnet-netns upstream::
 cargo test -p podnet --test pod_https_upstream
 ```
 
+## Correction
+
+2026-12-03: `ci` 47117525213 on `4cec222e` failed the jobs `restricted-host` and `no-loopback` in
+`an_https_upstream_sends_tls_first_never_the_connect` and `the_tls_of_a_chained_https_hop_goes_inside_the_tunnel`
+(`crates/podnet-netns/src/upstream/tls_tests.rs`): each test bound `127.0.0.1` with no check of the host. Each now
+starts with `pod_testkit::need_loopback!()`. `unshare -rn cargo test --workspace` (the loopback down) is the check.
+
 ## Done
 
 2026-12-03, commit 85e9fdef and the next commits of this entry (branch `pod-upstream-tls`). `ProxyKind::Https`
@@ -19195,6 +19202,13 @@ The probe at the start knows that the upstream does not answer, but the connects
 cargo test --workspace a_silent_upstream_refuses_each_connect_at_once
 ```
 
+## Correction
+
+2026-12-03: `ci` 47117525213 on `4cec222e` failed the job `no-loopback` in
+`a_silent_upstream_refuses_at_once_until_a_probe_sees_it` (`crates/podnet-netns/src/upstream/silent.rs`): with the
+loopback down, the bind works and the connect fails, so the skip of a refused bind did not apply. The test now starts
+with `pod_testkit::need_loopback!()`.
+
 ## Done
 
 2026-12-03, commit c443e15f (`T-699, T-700: pod: a silent upstream refuses at once; a refused direct target
@@ -19699,6 +19713,12 @@ One key has two meanings in the JSON documents of podnet.
 ```sh
 cargo test --workspace the_bench_document_keeps_ok_a_boolean
 ```
+
+## Correction
+
+2026-12-03: `live` 47117524924 on `4cec222e` failed the step "Benchmark comparison, podnet vs cloudflared":
+`scripts/live-bench-compare.sh` expected schema 1 of `bench --json`. The script now expects schema 2 and `ok` true.
+The lane case `net-bench` (`scripts/lab-lane.sh`) reads `requests`, `errors` and `status` only, which do not change.
 
 ## Done
 
@@ -20558,6 +20578,13 @@ log then does not give the cause, and `scripts/live-step.sh` cannot see a refusa
 ```sh
 sh -n scripts/v6only/acceptance.sh
 ```
+
+## Correction
+
+2026-12-03: `gate` 47117532607 on `4cec222e` failed the case `way-tunnel` of the lab `way-out` with `demo exit 0`
+and no `verified` line. The case hid each line of podnet that starts with a space (`  podnet: PROOF` and `  podnet:
+NOT PROVED`) and each line that names the host of the tunnel. The case now prints the lines of podnet and the log
+with the host masked as `<host>`, so that the next run shows the cause.
 
 ## Done
 

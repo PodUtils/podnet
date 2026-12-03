@@ -103,6 +103,7 @@ mod tests {
     /// it answer, the dials go through again.
     #[tokio::test]
     async fn a_silent_upstream_refuses_at_once_until_a_probe_sees_it() {
+        pod_testkit::need_loopback!();
         let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:0").await else {
             eprintln!("skip: no bind of AF_INET on this host");
             return;

@@ -130,6 +130,7 @@ fn each_scheme_of_an_upstream_has_its_kind() {
 /// bytes were `CONNECT target HTTP/1.1` with the Basic of the user.
 #[tokio::test]
 async fn an_https_upstream_sends_tls_first_never_the_connect() {
+    pod_testkit::need_loopback!();
     set_proxy_tls(test_tls);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -170,6 +171,7 @@ async fn an_https_upstream_sends_tls_first_never_the_connect() {
 /// second hop, answers it, and records each byte after its reply.
 #[tokio::test]
 async fn the_tls_of_a_chained_https_hop_goes_inside_the_tunnel() {
+    pod_testkit::need_loopback!();
     use tokio::io::AsyncWriteExt;
     set_proxy_tls(test_tls);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
