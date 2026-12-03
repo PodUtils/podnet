@@ -97,6 +97,7 @@ pub(super) async fn up(spec: &Spec, way: pod_ws::Way, trust: Trust) -> Result<Li
         trust,
         timeout: STEP,
         note: note(),
+        login: None,
     };
     let held = Held {
         url: spec.url.clone(),

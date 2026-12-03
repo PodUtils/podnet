@@ -18050,3 +18050,46 @@ to `1.1.1.1`, STUN, or public DERP."
 ```sh
 cargo test --bin podnet doctor::
 ```
+
+# T-638: Take podcrates v0.87.0
+
+**Source:** PodUtils/podcrates release `v0.87.0` (tag at `59a87c9`): it carries the asks of podnet #779 to #783
+(#782 asks 1 to 4) and #785, and `curve25519-dalek` 5.1.0 and `snow` 0.10.3 (RUSTSEC-2026-0620, RUSTSEC-2026-0626).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+podnet takes the crates of podcrates by the tag `v0.86.0`. The tag `v0.87.0` holds the answers of seven asks of
+podnet, and the scheduled run `deny` fails on RUSTSEC-2026-0620 (`curve25519-dalek` 5.0.0).
+
+## Premise
+
+- Read: the section "podnet" of the notes of `v0.87.0`. The build change: `login: None` in the `Connect` of
+  `src/networks/servers/wisp.rs` (the entry 1527 of podcrates). The tag has no `adoption/podnet/` patch.
+- `scripts/install/core.sh`, `core-net.sh`, `pins.py` and the `release-index.py` of podcrates at `59a87c9` have the same
+  SHA-256 as at `22d1a75`.
+- The calls that each ask opens: #779 ask 1 (`ProxyKind::Https`, `Dialer::with_proxy_tls`; T-614), #779 ask 2 and
+  #782 ask 2 (the feature `standin` of `pod-egress` replaces `src/networks/servers_stand.rs` and
+  `src/networks/road_stand.rs`), #780 (`Acme::with_contacts` for `--acme-email`, the stand-in CA of `pod-acme`),
+  #781 (`Capture::route` and `Capture::fault`; T-244), #782 asks 1, 3 and 4 (`wisp::Reopening`,
+  `shadowsocks::key_file`, `wisp::Login`), #783 (`POD_DERP_TEST_SERVER`, `POD_DERP_TEST_CA`), #785
+  (`trojan::accept::parse`, `Password::matches`; T-295).
+
+## Approach
+
+1. Each `pod-*` dependency names `tag = "v0.87.0"`, `version = "0.87.0"`; `Cargo.lock`, `fuzz/Cargo.lock`,
+   `scripts/install/SOURCES`, `issue-sync.yml` and the checkout of `release.yml` name the commit `59a87c9`.
+2. `cargo update -p curve25519-dalek@5.0.0 -p snow` takes 5.1.0 and 0.10.3.
+3. The calls of each ask go into the entries that the asks name (T-614, T-244, T-295) and into the entries of this
+   take, one commit each.
+
+## Prove
+
+```sh
+cargo clippy --workspace --all-targets --features full -- -D warnings
+sh scripts/agent/check.sh
+```

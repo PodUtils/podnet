@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 636 entries: 5 open, 6 partial, 23 blocked, 602 done.
+`TODO/INDEX.md` holds 637 entries: 5 open, 7 partial, 23 blocked, 602 done.
 
 ## State
 
@@ -11,7 +11,7 @@
   (T-368, part), `warp proxy --l4` with the Stream 0 `cf-connect-ip` bootstrap (T-002), TLS ECH (T-004,
   `--ech`, `--ech-grease`), the closed `WarpAccount` paid types (T-210), NetBird on a proxy-only host (T-247), the
   live bench against `cloudflared` (T-221) and the hermetic client capture rig (`docs/capture-rig.md`).
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.86.0` (T-612): `pod-todo`,
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.87.0` (T-638): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
   `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`, `pod-cloudflare`, `pod-cover`, `pod-harness`,
@@ -41,7 +41,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   next tag after `v0.86.0` is the next take.
+   next tag after `v0.87.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
