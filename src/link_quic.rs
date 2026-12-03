@@ -20,14 +20,18 @@ use pod_link::{Link, Settings};
 
 use crate::identity::{AllowList, Identity};
 use crate::link::{carrier_fault, Door};
-use crate::link_keyed::{dialed, listen_on};
+use crate::link_keyed::{dialed, listen_on, raced};
 use crate::link_probe::{self, Probe};
 use crate::link_tcp::{key_of, keys, provider};
 
 /// The carrier of this install: it presents the key of `me`, and a
-/// listener takes the clients of `allow`.
+/// listener takes the clients of `allow`. A name of a dial address
+/// resolves through the resolver chain of podnet (T-717): the pins of
+/// `--resolve` apply, and a name that does not resolve exits 68.
 pub fn carrier(me: &Identity, allow: &AllowList) -> Quic {
-    Quic::new(provider(), key_of(me)).with_clients(keys(allow))
+    Quic::new(provider(), key_of(me))
+        .with_clients(keys(allow))
+        .with_resolver(crate::egress::resolver())
 }
 
 /// Listen at `address` (`IP:PORT`, UDP) through `quic`.
@@ -46,7 +50,8 @@ pub async fn dial(
 ) -> anyhow::Result<(Link, PublicKey)> {
     let (name, target) = Quic::address(address).map_err(carrier_fault)?;
     pod_link::Carrier::available(quic).map_err(carrier_fault)?;
-    dialed(quic.connect(&target, &name).await, allow, settings)
+    let connect = quic.connect(&target, &name);
+    dialed(raced("quic", &target, connect).await, allow, settings)
 }
 
 /// The carrier for the registry: the facts and the host check, no key of

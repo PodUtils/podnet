@@ -623,6 +623,12 @@ Build with `--features quic` (it holds `tcp`). `pod-link` of PodUtils/podcrates 
 * A dialer gives `KEY@HOST:PORT`. The dial sends from a UDP socket of the system: the way out of the process (`--proxy`) carries
   no datagrams, and `--egress` is for the `tcp` carrier only. The key that the listener proves must also be in the allow list of the
   dialer (`--peer` or `--allow`).
+* A name of the address resolves through the resolver chain of podnet: the pins of `--resolve HOST=IP` apply. A name that does not
+  resolve exits 68 with the step of the `dns` hop, as on `tcp`.
+* Beside the handshake, the dialer sends one empty datagram from a connected UDP socket. A port with no socket (ICMP port
+  unreachable) ends the dial at once with exit 69 and `no listener answers at ADDRESS`; an address with no route ends it with
+  exit 69 and `no route reaches ADDRESS`. A listener drops the empty datagram. A host that sends no ICMP gives the time limit of the
+  handshake (exit 124).
 * The connection ends after 30 s of silence; each end sends a keepalive each 10 s.
 * A key that is not pinned exits 77. A host that denies UDP sockets exits 69, and `podnet link carriers` gives the reason.
 
@@ -642,6 +648,8 @@ Build with `--features udp` (it holds `tcp`). `pod-link` of PodUtils/podcrates d
 * A listener binds `IP:PORT` on UDP and takes a client only when its key is in the allow list (`--allow`, default deny). A dialer
   gives `KEY@HOST:PORT` and sends from a UDP socket of the system: the way out of the process (`--proxy`) carries no datagrams, and
   `--egress` is for the `tcp` carrier only.
+* A name of the address, a port with no listener and an address with no route give the exit codes and the lines of the `quic`
+  carrier: 68 with the step of the `dns` hop, 69 at once.
 * The session ends after 20 s of silence of the peer.
 * The query key `kcp-nodelay=1` turns on the nodelay of KCP (an RTO of 30 ms at least, no congestion window) with a window of 1024
   segments. It is not the default: it is unfair to the other flows of a path. It recovers faster from a high loss. Give it at
@@ -861,6 +869,8 @@ of any kind.
 * A resume on another carrier is a handover. The dialer prints one line `podnet: link: handover from tcp to ws after LOSS: N bytes
   sent again`; the listener prints `podnet: link: handover from tcp to ws after the loss of the carrier: the dialer resumed the
   session`. A resume on the same carrier prints `link: resumed on tcp after LOSS: N bytes sent again`.
+* LOSS is in the words of podnet: a TCP close with no TLS close_notify is `the far end closed the connection with no TLS close`.
+  The text of the TLS library goes to the debug log (`RUST_LOG=debug`).
 * The row of each link of `status` (the control socket, `link status`) has `session`: `window_s`, `carrier` (the carrier that
   carries the session now), `resumes`, `handovers`, `last_loss` and `last_handover`. It is `null` without `--resume`. The text of
   `link status` adds `session on CARRIER (window N s) resumes N handovers N`.
@@ -1288,9 +1298,10 @@ library ([build.md](build.md), "The C library"). Linux only.
 | --- | --- |
 | 64 | A bad flag or value: an unknown carrier, a ring out of its limits, the `icmp` carrier with no `--allow-raw icmp`, a regular file at the address, no `--peer` or `--allow`; a chain of more than 8 elements, a network that is not an element, a chain with a carrier that is not `tcp`; a `--resume` window out of 10 minutes to 72 hours, a list of carriers without `--resume`, a carrier of the list with no `--address`. |
 | 66 | The allow list file is missing. |
-| 69 | The address is held by a live listener, no listener answers, the host refuses the carrier (the `icmp` carrier with no `CAP_NET_RAW`), or a peer has another uid; an element of a chain that cannot be built or dialed; with `--seal`, `ResumeExpired` (three failed RESUME records); with `--resume`, the end of the window (`ResumeExpired`); a split session that lost a half (`up-carrier lost`, `down-carrier lost`). |
+| 68 | The name of a dial address does not resolve (`tcp`, `ws`, `h2`, `quic`, `udp`): give the address with `--resolve HOST=IP`. |
+| 69 | The address is held by a live listener, no listener answers (on `quic` and `udp` at once when the host gives ICMP port unreachable), no route reaches the address, the host refuses the carrier (the `icmp` carrier with no `CAP_NET_RAW`), or a peer has another uid; an element of a chain that cannot be built or dialed; with `--seal`, `ResumeExpired` (three failed RESUME records); with `--resume`, the end of the window (`ResumeExpired`); a split session that lost a half (`up-carrier lost`, `down-carrier lost`). |
 | 71 | The key file or the allow list file has a mode that others can use. |
-| 77 | A peer is not in the allow list, or it did not prove its key. On `tcp`: a key that the handshake refused. On `s3`: no key of the bucket, or a key that the bucket refused (403). With `--seal`: the end of a stream is not the expected key, or its key is not in the allow list. |
+| 77 | A peer is not in the allow list, or it did not prove its key. On `tcp`, `ws`, `h2`, `quic` and `udp`: a key that the handshake refused, in one line with the key once and the next step: the dialer checks the key of the address and `--peer`; the listener adds the key of the dialer to the file of `--allow`. On `s3`: no key of the bucket, or a key that the bucket refused (403). With `--seal`: the end of a stream is not the expected key, or its key is not in the allow list. |
 | 78 | The allow list has a line that is no peer, or more than 4096 entries; a duplicate element or a cycle in a chain; with `--seal`, a suite that the two ends do not share. |
 | 124 | The hello did not end in 10 s. |
 

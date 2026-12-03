@@ -115,7 +115,20 @@ fn of_with(err: &anyhow::Error, words: bool) -> Option<Hop> {
         .chain()
         .filter_map(|e| e.downcast_ref::<AtHop>())
         .last()
-        .map(|e| e.hop);
+        .map(|e| e.hop)
+        .or_else(|| {
+            // The source of a `Faulted` skips its inner error: an `AtHop`
+            // under a class (T-717) is read there.
+            err.chain()
+                .find_map(|e| e.downcast_ref::<crate::exit::Faulted>())
+                .and_then(|f| {
+                    f.inner()
+                        .chain()
+                        .filter_map(|e| e.downcast_ref::<AtHop>())
+                        .last()
+                })
+                .map(|e| e.hop)
+        });
     let staged = |connect: bool| {
         err.chain()
             .filter_map(|e| e.downcast_ref::<pod_core::Failure>())

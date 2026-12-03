@@ -291,10 +291,7 @@ async fn a_listener_with_another_key_than_the_pinned_one_exits_77() {
         .err()
         .unwrap();
     assert_eq!(code_of(&e), 77, "{e:#}");
-    assert!(
-        format!("{e:#}").contains(&b.public().fingerprint()),
-        "{e:#}"
-    );
+    assert!(format!("{e:#}").contains(&b.fingerprint()), "{e:#}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

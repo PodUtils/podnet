@@ -164,6 +164,13 @@ impl std::error::Error for Faulted {
     }
 }
 
+impl Faulted {
+    /// The error that has the class (its own chain).
+    pub fn inner(&self) -> &anyhow::Error {
+        &self.inner
+    }
+}
+
 /// Give `err` the class `fault`.
 pub fn fault(fault: Fault, err: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(Faulted { fault, inner: err })
@@ -249,7 +256,10 @@ pub fn text_of(err: &(dyn std::error::Error + 'static)) -> String {
 /// `IpAddress(x)`, `UniformResourceIdentifier("x")`) is the name alone.
 /// A layer that joins its cause into its own text and a crate that writes
 /// a Debug form give these; this is the second path of podnet for them.
+/// The text of rustls for a close with no TLS close_notify is the words
+/// of podnet ([`tls_eof`], GitHub #857).
 pub fn tidy(text: &str) -> String {
+    let text = tls_eof(text);
     let mut parts: Vec<&str> = text.split(": ").collect();
     let mut i = 0;
     while i < parts.len() {
@@ -261,6 +271,36 @@ pub fn tidy(text: &str) -> String {
         }
     }
     way_once(&plain_names(&parts.join(": ")))
+}
+
+/// The text of rustls for a TCP close with no TLS close_notify.
+const TLS_EOF: &str = "peer closed connection without sending TLS close_notify";
+
+/// The start of the link to the manual of rustls after [`TLS_EOF`].
+const RUSTLS_DOCS: &str = ": https://docs.rs/rustls/";
+
+/// The words of podnet for [`TLS_EOF`].
+pub const TLS_EOF_WORDS: &str = "the far end closed the connection with no TLS close";
+
+/// `text` with each [`TLS_EOF`] and the link to the manual of rustls after
+/// it written as [`TLS_EOF_WORDS`] (GitHub #857). The link is for the
+/// programmers of rustls, not for the user.
+pub fn tls_eof(text: &str) -> String {
+    let mut out = text.to_string();
+    while let Some(at) = out.find(TLS_EOF) {
+        let mut end = at + TLS_EOF.len();
+        if let Some(url) = out[end..].strip_prefix(RUSTLS_DOCS) {
+            let mut len = url
+                .find(|c: char| c.is_whitespace() || c == ';' || c == ',')
+                .unwrap_or(url.len());
+            if url[..len].ends_with(':') {
+                len -= 1;
+            }
+            end += RUSTLS_DOCS.len() + len;
+        }
+        out.replace_range(at..end, TLS_EOF_WORDS);
+    }
+    out
 }
 
 /// The words of a way out that a line names: `through the relay URL`.
@@ -362,6 +402,33 @@ mod tests {
     /// GitHub #696, #697: the family of the words that a line says once:
     /// a cause that comes again at once, and the Debug form of a name of a
     /// certificate.
+    /// GitHub #857: the text of rustls for a close with no close_notify,
+    /// with its link or without it, at the end of a line or before more.
+    #[test]
+    fn the_tls_eof_of_rustls_is_the_words_of_podnet() {
+        let url = "https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof";
+        let eof = TLS_EOF;
+        let words = TLS_EOF_WORDS;
+        let rows = [
+            (format!("{eof}: {url}"), words.to_string()),
+            (
+                format!("lost: {eof}: {url}; next"),
+                format!("lost: {words}; next"),
+            ),
+            (format!("a: {eof}: {url}: b"), format!("a: {words}: b")),
+            (format!("a: {eof}"), format!("a: {words}")),
+            (
+                format!("tcp: {eof}: {url}; ws: {eof}: {url}"),
+                format!("tcp: {words}; ws: {words}"),
+            ),
+            ("no close".to_string(), "no close".to_string()),
+        ];
+        for (text, want) in rows {
+            assert_eq!(tls_eof(&text), want, "{text}");
+            assert_eq!(tidy(&text), want, "{text}");
+        }
+    }
+
     #[test]
     fn tidy_says_each_part_once_and_no_debug_form() {
         let cases = [
