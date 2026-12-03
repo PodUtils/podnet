@@ -15172,6 +15172,11 @@ podnet service install
 
     Give only one of --quiet, --verbose.
 
+  Examples:
+    Print the hardened systemd unit of a system service and write nothing; with
+    sudo and no --print-unit, install and start it.
+        $ podnet service install web --print-unit -- tunnel --url http://127.0.0.1:8080
+
 podnet service remove
   Remove the service: its unit and /etc/podnet/NAME.env. The state directory
   stays. Exit 69 when no service NAME is installed.
@@ -16477,6 +16482,16 @@ FILES
       at most. A line that starts with # is a comment. The list is default
       deny. The file must belong to this user and must not be writable by
       others (exit 71); a missing file exits 66.
+  /etc/podnet/NAME.env (podnet service install)
+      The variables of the system service NAME (mode 0600, of root): the token,
+      a proxy password and the variables of podnet. systemd reads it before
+      each start (EnvironmentFile=). podnet service remove removes it.
+  /etc/systemd/system/podnet-NAME.service, /var/lib/podnet-NAME (podnet service
+  install)
+      The hardened unit of the system service NAME, with no secret in it, and
+      its fixed state directory (StateDirectory=, PODNET_STATE_DIR): each start
+      reads the same warp.json. podnet service remove keeps the state
+      directory.
   podnet-ca.pem (beside the binary)
       Extra TLS roots (PEM), for example the root of a TLS-inspecting proxy.
       podnet reads it when --ca-file and SSL_CERT_FILE are not set.
@@ -16793,6 +16808,10 @@ EXAMPLES
   The instances that run in the background, as one JSON document.
       $ podnet ps --json
 
+  Print the hardened systemd unit of a system service and write nothing; with
+  sudo and no --print-unit, install and start it.
+      $ podnet service install web --print-unit -- tunnel --url http://127.0.0.1:8080
+
   Ask the relay for a pair: a name, and the tokens of the node and of the
   operator.
       $ podnet relay pair
@@ -17028,7 +17047,7 @@ podnet man                                      # the manual
 | Link | `link listen`, `dial`, `connect`, `status`, `mesh`, `close`, `carriers`, `carriers --third-party`, `cover`, `peer:FP/SERVICE` | A link between two installs over a carrier (unix socket, memory; TCP with TLS, WebSocket, HTTP/2, QUIC, UDP with KCP, WireGuard, HTTP/1.1 polls, DNS, S3, ICMP, NTP, SMTP and IMAP behind build features): each end proves its Ed25519 key, and an allow list (default deny) admits the peers. Services at a peer: `raw`, `socks5`, `http`, `exec:` and `exec-status:` (the exit status goes to `link dial --status`), and `ss` (a Shadowsocks server of the AEAD form, behind the build feature `ss`). A local SOCKS5 door to a peer (`link dial --service socks5 --listen`, `--resolve-at peer\|local`). Names for live links, query keys, chains of `--egress` before the carrier, link groups, a mesh (`--announce`, `link mesh`) and a control socket. `forward -L PORT=peer:FP/SERVICE` reaches a service of a peer. A C interface (`include/podnet.h`, a shared and a static library from `crates/podnet-capi`). | [link](https://github.com/PodUtils/podnet/blob/main/docs/link.md) |
 | Offline | `offline spool`, `discover`, `bundle`, `capture`, `pair`, `replica`; carriers `serial` and `hf` | A store and forward line for a host with no network: a spool that survives a kill, mDNS discovery with a signed record, a bundle and its delta, a capture merged with its secret redacted, a pairing code, a replication log that converges; AX.25 over a serial line and an ARDOP or VARA modem. | [offline](https://github.com/PodUtils/podnet/blob/main/docs/offline.md) |
 | Networks and `--egress` | `--egress`, `--proxy`, `--resolve`, `--ech`, `--ech-grease` | One spec for each way out: direct, proxy URL, relay, `tailscale:`, `netbird:`, `wg:`, `devtunnel:` (a Dev Tunnels relay), `turn:` (UDP and TCP RFC 6062), `https:` (a proxy over TLS), `wstunnel:` (a wstunnel server), `vless://`, `ss://` and `wisp:` (a VLESS, a Shadowsocks or a Wisp server), `unix:`, `warp` and `warp:identity=FILE` (TCP and UDP through a WARP session, for `route` and `forward --network`), and a chain `TOP over BELOW` (`wg:FILE over warp`); optional TLS Encrypted ClientHello (`--ech`). | [egress](https://github.com/PodUtils/podnet/blob/main/docs/egress.md), [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
-| Background | `--detach`, `ps`, `logs`, `wait`, `stop`, `autostart` | Run a command in the background, restart it, start it at boot. | [background](https://github.com/PodUtils/podnet/blob/main/docs/background.md) |
+| Background | `--detach`, `ps`, `logs`, `wait`, `stop`, `autostart`, `service` | Run a command in the background, restart it, start it at boot, run it as a hardened system service. | [background](https://github.com/PodUtils/podnet/blob/main/docs/background.md) |
 | Checks | `doctor`, `doctor --agent`, `doctor --shape`, `status`, `ports`, `components`, `bench`, `bug-report`, `agent up` | Test the host, the path to the edge, ECH status, dependency health and a way out. | [doctor](https://github.com/PodUtils/podnet/blob/main/docs/doctor.md) |
 | Update | `update` | Replace the binary after a check of the signature. | [install](https://github.com/PodUtils/podnet/blob/main/docs/install.md) |
 | Manual | `man`, `--help --json`, `completions` | The manual, JSON help, the llms files, exit codes. | [cli](https://github.com/PodUtils/podnet/blob/main/docs/cli.md) |
@@ -21091,7 +21110,7 @@ Limits and drops:
 
 <!-- document: docs/background.md -->
 
-# Background runs and autostart
+# Background runs, autostart and system services
 
 ## Run in the background: `--detach`
 
@@ -21208,8 +21227,15 @@ podnet autostart remove web
   says so.
 * A systemd user manager stops at logout unless linger is on:
   `loginctl enable-linger`.
-* `remove` deletes only what `add` wrote (a marker line in the unit, a
-  marker comment on the crontab line).
+* `pod-unit` (PodUtils/podcrates) renders the unit and the crontab lines,
+  and installs and removes them. The unit restarts the entry after a
+  failure, not after exit 64 or 78. It has the lines of seccomp of the
+  hardening of `pod-unit` that a user manager applies; the lines that a pod
+  backend, a virtual network or the router needs are relaxed, each with its
+  reason in a comment.
+* `remove` deletes only what `add` wrote: the unit and the crontab lines
+  have the mark `# Written by podnet autostart`. A unit or a crontab line
+  of an older podnet (`# podnet autostart NAME`) counts as podnet's too.
 * Each program that `add` or `remove` runs has a limit of 10 s.
 * `podnet autostart run NAME --dir DIR` is the entry point of the unit and of the crontab line. It reads
   `NAME.args` and `NAME.env` in DIR and runs the command in the place of its own process. The default
@@ -21223,6 +21249,52 @@ podnet autostart remove web
   `~/.profile`). No entry is written, so a retry is clean. `add --manual`
   writes the entry, prints the same line and exits 0. A crontab that takes
   the line and keeps nothing also exits 69 with no entry.
+
+## A system service
+
+`podnet service` runs a podnet command as a hardened systemd service of the
+system. root installs it, and the host starts it at each boot, with no user
+logged in. Use `podnet autostart` on a host with no root.
+
+```sh
+sudo env TUNNEL_TOKEN=... podnet service install web -- tunnel --url http://127.0.0.1:8080
+podnet service install web --print-unit -- tunnel --url http://127.0.0.1:8080
+podnet service status web
+podnet service status web --json
+sudo podnet service remove web
+```
+
+* `install` writes the unit `/etc/systemd/system/podnet-NAME.service`, then
+  enables and starts it. `pod-unit` (PodUtils/podcrates) renders and
+  installs the unit. A unit that does not start is removed.
+* The unit holds no secret. `TUNNEL_TOKEN`, the proxy variables,
+  `SSL_CERT_FILE`, the `PODNET_*` variables, `--token` and a `--proxy` with a
+  password go to `/etc/podnet/NAME.env` (mode 0600, of root). systemd reads
+  this file before the start (`EnvironmentFile=`). A word of the command
+  that looks like a secret is refused with exit 64.
+* The service runs as an account of the service alone (`DynamicUser=yes`),
+  or as `--user ACCOUNT`, which must exist and must not be root.
+* The state directory is fixed: `StateDirectory=podnet-NAME` and
+  `PODNET_STATE_DIR=/var/lib/podnet-NAME`. Each start reads the same
+  `warp.json`, so a restart makes no new WARP device.
+* The unit has `LimitNOFILE=70000`, `Restart=always` (not after exit 64 or
+  78), and each line of the hardening of `pod-unit`: `NoNewPrivileges=yes`,
+  `ProtectSystem=strict`, `ProtectHome=tmpfs`, `PrivateTmp=yes`, the filter
+  of system calls and the others. `AF_NETLINK` is added to the address
+  families, as the kernel gives the addresses of the host by netlink.
+* The tree is read-only for the service, and the homes are hidden. Put the
+  files of the command (for example a `--config` file) under `/etc`. Give
+  each other path that the service writes with `--write-path PATH`. The
+  binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
+  it to `/usr/local/bin`.
+* `--print-unit` prints the unit and writes nothing. It needs no root.
+* `install` and `remove` need root: with no root they exit 77. A host with
+  no systemd as its service manager exits 69.
+* `remove` removes the unit and `/etc/podnet/NAME.env`. The state directory
+  stays: a new install takes it again. A name that no service has exits 69.
+* `status` prints the unit, the state of systemd (`ActiveState`,
+  `SubState`, `MainPID`, `NRestarts`), the mode of the file of variables,
+  the state directory and each line of the hardening that the unit lacks.
 
 <!-- document: docs/doctor.md -->
 
@@ -23496,9 +23568,9 @@ two.
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
 | 66 | no-input | a key, identity or allow list that must exist is missing | link, send, receive, warp |
-| 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness |
+| 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
 | 71 | os-error | identity file permissions or ownership are wrong | link, serve |
-| 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay |
+| 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
 
 ## Why the codes stay distinct
@@ -23522,9 +23594,14 @@ failed. 69 is for the command that needs the service, for example
 - 66: a file that must exist is absent. The line names the file.
 - 69: the path is disabled by policy, or the service does not answer. The
   line names the policy or the service, not a timeout.
+  `podnet service` gives 69 for a host with no systemd as its service
+  manager, and for a name that no service has.
 - 71: the identity file has a wide mode or the wrong owner. The line gives
   the mode to set.
 - 77: the peer is not in the allow list, or its authentication failed.
+  `podnet service install` and `podnet service remove` also give 77 when
+  they run with no root: they change the services of the host. Run them
+  with `sudo`.
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 

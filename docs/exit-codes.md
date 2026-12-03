@@ -9,9 +9,9 @@ two.
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
 | 66 | no-input | a key, identity or allow list that must exist is missing | link, send, receive, warp |
-| 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness |
+| 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
 | 71 | os-error | identity file permissions or ownership are wrong | link, serve |
-| 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay |
+| 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
 
 ## Why the codes stay distinct
@@ -35,9 +35,14 @@ failed. 69 is for the command that needs the service, for example
 - 66: a file that must exist is absent. The line names the file.
 - 69: the path is disabled by policy, or the service does not answer. The
   line names the policy or the service, not a timeout.
+  `podnet service` gives 69 for a host with no systemd as its service
+  manager, and for a name that no service has.
 - 71: the identity file has a wide mode or the wrong owner. The line gives
   the mode to set.
 - 77: the peer is not in the allow list, or its authentication failed.
+  `podnet service install` and `podnet service remove` also give 77 when
+  they run with no root: they change the services of the host. Run them
+  with `sudo`.
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 

@@ -12,6 +12,7 @@ README.md 974d35bf99 live-manual a tour of one line for each capability: three s
 
 docs/background.md 5553c8bcda live a quick tunnel of Cloudflare and a WARP proxy; logs -f (until Ctrl-C) runs in the background
 docs/background.md 3fc88bf052 live-manual changes the host: a systemd user unit or the crontab of the user; TUNNEL_TOKEN=... is a placeholder
+docs/background.md ae5f405e58 live-manual changes the host: a unit of the system as root; TUNNEL_TOKEN=... is a placeholder; live.yml step "A hardened system service" runs the same commands
 
 docs/build.md bbae8b4443 live-manual a build from the source tree: fetches crates; ci.yml runs it
 docs/build.md 2d76669d6f live-manual a static build from the source tree: rustup and crates; ci.yml runs it

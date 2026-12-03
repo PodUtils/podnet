@@ -65,8 +65,9 @@ exit 2"#,
         cron.contains("@reboot ") && cron.contains(" autostart run web --dir "),
         "{cron}"
     );
+    // T-219: the mark of pod-unit is the line above the lines of the entry.
     assert!(
-        cron.trim_end().ends_with("# podnet autostart web"),
+        cron.contains("\n# Written by podnet autostart: the lines below run the service podnet-web\n@reboot "),
         "{cron}"
     );
     assert!(!cron.contains(TOKEN) && !cron.contains("pw@"), "{cron}");
@@ -248,6 +249,58 @@ fn autostart_from_an_instance_keeps_its_secrets_and_drops_detach_options() {
         !args.contains("--detach") && !args.contains("inner"),
         "{args}"
     );
+}
+
+/// T-219: `podnet service install --print-unit` prints the hardened unit with
+/// no secret and writes nothing; an install with no root exits 77, and a
+/// host with no systemd exits 69, each before any write.
+#[test]
+fn service_print_unit_is_hardened() {
+    const TOKEN: &str = "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=";
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(args)
+            .env("TUNNEL_TOKEN", TOKEN)
+            .env_remove("PODNET_ERROR_PROGRAM")
+            .output()
+            .unwrap()
+    };
+    let out = run(&["service", "install", "web", "--print-unit", "--", "podnet", "tunnel", "--hello-world"]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    for line in [
+        "DynamicUser=yes",
+        "EnvironmentFile=/etc/podnet/web.env",
+        "LimitNOFILE=70000",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "StateDirectory=podnet-web",
+        "Restart=always",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line}: {text}");
+    }
+    assert!(text.contains(" tunnel --hello-world\n"), "{text}");
+    assert!(!text.contains(TOKEN), "{text}");
+    // The family of the refusals of the command line: 64.
+    for args in [
+        &["service", "install", "a/b", "--print-unit", "--", "status"][..],
+        &["service", "install", "web", "--print-unit", "--", "no-such-command"],
+        &["service", "install", "web", "--print-unit", "--", "service", "status", "x"],
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(64), "{args:?}: {}", stderr(&out));
+    }
+    // With no root 77; as root with no systemd 69. Each writes nothing.
+    let root = unsafe { libc::geteuid() } == 0;
+    if root && std::path::Path::new("/run/systemd/system").is_dir() {
+        eprintln!("skipping the install: root on a host with systemd would install it");
+        return;
+    }
+    let out = run(&["service", "install", "web", "--", "status"]);
+    let want = if root { 69 } else { 77 };
+    assert_eq!(out.status.code(), Some(want), "{}", stderr(&out));
+    assert!(stderr(&out).lines().count() <= 2, "{}", stderr(&out));
+    assert!(!std::path::Path::new("/etc/podnet/web.env").exists());
 }
 
 /// Issue 126: podnet raises the soft limit of open files to the hard limit,
