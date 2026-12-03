@@ -79,6 +79,9 @@ async fn refusal(target: &Target, resolver: &dyn Resolve) -> Option<(SocketAddr,
                 .first()?
         }
     };
+    // A destination that the policy refuses gets no probe: the dial
+    // decides alone.
+    crate::policy::permit(&at.ip().to_string(), at.port()).ok()?;
     let any: SocketAddr = match at {
         SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
         SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
