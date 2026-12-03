@@ -15,7 +15,7 @@ pub(crate) struct BenchArgs {
     /// The http:// or https:// URL to request.
     #[arg(value_name = "URL")]
     url: String,
-    /// Print one JSON document (schema 1) in place of the text.
+    /// Print one JSON document (schema 2) in place of the text.
     #[arg(long)]
     json: bool,
     /// Requests in flight, each one on its own connection.
@@ -107,12 +107,17 @@ fn document(
     } else {
         Value::Null
     };
+    // T-711: `ok` is the verdict of the run, as in the other documents of
+    // podnet; it is true when at least one request worked, which is the
+    // rule of the exit code 0. `ok_requests` is the count (schema 2).
     json!({
+        "schema": 2,
         "url": url,
         "connections": connections,
         "duration_s": (elapsed * 1000.0).round() / 1000.0,
         "requests": ok + errors,
-        "ok": ok,
+        "ok": ok > 0,
+        "ok_requests": ok,
         "errors": errors,
         "first_error": first_error,
         "rate": rate,
@@ -143,7 +148,7 @@ fn text(doc: &Value) -> String {
          rate {} requests/s\n  latency ms: min {} p50 {} p95 {} p99 {} max {}\n",
         doc["url"].as_str().unwrap_or_default(),
         shown(&doc["requests"]),
-        shown(&doc["ok"]),
+        shown(&doc["ok_requests"]),
         shown(&doc["errors"]),
         shown(&doc["duration_s"]),
         shown(&doc["connections"]),
@@ -187,7 +192,7 @@ pub(crate) async fn bench(args: BenchArgs) -> Result<()> {
     } else {
         print!("{}", text(&doc));
     }
-    if doc["ok"] == 0 {
+    if doc["ok"] != true {
         return Err(no_request(
             first.unwrap_or_else(|| anyhow::anyhow!("no request")),
         ));
@@ -265,5 +270,42 @@ mod tests {
         }
         let none = document("http://a/", 1, 1.0, vec![tally(vec![], 1)], None);
         assert!(none["latency_ms"]["p50"].is_null(), "the JSON keeps null");
+    }
+
+    /// T-711: `ok` is a boolean verdict, as in each other document of
+    /// podnet, and it agrees with the exit code; `ok_requests` is the
+    /// count. The document has schema 2.
+    #[test]
+    fn the_bench_document_keeps_ok_a_boolean() {
+        let tally = |good: Vec<f64>, errors: u64| Tally {
+            good,
+            errors,
+            bytes: 0,
+            first_error: None,
+        };
+        let rows: [(&str, Vec<Tally>, bool, u64); 4] = [
+            (
+                "each request worked",
+                vec![tally(vec![0.01, 0.02], 0)],
+                true,
+                2,
+            ),
+            ("one request worked", vec![tally(vec![0.01], 9)], true, 1),
+            ("no request worked", vec![tally(vec![], 3)], false, 0),
+            ("no request", vec![tally(vec![], 0)], false, 0),
+        ];
+        for (name, tallies, ok, count) in rows {
+            let doc = document("http://a/", 1, 1.0, tallies, None);
+            assert_eq!(doc["ok"], json!(ok), "{name}: {doc}");
+            assert_eq!(doc["ok_requests"], json!(count), "{name}: {doc}");
+            assert_eq!(doc["schema"], 2, "{name}: {doc}");
+            let stamped = podnet::status::stamped(doc.clone());
+            assert_eq!(stamped["schema"], 2, "{name}: the stamp keeps 2");
+            assert!(
+                text(&doc).contains(&format!("(ok {count},")),
+                "{name}: {}",
+                text(&doc)
+            );
+        }
     }
 }

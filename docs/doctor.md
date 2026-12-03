@@ -253,10 +253,13 @@ podnet --egress socks5h://127.0.0.1:1080 bench https://example.com/ --connection
 * `--duration SECS` (default 10): the time to send requests. A request that started in time ends.
 * `--timeout SECS` (default 10): the time limit of one request.
 * The text output has the requests, the errors, the rate and the latency (min, p50, p95, p99, max). With
-  `--json`, one document: `schema` (1), `podnet`, `url`, `connections`, `duration_s`, `requests`, `ok`,
-  `errors`, `first_error`, `bytes`, `rate` and `latency_ms` (`min`, `p50`, `p95`, `p99`, `max`).
-* The exit code is 0 when at least one request works (a status below 400). When no request works (`ok` is 0), the
-  output comes first, then the line `podnet: bench: no request worked: FIRST_ERROR`, and the exit code is 1.
+  `--json`, one document: `schema` (2), `podnet`, `url`, `connections`, `duration_s`, `requests`, `ok`,
+  `ok_requests`, `errors`, `first_error`, `bytes`, `rate` and `latency_ms` (`min`, `p50`, `p95`, `p99`, `max`).
+* `ok` is the verdict of the run, a boolean as in the other JSON documents of podnet: `true` when at least one
+  request works, the same rule as the exit code 0. `ok_requests` is the count of the requests that work. Schema 1
+  had the count in `ok`.
+* The exit code is 0 when at least one request works (a status below 400). When no request works (`ok` is `false`),
+  the output comes first, then the line `podnet: bench: no request worked: FIRST_ERROR`, and the exit code is 1.
 
 ## Agent sandbox: `podnet agent`
 
