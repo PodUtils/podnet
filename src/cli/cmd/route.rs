@@ -88,10 +88,10 @@ pub(crate) struct RouteArgs {
     /// for more pinholes
     #[arg(long, value_name = "NAME:PORT=unix:/PATH", requires = "add_guest")]
     pub(crate) host_gateway: Vec<String>,
-    /// With --control: stop the guest wire WIRE (unix:/PATH, tun:NAME or
-    /// veth:NAME), or the guest with the name NAME. Its flows end; the
-    /// other guests are not cut
-    #[arg(long, value_name = "WIRE|NAME", requires = "control")]
+    /// With --control: stop the guest GUEST: a wire (unix:/PATH, tun:NAME or
+    /// veth:NAME) or the name of a guest. Its flows end; the other guests
+    /// are not cut
+    #[arg(long, value_name = "GUEST", requires = "control")]
     pub(crate) remove_guest: Option<String>,
     /// Read the file and bring up nothing: exit 0 when it is valid, 64 with
     /// the key that is wrong. For each tailscale:/PATH network, print the

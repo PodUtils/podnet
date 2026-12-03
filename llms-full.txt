@@ -3185,10 +3185,10 @@ podnet route
         NAME:PORT=unix:/PATH (the key host_gateway). Only NAME:PORT, and the
         address of the router at PORT, go to that socket. Repeat the flag for
         more pinholes.
-    --remove-guest WIRE|NAME
-        With --control: stop the guest wire WIRE (unix:/PATH, tun:NAME or
-        veth:NAME), or the guest with the name NAME. Its flows end; the other
-        guests are not cut.
+    --remove-guest GUEST
+        With --control: stop the guest GUEST: a wire (unix:/PATH, tun:NAME or
+        veth:NAME) or the name of a guest. Its flows end; the other guests are
+        not cut.
     --check
         Read the file and bring up nothing: exit 0 when it is valid, 64 with
         the key that is wrong. For each tailscale:/PATH network, print the
