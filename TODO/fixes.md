@@ -17446,6 +17446,14 @@ wrong password: 407; no password in the output); `cargo test -p podnet-core conn
 `cargo test -p podnet --lib doctor::`, 36 passed; `cargo test -p podnet-serve relay`, 38 passed. No CI run (the
 branch is not pushed).
 
+## Correction
+
+2026-12-03: `ci` 47084515338 on `2289da7f` failed the jobs `restricted-host` (bind(AF_INET) refused) and
+`no-loopback` in `a_blocking_tunnel_through_an_https_proxy_is_invalid_input`
+(`crates/podnet-core/src/connect/tests.rs`): the test bound `127.0.0.1` with no check of the host. The test now
+starts with `pod_testkit::need_loopback!()`, as the other loopback tests of the file do. `cargo test -p podnet-core
+connect::`: ok.
+
 # T-615: offline announce gives a raw I/O error and exit 1 on a host with no UDP
 
 **Source:** T-358 step 2 (b, c), the blocks of `docs/offline.md` in the labs `udp-denied` and `no-loopback`

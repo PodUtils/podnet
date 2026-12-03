@@ -161,6 +161,7 @@ fn a_bad_proxy_address_is_invalid_input() {
 /// `pod-proxy`, before a byte of CONNECT. The async `dialer_via` takes it.
 #[test]
 fn a_blocking_tunnel_through_an_https_proxy_is_invalid_input() {
+    pod_testkit::need_loopback!();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("https://{}", listener.local_addr().unwrap());
     let err = match connect_tunnel(&at, "example.com", 443, Duration::from_secs(5)) {
