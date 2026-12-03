@@ -40,7 +40,7 @@ pub(crate) enum NetCommand {
         socket: String,
         /// Bring up this network (a spec of the registry, as `forward
         /// --network` takes it) and add its row. A failure names the stage.
-        /// Repeatable.
+        /// A spec that does not parse exits 64. Repeatable.
         #[arg(long = "network", value_name = "SPEC")]
         networks: Vec<String>,
     },
@@ -285,6 +285,14 @@ pub(crate) async fn net(args: NetArgs) -> Result<()> {
             socket,
             networks,
         } => {
+            // T-722: a spec that does not parse is a bad value of the command
+            // line (64), with the line of `forward --network`; a spec that
+            // parses and does not work gives a `fail` row.
+            for spec in &networks {
+                podnet::networks::parse(spec)
+                    .map_err(|e| anyhow::Error::from(e).context("--network"))
+                    .fault(Fault::Usage)?;
+            }
             podnet::udp::check_edge_env()?;
             let mut probes = podnet::vnet::doctor::run();
             let target = podnet::udp::probe_target();
