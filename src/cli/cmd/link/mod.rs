@@ -367,9 +367,31 @@ pub(super) async fn listen_door(
         Chosen::Split(halves) => {
             podnet::link_split::listen(&halves.split(me, allow)?, address).await
         }
-        Chosen::Keyed("ws") => ws::listen(me, allow, address).await,
-        Chosen::Keyed("h2") => h2::listen(me, allow, address).await,
-        Chosen::Keyed(_) => tcp::listen(me, allow, address).await,
+        Chosen::Keyed(name) => {
+            let door = match name {
+                "ws" => ws::listen(me, allow, address).await,
+                "h2" => h2::listen(me, allow, address).await,
+                _ => tcp::listen(me, allow, address).await,
+            };
+            door.map_err(|err| tcp_bind_words(err, address))
+        }
+    }
+}
+
+/// GitHub #858 (T-723): the TCP carriers check a bind on the loopback
+/// first, and their words name the loopback. When a bind of `address`
+/// fails too, the error names `address`, the cause and the step. Another
+/// error stays as it is.
+fn tcp_bind_words(err: anyhow::Error, address: &str) -> anyhow::Error {
+    if podnet::exit::code_of(&err) != podnet::exit::UNAVAILABLE {
+        return err;
+    }
+    use std::io::ErrorKind::{AddrInUse, AddrNotAvailable, PermissionDenied};
+    match std::net::TcpListener::bind(address) {
+        Err(io) if matches!(io.kind(), PermissionDenied | AddrInUse | AddrNotAvailable) => {
+            podnet::net::carrier_bind_fault(address, io)
+        }
+        _ => err,
     }
 }
 
