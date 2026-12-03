@@ -111,7 +111,7 @@ impl ThirdPartyKind {
     /// Matching `pod-services` kind when one exists in the built-in catalog.
     fn pod_services_kind(self) -> Option<&'static str> {
         match self {
-            ThirdPartyKind::Irc => None,
+            ThirdPartyKind::Irc => Some("irc"),
             ThirdPartyKind::Mqtt => Some("mqtt-broker"),
             ThirdPartyKind::Syncthing => Some("syncthing-relay"),
             ThirdPartyKind::Piping => Some("piping"),
@@ -510,4 +510,33 @@ fn verified_date_from_catalog(kind: ThirdPartyKind) -> Option<VerifiedDate> {
         .flat_map(|svc| svc.endpoints().iter())
         .map(|ep| VerifiedDate::from_pod_date(ep.source().read()))
         .max()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // PodUtils/podnet#803 ask 1 (T-368): each kind of road has a service of
+    // `pod-services`, so each date comes from the catalog, not from the
+    // fallback date of the registry.
+    #[test]
+    fn each_kind_of_road_takes_its_date_from_the_catalog() {
+        for kind in ThirdPartyKind::ALL {
+            let svc = kind
+                .pod_services_kind()
+                .unwrap_or_else(|| panic!("{kind}: no kind of pod-services"));
+            assert!(
+                pod_services::of_kind(svc).next().is_some(),
+                "{kind}: no service of the kind {svc}"
+            );
+            let date =
+                verified_date_from_catalog(kind).unwrap_or_else(|| panic!("{kind}: no date"));
+            let registry = default_registry();
+            assert_eq!(
+                registry.get(kind).map(|r| r.last_verified),
+                Some(date),
+                "{kind}"
+            );
+        }
+    }
 }

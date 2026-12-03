@@ -760,6 +760,14 @@ deduplicated 7-class dependency counts plus oldest verified date in `podnet stat
 `pod-services` `irc` entry and multi-vantage scheduled watch runs asked in COORD-145 (PodUtils/podnet#803,
 to podcrates).
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#803 ask 1, PodUtils/podcrates@T-1686): `pod-services`
+has the service `ergo-testnet` of the kind `irc`. `ThirdPartyKind::Irc` reads the kind `irc` of the catalog, so the
+date of the IRC road comes from `pod-services` (2026-12-02), not from the fallback date of the registry. The test
+`roads::third_party::tests::each_kind_of_road_takes_its_date_from_the_catalog` asserts a service and a date of the
+catalog for each of the five kinds. Ask 2 (scheduled watch runs from more than one network) has its tool in
+`pod-services-watch` (the watch kind `irc-welcome`, `--network LABEL`; PodUtils/podcrates@T-1687), but no run of
+podcrates publishes new dates from a second network yet. The entry stays `partial` for ask 2.
+
 
 # T-369: Deferred: switch after a real handshake, with a cover script and multiplexed cover (GitHub #491)
 
