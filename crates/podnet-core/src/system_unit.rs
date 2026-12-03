@@ -105,18 +105,34 @@ pub fn unit(
     places: &Places,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<(Unit, Vars)> {
-    check_name(&spec.name).map_err(|e| failure(Class::Usage, format!("{e:#}")))?;
-    for dir in ["/home/", "/root/", "/run/user/"] {
-        if exe.starts_with(dir) {
-            return Err(failure(
-                Class::Config,
-                format!(
-                    "{} is under {dir}, which ProtectHome=tmpfs hides from the service: copy podnet to /usr/local/bin first",
-                    exe.display()
-                ),
-            ));
-        }
+    if let Some(text) = hidden_exe(exe) {
+        return Err(failure(Class::Config, text));
     }
+    build(spec, exe, places, env)
+}
+
+/// The fault of a binary that `ProtectHome=tmpfs` hides from the service, or
+/// `None` when the service can run `exe`.
+pub fn hidden_exe(exe: &Path) -> Option<String> {
+    ["/home/", "/root/", "/run/user/"]
+        .into_iter()
+        .find(|dir| exe.starts_with(dir))
+        .map(|dir| {
+            format!(
+                "{} is under {dir}, which ProtectHome=tmpfs hides from the service: copy podnet to /usr/local/bin first",
+                exe.display()
+            )
+        })
+}
+
+/// The unit of `spec` with no check of the place of `exe`.
+fn build(
+    spec: &Spec,
+    exe: &Path,
+    places: &Places,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<(Unit, Vars)> {
+    check_name(&spec.name).map_err(|e| failure(Class::Usage, format!("{e:#}")))?;
     let (kept, mut vars) = split_secrets(&spec.args, env);
     // The unit fixes the state directory: a value of the file would replace it.
     vars.retain(|(k, _)| k != crate::state::STATE_DIR_VARIABLE);
@@ -142,8 +158,10 @@ pub fn unit(
 }
 
 /// The text of the unit of `spec`, for `--print-unit`: no write, no root.
+/// A binary that the service cannot see is no fault here: the caller warns
+/// with [`hidden_exe`], and `install` refuses it.
 pub fn render(spec: &Spec, exe: &Path, places: &Places) -> Result<String> {
-    let (unit, _) = unit(spec, exe, places, &|k| std::env::var(k).ok())?;
+    let (unit, _) = build(spec, exe, places, &|k| std::env::var(k).ok())?;
     Ok(pod_unit::systemd::render(&unit)?)
 }
 

@@ -88,6 +88,9 @@ pub(crate) fn service(command: ServiceCommand) -> Result<()> {
             let exe = podnet::autostart::lasting_binary()?;
             if print_unit {
                 print!("{}", system_unit::render(&spec, &exe, &places)?);
+                if let Some(text) = system_unit::hidden_exe(&exe) {
+                    eprintln!("podnet: warning: {text}");
+                }
                 return Ok(());
             }
             let env = |k: &str| std::env::var(k).ok();

@@ -175,7 +175,9 @@ sudo podnet service remove web
   each other path that the service writes with `--write-path PATH`. The
   binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
   it to `/usr/local/bin`.
-* `--print-unit` prints the unit and writes nothing. It needs no root.
+* `--print-unit` prints the unit and writes nothing. It needs no root. A
+  binary under `/home`, `/root` or `/run/user` gives a warning line on stderr,
+  and the exit code is 0.
 * `install` and `remove` need root: with no root they exit 77. A host with
   no systemd as its service manager exits 69.
 * `remove` removes the unit and `/etc/podnet/NAME.env`. The state directory

@@ -329,3 +329,34 @@ fn the_file_of_variables_quotes_for_systemd() {
     let err = env_text_systemd(&[("C".into(), "x\ny".into())]).unwrap_err();
     assert_eq!(crate::exit::code_of(&err), crate::exit::USAGE);
 }
+
+/// T-219: `--print-unit` renders the unit of each binary; only a binary that
+/// `ProtectHome=tmpfs` hides gets the warning text, and only `install`
+/// refuses it.
+#[test]
+fn a_hidden_binary_is_a_warning_of_the_print_and_a_refusal_of_the_install() {
+    let root = tempfile::tempdir().unwrap();
+    let places = places(root.path());
+    let cases = [
+        ("/usr/local/bin/podnet", false),
+        ("/opt/podnet/podnet", false),
+        ("/homes/podnet", false),
+        ("/home/runner/work/podnet/target/debug/podnet", true),
+        ("/root/podnet", true),
+        ("/run/user/1000/podnet", true),
+    ];
+    for (exe, hidden) in cases {
+        let exe = Path::new(exe);
+        let text = render(&spec("web", &["status"]), exe, &places)
+            .unwrap_or_else(|e| panic!("{}: {e:#}", exe.display()));
+        assert!(text.contains("ProtectHome=tmpfs"), "{}", exe.display());
+        assert_eq!(hidden_exe(exe).is_some(), hidden, "{}", exe.display());
+        let host = FakeHost::new(true, true);
+        let refused = install(&spec("web", &["status"]), exe, &places, &host, &no_env)
+            .err()
+            .and_then(|e| e.downcast_ref::<Failure>().map(|f| f.class));
+        if hidden {
+            assert_eq!(refused, Some(Class::Config), "{}", exe.display());
+        }
+    }
+}
