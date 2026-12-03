@@ -1671,7 +1671,7 @@ Pass: the row `inside-seccomp` is `pass`, not `known: T-660`.
 
 ## Blocker
 
-The session of `PodUtils/podcrates` (the crate `pod-hold`). Send a COORD issue (to podcrates): while
+The session of `PodUtils/podcrates` (the crate `pod-hold`). COORD-149 (#817, to podcrates): while
 `pod_hold::spawn::start` waits for the `execve` of the child, it must also poll the listener, and answer each
 notification of the child (a `close` with `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; each other call with `EPERM`,
 so that no socket passes the hold before the exec). The entry is unblocked when a tag of podcrates has that
