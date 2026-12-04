@@ -3,7 +3,7 @@
 The manual is the output of `podnet man --no-pager`.
 
 ```text
-podnet 0.4.0-beta.22 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
+podnet 0.4.0-beta.23 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
 
 SYNOPSIS
   podnet COMMAND [OPTIONS]
@@ -12397,6 +12397,7 @@ podnet offline spool list
 
   Arguments:
     PATH
+        The directory of the spool. It must exist (else exit 66).
 
   Options:
     --json
@@ -12466,6 +12467,7 @@ podnet offline spool take
 
   Arguments:
     PATH
+        The directory of the spool. It must exist (else exit 66).
 
   Options:
     --out FILE
@@ -12535,6 +12537,7 @@ podnet offline spool check
 
   Arguments:
     PATH
+        The directory of the spool. It must exist (else exit 66).
 
   Options:
     --ca-file PATH
@@ -13387,7 +13390,7 @@ podnet offline pair accept
     --offer FILE
         The file of the offer.
     --spool DIR
-        The spool that holds the offer.
+        The spool that holds the offer. It must exist (else exit 66).
     --used DIR
         The directory of the used codes. Each code is one file in it. Required.
     --out FILE
