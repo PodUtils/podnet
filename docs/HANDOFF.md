@@ -8,8 +8,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 - `v0.4.0-beta.23` is out (tag at `bce9604`; hand-off COORD-177 #904). It holds the take of podcrates `v0.88.0`
   (T-732), the fixes of its black-box QA pass (#874 to #880: T-734 to T-740) and the fixes of its release runs (T-741
   to T-745).
-- `issue-sync.yml` (not a dry run) on the head of `main` closes on GitHub the issues that the record closes; its
-  request is the newest `[gh action] requested` issue in `TODO/issues.md`.
+- `issue-sync` 47342910636 passed on `8559dc3`: the open issues on GitHub equal the record.
 - Dispatch and push: this account cannot dispatch a workflow ("Actions has been disabled for this user"), and its pushes
   start no workflow run. Each run (`ci`, `live`, `deny`, `issue-sync`, the release) goes through a
   `[gh action] requested` issue (`docs/maintenance.md`, Run GitHub Actions). While a request runs against the head of
@@ -19,9 +18,9 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. Read the run of `issue-sync`, and check that the issues that the record closes are closed on GitHub.
-2. The next tag of podcrates after `v0.88.0` (T-137): take it first (`sh scripts/agent/podcrates.sh`).
-3. The black-box QA pass of `0.4.0-beta.24` (`scripts/agent/qa-pass.md`) when a batch of changes is on `main`.
+1. The next tag of podcrates after `v0.88.0` (T-137): take it first (`sh scripts/agent/podcrates.sh`).
+2. The black-box QA pass of `0.4.0-beta.24` (`scripts/agent/qa-pass.md`) when a batch of changes is on `main`.
+3. Request `issue-sync` again after a push that closes an issue in the record (the record closes #906).
 4. Each other entry of the work order is blocked; its `## Blocker` names who must act.
 
 ## Notes for the session host
