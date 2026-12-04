@@ -62,8 +62,8 @@ pub fn accept_fault(error: CarrierError) -> anyhow::Error {
 }
 
 /// [`carrier_fault`] on `side`. With a next step of podnet
-/// ([`words::step`]), the line is the line of `pod-link` and the step
-/// ([`words::Stepped`]): a refused key (T-719) exits 77, a peer that cannot
+/// (`words::step`), the line is the line of `pod-link` and the step
+/// (`words::Stepped`): a refused key (T-719) exits 77, a peer that cannot
 /// be reached (T-718) exits 69. The whole chain of `pod-link` goes to the
 /// debug log. A name that does not resolve keeps the stage `dns` of
 /// `pod-link` (exit 68, T-717).
