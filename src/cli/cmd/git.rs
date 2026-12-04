@@ -77,8 +77,16 @@ fn usage(message: String) -> anyhow::Error {
     podnet::exit::fault(Fault::Usage, anyhow::anyhow!(message))
 }
 
-/// A root that is a directory, as its real path.
+/// A root that is a directory, as its real path. A root that does not
+/// exist exits 66, as each missing input path (GitHub #929); another path
+/// that is no directory exits 64.
 pub(crate) fn real_root(root: &Path) -> Result<PathBuf> {
+    if !root.exists() {
+        return Err(podnet::exit::fault(
+            Fault::NoInput,
+            anyhow::anyhow!("--root {}: no such directory", root.display()),
+        ));
+    }
     if !root.is_dir() {
         return Err(usage(format!("--root {}: not a directory", root.display())));
     }

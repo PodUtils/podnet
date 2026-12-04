@@ -223,9 +223,10 @@ pub(crate) async fn serve(args: GitServeArgs) -> Result<()> {
     // GitHub #643: --check with --local or --ssh checks the root and each
     // listener, and starts nothing (it makes no host key).
     if args.common.check && ingress == Road::None {
-        let mut report = podnet::preflight::check_local(&root, false, &listeners);
+        let mut report = podnet::preflight::check_local(&root, false, &args.local);
+        args.acme.check_rows(&mut report);
         let ssh: Vec<String> = args.ssh.iter().cloned().collect();
-        podnet::preflight::local_rows(&mut report, "ssh", &ssh);
+        podnet::preflight::listen_rows(&mut report, "ssh", "--ssh", &ssh);
         return super::tunnel::print_report(report, show);
     }
     let mut urls = Urls {

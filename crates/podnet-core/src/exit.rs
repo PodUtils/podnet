@@ -105,8 +105,8 @@ pub const CONTRACT: [(i32, &str, &str, &str); 6] = [
     (
         NO_INPUT,
         "no-input",
-        "a key, identity, allow list or origin socket that must exist is missing",
-        "link, send, receive, warp, tunnel, share",
+        "a key, identity, allow list, origin socket or input path that must exist is missing",
+        "link, send, receive, warp, tunnel, share, serve, git",
     ),
     (
         UNAVAILABLE,
@@ -117,8 +117,8 @@ pub const CONTRACT: [(i32, &str, &str, &str); 6] = [
     (
         OS_ERROR,
         "os-error",
-        "identity file permissions or ownership are wrong",
-        "link, serve",
+        "key or identity file permissions or ownership are wrong, or a path cannot be made",
+        "link, serve, share, cover",
     ),
     (
         NO_PERM,
@@ -354,10 +354,12 @@ fn plain_names(text: &str) -> String {
 
 /// The code of a class of a failure of a crate. A class with a code that
 /// podnet does not give (74, 76, 79, 80) exits [`FAILURE`]. `Class::Data`
-/// (podcrates `v0.84.0`, T-1238) exits [`DATA_ERROR`].
+/// (podcrates `v0.84.0`, T-1238) exits [`DATA_ERROR`]. `Class::Permission`
+/// exits [`OS_ERROR`] (GitHub #929).
 pub fn code_of_class(class: pod_core::Class) -> i32 {
     match i32::from(class.exit_code()) {
-        code @ (USAGE | DATA_ERROR | NO_INPUT | UNAVAILABLE | TEMPFAIL | NO_PERM | CONFIG) => code,
+        code @ (USAGE | DATA_ERROR | NO_INPUT | UNAVAILABLE | OS_ERROR | TEMPFAIL | NO_PERM
+        | CONFIG) => code,
         _ => FAILURE,
     }
 }
@@ -593,6 +595,7 @@ mod tests {
             DATA_ERROR,
             NO_INPUT,
             UNAVAILABLE,
+            OS_ERROR,
             TEMPFAIL,
             NO_PERM,
             CONFIG,

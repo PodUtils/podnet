@@ -25,7 +25,8 @@ use serde::Deserialize;
 use tokio::sync::Notify;
 
 use crate::gate::{Gate, UNLOCK_PATH};
-use podnet_core::util::{ensure_dir, human_bytes, sanitize_filename};
+use podnet_core::exit::Fault;
+use podnet_core::util::{human_bytes, sanitize_filename};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShareMode {
@@ -247,32 +248,62 @@ pub struct ShareApp {
     router: Router,
 }
 
+/// An error of an input path of `share`, with its class.
+fn path_fault(fault: Fault, text: String) -> anyhow::Error {
+    podnet_core::exit::fault(fault, anyhow::anyhow!(text))
+}
+
+/// The directory of an upload, made when it does not exist: a path that is
+/// no directory exits 64, a directory that this user cannot make exits 71.
+fn upload_dir(dir: &std::path::Path) -> Result<()> {
+    if dir.exists() && !dir.is_dir() {
+        return Err(path_fault(
+            Fault::Usage,
+            format!("--dir {}: not a directory", dir.display()),
+        ));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| {
+        path_fault(
+            Fault::OsError,
+            format!("--dir {}: cannot make the directory: {e}", dir.display()),
+        )
+    })
+}
+
 impl ShareApp {
     pub fn new(config: ShareConfig) -> Result<Self> {
         if config.mode == ShareMode::Proxy {
             bail!("proxy sessions are forwarded by the tunnel, not served by ShareApp");
         }
+        // GitHub #929: one rule for an input path, as for `--unix` (T-738):
+        // a path that does not exist exits 66, a path of the wrong kind 64,
+        // a path that this user cannot read or make 71.
         if config.mode == ShareMode::Upload {
-            ensure_dir(&config.dest)?;
+            upload_dir(&config.dest)?;
         }
         if let Some(file) = &config.file {
             match std::fs::metadata(file) {
                 // T-091: a directory goes as one tar stream.
                 Ok(meta) if meta.is_file() || meta.is_dir() => {}
-                // Issue 249: exit 78, not 1.
                 Ok(_) => {
-                    return Err(podnet_core::exit::fault(
-                        podnet_core::exit::Fault::Config,
-                        anyhow::anyhow!(
+                    return Err(path_fault(
+                        Fault::Usage,
+                        format!(
                             "--file {}: not a regular file or a directory",
                             file.display()
                         ),
                     ))
                 }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(path_fault(
+                        Fault::NoInput,
+                        format!("--file {}: no such file", file.display()),
+                    ))
+                }
                 Err(err) => {
-                    return Err(podnet_core::exit::fault(
-                        podnet_core::exit::Fault::Config,
-                        anyhow::anyhow!("--file {}: {err}", file.display()),
+                    return Err(path_fault(
+                        Fault::OsError,
+                        format!("--file {}: {err}", file.display()),
                     ))
                 }
             }

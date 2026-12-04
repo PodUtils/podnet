@@ -4128,8 +4128,9 @@ podnet bench
     --connections CONNECTIONS
         Requests in flight, each one on its own connection. Default: 4.
     --duration DURATION
-        Seconds to send requests. A request that started in time ends. Default:
-        10.
+        Seconds to send requests. A request that started in time ends. A stop
+        signal (Ctrl-C) ends the run before: the result has the requests done.
+        Default: 10.
     --timeout TIMEOUT
         The time limit of one request, in seconds. Default: 10.
     --ca-file PATH
@@ -13887,10 +13888,12 @@ podnet cover
     --cert FILE
         The certificate chain of the site, in PEM. Required.
     --key FILE
-        The P-256 key of the certificate, in PEM. Required.
-    --switch-key FILE
-        The key of the switch: 64 hexadecimal characters. Both ends hold it.
+        The P-256 key of the certificate, in PEM. A file of this user with mode
+        0600: another mode, another owner or a symbolic link exits 71.
         Required.
+    --switch-key FILE
+        The key of the switch: 64 hexadecimal characters. Both ends hold it. A
+        file of this user with mode 0600, as --key. Required.
     --to HOST:PORT
         The target of an authenticated session, HOST:PORT. Required.
     --name NAME
@@ -17505,15 +17508,17 @@ INVENTORY
 
 EXIT STATUS
   0 (success)
-      The command completed. A server command (tunnel, serve, share, proxy)
-      exits 0 when Ctrl-C stops it, also during its start. It also exits 0 when
-      --run-for ends after it is up.
+      The command completed. A server command (tunnel, serve, share, proxy,
+      cover) exits 0 when Ctrl-C stops it, also during its start. It also exits
+      0 when --run-for ends after it is up. podnet bench stopped by Ctrl-C
+      prints the result of the requests done, and exits 0 when one of them
+      worked.
   1 (failure)
       A failure that has no other code. With --check: a check of an origin or
       of the network failed (a bad flag or configuration has its own code).
       podnet doctor: no leg can work on this host, or with --private-only a
-      probe target does not answer (--offline exits 0). podnet bench: no
-      request worked.
+      probe target does not answer (--offline exits 0). podnet doctor: a stop
+      signal ended the run before its verdict. podnet bench: no request worked.
   3 (no-backend)
       podnet pod and podnet warp run: no backend can run on this host, the
       program is not in PATH (or cannot run), or the setup of the backend
@@ -17534,7 +17539,9 @@ EXIT STATUS
       A file that must exist is missing: the key of the link where a command
       needs an existing key, or the allow list of the link. warp status,
       license, rotate and delete: the WARP identity. tunnel --unix and share
-      --mode proxy --unix: the socket of the origin.
+      --mode proxy --unix: the socket of the origin. share --file, the
+      directory of podnet serve and git serve --root: the input path (a path of
+      the wrong kind exits 64).
   68 (no-host)
       The address of a peer does not resolve.
   69 (unavailable)
@@ -17546,7 +17553,9 @@ EXIT STATUS
       A file of the host cannot be used: a key file or an allow list with a
       mode that lets other users change it (the key: any access), a symbolic
       link in place of the file, or a file of another user. The file is not
-      replaced.
+      replaced. Also the key files of podnet cover (--key, --switch-key), and
+      an input path that this user cannot read or make (share --file, share
+      --dir).
   75 (tempfail)
       The quick-tunnel service refused a provision for now (HTTP 429): the
       error report (PODNET_ERROR_PROGRAM) has retry_after_s. Also: the edge
@@ -18652,6 +18661,9 @@ podnet serve ./public --local 127.0.0.1:8080 --ingress tunnel  # both
 podnet serve ./public --ingress relay --pair NAME     # through a relay pair
 ```
 
+A directory that does not exist exits 66, and a path that is not a
+directory exits 64. `git serve --root` has the same rule.
+
 `--ingress` gives the road to the visitors:
 
 * `tunnel` (the default with no `--local`): a public quick tunnel, or the
@@ -18688,7 +18700,8 @@ local listener:
   socket needs a directory that exists. With `--ingress tunnel`, the rows of
   the listeners come after the rows of the tunnel. `git serve --check` with
   `--local` or `--ssh` does the same for the root and each listener; it
-  makes no host key. `--check` is refused with `--ingress relay`.
+  makes no host key. Each row names its flag (`local N`, `listen N` for
+  `--listen` of `--acme`, `ssh N`). `--check` is refused with `--ingress relay`.
   With `--ingress none`, the tunnel flags have no effect, except `--auth-user`
   (see below). The `--json` ready line has `listens`, each listener.
 
@@ -18780,8 +18793,10 @@ podnet git serve --root ./repos --anon-read \
   certificate) and `acme.renewal` (a renewal that failed).
 * podnet prints the ready line only after the first certificate. The URL is
   `https://DOMAIN/`; with `--json`, `listen` is the bound address.
-* `--check` checks the bind of `--listen` with the rows of `--local`, and
-  asks the CA for nothing.
+* `--listen` is `tcp://ADDR:PORT`. `ADDR:PORT` with no `tcp://` exits 64, also
+  with `--check`.
+* `--check` checks the form of `--listen`, and its bind in the row `listen 1`
+  after the rows of `--local`. It asks the CA for nothing.
 
 | Exit | Cause |
 | --- | --- |
@@ -18960,7 +18975,10 @@ podnet share --mode upload --dir /tmp/inbox --stop-after --idle-secs 600
 * Give a mode: `--mode upload` (or `--dir DIR`), `--file FILE`, `--port
   PORT` or `--unix PATH`. A bare `podnet share` is a usage error (exit 64),
   and opens no session. A `--unix` path that does not exist exits 66, a path
-  that is not a socket exits 64, as for `tunnel --unix`. With `--mode upload` and no `--dir`, the files go
+  that is not a socket exits 64, as for `tunnel --unix`. A `--file` that does
+  not exist exits 66, and a `--file` that is no regular file or directory
+  exits 64. A `--dir` that is no directory exits 64; a `--dir` that podnet
+  cannot make (no permission) exits 71. With `--mode upload` and no `--dir`, the files go
   to `~/Downloads/podnet` (or `~/podnet-uploads` when `~/Downloads` does not
   exist).
 * The public path is `/s/<token>/`. The token has 32 random bytes, and a
@@ -22491,7 +22509,9 @@ that work, the clock to set, or the report for an issue (`next` in
 `quic+warp`, `http2+relay`) can work; the relay leg alone is enough. Exit
 1: none can. The exit is 1, not 69: the doctor reports the path, and its
 check failed. `--json` gives one document; `--samples` and `--timeout`
-make it shorter.
+make it shorter. A stop signal (Ctrl-C, SIGTERM, SIGHUP) ends the run at
+once: no report, the line `podnet: doctor: a stop signal ended the run
+before its verdict; no report`, and exit 1.
 
 ```sh
 podnet doctor
@@ -22686,6 +22706,8 @@ podnet --egress socks5h://127.0.0.1:1080 bench https://example.com/ --connection
   had the count in `ok`.
 * The exit code is 0 when at least one request works (a status below 400). When no request works (`ok` is `false`),
   the output comes first, then the line `podnet: bench: no request worked: FIRST_ERROR`, and the exit code is 1.
+* A stop signal (Ctrl-C, SIGTERM, SIGHUP) ends the run before `--duration`: a request in flight is dropped, the
+  output gives the requests done (`duration_s` is the time of the run), and the rule of the exit code stays.
 
 ## Agent sandbox: `podnet agent`
 
@@ -24837,9 +24859,9 @@ two.
 | Code | Name | Meaning | Commands |
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
-| 66 | no-input | a key, identity, allow list or origin socket that must exist is missing | link, send, receive, warp, tunnel, share |
+| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git |
 | 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
-| 71 | os-error | identity file permissions or ownership are wrong | link, serve |
+| 71 | os-error | key or identity file permissions or ownership are wrong, or a path cannot be made | link, serve, share, cover |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
 
@@ -24854,7 +24876,10 @@ invokes the binary for each code and reads the status directly.
 
 `podnet doctor` and `podnet bench` give 1 (failure), not 69, when no leg
 can work or no request worked. `podnet doctor --private-only` gives 1 when a
-probe target does not answer; `podnet doctor --offline` gives 0. Their job is the check, and the check
+probe target does not answer; `podnet doctor --offline` gives 0. A stop
+signal (Ctrl-C, SIGTERM) ends `podnet doctor` before its verdict with one
+line and 1. It ends `podnet bench` with the result of the requests done,
+and the rule of the code stays. Their job is the check, and the check
 failed. 69 is for the command that needs the service, for example
 `podnet tunnel` and `podnet warp` when no edge leg worked.
 `podnet man exit-status` gives the full list.

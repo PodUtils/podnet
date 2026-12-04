@@ -266,16 +266,35 @@ async fn the_listener_serves_https_and_answers_the_challenge_of_the_ca_alone() {
     keep.abort();
 }
 
+/// GitHub #920: `--listen` is `tcp://ADDR:PORT` only. Each other form exits
+/// 64 with the line of the flag, at the check and at the bind.
 #[tokio::test]
-async fn a_unix_or_malformed_listen_address_is_refused_with_64() {
-    for listen in [
-        "unix:/tmp/x.sock",
-        "files.example.com:443",
-        "tcp://0.0.0.0",
-        "443",
-    ] {
-        let err = bind(listen).await.expect_err(listen);
-        assert_eq!(code(&err), 64, "{listen}: {err:#}");
+async fn the_listen_of_acme_takes_tcp_addr_port_only() {
+    let table: [(&str, Option<&str>); 9] = [
+        ("tcp://127.0.0.1:0", Some("127.0.0.1:0")),
+        ("tcp://[::1]:443", Some("[::1]:443")),
+        ("127.0.0.1:0", None),
+        ("0.0.0.0:443", None),
+        ("unix:/tmp/x.sock", None),
+        ("files.example.com:443", None),
+        ("tcp://files.example.com:443", None),
+        ("tcp://0.0.0.0", None),
+        ("443", None),
+    ];
+    for (listen, want) in table {
+        match (listen_addr(listen), want) {
+            (Ok(got), Some(want)) => assert_eq!(got.to_string(), want, "{listen}"),
+            (Err(err), None) => {
+                assert_eq!(code(&err), 64, "{listen}: {err:#}");
+                assert!(
+                    format!("{err:#}").starts_with(&format!("--listen {listen}: ")),
+                    "{listen}: {err:#}"
+                );
+                let err = bind(listen).await.expect_err(listen);
+                assert_eq!(code(&err), 64, "{listen}: {err:#}");
+            }
+            (got, want) => panic!("{listen}: {got:?}, want {want:?}"),
+        }
     }
 }
 

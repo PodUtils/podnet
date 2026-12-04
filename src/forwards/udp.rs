@@ -171,13 +171,9 @@ pub async fn serve_dns_on(
 ) -> Result<()> {
     let mut flows = Flows::new(IDLE, MAX_FLOWS);
     flows.servfail = true;
-    let Some(table) = table else {
-        return tokio::select! {
-            r = serve_udp_with(udp, dial.clone(), upstream.clone(), flows) => r,
-            r = super::serve_tcp(tcp, dial, upstream) => r,
-        };
-    };
-    flows.local = Some(table.clone());
+    flows.local = table.clone();
+    // GitHub #922: TCP of each DNS door reads the query, also with no
+    // table: a dial that fails gets SERVFAIL, not a reset.
     tokio::select! {
         r = serve_udp_with(udp, dial.clone(), upstream.clone(), flows) => r,
         r = async {
@@ -189,14 +185,15 @@ pub async fn serve_dns_on(
     }
 }
 
-/// One TCP connection of the DNS door: each query of the table gets its
-/// answer here; at the first other query the connection goes to the
-/// upstream, with that query first.
+/// One TCP connection of the DNS door: each query of the table (when the
+/// door has one) gets its answer here; at the first other query the
+/// connection goes to the upstream, with that query first. A dial that
+/// fails gets SERVFAIL.
 async fn dns_tcp(
     mut stream: tokio::net::TcpStream,
     dial: Arc<dyn Dial>,
     upstream: Target,
-    table: Arc<Resolver>,
+    table: Option<Arc<Resolver>>,
 ) {
     loop {
         let mut len = [0u8; 2];
@@ -207,7 +204,7 @@ async fn dns_tcp(
         if stream.read_exact(&mut query).await.is_err() {
             return;
         }
-        if let Some(reply) = table.handle(&query) {
+        if let Some(reply) = table.as_ref().and_then(|t| t.handle(&query)) {
             let Ok(n) = u16::try_from(reply.len()) else {
                 return;
             };

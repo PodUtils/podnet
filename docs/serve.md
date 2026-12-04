@@ -15,6 +15,9 @@ podnet serve ./public --local 127.0.0.1:8080 --ingress tunnel  # both
 podnet serve ./public --ingress relay --pair NAME     # through a relay pair
 ```
 
+A directory that does not exist exits 66, and a path that is not a
+directory exits 64. `git serve --root` has the same rule.
+
 `--ingress` gives the road to the visitors:
 
 * `tunnel` (the default with no `--local`): a public quick tunnel, or the
@@ -51,7 +54,8 @@ local listener:
   socket needs a directory that exists. With `--ingress tunnel`, the rows of
   the listeners come after the rows of the tunnel. `git serve --check` with
   `--local` or `--ssh` does the same for the root and each listener; it
-  makes no host key. `--check` is refused with `--ingress relay`.
+  makes no host key. Each row names its flag (`local N`, `listen N` for
+  `--listen` of `--acme`, `ssh N`). `--check` is refused with `--ingress relay`.
   With `--ingress none`, the tunnel flags have no effect, except `--auth-user`
   (see below). The `--json` ready line has `listens`, each listener.
 
@@ -143,8 +147,10 @@ podnet git serve --root ./repos --anon-read \
   certificate) and `acme.renewal` (a renewal that failed).
 * podnet prints the ready line only after the first certificate. The URL is
   `https://DOMAIN/`; with `--json`, `listen` is the bound address.
-* `--check` checks the bind of `--listen` with the rows of `--local`, and
-  asks the CA for nothing.
+* `--listen` is `tcp://ADDR:PORT`. `ADDR:PORT` with no `tcp://` exits 64, also
+  with `--check`.
+* `--check` checks the form of `--listen`, and its bind in the row `listen 1`
+  after the rows of `--local`. It asks the CA for nothing.
 
 | Exit | Cause |
 | --- | --- |
@@ -323,7 +329,10 @@ podnet share --mode upload --dir /tmp/inbox --stop-after --idle-secs 600
 * Give a mode: `--mode upload` (or `--dir DIR`), `--file FILE`, `--port
   PORT` or `--unix PATH`. A bare `podnet share` is a usage error (exit 64),
   and opens no session. A `--unix` path that does not exist exits 66, a path
-  that is not a socket exits 64, as for `tunnel --unix`. With `--mode upload` and no `--dir`, the files go
+  that is not a socket exits 64, as for `tunnel --unix`. A `--file` that does
+  not exist exits 66, and a `--file` that is no regular file or directory
+  exits 64. A `--dir` that is no directory exits 64; a `--dir` that podnet
+  cannot make (no permission) exits 71. With `--mode upload` and no `--dir`, the files go
   to `~/Downloads/podnet` (or `~/podnet-uploads` when `~/Downloads` does not
   exist).
 * The public path is `/s/<token>/`. The token has 32 random bytes, and a

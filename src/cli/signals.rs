@@ -116,6 +116,15 @@ pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
     Ok(())
 }
 
+/// The stop request of a command that waits but serves nothing (`bench`,
+/// GitHub #925): from now on each stop signal is in the request, with its
+/// log line, in place of the default action.
+pub(crate) fn armed_stop() -> tokio::sync::watch::Receiver<bool> {
+    install_signals();
+    podnet::detach::arm_stop();
+    STOP.get().expect("installed").clone()
+}
+
 /// Ready `run_for` seconds after the start of the command (when given,
 /// T-739), or on a stop signal. The end of `run_for` is a planned end
 /// (issue 195).

@@ -69,7 +69,9 @@ that work, the clock to set, or the report for an issue (`next` in
 `quic+warp`, `http2+relay`) can work; the relay leg alone is enough. Exit
 1: none can. The exit is 1, not 69: the doctor reports the path, and its
 check failed. `--json` gives one document; `--samples` and `--timeout`
-make it shorter.
+make it shorter. A stop signal (Ctrl-C, SIGTERM, SIGHUP) ends the run at
+once: no report, the line `podnet: doctor: a stop signal ended the run
+before its verdict; no report`, and exit 1.
 
 ```sh
 podnet doctor
@@ -264,6 +266,8 @@ podnet --egress socks5h://127.0.0.1:1080 bench https://example.com/ --connection
   had the count in `ok`.
 * The exit code is 0 when at least one request works (a status below 400). When no request works (`ok` is `false`),
   the output comes first, then the line `podnet: bench: no request worked: FIRST_ERROR`, and the exit code is 1.
+* A stop signal (Ctrl-C, SIGTERM, SIGHUP) ends the run before `--duration`: a request in flight is dropped, the
+  output gives the requests done (`duration_s` is the time of the run), and the rule of the exit code stays.
 
 ## Agent sandbox: `podnet agent`
 

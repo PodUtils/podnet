@@ -30,10 +30,12 @@ pub(crate) struct CoverArgs {
     /// The certificate chain of the site, in PEM.
     #[arg(long, value_name = "FILE")]
     cert: PathBuf,
-    /// The P-256 key of the certificate, in PEM.
+    /// The P-256 key of the certificate, in PEM. A file of this user with
+    /// mode 0600: another mode, another owner or a symbolic link exits 71.
     #[arg(long, value_name = "FILE")]
     key: PathBuf,
     /// The key of the switch: 64 hexadecimal characters. Both ends hold it.
+    /// A file of this user with mode 0600, as --key.
     #[arg(long, value_name = "FILE")]
     switch_key: PathBuf,
     /// The target of an authenticated session, HOST:PORT.
@@ -64,11 +66,27 @@ fn read(path: &PathBuf, what: &str) -> Result<Vec<u8>> {
         .with_context(|| what.to_string())
 }
 
+/// The most bytes of a secret file of cover: a PEM key or 64 hex digits.
+const SECRET_MOST: u64 = 64 * 1024;
+
+/// The bytes of the secret file `path` of the flag `flag` (GitHub #924):
+/// as the key of the link, a symbolic link, a file of another user, a file
+/// open to other users or a file with a hard link exits 71
+/// (`pod_core::files::read_secret`). A file that is not there exits 78, as
+/// each other file of cover that cannot be used.
+fn read_secret(path: &PathBuf, flag: &str) -> Result<Vec<u8>> {
+    if let Err(e) = std::fs::symlink_metadata(path) {
+        return Err(config_fault(format!("{flag} {}: {e}", path.display())));
+    }
+    pod_core::files::read_secret(path, SECRET_MOST)
+        .map_err(|why| exit::fault(Fault::OsError, anyhow!("{flag}: {why}")))
+}
+
 /// `podnet cover`.
 pub(crate) async fn cover(args: CoverArgs) -> Result<()> {
     let cert = read(&args.cert, "the certificate")?;
-    let key = read(&args.key, "the key")?;
-    let switch_text = String::from_utf8(read(&args.switch_key, "the switch key")?)
+    let key = read_secret(&args.key, "--key")?;
+    let switch_text = String::from_utf8(read_secret(&args.switch_key, "--switch-key")?)
         .map_err(|_| config_fault("the switch key is not text".into()))?;
     let switch_key = cover::key_from_hex(&switch_text)?;
     let config = Config {
@@ -98,5 +116,55 @@ pub(crate) async fn cover(args: CoverArgs) -> Result<()> {
         args.to,
         if args.mux { "on" } else { "off" }
     );
-    cover::run(args.listen, cert, key, std::sync::Arc::new(cover)).await
+    // GitHub #923: a stop signal ends the listener cleanly (exit 0), as
+    // each other server command.
+    tokio::select! {
+        ran = cover::run(args.listen, cert, key, std::sync::Arc::new(cover)) => ran,
+        _ = crate::cli::signals::shutdown_signal() => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    /// GitHub #924: a secret of cover that other users can open, or that is
+    /// a symbolic link, exits 71 and names its flag; a private file reads;
+    /// a missing file stays 78.
+    #[test]
+    fn a_secret_of_cover_that_is_open_or_a_link_exits_71() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("private");
+        std::fs::write(&private, "k").unwrap();
+        std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let open = dir.path().join("open");
+        std::fs::write(&open, "k").unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o666)).unwrap();
+        let readable = dir.path().join("readable");
+        std::fs::write(&readable, "k").unwrap();
+        std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&private, &link).unwrap();
+        let missing = dir.path().join("missing");
+        for flag in ["--key", "--switch-key"] {
+            for (path, want) in [
+                (&private, None),
+                (&open, Some(71)),
+                (&readable, Some(71)),
+                (&link, Some(71)),
+                (&missing, Some(78)),
+            ] {
+                match (read_secret(path, flag), want) {
+                    (Ok(bytes), None) => assert_eq!(bytes, b"k"),
+                    (Err(err), Some(code)) => {
+                        assert_eq!(exit::code_of(&err), code, "{flag} {path:?}: {err:#}");
+                        assert!(format!("{err:#}").starts_with(flag), "{err:#}");
+                    }
+                    (got, want) => panic!("{flag} {path:?}: {got:?}, want {want:?}"),
+                }
+            }
+        }
+    }
 }

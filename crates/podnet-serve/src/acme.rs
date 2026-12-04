@@ -160,11 +160,11 @@ pub fn failure(failed: Failed) -> anyhow::Error {
     exit::fault(fault, anyhow::Error::new(pod_core::Failure::from(failed)))
 }
 
-/// The TCP listener of `--listen`: `tcp://HOST:PORT` or `HOST:PORT`. A
-/// unix socket is refused (exit 64): the CA connects over TCP. An address in
-/// use, or a port below 1024 with no right to bind it, exits 69 with the next
-/// step.
-pub async fn bind(listen: &str) -> Result<(TcpListener, SocketAddr)> {
+/// The address of `--listen`: `tcp://ADDR:PORT` only, as the help and
+/// `docs/serve.md` give it (GitHub #920). A unix socket, a bare
+/// `ADDR:PORT` and each other form exit 64 and name the flag. The check
+/// makes no socket: `--check` runs it too (GitHub #921).
+pub fn listen_addr(listen: &str) -> Result<SocketAddr> {
     let usage =
         |why: String| exit::fault(Fault::Usage, anyhow::anyhow!("--listen {listen}: {why}"));
     if listen.starts_with("unix:") {
@@ -172,12 +172,18 @@ pub async fn bind(listen: &str) -> Result<(TcpListener, SocketAddr)> {
             "--acme needs a TCP listener (tcp://0.0.0.0:{CA_PORT}): the CA connects over TCP"
         )));
     }
-    let addr = listen.strip_prefix("tcp://").unwrap_or(listen);
-    let Ok(parsed) = addr.parse::<SocketAddr>() else {
-        return Err(usage(format!(
+    match listen.strip_prefix("tcp://").map(str::parse::<SocketAddr>) {
+        Some(Ok(parsed)) => Ok(parsed),
+        _ => Err(usage(format!(
             "give tcp://ADDR:PORT, for example tcp://0.0.0.0:{CA_PORT}"
-        )));
-    };
+        ))),
+    }
+}
+
+/// The TCP listener of `--listen` ([`listen_addr`]). An address in use, or a
+/// port below 1024 with no right to bind it, exits 69 with the next step.
+pub async fn bind(listen: &str) -> Result<(TcpListener, SocketAddr)> {
+    let parsed = listen_addr(listen)?;
     let listener = TcpListener::bind(parsed)
         .await
         .with_context(|| format!("--listen {listen}"))

@@ -41,9 +41,14 @@ pub(crate) struct AcmeOpts {
 
 impl AcmeOpts {
     /// The name of --acme, checked (exit 64 for a name that TLS-ALPN-01
-    /// cannot prove), or `None` with no --acme.
+    /// cannot prove), or `None` with no --acme. The form of --listen is
+    /// checked here too: before --check and before the run (GitHub #920,
+    /// #921).
     pub(crate) fn domain(&self) -> Result<Option<String>> {
         self.contacts()?;
+        if let Some(listen) = &self.listen {
+            podnet::acme::listen_addr(listen)?;
+        }
         self.acme
             .as_deref()
             .map(podnet::acme::check_domain)
@@ -62,6 +67,12 @@ impl AcmeOpts {
     /// The listener of --listen, as a row of `--check`.
     pub(crate) fn rows(&self) -> Vec<String> {
         self.listen.iter().cloned().collect()
+    }
+
+    /// The rows `listen N` of `--check` for --listen (GitHub #921): each
+    /// row names --listen, not --local.
+    pub(crate) fn check_rows(&self, report: &mut podnet::preflight::Report) {
+        podnet::preflight::listen_rows(report, "listen", "--listen", &self.rows());
     }
 }
 

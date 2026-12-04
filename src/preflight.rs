@@ -344,16 +344,22 @@ pub fn check_local(root: &Path, spa: bool, locals: &[String]) -> Report {
 /// address of no interface and a port that needs a privilege fail. A unix
 /// socket needs a directory that exists. No listening socket opens.
 pub fn local_rows(report: &mut Report, name: &str, locals: &[String]) {
-    for (i, local) in locals.iter().enumerate() {
-        report.result(format!("{name} {}", i + 1), local_address(local));
+    listen_rows(report, name, "--local", locals);
+}
+
+/// [`local_rows`] for the values of the flag `flag` (`--listen`, `--ssh`):
+/// each row names the flag that the user gave (GitHub #921).
+pub fn listen_rows(report: &mut Report, name: &str, flag: &str, listens: &[String]) {
+    for (i, listen) in listens.iter().enumerate() {
+        report.result(format!("{name} {}", i + 1), local_address(flag, listen));
     }
 }
 
-fn local_address(local: &str) -> Result<String, String> {
+fn local_address(flag: &str, local: &str) -> Result<String, String> {
     if let Some(path) = local.strip_prefix("unix:") {
         let path = Path::new(path);
         if path.as_os_str().is_empty() || path.as_os_str().len() > 107 {
-            return Err(format!("--local {local}: give a path of 1 to 107 bytes"));
+            return Err(format!("{flag} {local}: give a path of 1 to 107 bytes"));
         }
         let dir = match path.parent() {
             Some(p) if !p.as_os_str().is_empty() => p,
@@ -361,7 +367,7 @@ fn local_address(local: &str) -> Result<String, String> {
         };
         if !dir.is_dir() {
             return Err(format!(
-                "--local {local}: {} is not a directory",
+                "{flag} {local}: {} is not a directory",
                 dir.display()
             ));
         }
@@ -369,11 +375,11 @@ fn local_address(local: &str) -> Result<String, String> {
     }
     let addr = local.strip_prefix("tcp://").unwrap_or(local);
     let found: Vec<std::net::SocketAddr> = std::net::ToSocketAddrs::to_socket_addrs(addr)
-        .map_err(|e| format!("--local {local}: give HOST:PORT or unix:PATH ({e})"))?
+        .map_err(|e| format!("{flag} {local}: give HOST:PORT or unix:PATH ({e})"))?
         .collect();
     let first = found
         .first()
-        .ok_or_else(|| format!("--local {local}: no address"))?;
+        .ok_or_else(|| format!("{flag} {local}: no address"))?;
     // egress-exempt: a local bind check of --local; it never connects
     let socket = if first.is_ipv4() {
         tokio::net::TcpSocket::new_v4()
@@ -385,9 +391,9 @@ fn local_address(local: &str) -> Result<String, String> {
             s.set_reuseaddr(true)?;
             s.bind(*first)
         })
-        .map_err(|e| format!("--local {local}: binding {first}: {e}"))?;
+        .map_err(|e| format!("{flag} {local}: binding {first}: {e}"))?;
     // GitHub #736: a loopback address that no connect reaches.
-    crate::net::loopback::check(first.ip(), &format!("--local {local}"))
+    crate::net::loopback::check(first.ip(), &format!("{flag} {local}"))
         .map_err(|e| crate::report::chain_text(&e))?;
     Ok(format!("{first}: can be bound (no listen)"))
 }
@@ -646,6 +652,34 @@ mod tests {
             .filter(|c| c.status == Status::Fail)
             .map(|c| c.detail.clone())
             .collect()
+    }
+
+    /// GitHub #921: each row of a listener names the flag that gave it:
+    /// `--local`, `--listen` (of --acme) or `--ssh`, never another flag.
+    #[test]
+    fn each_listener_row_names_its_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = check_local(dir.path(), false, &["bogus".to_string()]);
+        let rows = [
+            ("local", "--local", "bogus"),
+            ("listen", "--listen", "bogus"),
+            ("listen", "--listen", "tcp://bogus"),
+            ("ssh", "--ssh", "unix:/nonexistent/dir/s.sock"),
+            ("ssh", "--ssh", "bogus"),
+        ];
+        for (name, flag, value) in &rows[1..] {
+            listen_rows(&mut report, name, flag, &[value.to_string()]);
+        }
+        let got: Vec<&Check> = report.checks.iter().filter(|c| c.name != "files").collect();
+        assert_eq!(got.len(), rows.len(), "{got:?}");
+        for ((name, flag, value), check) in rows.iter().zip(&got) {
+            assert_eq!(check.name, format!("{name} 1"), "{check:?}");
+            assert_eq!(check.status, Status::Fail, "{check:?}");
+            assert!(
+                check.detail.starts_with(&format!("{flag} {value}: ")),
+                "{check:?}"
+            );
+        }
     }
 
     // Issue 269: a config with no ingress rules fails the check (exit 78),

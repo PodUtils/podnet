@@ -41,6 +41,9 @@ fn parse_at(text: &str) -> Result<(String, String)> {
     if fingerprint.is_empty() {
         return Err(usage(format!("--at {text:?}: the fingerprint is empty")));
     }
+    // GitHub #919: the fingerprint is a part of the spec. A bad one exits
+    // 64 here, before the banner and before the allow list of the run.
+    podnet::link_ctl::peer_list(fingerprint).map_err(|e| usage(format!("--at {text:?}: {e:#}")))?;
     podnet::link_service::check_name(service)?;
     Ok((fingerprint.to_string(), service.to_string()))
 }
@@ -174,13 +177,33 @@ pub(crate) async fn serve_at(
 mod tests {
     use super::*;
 
+    /// An SSH fingerprint (base64 of 32 bytes) with `/` in it.
+    const SSH_FP: &str = "SHA256://////////////////////////////////////////8";
+
     #[test]
     fn the_spec_of_at_is_checked() {
-        let (fp, name) = parse_at("peer:AB/CD/files").unwrap();
-        assert_eq!((fp.as_str(), name.as_str()), ("AB/CD", "files"));
-        for bad in ["AB/files", "peer:AB", "peer:/files", "peer:AB/b d"] {
+        let (fp, name) = parse_at(&format!("peer:{SSH_FP}/files")).unwrap();
+        assert_eq!((fp.as_str(), name.as_str()), (SSH_FP, "files"));
+        // GitHub #919: a bad fingerprint is a bad spec (64), and the line
+        // names --at, not a file of the run.
+        let short = "LNXLSA75-3EIWIMJP-7S3TS367-S4HHOBGX-J6JARRFB";
+        for (bad, says) in [
+            ("AB/files", "give peer:FINGERPRINT/SERVICE"),
+            ("peer:AB", "the service is missing"),
+            ("peer:/files", "the fingerprint is empty"),
+            ("peer:xx/files", "no fingerprint"),
+            ("peer:AB/CD/files", "no fingerprint"),
+            (&format!("peer:{short}/files"), short),
+            (&format!("peer:{SSH_FP}/b d"), "b d"),
+        ] {
             let err = parse_at(bad).unwrap_err();
-            assert_eq!(exit::code_of(&err), 64, "{bad}");
+            let line = format!("{err:#}");
+            assert_eq!(exit::code_of(&err), 64, "{bad}: {line}");
+            assert!(line.contains(says), "{bad}: {line}");
+            assert!(
+                !line.contains("allow list") && !line.contains("line 1"),
+                "{bad}: {line}"
+            );
         }
     }
 }

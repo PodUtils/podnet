@@ -21,7 +21,9 @@ pub(crate) struct BenchArgs {
     /// Requests in flight, each one on its own connection.
     #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..=256))]
     connections: u32,
-    /// Seconds to send requests. A request that started in time ends.
+    /// Seconds to send requests. A request that started in time ends. A stop
+    /// signal (Ctrl-C) ends the run before: the result has the requests
+    /// done.
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=3600))]
     duration: u64,
     /// The time limit of one request, in seconds.
@@ -58,12 +60,24 @@ fn ms(seconds: Option<f64>) -> Value {
     }
 }
 
-async fn worker(url: String, deadline: Instant, timeout: Duration) -> Tally {
+/// Send requests until `deadline` or the stop request (GitHub #925: a stop
+/// signal ends the run, and the requests done make the result). A request
+/// in flight at the stop is dropped and not counted.
+async fn worker(
+    url: String,
+    deadline: Instant,
+    timeout: Duration,
+    mut stop: tokio::sync::watch::Receiver<bool>,
+) -> Tally {
     let mut tally = Tally::default();
-    while Instant::now() < deadline {
+    while Instant::now() < deadline && !*stop.borrow() {
         let request = podnet::fetch::Request::new("GET", url.clone()).timeout(timeout);
         let start = Instant::now();
-        match podnet::fetch::send(request).await {
+        let sent = tokio::select! {
+            sent = podnet::fetch::send(request) => sent,
+            _ = stop.wait_for(|stop| *stop) => break,
+        };
+        match sent {
             Ok(response) if response.status < 400 => {
                 tally.good.push(start.elapsed().as_secs_f64());
                 tally.bytes += response.body.len() as u64;
@@ -171,8 +185,9 @@ pub(crate) async fn bench(args: BenchArgs) -> Result<()> {
     let timeout = Duration::from_secs(args.timeout);
     let started = Instant::now();
     let deadline = started + Duration::from_secs(args.duration);
+    let stop = crate::cli::signals::armed_stop();
     let workers: Vec<_> = (0..args.connections)
-        .map(|_| tokio::spawn(worker(args.url.clone(), deadline, timeout)))
+        .map(|_| tokio::spawn(worker(args.url.clone(), deadline, timeout, stop.clone())))
         .collect();
     let mut tallies = Vec::new();
     for w in workers {

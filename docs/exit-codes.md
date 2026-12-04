@@ -8,9 +8,9 @@ two.
 | Code | Name | Meaning | Commands |
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
-| 66 | no-input | a key, identity, allow list or origin socket that must exist is missing | link, send, receive, warp, tunnel, share |
+| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git |
 | 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
-| 71 | os-error | identity file permissions or ownership are wrong | link, serve |
+| 71 | os-error | key or identity file permissions or ownership are wrong, or a path cannot be made | link, serve, share, cover |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
 
@@ -25,7 +25,10 @@ invokes the binary for each code and reads the status directly.
 
 `podnet doctor` and `podnet bench` give 1 (failure), not 69, when no leg
 can work or no request worked. `podnet doctor --private-only` gives 1 when a
-probe target does not answer; `podnet doctor --offline` gives 0. Their job is the check, and the check
+probe target does not answer; `podnet doctor --offline` gives 0. A stop
+signal (Ctrl-C, SIGTERM) ends `podnet doctor` before its verdict with one
+line and 1. It ends `podnet bench` with the result of the requests done,
+and the rule of the code stays. Their job is the check, and the check
 failed. 69 is for the command that needs the service, for example
 `podnet tunnel` and `podnet warp` when no edge leg worked.
 `podnet man exit-status` gives the full list.

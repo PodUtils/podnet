@@ -34,7 +34,11 @@ pub fn peer_list(fingerprint: &str) -> anyhow::Result<AllowList> {
     if fingerprint.is_empty() || fingerprint.contains(char::is_whitespace) {
         return Err(bad("give one fingerprint".into()));
     }
-    let list = AllowList::parse(fingerprint).map_err(|e| bad(format!("{e:#}")))?;
+    // One fingerprint is no file: the line of the parser has no `line 1: `.
+    let list = AllowList::parse(fingerprint).map_err(|e| {
+        let why = format!("{e:#}");
+        bad(why.strip_prefix("line 1: ").unwrap_or(&why).to_string())
+    })?;
     if list.len() != 1 {
         return Err(bad("give one fingerprint".into()));
     }

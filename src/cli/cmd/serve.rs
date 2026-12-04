@@ -260,7 +260,8 @@ pub(crate) async fn serve(args: ServeArgs) -> Result<()> {
     // GitHub #643: --check with --local checks the files and each local
     // listener, and starts nothing.
     if args.common.check && ingress == Road::None {
-        let report = podnet::preflight::check_local(args.dir(), args.spa, &listeners);
+        let mut report = podnet::preflight::check_local(args.dir(), args.spa, &args.local);
+        args.acme.check_rows(&mut report);
         return super::tunnel::print_report(report, show);
     }
     let mut locals = Vec::new();
@@ -312,8 +313,8 @@ async fn serve_tunnel(args: &ServeArgs, files: FilesConfig) -> Result<()> {
     show.auth = files.access.users.is_some() && !files.access.anon_read;
     if args.common.check {
         let mut report = podnet::preflight::check(&config).await;
-        let listeners: Vec<String> = args.local.iter().cloned().chain(args.acme.rows()).collect();
-        podnet::preflight::local_rows(&mut report, "local", &listeners);
+        podnet::preflight::local_rows(&mut report, "local", &args.local);
+        args.acme.check_rows(&mut report);
         return super::tunnel::print_report(report, show);
     }
     if let Some(pin) = files.access.pin.as_ref().and_then(Gate::pin_display) {

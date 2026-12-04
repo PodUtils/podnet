@@ -39,7 +39,17 @@ impl pod_cloudflare::ServiceDispatch for Services {
     fn prepare(&self, index: usize, service: &Service) -> Result<(), Failure> {
         self.0.prepare(index, service).map_err(|e| {
             let text = format!("{}: {e:#}", service.describe());
-            Failure::caused(Stage::Host, Class::Config, text, e)
+            // GitHub #929: the class of the service stays (a missing file
+            // 66, a bad value 64, a path that cannot be used 71), as with
+            // --local; each other fault is a configuration that cannot be
+            // used.
+            let class = match crate::exit::code_of(&e) {
+                crate::exit::USAGE => Class::Usage,
+                crate::exit::NO_INPUT => Class::NotFound,
+                crate::exit::OS_ERROR => Class::Permission,
+                _ => Class::Config,
+            };
+            Failure::caused(Stage::Host, class, text, e)
         })
     }
 

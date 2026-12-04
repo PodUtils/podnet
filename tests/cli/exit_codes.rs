@@ -329,8 +329,8 @@ fn exit_codes_of_flags_and_configuration() {
         let (code, err) = run(args, env);
         assert_eq!(code, Some(want), "{args:?}: {err}");
     }
-    // Issue 249: no pair is 69, a pair file that does not parse is 78, a
-    // --file that is not there is 78.
+    // Issue 249: no pair is 69, a pair file that does not parse is 78. A
+    // --file that is not there is 66 (GitHub #929).
     let state = tempfile::tempdir().unwrap();
     let st = state.path().to_str().unwrap();
     let env = [("PODNET_STATE_DIR", st)];
@@ -348,7 +348,7 @@ fn exit_codes_of_flags_and_configuration() {
         assert_eq!(code, Some(78), "{args:?}: {err}");
     }
     let (code, err) = run(&["share", "--file", "/nonexistent/f"], &[]);
-    assert_eq!(code, Some(78), "{err}");
+    assert_eq!(code, Some(66), "{err}");
 }
 
 /// Issue 196: the fault flags of net proxy need --switch and a value from

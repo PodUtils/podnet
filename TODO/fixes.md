@@ -3013,7 +3013,7 @@ to true. Each `serve --dir DIR` of a directory with no `index.html` logs `WARN .
 - `grep -rn root_404 src` gives 3 lines: `src/cli/opts.rs:126` (field), `:136` (`root_404: false`),
   `src/cli/cmd/run.rs:43` (read).
 - `serve` passes `args.common.show()`: `src/cli/cmd/serve.rs:239`.
-- The warn branch: `PodUtils/podnet@7fe60e0:src/tunnel.rs:1218-1222`. `static_router` gives 404 at `/` with no index: `crates/podnet-serve/src/files/mod.rs:73-137`.
+- The warn branch: `PodUtils/podnet@7fe60e0:src/tunnel.rs:1218-1222`. `static_router` gives 404 at `/` with no index: `crates/podnet-serve/src/files/mod.rs:73-138`.
 - `src/config.rs` is in the size allowlist: do not add the field there.
 
 ## Approach
@@ -3211,10 +3211,10 @@ The lead, 2026-11-09: `agent status --json` exits 0. The state, with the result 
 ## Premise
 
 - `crates/podnet-serve/src/origin/static_files.rs:256-258` (the `b'+'` arm), `:84-89` (`resolve`), test `:603-607` asserts `"a b"`.
-- `crates/podnet-serve/src/files/mod.rs:257-272`, `:170`. `PodUtils/podnet@7fe60e0:crates/podnet-serve/src/ingress.rs:200-203`, test `PodUtils/podnet@7fe60e0:crates/podnet-serve/src/ingress.rs:635-648` (`"a + stays a +"`).
-- `docs/serve.md:76-77`.
+- `crates/podnet-serve/src/files/mod.rs:258-273`, `:171`. `PodUtils/podnet@7fe60e0:crates/podnet-serve/src/ingress.rs:200-203`, test `PodUtils/podnet@7fe60e0:crates/podnet-serve/src/ingress.rs:635-648` (`"a + stays a +"`).
+- `docs/serve.md:80-81`.
 - One more divergence (not in the issue): a bad escape (`%zz`) passes through in the library decoder
-  (`crates/podnet-serve/src/origin/static_files.rs:242-260`, test `:616-618`). The CLI decoder returns `None` (`crates/podnet-serve/src/files/mod.rs:262-265`), so the request is refused. A short escape at the
+  (`crates/podnet-serve/src/origin/static_files.rs:242-260`, test `:616-618`). The CLI decoder returns `None` (`crates/podnet-serve/src/files/mod.rs:263-266`), so the request is refused. A short escape at the
   end (`i + 2 < len`) also differs.
 
 ## Approach
@@ -13272,8 +13272,8 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
   `DialError::Connect` with the text only and the stage `Connect` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`,
   `dial_error`), so the stage is gone when `src/ws.rs:111` reads it. No hop, no hint.
-- #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:77`,
-  `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:176`): the hop of `src/fetch.rs` is lost.
+- #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:91`,
+  `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:191`): the hop of `src/fetch.rs` is lost.
   `src/relay_reverse/resume.rs:435` and `:448` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
 - The rule that works: `report::error_line` (`src/report.rs:9`) gives the hint of `hop::of(err)`. A command whose error
   keeps the typed chain gets the hint. Not read: `send` and the `warp proxy` path of #698 (the tester names no cause).
@@ -13409,7 +13409,7 @@ address of the resolver"; certificate is only valid for DnsName("default.domain"
 Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six copies), both `origin` rows and the
 `connect` line are as the issues say.
 
-- Read: `src/preflight.rs:45`, `:215`, `:263`, `:287` and `:478` print an error with `{err:#}` (anyhow joins each cause
+- Read: `src/preflight.rs:45`, `:215`, `:263`, `:287` and `:484` print an error with `{err:#}` (anyhow joins each cause
   with `: `). A failure of podcrates holds the text of its cause in its own text (`pod_core::Failure::caused`), so the
   cause comes twice. `src/report.rs:111` has `chain_text`, which names a cause that is already in the line once. The
   rows of `--check` do not call it. The `origin` rows are the double text of `io_fail`
@@ -13857,7 +13857,7 @@ cargo test -p podnet --test claims_docs
   `PODNET_POLICY=rules.json podnet bench --duration 1 https://example.net/file` (`bench` sends through
   `podnet::fetch`, which asks the policy). The test found four more faults, fixed in the same commit:
   `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:532` (`link listen` with no
-  `--allow`), `docs/link.md:533` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
+  `--allow`), `docs/link.md:533` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:65`
   (`link connect` with `--peer` and `--allow`, which clap refuses together: now `--allow hub.allow`).
   `scripts/doc-commands.txt` has the new hashes of the five blocks (same classes).
 - Test: `each_command_of_a_document_parses` (`src/cli/help_tests.rs`). The extraction is the one of
@@ -13869,7 +13869,7 @@ cargo test -p podnet --test claims_docs
 - Control: on the documents before the fix the test fails with 6 lines: `docs/harness.md:8` (unexpected argument
   `[--json]`), `docs/host-runtime.md:114` (unexpected argument `--node`), `docs/host-runtime.md:142`
   (unrecognized subcommand `fetch`), `docs/link.md:532` (required `--allow`), `docs/link.md:533` (unexpected
-  argument `--to`), `docs/serve.md:61` (`--peer` cannot be used with `--allow`).
+  argument `--to`), `docs/serve.md:65` (`--peer` cannot be used with `--allow`).
 - `cargo test -p podnet each_command_of_a_document_parses`: 1 passed. `cargo test -p podnet --test claims_docs`:
   3 passed. `python3 -I scripts/doc-commands.py --check`: 135 blocks, each with a class.
 
@@ -14150,7 +14150,7 @@ The text output shows `null` (the JSON word) for the latency of a run where no r
 
 ## Premise
 
-- Read: `text` (`src/cli/cmd/bench.rs:139`) prints the `serde_json::Value` of each latency with `{}`. A `null` of the
+- Read: `text` (`src/cli/cmd/bench.rs:153`) prints the `serde_json::Value` of each latency with `{}`. A `null` of the
   JSON document (`document`, `latency_ms`) comes out as the word `null`. The JSON document is right: `null` is its
   value for "no sample".
 - The code is podnet's own.
@@ -15013,7 +15013,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
-`src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
+`src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
@@ -17908,7 +17908,7 @@ cargo test --lib -p podnet a_pair_name_with_an_upper_case_letter_exits_64
 
 # T-627: serve: --add-user writes the notice of a foreground server
 
-**Source:** GitHub #793 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `printf '%s\n' 'pw-alice-123' | podnet serve --add-user alice:read --users users` (stdin not a terminal) writes `podnet serve runs in the foreground until a stop signal ... add --detach ... or --run-for SECS` before `the user alice (read) is in users`, exit 0. The same notice comes with a bad role (exit 64). `--hash-password` writes no notice. Promise: `docs/serve.md:230-238`: `--add-user` serves nothing.
+**Source:** GitHub #793 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `printf '%s\n' 'pw-alice-123' | podnet serve --add-user alice:read --users users` (stdin not a terminal) writes `podnet serve runs in the foreground until a stop signal ... add --detach ... or --run-for SECS` before `the user alice (read) is in users`, exit 0. The same notice comes with a bad role (exit 64). `--hash-password` writes no notice. Promise: `docs/serve.md:236-244`: `--add-user` serves nothing.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -17941,7 +17941,7 @@ cargo test --bin podnet cli::cmd::serve::a_one_shot_serve_flag_writes_no_foregro
 
 # T-628: serve: the upload example of docs/serve.md gets 409 as written
 
-**Source:** GitHub #794 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). The example of `docs/serve.md:262-267` (`podnet serve --dir ./share --list --upload --users users --local 127.0.0.1:8080` and `curl -fsS -u bob -T report.pdf http://127.0.0.1:8080/inbox/report.pdf`) gets 409 with a new `./share`: nothing makes `./share/inbox`. The example does not show how `bob` gets the role `write`. Promise: `docs/serve.md:246-247`: "The directory of PATH must exist (else 409)."
+**Source:** GitHub #794 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). The example of `docs/serve.md:268-273` (`podnet serve --dir ./share --list --upload --users users --local 127.0.0.1:8080` and `curl -fsS -u bob -T report.pdf http://127.0.0.1:8080/inbox/report.pdf`) gets 409 with a new `./share`: nothing makes `./share/inbox`. The example does not show how `bob` gets the role `write`. Promise: `docs/serve.md:252-253`: "The directory of PATH must exist (else 409)."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -17955,7 +17955,7 @@ The example does not run as written.
 ## Premise
 
 - Read: the text of the issue.
-- Not read: `docs/serve.md:230-269`. The first step of the work is to read it.
+- Not read: `docs/serve.md:236-275`. The first step of the work is to read it.
 
 ## Approach
 
@@ -19604,7 +19604,7 @@ cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
-**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:169` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
+**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:171` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19982,7 +19982,7 @@ Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_eac
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1297`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1301`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3

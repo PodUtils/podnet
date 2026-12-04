@@ -662,3 +662,133 @@ fn serve_add_user_writes_the_users_file() {
     ]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
 }
+
+/// Run podnet with its state in `state`: stdout and stderr, and the code.
+fn run_in(state: &std::path::Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+        .args(args)
+        .env_remove("PODNET_ERROR_PROGRAM")
+        .env_remove("PODNET_EDGE")
+        .env("PODNET_STATE_DIR", state)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.code(), text)
+}
+
+/// GitHub #920, #921: `--listen` of `--acme` is `tcp://ADDR:PORT`. Each
+/// other form exits 64 with the line of `--listen`, also with `--check`,
+/// in `serve` and in `git serve`. A good form gives the row `listen 1`.
+#[test]
+fn a_bad_listen_of_acme_exits_64_with_and_without_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let root = dir.path().to_str().unwrap();
+    let serve = ["serve", root];
+    let git = ["git", "serve", "--anon-read", "--root", root];
+    for listen in [
+        "127.0.0.1:0",
+        "bogus",
+        "unix:/tmp/podnet-acme.sock",
+        "tcp://0.0.0.0",
+    ] {
+        for command in [&serve[..], &git[..]] {
+            for end in [&["--check"][..], &["--run-for", "5"]] {
+                let mut args = command.to_vec();
+                args.extend(["--acme", "files.example.com", "--listen", listen]);
+                args.extend(end);
+                let (code, text) = run_in(&state, &args);
+                assert_eq!(code, Some(64), "{args:?}: {text}");
+                assert!(
+                    text.contains(&format!("--listen {listen}: ")),
+                    "{args:?}: {text}"
+                );
+                assert!(!text.contains("--local"), "{args:?}: {text}");
+            }
+        }
+    }
+    for command in [&serve[..], &git[..]] {
+        let mut args = command.to_vec();
+        args.extend([
+            "--acme",
+            "files.example.com",
+            "--listen",
+            "tcp://127.0.0.1:0",
+            "--check",
+        ]);
+        let (code, text) = run_in(&state, &args);
+        assert_eq!(code, Some(0), "{args:?}: {text}");
+        assert!(text.contains("listen 1"), "{args:?}: {text}");
+        assert!(
+            !text.contains("--local") && !text.contains("local 1"),
+            "{args:?}: {text}"
+        );
+    }
+    assert!(
+        !state.join("acme").exists(),
+        "a check or a bad --listen made state"
+    );
+}
+
+/// GitHub #929: one rule for an input path of `share`, `serve` and `git
+/// serve`, as for `--unix` (T-738): a path that does not exist exits 66, a
+/// path of the wrong kind 64, a path that cannot be made 71. Each line
+/// names the path.
+#[test]
+fn a_missing_or_unusable_input_path_has_one_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let missing = dir.path().join("missing");
+    let file = dir.path().join("file");
+    std::fs::write(&file, "x").unwrap();
+    let under_file = file.join("x");
+    let (missing, file, under_file) = (
+        missing.to_str().unwrap(),
+        file.to_str().unwrap(),
+        under_file.to_str().unwrap(),
+    );
+    let local = ["--local", "127.0.0.1:0", "--run-for", "3"];
+    let rows: [(&[&str], &str, i32); 9] = [
+        (&["share", "--file", missing], missing, 66),
+        (
+            &["share", "--mode", "download", "--file", missing],
+            missing,
+            66,
+        ),
+        (&["share", "--file", "/dev/null"], "/dev/null", 64),
+        (&["share", "--dir", file], file, 64),
+        (&["share", "--dir", under_file], under_file, 71),
+        (&["serve", missing], missing, 66),
+        (&["serve", file], file, 64),
+        (
+            &["git", "serve", "--ingress", "none", "--root", missing],
+            missing,
+            66,
+        ),
+        (
+            &["git", "serve", "--ingress", "none", "--root", file],
+            file,
+            64,
+        ),
+    ];
+    for (command, path, want) in rows {
+        let mut args = command.to_vec();
+        args.extend(local);
+        let (code, text) = run_in(&state, &args);
+        assert_eq!(code, Some(want), "{args:?}: {text}");
+        assert!(text.contains(path), "{args:?}: {text}");
+    }
+    // Through the tunnel the service keeps its code: the start fails before
+    // the network.
+    for (command, path, want) in [rows[0], rows[2], rows[4], rows[5]] {
+        let mut args = command.to_vec();
+        args.extend(["--run-for", "20"]);
+        let (code, text) = run_in(&state, &args);
+        assert_eq!(code, Some(want), "{args:?}: {text}");
+        assert!(text.contains(path), "{args:?}: {text}");
+    }
+}

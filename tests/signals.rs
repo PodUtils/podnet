@@ -344,3 +344,158 @@ fn a_server_with_a_closed_stdout_stops_on_a_signal() {
         }
     }
 }
+
+/// A TCP listener on the loopback that answers each HTTP request with 200
+/// (`answer`) or holds each connection with no answer; its port.
+fn loopback_server(answer: bool) -> u16 {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = stream.read(&mut buf) {
+                    if n == 0 {
+                        return;
+                    }
+                    if answer {
+                        let reply = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+                        if stream.write_all(reply.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    port
+}
+
+/// The files of `podnet cover` in `dir` (the key files with mode 0600), and
+/// its arguments.
+fn cover_args(dir: &Path) -> Vec<String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let site = dir.join("site");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(site.join("index.html"), "<html>notes</html>\n").unwrap();
+    let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    std::fs::write(dir.join("chain.pem"), cert.cert.pem()).unwrap();
+    for (name, text) in [
+        ("key.pem", cert.signing_key.serialize_pem()),
+        ("switch.hex", "ab".repeat(32)),
+    ] {
+        std::fs::write(dir.join(name), text).unwrap();
+        std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/cover/script.toml");
+    let at = |name: &str| dir.join(name).display().to_string();
+    vec![
+        "cover".into(),
+        "--listen".into(),
+        "127.0.0.1:0".into(),
+        "--site".into(),
+        at("site"),
+        "--script".into(),
+        script.display().to_string(),
+        "--cert".into(),
+        at("chain.pem"),
+        "--key".into(),
+        at("key.pem"),
+        "--switch-key".into(),
+        at("switch.hex"),
+        "--to".into(),
+        format!("127.0.0.1:{}", loopback_server(false)),
+    ]
+}
+
+/// GitHub #923, #925: a stop signal ends `cover`, `bench` and `doctor` at
+/// once, with the log line of the signal, never with the default action
+/// (exit 143 or 130). `cover` exits 0, as each server command. `bench`
+/// prints the result of the requests done and exits 0. `doctor` has no
+/// verdict: one line, and exit 1.
+#[test]
+fn a_stop_signal_ends_cover_bench_and_doctor_cleanly() {
+    test_host::need_loopback!();
+    let web = loopback_server(true);
+    let silent = loopback_server(false);
+    let signals = [
+        (libc::SIGTERM, "SIGTERM: stopping"),
+        (libc::SIGINT, "Ctrl-C: stopping"),
+    ];
+    for (number, logged) in signals {
+        let dir = temp_dir(&format!("stop-{number}"));
+        let bench: Vec<String> = [
+            "--no-proxy",
+            "bench",
+            "--duration",
+            "60",
+            "--connections",
+            "2",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .chain([format!("http://127.0.0.1:{web}/")])
+        .collect();
+        // Each probe of the doctor waits for a proxy that never answers.
+        let silent_proxy = format!("http://127.0.0.1:{silent}");
+        let doctor: Vec<String> = ["--proxy", &silent_proxy, "doctor", "--timeout", "10"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        // The command, the code, a text of stdout, a text of stderr.
+        let rows: [(Vec<String>, i32, &str, &str); 3] = [
+            (cover_args(&dir), 0, "cover ", ""),
+            (bench, 0, "podnet bench: ", ""),
+            (
+                doctor,
+                1,
+                "",
+                "a stop signal ended the run before its verdict",
+            ),
+        ];
+        for (args, code, out_text, err_text) in rows {
+            let err_file = dir.join("err.txt");
+            let out_file = dir.join("out.txt");
+            let mut child = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .args(&args)
+                .env_remove("PODNET_ERROR_PROGRAM")
+                .env("PODNET_STATE_DIR", dir.join("state"))
+                .env("PODNET_RUN_DIR", dir.join("run"))
+                // A TEST-NET address: no answer, and no proxy rule exempts it.
+                .env("PODNET_EDGE", "192.0.2.1:7844")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .stdin(Stdio::null())
+                .stdout(std::fs::File::create(&out_file).unwrap())
+                .stderr(std::fs::File::create(&err_file).unwrap())
+                .spawn()
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(2500));
+            assert!(
+                child.try_wait().unwrap().is_none(),
+                "{args:?} ended before the signal"
+            );
+            signal(&child, number);
+            let status = wait(&mut child, Duration::from_secs(20));
+            let (out, err) = (
+                std::fs::read_to_string(&out_file).unwrap(),
+                std::fs::read_to_string(&err_file).unwrap(),
+            );
+            let Some(status) = status else {
+                signal(&child, libc::SIGKILL);
+                panic!("{args:?}: no stop in 20 s\n{out}\n{err}");
+            };
+            assert_eq!(
+                status.code(),
+                Some(code),
+                "{args:?}: {status:?}\n{out}\n{err}"
+            );
+            assert!(err.contains(logged), "{args:?}: {err}");
+            assert!(out.contains(out_text), "{args:?}: {out}");
+            assert!(err.contains(err_text), "{args:?}: {err}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

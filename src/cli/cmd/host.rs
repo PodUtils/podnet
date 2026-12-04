@@ -447,15 +447,25 @@ pub(crate) async fn doctor(args: DoctorArgs) -> Result<()> {
     } else {
         podnet::doctor::Scope::Full
     };
-    let report = podnet::doctor::run(podnet::doctor::Options {
+    let run = podnet::doctor::run(podnet::doctor::Options {
         ssh_relay,
         derp,
         timeout: Duration::from_secs(args.timeout),
         relay: args.relay.filter(|r| !r.trim().is_empty()),
         scope,
         ..base
-    })
-    .await;
+    });
+    // GitHub #925: a stop signal ends the run at once, with one line. No
+    // row is complete then, so no report prints, and the exit is 1: a run
+    // with no verdict did not pass.
+    let report = tokio::select! {
+        report = run => report,
+        _ = crate::cli::signals::shutdown_signal() => {
+            return Err(anyhow::anyhow!(
+                "doctor: a stop signal ended the run before its verdict; no report"
+            ));
+        }
+    };
     if args.json {
         println!("{}", report.to_json());
     } else {

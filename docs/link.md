@@ -1261,7 +1261,11 @@ podnet cover --listen 127.0.0.1:8443 --site DIR --script cover.toml \
   page. `Cover::interleave` gives the same order with one budget for a caller that knows the volume of both lanes (MUX-1).
 * `--switch-key FILE` holds 64 hexadecimal characters. Both ends hold the key. `--name NAME` routes the name of the handshake
   to the site.
-* Exit 78: the site, the script, the certificate, the key or the switch key cannot be used. Exit 69: the listener cannot bind.
+* `--key` and `--switch-key` are secrets: each must be a regular file of this user with mode 0600 (no access for other users),
+  with one name and no symbolic link. Another file exits 71 with the cause and the remedy (`chmod 600`).
+* A stop signal (Ctrl-C, SIGTERM, SIGHUP) stops the listener cleanly, with exit 0.
+* Exit 78: the site, the script, the certificate, the key or the switch key cannot be used (for example a missing file).
+  Exit 71: a key file with a wide mode, of another user, or a symbolic link. Exit 69: the listener cannot bind.
 
 ### The cover script
 

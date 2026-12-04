@@ -72,16 +72,17 @@ pub fn static_router_with(root: &Path, spa: bool, tar: bool) -> Result<Router> {
 /// The router of the file server of `config`.
 pub fn router(config: &FilesConfig) -> Result<Router> {
     let root = &config.root;
-    // Issue 95: a bad --dir is a usage mistake (exit 64), and the text
-    // says which mistake.
+    // Issue 95: the text says which mistake. A path that is no directory is
+    // a usage mistake (exit 64); a path that does not exist exits 66, as
+    // each missing input path (GitHub #929).
     if !root.is_dir() {
-        let why = if root.exists() {
-            "is not a directory"
+        let (fault, why) = if root.exists() {
+            (podnet_core::exit::Fault::Usage, "is not a directory")
         } else {
-            "does not exist"
+            (podnet_core::exit::Fault::NoInput, "does not exist")
         };
         return Err(podnet_core::exit::fault(
-            podnet_core::exit::Fault::Usage,
+            fault,
             anyhow::anyhow!("the directory to serve ({}) {why}", root.display()),
         ));
     }
