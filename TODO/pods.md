@@ -1533,7 +1533,7 @@ removes nothing. The test asserts that the check makes no connection to a live s
 **Milestone:** M7
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1606,6 +1606,14 @@ for each architecture (`podvm-x86_64`), `SHA256SUMS` and a sigstore bundle; the 
 results of the script: `namespace` pass (4 rows); `userland` pass (3 rows, `inside-seccomp` known: T-660);
 `syscall` the same 3 rows pass and `inside-seccomp` waits at its limit; `--plant kill` fails with "an
 inbound socket is left after the exit". Not measured: a GitHub runner (uid 1001, no root).
+
+## Done
+
+2026-12-04, commit 083cbc9 (the job `pod-podvm` of `ci.yml`, `scripts/pod-podvm-matrix.sh`), with the fix of T-660.
+The run `ci` 47369701092 on `7b3471f` (GitHub #910) passed the jobs `pod-podvm (namespace)`,
+`pod-podvm (userland)` and `pod-podvm (syscall)`. Each summary has the verdict `pass (4 rows pass, 0 n.a.)`: the row
+`inside-seccomp` of the `userland` and `syscall` tiers passes now (T-660), and is no longer `known`. The step "The
+check fails on its plant" passed (job 145190637849: "an inbound socket is left after the exit").
 
 # T-660: `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit
 

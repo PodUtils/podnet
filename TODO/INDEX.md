@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**766 entries: 0 open, 6 partial, 19 blocked, 741 done.**
+**766 entries: 0 open, 5 partial, 19 blocked, 742 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 7 | 377 | 387 |
+| P2 | 0 | 2 | 7 | 378 | 387 |
 | P3 | 0 | 2 | 10 | 263 | 275 |
-| **All** | 0 | 6 | 19 | 741 | 766 |
+| **All** | 0 | 5 | 19 | 742 | 766 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -681,7 +681,7 @@ M8 Overlays, M9 Later.
 | [T-634](services.md) | P2 | L | M6 | feature | done | route: the policy of a guest wire: fake-IP DNS with domain rules, the default blocks, and a host-gateway pinhole (GitHub #805) |
 | [T-635](fixes.md) | P2 | M | M5 | feature | done | doctor: `--offline` and `--private-only --probe-target URL`, with no dial to a public host (GitHub #811) |
 | [T-636](services.md) | P2 | M | M6 | feature | done | route: egress chained behind an HTTP or SOCKS5 proxy keeps the names, takes a custom CA, and reuses `warp.json` (GitHub #812) |
-| [T-637](pods.md) | P2 | M | M7 | chore | partial | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
+| [T-637](pods.md) | P2 | M | M7 | chore | done | CI: a matrix of `podnet pod` beside `podvm` on the namespace, userland and syscall tiers (GitHub #813) |
 | [T-638](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.87.0 |
 | [T-639](fixes.md) | P2 | S | M3 | chore | done | The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs |
 | [T-640](fixes.md) | P3 | S | M3 | chore | done | Wisp: the road wisp::Reopening of pod-egress replaces Held and connection_ended |

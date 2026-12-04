@@ -511,7 +511,7 @@
 810 pull closed
 811 issue closed
 812 issue closed
-813 issue open
+813 issue closed
 814 issue closed
 815 pull closed
 816 issue open
