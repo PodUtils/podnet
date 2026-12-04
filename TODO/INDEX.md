@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**741 entries: 11 open, 6 partial, 19 blocked, 705 done.**
+**741 entries: 0 open, 6 partial, 19 blocked, 716 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 3 | 3 | 7 | 356 | 369 |
-| P3 | 8 | 2 | 10 | 248 | 268 |
-| **All** | 11 | 6 | 19 | 705 | 741 |
+| P2 | 0 | 3 | 7 | 359 | 369 |
+| P3 | 0 | 2 | 10 | 256 | 268 |
+| **All** | 0 | 6 | 19 | 716 | 741 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -776,14 +776,14 @@ M8 Overlays, M9 Later.
 | [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
 | [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |
 | [T-758](fixes.md) | P3 | S | M3 | chore | done | cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728 |
-| [T-759](fixes.md) | P2 | S | M5 | defect | open | link dial: a dialer without --seal gets exit 0 and the text `podssh-e2e/1` from a listener that runs --seal |
-| [T-760](fixes.md) | P3 | S | M5 | defect | open | link dial / link connect: a dialer with no --resume against a --resume listener says `the peer broke the link protocol` |
-| [T-761](fixes.md) | P2 | S | M5 | defect | open | link dial: when the listener dies in the middle of a stream, dial exits 0 with no line |
-| [T-762](fixes.md) | P2 | S | M5 | defect | open | link p2p: a refused direct path exits 77 and a timed-out direct path exits 124, and the line hides the cause |
-| [T-763](fixes.md) | P3 | S | M5 | defect | open | link dial --seal against a listener with no --seal: the line is `the node's message failed Noise's check (input error)` |
-| [T-771](fixes.md) | P3 | S | M5 | defect | open | relay pair: the line says `the relay refused a pair` when the relay was not reached at all |
-| [T-772](fixes.md) | P3 | S | M5 | defect | open | relay node / connect / stop: an unreadable pair file gives a path that does not exist and the advice `chmod 600` |
-| [T-773](fixes.md) | P3 | S | M5 | defect | open | status: `relay.tokens[].minted_at` holds the deployment host name, not a time |
-| [T-775](fixes.md) | P3 | S | M5 | defect | open | link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice |
-| [T-776](fixes.md) | P3 | S | M5 | defect | open | ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step |
-| [T-777](fixes.md) | P3 | S | M5 | defect | open | tunnel --token with a bad token: the line does not name --token and does not say what to do |
+| [T-759](fixes.md) | P2 | S | M5 | defect | done | link dial: a dialer without --seal gets exit 0 and the text `podssh-e2e/1` from a listener that runs --seal |
+| [T-760](fixes.md) | P3 | S | M5 | defect | done | link dial / link connect: a dialer with no --resume against a --resume listener says `the peer broke the link protocol` |
+| [T-761](fixes.md) | P2 | S | M5 | defect | done | link dial: when the listener dies in the middle of a stream, dial exits 0 with no line |
+| [T-762](fixes.md) | P2 | S | M5 | defect | done | link p2p: a refused direct path exits 77 and a timed-out direct path exits 124, and the line hides the cause |
+| [T-763](fixes.md) | P3 | S | M5 | defect | done | link dial --seal against a listener with no --seal: the line is `the node's message failed Noise's check (input error)` |
+| [T-771](fixes.md) | P3 | S | M5 | defect | done | relay pair: the line says `the relay refused a pair` when the relay was not reached at all |
+| [T-772](fixes.md) | P3 | S | M5 | defect | done | relay node / connect / stop: an unreadable pair file gives a path that does not exist and the advice `chmod 600` |
+| [T-773](fixes.md) | P3 | S | M5 | defect | done | status: `relay.tokens[].minted_at` holds the deployment host name, not a time |
+| [T-775](fixes.md) | P3 | S | M5 | defect | done | link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice |
+| [T-776](fixes.md) | P3 | S | M5 | defect | done | ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step |
+| [T-777](fixes.md) | P3 | S | M5 | defect | done | tunnel --token with a bad token: the line does not name --token and does not say what to do |

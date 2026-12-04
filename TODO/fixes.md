@@ -21921,7 +21921,7 @@ exits 0, so a script reads a success with garbage. The echo target never sees th
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21945,11 +21945,40 @@ tell that the listener seals, and it copies the first message of the handshake o
    gets the same refusal.
 3. One table-driven test of the four pairs of ends (seal or no seal at each end), with the exit code and the line.
 
+## Decision
+
+- The mismatch of `--seal` exits 69, as the mismatch of `--resume` does (`link dial --help`: "with --resume at one end only,
+  the dialer exits 69"). 78 is for a suite that the two ends do not share, after a handshake.
+- The control socket and `forward -L ...=peer:` take both answers: they carry the bytes for a client that seals them itself
+  (`tests/link_seal.rs`, `reconnect_of_a_sealed_link_connect_gives_a_sealed_new_link`). `link dial` and its SOCKS5 door are
+  ends of the stream, and they check the answer.
+- A dialer of 0.4.0-beta.23 or older gets `the peer answered 7` (exit 69) from a sealed listener of this release: a breaking
+  change of a beta, in `docs/releases/v0.4.0-beta.24.md`.
+
 ## Prove
 
 ```sh
 cargo test -p podnet --lib link_service
+cargo test --test link_seal a_dialer_that_seals_does_not_talk_to_a_listener_that_does_not
 ```
+
+## Done
+
+2026-12-04. Commits `ac1fe6f` (the fix and the tests), `f9cfd33` (the notes of the beta, the llms files).
+
+- `link_service::OPEN_SEALED` (7): `services::over` answers 7 for a listener with `--seal`, 0 for one without it.
+  `link_service::request_as` and `answer_of` check the answer against the `--seal` of the opener (`Some(bool)`); `request`
+  (the control socket, the C interface) takes both (`None`). `link_forward::open_with` and `accept_with` pass the answer
+  of the next hop on; `link dial --node` checks it. `link_door` asks for a plain stream. docs/link.md ("The service of a
+  stream", "Sealed streams") and the help of `--seal` say it.
+- Tests: `link_service::tests::the_answer_of_a_service_checks_the_seal_of_both_ends` (a table of the answers and the three
+  forms of the opener), `tests/link_seal.rs` `a_dialer_that_seals_does_not_talk_to_a_listener_that_does_not` (both pairs of
+  ends: exit 69, the line names `--seal`, no byte on stdout). `cargo test --test link_seal --test link_record_mesh --test
+  mesh_three_hops --test link_door --test link_ctl_plane`: ok.
+- Control: before the fix, the plain dialer printed `podssh-e2e/1` and exited 0 (the text of #914); the test asserts exit 69
+  and an empty stdout.
+- Binary (`--features release`): a sealed listener and a plain dialer: `podnet: the end that serves "raw" has --seal: it serves
+  sealed streams only; give --seal at both ends`, exit 69; both ends sealed: `hi`, exit 0.
 
 # T-760: link dial / link connect: a dialer with no --resume against a --resume listener says `the peer broke the link protocol`
 
@@ -21965,7 +21994,7 @@ is right, but the line blames the peer and does not name --resume or the step.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21989,8 +22018,24 @@ The words do not say the likely cause (a listener with `--resume`) or the step.
 ## Prove
 
 ```sh
-cargo test -p podnet --lib hello
+cargo test -p podnet --lib hello::tests
+cargo test --test link_resume_ends
 ```
+
+## Done
+
+2026-12-04. Commit `ac1fe6f`.
+
+- `hello::dial` finds `FrameError::Preface` of `pod-link` in the chain (also inside an I/O error of a stream) and gives one
+  line: `the listener did not start pod-link: it runs --resume, or it is no podnet link; give --resume at both ends, or check
+  the address`, exit 69. The chain goes to the debug log. docs/link.md (`--resume`) says it.
+- Tests: `hello::tests::a_far_end_that_does_not_start_pod_link_names_resume` (a socket pair whose far end sends the record of
+  `pod-session`, an SSH banner, or closes), `tests/link_resume_ends.rs` `a_resume_mismatch_is_refused_in_both_orders` (the
+  row of a listener with `--resume` now asserts the step). Both ok.
+- Control: before the fix, the line was `the peer ended the hello: the peer broke the link protocol: ...` (the text of #915);
+  the test asserts that the line does not hold `broke the link protocol`.
+- The ask for podcrates (pod-link): `FrameError::Preface` keeps the first bytes of the far end, so that podnet can name a
+  `podssh-session` far end for sure.
 
 # T-761: link dial: when the listener dies in the middle of a stream, dial exits 0 with no line
 
@@ -22007,7 +22052,7 @@ and prints no line, so a cut stream looks like a success.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22032,6 +22077,20 @@ the stream.
 cargo test -p podnet --bin podnet a_cut_stream_of_a_dial_exits_69
 ```
 
+## Done
+
+2026-12-04. Commit `ac1fe6f`.
+
+- `link::dial::copy_down` copies the stream to stdout until the FIN of the far end. Each read error exits 69: the end of the
+  resume window and a lost half keep their lines; another error gives `the link ended before the stream ended, so the output
+  can be cut: CAUSE`. The notes of the beta say it.
+- Test: `a_cut_stream_of_a_dial_exits_69` (src/cli/cmd/link/dial.rs: a table of a FIN, the end of the carrier, a reset, an
+  `UnexpectedEof` of a sealed stream and `ResumeExpired`; the bytes before the end are copied). ok.
+- Control: before the fix, the loop read each error as 0 bytes and the dial exited 0 (the text of #916).
+- Binary: all listener processes get SIGKILL in the middle of a stream: `podnet: the link ended before the stream ended, so the
+  output can be cut: the carrier of the link ended`, exit 69. `podnet link close app`: `... the peer closed the link`, exit
+  69. (Note: `link listen` runs a worker child: a SIGKILL of the parent alone leaves the child, and the link, alive.)
+
 # T-762: link p2p: a refused direct path exits 77 and a timed-out direct path exits 124, and the line hides the cause
 
 **Source:** GitHub #917 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Host: plain host,
@@ -22046,7 +22105,7 @@ The line also does not say that the cause was `Connection refused` or a timeout.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22068,7 +22127,22 @@ command maps the class to 77 and 124. The line does not give the cause.
 
 ```sh
 cargo test -p podnet --lib link_p2p
+cargo test --test link_p2p_cli
 ```
+
+## Done
+
+2026-12-04. Commits `ac1fe6f`, `f9cfd33` (the notes of the beta).
+
+- `link_p2p::relayed` with no relay gives `Class::Unavailable` (exit 69), and the line names the cause of the direct path:
+  `HOST:PORT: the direct path failed: CAUSE, and no relay is given: give --relay turn://HOST:PORT`, or `the direct path did
+  not answer in N ms`. The class of the direct failure stays for the row `direct` of a relayed path. docs/link.md says it.
+- Tests: `link_p2p::tests::a_direct_failure_with_no_relay_exits_69_and_names_its_cause` (a refused connect, a refusal, a
+  timeout of the way, a silent way), `tests/link_p2p_cli.rs` `link_p2p_names_the_relay_flag_when_no_relay_is_given` (now exit
+  69 and the word `refused`). Both ok.
+- Control: before the fix, the CLI test asserted 77, and the binary exited 77 and 124 (the text of #917).
+- Binary: `link p2p --peer 127.0.0.1:1`: `podnet: 127.0.0.1:1: the direct path failed: connecting to 127.0.0.1:1: Connection
+  refused (os error 111), and no relay is given: give --relay turn://HOST:PORT`, exit 69.
 
 # T-763: link dial --seal against a listener with no --seal: the line is `the node's message failed Noise's check (input error)`
 
@@ -22083,7 +22157,7 @@ the listener has no --seal; compare the --resume mismatch, which names the flag 
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22104,7 +22178,20 @@ the handshake, and the dialer reads the answer of the target as a message of Noi
 
 ```sh
 cargo test -p podnet --lib link_service
+cargo test --test link_seal a_dialer_that_seals_does_not_talk_to_a_listener_that_does_not
 ```
+
+## Done
+
+2026-12-04. Commit `ac1fe6f` (one cause and one fix with T-759).
+
+- The answer 0 to a dialer with `--seal` exits 69 before the handshake of `pod-e2e` starts: `the end that serves "raw" has no
+  --seal: it serves plain streams only; give --seal at both ends`.
+- Tests: `link_service::tests::the_answer_of_a_service_checks_the_seal_of_both_ends` (the row `(OPEN, Some(true))`) and
+  `tests/link_seal.rs` `a_dialer_that_seals_does_not_talk_to_a_listener_that_does_not` (the row `--seal` at the dialer only).
+- Control: before the fix, the line was `the channel's handshake failed: the node's message failed Noise's check (input
+  error)` (the text of #918).
+- Binary: a plain listener and a sealed dialer: the line above, exit 69.
 
 # T-771: relay pair: the line says `the relay refused a pair` when the relay was not reached at all
 
@@ -22122,7 +22209,7 @@ answered; the cause is the network. A user looks at the relay account or token, 
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22146,8 +22233,23 @@ error of the connection.
 ## Prove
 
 ```sh
-cargo test -p podnet --lib relay_reverse::tests
+cargo test -p podnet --lib relay_reverse::tests::a_pair_that_did_not_reach_the_relay_does_not_say_refused
 ```
+
+## Done
+
+2026-12-04. Commit `4a79a3a`.
+
+- `relay_reverse::pair_error`: `ConnectError::Config`, `Dial`, `Tls` and `Timeout` give `the relay URL was not reached for a
+  pair: CAUSE; check the URL of --relay and the way out of this host (--proxy, DNS)`, as a `Failure::said` with the stage and
+  the class of `ConnectError::stage_and_class` (68 for DNS, the hint line of the hop). An answer of the relay keeps its words;
+  another error is `the request for a pair failed: ...`.
+- Test: `a_pair_that_did_not_reach_the_relay_does_not_say_refused` (a table of a refused connect, a name that does not
+  resolve, a time limit, `NotMade`, `RateLimited`, a failed upgrade; the first words and the exit code). ok.
+- Control: before the fix, each line started with `the relay refused a pair` (the text of #926); the test asserts that no line
+  holds it.
+- Binary: `--relay https://127.0.0.1:1` exits 69, `--relay https://x.invalid` exits 68 (with the dns hint), `--proxy
+  http://127.0.0.1:1` exits 69 (with the proxy hint); each line says `was not reached for a pair`.
 
 # T-772: relay node / connect / stop: an unreadable pair file gives a path that does not exist and the advice `chmod 600`
 
@@ -22164,7 +22266,7 @@ line does not say to remove the file.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22193,6 +22295,26 @@ cargo test -p podnet-core --lib report
 cargo test -p podnet --lib relay_reverse::pairfile
 ```
 
+## Done
+
+2026-12-04. Commit `4a79a3a`.
+
+- `report::hide_hex` keeps `p-` and 32 hexadecimal characters as a whole word (the name of a pair); a token, a longer run and
+  a run in a longer word stay hidden.
+- `pairfile::read`: `cache::read_private` first; its refusal (the mode, the owner, the size) keeps the advice `chmod 600`. A
+  content that is no pair gives `PATH: the file does not parse as a pair; remove it and make a new pair (podnet relay pair)`
+  (or the words of `pod-relay`: `is the operator's part of a pair ...`, `names no relay`). Exit 78 stays. The context of
+  `relay connect` is `no --token, and the local pair cannot be used` (it said `no local pair file` for a file that exists).
+- Tests: `report::tests::mask_keeps_the_name_of_a_pair_and_hides_the_tokens`,
+  `relay_reverse::pairfile::tests::a_bad_pair_file_names_its_cause_and_the_step` (a table of a broken file, the operator's
+  part, an empty file and a file of mode 0644; the masked line names the file once). Both ok.
+- Control: before the fix, the line was `.../pair-p-<hidden>.json: it is not readable (the file holds tokens: chmod 600 it,
+  ...)` for a private file (the text of #927).
+- Binary: `relay stop p-f573...` on `{broken` (mode 0600): `.../pair-p-f573a944a7c776e384f236583585d18d.json: the file does not
+  parse as a pair; remove it and make a new pair (podnet relay pair)`, exit 78; mode 0644: `... make it private (chmod 600)
+  ...`, exit 78.
+- The ask for podcrates (pod-relay): `pair::read_file` says `does not parse as a pair` in place of `is not readable`.
+
 # T-773: status: `relay.tokens[].minted_at` holds the deployment host name, not a time
 
 **Source:** GitHub #928 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Host: plain host,
@@ -22206,7 +22328,7 @@ host name (the same value as `deployment`) on each run (5 runs).
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22231,6 +22353,17 @@ copies the name of the field, and the name reads as a time.
 cargo test -p podnet --lib status::relay
 ```
 
+## Done
+
+2026-12-04. Commits `4a79a3a`, `f9cfd33` (the notes of the beta).
+
+- `status::relay::part_in` gives `minted_by` (the relay that minted the token, from `Peek::minted_at` of `pod-relay`) in
+  place of `minted_at`. docs/cli.md and the notes of the beta (`## Breaking`) say it.
+- Test: `status::relay::tests::the_relay_part_shows_the_time_left_and_no_token` (each token has `minted_by` and no
+  `minted_at`). ok.
+- Control: before the fix, the key `minted_at` held the host name (the text of #928).
+- The ask for podcrates (pod-relay): the name `minted_by` for the field of the cache entry, `Cached` and `Peek`.
+
 # T-775: link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice
 
 **Source:** GitHub #930 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Host: plain host,
@@ -22248,7 +22381,7 @@ hf (with --carrier hf:PATH or --carrier hf).
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22276,6 +22409,22 @@ adds a second colon. The serial line then opens the path `:PATH`. The refusal pu
 cargo test -p podnet --lib offline::hf
 ```
 
+## Done
+
+2026-12-04. Commit `7913cf1`.
+
+- `HfSpec::line` writes `serial:PATH,115200` (`PREFIX` holds the colon). `hf::check_device` runs in `available`, and in the
+  dial and the listen for each form of the address. `bridge::said` names the path once for the refusals of the `hf` and
+  `serial` carriers.
+- Test: `offline::hf::tests::each_form_of_an_hf_address_names_the_device_once` (the line of the modem; a device that does not
+  exist and `/dev/null`, in `--carrier` and in the positional address; the path once, no `: :`, no `No such file` for
+  `/dev/null`). ok.
+- Control: before the fix, `line()` gave `serial::/dev/ttyS9,115200`, and the dial said `/dev/null: :/dev/null: the open failed:
+  No such file or directory` (the text of #930).
+- Binary: `--carrier hf:/dev/null hf:/dev/null`: `podnet: the hf carrier: /dev/null: a character device that is no terminal, so
+  no serial line (device)`, exit 69; `--carrier hf hf:/nonexistent,1200` and `--carrier hf:/nonexistent hf:/nonexistent`:
+  `podnet: the hf carrier: /nonexistent: No such file or directory (os error 2)`, exit 69.
+
 # T-776: ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step
 
 **Source:** GitHub #931 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Host: plain host,
@@ -22293,7 +22442,7 @@ name; it may be the gateway of this host that drops SSH, which the line cannot t
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22317,8 +22466,22 @@ before the SSH banner of the relay.
 ## Prove
 
 ```sh
-cargo test -p podnet-serve --lib relay::tests
+cargo test -p podnet-serve --lib relay::tests::a_failed_ssh_handshake_names_the_cause_and_the_step
 ```
+
+## Done
+
+2026-12-04. Commit `699c95e`.
+
+- `relay::handshake_words`: `russh::Error::Disconnect` is `the relay ADDRESS closed the connection before its SSH banner: the
+  port may not serve SSH, or a network on the path may drop SSH`; `Error::Version` is `the relay ADDRESS did not answer with
+  an SSH banner`; another error keeps its words after `the SSH handshake with the relay ADDRESS failed`. Each line ends with
+  the step: `podnet doctor --ssh-relay ADDRESS --ssh-user USER`, `--connect-proxy HOST:PORT`, or another `--service` or
+  `--server`. Exit 69 stays. docs/relay.md says it.
+- Test: `a_failed_ssh_handshake_names_the_cause_and_the_step` (crates/podnet-serve/src/relay/tests.rs: `Disconnect`,
+  `Version`, `KexInit`). ok.
+- Control: before the fix, the line was `SSH session failed: handshake failed: Disconnected` (the text of #931).
+- Not measured: a session with the hosted relay (it drops SSH from the host of the pass).
 
 # T-777: tunnel --token with a bad token: the line does not name --token and does not say what to do
 
@@ -22335,7 +22498,7 @@ dashboard.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22361,4 +22524,23 @@ secret of the token is `base64` alone.
 
 ```sh
 cargo test -p podnet --bin podnet a_bad_tunnel_token_names_its_source_and_the_step
+cargo test --test cli a_token_comes_from_a_file
 ```
+
+## Done
+
+2026-12-04. Commit `52c37d4`.
+
+- `cli::argv::tunnel_token` (for `tunnel`, `serve` and `share`) gives `SOURCE: the value is not the token of a named tunnel:
+  PART; copy the whole token again from the Cloudflare dashboard (the tunnel, its install command)`, exit 78. SOURCE is
+  `--token`, `--token-file`, `TUNNEL_TOKEN_FILE` (as `apply_token_files` read it) or `TUNNEL_TOKEN`. PART: `it is not
+  base64`, `its payload is not the JSON of a token: ...`, `its secret (the field s) is not base64`, `its tunnel id (the field
+  t) is not a UUID`.
+- Tests: `a_bad_tunnel_token_names_its_source_and_the_step` (src/cli/argv.rs: a table of five bad tokens and a good one, and
+  the source of the argv), `tests/cli/net.rs` `a_token_comes_from_a_file` (the source `--token-file` and `TUNNEL_TOKEN_FILE`,
+  exit 78). Both ok.
+- Control: before the fix, the lines were `the token payload: expected value at line 1 column 1` and `base64: Invalid input
+  length: 1` (the text of #932).
+- Binary: the three commands of #932 give the lines above with `--token:` and `TUNNEL_TOKEN:`, exit 78.
+- The ask for podcrates (pod-cloudflare): a typed error of `config::parse_token` that names the part of the token (the
+  base64 of the envelope, the JSON, a field, the secret, the tunnel id); podnet then drops the match on the words.
