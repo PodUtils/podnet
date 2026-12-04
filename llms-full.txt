@@ -17187,7 +17187,7 @@ INVENTORY
 EXIT STATUS
   0 (success)
       The command completed. A server command (tunnel, serve, share, proxy)
-      exits 0 when it is stopped with Ctrl-C (also during its start) or when
+      exits 0 when Ctrl-C stops it, also during its start. It also exits 0 when
       --run-for ends after it is up.
   1 (failure)
       A failure that has no other code. With --check: a check of an origin or
