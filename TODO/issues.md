@@ -589,5 +589,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-746) | none |
 | #908 | COORD-179: pod-proxy: a screen for one dial, so that each guest flow has its own policy (T-747, #816 ask 2) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #909 | COORD-180: pod-link: a refused key on quic names the key two times with the Debug text of rustls; CarrierError keeps (os error N) (T-754) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #910 | [gh action] requested: ci on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: ci 47369701092 passed | T-746 |
+| #911 | [gh action] requested: live on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: live 47369700707 passed | T-746 |
+| #912 | [gh action] requested: deny on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: deny 47369701368 passed | T-746 |
+| #913 | [gh action] requested: issue-sync (not a dry run) on `7b3471f` | closed: issue-sync 47369701244 passed | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
