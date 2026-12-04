@@ -587,6 +587,25 @@ pub(crate) fn feed(banner: &mut Banner, msg: Option<ChannelMsg>) -> Step {
     }
 }
 
+/// The words of a failed SSH handshake with the relay `address` (T-776):
+/// the cause in words of podnet, and the step. `russh` gives
+/// `Disconnected` for a connection that ends before the SSH banner of the
+/// far end, and `Version` for a banner that is not SSH.
+pub(crate) fn handshake_words(address: &str, user: &str, e: &russh::Error) -> String {
+    let cause = match e {
+        russh::Error::Disconnect => format!(
+            "the relay {address} closed the connection before its SSH banner: the port may not serve SSH, or a network on the path may drop SSH"
+        ),
+        russh::Error::Version => format!(
+            "the relay {address} did not answer with an SSH banner: the port does not serve SSH"
+        ),
+        other => format!("the SSH handshake with the relay {address} failed: {other}"),
+    };
+    format!(
+        "{cause}; test the path with podnet doctor --ssh-relay {address} --ssh-user {user}, or give --connect-proxy HOST:PORT, or another --service or --server"
+    )
+}
+
 /// Establish the tunnel and return the live [`Live`], with the banner
 /// channel. [`supervise::supervise`] watches it.
 pub async fn open(config: &RelayConfig) -> Result<Live, RelayError> {
@@ -623,7 +642,7 @@ pub async fn open(config: &RelayConfig) -> Result<Live, RelayError> {
             config.address
         ))
     })?
-    .map_err(|e| RelayError::Ssh(format!("handshake failed: {e}")))?;
+    .map_err(|e| RelayError::Ssh(handshake_words(&config.address, &config.username, &e)))?;
 
     // Try the methods in order (see `auth`): the ephemeral key, no key, and
     // an empty keyboard-interactive answer. The free tier takes one of them.
