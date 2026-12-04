@@ -21,6 +21,10 @@ pub(crate) async fn run(remote: &str, auth: Option<&str>) -> Result<()> {
         .await
         .map_err(|err| {
             let lead = ws::remote_lead(remote, &err);
+            // GitHub #874: a configuration that cannot be used keeps 78.
+            if podnet::exit::code_of(&err) == podnet::exit::CONFIG {
+                return err.context(lead);
+            }
             podnet::exit::fault(Fault::Unavailable, err.context(lead))
         })?;
     let io: BoxedIo = Box::new(StdioIo::new()?);

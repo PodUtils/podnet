@@ -8,7 +8,7 @@ two.
 | Code | Name | Meaning | Commands |
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
-| 66 | no-input | a key, identity or allow list that must exist is missing | link, send, receive, warp |
+| 66 | no-input | a key, identity, allow list or origin socket that must exist is missing | link, send, receive, warp, tunnel, share |
 | 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
 | 71 | os-error | identity file permissions or ownership are wrong | link, serve |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |

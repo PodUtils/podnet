@@ -63,7 +63,10 @@ a program an address in place of a name.
 
 `-x SPEC` (or `--proxy SPEC`, or `--egress SPEC`) gives an upstream. It is repeatable: more than one `-x`
 makes a chain, in the order given. Without `-x`, the upstream comes from `$ALL_PROXY`, `$HTTPS_PROXY` or
-`$HTTP_PROXY`. A pod with no upstream is a usage error (exit 64).
+`$HTTP_PROXY`. A pod with no upstream is a usage error (exit 64), also with `-r` rules: a target that no rule
+matches takes the upstream. Only `--default-action reject` makes a pod with no upstream legal: then each target
+that no rule matches is refused, and the rules alone give the way of each other target (an upstream, `direct` or
+`reject`).
 
 * `socks5://[user:pass@]host:port` and `http://[user:pass@]host:port`. Percent-encode `/ ? # @ : %` in the user and
   the password (for example `%40` for `@`): the pod decodes them as the proxy of the process does, so one URL gives
@@ -149,7 +152,7 @@ podnet pod -x socks5://127.0.0.1:1080 \
 * A rule that an earlier rule shadows (it can never match) gives a warning. A shadowed `reject` rule is an
   error (exit 64). `--allow-shadowed-rules` makes it a warning.
 * `--default-action allow|reject` sets what the pod does with a target that no rule matches (default
-  `allow`).
+  `allow`: the target takes the `-x` chain). With `reject`, the pod needs no upstream.
 * The egress policy of the process (`PODNET_POLICY`, [host-runtime.md](host-runtime.md), "The classified egress") decides before the rules, on
   each backend and with `--serve`. A destination that the policy refuses gets the answer of a `reject`
   rule, and the line names the rule of the policy, for example `connect example.com:443 refused by
@@ -208,7 +211,7 @@ podnet pod -x socks5://127.0.0.1:1080 \
   system and the descriptors that the program inherits. The `seccomp` backend is advisory: unix, netlink
   and vsock sockets, loopback TCP and inherited descriptors are not held; a raw socket of
   `AF_INET` and `AF_INET6` and each packet socket get `EPERM` (see `--allow-raw icmp`).
-* Exit status: the exit code of the program; 64 for a usage mistake (also no upstream); 3 when no backend
+* Exit status: the exit code of the program; 64 for a usage mistake (also no upstream without `--default-action reject`); 3 when no backend
   can run on this host; 4 for a violation of `--fail-on-violation` when the program exits 0; 78 for a bad
   `PODNET_RESOLVE` or `PODNET_POLICY`, or TLS roots that an `https://` upstream cannot use, before the
   program starts.

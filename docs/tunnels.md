@@ -20,6 +20,9 @@ podnet tunnel --config ./config.yml         # cloudflared ingress rules
 podnet tunnel --token "$T" --tcp 10.0.0.5:5432  # raw TCP origin (named tunnel)
 ```
 
+A `--unix` path that does not exist exits 66 (no-input), and a path that is not a socket exits 64, also with
+`--check`. `share --mode proxy --unix` gives the same codes.
+
 A raw TCP origin (`--tcp host:port` or `tcp://host:port`) carries TCP and
 WebSocket streams of a named tunnel (WARP routing, `cloudflared access
 tcp`). A quick tunnel receives HTTP: podnet answers each HTTP request to a

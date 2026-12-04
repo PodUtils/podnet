@@ -569,6 +569,10 @@
 868 issue open
 869 issue open
 870 issue open
+874 issue closed
+875 issue closed
+876 issue closed
 877 issue closed
+878 issue closed
 879 issue closed
 880 issue closed

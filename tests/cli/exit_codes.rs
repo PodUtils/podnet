@@ -77,10 +77,8 @@ fn bad_flag_values_are_usage_errors() {
             "possible values",
         ),
         (&["tunnel", "--port", "0"], "1..=65535"),
-        (
-            &["tunnel", "--unix", "/nonexistent/x.sock"],
-            "--unix /nonexistent/x.sock",
-        ),
+        // A missing --unix socket is 66 (GitHub #878):
+        // a_unix_origin_that_is_missing_or_not_a_socket_has_one_code.
         (&["tunnel", "--tcp", "bogus"], "--tcp bogus"),
         (&["tunnel", "--tcp", "127.0.0.1:0"], "--tcp 127.0.0.1:0"),
         (&["tunnel", "--url", "http://127.0.0.1:0"], "the port 0"),
@@ -555,4 +553,142 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
         assert!(text.contains(line), "{args:?}: {text}");
         assert_eq!(text.trim().lines().count(), 1, "{args:?}: one line: {text}");
     }
+}
+
+/// GitHub #874 (T-734): a roots file that cannot be used gives exit 78 and
+/// one line that names the source and the file: `--ca-file` before any
+/// work, `SSL_CERT_FILE` in each command that opens a TLS connection. A
+/// command that opens none (`status`) does not stop on the variable.
+/// Before, the file of `SSL_CERT_FILE` gave 69 and "is not a WebSocket
+/// URL" in `connect`, and 1 in `bench`.
+#[test]
+fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.pem");
+    let empty = dir.path().join("empty.pem");
+    std::fs::write(&empty, "no certificate here\n").unwrap();
+    let connect: &[&str] = &["connect", "wss://nx.invalid/x", "-L", "tcp://127.0.0.1:0"];
+    let bench: &[&str] = &["bench", "https://nx.invalid/", "--duration", "1"];
+    let status: &[&str] = &["status"];
+    let rows: [(&str, &[&str], i32); 6] = [
+        ("--ca-file", connect, 78),
+        ("--ca-file", bench, 78),
+        ("--ca-file", status, 78),
+        ("SSL_CERT_FILE", connect, 78),
+        ("SSL_CERT_FILE", bench, 78),
+        ("SSL_CERT_FILE", status, 0),
+    ];
+    let mut faults = Vec::new();
+    for file in [&missing, &empty] {
+        let file = file.to_str().unwrap();
+        for (source, command, want) in rows {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
+            cmd.env_remove("PODNET_ERROR_PROGRAM")
+                .env_remove("PODNET_EDGE")
+                .env_remove("SSL_CERT_FILE")
+                .arg("--no-proxy");
+            match source {
+                "--ca-file" => cmd.args(["--ca-file", file]),
+                _ => cmd.env("SSL_CERT_FILE", file),
+            };
+            let out = cmd.args(command).output().unwrap();
+            let text = stderr(&out);
+            let lines: Vec<&str> = text.lines().filter(|l| !l.contains(" INFO ")).collect();
+            let named = format!("{source} {file}");
+            let line_ok = want == 0 || lines.len() == 1 && lines[0].contains(&named);
+            if out.status.code() != Some(want) || !line_ok || text.contains("WebSocket URL") {
+                faults.push(format!(
+                    "{source} {file} {command:?}: exit {:?}, want {want} (78: one line with {named:?}); got {lines:?}",
+                    out.status.code()
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// GitHub #875 (T-735): a bad value of a listen flag is a usage error (64)
+/// in each command that reads a listen address, and the line names the
+/// value. Before, `net proxy`, `net switch` and `net tailscale` exited 1.
+#[test]
+fn a_bad_listen_address_exits_64_in_each_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    let rows: &[(&[&str], &str)] = &[
+        (&["net", "proxy", "--listen", "foo"], "foo"),
+        (&["net", "proxy", "--listen", "tcp://foo"], "tcp://foo"),
+        (&["net", "proxy", "--listen", "unix:"], "unix:"),
+        (&["net", "switch", "--listen", "foo"], "foo"),
+        (&["net", "tailscale", "--listen", "foo"], "foo"),
+        (&["warp", "proxy", "--listen", "foo"], "foo"),
+        (&["warp", "proxy", "--listen-identity", "foo=/x"], "foo"),
+        (&["warp", "forward", "-L", "foo=example.com:80"], "foo"),
+        (&["connect", "-L", "foo", "wss://x.example/y"], "foo"),
+        (&["forward", "-L", "foo"], "foo"),
+        (&["serve", root, "--local", "foo"], "foo"),
+    ];
+    let mut faults = Vec::new();
+    for (args, value) in rows {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(*args)
+            .args(["--run-for", "2"])
+            .env_remove("PODNET_ERROR_PROGRAM")
+            .env("HOME", root)
+            .output()
+            .unwrap();
+        let text = stderr(&out);
+        if out.status.code() != Some(64)
+            || !text.contains(&format!("\"{value}\"")) && !text.contains(&format!(" {value}"))
+        {
+            faults.push(format!(
+                "{args:?}: exit {:?}, want 64 and a line with {value:?}; got {text:?}",
+                out.status.code()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// GitHub #878 (T-738): each command with a `--unix` origin gives one code
+/// for one fault: a path that does not exist is 66 (no-input), a path that
+/// is not a socket is 64 (usage). Before, a missing socket gave 69 for
+/// share and 64 for tunnel.
+#[test]
+fn a_unix_origin_that_is_missing_or_not_a_socket_has_one_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("api.sock");
+    let file = dir.path().join("plain");
+    std::fs::write(&file, "").unwrap();
+    let commands: [&[&str]; 4] = [
+        &["share", "--mode", "proxy", "--check", "--unix"],
+        &["share", "--mode", "proxy", "--run-for", "2", "--unix"],
+        &["tunnel", "--check", "--unix"],
+        &["tunnel", "--run-for", "2", "--unix"],
+    ];
+    let mut faults = Vec::new();
+    for (path, want, words) in [
+        (&missing, 66, "no such socket"),
+        (&file, 64, "not a unix socket"),
+    ] {
+        for command in commands {
+            let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .args(command)
+                .arg(path)
+                .env_remove("PODNET_ERROR_PROGRAM")
+                .env("PODNET_EDGE", "127.0.0.1:9")
+                .env_remove("TUNNEL_TOKEN")
+                .output()
+                .unwrap();
+            let text = stderr(&out);
+            let line = format!("--unix {}: {words}", path.display());
+            if out.status.code() != Some(want) || !text.contains(&line) {
+                faults.push(format!(
+                    "{command:?} {}: exit {:?}, want {want} and {line:?}; got {text:?}",
+                    path.display(),
+                    out.status.code()
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
