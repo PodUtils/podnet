@@ -20622,3 +20622,6 @@ and curl exit 0. A failed try prints the masked tail of the log of the proxy and
 `::warning::the l4 download failed one time (HTTP CODE, curl exit N); it runs once more (T-733)`, then tries once more;
 a second failure gives `l4 download failed two times` and exit 1. The proxy runs for 150 s. `sh -n` passes. The proof
 on the runner is the next `live` run. Approach step 4 waits for a warning.
+
+Confirmed on a runner: `live` 47251280010 (`f046207`, 2026-12-04), `l4 download 20 MB (try 1): HTTP 200, curl exit 0,
+76.52 MB/s`.
