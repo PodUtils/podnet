@@ -79,6 +79,9 @@ done). The entry stays blocked: #89 stays open as the guide of the owner.
 2026-11-12, GitHub #475 asks that a row which cannot run on a platform is named in the guide of #89, and GitHub #467 names the CI jobs `restricted-host` and `no-loopback` for the carriers that run there (T-274, T-275). Add the link rows to the guide when the link commands exist (T-265).
 
 2026-11-27: refreshed GitHub #89 to `v0.4.0-beta.21`: added `podnet link` and the `restricted-host` / `no-loopback` carrier table, `derp`, `send`/`receive`, `serve --acme`, `tunnel --inspect`, `exit --stdio`, `ssh-relay`, all `--network` egress specs, and the T-247 proxy-only NetBird note (removed NetBird from the untested list). Each command checked against `./target/debug/podnet --help`. The entry stays blocked because #89 stays open as the owner's guide.
+
+2026-12-04: the body of GitHub #89 is `docs/reports/issue-89-guide-beta22.md` (refreshed for `v0.4.0-beta.22`), posted
+after the publish of `v0.4.0-beta.22`; the state block of the record stays at its end. The entry stays blocked.
 # T-002: `warp proxy --l4`: the L4 door answers 403 to each form of the CONNECT (GitHub #140)
 
 **Source:** GitHub #140.
