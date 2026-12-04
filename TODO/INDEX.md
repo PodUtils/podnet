@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**708 entries: 0 open, 6 partial, 23 blocked, 679 done.**
+**709 entries: 0 open, 6 partial, 23 blocked, 680 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 98 | 101 |
-| P2 | 0 | 3 | 8 | 343 | 354 |
+| P2 | 0 | 3 | 8 | 344 | 355 |
 | P3 | 0 | 2 | 13 | 237 | 252 |
-| **All** | 0 | 6 | 23 | 679 | 708 |
+| **All** | 0 | 6 | 23 | 680 | 709 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -754,3 +754,4 @@ M8 Overlays, M9 Later.
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
 | [T-732](fixes.md) | P1 | M | M3 | chore | done | Take podcrates v0.88.0 |
 | [T-733](fixes.md) | P2 | S | M5 | defect | done | live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy |
+| [T-741](fixes.md) | P2 | S | M5 | defect | done | ci: a hung `apt-get` of `scripts/retry.sh` holds the job until its time limit, with no try again |

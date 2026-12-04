@@ -20729,3 +20729,48 @@ and curl exit 0. A failed try prints the masked tail of the log of the proxy and
 `::warning::the l4 download failed one time (HTTP CODE, curl exit N); it runs once more (T-733)`, then tries once more;
 a second failure gives `l4 download failed two times` and exit 1. The proxy runs for 150 s. `sh -n` passes. The proof
 on the runner is the next `live` run. Approach step 4 waits for a warning.
+
+# T-741: ci: a hung `apt-get` of `scripts/retry.sh` holds the job until its time limit, with no try again
+
+**Source:** `ci` 47251279993 on `f046207` (2026-12-04, GitHub #871), the job `c-abi`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+In `ci` 47251279993 the step "Install valgrind" of the job `c-abi` (`sh scripts/retry.sh sudo apt-get update -qq`,
+then `apt-get install valgrind`) gave no line for 40 min, and the job ended at its time limit (`cancelled`). The run
+ended `cancelled`, and the release of `v0.4.0-beta.22` waited for a run of the failed jobs again (#881). The same step
+took 28 s in `ci` 47138524610.
+
+## Premise
+
+- Read: the job log (job 144767342794): no line after the start of the step; the other jobs passed.
+- Read: `scripts/retry.sh` tries a command again only when it fails. A command that hangs holds the step until the
+  limit of the job.
+- The callers: `apt-get`, `rustup`, `curl`, `pip`, `go install` and `cargo install` in the workflows and two scripts.
+  The longest normal try is a build of `cargo install` or `go install` (a few minutes).
+
+## Approach
+
+1. Each try of `scripts/retry.sh` runs under `timeout -k 15 LIMIT`; `RETRY_TIMEOUT` sets LIMIT (default 600 s). A try
+   that does not end in time counts as a failed try, and the line says so.
+2. A bad `RETRY_TIMEOUT` is a usage error (exit 2, as a call with no command).
+
+## Prove
+
+```sh
+sh -n scripts/retry.sh
+RETRY_TIMEOUT=1 sh scripts/retry.sh sleep 5   # five tries, each stopped at 1 s; exit 124
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `scripts/retry.sh` runs each try under `timeout -k 15 "$RETRY_TIMEOUT"` (default
+600 s). A stopped try prints `retry.sh: CMD did not end in N s; try K in D s`; the last gives `...; 5 tries` and exit
+124. A bad `RETRY_TIMEOUT` gives exit 2. Checked here: `RETRY_TIMEOUT=1 sh scripts/retry.sh sleep 5` gives four
+retries and exit 124; `sh scripts/retry.sh true` gives exit 0; `RETRY_TIMEOUT=x` gives exit 2. The proof on a runner
+is the next `ci` run.
