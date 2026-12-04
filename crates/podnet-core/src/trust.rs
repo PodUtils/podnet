@@ -47,19 +47,26 @@ pub fn set_ca_file(path: PathBuf) {
     let _ = CA_FILE.set(path);
 }
 
+/// The file that replaces the default roots, with its source: the file of
+/// `--ca-file`, else the file of `SSL_CERT_FILE` (not empty). `None`: the
+/// default roots.
+pub fn replacing_file() -> Option<(&'static str, PathBuf)> {
+    CA_FILE
+        .get()
+        .map(|path| ("--ca-file", path.clone()))
+        .or_else(|| {
+            std::env::var_os(CA_FILE_VARIABLE)
+                .filter(|v| !v.is_empty())
+                .map(|v| (CA_FILE_VARIABLE, PathBuf::from(v)))
+        })
+}
+
 /// The TLS of this process: its roots, read one time, and its client
 /// configurations, on ring.
 pub fn context() -> &'static Arc<Context> {
     static CONTEXT: OnceLock<Arc<Context>> = OnceLock::new();
     CONTEXT.get_or_init(|| {
-        let replacing = CA_FILE
-            .get()
-            .map(|path| ("--ca-file", path.clone()))
-            .or_else(|| {
-                std::env::var_os(CA_FILE_VARIABLE)
-                    .filter(|v| !v.is_empty())
-                    .map(|v| (CA_FILE_VARIABLE, PathBuf::from(v)))
-            });
+        let replacing = replacing_file();
         let beside = crate::self_exe::this_binary()
             .and_then(|exe| exe.parent().map(|dir| dir.join(BESIDE_BINARY)));
         let (words, ignored) = words_of(replacing.as_ref(), beside.as_deref());
@@ -114,11 +121,7 @@ pub fn ws_trust() -> pod_tls::Trust {
     static TRUST: OnceLock<pod_tls::Trust> = OnceLock::new();
     TRUST
         .get_or_init(|| {
-            let ca_file = CA_FILE.get().cloned().or_else(|| {
-                std::env::var_os(CA_FILE_VARIABLE)
-                    .filter(|v| !v.is_empty())
-                    .map(PathBuf::from)
-            });
+            let ca_file = replacing_file().map(|(_, path)| path);
             trust_of(context().client_config_with(&[], &[]), ca_file)
         })
         .clone()

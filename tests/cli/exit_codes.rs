@@ -557,6 +557,55 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
     }
 }
 
+/// GitHub #874 (T-734): a roots file that cannot be used, from `--ca-file`
+/// or from `SSL_CERT_FILE`, stops each command before any work with exit 78
+/// and one line that names the source and the file. Before, the file of
+/// `SSL_CERT_FILE` gave 69 and "is not a WebSocket URL".
+#[test]
+fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.pem");
+    let empty = dir.path().join("empty.pem");
+    std::fs::write(&empty, "no certificate here\n").unwrap();
+    let commands: [&[&str]; 3] = [
+        &["connect", "wss://nx.invalid/x", "-L", "tcp://127.0.0.1:0"],
+        &["bench", "https://nx.invalid/", "--duration", "1"],
+        &["status"],
+    ];
+    let mut faults = Vec::new();
+    for file in [&missing, &empty] {
+        let file = file.to_str().unwrap();
+        for source in ["--ca-file", "SSL_CERT_FILE"] {
+            for command in commands {
+                let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
+                cmd.env_remove("PODNET_ERROR_PROGRAM")
+                    .env_remove("PODNET_EDGE")
+                    .env_remove("SSL_CERT_FILE")
+                    .arg("--no-proxy");
+                match source {
+                    "--ca-file" => cmd.args(["--ca-file", file]),
+                    _ => cmd.env("SSL_CERT_FILE", file),
+                };
+                let out = cmd.args(command).output().unwrap();
+                let text = stderr(&out);
+                let lines: Vec<&str> = text.lines().filter(|l| !l.contains(" INFO ")).collect();
+                let named = format!("{source} {file}");
+                if out.status.code() != Some(78)
+                    || lines.len() != 1
+                    || !lines[0].contains(&named)
+                    || text.contains("WebSocket URL")
+                {
+                    faults.push(format!(
+                        "{source} {file} {command:?}: exit {:?}, want 78 and one line with {named:?}; got {lines:?}",
+                        out.status.code()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// GitHub #875 (T-735): a bad value of a listen flag is a usage error (64)
 /// in each command that reads a listen address, and the line names the
 /// value. Before, `net proxy`, `net switch` and `net tailscale` exited 1.

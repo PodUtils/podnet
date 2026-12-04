@@ -260,8 +260,12 @@ fn main() {
     }
     if let Some(path) = &cli.ca_file {
         podnet::trust::set_ca_file(path.clone());
-        // Issue 173: a roots file that cannot be used exits 78 for each
-        // command (status and doctor too), before any work.
+    }
+    // Issue 173: a roots file that cannot be used exits 78 for each
+    // command (status and doctor too), before any work. GitHub #874: the
+    // file of SSL_CERT_FILE replaces the roots as --ca-file does, and it
+    // gets the same check.
+    if podnet::trust::replacing_file().is_some() {
         if let Err(err) = podnet::trust::context().roots() {
             // Issue 253: trust::roots names the file already.
             let err = podnet::exit::fault(podnet::exit::Fault::Config, err.into());
