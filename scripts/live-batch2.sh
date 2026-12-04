@@ -272,17 +272,33 @@ echo "h2 download 20 MB: HTTP ${down%% *}, $(echo "${down#* }" | awk '{ printf "
 kill "$pid" 2> /dev/null || true
 
 echo "== warp proxy --l4 (issue 140)"
-"$podnet" warp --identity "$dir/a.json" proxy --l4 --listen tcp://127.0.0.1:40017 --run-for 60 > "$dir/l4.log" 2>&1 &
+"$podnet" warp --identity "$dir/a.json" proxy --l4 --listen tcp://127.0.0.1:40017 --run-for 150 > "$dir/l4.log" 2>&1 &
 lpid=$!
 pids="$pids $lpid"
 wait_port 40017 "$dir/l4.log"
 l4_trace=$(curl -sS --max-time 30 -x socks5h://127.0.0.1:40017 https://one.one.one.one/cdn-cgi/trace)
 echo "$l4_trace" | grep -q 'warp=on' || { echo "l4 trace missing warp=on"; echo "$l4_trace"; exit 1; }
 echo "l4 trace: $(echo "$l4_trace" | grep -E '^(warp|colo)=' | tr '\n' ' ')"
-down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 45 -x socks5h://127.0.0.1:40017 'https://speed.cloudflare.com/__down?bytes=20000000')
-l4_code=${down%% *}
-echo "l4 download 20 MB: HTTP ${l4_code}, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
-[ "$l4_code" = "200" ] || { echo "l4 download failed: HTTP $l4_code"; exit 1; }
+# One flow of the download can stall on the path (live 47138524838: 5 of
+# 20 MB in 45 s, colo YUL). A failed try prints the log of the proxy, gives
+# a warning, and the download runs once more on a new flow; a second
+# failure ends the step (T-733).
+l4_try=1
+while :; do
+    # A timeout after the head gives HTTP 200 and curl exit 28: both count.
+    l4_rc=0
+    down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 45 -x socks5h://127.0.0.1:40017 'https://speed.cloudflare.com/__down?bytes=20000000') || l4_rc=$?
+    l4_code=${down%% *}
+    echo "l4 download 20 MB (try $l4_try): HTTP ${l4_code}, curl exit $l4_rc, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+    [ "$l4_code" = "200" ] && [ "$l4_rc" = 0 ] && break
+    redact "$dir/l4.log"
+    if [ "$l4_try" -ge 2 ]; then
+        echo "l4 download failed two times: HTTP $l4_code, curl exit $l4_rc"
+        exit 1
+    fi
+    echo "::warning::the l4 download failed one time (HTTP $l4_code, curl exit $l4_rc); it runs once more (T-733)"
+    l4_try=2
+done
 kill "$lpid" 2> /dev/null || true
 wait "$lpid" 2> /dev/null || true
 
