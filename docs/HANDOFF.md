@@ -34,6 +34,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 - The black-box QA pass needs a user that is not root (on a cloud host: `ubuntu`, uid 1000) and the binary and the
   documents in a directory that the lab user can read (for example `/opt/qaNN`); `SSL_CERT_FILE` of the host can point
   at a file that this user cannot read.
+- A body of an issue holds one state block of `pod-todo` at most. When you replace a body (for example the guide of
+  #89), keep the block of the current body, and add no second one: `issue-sync` stops at a body with two.
 - The session cannot close an issue by hand or delete a remote branch: the record closes issues through
   `issue-sync.yml`. The branch `wip/take-088` is merged into `main` and can be deleted by the owner.
 

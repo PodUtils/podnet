@@ -584,5 +584,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: deny 47303999038 passed | T-745 |
 | #903 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `bce9604` (replaces #898) | closed: the dry run 47317348609, the publish 47325577328, the release run on the tag 47325658130 and release-proofs 47332091247 passed | none |
 | #904 | COORD-177: podnet v0.4.0-beta.23 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #905 | [gh action] requested: issue-sync (not a dry run) on `7747f5e` | closed: issue-sync 47342138172 closed the issues of the record and stopped at #89 (two state blocks in the body; the body is repaired); a new request runs it again | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
