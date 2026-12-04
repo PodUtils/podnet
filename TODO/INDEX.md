@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**707 entries: 0 open, 6 partial, 23 blocked, 678 done.**
+**708 entries: 0 open, 6 partial, 23 blocked, 679 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 98 | 101 |
-| P2 | 0 | 3 | 8 | 342 | 353 |
+| P2 | 0 | 3 | 8 | 343 | 354 |
 | P3 | 0 | 2 | 13 | 237 | 252 |
-| **All** | 0 | 6 | 23 | 678 | 707 |
+| **All** | 0 | 6 | 23 | 679 | 708 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -753,3 +753,4 @@ M8 Overlays, M9 Later.
 | [T-730](fixes.md) | P3 | S | M5 | defect | done | wg serve: the error of a fault of the parse names the WireGuard file two times |
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
 | [T-732](fixes.md) | P1 | M | M3 | chore | done | Take podcrates v0.88.0 |
+| [T-733](fixes.md) | P2 | S | M5 | defect | done | live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy |

@@ -20678,3 +20678,54 @@ first). `Open` adds a wait of 250 ms or more to each stream. T-673 stays blocked
 Checks: `cargo clippy --workspace --all-targets -- -D warnings` and the same with `--features full` pass.
 `cargo test --workspace --no-fail-fast` had two failures before 9e6a4bb4 and fce39b92
 (`https_proxy_dialer_through_a_test_ca` and `each_flag_that_a_help_names_exists`). Both pass now.
+
+# T-733: live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy
+
+**Source:** GitHub #688 (live: two runs in a row failed); `live` 47138524838 on `35ce8f32` (2026-12-03), the step "The
+commands of the second batch".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+In `live` 47138524838 the sub-step `warp proxy --l4 (issue 140)` of `scripts/live-batch2.sh` got the trace through the
+L4 door (`colo=YUL warp=on`), then the download of 20 MB through the same proxy stopped:
+`curl: (28) Operation timed out after 45002 milliseconds with 5000000 out of 20000000 bytes received`. Under `set -e`
+the failed command substitution ended the script with exit 28. The step printed no line of the log of the proxy. The
+same sub-step passed on `09dc1807` (live 47129493490: 20 MB at 67.77 MB/s, colo IAD).
+
+## Premise
+
+- Read: the job log of 47138524838 (job 144368620314). The other sub-steps of the batch through the same front door
+  passed (MASQUE over TCP and HTTP/3, the exit, the rules).
+- Read: `src/warp/l4.rs` sets no flow-control window; the windows of noq are its defaults (1.25 MB a stream, no limit
+  for the connection), so 5 MB is not a window of podnet.
+- Read: a curl timeout after the head gives `%{http_code}` 200 and exit 28. A check of the code only passes a cut
+  download.
+- One run gives no cause: the log of the proxy was not printed.
+
+## Approach
+
+1. The download counts as passed only with HTTP 200 and curl exit 0.
+2. A failed try prints the last 20 lines of the log of the proxy (the device ids masked), gives a warning that names
+   T-733, and the download runs once more on a new flow. A second failure ends the step with exit 1.
+3. The proxy runs for 150 s (the trace, two tries of 45 s and a margin).
+4. When the warning shows with a log that gives a cause in `pod-warp`, write it as a COORD issue `(to podcrates)`.
+
+## Prove
+
+```sh
+sh -n scripts/live-batch2.sh
+# live: the step passes; a warning "T-733" gives the log of a stalled first try
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `scripts/live-batch2.sh` counts the `--l4` download as passed only with HTTP 200
+and curl exit 0. A failed try prints the masked tail of the log of the proxy and
+`::warning::the l4 download failed one time (HTTP CODE, curl exit N); it runs once more (T-733)`, then tries once more;
+a second failure gives `l4 download failed two times` and exit 1. The proxy runs for 150 s. `sh -n` passes. The proof
+on the runner is the next `live` run. Approach step 4 waits for a warning.
