@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 716 entries: 0 open, 6 partial, 23 blocked, 687 done.
+`TODO/INDEX.md` holds 718 entries: 0 open, 6 partial, 23 blocked, 689 done.
 
 ## State
 
@@ -8,7 +8,7 @@
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
 - Newest release: `v0.4.0-beta.22` (tag at `f046207`; notes in `docs/releases/`; hand-off in COORD-175 #892). `main`
   holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880); the
-  version is `0.4.0-beta.23`, and its release runs through the requests #888 to #891.
+  version is `0.4.0-beta.23`; its release runs through `[gh action] requested` issues (`TODO/issues.md`).
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.87.0` (T-638): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,

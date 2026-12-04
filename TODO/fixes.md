@@ -21231,3 +21231,87 @@ cargo test --test cli a_unix_origin_that_is_missing_or_not_a_socket_has_one_code
   exit_contract`: ok (11 tests).
 - Control: on the code before the fix, a missing socket gives 69 for `share` and 64 for `tunnel`.
 - `cargo test --workspace --no-fail-fast`: ok (197 test targets, 0 failed).
+
+# T-742: docs: the nested WARP session starts the second proxy before the first listens
+
+**Source:** `live` 47271690523 on `113a9e8` (2026-12-04, GitHub #889), the step "The documented commands of the class live".
+**Category:** docs
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The block of the nested session in `docs/target-environment.md` runs
+`podnet warp --identity a.json proxy --listen tcp://127.0.0.1:40000 &` and then, at once, the second proxy through
+`socks5h://127.0.0.1:40000`. In `live` 47271690523 the second proxy called the WARP API through 40000 at 05:55:15.7,
+got `could not reach the proxy 127.0.0.1:40000: Connection refused` from both hosts and exited 1; the first proxy
+listened at 05:55:18.1. A user who runs the block as written meets the same race. In `live` 47251280010 the block did
+not run (`n.a.`: the port was in use).
+
+## Premise
+
+- Read: the log of job 144842287643: the lines of the two commands, with their times.
+- The first proxy registers a device and opens its session before it listens: some seconds.
+- `--detach` returns when the instance is ready (`docs/background.md`); `doc_stop` of `scripts/doc-scenarios/lib.sh`
+  stops each detached instance.
+
+## Approach
+
+1. The first line of the block runs the first proxy with `--detach`: the second proxy starts after the first
+   listens. The text says so, and that `podnet stop` ends the first proxy.
+2. The block gets its new id in `scripts/doc-commands.txt`, and its scenario the new name.
+
+## Prove
+
+```sh
+python3 -I scripts/doc-commands.py --check
+# live: the block of docs/target-environment.md passes
+```
+
+## Done
+
+2026-12-04, the commit of this entry. The block starts the first proxy with `--detach`; its id is `8fbbc19f1f`
+(`scripts/doc-commands.txt`, `scripts/doc-scenarios/8fbbc19f1f.sh`; the scenario was `a3c8800186.sh`).
+`python3 -I scripts/doc-commands.py --check`: 162 blocks, each with a class. The proof on a runner is the next `live`
+run.
+
+# T-743: test: the `connect` rows of the roots test bind a TCP listener, which fails on a host with no loopback
+
+**Source:** `ci` 47271690700 on `113a9e8` (2026-12-04, GitHub #888), the jobs `restricted-host` and `no-loopback`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`exit_codes::a_roots_file_that_cannot_be_used_exits_78_in_each_command` (T-734) failed in the jobs `restricted-host`
+and `no-loopback`: the rows `SSL_CERT_FILE` with `connect wss://nx.invalid/x -L tcp://127.0.0.1:0` gave exit 69 and
+`binding tcp://127.0.0.1:0: Permission denied (os error 13)`. The bind of the listener comes before the TLS dial, so
+the row did not reach the roots file on such a host.
+
+## Premise
+
+- Read: the logs of jobs 144835568695 and 144835568752. Each other test of the jobs passed.
+- `connect --stdio` dials with no listener and gives exit 78 and the line of `SSL_CERT_FILE` (checked on the plain
+  host and under `unshare -rn`).
+
+## Approach
+
+1. The `connect` rows of the test use `--stdio`, not `-L tcp://127.0.0.1:0`. The rule of the test does not change.
+
+## Prove
+
+```sh
+cargo test --test cli exit_codes::a_roots_file
+unshare -rn cargo test --offline --test cli exit_codes::a_roots_file
+```
+
+## Done
+
+2026-12-04, the commit of this entry. The `connect` rows use `--stdio`. The test
+`a_roots_file_that_cannot_be_used_exits_78_in_each_command` (`tests/cli/exit_codes.rs`) passes on the plain host and under
+`unshare -rn` (no loopback). The proof on a runner is the next `ci` run.

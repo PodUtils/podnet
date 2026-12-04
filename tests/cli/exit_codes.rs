@@ -567,7 +567,9 @@ fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
     let missing = dir.path().join("missing.pem");
     let empty = dir.path().join("empty.pem");
     std::fs::write(&empty, "no certificate here\n").unwrap();
-    let connect: &[&str] = &["connect", "wss://nx.invalid/x", "-L", "tcp://127.0.0.1:0"];
+    // --stdio: no listener, so a host with no loopback or no bind of
+    // AF_INET (ci restricted-host, no-loopback) reaches the TLS (T-743).
+    let connect: &[&str] = &["connect", "wss://nx.invalid/x", "--stdio"];
     let bench: &[&str] = &["bench", "https://nx.invalid/", "--duration", "1"];
     let status: &[&str] = &["status"];
     let rows: [(&str, &[&str], i32); 6] = [

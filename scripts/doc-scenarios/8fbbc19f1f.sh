@@ -1,7 +1,8 @@
 # shellcheck shell=sh
-# docs/target-environment.md: a nested WARP session. The second proxy
-# (the lines 2 and 3) runs in the foreground until Ctrl-C: it runs in the
-# background here. The check sends a request through the second proxy.
+# docs/target-environment.md: a nested WARP session. The first proxy is
+# detached: it returns when it listens (T-742). The second proxy (the lines 2
+# and 3) runs in the foreground until Ctrl-C: it runs in the background here.
+# The teardown stops the detached proxy (doc_stop). The check sends a request through the second proxy.
 # The teardown removes the two WARP devices.
 
 # shellcheck disable=SC2034

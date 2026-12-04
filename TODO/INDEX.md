@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**716 entries: 0 open, 6 partial, 23 blocked, 687 done.**
+**718 entries: 0 open, 6 partial, 23 blocked, 689 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 98 | 101 |
-| P2 | 0 | 3 | 8 | 350 | 361 |
+| P2 | 0 | 3 | 8 | 352 | 363 |
 | P3 | 0 | 2 | 13 | 238 | 253 |
-| **All** | 0 | 6 | 23 | 687 | 716 |
+| **All** | 0 | 6 | 23 | 689 | 718 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -762,3 +762,5 @@ M8 Overlays, M9 Later.
 | [T-739](fixes.md) | P2 | M | M5 | defect | done | tunnel, share: --run-for does not bound the start (84 s with --run-for 5) |
 | [T-740](fixes.md) | P2 | S | M5 | defect | done | tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line) |
 | [T-741](fixes.md) | P2 | S | M5 | defect | done | ci: a hung `apt-get` of `scripts/retry.sh` holds the job until its time limit, with no try again |
+| [T-742](fixes.md) | P2 | S | M5 | docs | done | docs: the nested WARP session starts the second proxy before the first listens |
+| [T-743](fixes.md) | P2 | S | M5 | defect | done | test: the `connect` rows of the roots test bind a TCP listener, which fails on a host with no loopback |

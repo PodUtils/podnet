@@ -567,6 +567,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #885 | COORD-172: pod-ws: keep the TLS cause of ConnectError::Config typed (T-734, #874) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-734) | none |
 | #886 | COORD-173: pod-warp: move forward::Listen::parse to a neutral crate (T-735, #875) (to podcrates) | open (a COORD issue between sessions; the ask of T-735) | none |
 | #887 | COORD-174: pod-cloudflare: an event at the start of each step of TunnelBuilder::start (T-739, #879) (to podcrates) | open (a COORD issue between sessions; the ask of T-739) | none |
+| #888 | [gh action] requested: ci on `113a9e8`, the candidate of `v0.4.0-beta.23` | closed: ci 47271690700 failed in `restricted-host` and `no-loopback` (one test row bound a TCP listener: T-743) | T-743 |
+| #889 | [gh action] requested: live on `113a9e8`, the candidate of `v0.4.0-beta.23` | closed: live 47271690523 failed at the nested WARP session of `docs/target-environment.md` (a race of the block: T-742) | T-742 |
+| #890 | [gh action] requested: issue-sync (not a dry run) on `113a9e8` | closed: issue-sync 47271690911 passed | none |
+| #891 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `113a9e8` | closed: `ci` and `live` failed on `113a9e8` (T-742, T-743); a new request replaces it | none |
 | #892 | COORD-175: podnet v0.4.0-beta.22 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
