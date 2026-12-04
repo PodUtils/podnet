@@ -600,6 +600,12 @@ print(data.decode(errors="replace"))
         # the host of the tunnel masked (the log of CI is public).
         grep -E '^[^ ]|^  podnet:' "$dir/out.txt" | sed -E 's/[a-z0-9-]+\.trycloudflare\.com/<host>/g' | tail -20
         echo "demo exit $code"
+        # The quick-tunnel service refuses this host for a time (HTTP 429):
+        # the row is n.a., as in live (scripts/doc-commands.py, T-745).
+        if test $code -ne 0 && grep -q 'quick-tunnel service returned HTTP 429' "$dir/out.txt"; then
+            echo "the quick-tunnel service refuses this host for now (HTTP 429)"
+            exit 77
+        fi
         test $code -eq 0 && grep -q -E 'verified (public URL|https://[^ ]+ HTTP 200)' "$dir/out.txt"
         exit $?
         ;;

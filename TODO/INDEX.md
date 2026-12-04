@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**719 entries: 0 open, 6 partial, 23 blocked, 690 done.**
+**720 entries: 0 open, 6 partial, 23 blocked, 691 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 98 | 101 |
+| P1 | 0 | 1 | 2 | 99 | 102 |
 | P2 | 0 | 3 | 8 | 353 | 364 |
 | P3 | 0 | 2 | 13 | 238 | 253 |
-| **All** | 0 | 6 | 23 | 690 | 719 |
+| **All** | 0 | 6 | 23 | 691 | 720 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -765,3 +765,4 @@ M8 Overlays, M9 Later.
 | [T-742](fixes.md) | P2 | S | M5 | docs | done | docs: the nested WARP session starts the second proxy before the first listens |
 | [T-743](fixes.md) | P2 | S | M5 | defect | done | test: the `connect` rows of the roots test bind a TCP listener, which fails on a host with no loopback |
 | [T-744](fixes.md) | P2 | S | M5 | defect | done | the llms files were not written again after a docs edit, and one live block reads the GitHub API through a service that answers 403 at times |
+| [T-745](fixes.md) | P1 | S | M5 | defect | done | the dry run of `v0.4.0-beta.23` stops at the license notices (`bzip2-1.0.6`) and at a refusal of the quick-tunnel service in the lane |

@@ -594,7 +594,7 @@
 893 issue closed
 894 issue closed
 895 issue closed
-896 issue open
-897 issue open
-898 issue open
+896 issue closed
+897 issue closed
+898 issue closed
 899 issue open

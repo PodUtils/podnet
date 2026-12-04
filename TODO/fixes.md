@@ -21356,3 +21356,49 @@ python3 scripts/doc-commands.py
 2026-12-04, the commit of this entry. `llms-full.txt` is written again; the test `the_llms_files_equal_the_model`
 (`src/cli/manual_tests.rs`) passes. The block `10b256c498` is of the class `live-manual`. The proof on a runner is the
 next `ci` and `live` run.
+
+# T-745: the dry run of `v0.4.0-beta.23` stops at the license notices (`bzip2-1.0.6`) and at a refusal of the quick-tunnel service in the lane
+
+**Source:** the dry run 47295009031 of `release.yml` on `ff1c38c` (2026-12-04, GitHub #898), the jobs `notes` and `gate / lane`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. The job `notes` failed: `cargo about generate` refused the license `bzip2-1.0.6` of `libbz2-rs-sys` 0.2.7, which
+   came with the take of podcrates `v0.88.0` (T-732). `about.toml` and `deny.toml` did not accept it. No `deny` run
+   ran on a commit after the take, because a push of this session starts no workflow run.
+2. The job `gate / lane` failed at the row `way-out way-tunnel`: the quick-tunnel service answered HTTP 429 at each
+   try ("Tunnelstore request failed"). Each other row passed. `live` makes such a block n.a. (`scripts/doc-commands.py`),
+   but the lane gave a failure.
+
+## Premise
+
+- Read: the logs of the jobs 144912302339 and 144912302912.
+- `bzip2-1.0.6` is a permissive license of the SPDX list (a BSD form). It needs no source offer.
+- `scripts/lab-lane.sh` makes a row n.a. when its case exits 77; the last line of the case is the reason.
+
+## Approach
+
+1. Accept `bzip2-1.0.6` in `about.toml` and `deny.toml`.
+2. A test keeps the two lists equal (`tests/licenses.rs`).
+3. The case `way-tunnel` exits 77 with one line when `demo` fails with `quick-tunnel service returned HTTP 429`.
+4. `docs/maintenance.md`, Release, step 3: `deny` must also pass on the commit of the release.
+
+## Prove
+
+```sh
+cargo test --test licenses
+cargo about generate --manifest-path Cargo.toml --locked -c about.toml about.hbs -o /tmp/T.md
+cargo deny --locked check advisories licenses bans sources
+```
+
+## Done
+
+2026-12-04, the commit of this entry. The test `deny_and_about_accept_the_same_licenses` (`tests/licenses.rs`) passes,
+and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 writes the notices (8 lines name
+`bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
+`scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.

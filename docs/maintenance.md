@@ -341,7 +341,9 @@ Betas are allowed; there is no crates.io release (`docs/decisions.md`,
    `tests/docs.rs` refuse a note with no such heading (issue 126).
    A head names the binaries `podnet-<target>` only, the image
    `ghcr.io/podutils/podnet` and the identity of `PodUtils/podnet`.
-3. Commit, push, and wait until `ci` and `live` pass on that commit. Dispatch
+3. Commit, push, and wait until `ci`, `live` and `deny` pass on that commit (`deny`
+   checks the licenses of a new dependency; the job `notes` of `release.yml` refuses a
+   license that `about.toml` does not accept). Dispatch
    `gate.yml` on `main` for that commit (`actions_run_trigger`, `run_workflow`
    or `gh workflow run`)
    and wait until it passes: `publish` needs the job `gate` of `release.yml`,
