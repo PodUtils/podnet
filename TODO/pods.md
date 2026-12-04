@@ -1614,7 +1614,7 @@ inbound socket is left after the exit". Not measured: a GitHub runner (uid 1001,
 **Milestone:** M7
 **Priority:** P2
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -1669,10 +1669,17 @@ sh scripts/pod-podvm-matrix.sh run .work/podvm/podvm target/x86_64-unknown-linux
 
 Pass: the row `inside-seccomp` is `pass`, not `known: T-660`.
 
-## Blocker
 
-The session of `PodUtils/podcrates` (the crate `pod-hold`). COORD-149 (#817, to podcrates): while
-`pod_hold::spawn::start` waits for the `execve` of the child, it must also poll the listener, and answer each
-notification of the child (a `close` with `SECCOMP_USER_NOTIF_FLAG_CONTINUE`; each other call with `EPERM`,
-so that no socket passes the hold before the exec). The entry is unblocked when a tag of podcrates has that
-fix; then podnet takes the tag, and step 3 of the Approach removes the known rule.
+## Done
+
+2026-12-04, on podcrates `v0.89.0` (T-746; PodUtils/podcrates@T-2040 answers COORD-149, GitHub #817):
+`pod_hold::spawn::start` answers each stopped call of the child before its `execve` (the kernel runs `close`; each
+other stopped call fails with `EPERM`). `scripts/pod-podvm-matrix.sh` has no known rule now. With the deadlock gone,
+the row `inside-seccomp` on the `userland` and `syscall` tiers showed a fault of the script: `podvm` binds the long
+path of the tree through `/proc/self/fd/N` of its directory, so `/proc/net/unix` holds `/proc/self/fd/18/L.sock`, and
+`bound` did not find the inbound socket (the payload waited 30 s, exit 2). `bound` takes that form, the script also
+connects to the socket in the tree of the unit, and `inbound.py` connects from the directory of the path (a path of
+the tree can be longer than a socket address). Run (root in a container, `podvm` `v0.2.0-beta.41`, a static `podnet`
+built from this tree): `sh scripts/pod-podvm-matrix.sh run /tmp/tB/podvm/podvm PODNET TIER` gives `pod-podvm syscall:
+pass (4 rows pass, 0 n.a.)`, `pod-podvm userland: pass (4 rows pass, 0 n.a.)` and `pod-podvm namespace: pass (4 rows
+pass, 0 n.a.)`; `--plant kill` still fails with `an inbound socket is left`. The commit of this entry.

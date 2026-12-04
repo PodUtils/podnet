@@ -20005,8 +20005,6 @@ program (no `SIGSYS` of a trap collision), the stand-in proxy got the `CONNECT`,
 `seccomp` backend answered during the run, and no inbound socket and no process of the row stay after the
 exit. The script prints one row for each case and one verdict line: `pass`, `fail`, or `skip` with the
 reason (a tier that `podvm` does not enter on this host). Exit codes: 0 pass, 1 fail, 3 skip, 64 usage.
-`inside-seccomp` on the `userland` and `syscall` tiers is a known fault (T-660): the row names it and does
-not fail the verdict.
 
 ```sh
 sh scripts/pod-podvm-matrix.sh get .work/podvm

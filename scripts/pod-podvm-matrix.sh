@@ -34,7 +34,8 @@
 # makes the inbound socket L.sock in its inbound directory (the default:
 # TMPDIR/podnet-netns-inbound-UID, crates/podnet-netns/src/listen.rs). The
 # script finds the socket in /proc/net/unix, connects to it (through
-# /proc/PID/root of a process of the row when the path is in the unit),
+# /proc/PID/root of a process of the row when the path is in the unit, or
+# through the tree of the unit on the userland and syscall tiers),
 # and must get the answer of the payload. A row passes when:
 #   - the pod exits 7 (an exit 159, SIGSYS, or "Bad system call" is a
 #     trap collision of podvm and podnet),
@@ -45,9 +46,6 @@
 #     the tree of the unit) and /proc/net/unix holds no inbound socket of
 #     the row (T-619, crates/podnet-netns/src/inbound.rs),
 #   - no process of the row stays after the exit.
-# A known row names the entry of its fault and does not fail the verdict:
-# inside-seccomp on the userland and syscall tiers waits at its time limit
-# (T-660). Each other failure of that row fails.
 # A row is n.a. when `podnet pod doctor --json`, run where the row runs,
 # gives its backend the level none; inside rows are n.a. when PODNET is not
 # static (the image has no libc).
@@ -153,17 +151,12 @@ img=podnet-pod-podvm:$tier
 fails=
 passed=0
 na=0
-known=
 
 row() {
     echo "row $1: $2"
     case $2 in
     pass*) passed=$((passed + 1)) ;;
     n.a.*) na=$((na + 1)) ;;
-    known*)
-        k=${2#known: }
-        known="$known${known:+, }$1 ${k%% *}"
-        ;;
     *) fails="$fails${fails:+; }$1: $2" ;;
     esac
 }
@@ -281,14 +274,16 @@ threading.Thread(target=loop, args=(u,), daemon=True).start()
 loop(t)
 EOF
 cat >"$work/inbound.py" <<'EOF'
-import socket, sys
+import os, socket, sys
 # Connect the first unix socket PATH that answers, send "x", print the
-# answer.
+# answer. The connect goes from the directory of PATH: a path in the tree
+# of a unit can be longer than a socket address.
 for path in sys.argv[1:]:
     c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     c.settimeout(10)
     try:
-        c.connect(path)
+        os.chdir(os.path.dirname(path) or ".")
+        c.connect(os.path.basename(path))
     except OSError:
         continue
     c.sendall(b"x")
@@ -344,8 +339,12 @@ q=$(python3 -I -c 'import random; print(random.randint(20000, 40000))')
 lp=$((q + 20000))
 
 # bound L: the path of the bound inbound socket L.sock in /proc/net/unix.
+# On the userland and syscall tiers podvm binds a long path of the tree of
+# the unit through /proc/self/fd/N of its directory, and /proc/net/unix
+# holds that form (T-660).
 bound() {
-    grep -E "podnet-netns-inbound[^ /]*/$1\\.sock\$" /proc/net/unix 2>/dev/null | head -n 1 | awk '{print $NF}'
+    grep -E "(podnet-netns-inbound[^ /]*|/proc/self/fd/[0-9]+)/$1\\.sock\$" /proc/net/unix 2>/dev/null \
+        | head -n 1 | awk '{print $NF}'
 }
 
 # run_row PLACE BACKEND
@@ -406,6 +405,12 @@ run_row() {
             for p in $(pgrep -f -- "/payload 10.255.0.1 $q "); do
                 paths="$paths /proc/$p/root$seen"
             done
+            # The socket in the tree of the unit (the userland and syscall
+            # tiers have no root of their own).
+            tree=$("$podvm" inspect --format '{{.RootfsPath}}' "$name" 2>/dev/null)
+            for f in "${tree:-/nonexistent}"/w/podnet-netns-inbound-*/"$listen".sock; do
+                test -S "$f" && paths="$paths $f"
+            done
             # shellcheck disable=SC2086
             answer=$(python3 -I "$work/inbound.py" $paths 2>&1)
         fi
@@ -421,10 +426,7 @@ run_row() {
     held=
     test -n "$listen" && held=$(bound "$listen")
     stay=$(pgrep -f -- "/payload 10.255.0.1 $q " | tr '\n' ' ')
-    if test $code -eq 124 && test "$r" = inside-seccomp && test "$want" != "namespace -" \
-        && test -z "$left$held"; then
-        row "$r" "known: T-660 (the pod waits at its time limit: the program waits in a seccomp notification that the supervisor does not answer on the native-static rung)"
-    elif test $code -eq 159 || grep -q 'Bad system call\|SIGSYS' "$out"; then
+    if test $code -eq 159 || grep -q 'Bad system call\|SIGSYS' "$out"; then
         row "$r" "fail: a trap collision (exit $code, or SIGSYS in the output)"
     elif test -n "$left"; then
         row "$r" "fail: an inbound socket is left after the exit: $left"
@@ -463,4 +465,4 @@ fi
 if test $passed -eq 0; then
     verdict "skip: each row is n.a. ($na rows): podnet pod has no backend here"
 fi
-verdict "pass ($passed rows pass, $na n.a.${known:+, known: $known})"
+verdict "pass ($passed rows pass, $na n.a.)"
