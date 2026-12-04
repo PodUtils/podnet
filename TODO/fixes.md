@@ -13856,8 +13856,8 @@ cargo test -p podnet --test claims_docs
 - Change: `docs/host-runtime.md` gives `podnet init generate NODE --relay URL` (the sentence and the example) and
   `PODNET_POLICY=rules.json podnet bench --duration 1 https://example.net/file` (`bench` sends through
   `podnet::fetch`, which asks the policy). The test found four more faults, fixed in the same commit:
-  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:527` (`link listen` with no
-  `--allow`), `docs/link.md:528` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
+  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:532` (`link listen` with no
+  `--allow`), `docs/link.md:533` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
   (`link connect` with `--peer` and `--allow`, which clap refuses together: now `--allow hub.allow`).
   `scripts/doc-commands.txt` has the new hashes of the five blocks (same classes).
 - Test: `each_command_of_a_document_parses` (`src/cli/help_tests.rs`). The extraction is the one of
@@ -13868,7 +13868,7 @@ cargo test -p podnet --test claims_docs
   each with its reason. The documents have 311 lines.
 - Control: on the documents before the fix the test fails with 6 lines: `docs/harness.md:8` (unexpected argument
   `[--json]`), `docs/host-runtime.md:114` (unexpected argument `--node`), `docs/host-runtime.md:142`
-  (unrecognized subcommand `fetch`), `docs/link.md:527` (required `--allow`), `docs/link.md:528` (unexpected
+  (unrecognized subcommand `fetch`), `docs/link.md:532` (required `--allow`), `docs/link.md:533` (unexpected
   argument `--to`), `docs/serve.md:61` (`--peer` cannot be used with `--allow`).
 - `cargo test -p podnet each_command_of_a_document_parses`: 1 passed. `cargo test -p podnet --test claims_docs`:
   3 passed. `python3 -I scripts/doc-commands.py --check`: 135 blocks, each with a class.
@@ -15013,7 +15013,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
-`src/cli/cmd/link/mod.rs:527`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
+`src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
@@ -19271,7 +19271,7 @@ refused connect on the loopback in `each_failed_connect_names_its_cause_once` st
 
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
-**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:836` to `docs/link.md:837`: a dialer with `--resume` and a listener without it do not start.
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:841` to `docs/link.md:842`: a dialer with `--resume` and a listener without it do not start.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19514,7 +19514,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
-**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:833`: a window out of the range exits 64 with one line.
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:838`: a window out of the range exits 64 with one line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19972,7 +19972,7 @@ Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_eac
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1292`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1297`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20121,7 +20121,7 @@ cargo test -p podnet-core each_listener_has_a_row
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 
-**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:860`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:865`: `handover from tcp to ws after LOSS: N bytes sent again`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20405,7 +20405,7 @@ the exit 64 for `wg:FILE` and `wg serve`. Test:
 (11 rows: 575, 576, 9000, 9001, 65535, 70000, text).
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
-**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1230` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1215` cannot run with the documents only.
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1235` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1220` cannot run with the documents only.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2

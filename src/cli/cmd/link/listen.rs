@@ -177,6 +177,7 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
     }
     podnet::detach::ready(doc);
     let slots = Arc::new(Semaphore::new(MAX_LINKS));
+    let settings = args.carrier.link_settings();
     loop {
         let Ok(slot) = slots.clone().acquire_owned().await else {
             return Ok(());
@@ -206,7 +207,7 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
                 let held = held(name.clone(), doors.address_of(&name));
                 let gate = doors.gate.clone();
                 tokio::spawn(async move {
-                    resumed(&gate, &name, accepted, held).await;
+                    resumed(&gate, &name, accepted, held, settings).await;
                     drop(slot);
                 });
                 continue;
@@ -214,7 +215,7 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
         };
         let accepted = tokio::select! {
             _ = shutdown_signal() => return Ok(()),
-            accepted = door.accept_peer(Settings::default()) => accepted,
+            accepted = door.accept_peer(settings) => accepted,
         };
         match accepted {
             Ok((link, proved)) => {
@@ -239,8 +240,14 @@ enum Entry {
 
 /// A carrier of a door of --resume: a new session gets its link, served
 /// as each link; a resume joins its session.
-async fn resumed(gate: &Gate, name: &str, accepted: pod_link::Accepted, mut held: Held) {
-    match gate.accept(name, accepted.io, Settings::default()).await {
+async fn resumed(
+    gate: &Gate,
+    name: &str,
+    accepted: pod_link::Accepted,
+    mut held: Held,
+    settings: Settings,
+) {
+    match gate.accept(name, accepted.io, settings).await {
         Ok(Some((link, status))) => {
             held.session = Some(status);
             serve(link, None, held).await;

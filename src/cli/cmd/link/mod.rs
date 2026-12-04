@@ -148,6 +148,13 @@ pub(crate) struct CarrierArgs {
     /// exit 69).
     #[arg(long, value_name = "CARRIER", value_parser = ["icmp"])]
     pub(crate) allow_raw: Vec<String>,
+    /// How long the writer of the link holds small writes, so that they
+    /// share one write to the carrier: `Nms` or `Ns`, 0 to 1s. Default 0:
+    /// each write goes at once. The end of a stream sends at once; a flush
+    /// does not end the wait. A slow carrier (`udp`, `dns`, `icmp`, `hf`)
+    /// sends fewer records with a linger of some milliseconds.
+    #[arg(long, value_name = "DURATION", value_parser = linger_of, default_value = "0")]
+    pub(crate) link_linger: std::time::Duration,
     /// What the query of the address gives to a carrier of
     /// `podnet::link_keyed`.
     #[arg(skip)]
@@ -173,6 +180,15 @@ impl CarrierArgs {
         }
     }
 
+    /// The settings of the link of this command: the default settings of
+    /// `pod-link` with `--link-linger`.
+    pub(crate) fn link_settings(&self) -> Settings {
+        Settings {
+            linger: self.link_linger,
+            ..Settings::default()
+        }
+    }
+
     pub(crate) fn options(&self) -> Options {
         let base = Options::default();
         Options {
@@ -180,6 +196,31 @@ impl CarrierArgs {
             ring: self.ring.unwrap_or(base.ring),
         }
     }
+}
+
+/// The value of `--link-linger`: `Nms` or `Ns` (a bare `0` is no linger),
+/// at most `pod_link::MAX_LINGER` (1 s). Another value is a usage error.
+fn linger_of(text: &str) -> std::result::Result<std::time::Duration, String> {
+    let (digits, millis) = match (text.strip_suffix("ms"), text.strip_suffix('s')) {
+        (Some(digits), _) => (digits, 1),
+        (None, Some(digits)) => (digits, 1000),
+        (None, None) if text == "0" => (text, 1),
+        (None, None) => {
+            return Err(format!(
+                "{text:?} has no unit: give Nms or Ns, for example 20ms"
+            ))
+        }
+    };
+    let n: u64 = digits
+        .parse()
+        .map_err(|_| format!("{text:?} is not a duration: give Nms or Ns, for example 20ms"))?;
+    let linger = std::time::Duration::from_millis(n.saturating_mul(millis));
+    let settings = Settings {
+        linger,
+        ..Settings::default()
+    };
+    settings.check().map_err(|e| e.to_string())?;
+    Ok(linger)
 }
 
 /// The carriers that carry the key of this install in their handshake:
@@ -288,23 +329,24 @@ pub(super) async fn dial_peer(
     me: &Identity,
     allow: AllowList,
     via: Option<Arc<dyn podnet::network::Dial>>,
+    settings: Settings,
 ) -> Result<(Link, PublicKey)> {
     match carrier {
         Chosen::Plain(carrier) => {
-            let link = podnet::link::dial(&*carrier, address, Settings::default()).await?;
+            let link = podnet::link::dial(&*carrier, address, settings).await?;
             let peer = hello::dial(&link, me, allow).await?;
             Ok((link, peer))
         }
         Chosen::Peer(name, tune) => {
-            podnet::link_keyed::dial(name, &tune, me, &allow, address, Settings::default()).await
+            podnet::link_keyed::dial(name, &tune, me, &allow, address, settings).await
         }
         Chosen::Split(halves) => {
             let split = halves.split(me, &allow)?;
-            podnet::link_split::dial(&split, me, allow, address, Settings::default()).await
+            podnet::link_split::dial(&split, me, allow, address, settings).await
         }
-        Chosen::Keyed("ws") => ws::dial(me, allow, address, via).await,
-        Chosen::Keyed("h2") => h2::dial(me, allow, address, via).await,
-        Chosen::Keyed(_) => tcp::dial(me, allow, address, via).await,
+        Chosen::Keyed("ws") => ws::dial(me, allow, address, via, settings).await,
+        Chosen::Keyed("h2") => h2::dial(me, allow, address, via, settings).await,
+        Chosen::Keyed(_) => tcp::dial(me, allow, address, via, settings).await,
     }
 }
 

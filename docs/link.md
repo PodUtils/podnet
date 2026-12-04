@@ -366,6 +366,11 @@ one in code with `podnet::link_group::LinkGroup`.
   message names the carrier to give (`--carrier tcp`). The message does not show the address.
 * `--up-carrier NAME` and `--down-carrier NAME` join one session over two carriers, in place of `--carrier`: see "A split
   session".
+* `--link-linger DURATION` (`link listen`, `link dial`, `link connect`): the writer of the link holds small writes for at most
+  DURATION after the first of them, so that they share one write to the carrier (`Nms` or `Ns`, 0 to 1s; default 0, each write
+  goes at once). A full batch (64 KiB) and the end of a stream go at once; a flush does not end the wait. On a slow or lossy
+  carrier a linger of some milliseconds sends fewer records: 1,000 writes of 16 bytes 1 ms apart give 1000 ARQ records with
+  no linger and 48 with 20ms. A value out of the range exits 64. The wire does not change, so each end can have its own value.
 * `--allow-other-uid` (unix carrier) accepts a peer of another uid. Each end checks the uid of the other end with
   `SO_PEERCRED`, so give the flag at both ends. Without it, a peer of another uid exits 69.
 * `--dns-server IP:PORT` and `--dns-zone ZONE` (dns carrier): the server of the queries of a dial, and the zone of a listener. With

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**726 entries: 0 open, 6 partial, 23 blocked, 697 done.**
+**726 entries: 0 open, 6 partial, 22 blocked, 698 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 3 | 8 | 353 | 364 |
-| P3 | 0 | 2 | 13 | 243 | 258 |
-| **All** | 0 | 6 | 23 | 697 | 726 |
+| P3 | 0 | 2 | 12 | 244 | 258 |
+| **All** | 0 | 6 | 22 | 698 | 726 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -712,7 +712,7 @@ M8 Overlays, M9 Later.
 | [T-689](link.md) | P3 | S | M9 | measurement | done | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
 | [T-690](link.md) | P3 | S | M9 | feature | done | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
 | [T-691](link.md) | P3 | S | M9 | defect | blocked | pod-core: `http1::Exact` takes a head of its limit and 1 byte |
-| [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
+| [T-692](link.md) | P3 | S | M9 | feature | done | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
 | [T-693](fixes.md) | P2 | S | M5 | chore | done | live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel |
 | [T-694](fixes.md) | P2 | S | M5 | chore | done | live: the step of the second WARP host fails when the WARP API answers HTTP 500 once |
 | [T-695](fixes.md) | P2 | S | M5 | defect | done | route: --check exits 78 for a wrong key; the help and router.md:461 say 64 |
