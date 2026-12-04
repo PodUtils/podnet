@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**741 entries: 0 open, 6 partial, 19 blocked, 716 done.**
+**747 entries: 6 open, 6 partial, 19 blocked, 716 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 7 | 359 | 369 |
-| P3 | 0 | 2 | 10 | 256 | 268 |
-| **All** | 0 | 6 | 19 | 716 | 741 |
+| P2 | 1 | 3 | 7 | 359 | 370 |
+| P3 | 5 | 2 | 10 | 256 | 273 |
+| **All** | 6 | 6 | 19 | 716 | 747 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -787,3 +787,9 @@ M8 Overlays, M9 Later.
 | [T-775](fixes.md) | P3 | S | M5 | defect | done | link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice |
 | [T-776](fixes.md) | P3 | S | M5 | defect | done | ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step |
 | [T-777](fixes.md) | P3 | S | M5 | defect | done | tunnel --token with a bad token: the line does not name --token and does not say what to do |
+| [T-789](fixes.md) | P2 | S | M5 | defect | open | link listen --carrier memory: the listener spins at 90% CPU and writes about 500 warning lines a second |
+| [T-790](fixes.md) | P3 | S | M5 | defect | open | link dial --carrier dns: the timeout line names ZONE:53, not the --dns-server that was queried |
+| [T-791](fixes.md) | P3 | S | M5 | defect | open | link carriers says available for tcp, ws, h2 and poll on a host that refuses each TCP socket |
+| [T-792](fixes.md) | P3 | S | M5 | defect | open | link dial over a TCP carrier: a connect that gets EACCES is told to check the host, the port and the service |
+| [T-793](fixes.md) | P3 | S | M5 | defect | open | link listen quic, udp, poll, sse, chunked, httppoll, dns: a refused bind gives the bare error of the system |
+| [T-794](fixes.md) | P3 | S | M5 | defect | open | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |

@@ -604,5 +604,11 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #930 | [qa 0.4.0-beta.24] link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice with a stray colon | closed: T-775 done (`7913cf1`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-775 |
 | #931 | [qa 0.4.0-beta.24] ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step | closed: T-776 done (`699c95e`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-776 |
 | #932 | [qa 0.4.0-beta.24] tunnel --token with a bad token: the line does not name --token and does not say what to do | closed: T-777 done (`52c37d4`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-777 |
+| #944 | [qa 0.4.0-beta.24] link listen: --carrier memory listener spins at 90% CPU and writes about 500 warning lines a second | open (the QA pass of the release build of 0.4.0-beta.24) | T-789 |
+| #945 | [qa 0.4.0-beta.24] link dial --carrier dns: the timeout line names ZONE:53 as the host, not the --dns-server that was queried | open (the QA pass of the release build of 0.4.0-beta.24) | T-790 |
+| #946 | [qa 0.4.0-beta.24] link dial/listen tcp, ws, h2, poll (host class bind-denied): `link carriers` says `available` for carriers that this host cannot use | open (the QA pass of the release build of 0.4.0-beta.24) | T-791 |
+| #947 | [qa 0.4.0-beta.24] link dial tcp/ws/h2/poll family (host class bind-denied): a connect that gets EACCES is told "check the host and the port ... that a service listens there" | open (the QA pass of the release build of 0.4.0-beta.24) | T-792 |
+| #948 | [qa 0.4.0-beta.24] link listen quic, udp, poll, sse, chunked, httppoll, dns: a refused bind gives a bare "Permission denied" or "Address in use" line with no cause and no step | open (the QA pass of the release build of 0.4.0-beta.24) | T-793 |
+| #949 | [qa 0.4.0-beta.24] docs/background.md: a second start with other arguments exits 64, not 69, and `listen` of link is HOST:PORT, not tcp://HOST:PORT | open (the QA pass of the release build of 0.4.0-beta.24) | T-794 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
