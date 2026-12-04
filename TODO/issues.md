@@ -562,5 +562,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #880 | [qa 0.4.0-beta.23] tunnel: SIGINT or SIGTERM during the start kills the process, exit 130 or 143, no line | closed: T-740 done (`4f061ac`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-740 |
 | #881 | [gh action] requested: the failed jobs of ci 47251279993 on `f046207` again | closed: ci 47251279993 passed on f046207 (attempt 2: `c-abi` passed; T-741 bounds a hung try) | none |
 | #882 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.22` on `f046207` (replaces #873) | open (a request to the operator) | none |
+| #883 | COORD-170: podnet takes podcrates v0.88.0; the asks #800, #802, #804, #825, #756 and #803 ask 1 are answered; three new asks (to podcrates) | open (a COORD issue between sessions; the hand-off of T-732 and its three asks) | none |
+| #884 | COORD-171: pod-offline: a reader of a spool that does not make the directory (T-737, #877) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-737) | none |
+| #885 | COORD-172: pod-ws: keep the TLS cause of ConnectError::Config typed (T-734, #874) (to podcrates) | open (a COORD issue between sessions; the stopgap of T-734) | none |
+| #886 | COORD-173: pod-warp: move forward::Listen::parse to a neutral crate (T-735, #875) (to podcrates) | open (a COORD issue between sessions; the ask of T-735) | none |
+| #887 | COORD-174: pod-cloudflare: an event at the start of each step of TunnelBuilder::start (T-739, #879) (to podcrates) | open (a COORD issue between sessions; the ask of T-739) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
