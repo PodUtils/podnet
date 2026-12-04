@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**708 entries: 0 open, 6 partial, 23 blocked, 679 done.**
+**712 entries: 4 open, 6 partial, 23 blocked, 679 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 98 | 101 |
-| P2 | 0 | 3 | 8 | 343 | 354 |
-| P3 | 0 | 2 | 13 | 237 | 252 |
-| **All** | 0 | 6 | 23 | 679 | 708 |
+| P2 | 3 | 3 | 8 | 343 | 357 |
+| P3 | 1 | 2 | 13 | 237 | 253 |
+| **All** | 4 | 6 | 23 | 679 | 712 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -754,3 +754,7 @@ M8 Overlays, M9 Later.
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
 | [T-732](fixes.md) | P1 | M | M3 | chore | done | Take podcrates v0.88.0 |
 | [T-733](fixes.md) | P2 | S | M5 | defect | done | live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy |
+| [T-734](fixes.md) | P2 | S | M5 | defect | open | connect, bench: a roots file of SSL_CERT_FILE that cannot be used is "not a WebSocket URL" and exit 69, not 78 |
+| [T-735](fixes.md) | P2 | S | M5 | defect | open | net proxy, net switch, net tailscale: a malformed --listen exits 1, not 64 |
+| [T-736](fixes.md) | P2 | S | M5 | defect | open | pod: -r rules or --default-action reject with no upstream run the program; docs/pods.md says exit 64 |
+| [T-738](fixes.md) | P3 | S | M5 | defect | open | share and tunnel: a missing --unix socket gives exit 69 for share and exit 64 for tunnel |
