@@ -6,6 +6,32 @@ use std::time::Duration;
 /// The stop request: false until SIGINT, SIGTERM or SIGHUP comes.
 static STOP: std::sync::OnceLock<tokio::sync::watch::Receiver<bool>> = std::sync::OnceLock::new();
 
+/// The start of the command: `--run-for` counts from it (T-739).
+static COMMAND_START: std::sync::OnceLock<tokio::time::Instant> = std::sync::OnceLock::new();
+
+/// Set by the start guard of a server command ([`begin_start`]): a stop
+/// signal during the start is a clean stop (T-740).
+static STARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The start of the command (the start of the runtime).
+pub(crate) fn command_start() -> tokio::time::Instant {
+    *COMMAND_START.get_or_init(tokio::time::Instant::now)
+}
+
+/// From now on, a stop signal is in the stop request also before the
+/// ready of the command: the start guard of a server command ends the
+/// start cleanly (T-740, GitHub #880).
+pub(crate) fn begin_start() {
+    install_signals();
+    STARTING.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The stop request (false until a stop signal).
+pub(crate) fn stop_request() -> tokio::sync::watch::Receiver<bool> {
+    install_signals();
+    STOP.get().expect("installed").clone()
+}
+
 /// Whether the action of `signal` is SIG_IGN (`nohup` gives it for SIGHUP).
 fn signal_ignored(signal: libc::c_int) -> bool {
     // SAFETY: sigaction() with no new action only reads the old action.
@@ -17,13 +43,15 @@ fn signal_ignored(signal: libc::c_int) -> bool {
 }
 
 /// At the start of the runtime: take SIGINT, SIGTERM and SIGHUP (issue
-/// 91). After the ready of a command (or its first wait), each is in the
+/// 91). In a server command (from the start of its start guard, T-740),
+/// and after the ready of a command (or its first wait), each is in the
 /// stop request, also when it comes between two waits. Before, and in a
 /// command that does not wait, each has the default action. A second
 /// signal during the shutdown also has the default action. SIGHUP stays ignored in a detached instance
 /// and when the parent ignored it (`nohup`).
 pub(crate) fn install_signals() {
     use tokio::signal::unix::{signal, SignalKind};
+    command_start();
     STOP.get_or_init(|| {
         let (tx, rx) = tokio::sync::watch::channel(false);
         let mut kinds = vec![
@@ -42,7 +70,9 @@ pub(crate) fn install_signals() {
                         while stream.recv().await.is_some() {
                             // No command waits, or the second signal
                             // during the shutdown: the default action.
-                            if !podnet::detach::stop_armed() || *tx.borrow() {
+                            let taken = podnet::detach::stop_armed()
+                                || STARTING.load(std::sync::atomic::Ordering::SeqCst);
+                            if !taken || *tx.borrow() {
                                 // SAFETY: signal() and raise() with a
                                 // valid signal number.
                                 unsafe {
@@ -86,13 +116,14 @@ pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Ready after `run_for` seconds (when given), or on a stop signal. The end
-/// of `run_for` is a planned end (issue 195).
+/// Ready `run_for` seconds after the start of the command (when given,
+/// T-739), or on a stop signal. The end of `run_for` is a planned end
+/// (issue 195).
 pub(crate) async fn sleep_or_signal(run_for: Option<u64>) {
     match run_for {
         Some(secs) => {
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(secs)) => {
+                _ = tokio::time::sleep_until(command_start() + Duration::from_secs(secs)) => {
                     // A planned end is not silent (live 44105534873: the proxy
                     // ended at its --run-for, and its log said nothing).
                     tracing::info!("--run-for {secs} s ended: the command stops");
@@ -107,9 +138,10 @@ pub(crate) async fn sleep_or_signal(run_for: Option<u64>) {
     }
 }
 
-/// The deadline of `--run-for` from now (issue 179).
+/// The deadline of `--run-for` (issue 179): from the start of the command
+/// (T-739), not from the end of its start.
 pub(crate) fn deadline_of(run_for: Option<u64>) -> Option<tokio::time::Instant> {
-    run_for.map(|s| tokio::time::Instant::now() + Duration::from_secs(s))
+    run_for.map(|s| command_start() + Duration::from_secs(s))
 }
 
 /// Ready at `deadline`, never with none.

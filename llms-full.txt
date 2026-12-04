@@ -327,8 +327,8 @@ podnet tunnel
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -602,8 +602,8 @@ podnet tunnel inspect
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -748,8 +748,8 @@ podnet tunnel inspect list
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -898,8 +898,8 @@ podnet tunnel inspect show
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -1050,8 +1050,8 @@ podnet tunnel inspect replay
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -1195,8 +1195,8 @@ podnet tunnel inspect clear
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -1366,8 +1366,8 @@ podnet serve
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -1704,8 +1704,8 @@ podnet share
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -2003,8 +2003,8 @@ podnet git serve
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -2861,7 +2861,8 @@ podnet connect
         HOST. podnet exits at the end of the stream. Exit 69: the remote does
         not answer.
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --no-check
         Start with no check of the remote. By default, connect opens one
         WebSocket to the remote at start and exits 69 when it fails (the origin
@@ -3113,7 +3114,8 @@ podnet forward
         SOCKS5 or HTTP proxy carries no UDP. Default: the way out of the
         process (--proxy, the variables, else direct).
     --run-for SECONDS
-        Stop after this many seconds.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -3268,7 +3270,8 @@ podnet route
     --door INDEX
         With --to: only the door at this position of the file (from 0).
     --run-for SECONDS
-        Stop after this many seconds.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -3464,7 +3467,8 @@ podnet ssh-relay
         Print each URL as one JSON line on stdout: {"event": "ready" or
         "reconnected", "url", "remote_port", "relay"}.
     --run-for SECONDS
-        Stop after this many seconds.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -4727,8 +4731,8 @@ podnet demo
         text lines. Each line is one object with the key "event": "ready" (url,
         tunnel_id, locations, and pin for share) or "verified" (url).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C (it also ends the
-        verify of the public URL).
+        Stop this many seconds after the start, instead of at Ctrl-C (a start
+        not done then exits 124). It also ends the verify of the public URL.
     --auth-user USER
         Each visitor must give this user (HTTP Basic), with the password of
         --auth-password-file. A visitor with no right credential gets 401 and
@@ -5248,7 +5252,8 @@ podnet net proxy
     --port PORT
         Port to use when a client omits one. Default: 80.
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --switch SWITCH
         Connect the stack to a switch (unix:/path or tcp://host:port) instead
         of a loopback link, so it reaches stacks on other hosts.
@@ -5366,7 +5371,8 @@ podnet net switch
         the token is the variable PODNET_SWITCH_TOKEN. Each TCP peer must send
         it.
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -5480,7 +5486,8 @@ podnet net tailscale
         PODNET_TAILNET. A host that reaches only port 443 starts tailscaled
         with TS_FORCE_NOISE_443=true.
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -7439,7 +7446,8 @@ podnet warp forward
         The most connections of each listener at the same time. 0: no limit.
         Default: 32.
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -7674,7 +7682,8 @@ podnet warp proxy
     --check
         Check the rules, print them, and exit (0, or 64 for a bad rule).
     --run-for RUN_FOR
-        Stay up for this many seconds instead of until Ctrl-C.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -9292,7 +9301,8 @@ podnet warp h3
         Write the qlog trace of the HTTP/3 events to this file. The transport
         qlog of QUIC goes beside it.
     --run-for SECS
-        Stop after this many seconds instead of when the process ends.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
         uses the same device. Default: warp.json in the state directory (see
@@ -9709,7 +9719,8 @@ podnet wg serve
         The wg-quick file of the server. It holds the private key: keep it at
         mode 0600. Required.
     --run-for SECONDS
-        Stop after this many seconds.
+        Stop this many seconds after the start (a start not done then exits
+        124).
     --flows N
         The TCP flows of the server at one time (held SYNs and open flows).
         Default: 2048.
@@ -9964,7 +9975,8 @@ podnet relay node
         The node stays in the foreground. --detach prints the same document,
         with or without --json.
     --run-for SECONDS
-        Stop after this many seconds (a planned end: no restart).
+        Stop this many seconds after the start (a planned end); a start not
+        done exits 124.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -10371,7 +10383,8 @@ podnet derp node
         online: ticket, server, fingerprint and target. --detach prints the
         same document.
     --run-for SECONDS
-        Stop after this many seconds (a planned end: no restart).
+        Stop this many seconds after the start (a planned end); a start not
+        done exits 124.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -17174,7 +17187,8 @@ INVENTORY
 EXIT STATUS
   0 (success)
       The command completed. A server command (tunnel, serve, share, proxy)
-      exits 0 when it is stopped with Ctrl-C or when --run-for ends.
+      exits 0 when it is stopped with Ctrl-C (also during its start) or when
+      --run-for ends after it is up.
   1 (failure)
       A failure that has no other code. With --check: a check of an origin or
       of the network failed (a bad flag or configuration has its own code).
@@ -17231,8 +17245,10 @@ EXIT STATUS
       tunnel token or a credentials file (as a flag or as a key of the file),
       or a roots file of --ca-file.
   124 (timeout)
-      A time limit ended, as timeout(1) exits. --detach: the instance was not
-      ready in --ready-timeout seconds (it is stopped). podnet send: no
+      A time limit ended, as timeout(1) exits. --run-for ended before the
+      server command was up: --run-for counts from the start of the command,
+      and the line names what the start waits for. --detach: the instance was
+      not ready in --ready-timeout seconds (it is stopped). podnet send: no
       receiver took the code in --timeout seconds. podnet link: the hello did
       not end in 10 s.
   128+N (signal)
@@ -18277,7 +18293,7 @@ The commands:
   connections. When the edge loses one, the others carry the visitors. The edge chooses the connection of
   each request, and one request uses one connection, so more connections do not make one transfer faster.
 * `--qr` prints the public URL as a QR code. `--json` prints JSON lines in place of text lines (see
-  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel after that time.
+  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel that time after the start of the command; a start that is not done then exits 124 ([cli.md](cli.md)).
 * `--service-url URL` changes the provisioning endpoint of the quick tunnel (default
   `https://api.trycloudflare.com`), and `--user-agent TEXT` sets the `User-Agent` that podnet sends when it
   provisions (`docs/protocol.md` section 1).
@@ -21005,7 +21021,8 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
   `PODNET_TURN_USER` and `PODNET_TURN_PASSWORD_FILE`, and a TCP forward over them is refused. A name in the target of a UDP forward resolves with the resolver of this host.
   For UDP through a door that clients choose (SOCKS5 UDP ASSOCIATE) and for names that resolve inside a
   network, use the router ([router.md](router.md), "Doors" and `resolvers`).
-* `--run-for SECONDS` stops after that time.
+* `--run-for SECONDS` stops that time after the start of the command; a start that is not done then exits 124
+  ([cli.md](cli.md)).
 
 ### Names for a client that takes only HOST:PORT
 
@@ -21158,9 +21175,10 @@ podnet relay stop NAME
   connected to the relay: `event` (`ready`), `pair`, `relay`, `target`,
   `expires` and `expires_in`. The node stays in the foreground. `--detach`
   prints the same document and returns.
-* `podnet relay node --run-for SECONDS` stops the node after that time, with
-  exit 0 (a planned end: the supervisor of `--detach` does not start it
-  again).
+* `podnet relay node --run-for SECONDS` stops the node that time after the
+  start of the command, with exit 0 (a planned end: the supervisor of
+  `--detach` does not start it again). A start that is not done then exits
+  124 ([cli.md](cli.md)).
 * `podnet relay connect NAME` waits for `ready`, then copies stdin and stdout.
   A name that is not a valid pair name exits 64.
   A refused session exits 69 with the cause from the node. A refused token
@@ -21309,7 +21327,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   the target still comes.
 * `--json` prints the ready document of the node as one JSON line: `ticket`,
   `server`, `fingerprint` and `target`. `--detach` prints the same document.
-  `--run-for SECONDS` stops the node after that time, with exit 0.
+  `--run-for SECONDS` stops the node that time after the start of the
+  command, with exit 0; a start that is not done then exits 124.
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
   `--to`), 69 when no server takes the node, when the client reaches no node,
   when the target does not answer, or when the session ends with an error,
@@ -21427,7 +21446,8 @@ podnet ssh-relay --server relay.example.net:443 --user podnet \
   "relay"}`.
 * The banner of the relay goes to stderr, with the prefix `[relay]`. `-q` hides it. The line of the URL on
   stdout stays.
-* `--run-for SECONDS` stops the command after that time, with exit 0.
+* `--run-for SECONDS` stops the command that time after its start, with exit 0; a start that is not done then exits
+  124 ([cli.md](cli.md)).
 * `--detach`, `--name` and the other options of [background.md](background.md) work. The ready document
   has the URL. `podnet ps` shows the new URL after each reconnect.
 * `podnet doctor --ssh-relay HOST:PORT --ssh-user USER [--connect-proxy HOST:PORT]` tests the relay with no
@@ -21931,7 +21951,8 @@ or a container that kills each process of its run also ends it.
   1 s doubled to 30 s, but not after exit 64 or 78, and not before the first
   ready. A planned end is not restarted: `--run-for` (and `--stop-after`
   and `--idle-secs` of `share`) end the instance for good (a crash or a
-  kill still restarts it). When the quick-tunnel service refused a provision with a
+  kill still restarts it). `--run-for` counts from the start of each run, and
+  a run whose start is not done then exits 124 ([cli.md](cli.md)). When the quick-tunnel service refused a provision with a
   `Retry-After` (HTTP 429), the next start waits that long (at most 1 h),
   and the run is not a quick failure. After 5 quick failures in sequence it
   runs `podnet.prev` (the binary before the last `podnet update`). A quick
@@ -22471,11 +22492,27 @@ Stop signals: from the ready line (or the `ready` event) of a server
 command on, SIGINT (Ctrl-C), SIGTERM and SIGHUP each start the clean
 shutdown, also during the verify of the public URL and with `--run-for`.
 A stop before the `verified` event gives no `verified` event. The exit
-code is 0. A second signal during the shutdown stops podnet at once. Before
-the ready, each signal has its default action. A detached instance ignores
+code is 0. A second signal during the shutdown stops podnet at once.
+A server command (each command with `--run-for`) takes the stop signals
+also during its start, before the ready: the first signal logs
+`Ctrl-C: stopping` (or `SIGTERM: stopping`) and the command exits 0 at
+once. In a command that does one task and exits (also a server command
+with `--check` or `--stdio`), each signal has its default action. A detached instance ignores
 SIGHUP. When the parent ignores SIGHUP (`nohup`), podnet ignores it too.
 A closed stdout or stderr (a pipe whose reader exited) does not stop the
 shutdown: podnet drops a log line that it cannot write.
+
+`--run-for SECONDS` counts from the start of the command, also over the
+start: the dial of the quick-tunnel service, the edge, a relay or a peer.
+When the time ends before the command is up (its ready line), the command
+exits 124 with one line that names what the start waits for, for example
+`--run-for 5 s ended before tunnel was up; it waited for a session to
+198.41.200.53:7844 through the relay https://192.0.2.1 (for 11 s)`. During
+the start, one line each 10 s names the same step. The tests
+`a_stop_signal_during_the_start_is_a_clean_stop` and
+`run_for_ends_a_start_that_is_not_done_with_124` (`tests/start_guard.rs`)
+start `tunnel`, `share` and `connect` against a stand-in that does not let
+the start end.
 `podnet pod` gives a stop signal to its program and exits with the status
 of the program ([pods.md](pods.md)).
 

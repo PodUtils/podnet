@@ -69,7 +69,7 @@ pub(crate) struct ForwardArgs {
     /// the way out of the process (--proxy, the variables, else direct).
     #[arg(long, value_name = "SPEC")]
     network: Option<String>,
-    /// Stop after this many seconds.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     run_for: Option<u64>,
 }

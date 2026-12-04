@@ -11,7 +11,6 @@ use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::Result;
 
@@ -55,11 +54,11 @@ pub(crate) async fn run(
     println!("{}", podnet::warp::h3::line());
     // A caller reads the address before the client starts: flush it now.
     let _ = std::io::stdout().flush();
-    match run_for {
-        Some(secs) => {
-            let _ = tokio::time::timeout(Duration::from_secs(secs), listener.serve_forever()).await;
-        }
-        None => listener.serve_forever().await,
+    // T-739: --run-for counts from the start of the command, and a stop
+    // signal is a clean stop, as in each other server command.
+    tokio::select! {
+        _ = listener.serve_forever() => {}
+        _ = crate::cli::signals::sleep_or_signal(run_for) => {}
     }
     Ok(())
 }

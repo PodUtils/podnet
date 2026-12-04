@@ -400,7 +400,7 @@ The commands:
   connections. When the edge loses one, the others carry the visitors. The edge chooses the connection of
   each request, and one request uses one connection, so more connections do not make one transfer faster.
 * `--qr` prints the public URL as a QR code. `--json` prints JSON lines in place of text lines (see
-  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel after that time.
+  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel that time after the start of the command; a start that is not done then exits 124 ([cli.md](cli.md)).
 * `--service-url URL` changes the provisioning endpoint of the quick tunnel (default
   `https://api.trycloudflare.com`), and `--user-agent TEXT` sets the `User-Agent` that podnet sends when it
   provisions (`docs/protocol.md` section 1).

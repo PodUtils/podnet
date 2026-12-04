@@ -99,12 +99,33 @@ pub fn base_host() -> Host {
 /// and the services (the controls of the shares). A refused registration
 /// that a new start can fix gets one more start ([`again`]).
 pub async fn start(config: Config) -> Result<(TunnelHandle, Arc<ServiceRuntime>)> {
+    crate::detach::progress::plan(start_plan(&config));
     let tunnel = match config.credentials {
         crate::config::Credentials::Quick => crate::hop::TunnelKind::Quick,
         _ => crate::hop::TunnelKind::Named,
     };
     let wait = pod_core::backoff::backoff(AGAIN_ROUND);
     again(tunnel, wait, || start_once(config.clone())).await
+}
+
+/// The words of the plan of a start (T-739): the quick tunnel from its
+/// service, then the edge legs in their order.
+fn start_plan(config: &Config) -> String {
+    let legs = match leg_plan(config.protocol, config.transport) {
+        Ok(plan) => plan
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+        Err(_) => "an edge leg".to_string(),
+    };
+    match config.credentials {
+        crate::config::Credentials::Quick => format!(
+            "a quick tunnel from {}, then the registration of an edge leg ({legs})",
+            config.service_url
+        ),
+        _ => format!("the registration of an edge leg ({legs})"),
+    }
 }
 
 /// The round of `pod_core::backoff` of the wait before the second start:
@@ -285,6 +306,10 @@ struct SystemResolver;
 impl SystemSrv for SystemResolver {
     fn srv<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<(String, u16)>, Failure>> {
         Box::pin(async move {
+            // T-739: a slow start names the lookup.
+            let _step = crate::detach::progress::waiting_for(format!(
+                "the SRV record {name} from the system resolver"
+            ));
             system_srv(name)
                 .await
                 .map_err(|e| failure(Stage::Dns, Class::Unavailable, e))
@@ -354,6 +379,11 @@ impl Dial for RelayDial {
             let limit = deadline
                 .saturating_duration_since(tokio::time::Instant::now())
                 .max(Duration::from_secs(1));
+            // T-739: a slow start names the session through the relay.
+            let _step = crate::detach::progress::waiting_for(format!(
+                "a session to {addr} through the relay {}",
+                relay.url()
+            ));
             let io = relay
                 .connect(*addr, limit)
                 .await

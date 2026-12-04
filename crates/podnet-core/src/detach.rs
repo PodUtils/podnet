@@ -749,6 +749,7 @@ pub fn previous_of(path: &Path) -> PathBuf {
 mod copy;
 pub mod foreground;
 pub use foreground::register;
+pub mod progress;
 /// The supervisor of a detached child (issue 73). It has no async runtime.
 mod supervise;
 
