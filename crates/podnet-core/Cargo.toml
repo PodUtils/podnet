@@ -24,7 +24,7 @@ path = "src/lib.rs"
 # context, of PodUtils/podcrates at the git tag of the root.
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0" }
 pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0" }
-pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["ech"] }
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["ech", "hybrid"] }
 # The CONNECT client of `connect` (T-473): the dial of PodUtils/podcrates,
 # with its blocking form for `connect_tunnel`.
 pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["blocking", "ech"] }

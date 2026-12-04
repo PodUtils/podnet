@@ -2930,7 +2930,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:164` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:167` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -3768,7 +3768,7 @@ cfb reads the document to qualify a host. The keys must not change within schema
 
 ## Premise
 
-- Read: `src/doctor.rs:296` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
+- Read: `src/doctor.rs:311` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
 - Read: `podnet doctor` has `--samples` and `--timeout` (`src/cli/cmd/host.rs`). It has no `--quick`. The default budget of the samples is 10 s (`Options::budget`).
 - Not measured: the time of a full run on a host with no egress.
 
@@ -3805,7 +3805,7 @@ Ask A-C-10 (P1): "A fixed JSON schema of the egress lanes for the node probe of 
 
 ## Premise
 
-- Read: `src/doctor.rs:266` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
+- Read: `src/doctor.rs:281` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
 - Read: the verdict words of the doctor are `ok`, `no` and others (`Verdict::name`). The lanes use `ok`, `fail` and `unknown`, so a map is necessary.
 - `ws_upgrade` has no probe now. `proxy` is the row of the proxy (T-184).
 
@@ -12928,7 +12928,7 @@ supervisor for the seccomp backend, no network stack for the netns backend).
 ## Premise
 
 - Read: `podnet pod` goes to `podnet_netns::main_with_args` before the command line is parsed
-  (`src/main.rs:111`). The signal handlers of `src/cli/signals.rs` do not run for it.
+  (`src/main.rs:114`). The signal handlers of `src/cli/signals.rs` do not run for it.
 - Read: the backends install no handler for SIGTERM, SIGINT or SIGHUP. The netns reaper only ignores SIGINT and SIGQUIT
   for itself (`crates/podnet-netns/src/netns/mod.rs:194`). The seccomp supervisor (`supervise_pod`,
   `crates/podnet-netns/src/seccomp/mod.rs:71`) has none. The default action ends podnet and the program stays.
@@ -13007,7 +13007,7 @@ unknown action (`"default":"allow"`) also exits 1.
 ## Premise
 
 - Read: `src/cli/cmd/runtime.rs:165` calls `Policy::load(&file)?` and gives the error no class: exit 1. The same
-  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:60` turns into exit
+  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:63` turns into exit
   78. Thus one loader has two classes.
 - Read: the `--help` of `rules check` says it exits 78 when a rule is unreachable. That case is right
   (`src/cli/cmd/runtime.rs:205` gives `Fault::Config`). The bad file is the other case.
@@ -13986,7 +13986,7 @@ Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
   quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:178`: "69 when a service or a
   network path is not available (no edge leg worked)".
-- `docs/doctor.md:58` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
+- `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
 
 `bench` has the same case ("no request worked": exit 1). Also, `podnet doctor --help` lists the legs "quic, http2,
@@ -13996,7 +13996,7 @@ the relay leg works gives exit 0.
 ## Premise
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
-  `Report::ok` (`src/doctor.rs:298`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
+  `Report::ok` (`src/doctor.rs:313`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
@@ -14012,7 +14012,7 @@ the relay leg works gives exit 0.
 1. `src/manual/facts.rs:222` and `docs/cli.md:178` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -14208,7 +14208,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 ## Premise
 
 - Read: `src/cli/opts.rs:329` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
-  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:111`),
+  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:114`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
 - The code is podnet's own. Not measured: whether the pod uses the pins at all (the manual says "all commands").
@@ -19594,7 +19594,7 @@ cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
-**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:165` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
+**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:169` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -21402,6 +21402,67 @@ cargo deny --locked check advisories licenses bans sources
 and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 writes the notices (8 lines name
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
+
+# T-753: TLS: the hybrid group X25519MLKEM768 first in the provider of podnet, and the key exchange in podnet doctor
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), "Each consumer of pod-tls": "pod-tls
+(PodUtils/podcrates@T-2101): `pod_tls::crypto::hybrid_first(provider)` (feature `hybrid`) puts X25519MLKEM768 first in a provider of ring.
+podnet, podvm, podrunner: turn on the feature `hybrid` and give
+`Arc::new(pod_tls::crypto::hybrid_first(rustls::crypto::ring::default_provider()))` to the context." And: "pod-tls
+(PodUtils/podcrates@T-2101): `Context::group_taken(name)` and `pod_tls::groups::Taken::of(conn)` name the key exchange \"hybrid\" or
+\"classical\". podssh doctor and podnet doctor: show this line."
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each TLS client and server of podnet runs on the provider of ring, which has no post-quantum group. A key exchange that
+a recorder keeps now can be broken later. `pod-tls` `v0.89.0` gives the hybrid group X25519MLKEM768 for a provider of
+ring, and the name of the group of a connection.
+
+## Premise
+
+- Read: the module `crypto::hybrid` (`hybrid_first`) and `groups` (`Taken`) of `pod-tls` (podcrates `v0.89.0`), the
+  release notes of `v0.89.0` (the test target tls_hybrid of pod-tls: the pure provider and ring, each direction, a HelloRetryRequest, Go's
+  `crypto/tls`).
+- podnet built `rustls::crypto::ring::default_provider()` at eleven places outside the tests: the shared `Context`
+  (`crates/podnet-core/src/trust.rs`), the provider of the process (`net::init_crypto`), the carriers `tcp` and `trojan`,
+  the cover, the roads `juicity` and `tuic`, the stand-in of WARP over HTTP/3, the doctor, and the ACME listener and the
+  origin of `podnet-serve`.
+- The doctor built its client with `ClientConfig::builder()`, the provider of the process. A configuration that a
+  command builds before `init_crypto` fixes the provider of the process to another one (measured: the test below gave
+  `classical` with a hybrid server when other tests ran first).
+
+## Approach
+
+1. The feature `hybrid` of `pod-tls` in `Cargo.toml` and `crates/podnet-core/Cargo.toml`.
+2. `net::tls_provider()` gives `hybrid_first(ring)`. `init_crypto` installs it; `main` calls `init_crypto` before any
+   command. Each production place takes `tls_provider()`; the tests keep ring.
+3. The doctor builds its clients on the provider of the `Context`. `TlsResult::exchange` holds the `Taken` of a
+   handshake that ended; the text report gives `key exchange GROUP (KIND)` under the line `tls`, and `--json` gives
+   `tls.key_exchange` (`group`, `kind`).
+4. A table test: the client of the doctor against a server of each provider.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- doctor::
+```
+
+## Done
+
+2026-12-04, the commit of this entry. podnet offers X25519MLKEM768 first, with an X25519 share in the same hello, in
+each TLS client and server; `podnet doctor` names the key exchange of each handshake.
+
+- Test: `doctor::tls_check::tests::the_doctor_names_the_key_exchange_of_its_handshake` (`src/doctor/tls_check.rs`): a
+  server on the provider of podnet gives `key exchange X25519MLKEM768 (hybrid)`, a server on ring alone gives `key
+  exchange X25519 (classical)`. `cargo test -p podnet --lib -- doctor::`: 45 passed.
+- Control: with `tls_provider()` as ring alone, the row of the hybrid server fails (`left: "classical", right:
+  "hybrid"`).
+- `docs/doctor.md` gives the line and the JSON key (within schema 1).
 
 # T-754: link: take the words and the quick end of pod-link; remove the stopgaps of T-717, T-718, T-719 and T-723
 

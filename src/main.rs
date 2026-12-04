@@ -55,6 +55,9 @@ fn main() {
     // LOG-1: a panic writes the backtrace, the versions and the last
     // events, under the bound and with redaction at write time.
     podnet::crashlog::install_from_env();
+    // PodUtils/podcrates@T-2101: the provider of the process (the hybrid
+    // group first) before the first TLS configuration of any command.
+    podnet::init_crypto();
     // EGRESS-4: the policy of the deployment is the one that classifies a
     // destination, and it is installed before the first dial.
     if let Err(err) = podnet::policy::install_from_env() {

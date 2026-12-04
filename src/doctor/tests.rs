@@ -74,6 +74,7 @@ fn path(id: &'static str, host: &str, port: u16, ok: bool) -> Path {
             verdict: Verdict::Ok,
             issuer: None,
             detail: "ok".into(),
+            exchange: None,
         }),
         dns: None,
     }

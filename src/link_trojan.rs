@@ -154,7 +154,7 @@ pub fn tls_config(chain: &Path, key: &Path) -> Result<Arc<rustls::ServerConfig>>
     }
     let private = PrivateKeyDer::from_pem_slice(&read(key)?)
         .map_err(|e| bad(key, format!("holds no PEM private key: {e}")))?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let tls = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| usage(format!("--service {NAME}: TLS 1.3: {e}")))?

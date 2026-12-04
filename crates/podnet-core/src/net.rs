@@ -333,10 +333,19 @@ pub async fn bind_tcp(addr: std::net::SocketAddr) -> Result<tokio::net::TcpListe
     Ok(listener)
 }
 
+/// The TLS provider of podnet: ring, with the hybrid group X25519MLKEM768
+/// of `pod-tls` first (`pod_tls::crypto::hybrid_first`, feature `hybrid`;
+/// PodUtils/podcrates@T-2101). The first hello also holds an X25519 share:
+/// a peer that does not know the hybrid group takes X25519 with no retry.
+pub fn tls_provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
+    pod_tls::crypto::hybrid_first(tokio_rustls::rustls::crypto::ring::default_provider())
+}
+
+/// Install [`tls_provider`] as the provider of the process, once.
 pub fn init_crypto() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let _ = tls_provider().install_default();
     });
 }
 

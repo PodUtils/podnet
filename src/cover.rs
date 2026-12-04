@@ -594,7 +594,7 @@ pub async fn run(
     key_pem: Vec<u8>,
     cover: Arc<Cover>,
 ) -> anyhow::Result<()> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let acceptor =
         pod_tls::server::acceptor(provider, &cert_pem, &key_pem, &[pod_tls::server::HTTP1])
             .map_err(|e| config_fault(format!("the certificate or the key: {e}")))?;
