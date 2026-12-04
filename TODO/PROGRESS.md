@@ -6,9 +6,9 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.22` (tag at `f046207`; notes in `docs/releases/`; hand-off in COORD-175 #892). `main`
-  holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880); the
-  version is `0.4.0-beta.23`; its release runs through `[gh action] requested` issues (`TODO/issues.md`).
+- Newest release: `v0.4.0-beta.23` (tag at `bce9604`; notes in `docs/releases/`; hand-off in COORD-177 #904). It
+  holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880). Each
+  run goes through a `[gh action] requested` issue (`TODO/issues.md`).
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.88.0` (T-732): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
@@ -43,7 +43,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.23` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.24` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work

@@ -499,7 +499,7 @@
 798 issue closed
 799 issue closed
 800 issue closed
-801 issue open
+801 issue closed
 802 issue closed
 803 issue open
 804 issue closed
@@ -590,7 +590,7 @@
 889 issue closed
 890 issue closed
 891 issue closed
-892 issue open
+892 issue closed
 893 issue closed
 894 issue closed
 895 issue closed
@@ -598,7 +598,8 @@
 897 issue closed
 898 issue closed
 899 issue open
-900 issue open
-901 issue open
-902 issue open
-903 issue open
+900 issue closed
+901 issue closed
+902 issue closed
+903 issue closed
+904 issue open

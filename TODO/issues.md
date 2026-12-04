@@ -485,7 +485,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #798 | [qa 0.4.0-beta.21] pod: --log-format json does not apply; the lines of the pod stay plain text | closed: T-632 done (`62e7195`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-632 |
 | #799 | COORD-141: hosted-sessions role table and startup flags for Gemini / Antigravity Cloud (to podcrates) | closed (done: podcrates v0.87.0 carries the role table; `docs/hosted-sessions.md` has it) | none |
 | #800 | COORD-142: QA beta.21 follow-ups for pod-proxy, pod-derp, pod-core and pod-warp (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-623, T-625, T-626, T-630) | none |
-| #801 | COORD-143: podnet v0.4.0-beta.21 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions) | none |
+| #801 | COORD-143: podnet v0.4.0-beta.21 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.23, COORD-177 #904) | none |
 | #802 | COORD-144: pod-warp idle MASQUE reset detection (T-414) and quick-tunnel ha_connections default (T-488) (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-414, T-488) | none |
 | #803 | COORD-145: pod-services irc road entry and multi-vantage watch schedule for third-party roads (T-368, #489) (to podcrates) | open (a COORD issue between sessions; ask 1 is answered by podcrates `v0.88.0` and taken in T-368; ask 2, the watch runs from a second network, waits) | none |
 | #804 | COORD-146: pod-warp L4 Stream 0 cf-connect-ip bootstrap (#140) and WarpAccount paid types (#407) (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-002, T-210) | none |
@@ -571,7 +571,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #889 | [gh action] requested: live on `113a9e8`, the candidate of `v0.4.0-beta.23` | closed: live 47271690523 failed at the nested WARP session of `docs/target-environment.md` (a race of the block: T-742) | T-742 |
 | #890 | [gh action] requested: issue-sync (not a dry run) on `113a9e8` | closed: issue-sync 47271690911 passed | none |
 | #891 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `113a9e8` | closed: `ci` and `live` failed on `113a9e8` (T-742, T-743); a new request replaces it | none |
-| #892 | COORD-175: podnet v0.4.0-beta.22 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #892 | COORD-175: podnet v0.4.0-beta.22 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.23, COORD-177 #904) | none |
 | #893 | [gh action] requested: ci on `51f2665`, the candidate of `v0.4.0-beta.23` (T-743) | closed: ci 47281317844 failed in `test`, `features`, `restricted-host` and `no-loopback` (the llms files: T-744) | T-743, T-744 |
 | #894 | [gh action] requested: live on `51f2665`, the candidate of `v0.4.0-beta.23` (T-742) | closed: live 47281317853 failed at one block of `docs/maintenance.md` (the forge service answered 403: T-744) | T-742, T-744 |
 | #895 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `51f2665` (replaces #891) | closed: the gate stopped (ci failed on `51f2665`); a new request replaces it | none |
@@ -579,9 +579,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #897 | [gh action] requested: live on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | closed: live 47290493726 passed | T-744 |
 | #898 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `ff1c38c` (replaces #895) | closed: the dry run 47295009031 failed in `notes` and `gate / lane` (T-745); a new request replaces it | T-745 |
 | #899 | COORD-176: watch.py and runs.py: a second path (gh api) when forge.web.pkgforge.dev refuses a read (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
-| #900 | [gh action] requested: ci on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
-| #901 | [gh action] requested: live on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
-| #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
-| #903 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `bce9604` (replaces #898) | open (a request to the operator) | none |
+| #900 | [gh action] requested: ci on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: ci 47303998871 passed | T-745 |
+| #901 | [gh action] requested: live on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: live 47303999209 passed | T-745 |
+| #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: deny 47303999038 passed | T-745 |
+| #903 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `bce9604` (replaces #898) | closed: the dry run 47317348609, the publish 47325577328, the release run on the tag 47325658130 and release-proofs 47332091247 passed | none |
+| #904 | COORD-177: podnet v0.4.0-beta.23 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
