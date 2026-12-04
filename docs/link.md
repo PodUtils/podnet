@@ -22,9 +22,11 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 ```
 
 * `link listen ADDRESS --allow FILE` binds the address through the carrier. It prints the address (for the unix carrier: the
-  path and its mode, 0600), the fingerprint of this install and the size of the allow list. A TCP carrier (`tcp`, `ws`, `h2`)
-  whose bind the host refuses exits 69 with one line: the address, the cause and the step (a port above 1023 for a port below
-  1024; else the unix carrier). `--service NAME=TARGET` (repeat it,
+  path and its mode, 0600), the fingerprint of this install and the size of the allow list. A carrier with an IP address
+  whose bind the host refuses exits 69 with one line: the address, the cause and the step. A TCP carrier (`tcp`, `ws`, `h2`,
+  `poll`, `sse`, `chunked`, `httppoll`) gets a port above 1023 for a port below 1024, another port for a port in use, else the
+  unix carrier. A UDP carrier (`quic`, `udp`, `dns`) gets the same steps for a port, else a TCP carrier or the unix carrier.
+  This is also true for each door of `--resume`. `--service NAME=TARGET` (repeat it,
   16 at most) sets where the streams of the service NAME go; `--to TARGET` is `--service raw=TARGET`. A TARGET is `host:port` or
   `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
   listener at a live address exits 69. A regular file at the address exits 64 and stays. A stale socket file is replaced.
@@ -424,7 +426,7 @@ code is `src/link_query.rs`. The command checks the query first, before it opens
 | Name | Address | What it is |
 | --- | --- | --- |
 | `unix` | a path (1 to 107 bytes), or `unix:PATH` | A stream over `AF_UNIX`. The socket has the mode 0600. The uid of the peer is checked. It needs no network. |
-| `memory` | a name | Two ends in one process, with a ring for each direction. A full ring blocks the writer. It is for tests and for programs that embed the link. |
+| `memory` | a name | Two ends in one process, with a ring for each direction. A full ring blocks the writer. It is for tests and for programs that embed the link: no other process reaches a memory listener (a dial of `link dial` exits 69, `no listener at NAME`), and `link listen --carrier memory` waits with no warning. |
 | `tcp` | `KEY@HOST:PORT` to dial, `IP:PORT` to listen | TCP with TLS 1.3 and a pinned Ed25519 key (T-268). Build feature `tcp`. See "The TCP carrier". |
 | `ws` | `KEY@wss://HOST[:PORT]/PATH` to dial, `IP:PORT` to listen | A WebSocket over TLS 1.3 and a pinned Ed25519 key (T-269). Build feature `ws`. See "The WebSocket carrier". |
 | `h2` | `KEY@https://HOST[:PORT]/PATH` to dial, `IP:PORT` to listen | One POST of HTTP/2 over TLS 1.3 and a pinned Ed25519 key (T-270). Build feature `h2`. See "The HTTP/2 carrier". |
@@ -473,6 +475,8 @@ Build with `--features tcp`. `pod-link` of PodUtils/podcrates does the work (`po
   that the listener proves must also be in the allow list of the dialer (`--peer` or `--allow`).
 * A key that is not pinned exits 77, at the dialer and at the listener. The line names the key one time, in the `SHA256:` form, and
   the next step. The listener names the key that it refused on stderr and keeps its door open. A host that denies the socket (`EACCES`) exits 69: it is not a refused key.
+  The line of a dial says that this host refuses the socket, and gives the step: the unix carrier, or a way out through
+  `--proxy`. The same is true for `ws`, `h2` and the poll carriers.
 * There is no plaintext mode. The carrier always runs TLS, also on a loopback bind. So the rule "a public bind with `--plaintext` exits
   68" has no case, and `link listen` has no `--plaintext` flag.
 

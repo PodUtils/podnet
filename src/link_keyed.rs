@@ -136,7 +136,10 @@ fn off(name: &str) -> anyhow::Error {
 /// Listen at `address` through `carrier`: the host check, then the bind.
 pub async fn listen_on<C: Carrier>(carrier: &C, address: &str) -> anyhow::Result<Door> {
     carrier.available().map_err(carrier_fault)?;
-    let listener = carrier.listen(address).await.map_err(carrier_fault)?;
+    let listener = carrier
+        .listen(address)
+        .await
+        .map_err(crate::link::listen_fault)?;
     Ok(Door::from_listener(listener))
 }
 

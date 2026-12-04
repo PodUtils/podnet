@@ -7,11 +7,13 @@
 use pod_link::{CarrierError, CarrierErrorKind};
 use pod_tls::peer::{refusal, Refusal};
 
-/// The side of a handshake: the side that dials, or the side that accepts.
+/// The side of a handshake: the side that dials, or the side that accepts;
+/// or the bind of a door, which has no peer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Dial,
     Accept,
+    Bind,
 }
 
 /// What the user acts on: a key that a handshake refused (exit 77), or a
@@ -62,34 +64,65 @@ impl std::fmt::Display for Stepped {
 impl std::error::Error for Stepped {}
 
 /// The next step for `error` on `side`, when podnet has one: a refused key
-/// (T-719), or an ICMP error of the peer of a dial (T-718: a closed port,
-/// no route).
+/// (T-719), an ICMP error of the peer of a dial (T-718: a closed port, no
+/// route), or a socket of a dial that the host refused (GitHub #947). A
+/// bind has no step here: `link listen` gives the step of a bind (#948).
 pub fn step(error: &CarrierError, side: Side) -> Option<Step> {
-    let key = match (error.kind, side) {
-        (CarrierErrorKind::Refused, _) => match (refusal(error)?, side) {
-            (Refusal::Unpinned(_), Side::Dial) => {
-                "the listener proved another key: check the key of the address and --peer"
-            }
-            (Refusal::Unpinned(_), Side::Accept) => {
-                "the allow list does not hold the key: add it to the file of --allow to admit it"
-            }
-            (Refusal::NotEd25519, _) => "the peer is not a podnet link",
-        },
-        (CarrierErrorKind::KeyRefused, Side::Dial) => {
+    if side == Side::Bind {
+        return None;
+    }
+    let refused = match error.kind {
+        CarrierErrorKind::Refused => refusal(error),
+        _ => None,
+    };
+    let key = match (error.kind, refused, side) {
+        (CarrierErrorKind::Refused, Some(Refusal::Unpinned(_)), Side::Dial) => {
+            "the listener proved another key: check the key of the address and --peer"
+        }
+        (CarrierErrorKind::Refused, Some(Refusal::Unpinned(_)), _) => {
+            "the allow list does not hold the key: add it to the file of --allow to admit it"
+        }
+        (CarrierErrorKind::Refused, Some(Refusal::NotEd25519), _) => {
+            "the peer is not a podnet link"
+        }
+        (CarrierErrorKind::KeyRefused, _, Side::Dial) => {
             "add the fingerprint of this install to the allow list of the listener; podnet link status prints it"
         }
-        (CarrierErrorKind::KeyRefused, Side::Accept) => {
+        (CarrierErrorKind::KeyRefused, _, _) => {
             "the dialer pins another key; give it the fingerprint of this install in its address; podnet link status prints it"
         }
-        _ => return reach(error).map(Step::Reach),
+        // A `Refused` with no refusal of a key: the host refused the socket.
+        _ => return reach(error, side).map(Step::Reach),
     };
     Some(Step::Key(key))
 }
 
-/// The step for an ICMP error of the peer, the direct source of `error`.
-fn reach(error: &CarrierError) -> Option<&'static str> {
+/// The step of a socket of a dial that the host refused (EACCES, EPERM).
+pub const DENIED_STEP: &str = "this host refuses the socket (a seccomp or LSM rule, or a policy of the host), so no peer refused this end; give the unix carrier, or a way out through --proxy (podnet net doctor)";
+
+/// The first I/O error of the chain of `error`: the direct source, or the
+/// cause under a failure of a crate (`pod_core::Failure`).
+fn io_of(error: &CarrierError) -> Option<&std::io::Error> {
     use std::error::Error as _;
-    let io = error.source()?.downcast_ref::<std::io::Error>()?;
+    let mut next = error.source();
+    while let Some(e) = next {
+        if let Some(io) = e.downcast_ref::<std::io::Error>() {
+            return Some(io);
+        }
+        next = e.source();
+    }
+    None
+}
+
+/// The step for an ICMP error of the peer, or for a socket that the host
+/// refused, from the I/O error of the chain of `error`.
+fn reach(error: &CarrierError, side: Side) -> Option<&'static str> {
+    let io = io_of(error)?;
+    // On the unix carrier an EACCES is the mode of the socket file.
+    let denied = io.kind() == std::io::ErrorKind::PermissionDenied;
+    if denied && side == Side::Dial && error.carrier != "unix" {
+        return Some(DENIED_STEP);
+    }
     match io.kind() {
         std::io::ErrorKind::ConnectionRefused => Some(
             "no listener answers at the port: check the address and the port, and that podnet link listen runs there",
@@ -119,7 +152,47 @@ mod tests {
             "the TLS handshake with h:1",
             Refusal::Unpinned(key),
         );
-        let cases: [(CarrierError, Side, Option<&str>); 7] = [
+        let failure = |e: Error| {
+            CarrierError::with_source(
+                "tcp",
+                CarrierErrorKind::Refused,
+                "connect to 127.0.0.1:7300 through direct",
+                pod_core::Failure::io(pod_core::Stage::Connect, "connecting to 127.0.0.1:7300", e),
+            )
+        };
+        let bind = || {
+            let addr = "127.0.0.1:81".parse().unwrap();
+            CarrierError::bind("quic", addr, Error::from(ErrorKind::PermissionDenied))
+        };
+        let cases: [(CarrierError, Side, Option<&str>); 12] = [
+            // GitHub #947: the host refused the socket of a dial (EACCES,
+            // EPERM), under a failure of a crate or as the direct source.
+            (
+                failure(Error::from_raw_os_error(libc::EACCES)),
+                Side::Dial,
+                Some("this host refuses the socket"),
+            ),
+            (
+                io(ErrorKind::PermissionDenied),
+                Side::Dial,
+                Some("this host refuses the socket"),
+            ),
+            (
+                failure(Error::from(ErrorKind::PermissionDenied)),
+                Side::Accept,
+                None,
+            ),
+            (
+                CarrierError::io(
+                    "unix",
+                    "connect /run/x.sock",
+                    Error::from(ErrorKind::PermissionDenied),
+                ),
+                Side::Dial,
+                None,
+            ),
+            // A refused bind gets the step of `link listen` (#948).
+            (bind(), Side::Bind, None),
             (
                 io(ErrorKind::ConnectionRefused),
                 Side::Dial,

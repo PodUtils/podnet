@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use clap::Args;
@@ -24,6 +25,17 @@ use crate::cli::signals::shutdown_signal;
 
 /// The most links that a listener serves at one time.
 const MAX_LINKS: usize = 64;
+
+/// The first pause after a failed accept, and the longest (GitHub #944).
+const FIRST_PAUSE: Duration = Duration::from_millis(100);
+const LONGEST_PAUSE: Duration = Duration::from_secs(5);
+
+/// The pause after a failed accept: [`FIRST_PAUSE`] after a good accept
+/// (`None`), two times the last pause after a failure, at most
+/// [`LONGEST_PAUSE`]. A door that fails each time does not spin.
+fn pause_after(last: Option<Duration>) -> Duration {
+    last.map_or(FIRST_PAUSE, |p| (p * 2).min(LONGEST_PAUSE))
+}
 
 #[derive(Args, Debug)]
 pub(crate) struct ListenArgs {
@@ -178,6 +190,7 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
     podnet::detach::ready(doc);
     let slots = Arc::new(Semaphore::new(MAX_LINKS));
     let settings = args.carrier.link_settings();
+    let mut pause = None;
     loop {
         let Ok(slot) = slots.clone().acquire_owned().await else {
             return Ok(());
@@ -219,6 +232,7 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
         };
         match accepted {
             Ok((link, proved)) => {
+                pause = None;
                 let held = held(args.carrier.carrier.clone(), address.clone());
                 tokio::spawn(async move {
                     serve(link, proved, held).await;
@@ -226,7 +240,13 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
                 });
             }
             Err(err) => {
-                tracing::warn!(error = %podnet::exit::text(&err), "a peer could not connect")
+                tracing::warn!(error = %podnet::exit::text(&err), "a peer could not connect");
+                let wait = pause_after(pause);
+                pause = Some(wait);
+                tokio::select! {
+                    _ = shutdown_signal() => return Ok(()),
+                    _ = tokio::time::sleep(wait) => {}
+                }
             }
         }
     }
@@ -331,5 +351,27 @@ async fn serve(link: Link, proved: Option<PublicKey>, held: Held) {
     match podnet::link_split::lost(&link) {
         Some(why) => eprintln!("podnet: peer gone       {shown}: {why}"),
         None => println!("podnet: peer gone       {shown}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GitHub #944: the pause after each failed accept in a row, and after a
+    /// good accept.
+    #[test]
+    fn the_pause_after_a_failed_accept_grows_and_has_a_limit() {
+        let ms = Duration::from_millis;
+        let cases = [
+            (None, ms(100)),
+            (Some(ms(100)), ms(200)),
+            (Some(ms(1600)), ms(3200)),
+            (Some(ms(3200)), ms(5000)),
+            (Some(ms(5000)), ms(5000)),
+        ];
+        for (last, want) in cases {
+            assert_eq!(pause_after(last), want, "{last:?}");
+        }
     }
 }

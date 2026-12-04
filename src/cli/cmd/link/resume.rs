@@ -271,7 +271,9 @@ pub(super) async fn listen(
     let mut opened = Vec::new();
     for (name, at) in &plan.rungs {
         let carrier = podnet::link_split::half(name, &args.tune, me, allow, &args.options(), None)?;
-        let door = podnet::link::listen(&*carrier, at).await?;
+        let door = podnet::link::listen(&*carrier, at)
+            .await
+            .map_err(|err| super::bind_words(name, err, at))?;
         opened.push((name.clone(), carrier, door));
     }
     let (sent, taken) = mpsc::channel(64);
