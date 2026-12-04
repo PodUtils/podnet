@@ -95,9 +95,12 @@ podnet --ca-file /etc/corp-root.pem warp register
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can
 read (for example `/etc/ssl/certs/ca-certificates.crt`), and the Mozilla
 roots compiled into podnet. `podnet status` shows the roots in `tls_roots`. See
-`SECURITY.md`. A file of `--ca-file` or `SSL_CERT_FILE` that podnet cannot use
-(missing, unreadable, or with no certificate) stops each command before any
-work, with exit 78 and one line that names the file and the cause.
+`SECURITY.md`. A file of `--ca-file` that podnet cannot use (missing,
+unreadable, or with no certificate) stops each command before any work, with
+exit 78 and one line that names the file and the cause. A file of
+`SSL_CERT_FILE` that podnet cannot use gives the same line and exit 78 in each
+command that opens a TLS connection. A command that opens none does not read
+the file.
 
 ## Encrypted ClientHello (ECH)
 

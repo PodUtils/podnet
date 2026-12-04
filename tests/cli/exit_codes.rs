@@ -77,10 +77,8 @@ fn bad_flag_values_are_usage_errors() {
             "possible values",
         ),
         (&["tunnel", "--port", "0"], "1..=65535"),
-        (
-            &["tunnel", "--unix", "/nonexistent/x.sock"],
-            "--unix /nonexistent/x.sock",
-        ),
+        // A missing --unix socket is 66 (GitHub #878):
+        // a_unix_origin_that_is_missing_or_not_a_socket_has_one_code.
         (&["tunnel", "--tcp", "bogus"], "--tcp bogus"),
         (&["tunnel", "--tcp", "127.0.0.1:0"], "--tcp 127.0.0.1:0"),
         (&["tunnel", "--url", "http://127.0.0.1:0"], "the port 0"),
@@ -557,49 +555,52 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
     }
 }
 
-/// GitHub #874 (T-734): a roots file that cannot be used, from `--ca-file`
-/// or from `SSL_CERT_FILE`, stops each command before any work with exit 78
-/// and one line that names the source and the file. Before, the file of
-/// `SSL_CERT_FILE` gave 69 and "is not a WebSocket URL".
+/// GitHub #874 (T-734): a roots file that cannot be used gives exit 78 and
+/// one line that names the source and the file: `--ca-file` before any
+/// work, `SSL_CERT_FILE` in each command that opens a TLS connection. A
+/// command that opens none (`status`) does not stop on the variable.
+/// Before, the file of `SSL_CERT_FILE` gave 69 and "is not a WebSocket
+/// URL" in `connect`, and 1 in `bench`.
 #[test]
 fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing.pem");
     let empty = dir.path().join("empty.pem");
     std::fs::write(&empty, "no certificate here\n").unwrap();
-    let commands: [&[&str]; 3] = [
-        &["connect", "wss://nx.invalid/x", "-L", "tcp://127.0.0.1:0"],
-        &["bench", "https://nx.invalid/", "--duration", "1"],
-        &["status"],
+    let connect: &[&str] = &["connect", "wss://nx.invalid/x", "-L", "tcp://127.0.0.1:0"];
+    let bench: &[&str] = &["bench", "https://nx.invalid/", "--duration", "1"];
+    let status: &[&str] = &["status"];
+    let rows: [(&str, &[&str], i32); 6] = [
+        ("--ca-file", connect, 78),
+        ("--ca-file", bench, 78),
+        ("--ca-file", status, 78),
+        ("SSL_CERT_FILE", connect, 78),
+        ("SSL_CERT_FILE", bench, 78),
+        ("SSL_CERT_FILE", status, 0),
     ];
     let mut faults = Vec::new();
     for file in [&missing, &empty] {
         let file = file.to_str().unwrap();
-        for source in ["--ca-file", "SSL_CERT_FILE"] {
-            for command in commands {
-                let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
-                cmd.env_remove("PODNET_ERROR_PROGRAM")
-                    .env_remove("PODNET_EDGE")
-                    .env_remove("SSL_CERT_FILE")
-                    .arg("--no-proxy");
-                match source {
-                    "--ca-file" => cmd.args(["--ca-file", file]),
-                    _ => cmd.env("SSL_CERT_FILE", file),
-                };
-                let out = cmd.args(command).output().unwrap();
-                let text = stderr(&out);
-                let lines: Vec<&str> = text.lines().filter(|l| !l.contains(" INFO ")).collect();
-                let named = format!("{source} {file}");
-                if out.status.code() != Some(78)
-                    || lines.len() != 1
-                    || !lines[0].contains(&named)
-                    || text.contains("WebSocket URL")
-                {
-                    faults.push(format!(
-                        "{source} {file} {command:?}: exit {:?}, want 78 and one line with {named:?}; got {lines:?}",
-                        out.status.code()
-                    ));
-                }
+        for (source, command, want) in rows {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
+            cmd.env_remove("PODNET_ERROR_PROGRAM")
+                .env_remove("PODNET_EDGE")
+                .env_remove("SSL_CERT_FILE")
+                .arg("--no-proxy");
+            match source {
+                "--ca-file" => cmd.args(["--ca-file", file]),
+                _ => cmd.env("SSL_CERT_FILE", file),
+            };
+            let out = cmd.args(command).output().unwrap();
+            let text = stderr(&out);
+            let lines: Vec<&str> = text.lines().filter(|l| !l.contains(" INFO ")).collect();
+            let named = format!("{source} {file}");
+            let line_ok = want == 0 || lines.len() == 1 && lines[0].contains(&named);
+            if out.status.code() != Some(want) || !line_ok || text.contains("WebSocket URL") {
+                faults.push(format!(
+                    "{source} {file} {command:?}: exit {:?}, want {want} (78: one line with {named:?}); got {lines:?}",
+                    out.status.code()
+                ));
             }
         }
     }

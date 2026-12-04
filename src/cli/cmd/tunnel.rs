@@ -230,14 +230,13 @@ pub(crate) async fn tunnel(args: TunnelArgs) -> Result<()> {
                 origin: OriginOptions::default(),
             });
         }
-        // An error with no class is a usage error; a check of the origin
-        // (--unix, GitHub #878) keeps its class.
-        let picked =
-            pick_optional_service(&args).map_err(|err| match podnet::exit::code_of(&err) {
-                podnet::exit::FAILURE => podnet::exit::fault(Fault::Usage, err),
-                _ => err,
-            });
-        if let Some(service) = picked? {
+        let picked = pick_optional_service(&args).fault(Fault::Usage)?;
+        // GitHub #878: the socket of --unix has one check and one code
+        // with share --unix (66 for a path that does not exist).
+        if let Some(path) = &args.unix {
+            podnet::net::unix_origin("--unix", path)?;
+        }
+        if let Some(service) = picked {
             let origin = OriginOptions {
                 no_tls_verify: args.no_tls_verify,
                 http_host_header: args.http_host_header.clone(),
@@ -372,8 +371,6 @@ fn pick_optional_service(args: &TunnelArgs) -> Result<Option<Service>> {
     }
     if let Some(path) = &args.unix {
         choices += 1;
-        // GitHub #878: one check and one code with share --unix.
-        podnet::net::unix_origin("--unix", path)?;
         service = Some(Service::Unix(path.clone()));
     }
     if let Some(port) = args.port {

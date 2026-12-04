@@ -20766,18 +20766,21 @@ and that the remote does not answer. The line does not say that the roots file i
 
 ## Approach
 
-1. `main` checks the roots of `SSL_CERT_FILE` as it checks `--ca-file`: a file that cannot be used stops each
-   command before any work, with exit 78 and one line `SSL_CERT_FILE PATH: CAUSE`.
+1. A command that fails on the roots of `SSL_CERT_FILE` (its error names the file, and the roots of the process do
+   not load) exits 78 with one line `SSL_CERT_FILE PATH: CAUSE` (`trust::roots_fault` in `main`).
 2. `ws::failed`: a `Config` failure of `pod-ws` is `URL: WHY` with the class config (78), not "is not a WebSocket
    URL". `connect` keeps that class, and its lead does not say "does not answer".
 3. A table test: `--ca-file` and `SSL_CERT_FILE`, a missing file and a file with no certificate, over `connect`,
-   `bench` and `status`.
+   `bench` and `status` (a command that opens no TLS connection).
 
 ## Decision
 
 `SSL_CERT_FILE` is the file of roots of each command when `--ca-file` is not given (`podnet man environment`). A
-roots file of `SSL_CERT_FILE` that cannot be used stops each command before any work with exit 78, as `--ca-file`
-does (issue 173). The line names the variable and the file.
+roots file of `SSL_CERT_FILE` that cannot be used gives exit 78 and the line of the file (as `--ca-file`) in each
+command that opens a TLS connection. It does not stop a command that opens none, before any work as `--ca-file`
+does (issue 173): a variable of the host can name a file that another user cannot read, and `link status`, `serve
+--local` or `net proxy` need no roots. A first version of the fix checked the variable before any work; `cargo test
+--test cli` showed `link status` and `link dial` of uid 65534 exit 78 on the `SSL_CERT_FILE` of root.
 
 ## Prove
 

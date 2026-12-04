@@ -151,8 +151,9 @@ SYNOPSIS
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -438,8 +439,9 @@ podnet tunnel
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -628,8 +630,9 @@ podnet tunnel inspect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -775,8 +778,9 @@ podnet tunnel inspect list
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -926,8 +930,9 @@ podnet tunnel inspect show
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -1079,8 +1084,9 @@ podnet tunnel inspect replay
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -1225,8 +1231,9 @@ podnet tunnel inspect clear
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -1500,8 +1507,9 @@ podnet serve
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -1774,8 +1782,9 @@ podnet share
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -1865,8 +1874,9 @@ podnet git
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2094,8 +2104,9 @@ podnet git serve
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2191,8 +2202,9 @@ podnet git init
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2267,8 +2279,9 @@ podnet git urls
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2339,8 +2352,9 @@ podnet forge
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2413,8 +2427,9 @@ podnet forge clone
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2482,8 +2497,9 @@ podnet ci
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2554,8 +2570,9 @@ podnet ci check
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2677,8 +2694,9 @@ podnet send
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2800,8 +2818,9 @@ podnet receive
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -2924,8 +2943,9 @@ podnet connect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3020,8 +3040,9 @@ podnet expose
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3140,8 +3161,9 @@ podnet forward
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3323,8 +3345,9 @@ podnet route
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3520,8 +3543,9 @@ podnet ssh-relay
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3616,8 +3640,9 @@ podnet sidecar
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3687,8 +3712,9 @@ podnet sidecar probe
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3757,8 +3783,9 @@ podnet sidecar search
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3825,8 +3852,9 @@ podnet sidecar run
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3890,8 +3918,9 @@ podnet sidecar split
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -3957,8 +3986,9 @@ podnet sidecar faketcp
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4022,8 +4052,9 @@ podnet sidecar bond
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4101,8 +4132,9 @@ podnet bench
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4180,8 +4212,9 @@ podnet exit
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4249,8 +4282,9 @@ podnet ports
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4320,8 +4354,9 @@ podnet components
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4393,8 +4428,9 @@ podnet bug-report
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4470,8 +4506,9 @@ podnet completions
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4547,8 +4584,9 @@ podnet update
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4626,8 +4664,9 @@ podnet qr
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4800,8 +4839,9 @@ podnet demo
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4894,8 +4934,9 @@ podnet net
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -4958,8 +4999,9 @@ podnet net demo
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5031,8 +5073,9 @@ podnet net doctor
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5122,8 +5165,9 @@ podnet net shim
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5190,8 +5234,9 @@ podnet net addresses
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5325,8 +5370,9 @@ podnet net proxy
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5445,8 +5491,9 @@ podnet net switch
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5533,8 +5580,9 @@ podnet net tailscale
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5614,8 +5662,9 @@ podnet net socksify
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5696,8 +5745,9 @@ podnet net passwd-shim
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5776,8 +5826,9 @@ podnet net ts-shims
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -5989,8 +6040,9 @@ podnet warp
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6153,8 +6205,9 @@ podnet warp register
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6306,8 +6359,9 @@ podnet warp status
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6466,8 +6520,9 @@ podnet warp license
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6617,8 +6672,9 @@ podnet warp rotate
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6768,8 +6824,9 @@ podnet warp delete
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -6922,8 +6979,9 @@ podnet warp probe
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -7080,8 +7138,9 @@ podnet warp exit
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -7259,8 +7318,9 @@ podnet warp export
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -7426,8 +7486,9 @@ podnet warp scan
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -7618,8 +7679,9 @@ podnet warp forward
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -7854,8 +7916,9 @@ podnet warp proxy
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8053,8 +8116,9 @@ podnet warp up
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8219,8 +8283,9 @@ podnet warp down
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8377,8 +8442,9 @@ podnet warp env
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8580,8 +8646,9 @@ podnet warp exec
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8753,8 +8820,9 @@ podnet warp shell
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -8928,8 +8996,9 @@ podnet warp nc
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9099,8 +9168,9 @@ podnet warp ssh-config
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9293,8 +9363,9 @@ podnet warp tun
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9454,8 +9525,9 @@ podnet warp h3
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9625,8 +9697,9 @@ podnet warp run
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9710,8 +9783,9 @@ podnet wg
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9801,8 +9875,9 @@ podnet wg serve
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9880,8 +9955,9 @@ podnet relay
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -9951,8 +10027,9 @@ podnet relay pair
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10077,8 +10154,9 @@ podnet relay node
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10210,8 +10288,9 @@ podnet relay connect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10290,8 +10369,9 @@ podnet relay stop
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10367,8 +10447,9 @@ podnet derp
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10485,8 +10566,9 @@ podnet derp node
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10574,8 +10656,9 @@ podnet derp connect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10704,8 +10787,9 @@ podnet link
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -10986,8 +11070,9 @@ podnet link listen
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11231,8 +11316,9 @@ podnet link dial
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11549,8 +11635,9 @@ podnet link connect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11658,8 +11745,9 @@ podnet link status
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11743,8 +11831,9 @@ podnet link mesh
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11818,8 +11907,9 @@ podnet link close
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11892,8 +11982,9 @@ podnet link reconnect
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -11964,8 +12055,9 @@ podnet link rotate
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12046,8 +12138,9 @@ podnet link p2p
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12201,8 +12294,9 @@ podnet link carriers
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12288,8 +12382,9 @@ podnet offline
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12360,8 +12455,9 @@ podnet offline spool
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12434,8 +12530,9 @@ podnet offline spool add
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12503,8 +12600,9 @@ podnet offline spool list
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12574,8 +12672,9 @@ podnet offline spool take
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12641,8 +12740,9 @@ podnet offline spool check
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12711,8 +12811,9 @@ podnet offline discover
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12789,8 +12890,9 @@ podnet offline discover announce
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12861,8 +12963,9 @@ podnet offline discover listen
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -12930,8 +13033,9 @@ podnet offline bundle
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13007,8 +13111,9 @@ podnet offline bundle build
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13075,8 +13180,9 @@ podnet offline bundle apply
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13143,8 +13249,9 @@ podnet offline bundle verify
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13213,8 +13320,9 @@ podnet offline capture
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13289,8 +13397,9 @@ podnet offline capture merge
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13360,8 +13469,9 @@ podnet offline pair
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13432,8 +13542,9 @@ podnet offline pair offer
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13508,8 +13619,9 @@ podnet offline pair accept
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13579,8 +13691,9 @@ podnet offline replica
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13654,8 +13767,9 @@ podnet offline replica merge
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -13753,8 +13867,9 @@ podnet cover
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14111,8 +14226,9 @@ podnet man
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14194,8 +14310,9 @@ podnet status
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14273,8 +14390,9 @@ podnet host
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14346,8 +14464,9 @@ podnet host probe
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14427,8 +14546,9 @@ podnet stat
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14498,8 +14618,9 @@ podnet rules
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14572,8 +14693,9 @@ podnet rules check
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14643,8 +14765,9 @@ podnet init
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14715,8 +14838,9 @@ podnet init generate
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14786,8 +14910,9 @@ podnet init check
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14867,8 +14992,9 @@ podnet init enroll
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -14940,8 +15066,9 @@ podnet harness
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15062,8 +15189,9 @@ podnet doctor
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15201,8 +15329,9 @@ podnet autostart
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15281,8 +15410,9 @@ podnet autostart add
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15352,8 +15482,9 @@ podnet autostart remove
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15420,8 +15551,9 @@ podnet autostart list
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15492,8 +15624,9 @@ podnet autostart run
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15573,8 +15706,9 @@ podnet service
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15659,8 +15793,9 @@ podnet service install
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15733,8 +15868,9 @@ podnet service remove
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15805,8 +15941,9 @@ podnet service status
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15878,8 +16015,9 @@ podnet agent
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -15952,8 +16090,9 @@ podnet agent up
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16021,8 +16160,9 @@ podnet agent down
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16088,8 +16228,9 @@ podnet agent status
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16154,8 +16295,9 @@ podnet ps
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16230,8 +16372,9 @@ podnet stop
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16306,8 +16449,9 @@ podnet logs
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16376,8 +16520,9 @@ podnet wait
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
         SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
-        and the compiled-in roots. A file of --ca-file or SSL_CERT_FILE that
-        cannot be used exits 78.
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
     --proxy URL
         The proxy for each connection: http://, https:// (TLS to the proxy,
         with the roots of --ca-file), socks5:// or socks5h://
@@ -16496,11 +16641,11 @@ ENVIRONMENT
       podnet warp up sets it to one bundle of it and the system bundle. Then
       the proxy and WARP both work. Used by: warp up.
   SSL_CERT_FILE
-      The only file of TLS roots (PEM), when --ca-file is not given. A file
-      that podnet cannot use stops each command with exit 78. Without both,
-      podnet trusts podnet-ca.pem beside the binary, the first system bundle
-      that it can read, and the roots compiled into podnet. Used by: all
-      commands.
+      The only file of TLS roots (PEM), when --ca-file is not given. A command
+      that opens a TLS connection exits 78 when podnet cannot use the file.
+      Without both, podnet trusts podnet-ca.pem beside the binary, the first
+      system bundle that it can read, and the roots compiled into podnet. Used
+      by: all commands.
   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_PROFILE,
   AWS_SHARED_CREDENTIALS_FILE
       The key of the bucket of the s3 carrier, when --s3-credentials FILE is
@@ -21861,9 +22006,12 @@ podnet --ca-file /etc/corp-root.pem warp register
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can
 read (for example `/etc/ssl/certs/ca-certificates.crt`), and the Mozilla
 roots compiled into podnet. `podnet status` shows the roots in `tls_roots`. See
-`SECURITY.md`. A file of `--ca-file` or `SSL_CERT_FILE` that podnet cannot use
-(missing, unreadable, or with no certificate) stops each command before any
-work, with exit 78 and one line that names the file and the cause.
+`SECURITY.md`. A file of `--ca-file` that podnet cannot use (missing,
+unreadable, or with no certificate) stops each command before any work, with
+exit 78 and one line that names the file and the cause. A file of
+`SSL_CERT_FILE` that podnet cannot use gives the same line and exit 78 in each
+command that opens a TLS connection. A command that opens none does not read
+the file.
 
 ## Encrypted ClientHello (ECH)
 

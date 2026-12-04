@@ -61,10 +61,11 @@ pub fn replacing_file() -> Option<(&'static str, PathBuf)> {
         })
 }
 
+static CONTEXT: OnceLock<Arc<Context>> = OnceLock::new();
+
 /// The TLS of this process: its roots, read one time, and its client
 /// configurations, on ring.
 pub fn context() -> &'static Arc<Context> {
-    static CONTEXT: OnceLock<Arc<Context>> = OnceLock::new();
     CONTEXT.get_or_init(|| {
         let replacing = replacing_file();
         let beside = crate::self_exe::this_binary()
@@ -109,6 +110,25 @@ fn words_of(
             (words, ignored)
         }
     }
+}
+
+/// GitHub #874 (T-734): `err` in the words of the roots file, with the
+/// class config (78), when the command used the roots of the process, the
+/// file of `SSL_CERT_FILE` (or `--ca-file`) cannot be used, and `err` names
+/// that file. Else `err` as it is. A command that opens no TLS connection
+/// never reads the file, so a variable of the host that names a file that
+/// this user cannot read does not stop it.
+pub fn roots_fault(err: anyhow::Error) -> anyhow::Error {
+    let Some(failure) = CONTEXT.get().and_then(|c| c.roots().err()) else {
+        return err;
+    };
+    let Some((_, path)) = replacing_file() else {
+        return err;
+    };
+    if !format!("{err:#}").contains(&path.display().to_string()) {
+        return err;
+    }
+    crate::exit::fault(crate::exit::Fault::Config, failure.into())
 }
 
 /// The trust of each WebSocket and relay connection (`pod-ws`, `pod-relay`):
