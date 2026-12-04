@@ -21403,6 +21403,56 @@ and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 w
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
 
+# T-756: pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-163 of podnet (GitHub
+#864): "`pod-unit`: the root check names only the current platform, and the probes run `launchctl` on macOS alone.
+Remove your own root line in `system_unit::remove` and the launchctl filter in `autostart::linux_reasons` (podnet
+T-706, T-708)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-706 gave `system_unit::remove` its own line with no root, because the line of `pod-unit` named Windows. T-708 dropped
+the reason of `launchctl` from the line of a failed probe (`autostart::linux_reasons`), because `pod-unit` probed
+launchd on Linux. `pod-unit` `v0.89.0` names the privilege of the platform that runs and probes `launchctl` on macOS
+alone.
+
+## Premise
+
+- Read: the modules `install` and `install_system` of `pod-unit` (podcrates `v0.89.0`: `need_admin`, `probe`,
+  `probe_system`), `crates/podnet-core/src/system_unit.rs`, `crates/podnet-core/src/autostart.rs`.
+- `crates/podnet-core/src/autostart.rs` is not frozen: its block in the `SOURCES` of `pod-unit` has a `taken` line.
+- The root line of `install` stays: it names the command and `podnet autostart`, and the check of the account comes
+  before it (T-705).
+
+## Approach
+
+1. `system_unit::remove` gives the check of root to `pod-unit` (`run it as root (such as with sudo)`, exit 77).
+2. `autostart::probe` gives the reasons of `pod-unit` as they are; `linux_reasons` goes.
+3. The tests keep their words checks; the test of the probe also checks the programs that it runs.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- autostart system_unit
+```
+
+## Done
+
+2026-12-04, the commit of this entry. No text of podnet filters or replaces a line of `pod-unit` for the platform.
+
+- Test: `the_line_of_no_root_names_linux_only` (`crates/podnet-core/src/system_unit/tests.rs`): install and remove
+  with no root exit 77, name `sudo`, and name no Windows, administrator, macOS or launchd; no program runs. Test:
+  `the_line_of_no_autostart_names_only_the_forms_of_linux` (`crates/podnet-core/src/autostart/tests.rs`): the real
+  probe of `pod-unit` names `systemctl --user` and `crontab -l`, and runs `systemctl` and `crontab` alone.
+- `cargo test -p podnet-core --lib -- autostart system_unit`: 16 passed.
+- `docs/background.md` gives the line of `remove`.
+
 # T-757: egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy
 
 **Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-164 of podnet (GitHub

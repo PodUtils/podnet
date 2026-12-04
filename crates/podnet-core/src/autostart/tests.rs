@@ -145,7 +145,7 @@ fn a_binary_is_refused_only_in_a_directory_that_the_host_clears() {
 /// pod-unit probes launchd also on Linux; podnet drops its reason.
 #[test]
 fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
-    struct NoForm;
+    struct NoForm(std::cell::RefCell<Vec<String>>);
     impl Host for NoForm {
         fn run(
             &self,
@@ -153,6 +153,7 @@ fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
             args: &[&str],
             _: Option<&[u8]>,
         ) -> std::result::Result<pod_core::process::Ran, pod_core::Failure> {
+            self.0.borrow_mut().push(program.to_string());
             let io = std::io::Error::from(std::io::ErrorKind::NotFound);
             Err(pod_core::Failure::caused(
                 pod_core::Stage::Host,
@@ -169,7 +170,8 @@ fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
         uid: 30033,
         windows_user: String::new(),
     };
-    let Err(why) = probe(&NoForm, &places) else {
+    let host = NoForm(Default::default());
+    let Err(why) = probe(&host, &places) else {
         panic!("a form with no program")
     };
     for form in ["systemctl --user", "crontab -l"] {
@@ -185,17 +187,6 @@ fn the_line_of_no_autostart_names_only_the_forms_of_linux() {
     ] {
         assert!(!why.contains(word), "{word}: {why}");
     }
-    let cases = [
-        (
-            "no form of a service of the user: systemctl: failed; launchctl print gui/0: No such file or directory; crontab -l: not found",
-            "no form of a service of the user: systemctl: failed; crontab -l: not found",
-        ),
-        (
-            "no form of a service of the user: systemctl: failed",
-            "no form of a service of the user: systemctl: failed",
-        ),
-    ];
-    for (text, want) in cases {
-        assert_eq!(linux_reasons(text), want);
-    }
+    // The probe runs the programs of Linux alone.
+    assert_eq!(*host.0.borrow(), ["systemctl", "crontab"]);
 }

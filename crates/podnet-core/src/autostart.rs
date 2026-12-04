@@ -278,17 +278,10 @@ pub fn probe(host: &dyn Host, places: &Places) -> std::result::Result<Way, Strin
         Ok(Form::Systemd) => Ok(Way::Systemd),
         Ok(Form::Cron) => Ok(Way::Cron),
         Ok(form) => Err(format!("{}: podnet runs on Linux alone", form.name())),
-        Err(e) => Err(linux_reasons(&pod_core::text::plain(&e.chain()))),
+        // pod-unit probes the forms of the platform that runs alone
+        // (PodUtils/podcrates@T-1971): on Linux, no `launchctl`.
+        Err(e) => Err(pod_core::text::plain(&e.chain())),
     }
-}
-
-/// The reasons of a failed probe with no reason of `launchctl`: pod-unit
-/// probes launchd also on Linux, and podnet runs on Linux alone (T-706).
-pub fn linux_reasons(text: &str) -> String {
-    text.split("; ")
-        .filter(|part| !part.starts_with("launchctl"))
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 /// The result of `add`.
