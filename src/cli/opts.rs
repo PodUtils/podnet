@@ -54,7 +54,7 @@ pub(crate) struct TunnelOpts {
     /// or GiB, at least 1MiB. It can only lower the budget of podnet (60
     /// MiB, or less under the cap that the relay publishes). The variable
     /// PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay
-    /// leg of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+    /// leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     #[arg(long, value_name = "SIZE", global = true)]
     pub(crate) relay_budget: Option<String>,
     /// Keep the WARP device and MASQUE key here and resume them next run.

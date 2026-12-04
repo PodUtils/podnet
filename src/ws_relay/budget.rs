@@ -1,9 +1,10 @@
 //! The session budget of the user (T-681): `--relay-budget` or
 //! [`BUDGET_VARIABLE`]. The value can only lower the budget of a session
 //! through the relay: `pod_relay::relay::byte_budget` takes it under the
-//! constant and under the cap that the relay publishes. It applies to the
-//! relay leg that podnet meters (the relay leg of WARP). The HTTP/2 edge
-//! leg of `pod-cloudflare` keeps the budget of `pod-relay` until T-682.
+//! constant and under the cap that the relay publishes. It is the field
+//! `session_budget` of the settings of the relay client (T-682), so each
+//! caller of the context reads it: the relay leg that podnet meters (the
+//! relay leg of WARP) and the HTTP/2 edge leg of `pod-cloudflare`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;

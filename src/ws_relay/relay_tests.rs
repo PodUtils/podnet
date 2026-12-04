@@ -226,7 +226,6 @@ async fn budget_after_a_session(cache: Cache) -> (BoxedIo, RelayBudget) {
     meter_in(
         relay.ctx(),
         Box::new(tokio::io::join(tokio::io::empty(), tokio::io::sink())),
-        None,
     )
 }
 
@@ -293,13 +292,13 @@ async fn the_age_of_the_budget_follows_the_limits_of_the_relay() {
         max_session_ms: Some(2 * 3600 * 1000),
         ..Limits::default()
     });
-    let (_io, budget) = meter_in(&ctx, idle(), None);
+    let (_io, budget) = meter_in(&ctx, idle());
     tokio::time::advance(Duration::from_secs(89 * 60)).await;
     assert!(!budget.spent(), "89 min of 90 min");
     tokio::time::advance(Duration::from_secs(61)).await;
     assert!(budget.spent(), "spent 30 min under a cap of 2 h");
 
-    let (_io, budget) = meter_in(&context_in(Cache::none()), idle(), None);
+    let (_io, budget) = meter_in(&context_in(Cache::none()), idle());
     tokio::time::advance(SESSION_AGE - Duration::from_secs(1)).await;
     assert!(!budget.spent());
     tokio::time::advance(Duration::from_secs(1)).await;
@@ -448,10 +447,12 @@ fn the_next_connect_reads_the_pool_that_changed_during_the_run() {
     }
 }
 
-/// T-681: the budget of the user lowers the byte budget and never raises
-/// it. Rows: (the setting, the cap that the relay publishes, the budget).
-/// A setting that does not parse or is under 1 MiB is refused before a
-/// run (`budget::tests`), so it has no budget here.
+/// T-681, T-682: the budget of the user lowers the byte budget and never
+/// raises it, for each caller of the context: `byte_budget(ctx, None)` (the
+/// call of the HTTP/2 edge leg of `pod-cloudflare`) and the meter of the
+/// relay leg. Rows: (the setting, the cap that the relay publishes, the
+/// budget). A setting that does not parse or is under 1 MiB is refused
+/// before a run (`budget::tests`), so it has no budget here.
 #[tokio::test(start_paused = true)]
 async fn the_budget_of_the_user_only_lowers_the_budget() {
     const MIB: u64 = 1 << 20;
@@ -473,22 +474,25 @@ async fn the_budget_of_the_user_only_lowers_the_budget() {
             continue;
         };
         let user = user.transpose().unwrap();
-        let ctx = context_in(Cache::none());
+        let ctx = context_in(Cache::none()).with_settings(Settings {
+            session_budget: user,
+            ..settings(None)
+        });
         ctx.set_in_use(Limits {
             max_session_bytes: *cap,
             ..Limits::default()
         });
         assert_eq!(
-            byte_budget_of(&ctx, user),
+            pod_relay::relay::byte_budget(&ctx, None),
             *want,
-            "{setting:?} under {cap:?}"
+            "the edge leg: {setting:?} under {cap:?}"
         );
         // The meter of the relay leg is spent at that budget.
         let (mut io, budget) = meter_in(
             &ctx,
             Box::new(tokio::io::join(tokio::io::empty(), tokio::io::sink())),
-            user,
         );
+        assert_eq!(budget.bytes(), *want, "the relay leg: {setting:?}");
         write_bytes(&mut io, want - 1).await;
         assert!(!budget.spent(), "{setting:?} under {cap:?}: one byte left");
         write_bytes(&mut io, 1).await;

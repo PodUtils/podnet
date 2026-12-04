@@ -2736,7 +2736,7 @@ alternates re-read takes effect without a restart."
 ## Premise
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
-- `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:205` says
+- `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:202` says
   "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
   `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
   (`src/warp/mod.rs:186` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
@@ -2801,7 +2801,7 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
 - The published limits are done (T-163): `RelayBudget::meter_for` puts the budget under the `limits` of
-  `/relays.json` of the relay in use (`src/ws_relay.rs:128`).
+  `/relays.json` of the relay in use (`src/ws_relay.rs:132`).
 - `pod_relay::relay::byte_budget_under(env, limits)` takes the text of a setting of the user and lowers the budget
   to it (1 MiB at least). It never raises the budget over the constant (60 MiB) or over the cap of the relay. podssh
   gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.
@@ -2852,7 +2852,7 @@ exit_codes::a_bad_relay_budget`: 1 passed (exit 64 and one line for the variable
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -2883,11 +2883,18 @@ reads no value of the user.
 cargo test -p podnet --lib -- ws_relay::relay_tests
 ```
 
-## Blocker
+## Done
 
-The session of PodUtils/podcrates (the crates `pod-relay` and `pod-cloudflare`). What unblocks it: a tag of
-podcrates with a budget field in `pod_relay::Settings` that the edge leg reads. The ask is COORD-153 (GitHub #821).
-
+2026-12-04, the commit of this entry, on podcrates `v0.89.0` (T-746; PodUtils/podcrates@T-2047 answers COORD-153,
+GitHub #821). `ws_relay::settings` sets `pod_relay::Settings::session_budget` from `--relay-budget` or
+`PODNET_RELAY_SESSION_BUDGET` (`session_budget()`), so `byte_budget(ctx, None)` of the HTTP/2 edge leg of
+`pod-cloudflare` and `RelayBudget::meter_for` read it. `meter_in` has no own argument of the budget; `byte_budget_of`
+is removed. podnet keeps its own parse (`parse_budget`: the units `KiB`, `MiB`, `GiB` and one line that names the
+setting, exit 64); `Settings::session_budget_from` takes bytes only and gives no line for a bad value. The table test
+`ws_relay::relay_tests::the_budget_of_the_user_only_lowers_the_budget` checks each row for the call of the edge leg
+(`pod_relay::relay::byte_budget(&ctx, None)`) and for the meter of the relay leg on a context with the field set: 9
+rows pass. `docs/relay.md`, `--relay-budget` and the `PODNET_RELAY_SESSION_BUDGET` row of the manual say that the edge
+leg follows the setting.
 
 # T-683: relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497)
 

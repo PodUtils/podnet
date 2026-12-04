@@ -306,7 +306,7 @@ podnet tunnel
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -584,7 +584,7 @@ podnet tunnel inspect
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -732,7 +732,7 @@ podnet tunnel inspect list
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -884,7 +884,7 @@ podnet tunnel inspect show
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1038,7 +1038,7 @@ podnet tunnel inspect replay
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1185,7 +1185,7 @@ podnet tunnel inspect clear
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1358,7 +1358,7 @@ podnet serve
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1698,7 +1698,7 @@ podnet share
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -2001,7 +2001,7 @@ podnet git serve
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -4787,7 +4787,7 @@ podnet demo
         GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
         less under the cap that the relay publishes). The variable
         PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP follows it; the HTTP/2 edge leg keeps the default budget.
+        of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -16792,9 +16792,9 @@ ENVIRONMENT
       (both directions) of one session through the relay before podnet opens a
       new session. Bytes, or a number with KiB, MiB or GiB, at least 1MiB. It
       can only lower the budget (60 MiB, or less under the cap that the relay
-      publishes). The MASQUE leg of WARP follows it; the HTTP/2 edge leg keeps
-      the budget of pod-relay. A value that does not parse, or that is less
-      than 1 MiB, exits 64. Used by: tunnel, serve, share, demo, warp.
+      publishes). The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
+      follow it. A value that does not parse, or that is less than 1 MiB, exits
+      64. Used by: tunnel, serve, share, demo, warp.
   PODNET_RELAY_TOKEN
       A token for the relay of --transport relay. It goes only in the
       X-Relay-Token header. Without it, podnet mints a token with POST /v1/mint
@@ -21672,8 +21672,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   lower the budget: the budget is the smallest of the value, 60 MiB and the
   budget under the cap of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the
-  variable. The MASQUE leg of WARP follows it. The HTTP/2 edge leg of a
-  tunnel keeps the budget of `pod-relay` until T-682.
+  variable. The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
+  follow it (T-682).
 * `podnet status` gives the time that is left of each cached relay token and
   of each stored pair in its key `relay` ([cli.md](cli.md)). A token or a
   pair with less than 10 minutes left is `expiring`, one past its expiry is

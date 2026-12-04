@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**722 entries: 0 open, 6 partial, 23 blocked, 693 done.**
+**722 entries: 0 open, 6 partial, 22 blocked, 694 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 3 | 8 | 354 | 365 |
-| P3 | 0 | 2 | 13 | 238 | 253 |
-| **All** | 0 | 6 | 23 | 693 | 722 |
+| P3 | 0 | 2 | 12 | 239 | 253 |
+| **All** | 0 | 6 | 22 | 694 | 722 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -702,7 +702,7 @@ M8 Overlays, M9 Later.
 | [T-679](link.md) | P3 | S | M9 | chore | done | The MQTT road takes the MQTT codec of `pod-wormhole`; the IRC and Syncthing codecs go to podcrates |
 | [T-680](later.md) | P3 | S | M9 | feature | done | relay: read the alternates of the pool again at each connect of a long run (GitHub #497) |
 | [T-681](later.md) | P3 | S | M9 | feature | done | relay: a session budget for each deployment from a setting of the user (GitHub #497) |
-| [T-682](later.md) | P3 | S | M9 | feature | blocked | relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497) |
+| [T-682](later.md) | P3 | S | M9 | feature | done | relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497) |
 | [T-683](later.md) | P3 | S | M9 | feature | done | relay: `status` shows the time that is left of the relay token and of each pair (GitHub #497) |
 | [T-684](later.md) | P3 | M | M9 | feature | blocked | relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497) |
 | [T-685](link.md) | P3 | M | M9 | feature | done | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |

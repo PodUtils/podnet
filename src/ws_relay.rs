@@ -109,7 +109,10 @@ fn context_in(cache: Cache) -> Context {
         .with_proxy_of(Arc::new(|host| crate::egress::proxy_for(host, 443)))
 }
 
-/// podnet's settings of the relay client: the token that the user gave.
+/// podnet's settings of the relay client: the token that the user gave,
+/// and the session budget of the user ([`session_budget`], T-682). Each
+/// caller of the context reads the budget: the relay leg that podnet meters
+/// and the HTTP/2 edge leg of `pod-cloudflare`.
 fn settings(token: Option<String>) -> Settings {
     let names = Names {
         app: "podnet".into(),
@@ -119,6 +122,7 @@ fn settings(token: Option<String>) -> Settings {
     };
     Settings {
         token,
+        session_budget: session_budget(),
         names,
         ..Settings::default()
     }
@@ -129,23 +133,16 @@ fn settings(token: Option<String>) -> Settings {
 /// the relay is replaced when it is spent (the owner ruling of 2026-11-04).
 /// The session budget of the user ([`session_budget`]) can lower the bytes.
 pub fn meter(io: BoxedIo) -> (BoxedIo, RelayBudget) {
-    meter_in(context(), io, session_budget())
+    meter_in(context(), io)
 }
 
 /// [`meter`] under the limits that the relay of `ctx` published in its pool
-/// document and under `user` (the budget of the user, T-681): the budget is
-/// less than the constants when the caps of the relay or `user` are less,
-/// and never more.
-fn meter_in(ctx: &Context, io: BoxedIo, user: Option<u64>) -> (BoxedIo, RelayBudget) {
-    let limits = ctx.in_use();
-    let bytes = byte_budget_of(ctx, user);
-    let (io, budget) = RelayBudget::meter(io, bytes, pod_relay::relay::time_budget(&limits));
+/// document and under the session budget of its settings (T-681, T-682):
+/// the budget is less than the constants when the caps of the relay or the
+/// budget of the user are less, and never more.
+fn meter_in(ctx: &Context, io: BoxedIo) -> (BoxedIo, RelayBudget) {
+    let (io, budget) = RelayBudget::meter_for(ctx, io);
     (Box::new(io), budget)
-}
-
-/// The byte budget of a session through the relay of `ctx`, under `user`.
-fn byte_budget_of(ctx: &Context, user: Option<u64>) -> u64 {
-    pod_relay::relay::byte_budget(ctx, user.map(|n| n.to_string()).as_deref())
 }
 
 /// A WebSocket-to-TCP relay: the hosts of a list, or the default host and

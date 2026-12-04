@@ -242,8 +242,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   lower the budget: the budget is the smallest of the value, 60 MiB and the
   budget under the cap of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the
-  variable. The MASQUE leg of WARP follows it. The HTTP/2 edge leg of a
-  tunnel keeps the budget of `pod-relay` until T-682.
+  variable. The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
+  follow it (T-682).
 * `podnet status` gives the time that is left of each cached relay token and
   of each stored pair in its key `relay` ([cli.md](cli.md)). A token or a
   pair with less than 10 minutes left is `expiring`, one past its expiry is
