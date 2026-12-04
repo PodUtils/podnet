@@ -556,3 +556,45 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
         assert_eq!(text.trim().lines().count(), 1, "{args:?}: one line: {text}");
     }
 }
+
+/// GitHub #875 (T-735): a bad value of a listen flag is a usage error (64)
+/// in each command that reads a listen address, and the line names the
+/// value. Before, `net proxy`, `net switch` and `net tailscale` exited 1.
+#[test]
+fn a_bad_listen_address_exits_64_in_each_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    let rows: &[(&[&str], &str)] = &[
+        (&["net", "proxy", "--listen", "foo"], "foo"),
+        (&["net", "proxy", "--listen", "tcp://foo"], "tcp://foo"),
+        (&["net", "proxy", "--listen", "unix:"], "unix:"),
+        (&["net", "switch", "--listen", "foo"], "foo"),
+        (&["net", "tailscale", "--listen", "foo"], "foo"),
+        (&["warp", "proxy", "--listen", "foo"], "foo"),
+        (&["warp", "proxy", "--listen-identity", "foo=/x"], "foo"),
+        (&["warp", "forward", "-L", "foo=example.com:80"], "foo"),
+        (&["connect", "-L", "foo", "wss://x.example/y"], "foo"),
+        (&["forward", "-L", "foo"], "foo"),
+        (&["serve", root, "--local", "foo"], "foo"),
+    ];
+    let mut faults = Vec::new();
+    for (args, value) in rows {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(*args)
+            .args(["--run-for", "2"])
+            .env_remove("PODNET_ERROR_PROGRAM")
+            .env("HOME", root)
+            .output()
+            .unwrap();
+        let text = stderr(&out);
+        if out.status.code() != Some(64)
+            || !text.contains(&format!("\"{value}\"")) && !text.contains(&format!(" {value}"))
+        {
+            faults.push(format!(
+                "{args:?}: exit {:?}, want 64 and a line with {value:?}; got {text:?}",
+                out.status.code()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
