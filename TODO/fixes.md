@@ -18973,6 +18973,16 @@ service failed the run.
 Run the first 20 lines of the step with a stub `target/release/podnet` that fails `register` with the words of the
 run 0, 1 and 2 times: the step goes on to the status after 0 and 1 failures, and gives the warning and exit 0 after 2.
 
+## Correction
+
+2026-12-04, on podcrates `v0.89.0` (T-746; PodUtils/podcrates@T-1970 answers COORD-162, GitHub #830): `Api::send` of
+`pod-warp` sends a GET, HEAD, PUT, PATCH or DELETE to the last host one time more after a 5xx or no answer, after 2 s
+or the `Retry-After` of the answer (at most 10 s); a POST goes once. The step "WARP API through its second host" of
+`.github/workflows/live.yml` has no second registration now: a 5xx after the retry of `pod-warp` deletes the device,
+writes `::warning::the WARP API answered HTTP 5xx after the retry of pod-warp` and ends the step with exit 0. Test:
+the stub run of the Prove section (the lines of the step up to the status, with a stub `podnet`): 0 failures reach
+the status; 1 failure gives the warning and exit 0. The commit of this correction.
+
 ## Done
 
 2026-12-03, the commit of this entry. `.github/workflows/live.yml`, step "WARP API through its second host": the

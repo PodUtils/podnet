@@ -789,15 +789,13 @@ jobs:
           set -eu
           export PODNET_WARP_API=https://api.devices.cloudflare.com
           ident="$RUNNER_TEMP/second-api.json"
+          # T-694: pod-warp sends an idempotent call (GET, PUT, PATCH, DELETE)
+          # to the last host one time more after a 5xx; a POST goes once.
           rc=0; timeout 60 target/release/podnet warp --identity "$ident" register 2> second-reg.err || rc=$?
           if [ "$rc" != 0 ] && grep -q -E 'HTTP 5[0-9][0-9]' second-reg.err; then
-            tail -2 second-reg.err; sleep 10
-            rc=0; timeout 60 target/release/podnet warp --identity "$ident" register 2> second-reg.err || rc=$?
-            if [ "$rc" != 0 ] && grep -q -E 'HTTP 5[0-9][0-9]' second-reg.err; then
-              tail -2 second-reg.err
-              timeout 60 target/release/podnet warp --identity "$ident" delete 2> /dev/null || true
-              echo "::warning::the WARP API answered HTTP 5xx two times: the second host is not measured (T-694)"; exit 0
-            fi
+            tail -2 second-reg.err
+            timeout 60 target/release/podnet warp --identity "$ident" delete 2> /dev/null || true
+            echo "::warning::the WARP API answered HTTP 5xx after the retry of pod-warp: the second host is not measured (T-694)"; exit 0
           fi
           if [ "$rc" = 75 ] && grep -q 1015 second-reg.err; then
             echo "the WARP service limits new devices for this address (1015): skipped"; exit 0
