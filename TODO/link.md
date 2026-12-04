@@ -3689,3 +3689,5 @@ PodUtils/podcrates@T-1966: `Settings::linger`, `MAX_LINGER`).
 - Test: `the_records_of_a_thousand_small_writes` (`tests/link_arq.rs`) has the row: a pause of 1 ms and a linger of 20 ms
   give 1 to 99 records (measured: 48). The row with no linger stays 1000 records. `cargo test -p podnet --test
   link_arq`: 9 passed.
+- Test: `the_linger_of_the_link_takes_0_to_1s` (`src/cli/cmd/link/mod.rs`, nine values of the flag and the settings of
+  the link). `cargo test --bin podnet -- cmd::link::tests`: 2 passed.

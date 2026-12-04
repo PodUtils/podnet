@@ -700,9 +700,44 @@ mod tests {
             s3_credentials: None,
             s3_prune: false,
             allow_raw: Vec::new(),
+            link_linger: std::time::Duration::ZERO,
             tune: Default::default(),
             spec_address: None,
         }
+    }
+
+    /// T-692: each value of --link-linger, and the settings of the link.
+    #[test]
+    fn the_linger_of_the_link_takes_0_to_1s() {
+        let ms = std::time::Duration::from_millis;
+        let cases: [(&str, Result<std::time::Duration, &str>); 9] = [
+            ("0", Ok(ms(0))),
+            ("0ms", Ok(ms(0))),
+            ("20ms", Ok(ms(20))),
+            ("1s", Ok(ms(1000))),
+            ("1000ms", Ok(ms(1000))),
+            ("1001ms", Err("give 0 to 1s")),
+            ("2s", Err("give 0 to 1s")),
+            ("20", Err("no unit")),
+            ("fast", Err("no unit")),
+        ];
+        for (text, want) in cases {
+            match (linger_of(text), want) {
+                (Ok(got), Ok(want)) => assert_eq!(got, want, "{text}"),
+                (Err(got), Err(want)) => assert!(got.contains(want), "{text}: {got}"),
+                (got, want) => panic!("{text}: {got:?}, not {want:?}"),
+            }
+        }
+        let mut chosen = args(false, None);
+        chosen.link_linger = ms(20);
+        assert_eq!(chosen.link_settings().linger, ms(20));
+        assert_eq!(
+            Settings {
+                linger: std::time::Duration::ZERO,
+                ..chosen.link_settings()
+            },
+            Settings::default()
+        );
     }
 
     #[test]
