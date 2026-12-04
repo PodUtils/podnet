@@ -415,3 +415,57 @@ fn an_https_egress_is_a_proxy_url_only_when_no_setting_is_lost() {
         }
     }
 }
+
+/// T-780 (GitHub #935): a network that is not a hop of the pod gives the
+/// line of its rule after the word pod (`-x`, `--proxy`, `--egress`), the
+/// same line as `podnet --egress SPEC pod`. A proxy and `direct` pass to
+/// the parser of the pod.
+#[test]
+fn a_network_that_is_not_a_hop_is_refused_after_the_word_pod() {
+    use crate::cli::way::pod_own_hops;
+    // (the spec, the words of the line)
+    let refused = [
+        ("relay", "the relay is not a hop of podnet pod"),
+        (
+            "relay:relay.example",
+            "the relay is not a hop of podnet pod",
+        ),
+        ("wg:/x", "does not start a WireGuard tunnel"),
+        ("wg:/x over warp", "a chain of networks is not a proxy"),
+        ("warp", "WARP is a network of the registry"),
+        ("turn://t.example:3478", "a TURN network"),
+        ("devtunnel://lab", "a Dev Tunnels network"),
+        ("wisp:wss://w.example/p", "a Wisp server"),
+    ];
+    for (spec, line) in refused {
+        for flag in ["-x", "--proxy", "--egress"] {
+            let own = words(&["-v", flag, spec, "--", "true"]);
+            let text = pod_own_hops(&own).expect_err(spec);
+            assert!(text.contains(line), "{flag} {spec}: {text}");
+            assert!(text.contains("use ") || text.contains("give "), "{text}");
+        }
+        // The line of the global --egress, where it parses.
+        if let Err(global) = rewrite(&words(&["podnet", "--egress", spec, "pod", "--", "true"])) {
+            if !spec.starts_with("wg:") {
+                let own = pod_own_hops(&words(&["--egress", spec])).unwrap_err();
+                assert_eq!(own, global, "{spec}");
+            }
+        }
+    }
+    for spec in [
+        "direct",
+        "socks5://127.0.0.1:1080",
+        "127.0.0.1:1080",
+        "unix:/run/p.sock",
+        "https://proxy.example:8443",
+        "netbird",
+    ] {
+        assert_eq!(
+            pod_own_hops(&words(&["-x", spec, "--", "true"])),
+            Ok(()),
+            "{spec}"
+        );
+    }
+    // The words of the program are not read.
+    assert_eq!(pod_own_hops(&words(&["--", "prog", "-x", "relay"])), Ok(()));
+}

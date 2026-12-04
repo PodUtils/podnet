@@ -414,3 +414,58 @@ fn sigterm_is_a_clean_stop() {
         assert_eq!(status.code(), Some(0), "signal {signal}: {status:?}");
     }
 }
+
+/// T-788 (GitHub #943): `service install --print-unit` refuses a binary in
+/// a directory that the host clears at a reboot or a logout (the temporary
+/// directory, `XDG_RUNTIME_DIR`) with exit 78 and one line, as
+/// docs/background.md says; the binary at its build place prints the unit.
+#[test]
+fn service_print_unit_refuses_a_binary_in_a_cleared_directory() {
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_podnet"));
+    let tmp = tempfile::tempdir().unwrap();
+    let run = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let place = |dir: &std::path::Path| {
+        let copy = dir.join("podnet");
+        if std::fs::hard_link(exe, &copy).is_err() {
+            std::fs::copy(exe, &copy).unwrap();
+        }
+        copy
+    };
+    let elsewhere = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    // (the binary, TMPDIR, XDG_RUNTIME_DIR, the code)
+    let rows = [
+        (place(tmp.path()), tmp.path(), None, 78),
+        (place(run.path()), elsewhere.path(), Some(run.path()), 78),
+        (exe.to_path_buf(), elsewhere.path(), None, 0),
+    ];
+    for (binary, tmpdir, runtime, code) in rows {
+        let mut cmd = Command::new(&binary);
+        cmd.args(["service", "install", "web", "--print-unit", "--", "status"])
+            .env("TMPDIR", tmpdir)
+            .env_remove("XDG_RUNTIME_DIR")
+            .env_remove("PODNET_ERROR_PROGRAM");
+        if let Some(dir) = runtime {
+            cmd.env("XDG_RUNTIME_DIR", dir);
+        }
+        let out = match cmd.output() {
+            Ok(out) => out,
+            // A temporary directory with noexec: the row cannot run here.
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => continue,
+            Err(e) => panic!("{}: {e}", binary.display()),
+        };
+        let text = stderr(&out);
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{}: {text}",
+            binary.display()
+        );
+        if code == 78 {
+            assert!(
+                text.contains("which the host clears at a reboot or a logout"),
+                "{text}"
+            );
+            assert_eq!(text.lines().count(), 1, "{text}");
+        }
+    }
+}

@@ -107,8 +107,18 @@ pub fn key_allowed(algorithm: &Algorithm) -> bool {
 /// Read the keys of an `authorized_keys` file. An entry with options, or
 /// with a key that is not ed25519 or ECDSA, is left out with a warning.
 pub fn read_authorized_keys(path: &Path) -> Result<Vec<PublicKey>> {
-    let entries = ssh_key::AuthorizedKeys::read_file(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    // T-784: the read is ours, so a missing file says so as `Users::load`
+    // does, with no words of the I/O error of `ssh-key`.
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            anyhow::bail!("{}: no such file", path.display())
+        }
+        Err(e) => anyhow::bail!("{}: {}", path.display(), io_words(&e)),
+    };
+    let entries = ssh_key::AuthorizedKeys::new(&text)
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .with_context(|| path.display().to_string())?;
     let mut keys = Vec::new();
     for entry in entries {
         let key = entry.public_key();
@@ -121,6 +131,15 @@ pub fn read_authorized_keys(path: &Path) -> Result<Vec<PublicKey>> {
         }
     }
     Ok(keys)
+}
+
+/// The words of `err` with no `(os error N)`.
+fn io_words(err: &std::io::Error) -> String {
+    let text = err.to_string();
+    match text.find(" (os error") {
+        Some(at) => text[..at].to_lowercase(),
+        None => text,
+    }
 }
 
 /// The russh configuration of the server with `host_key`.

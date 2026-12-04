@@ -2930,7 +2930,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:167` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:173` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -13083,7 +13083,7 @@ debug binary of beta.17).
   (`src/cli/cmd/warp/account.rs:76`). `rules check` does the same (`src/cli/cmd/runtime.rs:181`, with its own
   string `schema`).
 - Read: `podnet-netns` writes the document of `pod doctor --json` itself. It has `schema` from `SCHEMA`
-  (`crates/podnet-netns/src/doctor.rs:426`) and no version. The library takes the version line of the caller
+  (`crates/podnet-netns/src/doctor.rs:427`) and no version. The library takes the version line of the caller
   (`podnet_netns::cli::set_version_line`, `crates/podnet-netns/src/cli.rs:87`).
 - Read: `tests/contracts.rs` has a table of 40 rows. It has no row for `warp status`, `pod doctor` or `rules check`.
   Its header says that `warp status` needs the network; a stored `warp.json` in `PODNET_STATE_DIR` and a stand-in
@@ -15015,7 +15015,7 @@ small pid to two processes that share `/tmp`. The second process then takes or r
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
 `src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
-resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
+resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
 
 ## Premise
@@ -18994,7 +18994,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:461` promise 64; `docs/router.md:69` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:464` promise 64; `docs/router.md:69` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19015,7 +19015,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:461` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:464` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
@@ -21989,7 +21989,7 @@ has it, not the operator.
 ## Prove
 
 ```sh
-cargo test -p podnet --lib -- router::door_limit_tests
+cargo test -p podnet --lib -- router::door_stats
 ```
 
 # T-780: pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address
@@ -22039,7 +22039,6 @@ The line does not say that the spec is not a hop of a pod, and does not say what
 
 ```sh
 cargo test -p podnet --bin podnet -- cli::way_tests
-cargo test --test pod_usage
 ```
 
 # T-781: offline capture merge: a missing --secret-file exits 1 and does not name the flag

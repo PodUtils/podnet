@@ -150,7 +150,7 @@ pub(crate) fn existing_spool(dir: &std::path::Path) -> Result<pod_offline::spool
 }
 
 /// The words of `err` with no `(os error N)`.
-fn io_words(err: &std::io::Error) -> String {
+pub(crate) fn io_words(err: &std::io::Error) -> String {
     let text = err.to_string();
     match text.find(" (os error") {
         Some(at) => text[..at].to_lowercase(),

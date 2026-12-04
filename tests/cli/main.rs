@@ -62,6 +62,7 @@ mod net;
 mod profile;
 mod query;
 mod serve;
+mod specs;
 mod startup;
 mod transfer;
 mod warp;

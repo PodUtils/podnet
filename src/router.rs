@@ -428,7 +428,8 @@ impl RouterDoor {
             let file = usage.map(|f| (f, door.listen.clone()));
             door_stats::DoorStats::limited(Arc::new(door_limit::Limiter::new(limits, file)))
         });
-        let dial: Arc<dyn Dial> = Arc::new(door_stats::Counting::new(inner, stats.clone()));
+        let dial: Arc<dyn Dial> =
+            Arc::new(door_stats::Counting::new(inner, stats.clone()).logged(&door.listen));
         let listen =
             ProxyListen::parse(&door.listen).map_err(|e| anyhow::anyhow!("{what}.listen: {e}"))?;
         // A UDP ASSOCIATE answers with the address of the door (T-098).

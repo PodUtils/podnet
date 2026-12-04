@@ -120,6 +120,12 @@ fn main() {
     }
     if argv.get(1).map(String::as_str) == Some("pod") {
         pod_variables(&argv[2..]);
+        // T-780: a network that is not a hop of the pod gets the line of
+        // its rule, as `podnet --egress SPEC pod` gives it.
+        if let Err(line) = cli::way::pod_own_hops(&argv[2..]) {
+            print_error(&format!("podnet pod: {line}"), podnet::exit::USAGE);
+            std::process::exit(podnet::exit::USAGE);
+        }
         pod_names();
         std::process::exit(podnet_netns::main_with_args(&argv[2..]));
     }

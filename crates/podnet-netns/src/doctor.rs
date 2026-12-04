@@ -11,7 +11,9 @@ pub(crate) struct Probe {
 }
 
 mod child;
+mod rows;
 use child::{run_child_probe, ChildProbe};
+pub use rows::verdict;
 
 pub(crate) fn probe_unshare(flags: libc::c_int) -> Probe {
     let code = run_child_probe(if flags == libc::CLONE_NEWNET {
@@ -421,9 +423,11 @@ pub(crate) fn doctor(json: bool) -> i32 {
         || probes[10].clone(),
     );
     let netns_available = netns.is_ok();
-    let netns_why = netns.err().map(|no| format!(" ({no})")).unwrap_or_default();
     // T-153: the netns-kernel backend works only where netns works.
     let netns_kernel = probes[6].ok && netns_available;
+    let netns_no = netns.as_ref().map(|_| ()).map_err(ToString::to_string);
+    let kernel_row = rows::netns_kernel(netns_no, probes[6].ok, &probes[6].detail);
+    let netns_why = netns.err().map(|no| format!(" ({no})")).unwrap_or_default();
     // GitHub #749: the rule of the start of the seccomp backend: the filter
     // and the read of the memory of a program.
     let seccomp = crate::canrun::seccomp_probe_with(&probes[4], &probes[7]);
@@ -491,11 +495,8 @@ pub(crate) fn doctor(json: bool) -> i32 {
             (None, false) => "ok (getsockname/getpeername: fail)",
         }
     );
-    println!(
-        "{}: backend netns-kernel: {} (--backend netns-kernel only; auto does not take it)",
-        crate::cli::program_name(),
-        verdict(netns_kernel)
-    );
+    let name = crate::cli::program_name();
+    println!("{name}: backend netns-kernel: {kernel_row}");
     println!("{}: {}", crate::cli::program_name(), budget.line());
     for line in hold.lines() {
         println!("{}: {line}", crate::cli::program_name());
@@ -622,15 +623,6 @@ impl Hold {
 
 /// The version of the JSON form of `pod doctor` (T-078).
 pub const SCHEMA: u32 = 1;
-
-/// The verdict word of `podnet doctor` for a probe that passed or failed.
-pub fn verdict(ok: bool) -> &'static str {
-    if ok {
-        "ok"
-    } else {
-        "fail"
-    }
-}
 
 #[cfg(test)]
 mod tests {

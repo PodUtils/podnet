@@ -342,13 +342,17 @@ pub(crate) async fn net(args: NetArgs) -> Result<()> {
                             ProbeResult::Unknown(d) => ("unknown", d.as_str()),
                             ProbeResult::Unsupported => ("unsupported", ""),
                         };
-                        serde_json::json!({"probe": p.name, "status": status, "detail": detail})
+                        // T-787: `verdict` has the value of `status`, as
+                        // in each doctor (docs/doctor.md).
+                        serde_json::json!({"probe": p.name, "status": status, "verdict": status, "detail": detail})
                     })
                     .collect();
+                // T-787: the top `verdict` is a word; the sentence is `summary`.
+                let word = podnet::vnet::doctor::verdict_word(&probes);
                 println!(
                     "{}",
                     podnet::status::stamped(
-                        serde_json::json!({"probes": rows, "verdict": verdict})
+                        serde_json::json!({"probes": rows, "verdict": word, "summary": verdict})
                     )
                 );
                 return Ok(());
@@ -356,7 +360,7 @@ pub(crate) async fn net(args: NetArgs) -> Result<()> {
             print!("{}", podnet::vnet::doctor::render(&probes));
             print!("\n{}", podnet::vnet::doctor::NEEDS);
             println!("\n{verdict}");
-            if verdict.starts_with("podnet-vnet: not ready") {
+            if verdict.starts_with(podnet::vnet::doctor::NOT_READY) {
                 println!("podnet-vnet: the host conditions that podnet handles: https://github.com/PodUtils/podnet/blob/main/docs/target-environment.md");
             }
             Ok(())
