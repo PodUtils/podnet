@@ -2769,7 +2769,8 @@ cargo test -p podnet --lib -- ws_relay::relay_tests
 
 ## Done
 
-2026-12-03, commit 99676f47. `Relay` keeps the source of its hosts (`src/ws_relay/hosts.rs`): the hosts that the user
+2026-12-03, commit 99676f47. `Relay` keeps the source of its hosts (`PodUtils/podnet@99676f47:src/ws_relay/hosts.rs`; T-748 moves it to
+`pod_relay::relay::LiveList`): the hosts that the user
 named stay as they are; the default relay keeps its first host and reads `pod_relay::pool::alternates` again at the
 next connect (and in `urls`) when the time of change, the size or the inode of the pool file changed, then builds the
 list with `pod_relay::relay::select_relays`. A clone shares the last read. The order of the members stays the record
@@ -2801,7 +2802,7 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
 - The published limits are done (T-163): `RelayBudget::meter_for` puts the budget under the `limits` of
-  `/relays.json` of the relay in use (`src/ws_relay.rs:132`).
+  `/relays.json` of the relay in use (`src/ws_relay.rs:130`).
 - `pod_relay::relay::byte_budget_under(env, limits)` takes the text of a setting of the user and lowers the budget
   to it (1 MiB at least). It never raises the budget over the constant (60 MiB) or over the cap of the relay. podssh
   gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.

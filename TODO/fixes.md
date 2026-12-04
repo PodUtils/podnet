@@ -2356,7 +2356,7 @@ The test asserts `parse("http://127.0.0.1").unwrap().port == 80` (or the ruled n
 
 ## Problem
 
-`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:202-213`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:132-186`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
+`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:202-213`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:130-186`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
 
 ## Premise
 
@@ -21465,3 +21465,46 @@ cargo test -p podnet-core the_log_filter_names_each_pod_crate_of_podnet
 `::ffff:8.8.8.8` and `fixed:nat64` for three NAT64 addresses; `::ffff:127.0.0.1` stays `fixed:loopback` and
 `64:ff9b::a9fe:a9fe` stays `fixed:metadata`. `cargo test --lib router::guest`: 29 passed. The guard of T-654 stays
 (Decision).
+
+# T-748: relay: the hosts of a long run come from `pod_relay::relay::LiveList`, with no own copy
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of PodUtils/podnet#828
+(COORD-160): PodUtils/podcrates@T-1967.
+**Category:** chore
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+COORD-166: "`relay::LiveList::select(flag, env, &cache)` gives a relay list for a long run. Call `current(&cache)` at
+each open: it reads the pool again when the time of change, the size or the inode of the pool file changed. The
+first host does not change, and a named list does not change. Use `LiveList` and remove
+`PodUtils/podnet@99676f47:src/ws_relay/hosts.rs`; the table test is now
+`PodUtils/podcrates:crates/pod-relay/tests/live_list.rs`."
+
+## Premise
+
+- Read: `PodUtils/podcrates:crates/pod-relay/src/relay/live_list.rs` at `v0.89.0`, and
+  `PodUtils/podnet@99676f47:src/ws_relay/hosts.rs` (T-680), which `LiveList` copies.
+- `LiveList::select` falls back to the default host and its seed when the pool cannot be read; `Hosts::pool` gave an
+  error. `pod_relay::pool::alternates` gives the seed for a missing or bad file, so the two give the same list.
+
+## Approach
+
+1. `Relay` keeps a `LiveList`: `LiveList::select(None, None, cache)` for the default relay, `LiveList::fixed` for a
+   list of the user and for `Relay::single`. `Relay::hosts` calls `current(&cache)`.
+2. Remove the own copy (`hosts.rs` of `src/ws_relay/`). Keep the test of T-680 on `Relay`: it checks the wiring of podnet.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- ws_relay::relay_tests
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `src/ws_relay.rs` uses `pod_relay::relay::LiveList`; `hosts.rs` of `src/ws_relay/`
+(129 lines) is removed. `ws_relay::relay_tests::the_next_connect_reads_the_pool_that_changed_during_the_run` passes
+its nine rows with no change of a row; `cargo test --lib ws_relay`: 10 passed.

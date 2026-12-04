@@ -35,11 +35,10 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use pod_relay::cache::Cache;
-use pod_relay::relay::RelayList;
+use pod_relay::relay::{LiveList, RelayList};
 use pod_relay::{Context, Names, Settings};
 
 use crate::net::BoxedIo;
-use hosts::Hosts;
 
 pub use budget::{
     budget_from_env, parse_budget, parse_flag as parse_budget_flag, session_budget,
@@ -47,7 +46,6 @@ pub use budget::{
 };
 
 mod budget;
-mod hosts;
 
 pub use crate::services::default_relay;
 pub use pod_relay::RelayBudget;
@@ -150,7 +148,9 @@ fn meter_in(ctx: &Context, io: BoxedIo) -> (BoxedIo, RelayBudget) {
 /// the next one when it does not open in time or fails (`pod-relay`).
 #[derive(Clone)]
 pub struct Relay {
-    list: Hosts,
+    /// The hosts that the user named, or the default host and its pool,
+    /// read again when the pool file changed (`pod_relay::relay::LiveList`).
+    list: LiveList,
     /// Plain `http://` to a relay on the loopback (the tests).
     plain: bool,
     ctx: Context,
@@ -223,9 +223,9 @@ impl Relay {
             port: 443,
         };
         let list = if !plain && hosts == [default] {
-            Hosts::pool(&ctx.cache).map_err(|e| anyhow::anyhow!(e))?
+            LiveList::select(None, None, &ctx.cache).map_err(|e| anyhow::anyhow!(e))?
         } else {
-            Hosts::Named(RelayList {
+            LiveList::fixed(RelayList {
                 hosts,
                 explicit: true,
             })
@@ -241,7 +241,7 @@ impl Relay {
             bail!("the relay URL {url:?} names more than one host");
         }
         Ok(Self {
-            list: Hosts::Named(RelayList {
+            list: LiveList::fixed(RelayList {
                 hosts,
                 explicit: true,
             }),

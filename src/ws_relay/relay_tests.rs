@@ -112,7 +112,7 @@ fn relay_of(urls: &[String], cache: Cache) -> Relay {
     let (hosts, plain) = parse(&list).unwrap();
     assert!(plain);
     Relay {
-        list: Hosts::Named(RelayList {
+        list: LiveList::fixed(RelayList {
             hosts,
             explicit: true,
         }),
@@ -348,8 +348,9 @@ fn default_and(alternates: &[&str]) -> Vec<String> {
 }
 
 /// T-680: one relay for the run reads the pool again at the next connect
-/// when `pod-relay` wrote the file again. A list of the user stays as it
-/// is. Rows: (the relay, the pool at the start, the pool written during
+/// when `pod-relay` wrote the file again (`pod_relay::relay::LiveList`; its
+/// own table is `crates/pod-relay/tests/live_list.rs` of podcrates). A list
+/// of the user stays as it is. Rows: (the relay, the pool at the start, the pool written during
 /// the run, the hosts of the next connect). The next connect reads
 /// [`Relay::hosts`], as [`Relay::urls`] does.
 #[test]

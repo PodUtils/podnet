@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**722 entries: 0 open, 6 partial, 21 blocked, 695 done.**
+**723 entries: 0 open, 6 partial, 21 blocked, 696 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 3 | 8 | 354 | 365 |
-| P3 | 0 | 2 | 11 | 240 | 253 |
-| **All** | 0 | 6 | 21 | 695 | 722 |
+| P3 | 0 | 2 | 11 | 241 | 254 |
+| **All** | 0 | 6 | 21 | 696 | 723 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -768,3 +768,4 @@ M8 Overlays, M9 Later.
 | [T-745](fixes.md) | P1 | S | M5 | defect | done | the dry run of `v0.4.0-beta.23` stops at the license notices (`bzip2-1.0.6`) and at a refusal of the quick-tunnel service in the lane |
 | [T-746](crates.md) | P1 | M | M3 | chore | done | Take podcrates v0.89.0 |
 | [T-747](fixes.md) | P2 | S | M6 | chore | done | route: the default blocks of a guest wire take the deny list of `pod_core::deny`, with no `pod-broker` |
+| [T-748](fixes.md) | P3 | S | M9 | chore | done | relay: the hosts of a long run come from `pod_relay::relay::LiveList`, with no own copy |
