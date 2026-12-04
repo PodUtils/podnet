@@ -6,11 +6,9 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.21` (tag at `3d04883`; notes in `docs/releases/`; hand-off in COORD-143 #801). `main`
-  holds more since then: MASQUE `QUIC-1` to `QUIC-5` (T-367), the third-party roads and the `status` dependency count
-  (T-368, part), `warp proxy --l4` with the Stream 0 `cf-connect-ip` bootstrap (T-002), TLS ECH (T-004,
-  `--ech`, `--ech-grease`), the closed `WarpAccount` paid types (T-210), NetBird on a proxy-only host (T-247), the
-  live bench against `cloudflared` (T-221) and the hermetic client capture rig (`docs/capture-rig.md`).
+- Newest release: `v0.4.0-beta.22` (tag at `f046207`; notes in `docs/releases/`; hand-off in COORD-175 #892). `main`
+  holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880); the
+  version is `0.4.0-beta.23`, and its release runs through the requests #888 to #891.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.87.0` (T-638): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
