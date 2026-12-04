@@ -21508,3 +21508,48 @@ cargo test -p podnet --lib -- ws_relay::relay_tests
 2026-12-04, the commit of this entry. `src/ws_relay.rs` uses `pod_relay::relay::LiveList`; `hosts.rs` of `src/ws_relay/`
 (129 lines) is removed. `ws_relay::relay_tests::the_next_connect_reads_the_pool_that_changed_during_the_run` passes
 its nine rows with no change of a row; `cargo test --lib ws_relay`: 10 passed.
+
+# T-749: status: the part `relay` lists each cached relay token with `Cache::peek_all`
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of PodUtils/podnet#829
+(COORD-161): PodUtils/podcrates@T-1968.
+**Category:** feature
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+COORD-166: "`pod-relay` `Cache::peek_all()` gives the key and the `Peek` of each cached relay token, with no token. A
+key comes once, from the first directory that has a file. `cache::key_of(name)` gives the key of a token file name.
+List each cached token in `podnet status` with `peek_all`." Before, `podnet status` (T-683) peeked only the keys of
+the default relay and of the hosts of `PODNET_RELAY`, so a token of another deployment in the cache was not shown.
+
+## Premise
+
+- Read: `PodUtils/podcrates:crates/pod-relay/src/cache.rs` at `v0.89.0` (`peek_all_from`: a file that the cache
+  refuses, for example one of mode 0644, is passed over; no token is read).
+- `src/status/relay.rs` (T-683).
+
+## Approach
+
+1. `part_in` lists `Cache::peek_all()` of the state directories; remove `deployments()`.
+2. The table test of the part: a token of a deployment that no setting names, the same key in a second directory, and
+   a token file of mode 0644.
+3. `docs/cli.md`, the key `tokens`.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- status::relay
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `src/status/relay.rs` lists each cached token with `Cache::peek_all`;
+`deployments()` is removed. `status::relay::tests::the_relay_part_shows_the_time_left_and_no_token` now has a token of
+`other.example` (shown, `1 h`), the default key in a second directory with 7 h left (the first directory wins: `5
+min`), and a token file of mode 0644 (passed over); no token text is in the document. Plant: with the keys of the
+process only, the row of `other.example` fails. `cargo test --lib status::relay`: 2 passed. `docs/cli.md` names the
+key.

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**723 entries: 0 open, 6 partial, 21 blocked, 696 done.**
+**724 entries: 0 open, 6 partial, 21 blocked, 697 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 3 | 8 | 354 | 365 |
-| P3 | 0 | 2 | 11 | 241 | 254 |
-| **All** | 0 | 6 | 21 | 696 | 723 |
+| P3 | 0 | 2 | 11 | 242 | 255 |
+| **All** | 0 | 6 | 21 | 697 | 724 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -769,3 +769,4 @@ M8 Overlays, M9 Later.
 | [T-746](crates.md) | P1 | M | M3 | chore | done | Take podcrates v0.89.0 |
 | [T-747](fixes.md) | P2 | S | M6 | chore | done | route: the default blocks of a guest wire take the deny list of `pod_core::deny`, with no `pod-broker` |
 | [T-748](fixes.md) | P3 | S | M9 | chore | done | relay: the hosts of a long run come from `pod_relay::relay::LiveList`, with no own copy |
+| [T-749](fixes.md) | P3 | S | M9 | feature | done | status: the part `relay` lists each cached relay token with `Cache::peek_all` |

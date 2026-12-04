@@ -22732,8 +22732,8 @@ The key `relay` of `podnet status` gives the time that is left of each relay
 token and of each stored pair (T-683). It reads the files of the state
 directory only, and it never shows a token:
 
-* `tokens`: the cached token of each deployment that podnet uses (the default
-  relay, and each host of `PODNET_RELAY`): `deployment`, `minted_at`.
+* `tokens`: each cached relay token of the state directories (each deployment
+  once, from the first directory that has its file): `deployment`, `minted_at`.
 * `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
   podnet cannot read has `error` in place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`
