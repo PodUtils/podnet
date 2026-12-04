@@ -21920,7 +21920,7 @@ parse exits 64".
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21951,6 +21951,20 @@ cargo test -p podnet-netns --lib -- upstream
 cargo test --test cli a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `Proxy::parse` checks a host that starts with `[` with `pod_proxy::host::split_host_port` and refuses a `[` or a `]`
+  in another host; `[v6]` with no port of a proxy that is not `https://` needs `HOST:PORT`. The router file exits 78
+  with or without `--check`; `pod -x` and `net doctor --network` exit 64. Each line names the proxy and the fault
+  (`proxy socks5://[::1: unterminated [ in "[::1"`).
+- Tests: `the_brackets_of_a_proxy_host_are_checked` (crates/podnet-netns/src/upstream/tests.rs: six good forms, seven
+  bad forms), `a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer` (tests/cli/specs.rs: three specs over
+  `route --check`, the start of `route`, `pod -x` and `net doctor --network`). `cargo test -p podnet-netns --lib`: 189
+  passed.
+- Control: on the code before the fix, the consumer test fails at its first row (`route --check` exit 0).
+
 # T-779: route: a failed dial of a door leaves no log line
 
 **Source:** GitHub #934 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). A router file has
@@ -21965,7 +21979,7 @@ error line that names each cause once and says what to do. A guest wire has a wa
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21992,6 +22006,21 @@ has it, not the operator.
 cargo test -p podnet --lib -- router::door_stats
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `door_stats::Counting::logged` gives the dial of each door of `RouterDoor::build` a `FailLog`: a failed dial writes
+  one warning line (`kind="route.door"`) with the door, the way, the target and the failure, each one time. A door
+  writes at most one line each second; the next line counts the lines that it held back. `docs/router.md` says it.
+- Test: `router::door_stats::tests::a_failed_dial_of_a_door_gives_one_line_a_second` (src/router/door_stats_tests.rs:
+  seven rows of the time of a failure, and three forms of the text). `cargo test -p podnet --lib --
+  router::door_stats`: 1 passed.
+- Control: before the fix, `Counting::dial` passed the failure up with no line (the report: no line at any level).
+- Binary: a router with a door over `http://127.0.0.1:1` and a door over `direct`: one curl through each gives
+  `door tcp://127.0.0.1:18191 via ...: ... could not reach the proxy 127.0.0.1:1: Connection refused` and `door
+  tcp://127.0.0.1:18190 via direct: connecting to 127.0.0.1:1: Connection refused`; three fast failures give one line.
+
 # T-780: pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address
 
 **Source:** GitHub #935 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
@@ -22013,7 +22042,7 @@ right.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22041,6 +22070,20 @@ The line does not say that the spec is not a hop of a pod, and does not say what
 cargo test -p podnet --bin podnet -- cli::way_tests
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `way::not_a_hop` holds the refusals of `pod_hops`. `way::pod_own_hops` reads each `-x`, `--proxy` and `--egress`
+  after the word pod (before `--`), and `src/main.rs` runs it before the parser of the pod: the relay, `wg:FILE`, a
+  chain, TURN, Dev Tunnels, WARP and a road that is not `https://` exit 64 with the line of the global `--egress`.
+- Test: `cli::way_tests::a_network_that_is_not_a_hop_is_refused_after_the_word_pod` (eight specs over the three flags,
+  the same line as `podnet --egress SPEC pod`; six hops that pass; the words of the program are not read). `cargo test
+  -p podnet --bin podnet`: 113 passed.
+- Control: before the fix, `podnet pod --egress relay -- true` gave `proxy socks5://relay needs host:port` (measured
+  on the binary of the tree at `3c911df`); now `--egress relay: the relay is not a hop of podnet pod; give a proxy,
+  direct or tailscale:/PATH`.
+
 # T-781: offline capture merge: a missing --secret-file exits 1 and does not name the flag
 
 **Source:** GitHub #936 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
@@ -22060,7 +22103,7 @@ file that must exist is missing".
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22079,11 +22122,26 @@ A missing secret file gives the code of a failure with no class, and the line do
 2. A table test of the files of `capture merge`: a missing input, a missing secret file, a secret file that is a
    directory.
 
+## Decision
+
+Another fault of the read of a secret file (a directory, no permission) is exit 71, as `store_error` gives for another
+fault of a file of the store. The text of a missing input capture comes from `pod-offline` and keeps its words.
+
 ## Prove
 
 ```sh
 cargo test --test offline_capture
 ```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `capture::secret_file_error`: a missing `--secret-file` is exit 66, another fault of the read exit 71. The line is
+  `--secret-file PATH: no such file or directory`, with no `(os error N)`.
+- Test: `each_file_of_a_merge_that_cannot_be_read_has_its_code` (tests/offline_capture.rs: a missing input 66, a missing
+  secret file 66, a secret file that is a directory 71; one line each). `cargo test --test offline_capture`: 2 passed.
+- Control: on the code before the fix, the row of the missing secret file exits 1.
 
 # T-782: offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt
 
@@ -22107,7 +22165,7 @@ a corrupt entry and never sees exit 65.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22126,11 +22184,28 @@ The line "the spool is empty" is false: the directory holds an entry that does n
 2. A table test of `take`: an empty spool (66), a corrupt entry (65), a truncated entry (65), a good entry beside a
    corrupt one (0).
 
+## Decision
+
+A spool with entries that do not verify and no entry to take is data that does not verify: exit 65, as `spool check`.
+`spool list` stays as `docs/offline.md` says: it lists the entries that verify, with no line for the others.
+
 ## Prove
 
 ```sh
 cargo test --test offline_spool
 ```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `spool::no_entry`: when `Spool::receive` finds no entry, `take` runs `Spool::check`. With a fault it exits 65:
+  `the spool has no entry to take: 1 entry does not verify; podnet offline spool check DIR names each fault`. With no
+  fault it says `the spool is empty` (66).
+- Test: `take_tells_a_corrupt_spool_from_an_empty_one` (tests/offline_spool.rs: an empty spool 66, a body longer than
+  its header 65, a header cut at 20 bytes 65, a good entry beside a corrupt one 0). `cargo test --test offline_spool`:
+  5 passed.
+- Control: on the code before the fix, the row of the longer body gives `the spool is empty` and 66.
 
 # T-783: offline replica merge: docs/offline.md gives no record format
 
@@ -22150,7 +22225,7 @@ the syntax of a line, and no command writes a log. The error "a bad actor" does 
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22175,6 +22250,18 @@ A user cannot make a valid input, and the error does not name the line or the fo
 cargo test --test offline_replica
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `docs/offline.md`, Replication: the five fields of a record, two example lines, and the result of their merge. The
+  help of `LOG` gives the form. A bad line exits 65 with `FILE line N: the replication log: WHY; a record is one line
+  ACTOR STAMP KEY CLOCK VALUE: ...`.
+- Test: `the_record_form_of_the_document_merges_and_a_bad_line_names_it` (tests/offline_replica.rs: the two lines of
+  the document merge to `records 2`, the state `world` and one conflict; a bad actor and a bad stamp on the second line name
+  the file, the line and the form). `cargo test --test offline_replica`: 2 passed.
+- Control: on the tree before the fix, the test fails: the document has no example block.
+
 # T-784: git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found"
 
 **Source:** GitHub #939 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
@@ -22197,7 +22284,7 @@ system.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22221,6 +22308,17 @@ The line of a missing `--authorized-keys` file differs from the lines of the two
 cargo test --test cli each_missing_file_of_git_serve_names_its_flag
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `git::ssh::read_authorized_keys` reads the file itself (a missing file is `PATH: no such file`, another fault the
+  words of the system) and gives the text to `AuthorizedKeys::new`. `git serve` adds `--authorized-keys`: the line is
+  `--authorized-keys: nonexist: no such file`, exit 78, as `--users` and `--push-password-file`.
+- Test: `each_missing_file_of_git_serve_names_its_flag` (tests/cli/git.rs: the three files, each with its flag, its
+  path, exit 78 and one line). `cargo test -p podnet-serve`: 177 passed.
+- Control: on the code before the fix, the row of `--authorized-keys` gives `reading ...: I/O error: entity not found`.
+
 # T-785: send: with no PATH and no --text, the usage error says that <PATH> is required
 
 **Source:** GitHub #940 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
@@ -22240,7 +22338,7 @@ error and its usage line say that PATH is required and hide `--text`. The exit c
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22263,6 +22361,17 @@ The usage error of `send` names one of the two forms of the command.
 cargo test --test cli the_usage_error_of_send_names_path_and_text
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `SendArgs` has a required group of `PATH` and `--text` (one of the two). The help and the error give `Usage: podnet
+  send [OPTIONS] <PATH|--text <TEXT>>`; `PATH` with `--text` is a conflict. Each exits 64. The llms files are written
+  again.
+- Test: `the_usage_error_of_send_names_path_and_text` (tests/cli/transfer.rs: no argument, `--json` alone, and `--text`
+  with a `PATH`).
+- Control: on the code before the fix, the first row gives `send <PATH>` with no `--text`.
+
 # T-786: pod doctor: the row of netns-kernel gives no cause of a fail
 
 **Source:** GitHub #941 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Labs userns-off and
@@ -22282,7 +22391,7 @@ same note for ok and for fail. It does not name the cause (no user namespace; a 
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22305,6 +22414,18 @@ A user cannot tell why the netns-kernel backend fails.
 cargo test -p podnet-netns --lib -- doctor
 ```
 
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `doctor::rows::netns_kernel` gives the row: `ok (NOTE)`, `fail (the netns backend cannot start: WHY; NOTE)` or
+  `fail (netfilter in a namespace: DETAIL; NOTE)`. `verdict` moves to the same module (`doctor.rs` stays under 800
+  lines).
+- Test: `doctor::rows::tests::the_row_of_netns_kernel_names_the_cause_of_a_fail` (each pair of the two conditions).
+  `cargo test -p podnet-netns --lib`: 189 passed.
+- Control: before the fix, the row was the same note for ok and fail (the report, labs userns-off and bind-denied). Not
+  run in a lab here: the lab of the report needs podlab.
+
 # T-787: net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status
 
 **Source:** GitHub #942 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
@@ -22324,7 +22445,7 @@ each command.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22343,11 +22464,30 @@ and no `verdict`.
 2. `docs/doctor.md` gives the keys. A line under `## Breaking` of the draft notes.
 3. A table test over `pod doctor --json` and `net doctor --json`: each `verdict` is a word of the set.
 
+## Decision
+
+The top `verdict` keeps its key and takes the word, because `docs/doctor.md` gives one meaning to the key in each
+document. `ok` covers the three outcomes where programs can reach the network (real addresses, unix sockets only, a
+ready virtual network); `fail` is "not ready". The sentence moves to `summary`. A breaking change of the beta.
+
 ## Prove
 
 ```sh
 cargo test --test net_doctor_spec each_verdict_of_a_doctor_is_a_word
 ```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `net doctor --json`: each row has `verdict` with the value of `status`; the top `verdict` is
+  `podnet_vnet::doctor::verdict_word` (`fail` when the sentence starts with `NOT_READY`, else `ok`); `summary` holds
+  the sentence. `docs/doctor.md` gives the keys; a line under `## Breaking` of the draft notes.
+- Test: `each_verdict_of_a_doctor_is_a_word` (tests/net_doctor_spec.rs: each `verdict` of `net doctor --json` and `pod
+  doctor --json` is a word of the doctors; each row of `net doctor` has `verdict` equal to `status`). `cargo test
+  --test net_doctor_spec`: 2 passed.
+- Control: on the code before the fix, the test fails: the top `verdict` is the sentence `podnet-vnet: not needed:
+  ...`.
 
 # T-788: docs/background.md: service install refuses a binary in /tmp, and the page does not say it
 
@@ -22368,7 +22508,7 @@ in the section of autostart only.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22388,8 +22528,24 @@ also with `--print-unit`).
 2. A table test pins the code: `--print-unit` of a copy in a cleared directory exits 78, and a copy under a home exits
    0 with a warning.
 
+## Decision
+
+A fault of the document: the code stays (exit 78 for a binary that the host can remove, as GitHub #734 ruled for
+autostart). Only `docs/background.md` changes.
+
 ## Prove
 
 ```sh
 cargo test --test cli service_print_unit_refuses_a_binary_in_a_cleared_directory
 ```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `docs/background.md`, "A system service": a binary in the temporary directory, `/tmp`, `/dev/shm` or
+  `$XDG_RUNTIME_DIR` is refused with exit 78, also with `--print-unit`. The code was right; the page was not.
+- Test: `service_print_unit_refuses_a_binary_in_a_cleared_directory` (tests/cli/autostart.rs: a copy of the binary in
+  the temporary directory 78, a copy in `XDG_RUNTIME_DIR` 78, the binary at its build place 0).
+- Control: the test passes on the code before the change too: it pins the behaviour that the report describes (a fault
+  of the document, `TODO/RULES.md`, "A defect closes with a test").

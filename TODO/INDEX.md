@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**741 entries: 11 open, 6 partial, 19 blocked, 705 done.**
+**741 entries: 0 open, 6 partial, 19 blocked, 716 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 9 | 3 | 7 | 356 | 375 |
-| P3 | 2 | 2 | 10 | 248 | 262 |
-| **All** | 11 | 6 | 19 | 705 | 741 |
+| P2 | 0 | 3 | 7 | 365 | 375 |
+| P3 | 0 | 2 | 10 | 250 | 262 |
+| **All** | 0 | 6 | 19 | 716 | 741 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -776,14 +776,14 @@ M8 Overlays, M9 Later.
 | [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
 | [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |
 | [T-758](fixes.md) | P3 | S | M3 | chore | done | cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728 |
-| [T-778](fixes.md) | P2 | S | M5 | defect | open | route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse |
-| [T-779](fixes.md) | P2 | S | M5 | defect | open | route: a failed dial of a door leaves no log line |
-| [T-780](fixes.md) | P2 | S | M5 | defect | open | pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address |
-| [T-781](fixes.md) | P2 | S | M5 | defect | open | offline capture merge: a missing --secret-file exits 1 and does not name the flag |
-| [T-782](fixes.md) | P2 | S | M5 | defect | open | offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt |
-| [T-783](fixes.md) | P2 | S | M5 | defect | open | offline replica merge: docs/offline.md gives no record format |
-| [T-784](fixes.md) | P2 | S | M5 | defect | open | git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found" |
-| [T-785](fixes.md) | P3 | S | M5 | defect | open | send: with no PATH and no --text, the usage error says that <PATH> is required |
-| [T-786](fixes.md) | P2 | S | M5 | defect | open | pod doctor: the row of netns-kernel gives no cause of a fail |
-| [T-787](fixes.md) | P2 | S | M5 | defect | open | net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status |
-| [T-788](fixes.md) | P3 | S | M5 | defect | open | docs/background.md: service install refuses a binary in /tmp, and the page does not say it |
+| [T-778](fixes.md) | P2 | S | M5 | defect | done | route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse |
+| [T-779](fixes.md) | P2 | S | M5 | defect | done | route: a failed dial of a door leaves no log line |
+| [T-780](fixes.md) | P2 | S | M5 | defect | done | pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address |
+| [T-781](fixes.md) | P2 | S | M5 | defect | done | offline capture merge: a missing --secret-file exits 1 and does not name the flag |
+| [T-782](fixes.md) | P2 | S | M5 | defect | done | offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt |
+| [T-783](fixes.md) | P2 | S | M5 | defect | done | offline replica merge: docs/offline.md gives no record format |
+| [T-784](fixes.md) | P2 | S | M5 | defect | done | git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found" |
+| [T-785](fixes.md) | P3 | S | M5 | defect | done | send: with no PATH and no --text, the usage error says that <PATH> is required |
+| [T-786](fixes.md) | P2 | S | M5 | defect | done | pod doctor: the row of netns-kernel gives no cause of a fail |
+| [T-787](fixes.md) | P2 | S | M5 | defect | done | net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status |
+| [T-788](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: service install refuses a binary in /tmp, and the page does not say it |
