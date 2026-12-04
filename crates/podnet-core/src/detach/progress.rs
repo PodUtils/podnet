@@ -55,7 +55,7 @@ pub fn plan(what: impl Into<String>) {
 const LAST_CHARS: usize = 200;
 
 /// The last event of the start (a line of a crate). A long line is cut to
-/// [`LAST_CHARS`] characters.
+/// 200 characters.
 pub fn note(text: &str) {
     let mut kept: String = text.chars().take(LAST_CHARS).collect();
     if kept.len() < text.len() {
