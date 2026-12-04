@@ -64,9 +64,11 @@ fn a_warp_identity_with_a_wrong_mode_exits_71() {
             "{mode:04o}: {load_err:#}"
         );
     }
+    // `pod-warp` gives a foreign owner as `Class::Permission` (v0.88.0,
+    // PodUtils/podnet#800 ask 4).
     let owner_err = failed(Failure::new(
         pod_core::Stage::Warp,
-        pod_core::Class::Config,
+        pod_core::Class::Permission,
         "/tmp/w.json belongs to user 0, not to this user (1000); it is not used",
     ));
     assert_eq!(

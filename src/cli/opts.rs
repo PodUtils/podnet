@@ -31,7 +31,7 @@ pub(crate) struct TunnelOpts {
     /// carry the visitors. The edge chooses the connection of each request,
     /// and one request uses one connection, so more connections do not make
     /// one transfer faster. Default: ha-connections of the file of
-    /// tunnel --config, else 2.
+    /// tunnel --config, else 1 for a quick tunnel and 2 for a named tunnel.
     #[arg(long, global = true, value_parser = clap::value_parser!(u8).range(1..=8))]
     pub(crate) ha_connections: Option<u8>,
     /// Edge protocol: quic (UDP 7844), http2 or h2 (TCP 7844), or auto
@@ -84,8 +84,8 @@ pub(crate) struct TunnelOpts {
     /// (url).
     #[arg(long, global = true)]
     pub(crate) json: bool,
-    /// Stay up for this many seconds instead of until Ctrl-C (it also ends
-    /// the verify of the public URL).
+    /// Stop this many seconds after the start, instead of at Ctrl-C (a start
+    /// not done then exits 124). It also ends the verify of the public URL.
     #[arg(long, global = true)]
     pub(crate) run_for: Option<u64>,
     /// Each visitor must give this user (HTTP Basic), with the password of
@@ -154,7 +154,7 @@ impl TunnelOpts {
         // Issue 171: a flag wins over the file; with no flag, the value of
         // the file stays.
         if let Some(n) = self.ha_connections {
-            config.ha_connections = n;
+            config.ha_connections = Some(n);
         }
         if let Some(protocol) = &self.protocol {
             config.protocol = Protocol::parse(protocol)?;

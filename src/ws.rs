@@ -76,6 +76,11 @@ pub fn remote_lead(remote: &str, err: &anyhow::Error) -> String {
     if crate::policy::refusal_in(err).is_some() {
         return format!("the egress policy refuses the remote {remote}");
     }
+    // GitHub #874: a configuration that cannot be used (a roots file) fails
+    // before the remote is asked.
+    if crate::exit::code_of(err) == crate::exit::CONFIG {
+        return format!("the remote {remote}");
+    }
     match crate::hop::of(err) {
         Some(crate::hop::Hop::Proxy | crate::hop::Hop::Dns) => format!("the remote {remote}"),
         _ => format!("the remote {remote} does not answer"),
@@ -88,7 +93,14 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
         .map(|u| u.host)
         .unwrap_or_default();
     match err {
-        ConnectError::Config(why) => anyhow::anyhow!("{url} is not a WebSocket URL: {why}"),
+        // GitHub #874: pod-ws gives `Config` for a TLS configuration that
+        // does not load (a roots file), a header with a line break and a
+        // bad server name. The URL is not the cause: the line gives the
+        // cause, and the class is config (78).
+        ConnectError::Config(why) => crate::exit::fault(
+            crate::exit::Fault::Config,
+            anyhow::anyhow!("{url}: {why}"),
+        ),
         ConnectError::Refused { status: 401, .. } => anyhow::anyhow!(
             "{url} refused the WebSocket upgrade: HTTP 401 (the tunnel needs --auth-user and --auth-password-file)"
         ),
@@ -118,7 +130,7 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
             reason,
         }) => crate::egress::proxy_refusal_error(&proxy, &target, status, &reason),
         ConnectError::Dial(dial) => {
-            let failure = pod_core::Failure::from(dial);
+            let failure = crate::network::with_dial_words(pod_core::Failure::from(dial));
             let hop = match failure.stage {
                 pod_core::Stage::Proxy => Some(crate::hop::Hop::Proxy),
                 pod_core::Stage::Dns => Some(crate::hop::Hop::Dns),
@@ -317,6 +329,27 @@ impl LocalSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GitHub #874 (T-734): a `Config` failure of pod-ws (a roots file, a
+    /// header) is the class config (78), and the line gives its cause, not
+    /// "is not a WebSocket URL".
+    #[test]
+    fn a_config_failure_of_the_dial_is_78_with_its_cause() {
+        let url = "wss://example.com/__podnet/ws";
+        for why in [
+            "TLS configuration: CA bundle /x.pem: Permission denied",
+            "the Authorization value contains a line break",
+        ] {
+            let err = failed(url, ConnectError::Config(why.into()));
+            assert_eq!(crate::exit::code_of(&err), crate::exit::CONFIG, "{err:#}");
+            let line = crate::exit::text(&err);
+            assert!(
+                line.contains(why) && !line.contains("WebSocket URL"),
+                "{line}"
+            );
+            assert_eq!(remote_lead(url, &err), format!("the remote {url}"));
+        }
+    }
 
     /// T-407: a dial that the far end refuses once with HTTP 503 is tried
     /// again; HTTP 403 is final.

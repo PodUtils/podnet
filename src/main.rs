@@ -358,6 +358,7 @@ fn main() {
     ) {
         tracing::info!("{line}");
     }
+    let serving = cli::start::serving(&argv);
     let result = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -365,7 +366,9 @@ fn main() {
         .and_then(|runtime| {
             let result = runtime.block_on(async {
                 install_signals();
-                async_main(cli).await
+                // T-739, T-740: --run-for and the stop signals cover the
+                // start of a server command.
+                cli::start::guard(serving, async_main(cli)).await
             });
             // T-592: a read of stdin blocks a thread of the runtime until
             // the input ends, and a drop of the runtime waits for each such
@@ -381,6 +384,9 @@ fn main() {
         });
     podnet::detach::unregister();
     if let Err(err) = result {
+        // GitHub #874: a command that failed on the roots of SSL_CERT_FILE
+        // gives the line of the file and 78, as --ca-file does.
+        let err = podnet::trust::roots_fault(err);
         let code = podnet::exit::code_of(&err);
         let line = podnet::report::error_line_in(&err, command.as_deref());
         // Issues 182 and 210: a supervised child tells its supervisor how

@@ -202,6 +202,31 @@ pub fn bind_fault_unix(path: &std::path::Path) -> impl FnOnce(anyhow::Error) -> 
     move |err| bind_fault_of(listener, err)
 }
 
+/// The check of a unix socket that an origin flag names (`tunnel --unix`,
+/// `share --mode proxy --unix`), with one code for each fault (GitHub
+/// #878, T-738): a path that does not exist is 66 (no-input), a path that
+/// is not a socket is 64 (usage), and another error of the path (for
+/// example no permission on a directory) is 69 (unavailable). The line is
+/// `FLAG PATH: CAUSE`.
+#[cfg(unix)]
+pub fn unix_origin(flag: &str, path: &std::path::Path) -> Result<()> {
+    use crate::exit::{fault, Fault};
+    use std::os::unix::fs::FileTypeExt as _;
+    let (class, why) = match std::fs::metadata(path) {
+        Ok(meta) if meta.file_type().is_socket() => return Ok(()),
+        Ok(_) => (Fault::Usage, "not a unix socket".to_string()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => (
+            Fault::NoInput,
+            "no such socket (start the origin first)".to_string(),
+        ),
+        Err(err) => (Fault::Unavailable, err.to_string()),
+    };
+    Err(fault(
+        class,
+        anyhow::anyhow!("{flag} {}: {why}", path.display()),
+    ))
+}
+
 /// [`bind_fault`] for the address kind `listener`. The text is one line: the
 /// chain of `err` (each cause one time), `; ` and the next step.
 pub fn bind_fault_of(listener: Listener, err: anyhow::Error) -> anyhow::Error {

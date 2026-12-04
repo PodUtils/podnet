@@ -20,6 +20,9 @@ podnet tunnel --config ./config.yml         # cloudflared ingress rules
 podnet tunnel --token "$T" --tcp 10.0.0.5:5432  # raw TCP origin (named tunnel)
 ```
 
+A `--unix` path that does not exist exits 66 (no-input), and a path that is not a socket exits 64, also with
+`--check`. `share --mode proxy --unix` gives the same codes.
+
 A raw TCP origin (`--tcp host:port` or `tcp://host:port`) carries TCP and
 WebSocket streams of a named tunnel (WARP routing, `cloudflared access
 tcp`). A quick tunnel receives HTTP: podnet answers each HTTP request to a
@@ -395,11 +398,12 @@ The commands:
 
 ## Other flags of `podnet tunnel`
 
-* `--ha-connections N` (1 to 8; default 2, else `ha-connections` of `--config`): the number of edge
+* `--ha-connections N` (1 to 8; default `ha-connections` of `--config`, else 1 for a quick tunnel and 2 for a
+  named tunnel, as `Config::connections` of `pod-cloudflare`): the number of edge
   connections. When the edge loses one, the others carry the visitors. The edge chooses the connection of
   each request, and one request uses one connection, so more connections do not make one transfer faster.
 * `--qr` prints the public URL as a QR code. `--json` prints JSON lines in place of text lines (see
-  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel after that time.
+  [cli.md](cli.md)). `--run-for SECONDS` stops the tunnel that time after the start of the command; a start that is not done then exits 124 ([cli.md](cli.md)).
 * `--service-url URL` changes the provisioning endpoint of the quick tunnel (default
   `https://api.trycloudflare.com`), and `--user-agent TEXT` sets the `User-Agent` that podnet sends when it
   provisions (`docs/protocol.md` section 1).

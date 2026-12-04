@@ -34,7 +34,7 @@ pub(crate) struct ConnectArgs {
     /// does not answer.
     #[arg(long, conflicts_with_all = ["run_for", "no_check"])]
     stdio: bool,
-    /// Stay up for this many seconds instead of until Ctrl-C.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long)]
     run_for: Option<u64>,
     /// Start with no check of the remote. By default, connect opens one
@@ -138,6 +138,11 @@ pub(crate) async fn connect(args: ConnectArgs) -> Result<()> {
             .await
             .map_err(|err| {
                 let lead = ws::remote_lead(&args.remote, &err);
+                // GitHub #874: a configuration that cannot be used keeps
+                // its code (78); --no-check does not help there.
+                if podnet::exit::code_of(&err) == podnet::exit::CONFIG {
+                    return err.context(lead);
+                }
                 podnet::exit::fault(
                     Fault::Unavailable,
                     err.context(format!("{lead} (--no-check starts without this check)")),

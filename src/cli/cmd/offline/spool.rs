@@ -9,7 +9,7 @@ use clap::{Args, Subcommand};
 use podnet::exit::{self, Fault};
 use podnet::offline::spool::Spool;
 
-use super::{hex, key, next_sequence, refuse_existing_out, store_error, write_new};
+use super::{existing_spool, hex, key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct SpoolArgs {
@@ -47,6 +47,7 @@ pub(crate) struct AddArgs {
 
 #[derive(Args, Debug)]
 pub(crate) struct ListArgs {
+    /// The directory of the spool. It must exist (else exit 66).
     pub(crate) path: PathBuf,
     /// One JSON document: {"entries": [...]}.
     #[arg(long)]
@@ -55,6 +56,7 @@ pub(crate) struct ListArgs {
 
 #[derive(Args, Debug)]
 pub(crate) struct TakeArgs {
+    /// The directory of the spool. It must exist (else exit 66).
     pub(crate) path: PathBuf,
     /// Write the body to this new file (a file that exists exits 64, and the
     /// entry stays). Default: stdout.
@@ -64,6 +66,7 @@ pub(crate) struct TakeArgs {
 
 #[derive(Args, Debug)]
 pub(crate) struct CheckArgs {
+    /// The directory of the spool. It must exist (else exit 66).
     pub(crate) path: PathBuf,
 }
 
@@ -106,7 +109,7 @@ fn add(args: AddArgs) -> Result<()> {
 }
 
 fn list(args: ListArgs) -> Result<()> {
-    let spool = Spool::open(&args.path).map_err(store_error)?;
+    let spool = existing_spool(&args.path)?;
     let entries = spool.entries().map_err(store_error)?;
     if args.json {
         let rows: Vec<serde_json::Value> = entries
@@ -144,7 +147,7 @@ fn take(args: TakeArgs) -> Result<()> {
     if let Some(path) = &args.out {
         refuse_existing_out(path, "take")?;
     }
-    let spool = Spool::open(&args.path).map_err(store_error)?;
+    let spool = existing_spool(&args.path)?;
     let entry = spool.receive().map_err(store_error)?;
     let entry = entry.ok_or_else(|| exit::fault(Fault::NoInput, anyhow!("the spool is empty")))?;
     match &args.out {
@@ -170,7 +173,7 @@ fn take(args: TakeArgs) -> Result<()> {
 }
 
 fn check(args: CheckArgs) -> Result<()> {
-    let spool = Spool::open(&args.path).map_err(store_error)?;
+    let spool = existing_spool(&args.path)?;
     let faults = spool.check().map_err(store_error)?;
     for fault in &faults {
         println!("{} {} {}", fault.file.display(), fault.offset, fault.why);

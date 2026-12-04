@@ -498,11 +498,11 @@
 797 issue closed
 798 issue closed
 799 issue closed
-800 issue open
+800 issue closed
 801 issue open
-802 issue open
+802 issue closed
 803 issue open
-804 issue open
+804 issue closed
 805 issue closed
 806 issue open
 807 pull closed
@@ -523,7 +523,7 @@
 822 issue open
 823 issue open
 824 issue open
-825 issue open
+825 issue closed
 826 issue open
 827 issue open
 828 issue open
@@ -572,5 +572,12 @@
 871 issue closed
 872 issue closed
 873 issue closed
-881 issue open
+874 issue closed
+875 issue closed
+876 issue closed
+877 issue closed
+878 issue closed
+879 issue closed
+880 issue closed
+881 issue closed
 882 issue open

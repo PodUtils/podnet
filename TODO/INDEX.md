@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**708 entries: 1 open, 6 partial, 25 blocked, 676 done.**
+**716 entries: 0 open, 6 partial, 23 blocked, 687 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 1 | 2 | 97 | 101 |
-| P2 | 0 | 3 | 9 | 342 | 354 |
-| P3 | 0 | 2 | 14 | 236 | 252 |
-| **All** | 1 | 6 | 25 | 676 | 708 |
+| P1 | 0 | 1 | 2 | 98 | 101 |
+| P2 | 0 | 3 | 8 | 350 | 361 |
+| P3 | 0 | 2 | 13 | 238 | 253 |
+| **All** | 0 | 6 | 23 | 687 | 716 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -458,7 +458,7 @@ M8 Overlays, M9 Later.
 | [T-411](fixes.md) | P2 | S | M5 | defect | done | live: speed.cloudflare.com answers HTTP 429 to the shared address of WARP, and the rate check fails |
 | [T-412](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.66.0 |
 | [T-413](fixes.md) | P2 | S | M5 | defect | done | live: warp scan gets no answer from a front door once, and the step fails |
-| [T-414](fixes.md) | P2 | S | M5 | defect | blocked | live: after a kill of its MASQUE connection, the WARP proxy opens no new session in 60 s |
+| [T-414](fixes.md) | P2 | S | M5 | defect | done | live: after a kill of its MASQUE connection, the WARP proxy opens no new session in 60 s |
 | [T-415](fixes.md) | P2 | S | M5 | defect | partial | live: the first request through the WARP proxy gets a reset 5 s after the start |
 | [T-416](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.67.0 |
 | [T-417](crates.md) | P2 | S | M3 | chore | done | One durable replace of a private file: podnet's copies call `pod_core::files::replace_private` |
@@ -532,7 +532,7 @@ M8 Overlays, M9 Later.
 | [T-485](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.72.0 |
 | [T-486](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.73.0 |
 | [T-487](fixes.md) | P1 | S | M5 | release | done | The image on ghcr.io: an attestation of its provenance, and its digests in the release notes |
-| [T-488](fixes.md) | P3 | S | M5 | research | blocked | A quick tunnel with two edge connections gets HTTP 530 for some requests |
+| [T-488](fixes.md) | P3 | S | M5 | research | done | A quick tunnel with two edge connections gets HTTP 530 for some requests |
 | [T-489](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.74.0 |
 | [T-490](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.75.0 |
 | [T-491](fixes.md) | P1 | S | M3 | chore | done | Take podcrates v0.76.0 |
@@ -752,5 +752,13 @@ M8 Overlays, M9 Later.
 | [T-729](fixes.md) | P3 | S | M5 | defect | done | pod: a chain whose hops do not answer gives no warning at the start |
 | [T-730](fixes.md) | P3 | S | M5 | defect | done | wg serve: the error of a fault of the parse names the WireGuard file two times |
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
-| [T-732](fixes.md) | P1 | M | M3 | chore | open | Take podcrates v0.88.0 |
+| [T-732](fixes.md) | P1 | M | M3 | chore | done | Take podcrates v0.88.0 |
 | [T-733](fixes.md) | P2 | S | M5 | defect | done | live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy |
+| [T-734](fixes.md) | P2 | S | M5 | defect | done | connect, bench: a roots file of SSL_CERT_FILE that cannot be used is "not a WebSocket URL" and exit 69, not 78 |
+| [T-735](fixes.md) | P2 | S | M5 | defect | done | net proxy, net switch, net tailscale: a malformed --listen exits 1, not 64 |
+| [T-736](fixes.md) | P2 | S | M5 | defect | done | pod: -r rules or --default-action reject with no upstream run the program; docs/pods.md says exit 64 |
+| [T-737](fixes.md) | P2 | S | M5 | defect | done | offline spool: a spool directory that does not exist gives "ok: no fault" (check) and "the spool is empty" (take) |
+| [T-738](fixes.md) | P3 | S | M5 | defect | done | share and tunnel: a missing --unix socket gives exit 69 for share and exit 64 for tunnel |
+| [T-739](fixes.md) | P2 | M | M5 | defect | done | tunnel, share: --run-for does not bound the start (84 s with --run-for 5) |
+| [T-740](fixes.md) | P2 | S | M5 | defect | done | tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line) |
+| [T-741](fixes.md) | P2 | S | M5 | defect | done | ci: a hung `apt-get` of `scripts/retry.sh` holds the job until its time limit, with no try again |

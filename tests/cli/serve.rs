@@ -32,8 +32,9 @@ fn share_proxy_takes_a_unix_socket() {
     assert!(service.contains(&format!("unix:{sock}")), "{doc}");
     let out = podnet(&["share", "--unix", sock, "--port", "1", "--check"]);
     assert_eq!(out.status.code(), Some(64), "{}", stderr(&out));
+    // GitHub #878: a missing socket is 66 (no-input), as for tunnel --unix.
     let out = podnet(&["share", "--unix", "/nonexistent.sock", "--check"]);
-    assert_eq!(out.status.code(), Some(69), "{}", stderr(&out));
+    assert_eq!(out.status.code(), Some(66), "{}", stderr(&out));
 }
 
 /// Start `podnet serve --dir DIR --local ADDR` and give the child and its

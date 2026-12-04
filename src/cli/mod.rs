@@ -7,6 +7,7 @@ pub(crate) mod cmd;
 pub(crate) mod help;
 pub(crate) mod opts;
 pub(crate) mod signals;
+pub(crate) mod start;
 pub(crate) mod way;
 
 use std::path::PathBuf;
@@ -48,7 +49,9 @@ use cmd::warp::{warp, WarpArgs};
 pub(crate) struct Cli {
     /// A file of TLS roots (PEM). podnet uses only these roots for each
     /// connection that it opens as a client. Without it, podnet reads SSL_CERT_FILE, else podnet-ca.pem
-    /// beside the binary, the system bundle and the compiled-in roots.
+    /// beside the binary, the system bundle and the compiled-in roots. A
+    /// file of --ca-file that cannot be used exits 78 before any work; a
+    /// file of SSL_CERT_FILE, in each command that opens a TLS connection.
     #[arg(long, global = true, value_name = "PATH")]
     pub(crate) ca_file: Option<PathBuf>,
     /// The proxy for each connection: http://, https:// (TLS to the proxy,

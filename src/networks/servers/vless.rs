@@ -144,6 +144,7 @@ pub(super) async fn up(
             // A client may speak first: the stream is taken at once, and
             // VLESS's answer is read before the first bytes of the target.
             answer: Duration::ZERO,
+            answer_wait: vless::AnswerWait::Bound,
             silence_is_ready: true,
             // A pipe: the target may still answer after the end of input.
             at_end: AtEnd::AfterPeer,

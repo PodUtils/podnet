@@ -10,7 +10,7 @@ use podnet::exit::{self, Fault};
 use podnet::offline::pairing::{take, Code, Offer, UsedCodes, WORDS_COUNT};
 use podnet::offline::spool::Spool;
 
-use super::{key, next_sequence, refuse_existing_out, store_error, write_new};
+use super::{existing_spool, key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct PairArgs {
@@ -53,7 +53,7 @@ pub(crate) struct AcceptArgs {
     /// The file of the offer.
     #[arg(long, value_name = "FILE")]
     pub(crate) offer: Option<PathBuf>,
-    /// The spool that holds the offer.
+    /// The spool that holds the offer. It must exist (else exit 66).
     #[arg(long, value_name = "DIR")]
     pub(crate) spool: Option<PathBuf>,
     /// The directory of the used codes. Each code is one file in it.
@@ -114,6 +114,12 @@ fn accept(args: AcceptArgs) -> Result<()> {
     if let Some(path) = &args.out {
         refuse_existing_out(path, "pair accept")?;
     }
+    // T-737: a spool that does not exist ends the command before it asks
+    // for the code.
+    let spool = match &args.spool {
+        Some(dir) => Some(existing_spool(dir)?),
+        None => None,
+    };
     let me = key(&args.key, true)?;
     let mut text = String::new();
     // #772: on a terminal, ask for the code and read one line; else read
@@ -131,10 +137,6 @@ fn accept(args: AcceptArgs) -> Result<()> {
             .map_err(|e| anyhow!("stdin: {e}"))?;
     }
     let code = Code::parse(text.trim()).map_err(store_error)?;
-    let spool = match &args.spool {
-        Some(dir) => Some(Spool::open(dir).map_err(store_error)?),
-        None => None,
-    };
     let (offer, entry) = match (&args.offer, &spool) {
         (Some(path), _) => {
             let bytes = std::fs::read(path)

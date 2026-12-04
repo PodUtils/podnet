@@ -188,3 +188,45 @@ async fn a_link_with_no_close_function_closes() {
     assert!(link.status.is_null());
     link.close().await;
 }
+
+/// A dial failure of `pod-proxy` (the text "opening the connection", the
+/// `DialError` as the cause) gets the words of its dial; each other failure
+/// stays as it is (podcrates v0.88.0).
+#[test]
+fn a_dial_failure_says_the_words_of_its_dial() {
+    let refused = pod_proxy::DialError::ProxyRefused {
+        proxy: "https://127.0.0.1:3128".into(),
+        target: "127.0.0.1:9".into(),
+        status: 407,
+        reason: "Proxy Authentication Required".into(),
+    };
+    let words = refused.to_string();
+    let cases: Vec<(&str, Failure, String)> = vec![
+        (
+            "a dial of pod-proxy",
+            Failure::from(refused.clone()),
+            words.clone(),
+        ),
+        (
+            "other words with a dial cause",
+            Failure::caused(Stage::Proxy, Class::Unavailable, "s0: the road", refused),
+            "s0: the road".into(),
+        ),
+        (
+            "no cause",
+            Failure::new(Stage::Connect, Class::Unavailable, "opening the connection"),
+            "opening the connection".into(),
+        ),
+    ];
+    for (what, failure, want) in cases {
+        let (stage, class) = (failure.stage, failure.class);
+        let got = with_dial_words(failure);
+        assert_eq!(got.text(), want, "{what}");
+        assert_eq!((got.stage, got.class), (stage, class), "{what}");
+        assert!(got.chain().contains(&want), "{what}");
+    }
+    assert!(
+        words.contains("407") && words.contains("https://127.0.0.1:3128"),
+        "{words}"
+    );
+}

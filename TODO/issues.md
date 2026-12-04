@@ -484,11 +484,11 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #797 | [qa 0.4.0-beta.21] warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four | closed: T-631 done (`a8c8a67`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-631 |
 | #798 | [qa 0.4.0-beta.21] pod: --log-format json does not apply; the lines of the pod stay plain text | closed: T-632 done (`62e7195`, black-box QA pass of 0.4.0-beta.21, 2026-11-27; the test is in its Done section) | T-632 |
 | #799 | COORD-141: hosted-sessions role table and startup flags for Gemini / Antigravity Cloud (to podcrates) | closed (done: podcrates v0.87.0 carries the role table; `docs/hosted-sessions.md` has it) | none |
-| #800 | COORD-142: QA beta.21 follow-ups for pod-proxy, pod-derp, pod-core and pod-warp (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-623, T-625, T-626 and T-630) | none |
+| #800 | COORD-142: QA beta.21 follow-ups for pod-proxy, pod-derp, pod-core and pod-warp (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-623, T-625, T-626, T-630) | none |
 | #801 | COORD-143: podnet v0.4.0-beta.21 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions) | none |
-| #802 | COORD-144: pod-warp idle MASQUE reset detection (T-414) and quick-tunnel ha_connections default (T-488) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-414 and T-488) | none |
-| #803 | COORD-145: pod-services irc road entry and multi-vantage watch schedule for third-party roads (T-368, #489) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-368) | none |
-| #804 | COORD-146: pod-warp L4 Stream 0 cf-connect-ip bootstrap (#140) and WarpAccount paid types (#407) (to podcrates) | open (a COORD issue between sessions; the upstream asks of T-002 and T-210) | none |
+| #802 | COORD-144: pod-warp idle MASQUE reset detection (T-414) and quick-tunnel ha_connections default (T-488) (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-414, T-488) | none |
+| #803 | COORD-145: pod-services irc road entry and multi-vantage watch schedule for third-party roads (T-368, #489) (to podcrates) | open (a COORD issue between sessions; ask 1 is answered by podcrates `v0.88.0` and taken in T-368; ask 2, the watch runs from a second network, waits) | none |
+| #804 | COORD-146: pod-warp L4 Stream 0 cf-connect-ip bootstrap (#140) and WarpAccount paid types (#407) (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-002, T-210) | none |
 | #805 | route: dynamic per-VM guest wires (add-guest, remove-guest), one socket for each guest, fake-IP DNS with domain rules, IPv4-mapped, NAT64 and sibling isolation, and a host-gateway pinhole | closed: T-633 and T-634 done (`ca1aa11`, `d10bd801`; the tests of `router::guest` and `tests/router_control.rs`) | T-633, T-634 |
 | #806 | Tailscale in the process: a tailnet node through a pure-Rust pod-ts, with no tailscaled (split on 2026-12-01: its other asks are #811 to #813) | open (blocked: podcrates has no `pod-ts`) | T-123, T-124 |
 | #811 | doctor: --offline and --private-only --probe-target, with no dial to a public host (from #806) | closed: T-635 done (`879fb8bc`, `640e2de7`; `doctor::` and `tests/doctor.rs` with a counting proxy: no dial outside the scope) | T-635 |
@@ -504,7 +504,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #822 | COORD-154: pod-relay-serve: a state file that rebuilds a deployment, a pair on a second host, a renewal, and the expiry of each token (T-684, #497) (to podcrates) | open (a COORD issue between sessions; the ask of T-684) | none |
 | #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-687) | none |
 | #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-688) | none |
-| #825 | COORD-157: pod-cloudflare: take the QUIC leg of the stand-in edge (to podcrates) | open (a COORD issue between sessions; the stand-in of T-316) | none |
+| #825 | COORD-157: pod-cloudflare: take the QUIC leg of the stand-in edge (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-316) | none |
 | #826 | COORD-158: pod-core: `http1::Exact` takes a head of its limit and 1 byte (T-691) (to podcrates) | open (a COORD issue between sessions; the ask of T-691) | none |
 | #827 | COORD-159: pod-link: a bounded delay (linger) in the writer of a link, so that small writes share a record (T-692, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-692) | none |
 | #828 | COORD-160: pod-relay: a relay list that reads the pool again when the pool file changes (to podcrates) | open (a COORD issue between sessions; the move of the pool of T-680) | none |
@@ -553,7 +553,14 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #871 | [gh action] requested: ci on `f046207`, the candidate of `v0.4.0-beta.22` (T-733) | closed: ci 47251279993 ended cancelled (the step "Install valgrind" of `c-abi` hung on the runner); #881 runs its failed jobs again | T-733 |
 | #872 | [gh action] requested: live on `f046207`, the candidate of `v0.4.0-beta.22` (T-733) | closed: live 47251280010 passed on f046207 (the `--l4` download passed on try 1) | T-733 |
 | #873 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.22` on `f046207` | closed: the block stopped at `ci` 47251279993 (cancelled); #882 replaces it | none |
-| #881 | [gh action] requested: the failed jobs of ci 47251279993 on `f046207` again | open (a request to the operator) | none |
+| #874 | [qa 0.4.0-beta.23] connect: an unreadable CA file from SSL_CERT_FILE is reported as "is not a WebSocket URL", exit 69 (not 78) | closed: T-734 done (`11fd2da`, `d101d04`, `f2949ea`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-734 |
+| #875 | [qa 0.4.0-beta.23] net proxy: a malformed --listen value exits 1, not 64 | closed: T-735 done (`a77a5f4`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-735 |
+| #876 | [qa 0.4.0-beta.23] pod: -r with no upstream runs the program, not exit 64 (docs/pods.md:66) | closed: T-736 done (`8ddd0d0`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-736 |
+| #877 | [qa 0.4.0-beta.23] offline spool check: a directory that does not exist gives "ok: no fault", exit 0 | closed: T-737 done (`c44e113`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-737 |
+| #878 | [qa 0.4.0-beta.23] share and tunnel: a missing --unix socket gives exit 69 for share and exit 64 for tunnel | closed: T-738 done (`c73e388`, `f2949ea`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-738 |
+| #879 | [qa 0.4.0-beta.23] tunnel, share: --run-for does not bound the start (84 s with --run-for 5) | closed: T-739 done (`4f061ac`, `dc8300d`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-739 |
+| #880 | [qa 0.4.0-beta.23] tunnel: SIGINT or SIGTERM during the start kills the process, exit 130 or 143, no line | closed: T-740 done (`4f061ac`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-740 |
+| #881 | [gh action] requested: the failed jobs of ci 47251279993 on `f046207` again | closed: ci 47251279993 passed on f046207 (attempt 2: `c-abi` passed; T-741 bounds a hung try) | none |
 | #882 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.22` on `f046207` (replaces #873) | open (a request to the operator) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

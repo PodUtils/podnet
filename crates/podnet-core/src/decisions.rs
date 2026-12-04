@@ -34,6 +34,8 @@ pub fn report() -> pod_core::Report {
         // (GitHub #838): crate::exit::tidy says each cause once.
         events: std::sync::Arc::new(|event: pod_core::Event| {
             let text = crate::exit::tidy(&event.text);
+            // T-739: the start guard names the last event of a slow start.
+            crate::detach::progress::note(&text);
             match event.level {
                 pod_core::Level::Info => tracing::info!(kind = event.kind, "{text}"),
                 pod_core::Level::Warn => {

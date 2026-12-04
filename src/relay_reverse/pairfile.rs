@@ -27,23 +27,12 @@ fn check_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Check a pair name against the relay rule: 1 to 128 lower-case ASCII
-/// letters, digits, `.`, `-` and `_`, not starting with `-` or `.`.
-fn check_pair_name(name: &str) -> Result<()> {
+/// The pair file of the pair `name` in `dir`. A name that the relay
+/// refuses (`pod_relay::relay::check_node_name`: 1 to 128 lower-case ASCII
+/// letters, digits, `.`, `-` and `_`, not starting with `-` or `.`) exits 64.
+pub fn file_of(dir: &Path, name: &str) -> Result<PathBuf> {
     pod_relay::relay::check_node_name(name)
         .map_err(|e| fault(Fault::Usage, anyhow::anyhow!("{e}")))?;
-    if name.bytes().any(|b| b.is_ascii_uppercase()) {
-        return Err(fault(
-            Fault::Usage,
-            anyhow::anyhow!("{name:?} is not a pair name (upper-case letters are not allowed)"),
-        ));
-    }
-    Ok(())
-}
-
-/// The pair file of the pair `name` in `dir`.
-pub fn file_of(dir: &Path, name: &str) -> Result<PathBuf> {
-    check_pair_name(name)?;
     let file = pod_relay::pair::file_name(name)
         .map_err(|e| fault(Fault::Usage, anyhow::anyhow!("{e}")))?;
     Ok(dir.join(file))
@@ -219,24 +208,15 @@ pub(super) mod tests {
 
     #[test]
     fn a_pair_name_with_an_upper_case_letter_exits_64() {
+        // The words of `pod_core::names::check_node_name` (v0.88.0,
+        // PodUtils/podnet#800 ask 3).
+        const UPPER: &str = "is not allowed: the relay takes only lower-case letters";
         let dir = tempfile::tempdir().unwrap();
         let cases: &[(&str, Option<&str>)] = &[
-            (
-                "UPPER",
-                Some("is not a pair name (upper-case letters are not allowed)"),
-            ),
-            (
-                "Upper",
-                Some("is not a pair name (upper-case letters are not allowed)"),
-            ),
-            (
-                "aBc-1",
-                Some("is not a pair name (upper-case letters are not allowed)"),
-            ),
-            (
-                "box_A.1",
-                Some("is not a pair name (upper-case letters are not allowed)"),
-            ),
+            ("UPPER", Some(UPPER)),
+            ("Upper", Some(UPPER)),
+            ("aBc-1", Some(UPPER)),
+            ("box_A.1", Some(UPPER)),
             ("x/y", Some("is not a pair name")),
             ("A B", Some("is not a pair name")),
             ("", Some("pair name is empty")),

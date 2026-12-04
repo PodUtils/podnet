@@ -89,8 +89,9 @@ removes `serialized_headers`, `quick_reconnects`, `allow_remote_config`,
 The answers of HTTP/2 always carry the serialized header (section 3.2).
 
 cloudflared makes one connection for a quick tunnel (`ha-connections` is
-set to 1 in `quick_tunnel.go`) and four for a named tunnel. podnet makes two
-by default for both (`--ha-connections`, 1 to 8). The extra connections are
+set to 1 in `quick_tunnel.go`) and four for a named tunnel. podnet makes one
+for a quick tunnel and two for a named tunnel by default (`--ha-connections`,
+1 to 8; `Config::connections` of `pod-cloudflare`). The extra connections are
 for redundancy: each one registers with the edge, and the edge chooses the
 connection of each visitor request. One request (one stream) uses one
 connection, so `--ha-connections` does not make one transfer faster; it can

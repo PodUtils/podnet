@@ -319,12 +319,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # T-540 (PodUtils/podcrates@T-1118): the writer of release-index.json of
-      # PodUtils/podcrates (scripts/release-index.py of the tag v0.87.0), at a
+      # PodUtils/podcrates (scripts/release-index.py of the tag v0.88.0), at a
       # pinned commit, and checked by its SHA-256 before it runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: PodUtils/podcrates
-          ref: 59a87c93e40e61e7764b585f416639f4a27ff490
+          ref: ccfca29070521af2dfc9c9be78b740c8642e022d
           path: .podcrates
           sparse-checkout: scripts
           persist-credentials: false
@@ -362,7 +362,7 @@ jobs:
             --out podnet-install.sh
           # T-540: the release index names each file with its SHA-256, size and
           # target, before SHA256SUMS: the signature of SHA256SUMS signs it too.
-          echo "32726ae339de11b25a3903dd794120fe75a4fd894ae030ed3fb9be8a30d264c1  ../.podcrates/scripts/release-index.py" |
+          echo "401c9975304391ff02d7c3169470e4f09790ea708fc55a237791983f5f766aee  ../.podcrates/scripts/release-index.py" |
             sha256sum -c -
           python3 -I ../.podcrates/scripts/release-index.py --project "$GITHUB_REPOSITORY" --version "v$version" \
             --dir . --date "$(git -C .. log -1 --format=%ct)" --commit "$GITHUB_SHA" --out release-index.json \

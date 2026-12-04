@@ -1269,7 +1269,7 @@ are never used). A node whose primary host stops answering retries that host for
   (reconnect loop).
 - `src/cli/cmd/relay.rs:124`, `:180` (validation only), `:338`.
 - Not measured: whether the relay accepts a node socket for a pair on every host of the deployment.
-  `docs/protocol.md:210-217` measures the forward road only.
+  `docs/protocol.md:211-218` measures the forward road only.
 
 ## Approach
 

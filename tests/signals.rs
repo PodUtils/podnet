@@ -133,7 +133,8 @@ fn child_of(pid: u32) -> Option<u32> {
 
 // Issue 208: podnet as PID 1 of a PID namespace (a container with no init)
 // stops on SIGTERM before the ready line. Before, the kernel dropped the
-// raised signal, and podnet went on.
+// raised signal, and podnet went on. T-740: the start guard takes the
+// signal, so the stop is clean (its line, exit 0).
 #[test]
 fn a_sigterm_to_pid_1_during_provisioning_stops_podnet() {
     test_host::need_loopback!();
@@ -200,7 +201,8 @@ fn a_sigterm_to_pid_1_during_provisioning_stops_podnet() {
         unsafe { libc::kill(podnet as i32, libc::SIGKILL) };
     }
     let status = status.unwrap_or_else(|| panic!("podnet did not stop\n{log}"));
-    assert_eq!(status.code(), Some(143), "{status:?}\n{log}");
+    assert_eq!(status.code(), Some(0), "{status:?}\n{log}");
+    assert!(log.contains("SIGTERM: stopping"), "{log}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

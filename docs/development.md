@@ -451,9 +451,9 @@ pod row must fail.
   (`127.0.0.1:0`, a Unix socket in a temporary directory). It does not
   use the internet. The `live.yml` workflow does the live checks.
 * **The quick tunnel has a stand-in.** `tests/standin/` holds a stand-in of
-  the quick-tunnel service and of the HTTP/2 leg of the Cloudflare edge
-  (`mod standin;`, from pod-cloudflare), and of the QUIC leg
-  (`tests/standin/quic.rs`: UDP, the ALPN `argotunnel`, its own front).
+  the quick-tunnel service and of the Cloudflare edge (`mod standin;`, from
+  pod-cloudflare). `Standin::start_quic` also serves the QUIC leg (UDP, the
+  ALPN `argotunnel`).
   Use it for a test of podnet that needs a tunnel: it makes no call to
   Cloudflare. It uses `--service-url`, `PODNET_EDGE` and a test CA in
   `SSL_CERT_FILE`; the QUIC leg also uses `PODNET_UDP=on`. Cloudflare does not use it. It cannot prove

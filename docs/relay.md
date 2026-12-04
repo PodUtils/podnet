@@ -48,9 +48,10 @@ podnet relay stop NAME
   connected to the relay: `event` (`ready`), `pair`, `relay`, `target`,
   `expires` and `expires_in`. The node stays in the foreground. `--detach`
   prints the same document and returns.
-* `podnet relay node --run-for SECONDS` stops the node after that time, with
-  exit 0 (a planned end: the supervisor of `--detach` does not start it
-  again).
+* `podnet relay node --run-for SECONDS` stops the node that time after the
+  start of the command, with exit 0 (a planned end: the supervisor of
+  `--detach` does not start it again). A start that is not done then exits
+  124 ([cli.md](cli.md)).
 * `podnet relay connect NAME` waits for `ready`, then copies stdin and stdout.
   A name that is not a valid pair name exits 64.
   A refused session exits 69 with the cause from the node. A refused token
@@ -199,7 +200,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   the target still comes.
 * `--json` prints the ready document of the node as one JSON line: `ticket`,
   `server`, `fingerprint` and `target`. `--detach` prints the same document.
-  `--run-for SECONDS` stops the node after that time, with exit 0.
+  `--run-for SECONDS` stops the node that time after the start of the
+  command, with exit 0; a start that is not done then exits 124.
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
   `--to`), 69 when no server takes the node, when the client reaches no node,
   when the target does not answer, or when the session ends with an error,
@@ -317,7 +319,8 @@ podnet ssh-relay --server relay.example.net:443 --user podnet \
   "relay"}`.
 * The banner of the relay goes to stderr, with the prefix `[relay]`. `-q` hides it. The line of the URL on
   stdout stays.
-* `--run-for SECONDS` stops the command after that time, with exit 0.
+* `--run-for SECONDS` stops the command that time after its start, with exit 0; a start that is not done then exits
+  124 ([cli.md](cli.md)).
 * `--detach`, `--name` and the other options of [background.md](background.md) work. The ready document
   has the URL. `podnet ps` shows the new URL after each reconnect.
 * `podnet doctor --ssh-relay HOST:PORT --ssh-user USER [--connect-proxy HOST:PORT]` tests the relay with no

@@ -1,39 +1,14 @@
 //! The MASQUE identity of a device: `pod-warp`'s P-256 key and its
-//! certificate, podnet's WARP+ account classifier (issue 407), and podnet's
+//! certificate, the WARP+ account classifier of `pod-warp` (issue 407), and podnet's
 //! class of a failed `warp license`.
 
+/// `yes` when the account record of `warp status` or `warp license` is a
+/// paid WARP+ account, else `no` (issue 407, T-210): `warp_plus_label` of
+/// `pod-warp` (PodUtils/podnet#804 ask 2). The four account types of
+/// `warp-svc`: `free`, `limited` (paid only with `premium_data`),
+/// `unlimited` and `team`; an older answer gives `premium`.
+pub use pod_warp::identity::warp_plus_label;
 pub use pod_warp::identity::{spki_from_cert, spki_from_pem, Identity};
-
-/// `yes` when the account record of `warp status` or `warp license` is a paid
-/// WARP+ account, else `no` (issue 407, T-210).
-///
-/// The official `cloudflare-warp` 2026.8.2115.0 client defines a closed
-/// `WarpAccount` enum of four account types: `free`, `limited` (referral or
-/// quota WARP+, paid only while `premium_data > 0`), `unlimited`, and `team`.
-/// `premium` is also accepted for older API responses. Any other or empty
-/// `account_type` fails closed to `no` unless `premium_data > 0`.
-pub fn warp_plus_label(account: &serde_json::Value) -> &'static str {
-    let kind = account
-        .get("account_type")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let premium = account
-        .get("premium_data")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
-    let paid_type = matches!(kind, "unlimited" | "team" | "premium");
-    if paid_type && account.get("warp_plus").and_then(|v| v.as_bool()) == Some(false) {
-        tracing::debug!(
-            account_type = kind,
-            "WARP account reports a paid account_type with warp_plus=false"
-        );
-    }
-    if paid_type || premium > 0 {
-        "yes"
-    } else {
-        "no"
-    }
-}
 
 /// The class of a failed `warp license` (issue 173): the API refused the
 /// key (HTTP 4xx, other than 401, 403 and 429) is a usage error; else the

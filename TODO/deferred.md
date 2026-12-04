@@ -146,6 +146,18 @@ door.
 
 2026-11-27 (`ae09cb3`, `465bc0f`): built hermetic, idempotent four-layer capture rig (`scripts/capture-rig/`, `docs/capture-rig.md`, `tests/capture_rig.rs`) and captured live official `cloudflare-warp` `2026.8.2115.0` in `WarpProxy` mode (`docs/reports/warp-client-capture-2026-11-27.md`, 0 redaction leaks). QLOG proved `consumer-masque-proxy.cloudflareclient.com` requires Stream 0 extended `CONNECT` (`:protocol cf-connect-ip`, `:scheme http`, `:authority cloudflareaccess.com`, `:path /`, `cf-client-version`) kept open for the QUIC connection, followed by per-flow plain RFC 9114 `CONNECT` with IP-literal `:authority`. Implemented Stream 0 bootstrap + DoH-over-L4 IP resolution (honoring `--resolve` pins, zero host DNS leak) in `src/warp/l4.rs`, wired `src/warp/mod.rs` and `src/warp/proxy.rs`, added unit + loopback HTTP/3 stand-in tests (`bootstrap_headers_match_official_wire_format`, `l4_bootstrap_and_connect_round_trip`), verified live (`warp=on` on `1.1.1.1` and `www.cloudflare.com`, 20 MB `speed.cloudflare.com` download HTTP 200 at 5.90 MB/s), upgraded `scripts/live-batch2.sh` `--l4` to a real check, and filed COORD-146 (`#804`) to sync `pod-warp::l4`.
 
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#804 ask 1, PodUtils/podcrates@T-1688):
+`pod_warp::l4::L4` opens the CONNECT-IP session of stream 0 on each new connection and takes an IP literal for each
+flow; `L4::with_names(Names { resolvers, pins })` gives the names. `src/warp/l4.rs` keeps no door of its own:
+`WarpClient::l4` is `Warp::l4()` with `with_sni`, `with_form` (`PODNET_WARP_L4_FORM`) and `with_names(l4::names()?)`,
+and `proxy::run_l4` is `Proxy::over_l4`. The names: the pins of `--resolve`, then DNS over TLS through the door to
+the resolvers of `--resolver`, else `tls://1.1.1.1` and `tls://1.0.0.1` (the addresses of `cloudflare-dns` of
+`pod-services`). The host resolves no name (the old copy gave a name to the host's resolver through
+`pod_dns::Resolver::ips`). A `--resolver` on UDP exits 64. The test
+`warp::l4::tests::the_names_of_the_door_take_resolvers_over_tls_only` passes (`cargo test -p podnet --lib warp::`, 91
+passed); the door's own tests are in `PodUtils/podcrates:crates/pod-warp/tests/l4.rs`. The step "warp proxy --l4" of
+`scripts/live-batch2.sh` checks `warp=on` and a download of 20 MB through a name on the next run of `live`.
+
 # T-003: `warp register`: enrol through a Zero Trust team token (GitHub #149)
 
 **Source:** GitHub #149.
@@ -747,6 +759,14 @@ third-party hostnames (`src/roads/third_party/{mod,irc,mqtt,syncthing,watch,fron
 deduplicated 7-class dependency counts plus oldest verified date in `podnet status`. What stays: upstream
 `pod-services` `irc` entry and multi-vantage scheduled watch runs asked in COORD-145 (PodUtils/podnet#803,
 to podcrates).
+
+2026-12-03, the take of podcrates `v0.88.0` (T-732; PodUtils/podnet#803 ask 1, PodUtils/podcrates@T-1686): `pod-services`
+has the service `ergo-testnet` of the kind `irc`. `ThirdPartyKind::Irc` reads the kind `irc` of the catalog, so the
+date of the IRC road comes from `pod-services` (2026-12-02), not from the fallback date of the registry. The test
+`roads::third_party::tests::each_kind_of_road_takes_its_date_from_the_catalog` asserts a service and a date of the
+catalog for each of the five kinds. Ask 2 (scheduled watch runs from more than one network) has its tool in
+`pod-services-watch` (the watch kind `irc-welcome`, `--network LABEL`; PodUtils/podcrates@T-1687), but no run of
+podcrates publishes new dates from a second network yet. The entry stays `partial` for ask 2.
 
 
 # T-369: Deferred: switch after a real handshake, with a cover script and multiplexed cover (GitHub #491)

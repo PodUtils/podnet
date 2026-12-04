@@ -78,7 +78,7 @@ pub fn tls_dial() -> Dial {
 }
 
 /// A probe of one server in progress: whether it answered.
-pub type Probing = std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub type Probing = std::pin::Pin<Box<dyn Future<Output = Result<(), servers::Unanswered>> + Send>>;
 
 /// A probe of one server in progress: how long the answer took, or why
 /// none came, with the cut of the failure.
@@ -203,9 +203,9 @@ pub struct Online {
 }
 
 /// Bring the node of the key `me` online: the first server of `road` whose
-/// probe answers (when the road probes) and whose DERP handshake completes.
-/// When none does, exit 69 with each cause grouped once. A proxy-hop failure
-/// stops the search after the first server.
+/// probe answers (when the road probes) and whose DERP handshake completes
+/// (`pod_derp::far::home`). When none does, exit 69 with each cause once. A
+/// failure of the proxy itself stops the search (PodUtils/podnet#800).
 pub async fn online(me: &Identity, road: &Road) -> Result<Online> {
     let check: Box<dyn Fn(&Server) -> Probing + Send + Sync> = if road.probed {
         Box::new(probe())
@@ -215,137 +215,40 @@ pub async fn online(me: &Identity, road: &Road) -> Result<Online> {
     online_with(me, road, check).await
 }
 
-/// Remove a leading server label from a probe failure string.
-fn strip_server_prefix(server: &Server, text: &str) -> String {
-    let label = server.to_string();
-    if let Some(rest) = text.strip_prefix(&label) {
-        if let Some(rest) = rest.strip_prefix(": ") {
-            return rest.to_string();
-        }
-        if let Some(rest) = rest.strip_prefix(' ') {
-            return rest.to_string();
-        }
-    }
-    text.to_string()
-}
-
-/// True when `cause` shows that the proxy hop itself failed, not the target.
-fn is_proxy_hop_text(cause: &str) -> bool {
-    cause.contains("could not reach the proxy")
-        || cause.contains("could not resolve the proxy")
-        || cause.contains("the proxy setting is not usable:")
-        || (cause.contains("the proxy ") && cause.contains(" did not answer as its protocol says:"))
-        || (cause.contains("the proxy command") && cause.contains(" exited "))
-}
-
-/// True when a dial or handshake failure broke at the proxy hop itself.
-fn is_proxy_hop_failure(failure: &pod_core::Failure) -> bool {
-    if let Some(dial) = std::error::Error::source(failure)
-        .and_then(|err| err.downcast_ref::<pod_proxy::DialError>())
-    {
-        return matches!(
-            dial,
-            pod_proxy::DialError::BadProxy(_)
-                | pod_proxy::DialError::ProxyUnreachable { .. }
-                | pod_proxy::DialError::ProxyProtocol { .. }
-                | pod_proxy::DialError::ProxyExited { .. }
-                | pod_proxy::DialError::Timeout {
-                    stage: pod_core::Stage::Proxy,
-                    ..
-                }
-        );
-    }
-    is_proxy_hop_text(&failure.to_string())
-}
-
-/// Format grouped server failures and any trailing search notes.
-fn summarize_missed(missed: &[(Server, String)], notes: &[String]) -> String {
-    let mut parts = Vec::new();
-    if !missed.is_empty() {
-        parts.push(pod_proxy::group_texts(missed, "servers"));
-    }
-    parts.extend(notes.iter().cloned());
-    if parts.is_empty() {
-        "the list of servers is empty".to_string()
-    } else {
-        parts.join("; ")
-    }
-}
-
-async fn online_with<P, F>(me: &Identity, road: &Road, check: P) -> Result<Online>
+async fn online_with<P, F, E>(me: &Identity, road: &Road, check: P) -> Result<Online>
 where
     P: Fn(&Server) -> F,
-    F: Future<Output = Result<(), String>>,
+    F: Future<Output = Result<(), E>>,
+    E: Into<servers::Unanswered>,
 {
     let secret = Arc::new(Secret::of_node(me));
     let names = names();
-    let mut missed: Vec<(Server, String)> = Vec::new();
-    let mut notes: Vec<String> = Vec::new();
-    let mut main_since: Option<tokio::time::Instant> = None;
-
-    for (at, server) in road.servers.iter().enumerate() {
-        if server.fleet_name() == Some(servers::MAIN_FLEET) {
-            let since = *main_since.get_or_insert_with(tokio::time::Instant::now);
-            if since.elapsed() > far::MAIN_SEARCH {
-                let left = road.servers.len() - at;
-                notes.push(format!(
-                    "{left} servers of the main fleet not tried within {} s",
-                    far::MAIN_SEARCH.as_secs()
-                ));
-                break;
-            }
-        }
-        if road.probed {
-            if let Err(why) = check(server).await {
-                let cause = strip_server_prefix(server, &why);
-                if is_proxy_hop_text(&cause) {
-                    return Err(exit::fault(
-                        Fault::Unavailable,
-                        anyhow!("no DERP server took the node: {cause}"),
-                    ));
-                }
-                missed.push((server.clone(), cause));
-                continue;
-            }
-        }
-        let node = Node {
-            secret: secret.clone(),
-            server: server.clone(),
-            dial: road.dial.clone(),
-            events: road.events.clone(),
-            names: names.clone(),
+    let (home, misses) = far::home(
+        &secret,
+        &road.dial,
+        &road.events,
+        &names,
+        &road.servers,
+        check,
+    )
+    .await;
+    if let Some((server, conn)) = home {
+        let ticket = Ticket {
+            node: me.public(),
+            derp: secret.public(),
+            server,
         };
-        match far::connect(&node).await {
-            Ok(conn) => {
-                let ticket = Ticket {
-                    node: me.public(),
-                    derp: secret.public(),
-                    server: server.clone(),
-                };
-                return Ok(Online {
-                    ticket,
-                    secret,
-                    conn,
-                });
-            }
-            Err(why) => {
-                if is_proxy_hop_failure(&why) {
-                    return Err(exit::fault(
-                        Fault::Unavailable,
-                        anyhow!("no DERP server took the node: {why}"),
-                    ));
-                }
-                let cause = if road.probed {
-                    format!("answered its probe, then its handshake failed: {why}")
-                } else {
-                    why.to_string()
-                };
-                missed.push((server.clone(), cause));
-            }
-        }
+        return Ok(Online {
+            ticket,
+            secret,
+            conn,
+        });
     }
-
-    let why = summarize_missed(&missed, &notes);
+    let why = if misses.is_empty() {
+        "the list of servers is empty".to_string()
+    } else {
+        misses.join("; ")
+    };
     Err(exit::fault(
         Fault::Unavailable,
         anyhow!("no DERP server took the node: {why}"),
@@ -567,15 +470,22 @@ async fn the_error_line_names_one_cause_once() {
         Case {
             label: "100 servers through an unreachable proxy stop after the first failure",
             count: 100,
+            // As `pod_derp::dial::tls` gives it: the words of the dial, and
+            // the `DialError` as the cause.
             make_err: |_| {
-                Failure::from(DialError::ProxyUnreachable {
+                let e = DialError::ProxyUnreachable {
                     proxy: "127.0.0.1:1".into(),
                     detail: "Connection refused".into(),
-                })
+                };
+                let (stage, class) = e.stage_and_class();
+                Failure::caused(stage, class, format!("s0.example: {e}"), e)
             },
             expected_attempts: 1,
             want_once: &["could not reach the proxy 127.0.0.1:1: Connection refused"],
-            want_substrings: &["no DERP server took the node:"],
+            want_substrings: &[
+                "no DERP server took the node:",
+                "99 other servers not tried: each one goes through the same proxy",
+            ],
         },
         Case {
             label: "100 servers with one non-proxy cause group under one cause",
@@ -662,10 +572,11 @@ async fn the_error_line_names_one_cause_once() {
         }
     }
 
-    // Probed path: stop after one proxy-hop failure and group identical probe timeouts.
+    // Probed path: stop after one failure of the proxy itself and group
+    // identical probe timeouts.
     type ProbeCase = (
         &'static str,
-        fn(&Server) -> String,
+        fn(&Server) -> servers::Unanswered,
         usize,
         &'static str,
         &'static str,
@@ -673,14 +584,18 @@ async fn the_error_line_names_one_cause_once() {
     let probe_cases: &[ProbeCase] = &[
         (
             "probed: 100 servers stop after first unreachable proxy",
-            |s| format!("{s}: could not reach the proxy 127.0.0.1:1: Connection refused"),
+            |s| servers::Unanswered {
+                why: format!("{s}: could not reach the proxy 127.0.0.1:1: Connection refused"),
+                at_proxy: true,
+            },
             1,
             "could not reach the proxy 127.0.0.1:1: Connection refused",
-            "no DERP server took the node: could not reach the proxy 127.0.0.1:1: Connection refused",
+            "no DERP server took the node: s0.example: could not reach the proxy 127.0.0.1:1: \
+             Connection refused; 99 other servers not tried",
         ),
         (
             "probed: 100 servers with identical timeout group once",
-            |s| format!("{s} did not answer /generate_204 within 5 s"),
+            |s| format!("{s} did not answer /generate_204 within 5 s").into(),
             100,
             "did not answer /generate_204 within 5 s",
             "100 servers (s0.example, s1.example, ...): did not answer /generate_204 within 5 s",

@@ -322,7 +322,8 @@ podnet share --mode upload --dir /tmp/inbox --stop-after --idle-secs 600
 
 * Give a mode: `--mode upload` (or `--dir DIR`), `--file FILE`, `--port
   PORT` or `--unix PATH`. A bare `podnet share` is a usage error (exit 64),
-  and opens no session. With `--mode upload` and no `--dir`, the files go
+  and opens no session. A `--unix` path that does not exist exits 66, a path
+  that is not a socket exits 64, as for `tunnel --unix`. With `--mode upload` and no `--dir`, the files go
   to `~/Downloads/podnet` (or `~/podnet-uploads` when `~/Downloads` does not
   exist).
 * The public path is `/s/<token>/`. The token has 32 random bytes, and a

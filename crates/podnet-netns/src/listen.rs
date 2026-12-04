@@ -15,35 +15,18 @@ pub enum ProxyListen {
 }
 
 impl ProxyListen {
-    /// Parse `unix:/path`, `unix:///path` or `tcp://host:port`.
+    /// Parse `unix:/path`, `unix:///path`, `tcp://host:port`, `tcp:host:port`
+    /// or `host:port`, with the reader of `pod-warp` (one reader for each
+    /// listen flag). GitHub #875 (T-735): a bad form is a failure of the
+    /// class usage, so each command that passes it up exits 64. Before,
+    /// the error had no class, and `net proxy --listen foo` exited 1.
     pub fn parse(value: &str) -> Result<Self> {
-        if let Some(path) = value
-            .strip_prefix("unix://")
-            .or_else(|| value.strip_prefix("unix:"))
-        {
-            if path.is_empty() {
-                bail!("unix: listen address has no path");
-            }
-            // unix:///tmp/x is /tmp/x, not ///tmp/x (issue 95).
-            let path = if path.starts_with('/') {
-                format!("/{}", path.trim_start_matches('/'))
-            } else {
-                path.to_string()
-            };
-            return Ok(Self::Unix(PathBuf::from(path)));
+        use pod_warp::forward::Listen;
+        match Listen::parse(value) {
+            Ok(Listen::Unix(path)) => Ok(Self::Unix(path)),
+            Ok(Listen::Tcp(addr)) => Ok(Self::Tcp(addr)),
+            Err(failure) => Err(anyhow::Error::new(failure)),
         }
-        for prefix in ["tcp://", "tcp:"] {
-            if let Some(rest) = value.strip_prefix(prefix) {
-                return Ok(Self::Tcp(
-                    rest.parse()
-                        .with_context(|| format!("bad TCP listen address {rest:?}"))?,
-                ));
-            }
-        }
-        if let Ok(addr) = value.parse::<SocketAddr>() {
-            return Ok(Self::Tcp(addr));
-        }
-        bail!("listen address {value:?} is not unix:/path or tcp://host:port")
     }
 }
 

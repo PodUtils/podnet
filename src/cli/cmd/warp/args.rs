@@ -30,7 +30,8 @@ pub(crate) struct WarpArgs {
     /// A resolver of the DNS inside the tunnel, in place of 1.1.1.1:53:
     /// IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853;
     /// the certificate must have NAME, or the IP address). Repeatable; the
-    /// first that answers wins.
+    /// first that answers wins. For the L4 door of warp proxy, DNS over TLS only (default
+    /// tls://1.1.1.1 and tls://1.0.0.1).
     #[arg(
         long,
         value_name = "SPEC",
@@ -341,7 +342,7 @@ pub(crate) enum WarpCommand {
         /// limit.
         #[arg(long, value_name = "N", default_value_t = 32)]
         max_connections: usize,
-        /// Stay up for this many seconds instead of until Ctrl-C.
+        /// Stop this many seconds after the start (a start not done then exits 124).
         #[arg(long)]
         run_for: Option<u64>,
         #[command(flatten)]
@@ -440,7 +441,7 @@ pub(crate) enum WarpCommand {
         /// Check the rules, print them, and exit (0, or 64 for a bad rule).
         #[arg(long)]
         check: bool,
-        /// Stay up for this many seconds instead of until Ctrl-C.
+        /// Stop this many seconds after the start (a start not done then exits 124).
         #[arg(long)]
         run_for: Option<u64>,
         #[command(flatten)]
@@ -634,7 +635,7 @@ pub(crate) enum WarpCommand {
         /// transport qlog of QUIC goes beside it.
         #[arg(long, value_name = "FILE")]
         qlog: Option<PathBuf>,
-        /// Stop after this many seconds instead of when the process ends.
+        /// Stop this many seconds after the start (a start not done then exits 124).
         #[arg(long, value_name = "SECS")]
         run_for: Option<u64>,
     },

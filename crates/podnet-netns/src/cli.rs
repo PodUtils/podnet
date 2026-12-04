@@ -141,6 +141,8 @@ Options:
                              socks5h+unix:/path, http+unix:/path (the same)
                              tailscale:/path/to/tailscaled.sock
                            Default: $ALL_PROXY, $HTTPS_PROXY or $HTTP_PROXY.
+                           No upstream is a usage error (exit 64), also with
+                           -r rules; only --default-action reject needs none.
                            --egress SPEC is the same option (its name in each
                            podnet command)
   -r, --rule <SPEC>        Per-destination route; first match wins:

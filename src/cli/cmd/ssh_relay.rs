@@ -71,7 +71,7 @@ pub(crate) struct SshRelayArgs {
     /// "reconnected", "url", "remote_port", "relay"}.
     #[arg(long)]
     json: bool,
-    /// Stop after this many seconds.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     run_for: Option<u64>,
     #[command(flatten)]

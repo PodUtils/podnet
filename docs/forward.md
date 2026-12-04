@@ -39,7 +39,8 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
   `PODNET_TURN_USER` and `PODNET_TURN_PASSWORD_FILE`, and a TCP forward over them is refused. A name in the target of a UDP forward resolves with the resolver of this host.
   For UDP through a door that clients choose (SOCKS5 UDP ASSOCIATE) and for names that resolve inside a
   network, use the router ([router.md](router.md), "Doors" and `resolvers`).
-* `--run-for SECONDS` stops after that time.
+* `--run-for SECONDS` stops that time after the start of the command; a start that is not done then exits 124
+  ([cli.md](cli.md)).
 
 ### Names for a client that takes only HOST:PORT
 

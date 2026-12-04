@@ -327,13 +327,13 @@ changed. A test shows that the edge certificate is refused without the file.
 The code is written from the client of podnet and the schema of
 cloudflared. No code of `flolep2607/cctop` is copied.
 
-The QUIC leg (T-316, 2026-12-03) is `tests/standin/quic.rs`: a QUIC server
-on the UDP port of the TCP edge, with the ALPN `argotunnel` and the name
-`quic.cftunnel.com`. It answers `registerConnection` on the first client
-stream (no signature bytes), and opens one stream for each visitor request.
-Its own front maps the `Host` of a visitor to the QUIC tunnel. Its test CA
-goes into the CA file of the HTTP/2 stand-in. The code goes to
-pod-cloudflare, beside the HTTP/2 stand-in, when podcrates takes it.
+The QUIC leg (T-316) is the stand-in of `pod-cloudflare` since
+podcrates v0.88.0 (PodUtils/podnet#825): `Standin::start_quic` serves a
+QUIC server on the UDP port of the TCP edge, with the ALPN `argotunnel` and
+the name `quic.cftunnel.com`. It answers `registerConnection` on the first
+client stream, and opens one stream for each visitor request. The front of
+the stand-in maps the `Host` of a visitor to a tunnel on either leg. Each
+`Registration` names its leg (`http2` or `quic`).
 
 Not built: datagram sessions, the
 configuration push, the verify of the public URL (the stand-in name is not in
