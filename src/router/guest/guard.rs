@@ -12,8 +12,11 @@
 //! `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads) gets the name.
 //!
 //! The guard of a flow is task-local: a door of the router has no guest
-//! policy, and its flows pass. The shared form of this check is the ask
-//! COORD-148 to podcrates (a check of each resolved address in the dial).
+//! policy, and its flows pass. The screen of `pod_proxy::Dialer`
+//! (`with_screen`) does not replace it (T-747): the screen is one for each
+//! dialer, the policy is one for each guest, and the dialer of the process
+//! also dials the server of a network (a relay, a TURN server) in the task
+//! of a guest flow.
 
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
