@@ -20729,3 +20729,148 @@ and curl exit 0. A failed try prints the masked tail of the log of the proxy and
 `::warning::the l4 download failed one time (HTTP CODE, curl exit N); it runs once more (T-733)`, then tries once more;
 a second failure gives `l4 download failed two times` and exit 1. The proxy runs for 150 s. `sh -n` passes. The proof
 on the runner is the next `live` run. Approach step 4 waits for a warning.
+
+# T-737: offline spool: a spool directory that does not exist gives "ok: no fault" (check) and "the spool is empty" (take)
+
+**Source:** GitHub #877 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet offline spool check ./nonexist` prints `ok: no fault` and exits 0. `podnet offline spool
+take ./nonexist --out t4.txt` prints `podnet: the spool is empty` and exits 66. `spool list ./nonexist` is the same
+class. `./nonexist` does not exist. `docs/offline.md`: "66 for a missing file or an empty spool"; "spool check DIR
+reads each file ... a spool with no fault prints ok: no fault and exits 0". A directory that does not exist is reported
+as a clean spool by `spool check` (exit 0). A typo in DIR hides a real spool from a check that runs in a script. `spool
+take` calls the missing directory "empty".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each `offline spool` command that reads DIR takes a directory that does not exist as an empty spool, and makes it.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/spool.rs` and `pair.rs`. Each command calls `Spool::open` of `pod-offline`
+  (PodUtils/podcrates `v0.88.0`, the file crates/pod-offline/src/spool.rs of podcrates). `Spool::open` calls `fs::create_dir_all`: a
+  read of a spool that does not exist makes the directory, and the read finds no entry.
+- The commands that read DIR: `spool list`, `spool take`, `spool check`, and `pair accept --spool`. The commands that
+  write DIR (`spool add`, `pair offer --spool`) make it, as their help says.
+
+## Approach
+
+1. A check in podnet before `Spool::open` for each command that reads DIR: DIR must exist, be a directory and be
+   readable. Else exit 66 with one line that names DIR and the cause. An existing empty directory stays a spool with no
+   entry (`ok: no fault`, exit 0; `the spool is empty`, exit 66).
+2. One table-driven test: each reading command, for a DIR that does not exist, a file in place of DIR, and an empty
+   directory. The missing DIR is not made.
+3. The ask for podcrates: a `Spool::open` that does not make the directory (for a reader).
+
+## Prove
+
+```sh
+cargo test --test offline_spool a_spool_directory_that_cannot_be_read_is_a_missing_input
+```
+
+# T-739: tunnel, share: --run-for does not bound the start (84 s with --run-for 5)
+
+**Source:** GitHub #879 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet --no-proxy tunnel --url http://127.0.0.1:8080 --transport relay --relay https://192.0.2.1
+--run-for 5` (the relay does not answer): exit 69 after 84.1 s; the last line `podnet: no edge leg worked:
+http2+relay: ... no session to 198.41.200.53:7844 in 20 s`. `podnet share --mode upload --password --run-for 3`: exit
+0 after 11.6 s. The help of `tunnel` and `share`: "--run-for SECS: Stay up for this many seconds"; `podnet man
+exit-status`, row 0: "exits 0 when ... --run-for ends". A user who gives --run-for 5 expects the command to end near
+5 s. The time of the start is not inside the limit, and the help does not say so. For a dead relay the start alone
+takes 84 s, with log lines at 20 s and 40 s intervals and no line that says what the command waits for.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`--run-for` starts to count when the service is up, and the log of a long start does not say what the start waits
+for.
+
+## Premise
+
+- Read: `src/cli/cmd/run.rs`. `run_tunnel_then`, `run_share` and `run_demo` take the deadline of `--run-for`
+  (`deadline_of`) after `podnet::tunnel::start`. Each other command with `--run-for` calls `sleep_or_signal`
+  (`src/cli/signals.rs`) after its start: the sleep starts at its first poll. `warp front --h3` uses its own timeout
+  after the bind.
+- Measured with the binary of `b692f3c`: the command of the issue ran 118 s (exit 69). The log had lines at 0 s, 4 s,
+  9 s, 19 s (HTTP 429 of the quick-tunnel service), 38 s (the edge discovery), 58 s and 98 s (the relay waits), and
+  no line named the step in progress.
+- The family: each command with `--run-for` (`tunnel`, `serve`, `share`, `demo`, `git serve`, `connect`, `forward`,
+  `route`, `relay node`, `derp node`, `ssh-relay`, `wg serve`, `net proxy`, `net switch`, `net tailscale`, `warp
+  proxy`, `warp forward`, `warp tun`).
+
+## Approach
+
+1. One start guard around each command that has `--run-for`: the time of `--run-for` counts from the start of the
+   command. When it ends before the command is up, the command ends with one line that names the step that it waits
+   for, and exit 124.
+2. The waits of the commands (`deadline_of`, `sleep_or_signal`) count from the same start; `warp front --h3` uses
+   `sleep_or_signal`.
+3. During the start, one line each 10 s names the step in progress (a session through the relay, a lookup of the SRV
+   record), else the plan of the start and its last step.
+4. The help of `--run-for`, `podnet man exit-status` (rows 0 and 124), `docs/exit-codes.md` where it applies, and the
+   topic documents say it.
+
+## Decision
+
+`--run-for` bounds the whole run from the start of the command (the owner's rule "Quality first": a limit that
+holds). A start that is not done at the limit exits 124 (`timeout`: "a time limit ended, as timeout(1) exits"), not 0:
+0 says that the service was up and ended at its limit, and a script must not read a start that never ended as a
+success. It is a planned end for the supervisor of `--detach` (the record says `done`).
+
+## Prove
+
+```sh
+cargo test --test start_guard
+```
+
+# T-740: tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line)
+
+**Source:** GitHub #880 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet --no-proxy tunnel --url http://127.0.0.1:8080 --transport relay --relay https://192.0.2.1 &`
+(the relay does not answer, so the tunnel is still starting), then `kill -INT`: exit 130, no line from podnet. The
+same, then `kill -TERM`: the shell prints "Terminated", exit 143, no line. The same with `--run-for 3`, `kill -INT`
+after 4 s: exit 130. `docs/background.md` and `podnet man exit-status`: a stop signal ends the command; row 0: "A
+server command ... exits 0 when it is stopped with Ctrl-C"; row 128+N is for "a second stop signal during the
+shutdown". After the start, SIGINT and SIGTERM give "Ctrl-C: stopping" / "SIGTERM: stopping" and exit 0 (checked for
+serve, net proxy, forward, connect, pod --serve). Before the tunnel is up, the signal kills the process by the
+default action. There is no log line and no clean stop; the exit code is 130 or 143.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Before a server command is ready, a stop signal has its default action.
+
+## Premise
+
+- Read: `src/cli/signals.rs` (`install_signals`). A signal before `podnet::detach::arm_stop` (the ready line or
+  the first wait) has the default action by design (issue 91). The start of `tunnel`, `share`, `serve --tunnel`,
+  `git serve --tunnel` and `demo` dials the quick-tunnel service and the edge before it arms the stop; `connect`,
+  `relay node`, `ssh-relay` and the `warp` doors dial before their ready too.
+- `tests/signals.rs` (`a_sigterm_to_pid_1_during_provisioning_stops_podnet`) asserts 143 for a SIGTERM during the
+  provisioning of a quick tunnel.
+
+## Approach
+
+1. The start guard of T-739 takes the stop signals from the start of each command that has `--run-for`. A first
+   signal during the start logs `Ctrl-C: stopping` or `SIGTERM: stopping` and ends the command with exit 0. A second
+   signal during the shutdown keeps the default action (128+N).
+2. A table-driven test sends SIGINT and SIGTERM during a start that cannot finish (a quick-tunnel service that answers
+   429, and a forward endpoint that does not answer), for `tunnel`, `share` and `connect`.
+
+## Prove
+
+```sh
+cargo test --test start_guard
+```
