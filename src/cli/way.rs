@@ -244,26 +244,8 @@ fn pod_hops(
 ) -> Result<Vec<String>, String> {
     let mut hops = Vec::new();
     for (spec, network) in specs.iter().zip(networks) {
-        if network.is_chain() {
-            return Err(chain_refusal(&network.label()));
-        }
-        if network.relay_url().is_some() {
-            return Err(format!(
-                "--egress {}: the relay is not a hop of podnet pod; give a proxy, direct or tailscale:/PATH",
-                network.label()
-            ));
-        }
-        if network.wg_file().is_some() {
-            return Err(wg_refusal(&network.label()));
-        }
-        if network.turn().is_some() {
-            return Err(turn_refusal(&network.label()));
-        }
-        if network.devtunnel().is_some() {
-            return Err(devtunnel_refusal(&network.label()));
-        }
-        if network.is_warp() {
-            return Err(warp_refusal(&network.label()));
+        if let Some(line) = not_a_hop(network) {
+            return Err(line);
         }
         // T-643: an HTTPS proxy is a hop of the pod: TLS to the proxy, then
         // CONNECT (T-676: when no setting of the network is lost).
@@ -299,6 +281,68 @@ fn pod_hops(
     }
     kept.splice(pod_at + 1..pod_at + 1, hops);
     Ok(kept)
+}
+
+/// The line of a network that is not a hop of podnet pod (the relay,
+/// `wg:FILE`, a chain, TURN, Dev Tunnels, WARP), or `None`. A road is
+/// [`road_refusal`] when it is not an HTTPS proxy.
+fn not_a_hop(network: &SpecNetwork) -> Option<String> {
+    let label = network.label();
+    if network.is_chain() {
+        return Some(chain_refusal(&label));
+    }
+    if network.relay_url().is_some() {
+        return Some(format!(
+            "--egress {label}: the relay is not a hop of podnet pod; give a proxy, direct or tailscale:/PATH"
+        ));
+    }
+    if network.wg_file().is_some() {
+        return Some(wg_refusal(&label));
+    }
+    if network.turn().is_some() {
+        return Some(turn_refusal(&label));
+    }
+    if network.devtunnel().is_some() {
+        return Some(devtunnel_refusal(&label));
+    }
+    if network.is_warp() {
+        return Some(warp_refusal(&label));
+    }
+    None
+}
+
+/// T-780 (GitHub #935): each `-x`, `--proxy` and `--egress` after the word
+/// pod (the words of the pod before `--`) that names a network that is not
+/// a hop of the pod gives the line of [`pod_hops`], before the parser of
+/// the pod reads it as the address of a SOCKS5 proxy. A spec that does not
+/// parse as a network goes to the parser of the pod.
+pub(crate) fn pod_own_hops(words: &[String]) -> Result<(), String> {
+    let end = words.iter().position(|w| w == "--").unwrap_or(words.len());
+    let own = &words[..end];
+    for (at, word) in own.iter().enumerate() {
+        if !matches!(word.as_str(), "-x" | "--proxy" | "--egress") {
+            continue;
+        }
+        let Some(spec) = own.get(at + 1) else {
+            continue;
+        };
+        let spec = spec.trim();
+        let network = match networks::parse(spec) {
+            Ok(network) => network,
+            // A layer that does not parse (a wg-quick file that is not
+            // there) is still not a hop of the pod.
+            Err(_) if spec.contains(" over ") => return Err(chain_refusal(spec)),
+            Err(_) if spec.starts_with("wg:") => return Err(wg_refusal(spec)),
+            Err(_) => continue,
+        };
+        if let Some(line) = not_a_hop(&network) {
+            return Err(line);
+        }
+        if let Some(road) = network.road().filter(|road| *road != "https") {
+            return Err(road_refusal(&network.label(), road));
+        }
+    }
+    Ok(())
 }
 
 /// One `--egress` of a command other than pod: its old flag.

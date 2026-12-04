@@ -190,6 +190,21 @@ pub fn verdict(probes: &[Probe]) -> String {
     format!("podnet-vnet: not ready: no {}", missing.join(", no "))
 }
 
+/// The verdict of [`verdict`] as one word of the doctors (T-787): `fail`
+/// when the virtual network is not ready, else `ok` (programs use real
+/// addresses, or the virtual network is ready).
+pub fn verdict_word(probes: &[Probe]) -> &'static str {
+    if verdict(probes).starts_with(NOT_READY) {
+        "fail"
+    } else {
+        "ok"
+    }
+}
+
+/// The start of the sentence of [`verdict`] for a host where the virtual
+/// network cannot work.
+pub const NOT_READY: &str = "podnet-vnet: not ready";
+
 /// True when the core requirements hold: no `AF_INET` bind, `AF_UNIX` binds
 /// work, and a C compiler can build the shim.
 pub fn ready(probes: &[Probe]) -> bool {

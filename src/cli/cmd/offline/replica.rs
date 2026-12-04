@@ -8,7 +8,7 @@ use clap::{Args, Subcommand};
 use podnet::exit::{self, Fault};
 use podnet::offline::replication::{Record, Replica};
 
-use super::{hex, key, store_error};
+use super::{hex, key};
 
 #[derive(Args, Debug)]
 pub(crate) struct ReplicaArgs {
@@ -25,7 +25,11 @@ pub(crate) enum ReplicaCommand {
 
 #[derive(Args, Debug)]
 pub(crate) struct MergeArgs {
-    /// The logs, one record on each line.
+    /// The logs, one record on each line: ACTOR STAMP KEY CLOCK VALUE, with
+    /// one space between them. ACTOR is the public key of the writer (64
+    /// hex digits); STAMP is a number; KEY and VALUE are the bytes in hex;
+    /// CLOCK is ACTOR:COUNT for each writer, with commas (see
+    /// docs/offline.md, Replication).
     #[arg(value_name = "LOG", required = true)]
     pub(crate) logs: Vec<PathBuf>,
     /// Write the merged log here.
@@ -49,11 +53,26 @@ fn records_of(path: &PathBuf) -> Result<Vec<Record>> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| exit::fault(Fault::NoInput, anyhow!("{}: {e}", path.display())))?;
     let mut out = Vec::new();
-    for line in text.lines().filter(|line| !line.is_empty()) {
-        out.push(Record::decode(line).map_err(store_error)?);
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let record = Record::decode(line).map_err(|e| {
+            exit::fault(
+                Fault::DataError,
+                anyhow!("{} line {}: {e}; {FORM}", path.display(), index + 1),
+            )
+        });
+        out.push(record?);
     }
     Ok(out)
 }
+
+/// The form of a line of a log (T-783, GitHub #938), for the line of a bad
+/// record. `docs/offline.md` gives an example.
+const FORM: &str =
+    "a record is one line ACTOR STAMP KEY CLOCK VALUE: ACTOR is a key of 64 hex digits, \
+                    STAMP a number, KEY and VALUE are hex, CLOCK is ACTOR:COUNT with commas";
 
 fn merge(args: MergeArgs) -> Result<()> {
     let me = key(&args.key, true)?;

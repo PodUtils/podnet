@@ -299,3 +299,27 @@ fn send_words_sets_the_length_of_the_code() {
     }
     assert_eq!(mailbox.nameplates(), 0, "no code was made");
 }
+
+/// T-785 (GitHub #940): the usage error of `send` names both forms of the
+/// command, `PATH` and `--text`, and a `PATH` with `--text` is a conflict.
+/// Each exits 64.
+#[test]
+fn the_usage_error_of_send_names_path_and_text() {
+    // (the words after send, the words of the error)
+    let rows: [(&[&str], &[&str]); 3] = [
+        (&[], &["<PATH|--text <TEXT>>"]),
+        (&["--text", "hi", "a.txt"], &["cannot be used with"]),
+        (&["--json"], &["<PATH|--text <TEXT>>"]),
+    ];
+    for (words, want) in rows {
+        let mut args = vec!["send"];
+        args.extend_from_slice(words);
+        let out = podnet(&args).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{words:?}: {text}");
+        for word in want {
+            assert!(text.contains(word), "{words:?}: {word:?} in {text}");
+        }
+        assert!(!text.contains("send <PATH>\n"), "{words:?}: {text}");
+    }
+}

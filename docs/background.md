@@ -185,6 +185,9 @@ sudo podnet service remove web
   each other path that the service writes with `--write-path PATH`. The
   binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
   it to `/usr/local/bin`.
+* A binary in a directory that the host clears at a reboot or a logout (the
+  temporary directory, `/tmp`, `/dev/shm`, `$XDG_RUNTIME_DIR`) is refused
+  with exit 78, as for autostart, also with `--print-unit`.
 * `--print-unit` prints the unit and writes nothing. It needs no root. A
   binary under `/home`, `/root` or `/run/user`, or a `--user ACCOUNT` that is
   not on the host, gives a warning line on stderr, and the exit code is 0.

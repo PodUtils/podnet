@@ -51,3 +51,47 @@ fn a_bad_network_spec_of_net_doctor_exits_64() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// T-787 (GitHub #942): the key `verdict` is a word of the doctors (`ok`,
+/// `fail`, `unknown`, `unsupported`) in each document: each row of `net
+/// doctor --json` has `verdict` with the value of `status`, and the top
+/// `verdict` is a word, with the sentence in `summary`. `pod doctor --json`
+/// keeps its words.
+#[test]
+fn each_verdict_of_a_doctor_is_a_word() {
+    const WORDS: [&str; 4] = ["ok", "fail", "unknown", "unsupported"];
+    let json = |args: &[&str]| -> serde_json::Value {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(args)
+            .output()
+            .unwrap();
+        serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&out.stdout)))
+    };
+    let mut faults = Vec::new();
+    let mut word = |place: String, value: &serde_json::Value| {
+        if !value.as_str().is_some_and(|v| WORDS.contains(&v)) {
+            faults.push(format!("{place}: {value}"));
+        }
+    };
+    let net = json(&["net", "doctor", "--json"]);
+    word("net doctor .verdict".into(), &net["verdict"]);
+    assert!(
+        net["summary"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("podnet-vnet: ")),
+        "{net}"
+    );
+    for row in net["probes"].as_array().expect("probes") {
+        word(format!("net doctor {}", row["probe"]), &row["verdict"]);
+        assert_eq!(row["verdict"], row["status"], "{row}");
+    }
+    let pod = json(&["pod", "doctor", "--json"]);
+    for (name, value) in pod["verdicts"].as_object().expect("verdicts") {
+        word(format!("pod doctor .verdicts.{name}"), value);
+    }
+    for (name, cap) in pod["capabilities"].as_object().expect("capabilities") {
+        word(format!("pod doctor {name}"), &cap["verdict"]);
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

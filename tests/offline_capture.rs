@@ -135,3 +135,48 @@ fn a_merge_is_ordered_redacted_and_stable() {
         "the two merges differ"
     );
 }
+
+/// T-781 (GitHub #936): each file of `capture merge` that cannot be read
+/// gives its code of `podnet man exit-status` and one line with its path: a
+/// missing input or secret file is 66, a secret file that is a directory is
+/// 71. The line of a secret file names `--secret-file`.
+#[test]
+fn each_file_of_a_merge_that_cannot_be_read_has_its_code() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let good = dir.path().join("good.cap");
+    Capture::create(&good, Vec::new()).expect("a capture");
+    let good = good.to_str().unwrap();
+    let missing = dir.path().join("nonexist");
+    let missing = missing.to_str().unwrap();
+    let a_dir = dir.path().to_str().unwrap();
+    // (the words after the files, the code, the words of the line)
+    let rows: &[(&[&str], i32, &[&str])] = &[
+        (&[missing], 66, &[missing]),
+        (
+            &[good, "--secret-file", missing],
+            66,
+            &["--secret-file", missing, "no such file"],
+        ),
+        (
+            &[good, "--secret-file", a_dir],
+            71,
+            &["--secret-file", a_dir],
+        ),
+    ];
+    for (i, (args, code, words)) in rows.iter().enumerate() {
+        let out_file = dir.path().join(format!("out{i}.cap"));
+        let mut all = vec!["offline", "capture", "merge"];
+        all.extend_from_slice(args);
+        all.extend(["--out", out_file.to_str().unwrap()]);
+        let out = podnet(dir.path(), &all).output().expect("podnet runs");
+        let text = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(*code), "row {i}: {text}");
+        assert_eq!(text.lines().count(), 1, "row {i}: {text}");
+        for word in *words {
+            assert!(text.contains(word), "row {i}: {word:?} in {text}");
+        }
+        if args.contains(&"--secret-file") {
+            assert!(!text.contains("os error"), "row {i}: {text}");
+        }
+    }
+}

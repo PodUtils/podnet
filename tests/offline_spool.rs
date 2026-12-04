@@ -329,3 +329,70 @@ fn a_spool_directory_that_cannot_be_read_is_a_missing_input() {
     }
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode 700");
 }
+
+/// T-782 (GitHub #937): `take` says "the spool is empty" (66) only for a
+/// spool with no entry. A spool whose entries do not verify (a body longer
+/// than its header says, a header cut short) exits 65 and names `spool
+/// check`; a good entry beside a corrupt one is taken.
+#[test]
+fn take_tells_a_corrupt_spool_from_an_empty_one() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    state(&dir.path().join("state"));
+    // (the name, the fault of the one entry, the entries that verify, the code)
+    type Spoil = fn(&Path);
+    let longer: Spoil = |file| {
+        let mut bytes = std::fs::read(file).unwrap();
+        bytes.extend_from_slice(b"garbage");
+        std::fs::write(file, bytes).unwrap();
+    };
+    let cut: Spoil = |file| {
+        let bytes = std::fs::read(file).unwrap();
+        std::fs::write(file, &bytes[..20]).unwrap();
+    };
+    let rows: &[(&str, Option<Spoil>, usize, i32)] = &[
+        ("empty", None, 0, 66),
+        ("longer", Some(longer), 1, 65),
+        ("cut", Some(cut), 1, 65),
+        ("beside", Some(longer), 2, 0),
+    ];
+    for (name, spoil, entries, code) in rows {
+        let spool = dir.path().join(name);
+        std::fs::create_dir(&spool).unwrap();
+        let s = spool.to_str().unwrap();
+        for n in 0..*entries {
+            let add = podnet(dir.path(), &["offline", "spool", "add", s])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .and_then(|mut child| {
+                    use std::io::Write as _;
+                    child.stdin.take().unwrap().write_all(b"x\n")?;
+                    child.wait_with_output()
+                })
+                .expect("spool add");
+            assert_eq!(add.status.code(), Some(0), "{name} {n}: {add:?}");
+        }
+        if let Some(spoil) = spoil {
+            let mut files: Vec<_> = std::fs::read_dir(&spool)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect();
+            files.sort();
+            spoil(&files[0]);
+        }
+        let take = podnet(dir.path(), &["offline", "spool", "take", s])
+            .output()
+            .expect("spool take");
+        let text = String::from_utf8_lossy(&take.stderr);
+        assert_eq!(take.status.code(), Some(*code), "{name}: {text}");
+        match code {
+            66 => assert!(text.contains("the spool is empty"), "{name}: {text}"),
+            65 => {
+                assert!(!text.contains("empty"), "{name}: {text}");
+                assert!(text.contains("1 entry does not verify"), "{name}: {text}");
+                assert!(text.contains("spool check"), "{name}: {text}");
+            }
+            _ => assert!(text.contains("took sequence 1"), "{name}: {text}"),
+        }
+    }
+}

@@ -179,6 +179,39 @@ fn parses_proxy_specs() {
     assert!(Proxy::parse("socks5://nohostport").is_err());
 }
 
+/// T-778 (GitHub #933): the brackets of an IPv6 host are whole. A bad
+/// bracket is refused with a line that names the proxy; a good one keeps
+/// its brackets in the endpoint.
+#[test]
+fn the_brackets_of_a_proxy_host_are_checked() {
+    let good = [
+        ("socks5://[::1]:1080", "[::1]:1080"),
+        ("http://[2001:db8::1]:3128", "[2001:db8::1]:3128"),
+        ("https://[::1]", "[::1]:443"),
+        ("socks5h://u:p@[::1]:1080", "[::1]:1080"),
+        ("127.0.0.1:1080", "127.0.0.1:1080"),
+        ("socks5://::1:1080", "::1:1080"),
+    ];
+    for (spec, endpoint) in good {
+        let proxy = Proxy::parse(spec).unwrap_or_else(|e| panic!("{spec}: {e:#}"));
+        assert_eq!(proxy.endpoint(), endpoint, "{spec}");
+    }
+    let bad = [
+        ("socks5://[::1", "unterminated ["),
+        ("http://[::1:80", "unterminated ["),
+        ("socks5://[::1]x:1", "after ]"),
+        ("socks5://[::1]:x", "bad port"),
+        ("socks5://[::1]", "needs host:port"),
+        ("socks5://::1]:1080", "a bracket in the host"),
+        ("[::1", "unterminated ["),
+    ];
+    for (spec, words) in bad {
+        let err = format!("{:#}", Proxy::parse(spec).unwrap_err());
+        assert!(err.contains(words), "{spec}: {err}");
+        assert!(err.starts_with("proxy "), "{spec}: {err}");
+    }
+}
+
 #[test]
 fn netbird_spec_parses_to_loopback_socks5() {
     for (spec, port) in [

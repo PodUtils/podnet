@@ -1159,7 +1159,6 @@ version line of podnet. Test: `podnet_pod_prints_its_own_program_name` (`tests/p
 `cargo test --workspace pod`: 23 passed, 0 failed. `TMPDIR=/tmp/tm7 sh scripts/agent/check.sh`:
 each step 0. CI: at the merge.
 
-
 # T-138: live: two runs in a row failed on the edge and WARP services (GitHub #316)
 
 **Source:** GitHub #316 (the job report of `live`).
@@ -1364,7 +1363,6 @@ nameservers of `cloudflare-dns` are not empty). `the_nameservers_of_the_service_
 passes; the control gives `[]`. Live run 42226303514 at 3db91c7: success, each step. CI run
 42222918056 at 61c70aa: success. The check of the DoH server comes back with the next podcrates
 tag (#322). GitHub #325 is closed with this evidence.
-
 
 # T-142: seccomp: closing a UDP socket stops its relay and frees three descriptors (GitHub #347)
 
@@ -2930,7 +2928,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:167` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:173` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -4012,7 +4010,6 @@ sh scripts/agent/check.sh
 prerelease with the 8 binaries, `podnet.1`, `SHA256SUMS`, `SHA256SUMS.sigstore.json`,
 `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`. `release-proofs.yml` 42952184194: success.
 
-
 # T-238: `listen::bind_private`: bind in a private 0700 directory, chmod, then rename into place, so the socket never has a wider mode under its name (GitHub #429)
 
 **Source:** GitHub #429 (https://github.com/PodUtils/podnet/issues/429); donor review, satmux.md block 6
@@ -4461,7 +4458,6 @@ run 43099493695 and the release run 43104434114 passed; the dispatch 43104388861
 release with them, T-222), `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `provenance.sigstore.json` and
 `THIRD-PARTY-LICENSES.md`. `release-proofs.yml` 43107969792: success.
 
-
 # T-254: Housekeeping: one footnote for cfrs, no narrative history
 
 **Source:** the owner, 2026-11-11: "we still mention cfrs in many places rather than just one brief footnote and
@@ -4585,7 +4581,6 @@ prerelease with the 8 binaries, `podnet.1`, `llms.txt`, `llms-full.txt`, `SHA256
 `SHA256SUMS.sigstore.json`, `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`. `release-proofs.yml`
 43123633932: success.
 
-
 # T-258: Docs: stale or misleading comments and records (GitHub #459)
 
 **Source:** GitHub #459.
@@ -4644,7 +4639,6 @@ sh scripts/agent/check.sh
 code): `each_secret_variable_stays_out_of_the_record`, `the_error_program_withholds_the_list_of_the_instances`,
 `tail_reads_a_log_with_an_invalid_byte`. `sh scripts/agent/check.sh`: all 0. Not proven: the rendered rustdoc;
 the corrections of the bodies of #442 and #443 (the lead amends the issues).
-
 
 # T-259: The user documentation by topic: a short README and one document for each area
 
@@ -4794,7 +4788,6 @@ cargo test -q --test signals
 
 Failure rate: before, 0 of about 500 runs under load (40 busy loops, 200 parallel runs; 24 busy loops with 150 runs; one-CPU pinning) failed, so the failure of the full run was not reproduced on demand. The window was shown with a signal at the socket: 4 of 8 runs ended by SIGTERM (rc 143). After: 0 of 200 runs under the same load. `cargo test -q --test signals`: 3 passed. Not proven: the failure message "did not stop" (a hang) was not reproduced; the measured fault is an exit by the signal.
 
-
 # T-313: Publish `v0.4.0-beta.6`: the dry run, the publish and the release proofs
 
 **Source:** `CLAUDE.md` (Releases, 2026-11-09): cut the next prerelease when a batch of fixes is green;
@@ -4844,7 +4837,6 @@ release run 43190862473 passed. The release is a prerelease with the 8 binaries,
 `llms-full.txt`, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`.
 `release-proofs.yml` 43193362865: success.
 
-
 # T-314: Publish `v0.4.0-beta.7`: the dry run, the publish and the release proofs
 
 **Source:** `CLAUDE.md` (Releases, 2026-11-09): cut the next prerelease when a batch of fixes is green;
@@ -4893,7 +4885,6 @@ sh scripts/agent/check.sh
 release run 43249820078 passed. The release is a prerelease with the 8 binaries, `podnet.1`, `llms.txt`,
 `llms-full.txt`, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`.
 `release-proofs.yml` 43252551977: success.
-
 
 # T-315: live: `relay connect` hangs on the runner after the take of pod-relay (GitHub #483)
 
@@ -4949,7 +4940,6 @@ step of `live.yml` passes.
 2026-11-12, f539ccd (the writer that flushes each frame; 0ff53a5 the rustfmt). `live` 43226426806 at 0ff53a5: the
 step "SSH through the reverse relay" passed (`relay-ssh-ok`, the two parallel sessions, the banner), and `ci`
 43226426336 passed. The fix of the crate (podcrates f891d89) comes with its next tag; podnet keeps the writer.
-
 
 # T-316: A local stand-in of the quick-tunnel service and the edge, so that CI runs the quick tunnel with no call to Cloudflare
 
@@ -5163,7 +5153,6 @@ has credentials, and `egress::rules()` sends loopback through the proxy.
 - Not proven: a live relay behind a proxy that answers 407, and an exec proxy (the parser takes it from a trusted
   origin only; unix and SOCKS5 are tested).
 
-
 # T-318: ssh-relay: try the authentication methods the relay offers, and verify an RSA host key (GitHub #505)
 
 **Source:** GitHub #505 (https://github.com/PodUtils/podnet/issues/505)
@@ -5252,7 +5241,6 @@ of `russh` is on in both manifests. The probe row has the key `auth_method`. `do
   missing feature `rsa` (the cause is likely, not measured). The acceptance `--service serveo` waits for the
   verification of the Serveo URL rule in `pod-services`.
 
-
 # T-319: ssh-relay: a remote port from a flag, and from the service data (GitHub #506)
 
 **Source:** GitHub #506 (https://github.com/PodUtils/podnet/issues/506)
@@ -5330,7 +5318,6 @@ SSH relay that refuses port 0 takes the port of the fact: 80), and
 tests failed (`left: None, right: Some(80)`, and `remote forward refused`); with the fact they pass. Not proven: a live
 Sandhole demo (a live relay).
 
-
 # T-323: live: the WebSocket step leaves its echo server, and waits 30 s for the DNS of a new name (GitHub #511)
 
 **Source:** GitHub #511 (https://github.com/PodUtils/podnet/issues/511), the issue of `live.yml` for two failed runs.
@@ -5371,7 +5358,6 @@ sh -n scripts/live-ws-url.sh
 The echo server with port 0 was run here with `websockets` (the client got its echo). Not proven here: the step in
 `live` (the next run). The WARP door scan is a state of the service, not of podnet.
 
-
 # T-324: doctor: the test of a refused direct dial holds its port
 
 **Source:** the lead, 2026-11-12: `doctor::tests::a_direct_refusal_is_an_answer` failed once in a full run (the run of
@@ -5406,7 +5392,6 @@ cargo test -p podnet --lib a_direct_refusal_is_an_answer
 
 2026-11-12. The test holds the port with a bound `tokio::net::TcpSocket` and no `listen`; the dial gets "connection
 refused". 5 runs in a row passed. Not proven: the race under the load of a full run (it was seen once).
-
 
 # T-325: Publish `v0.4.0-beta.8`: the dry run, the publish and the release proofs
 
@@ -5455,7 +5440,6 @@ sh scripts/agent/check.sh
 RUSTSEC-2023-0071; the first `deny` run 43295725441 failed on it). On 97687dc: `ci` 43321245519, `live` 43321245503 and
 `deny` 43321245726 passed. `release.yml`: the dry run 43324008185 passed, the publish 43326653552 passed. The release
 `v0.4.0-beta.8` is a prerelease with 15 files. `release-proofs.yml`: run 43328735562 passed.
-
 
 # T-326: Remove the ignore of RUSTSEC-2023-0071 when russh takes `rsa` 0.10.0
 
@@ -5612,7 +5596,6 @@ the socket when the name has one; a socket on `[::]` keeps the order of the reso
 `crates/podnet-netns/src/door/udp.rs` takes the family of the socket; test `door_udp_name_takes_the_family_of_the_socket`).
 The ci run 43452891413 on 7d73ec7 passed the jobs `test` and `features` (`tests/link_door.rs`, `tests/link_socks5.rs`)
 on a runner that resolves `localhost` to `::1` first. The ci run 43459872995 on bf01ac6 passed each job.
-
 
 # T-332: QUIC over WARP after the take of pod-warp: the socket binds one address family (GitHub #523)
 
@@ -5783,7 +5766,6 @@ tag 43547356755 passed, `publish.yml` 43547358531 passed. The release `v0.4.0-be
 eight binaries, `podnet.1`, `llms.txt`, `llms-full.txt`, `pod-report.schema.json`, `SHA256SUMS`,
 `SHA256SUMS.sigstore.json`, `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`. `release-proofs.yml`: run
 43549615088 passed.
-
 
 # T-339: Fuzz targets for the parsers of peer and file input that came after 2026-11-12
 
@@ -5965,7 +5947,6 @@ sh scripts/agent/check.sh
 the flags only (the code before the fix) it failed at the first `unwrap_err`. `cargo test -p podnet --test transfer
 --test transfer_land`: 9 and 7 passed.
 
-
 # T-342: wg serve: a peer can send with the address of another peer when their AllowedIPs overlap
 
 **Source:** the security review of the code of 2026-11-13 and 2026-11-14 that takes peer input (2026-11-14).
@@ -6008,7 +5989,6 @@ sh scripts/agent/check.sh
 2026-11-14, commit 9c98cce. `incoming` of `src/networks/wg_serve.rs` admits a packet only when `route` of its source
 gives its own peer. `cargo test -p podnet --lib wg_serve`: 7 passed. With the old admit rule,
 `wg_serve_drops_a_source_that_routes_to_another_peer` failed: the server dialed for the source of the other peer.
-
 
 # T-343: link record: a middle node makes an end take 16 MiB for each record header that it sends
 
@@ -6056,7 +6036,6 @@ reads the body with `take` and `read_to_end`. `cargo test -p podnet --lib link_r
 body that did not come". The six test targets of the Prove passed (3, 2, 8, 2, 8, 5). `cargo test --workspace
 --no-fail-fast` on cbb8579: each target passed.
 
-
 # T-344: podnet receive and send: the other end of a transfer can make this end dial thousands of hosts
 
 **Source:** the security review of the code of 2026-11-13 and 2026-11-14 that takes peer input (2026-11-14).
@@ -6102,7 +6081,6 @@ sh scripts/agent/check.sh
 2026-11-14, commit 4f7dfc5. `Transit::parse` of `src/transfer/messages.rs` keeps `MAX_HINTS` hints and
 `MAX_RELAY_ENDS` ends of each relay hint. `cargo test -p podnet --lib transfer`: 18 passed. Before the fix,
 `transfer_hints_a_long_list_of_hints_is_cut_at_its_cap` failed: 1001 hints, where 64 are expected.
-
 
 # T-345: wg serve: one peer can take each flow of the server from the other peers
 
@@ -6172,7 +6150,6 @@ the UDP test failed ("share: 0 of 1"). `cargo test --workspace --no-fail-fast`: 
 `llms_files_are_current` (fixed by scripts/gen-llms.py, then 2 passed). `CC_i686_unknown_linux_musl=clang cargo
 check --workspace --target i686-unknown-linux-musl`: no error.
 
-
 # T-346: link mesh: a neighbour can claim a direct link to each origin that it hears, and attract its routes
 
 **Source:** the security review of the code of 2026-11-13 and 2026-11-14 that takes peer input (2026-11-14).
@@ -6241,7 +6218,6 @@ stripped path `[O, X]` is `BadNextHop`; with the next key of O changed to X it i
 `verify` off, 5 tests of `mesh_announce` failed (the stripped path was taken); with one line for each frame, the log test
 failed (3 lines). `cargo test --workspace --no-fail-fast`: each target passed. `CC_i686_unknown_linux_musl=clang cargo
 check --workspace --target i686-unknown-linux-musl`: no error.
-
 
 # T-347: Hardening: the low findings of the security review of 2026-11-14
 
@@ -6357,7 +6333,6 @@ each test (the fix off) failed it.
 -p podnet --test transfer_land --test link_announce`: 10 and 9 passed. `cargo test --workspace --no-fail-fast` on the
 tree of 9090a0c: each target passed. `CC_i686_unknown_linux_musl=clang cargo check --workspace --target
 i686-unknown-linux-musl`: no error.
-
 
 # T-348: capnp: a list in a segment that does not exist panics the reader of a message of the edge
 
@@ -6580,7 +6555,6 @@ the old `raw_refused`: `seccomp_raw_socket_opens_with_allow_raw_icmp` failed (ea
 `seccomp_raw_socket_gets_eperm_by_default` passed, as the kernel filter refuses the raw part first; the filter
 `Calls::sockets()` with no `allow_ping`: 5 tests failed (the echo to the gateway among them). `sh scripts/agent/check.sh`:
 each step 0 (`cargo test --workspace`: 1991 passed, 0 failed, 120 targets). The 32-bit check: exit 0.
-
 
 # T-351: Publish `v0.4.0-beta.11`: the dry run, the publish and the release proofs
 
@@ -8432,7 +8406,6 @@ session took the public relay; its HTTP/2 connection closed with no `close_notif
 certificate of Let's Encrypt (CN=YE1) in two scans 10 s apart, as on 2026-11-23. `live` 45518282050 (`1bf4161`)
 failed in "WARP proxy" with resets of the SOCKS5 handshake: T-546 (the proxy closes a client with no session).
 
-
 # T-407: podnet connect resets a local connection when one WebSocket dial fails
 
 **Source:** live 43912914825 on ce9456d, attempt 2 (2026-11-16): the step "Throughput of the HTTP path and of a --forward
@@ -8790,7 +8763,6 @@ gh release view v0.4.0-beta.15 -R PodUtils/podnet   # the files, the notes with 
 `release.yml` 44048483522 passed (with the gate). The release run 44053595040 published the release (17 files),
 `publish.yml` 44053599483 passed, and `release-proofs.yml` 44056728232 passed.
 
-
 # T-421: The WebSocket and relay connections ignore `--ca-file`, and a proxy's refusal of the upgrade reads as a bad token
 
 **Source:** T-358 step 1, the lane row with WebSocket through the proxy (2026-11-17): `podnet relay connect` in
@@ -8883,7 +8855,6 @@ gh release view v0.4.0-beta.16 -R PodUtils/podnet
 publish run passed; the run of `release.yml` 44091086685 passed; `release-proofs.yml` 44100847097 passed.
 `docs/releases/v0.4.0-beta.16.md` has a section `Known problems` for the QA round (GitHub #610 to #648) and for
 PodUtils/podrunner#213 and #142. No release follows until T-450 to T-455 are done (`docs/decisions.md`, 2026-11-17).
-
 
 # T-424: `git init` of an existing bare repository fails (GitHub #614)
 
@@ -9076,6 +9047,7 @@ proof is the dry run of `release.yml` (each target builds) after `v0.4.0-beta.19
 45731591597 of `release.yml` on `49baa57` built each of the eight targets with it (x86-64 and ARM64 in the build image,
 the others with cargo-zigbuild), passed the lane, and checked that each binary is static. `cargo test --features release
 --test link_features`: 11 passed. The notes of the next beta (`v0.4.0-beta.20`) list the carriers.
+
 # T-429: Small output faults of the QA round (GitHub #622)
 
 **Source:** GitHub #622 (https://github.com/PodUtils/podnet/issues/622), Nemo-010 (outside: verified, labelled `confirmed`).
@@ -9820,7 +9792,6 @@ also accepts the new line. The first scan read `live.yml` only; a second scan re
 workflow, and finds no other old text (the other hits are texts that the code builds at run time, or texts of
 `tests/`).
 
-
 # T-450: Rule: an issue closes only with a test that reproduces it
 
 **Source:** the owner's review of the QA round, 2026-11-17 (`docs/decisions.md`, The QA round and the release freeze).
@@ -9871,7 +9842,6 @@ first" puts the check in the crate. The ask is COORD-110 (GitHub #657): an opt-i
 COORD-110, #657); `TODO/todo.toml` has `defect_tests = "2026-11-17"`. `cargo todo check` agrees, and refuses a
 planted done defect with no test name: `TODO/fixes.md:LINE: T-498: a done defect names no test in its Done section`.
 Step 1 is the rule of `TODO/RULES.md` (2026-11-20, `177336b`).
-
 
 # T-451: Contract tests from the manual: each flag of the help exists, each example parses, each JSON document has one schema
 
@@ -9941,7 +9911,6 @@ add` refuses a binary in a temporary directory such as `/var/tmp`). Here: the de
 
 2026-11-17, commits of steps 1 to 3 (see the Correction). `gate` 44198354501 on b2160d4 passed: the lane, its plant
 and `cargo test --test contracts` on the static release binary. `ci` passed on the commits of each step.
-
 
 # T-452: Error-path rows of the lane: dead, refused, rejected, unreachable, no DNS
 
@@ -10021,7 +9990,6 @@ part of a line said two times. Here all 20 pass. Run as uid 65534 with pod-lab `
 network (`Network unreachable`) and a client limit of 10 s on an IPv6-only host (faults of the rows, fixed), and T-503
 (the loopback nameserver of the runner, fixed). `gate` 44782773447 on `3836971` passed: each lab on the GitHub runner,
 with the case `errors` and the row `testers`.
-
 
 # T-453: A lab of the host class of the testers: no AF_INET bind, no netns, no write of the memory of a program
 
@@ -10216,7 +10184,6 @@ a host with IPv6 gets an `AF_INET6` socket of the kernel. A target through the p
 `LocalEndPoint` (the limit of `crates/podnet-netns/README.md`). Test: `tests/pod_seccomp/loopback_name.rs` now reads
 `TCP_NODELAY` before `connect`; it passes; on the code before part 2 it fails with `OPTION-ERROR:95`. Each
 `tests/pod_seccomp*` target passes.
-
 
 # T-457: `pod --backend seccomp`: the runner times out to github.com under the hold (PodUtils/podrunner#142)
 
@@ -10920,7 +10887,6 @@ the certificates stays (a count of the PEM markers; the bundles of `ca_fix` need
 (`src/manual/facts.rs`) and compares them with the list, in order. It passes; with the old list of 4 it fails (the
 manual has 6). `cargo test -p podnet --lib warp::up`: 17 passed.
 
-
 # T-476: `transfer_over_the_relay_crosses_the_cap` fails under load: a session meets the cap before its move
 
 **Source:** `sh scripts/agent/check.sh` on 2026-11-17 (the full `cargo test --workspace`, 17:42 UTC).
@@ -11068,7 +11034,6 @@ test keeps 3 rounds. The cause of the hang waits for the logs of step 1.
 case of T-406 an SSH session through the node stopped in the key exchange, as here. Keep the logs of step 1: the next
 failure shows the 409 lines of the node, or not.
 
-
 # T-479: Tests free a port to get a refused address; another test can take the port
 
 **Source:** `ci` 44200604223 (793f55f, 2026-11-17), job `features`:
@@ -11119,7 +11084,6 @@ bound with no listen for the life of the test. `cargo test -p podnet-serve --lib
 `cargo test --test doctor_ssh_relay`: 8 passed. The helpers `free_port` of `tests/commands.rs` and
 `tests/warp_stand_in.rs` give a port to listen on, not a refused address: they stay. podnet builds for Linux only, so
 the gap of PodUtils/podcrates@T-936 (macOS) does not apply.
-
 
 # T-481: Publish `v0.4.0-beta.17` for podrunner: the fixes of T-456 and T-457, and the QA round
 
@@ -11173,7 +11137,6 @@ edge, the class of T-138).
 44302556124 and `publish` 44302560923 passed; `release-proofs` 44306857480 passed (the published files, SHA256SUMS,
 provenance, the signature, `podnet update`, the rebuild of x86_64). podrunner is told in COORD-108 (PodUtils/podnet#655).
 
-
 # T-482: `pod --backend netns` prints a second, false cause after a refused network namespace
 
 **Source:** the release gate of `v0.4.0-beta.17` (release run 44295134663, the row `pod-netns` of the profile
@@ -11224,7 +11187,6 @@ waited for, and the error of the answer stays the cause. The table test `each_re
 `--inbound-dir` with netns (exit 64); each gives one line of podnet with its cause. It passes. Control: with the two
 files of the commit before (touched), the first row fails with the second line `write uid/gid maps: the child died
 before it named its namespace`. `ci` 44799344725 on `ac67710` passed.
-
 
 # T-483: Take podcrates v0.71.0
 
@@ -11934,7 +11896,6 @@ Control: with the binary of `v0.78.1`, `connect-no-name`, `tunnel-dead-proxy` an
 part 'POST https://api.trycloudflare.com/tunnel' comes two times`, and the like). `connect` takes `--stdio` (no
 listener: the labs `bind-denied` and `listen-denied` refuse a listener). Each lab of pod-lab `v0.68.0` that holds here,
 and the row `testers`, passes the case `errors` as uid 65534.
-
 
 # T-498: A direct dial that timed out names its step two times
 
@@ -12672,7 +12633,6 @@ a quick tunnel", and prints no ready line. After the fix the three tests pass. T
 pod-cloudflare, the class TempFail through "no edge leg worked", and a stand-in refusal with retry: yes go to
 podcrates as a COORD issue.
 
-
 # T-514: gate: get-podlab.sh fails when the podcrates tag of Cargo.toml has no GitHub release
 
 **Source:** gate 45212474279 on 1947a8e (2026-11-23), failed (job `lane`).
@@ -12730,7 +12690,6 @@ v0.81.0", "podlab-x86_64-unknown-linux-musl: OK", "podlab 0.81.0", exit 0. v0.81
 and no release at or below v0.0.1 has it", exit 1, and left no DIR. `0.81` gave exit 64. With the API refused
 (HTTP 403), the script printed one line with "(HTTP 403)" and exit 1. `python3 scripts/check-workflows.py`: 0
 faults. The next run of `gate.yml` runs the step on the runner.
-
 
 # T-515: connect: a TCP or unix listener that cannot bind exits 1; net proxy, forward and warp proxy exit 69 (GitHub #689)
 
@@ -12808,7 +12767,6 @@ Address already in use (os error 98)"; the same exit 1 for `tunnel --e2e --liste
 (crates/podnet-core/src/net.rs) holds the class of each kind. The lab rows `listen-*` of `scripts/lab-errors.sh`
 (lane case `errors`) pass on this host; the lab `bind-denied` runs them with EACCES. `link dial --listen` has no row: it
 binds after the link to a peer is up.
-
 
 # T-516: pod: with the seccomp backend, a program that cannot run exits 127 with no line (GitHub #690)
 
@@ -12976,7 +12934,6 @@ rows `pod-sigterm-auto` and `pod-sigterm-seccomp` of `scripts/lab-errors.sh` pas
 service manager that signals the whole control group (each process then forwards; the program can get the signal more
 than one time).
 
-
 # T-518: rules check: a policy file that cannot be read or parsed exits 1; PODNET_POLICY gives 78 (GitHub #700)
 
 **Source:** GitHub #700 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23).
@@ -13041,7 +12998,6 @@ a directory, empty, not JSON, an unknown action, a rule name two times) and each
 Before the fix: "None podnet rules check /tmp/.tmpTSVIeP/missing.json: exit Some(1), not 78", and exit 1 for each of the
 12 `rules check` rows.
 
-
 # T-519: JSON documents without the stamp: warp status, pod doctor and rules check (GitHub #693, #694)
 
 **Source:** GitHub #693 and #694 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23).
@@ -13083,7 +13039,7 @@ debug binary of beta.17).
   (`src/cli/cmd/warp/account.rs:76`). `rules check` does the same (`src/cli/cmd/runtime.rs:181`, with its own
   string `schema`).
 - Read: `podnet-netns` writes the document of `pod doctor --json` itself. It has `schema` from `SCHEMA`
-  (`crates/podnet-netns/src/doctor.rs:426`) and no version. The library takes the version line of the caller
+  (`crates/podnet-netns/src/doctor.rs:427`) and no version. The library takes the version line of the caller
   (`podnet_netns::cli::set_version_line`, `crates/podnet-netns/src/cli.rs:87`).
 - Read: `tests/contracts.rs` has a table of 40 rows. It has no row for `warp status`, `pod doctor` or `rules check`.
   Its header says that `warp status` needs the network; a stored `warp.json` in `PODNET_STATE_DIR` and a stand-in
@@ -13206,7 +13162,6 @@ the code within its 1 minutes; it is spent`. The COORD ask (to podcrates): `Fail
 `pod-wormhole` (`failed.rs`) writes the time exactly (whole minutes as "N minute(s)", else "N second(s)", singular
 for 1), with a test of 1 s, 5 s, 60 s, 90 s and 600 s. podnet keeps its own line after the take (the line is
 podnet's own text).
-
 
 # T-521: error lines: a hint of the wrong hop (quick tunnel), and no hint for a dead proxy or a name that does not resolve (GitHub #695, #697, #698)
 
@@ -13360,7 +13315,6 @@ COORD asks (to podcrates; the parts of #695 and #697 that are in the crates):
    stage `Proxy`; a 200 answer `pod-lab stand-in` gives a text with `pod-lab stand-in`.
 3. `pod-wormhole`, `PodUtils/podcrates:crates/pod-wormhole/src/failed.rs:54`: `Failed::Unreachable` keeps the failure of each meeting
    point (its stage) as the source. Test: a meeting point behind a dead proxy gives a chain with the stage `Proxy`.
-
 
 # T-522: error lines and rows name one cause two to six times, with the Debug text of a Rust struct, and one line holds three resolvers (GitHub #696, #697, #698)
 
@@ -13626,7 +13580,6 @@ times / podnet: registering a WARP device: the provider's API did not answer" (t
 forward). The unit test `the_origin_line_follows_the_cause_of_the_connect` (crates/podnet-core/src/ports.rs) holds the
 origin lines. `cargo test -p podnet --test warp_stand_in` passes.
 
-
 # T-524: net doctor: a host with no loopback gets "not needed", and a TCP loopback listener starts and cannot be reached (GitHub #692)
 
 **Source:** GitHub #692 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23).
@@ -13706,7 +13659,6 @@ set has both rows) and `loopback_connect_names_the_failed_step` (`crates/podnet-
 podnet-vnet doctor`: 4 passed. `cargo test -p podnet --test doctor`: passed. Control: with the verdict before the fix
 the test fails with `no loopback: podnet-vnet: not needed: ...`. The lab `no-loopback` was not run in this session.
 
-
 # T-525: net shim: the documented `--out /tmp/podnet-vnet` example prints a working LD_PRELOAD line on a noexec /tmp (GitHub #699)
 
 **Source:** GitHub #699 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23).
@@ -13779,7 +13731,6 @@ tmpfs and an exec tmpfs; the four commands with `--out` on the `noexec` tmpfs ex
 passwd-shim` on the exec tmpfs exits 0; a host that refuses the namespace skips). `cargo test -p podnet-core state`
 and `cargo test -p podnet --test shim_direct`: passed (12 tests). Control: on the code before the fix the test fails
 with each `noexec` row at exit 0 (`noexec shim 0 2 podnet: shim     .../noexec/shim/libpodnet-vnet.so`).
-
 
 # T-526: docs/host-runtime.md: the examples `podnet fetch` and `podnet init generate --node` do not run (GitHub #701)
 
@@ -13959,7 +13910,6 @@ pod_early_reply`: passed (5 tests). Control: on the code before the fix the test
 0x01 (want 0x05)` and `a name with no address: SOCKS5 0x01 (want 0x04)`. Not measured: an unreachable network on a
 real host (the unit row holds it).
 
-
 # T-528: doctor: exit 1 when no leg works; `podnet man exit-status` says 69 for "no edge leg worked" (GitHub #703)
 
 **Source:** GitHub #703 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23).
@@ -14123,7 +14073,6 @@ before the fix the binary test fails with 3 lines `WARN podnet_core::state: /tmp
 belongs to the user 65534, not to this user (0): ...`, and the unit test fails at the row "no .local" (the line
 names the path that does not exist).
 
-
 # T-530: bench: the text output shows `null` for the latency of a run with no answer (GitHub #698)
 
 **Source:** GitHub #698 (`[qa 0.4.0-beta.18]`, black-box QA pass of 2026-11-23): the text of the output of `bench` with
@@ -14240,7 +14189,6 @@ already; `PODNET_PROXY` is not a variable of the pod (it takes `-x`). The rows `
 --backend seccomp`) of tests/config_input.rs. Before the fix: "Some(("PODNET_RESOLVE", "bad")) podnet pod -x
 socks5://127.0.0.1:9 -- true: exit Some(0), not 78", the same for `--backend seccomp`.
 
-
 # T-532: pod: the seccomp backend counts each refused connect twice; autostart remove of an unknown name exits 1 (GitHub #687, end of the pass)
 
 **Source:** GitHub #687, the comment "End of the pass: [qa 0.4.0-beta.18]", the list "Observed and not filed": "the seccomp
@@ -14311,7 +14259,6 @@ fix the first test fails with `seccomp: TRIES:2 OK:0` and the lines `(1 refused)
 with `["autostart", "remove", "nosuchname"]: exit Some(1)`. The COORD note (to podcrates): the fix of the frozen file
 `crates/podnet-core/src/autostart.rs` (`remove`: exit 69 for an unknown name) for pod-unit, if pod-unit takes
 `remove`.
-
 
 # T-533: Publish `v0.4.0-beta.18`: the fixes of the QA pass of 2026-11-23, `pod-release` and podcrates `v0.82.0`
 
@@ -14387,7 +14334,6 @@ man page, the llms files, the schema and the licenses). `release-proofs.yml` 453
 `x86_64` and `aarch64`, and the proofs). The job `image` failed after the push (T-538): the manifest list is
 `sha256:3bdf929f0f0bd87cfb299faa51fdbac89dd2fd4ad8d15067c13f1ec77be9079b`; it has no attestation, and the notes have
 no section "The image, by digest". The next release proves T-487; COORD-109 (#656) stays open until then.
-
 
 # T-534: The release commit 9f3c8a2 fails the lane and the restricted host: the row warp-proxy-dead-proxy and a dead unix socket that a forked child holds
 
@@ -14529,7 +14475,6 @@ of the logs of the nested and the outer proxy when the request through the neste
   needs the Python module `websockets` and skips with its name when the host has none. Control: on the script before
   the fix, `live-ws-url.sh` prints only "the tunnel is not ready after 90 s", after 90 s, and no line of podnet.
 
-
 # T-536: a refused unix bind says that the directory is not writable when the host refuses the socket itself
 
 **Source:** T-534 (2026-11-24): in the lab `listen-denied` of podlab, a unix listener gives "Permission denied (os error
@@ -14579,7 +14524,6 @@ cargo test -p podnet-core --lib net::
   Control: the code before the fix had one step for each unix `PermissionDenied`, "the directory of the socket is not
   writable", also in a writable directory (the row of T-534 in the lab `listen-denied`). The lab row is not run here.
 
-
 # T-537: the build image of Dependabot #680 cannot link loongarch64: --no-rosegment
 
 **Source:** release dry run 45347322318 on `cfbc215` (2026-11-24), job `linux loongarch64-unknown-linux-musl`:
@@ -14627,7 +14571,6 @@ digest `8d0e82ab` of Dependabot #680. A release dry run proves it.
 2026-11-25, `ec69b3b`. The release dry run 45533314862 on `ec69b3b` (cargo-zigbuild `0.24.1`, the image digest
 `8d0e82ab`) passed each job: the job `linux loongarch64-unknown-linux-musl` linked, its binary is static and ran under
 QEMU, and the jobs of the other eight targets and `gate / lane` passed.
-
 
 # T-538: The job image of the release of v0.4.0-beta.18 fails: a docker logout before the push of the attestation
 
@@ -14678,7 +14621,6 @@ The job `image` of the next release passes.
   After the fix: `check-workflows: 11 files, 0 faults`. The plant on the fixed copy gives the same fault line.
 - The images of `v0.4.0-beta.18` have no attestation, and its notes have no section "The image, by digest". The next
   release proves T-487.
-
 
 # T-539: Take podcrates v0.82.1
 
@@ -14740,7 +14682,6 @@ sh scripts/agent/check.sh
 - The take missed one line: `docs/tunnels.md` (`--leg-failover serial`) gave 130 s and 280 s. The next commit gives
   110 s and 210 s (PodUtils/podcrates@T-1117).
 
-
 # T-540: release.yml writes `release-index.json` before `SHA256SUMS`
 
 **Source:** PodUtils/podcrates@T-1118 (the answer to COORD-114, PodUtils/podnet#686): each project writes its own
@@ -14785,7 +14726,6 @@ and before `SHA256SUMS`, and compares the two. `release-proofs.yml` checks the l
 SHA-256 when a release has one. `docs/install.md` names the file. The release dry run 45389095107 on `c6b5bdf`
 passed: "release-index.py: OK", "release-index.json: 13 files, each as SHA256SUMS", and the line of the index in
 `SHA256SUMS`. The first release with the index is the release after `v0.4.0-beta.18`.
-
 
 # T-541: tests of a tool or of IPv6 of the host fail on a host without it, in place of a skip
 
@@ -14841,7 +14781,6 @@ cargo test -p podnet --test pod_seccomp kernel_listen
   each). `cargo test -p podnet --test pod_seccomp kernel_listen`: 3 passed (the v6 test skips with "this host has no
   IPv6 socket").
 
-
 # T-542: Take podcrates v0.83.0
 
 **Source:** `PodUtils/podcrates` tag `v0.83.0` (`5fd6fb7e`, 2026-11-24); PodUtils/podcrates#259 (COORD-154); the answers
@@ -14893,7 +14832,6 @@ cargo test -p podnet --test error_words
 `cargo test -p podnet-core --lib net::`: 5 passed; `cargo test -p podnet-netns`: 173 passed; `cargo test -p podnet
 --lib transfer::`: 22 passed; `tests/pod_error_lines.rs`: 4 passed; `tests/error_words.rs`: 2 passed. The full suite:
 see the commit.
-
 
 # T-543: Take `pod-natprobe`: the class of the NAT of the host for `link p2p` and `doctor`
 
@@ -14956,6 +14894,7 @@ simulator of `pod-natprobe` (a dev-dependency with the feature `sim`) for a tabl
 and an address-and-port-dependent NAT (`ok`, the mapping named), a blocked UDP path in the 600 ms of `Fast` (`unknown`),
 and with `Standard` (`refused`, `udp-blocked`; `unknown` with no corroboration). The simulator takes the place of the
 stand-in NATs of `tests/link_p2p_namespaces.rs` (Correction). Step 3 is T-586.
+
 # T-544: Take the script `runs.py` of podcrates in place of podnet's `watch-runs.sh` and `runs.py`
 
 **Source:** PodUtils/podcrates#259 (COORD-154): "Take the script `runs.py` of podcrates in place of `watch-runs.sh` and its own
@@ -14997,7 +14936,6 @@ python3 -I .work/podcrates-agent/runs.py --self-test
 self-test: passed" and "runs self-test: passed". `CLAUDE.md` gets the three files at that commit; podnet's two
 scripts are gone; `docs/maintenance.md` gives `runs.py --repo PodUtils/podnet --until SHA --min-runs 5`.
 
-
 # T-545: temp files and sockets named by the pid alone: two processes in two PID namespaces meet on one path
 
 **Source:** PodUtils/podvm#567 (COORD-180 of podvm, to all), lesson 5: "A pid is not unique where your process can run
@@ -15015,7 +14953,7 @@ small pid to two processes that share `/tmp`. The second process then takes or r
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
 `src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
-resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
+resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
 
 ## Premise
@@ -15057,7 +14995,6 @@ passed): `temp_paths_are_new_private_and_distinct` (a planted path of the pid is
 fix (`src/stat.rs:158`, shown once with the old `src/stat.rs`). The libraries of `podnet-core`, `podnet-netns` and
 `podnet-vnet` pass. When podcrates tags the function of COORD-119 (#711), the take of that tag (T-137) replaces
 `state::temp` with it.
-
 
 # T-546: warp proxy: a client with no WARP session gets a TCP reset, and the live step hides the line of pod_warp
 
@@ -16559,7 +16496,6 @@ dialer_tailnet_gives_the_refusal_of_the_daemon` reads `Failure::chain()` (the te
 --no-fail-fast`: each binary passes but `doctor_json_keys_are_fixed` (the key `nat` of T-543, fixed in the commit
 before) and the test of the tailnet above (fixed here); both pass now. `docs/hosted-sessions.md` has the role table and
 the brief of a worker of podcrates `v0.85.0` (COORD-157); `docs/decisions.md` has the ruling.
-
 
 # T-589: live: the quick-tunnel service refuses the runner for an hour (HTTP 429, error 1015), and each later step fails
 
@@ -18267,7 +18203,6 @@ T-645 (`2896433a`, #780), T-128 (`6a6fa288`, #783: podnet uses neither name), T-
 T-640 and T-642 (`eb1b3499`, #782 asks 1 and 4), T-641 (`be18ddb4`, #782 ask 3). The take of `pod-unit` (T-219)
 uses the same tag.
 
-
 # T-639: The stand-ins of pod-egress replace src/networks/road_stand.rs and servers_stand.rs
 
 **Source:** PodUtils/podnet#779 ask 2 and #782 ask 2 (COORD-134, COORD-137), answered by podcrates `v0.87.0`
@@ -18994,7 +18929,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:461` promise 64; `docs/router.md:69` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:464` promise 64; `docs/router.md:69` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19015,7 +18950,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:461` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:464` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
@@ -20413,6 +20348,7 @@ the exit 64 for `wg:FILE` and `wg serve`. Test:
 `crates/podnet-vnet/src/wg_quick.rs::the_mtu_of_wg_serve_is_576_to_9000`
 (`cargo test -p podnet-vnet the_mtu_of_wg_serve_is_576_to_9000`): ok
 (11 rows: 575, 576, 9000, 9001, 65535, 70000, text).
+
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
 **Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1235` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1220` cannot run with the documents only.
@@ -21962,7 +21898,6 @@ cargo test --bin podnet the_spec_of_at_is_checked
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
 
-
 # T-765: serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64
 
 **Source:** GitHub #920 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
@@ -22026,7 +21961,6 @@ cargo test --test cli a_bad_listen_of_acme_exits_64_with_and_without_check
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
 
-
 # T-766: serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64
 
 **Source:** GitHub #921 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
@@ -22083,7 +22017,6 @@ cargo test --lib preflight::tests::each_listener_row_names_its_flag
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
 
-
 # T-767: forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL
 
 **Source:** GitHub #922 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet forward
@@ -22137,7 +22070,6 @@ cargo test --lib forwards::udp::tests::dns_door_answers_servfail_when_the_upstre
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
 
-
 # T-768: cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0
 
 **Source:** GitHub #923 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet cover
@@ -22188,7 +22120,6 @@ llms files).
 - `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
-
 
 # T-769: cover: --key and --switch-key files with mode 0666 are accepted with no line
 
@@ -22253,7 +22184,6 @@ and the llms files).
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
 
-
 # T-770: bench and doctor: a stop signal kills the process (143 or 130) and no result is printed
 
 **Source:** GitHub #925 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet bench
@@ -22317,7 +22247,6 @@ the help of `--duration`, the draft notes and the llms files).
 - `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
-
 
 # T-774: share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64
 
@@ -22389,3 +22318,647 @@ the draft notes and the llms files).
 - `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
   (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
   then `cargo test --bin podnet`: 113 passed.
+
+# T-778: route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse
+
+**Source:** GitHub #933 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). A `networks:`
+entry `home: socks5://[::1` passes `podnet route --config e4.yml --check` (exit 0), and the start runs (exit 0 after
+`--run-for 3`). `podnet pod -x 'socks5://[::1' -- true` gives a warning that the upstream `[::1` does not answer
+("failed to lookup address information"), and exit 0. `podnet net doctor --network 'socks5://[::1'` gives the row
+`ok up`. `podnet update --check --proxy 'socks5://[::1'` gives `--proxy: unterminated [ in "[::1"` and exit 64. The same
+fault: `http://[::1:80` and `socks5://[::1]x:1` in `pod -x`. `docs/router.md` (The file): "a network spec that the
+start refuses exit 78 (a configuration fault, with or without `--check`)". `docs/networks.md`: "A spec that does not
+parse exits 64".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The parser of a proxy hop splits `HOST:PORT` at the last colon. It does not check the brackets of an IPv6 literal, so
+`[::1` gives the host `[:` and the port 1. The spec parser of the networks falls back to that parser, so the router, the
+pod and `net doctor` take a host that cannot exist.
+
+## Premise
+
+- Read: `crates/podnet-netns/src/upstream.rs` (`Proxy::parse`: `hostport.rsplit_once(':')` with no check of a
+  bracket), `src/networks.rs` (`kind`: when the proxy of the process refuses a URL, the hop parser decides),
+  `pod_proxy::host::split_host_port` of podcrates `v0.89.0` (it refuses an unterminated bracket and text after `]`).
+- Not measured before the entry: the exit code of each consumer. The router gives 78 for a bad network and the pod and
+  `net doctor` give 64 for a bad spec.
+
+## Approach
+
+1. `Proxy::parse` checks a host that starts with `[` with `pod_proxy::host::split_host_port`, and refuses a `]` in a
+   host that does not start with `[`. The host keeps its brackets, as before.
+2. One table test of the hop parser: the three forms of the report and the good forms.
+3. One table test of the consumers: `route --check`, `pod -x` and `net doctor --network` refuse the spec with their
+   documented code.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib -- upstream
+cargo test --test cli a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `Proxy::parse` checks a host that starts with `[` with `pod_proxy::host::split_host_port` and refuses a `[` or a `]`
+  in another host; `[v6]` with no port of a proxy that is not `https://` needs `HOST:PORT`. The router file exits 78
+  with or without `--check`; `pod -x` and `net doctor --network` exit 64. Each line names the proxy and the fault
+  (`proxy socks5://[::1: unterminated [ in "[::1"`).
+- Tests: `the_brackets_of_a_proxy_host_are_checked` (crates/podnet-netns/src/upstream/tests.rs: six good forms, seven
+  bad forms), `a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer` (tests/cli/specs.rs: three specs over
+  `route --check`, the start of `route`, `pod -x` and `net doctor --network`). `cargo test -p podnet-netns --lib`: 189
+  passed.
+- Control: on the code before the fix, the consumer test fails at its first row (`route --check` exit 0).
+
+# T-779: route: a failed dial of a door leaves no log line
+
+**Source:** GitHub #934 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). A router file has
+the networks `home` (direct), `dead` (`http://127.0.0.1:1`) and `deadsocks` (`socks5h://127.0.0.1:1`), and one door for
+each. `curl --socks5-hostname` through the door of `dead` gives `curl: (97) Can't complete SOCKS5 connection to
+192.0.2.2. (1)`; through the door of `home` to a closed port it gives reply code 5. The log of the router, at the
+default level and with `-v`, holds only the start lines and the DEBUG lines of the resolver and of the rule. No line
+names the cause (the dead proxy refused the connection; the target refused). The pass prompt: each failure gives one
+error line that names each cause once and says what to do. A guest wire has a warning for a refused policy
+(`docs/router.md`); a door has none.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The operator of a router cannot see why a door refuses a flow. The SOCKS5 reply code is the only trace, and the client
+has it, not the operator.
+
+## Premise
+
+- Read: `src/router.rs` (`RouterDoor::build`: the dial of a door is `door_stats::Counting` over the way or the rules),
+  `src/router/door_stats.rs` (`Counting::dial` passes the failure up with no line), `podnet_vnet::door::Door` (it maps
+  the failure to a reply code).
+- Not measured: the count of lines under a flood of failed dials. A client that loops must not fill the log.
+
+## Approach
+
+1. `Counting` knows the listen address of its door. A failed dial writes one warning line: the door, the target, the
+   way and the failure. A door writes at most one line each second; the next line counts the lines that it held back.
+2. A table test of the dial of a door: a refused target, a dead proxy, and a burst of failures (one line, then the
+   count).
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- router::door_stats
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `door_stats::Counting::logged` gives the dial of each door of `RouterDoor::build` a `FailLog`: a failed dial writes
+  one warning line (`kind="route.door"`) with the door, the way, the target and the failure, each one time. A door
+  writes at most one line each second; the next line counts the lines that it held back. `docs/router.md` says it.
+- Test: `router::door_stats::tests::a_failed_dial_of_a_door_gives_one_line_a_second` (src/router/door_stats_tests.rs:
+  seven rows of the time of a failure, and three forms of the text). `cargo test -p podnet --lib --
+  router::door_stats`: 1 passed.
+- Control: before the fix, `Counting::dial` passed the failure up with no line (the report: no line at any level).
+- Binary: a router with a door over `http://127.0.0.1:1` and a door over `direct`: one curl through each gives
+  `door tcp://127.0.0.1:18191 via ...: ... could not reach the proxy 127.0.0.1:1: Connection refused` and `door
+  tcp://127.0.0.1:18190 via direct: connecting to 127.0.0.1:1: Connection refused`; three fast failures give one line.
+
+# T-780: pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address
+
+**Source:** GitHub #935 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet pod --egress relay -- true
+podnet pod: proxy socks5://relay needs host:port
+[exit 64]
+$ podnet pod --egress wg:/x -- true
+podnet pod: proxy port: invalid digit found in string
+[exit 64]
+```
+
+`docs/egress.md`, section `--egress`: "The relay is not a hop of a pod." and "`wg:FILE` is not a hop of a pod. ... each
+other gives one line. Use `podnet forward --network wg:FILE` or a `networks:` entry"; "A chain (`TOP over BELOW`) is not
+a hop of a pod ... gives one line." The pod reads the spec as the `HOST:PORT` of a SOCKS5 proxy. The exit code 64 is
+right.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The line does not say that the spec is not a hop of a pod, and does not say what to do.
+
+## Premise
+
+- Read: `src/cli/way.rs` (`rewrite`: a `--egress` before the word pod becomes `-x`, and `pod_hops` gives the documented
+  line for the relay, `wg:FILE`, a chain, TURN, Dev Tunnels, WARP and the roads), `src/main.rs` (`podnet pod` goes to
+  `podnet_netns::main_with_args` with no check of the root), `crates/podnet-netns/src/cli.rs` (`-x`, `--proxy` and
+  `--egress` go to `Proxy::parse`).
+- Measured by the report: `podnet --egress relay pod -- true` gives the line of `pod_hops`; `podnet pod --egress relay`
+  does not.
+
+## Approach
+
+1. One function gives the refusal of a network that is not a hop of a pod. `pod_hops` uses it, and `src/main.rs` runs it
+   on each value of `-x`, `--proxy` and `--egress` of the pod before the pod parser.
+2. A table test of the words of the pod: the relay, `wg:FILE`, a chain, WARP and a road after the word pod give the line
+   of the rule and exit 64; a proxy and `direct` pass.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet -- cli::way_tests
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `way::not_a_hop` holds the refusals of `pod_hops`. `way::pod_own_hops` reads each `-x`, `--proxy` and `--egress`
+  after the word pod (before `--`), and `src/main.rs` runs it before the parser of the pod: the relay, `wg:FILE`, a
+  chain, TURN, Dev Tunnels, WARP and a road that is not `https://` exit 64 with the line of the global `--egress`.
+- Test: `cli::way_tests::a_network_that_is_not_a_hop_is_refused_after_the_word_pod` (eight specs over the three flags,
+  the same line as `podnet --egress SPEC pod`; six hops that pass; the words of the program are not read). `cargo test
+  -p podnet --bin podnet`: 113 passed.
+- Control: before the fix, `podnet pod --egress relay -- true` gave `proxy socks5://relay needs host:port` (measured
+  on the binary of the tree at `3c911df`); now `--egress relay: the relay is not a hop of podnet pod; give a proxy,
+  direct or tailscale:/PATH`.
+
+# T-781: offline capture merge: a missing --secret-file exits 1 and does not name the flag
+
+**Source:** GitHub #936 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet offline capture merge a.cap b.cap --out cm1.cap --secret-file nonexist
+podnet: nonexist: No such file or directory (os error 2)
+[exit 1]
+$ podnet offline capture merge nonexist.cap --out cm3.cap
+podnet: nonexist.cap: No such file or directory (os error 2)
+[exit 66]
+```
+
+`docs/offline.md`: "66 for a missing file"; `podnet man exit-status`: 1 is "a failure that has no other code", 66 "A
+file that must exist is missing".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A missing secret file gives the code of a failure with no class, and the line does not name `--secret-file`.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/capture.rs` (`merge` reads each `--secret-file` with `read_to_string` and gives an error
+  with no class), `src/cli/cmd/offline/mod.rs` (`store_error` maps a missing file of the store to 66, another file
+  fault to 71).
+
+## Approach
+
+1. A missing `--secret-file` is exit 66, another read fault is exit 71. The line names the flag and the path, with no
+   `(os error N)`.
+2. A table test of the files of `capture merge`: a missing input, a missing secret file, a secret file that is a
+   directory.
+
+## Decision
+
+Another fault of the read of a secret file (a directory, no permission) is exit 71, as `store_error` gives for another
+fault of a file of the store. The text of a missing input capture comes from `pod-offline` and keeps its words.
+
+## Prove
+
+```sh
+cargo test --test offline_capture
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `capture::secret_file_error`: a missing `--secret-file` is exit 66, another fault of the read exit 71. The line is
+  `--secret-file PATH: no such file or directory`, with no `(os error N)`.
+- Test: `each_file_of_a_merge_that_cannot_be_read_has_its_code` (tests/offline_capture.rs: a missing input 66, a missing
+  secret file 66, a secret file that is a directory 71; one line each). `cargo test --test offline_capture`: 2 passed.
+- Control: on the code before the fix, the row of the missing secret file exits 1.
+
+# T-782: offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt
+
+**Source:** GitHub #937 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ echo x | podnet offline spool add ./sp3 ; (append the bytes "garbage" to the .entry file)
+$ podnet offline spool take ./sp3
+podnet: the spool is empty
+[exit 66]
+$ podnet offline spool check ./sp3
+./sp3/0000...entry 197 the body is 9 bytes, and the header says 2
+podnet: 1 entry does not verify
+[exit 65]
+```
+
+`docs/offline.md`: "66 for ... an empty spool"; "An entry with a bad checksum, a bad header or a bad length is a fault,
+and it is not listed by `spool list`." The same with a truncated entry. A script that reads 66 as "nothing to do" skips
+a corrupt entry and never sees exit 65.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The line "the spool is empty" is false: the directory holds an entry that does not verify.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/spool.rs` (`take`: `Spool::receive` gives `None`, and the command says the spool is
+  empty), `Spool::receive` and `Spool::check` of `pod-offline` (podcrates `v0.89.0`): `receive` skips each entry that
+  does not verify; `check` lists them.
+
+## Approach
+
+1. When no entry verifies, `take` runs `Spool::check`. With a fault, it exits 65 with one line: the count of the entries
+   that do not verify and the command `podnet offline spool check DIR`. With no fault, it stays exit 66.
+2. A table test of `take`: an empty spool (66), a corrupt entry (65), a truncated entry (65), a good entry beside a
+   corrupt one (0).
+
+## Decision
+
+A spool with entries that do not verify and no entry to take is data that does not verify: exit 65, as `spool check`.
+`spool list` stays as `docs/offline.md` says: it lists the entries that verify, with no line for the others.
+
+## Prove
+
+```sh
+cargo test --test offline_spool
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `spool::no_entry`: when `Spool::receive` finds no entry, `take` runs `Spool::check`. With a fault it exits 65:
+  `the spool has no entry to take: 1 entry does not verify; podnet offline spool check DIR names each fault`. With no
+  fault it says `the spool is empty` (66).
+- Test: `take_tells_a_corrupt_spool_from_an_empty_one` (tests/offline_spool.rs: an empty spool 66, a body longer than
+  its header 65, a header cut at 20 bytes 65, a good entry beside a corrupt one 0). `cargo test --test offline_spool`:
+  5 passed.
+- Control: on the code before the fix, the row of the longer body gives `the spool is empty` and 66.
+
+# T-783: offline replica merge: docs/offline.md gives no record format
+
+**Source:** GitHub #938 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ echo garbage > g.log ; podnet offline replica merge g.log --out m3.log
+podnet: the replication log: a bad actor
+[exit 65]
+```
+
+`docs/offline.md`, "Replication": "A replica log is a text file, one record on each line. A record names a key, a
+value, a vector clock and the key of its actor." The example `podnet offline replica merge ./a.log ./b.log --out
+merged.log --json` cannot be run: the documents, `offline replica merge --help` and `man offline replica` do not give
+the syntax of a line, and no command writes a log. The error "a bad actor" does not say what a record is.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A user cannot make a valid input, and the error does not name the line or the form.
+
+## Premise
+
+- Read: `Record::encode` and `Record::decode` of `pod-offline` `replication` (podcrates `v0.89.0`): a line is `ACTOR
+  STAMP KEY CLOCK VALUE`, one space between the fields. ACTOR is a key of 64 hex digits (or 52 base32 characters);
+  STAMP is a decimal number; KEY and VALUE are hex; CLOCK is `ACTOR:COUNT` with commas, or empty.
+  `src/cli/cmd/offline/replica.rs` (`records_of` gives the error of the crate with no file and no line).
+
+## Approach
+
+1. `docs/offline.md` and the help of `LOG` give the form of a line and an example line that merges.
+2. The error of a bad line names the file, the line number and the form.
+3. A test: the example line of the document merges; a bad line names its file, its line and the form, exit 65.
+
+## Prove
+
+```sh
+cargo test --test offline_replica
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `docs/offline.md`, Replication: the five fields of a record, two example lines, and the result of their merge. The
+  help of `LOG` gives the form. A bad line exits 65 with `FILE line N: the replication log: WHY; a record is one line
+  ACTOR STAMP KEY CLOCK VALUE: ...`.
+- Test: `the_record_form_of_the_document_merges_and_a_bad_line_names_it` (tests/offline_replica.rs: the two lines of
+  the document merge to `records 2`, the state `world` and one conflict; a bad actor and a bad stamp on the second line name
+  the file, the line and the form). `cargo test --test offline_replica`: 2 passed.
+- Control: on the tree before the fix, the test fails: the document has no example block.
+
+# T-784: git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found"
+
+**Source:** GitHub #939 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet git serve --root repos --local 127.0.0.1:18143 --ingress none --anon-read --authorized-keys nonexist --run-for 2
+podnet: reading nonexist: I/O error: entity not found
+[exit 78]
+$ podnet git serve ... --users nonexist --run-for 2
+podnet: --users: nonexist: no such file
+[exit 78]
+$ podnet git serve ... --push-user me --push-password-file nonexist
+podnet: --push-password-file: nonexist: no such file
+[exit 78]
+```
+
+The line does not name the flag, and "I/O error: entity not found" is a word of a library, not the error of the
+system.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The line of a missing `--authorized-keys` file differs from the lines of the two other files of the command.
+
+## Premise
+
+- Read: `crates/podnet-serve/src/git/ssh.rs` (`read_authorized_keys` calls `AuthorizedKeys::read_file` of `ssh-key`,
+  whose error of a file is "I/O error: entity not found"), `src/cli/cmd/git_serve.rs` (the error goes up with exit 78
+  and no flag), `crates/podnet-serve/src/files/access.rs` (`Users::load` says "PATH: no such file").
+
+## Approach
+
+1. `read_authorized_keys` reads the file itself: a missing file is "PATH: no such file", another fault gives the words
+   of the system. The text goes to `AuthorizedKeys::new`. The caller adds `--authorized-keys`.
+2. A table test of the three files of `git serve`: each missing file names its flag and its path, exit 78.
+
+## Prove
+
+```sh
+cargo test --test cli each_missing_file_of_git_serve_names_its_flag
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `git::ssh::read_authorized_keys` reads the file itself (a missing file is `PATH: no such file`, another fault the
+  words of the system) and gives the text to `AuthorizedKeys::new`. `git serve` adds `--authorized-keys`: the line is
+  `--authorized-keys: nonexist: no such file`, exit 78, as `--users` and `--push-password-file`.
+- Test: `each_missing_file_of_git_serve_names_its_flag` (tests/cli/git.rs: the three files, each with its flag, its
+  path, exit 78 and one line). `cargo test -p podnet-serve`: 177 passed.
+- Control: on the code before the fix, the row of `--authorized-keys` gives `reading ...: I/O error: entity not found`.
+
+# T-785: send: with no PATH and no --text, the usage error says that <PATH> is required
+
+**Source:** GitHub #940 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet send --help | head -4   -> "Usage: podnet send [OPTIONS] [PATH]" and the option --text <TEXT>
+$ podnet send
+error: the following required arguments were not provided:
+  <PATH>
+Usage: podnet-x86_64-unknown-linux-musl send <PATH>
+[exit 64]
+```
+
+The help of `send`: "--text <TEXT> Send this text in place of a file", and PATH is optional in the usage line. The
+error and its usage line say that PATH is required and hide `--text`. The exit code 64 is right.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The usage error of `send` names one of the two forms of the command.
+
+## Premise
+
+- Read: `src/cli/cmd/transfer.rs` (`SendArgs`: `path` has `required_unless_present = "text"` and `conflicts_with =
+  "text"`; clap then names `<PATH>` alone).
+
+## Approach
+
+1. A required group of `PATH` and `--text`, one of the two: the usage line and the error give `<PATH|--text <TEXT>>`.
+2. A table test of the usage errors of `send`: no argument names the two forms; `PATH` with `--text` is a conflict; each
+   exits 64.
+
+## Prove
+
+```sh
+cargo test --test cli the_usage_error_of_send_names_path_and_text
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `SendArgs` has a required group of `PATH` and `--text` (one of the two). The help and the error give `Usage: podnet
+  send [OPTIONS] <PATH|--text <TEXT>>`; `PATH` with `--text` is a conflict. Each exits 64. The llms files are written
+  again.
+- Test: `the_usage_error_of_send_names_path_and_text` (tests/cli/transfer.rs: no argument, `--json` alone, and `--text`
+  with a `PATH`).
+- Control: on the code before the fix, the first row gives `send <PATH>` with no `--text`.
+
+# T-786: pod doctor: the row of netns-kernel gives no cause of a fail
+
+**Source:** GitHub #941 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Labs userns-off and
+bind-denied (podlab 0.89.0).
+
+```text
+$ podlab run userns-off -- podnet pod doctor
+podnet pod: backend netns:   fail (unshare(NEWUSER|NEWNET): Operation not permitted (os error 1))
+podnet pod: backend seccomp: ok
+podnet pod: backend netns-kernel: fail (--backend netns-kernel only; auto does not take it)
+[exit 0]
+```
+
+On a plain host the row is "ok (--backend netns-kernel only; auto does not take it)". The text in the brackets is the
+same note for ok and for fail. It does not name the cause (no user namespace; a refused TCP connect).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A user cannot tell why the netns-kernel backend fails.
+
+## Premise
+
+- Read: `crates/podnet-netns/src/doctor.rs` (`doctor`: `netns_kernel` is the netfilter probe and the verdict of
+  netns; the row prints only the note), `crates/podnet-netns/src/nfprobe.rs` (the detail of the netfilter probe).
+
+## Approach
+
+1. One function gives the row: the verdict, then the cause of a fail (the netns backend cannot start: its reason; or
+   the detail of the netfilter probe), then the note.
+2. A table test of the row: each pair of the two conditions.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib -- doctor
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `doctor::rows::netns_kernel` gives the row: `ok (NOTE)`, `fail (the netns backend cannot start: WHY; NOTE)` or
+  `fail (netfilter in a namespace: DETAIL; NOTE)`. `verdict` moves to the same module (`doctor.rs` stays under 800
+  lines).
+- Test: `doctor::rows::tests::the_row_of_netns_kernel_names_the_cause_of_a_fail` (each pair of the two conditions).
+  `cargo test -p podnet-netns --lib`: 189 passed.
+- Control: before the fix, the row was the same note for ok and fail (the report, labs userns-off and bind-denied). Not
+  run in a lab here: the lab of the report needs podlab.
+
+# T-787: net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status
+
+**Source:** GitHub #942 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet net doctor --json | python3 -c '...print(list(d)); print(d["verdict"]); print(d["probes"][0])'
+['probes', 'verdict', 'schema', 'podnet']
+podnet-vnet: not needed: this host allows AF_INET bind, listen and connect, so programs use real addresses (podnet pod doctor tests the backends of podnet pod)
+{'probe': 'unshare(CLONE_NEWUSER)', 'status': 'ok', 'detail': 'allowed'}
+$ podnet pod doctor --json   -> keys schema, podnet, capabilities, verdicts{netns,seccomp,any}, ... (capabilities[].verdict is "ok"/"fail")
+```
+
+`docs/doctor.md`: each check gives `ok`, `fail` or `unknown` ("the words of `podnet net doctor`"). "In `--json`, the key
+is `status`; the key `verdict` has the same value, for readers of the old key". The same key means the same thing in
+each command.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`verdict` is a word in `pod doctor` and `doctor`, and a sentence in `net doctor`. A row of `net doctor` has `status`
+and no `verdict`.
+
+## Premise
+
+- Read: `src/cli/cmd/net/mod.rs` (the JSON of `net doctor`: each row has `probe`, `status` and `detail`; the top key
+  `verdict` is the sentence of `podnet_vnet::doctor::verdict`), `crates/podnet-vnet/src/doctor.rs`.
+
+## Approach
+
+1. The top key `verdict` of `net doctor --json` is a word: `fail` when the virtual network is not ready, else `ok`. The
+   new key `summary` holds the sentence. Each row has `verdict` with the value of `status`.
+2. `docs/doctor.md` gives the keys. A line under `## Breaking` of the draft notes.
+3. A table test over `pod doctor --json` and `net doctor --json`: each `verdict` is a word of the set.
+
+## Decision
+
+The top `verdict` keeps its key and takes the word, because `docs/doctor.md` gives one meaning to the key in each
+document. `ok` covers the three outcomes where programs can reach the network (real addresses, unix sockets only, a
+ready virtual network); `fail` is "not ready". The sentence moves to `summary`. A breaking change of the beta.
+
+## Prove
+
+```sh
+cargo test --test net_doctor_spec each_verdict_of_a_doctor_is_a_word
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `net doctor --json`: each row has `verdict` with the value of `status`; the top `verdict` is
+  `podnet_vnet::doctor::verdict_word` (`fail` when the sentence starts with `NOT_READY`, else `ok`); `summary` holds
+  the sentence. `docs/doctor.md` gives the keys; a line under `## Breaking` of the draft notes.
+- Test: `each_verdict_of_a_doctor_is_a_word` (tests/net_doctor_spec.rs: each `verdict` of `net doctor --json` and `pod
+  doctor --json` is a word of the doctors; each row of `net doctor` has `verdict` equal to `status`). `cargo test
+  --test net_doctor_spec`: 2 passed.
+- Control: on the code before the fix, the test fails: the top `verdict` is the sentence `podnet-vnet: not needed:
+  ...`.
+
+# T-788: docs/background.md: service install refuses a binary in /tmp, and the page does not say it
+
+**Source:** GitHub #943 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ /tmp/qaB24/pn-home service install web --print-unit -- tunnel --url http://x
+podnet: /tmp/qaB24/pn-home is in /tmp, which the host clears at a reboot or a logout: copy podnet to a lasting place (for example ~/.local/bin or /usr/local/bin) first
+[exit 78]
+$ /home/ubuntu/pn service install web --print-unit -- tunnel --url http://x
+podnet: warning: /home/ubuntu/pn is under /home/, which ProtectHome=tmpfs hides from the service: copy podnet to /usr/local/bin first   (unit printed, exit 0)
+```
+
+`docs/background.md`, "A system service": "`--print-unit` prints the unit and writes nothing. It needs no root. A binary
+under `/home`, `/root` or `/run/user` ... gives a warning line on stderr, and the exit code is 0." The rule of `/tmp` is
+in the section of autostart only.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The section of the system service does not give the refusal of a binary in a directory that the host clears (exit 78,
+also with `--print-unit`).
+
+## Premise
+
+- Read: `crates/podnet-core/src/autostart.rs` (`lasting_binary`: a binary in the temporary directory, `/tmp`,
+  `/dev/shm` or `$XDG_RUNTIME_DIR` is exit 78), `crates/podnet-core/src/system_unit.rs` (the print and the install take
+  the binary from `lasting_binary`).
+
+## Approach
+
+1. `docs/background.md`, "A system service": the binary in a directory that the host clears is exit 78, with and
+   without `--print-unit`.
+2. A table test pins the code: `--print-unit` of a copy in a cleared directory exits 78, and a copy under a home exits
+   0 with a warning.
+
+## Decision
+
+A fault of the document: the code stays (exit 78 for a binary that the host can remove, as GitHub #734 ruled for
+autostart). Only `docs/background.md` changes.
+
+## Prove
+
+```sh
+cargo test --test cli service_print_unit_refuses_a_binary_in_a_cleared_directory
+```
+
+## Done
+
+2026-12-04. Commit `803ebfe`.
+
+- `docs/background.md`, "A system service": a binary in the temporary directory, `/tmp`, `/dev/shm` or
+  `$XDG_RUNTIME_DIR` is refused with exit 78, also with `--print-unit`. The code was right; the page was not.
+- Test: `service_print_unit_refuses_a_binary_in_a_cleared_directory` (tests/cli/autostart.rs: a copy of the binary in
+  the temporary directory 78, a copy in `XDG_RUNTIME_DIR` 78, the binary at its build place 0).
+- Control: the test passes on the code before the change too: it pins the behaviour that the report describes (a fault
+  of the document, `TODO/RULES.md`, "A defect closes with a test").

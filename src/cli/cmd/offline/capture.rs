@@ -52,8 +52,7 @@ fn merge(args: MergeArgs) -> Result<()> {
         .map(|secret| secret.as_bytes().to_vec())
         .collect();
     for path in &args.secret_file {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        let text = std::fs::read_to_string(path).map_err(|e| secret_file_error(path, &e))?;
         for line in text.lines() {
             if !line.is_empty() {
                 secrets.push(line.as_bytes().to_vec());
@@ -69,4 +68,19 @@ fn merge(args: MergeArgs) -> Result<()> {
         redacted
     );
     Ok(())
+}
+
+/// T-781 (GitHub #936): a `--secret-file` that is missing is exit 66, as a
+/// missing input; another fault of the read is exit 71. The line names the
+/// flag and the path.
+fn secret_file_error(path: &std::path::Path, err: &std::io::Error) -> anyhow::Error {
+    use podnet::exit::{fault, Fault};
+    let code = match err.kind() {
+        std::io::ErrorKind::NotFound => Fault::NoInput,
+        _ => Fault::OsError,
+    };
+    fault(
+        code,
+        anyhow::anyhow!("--secret-file {}: {}", path.display(), super::io_words(err)),
+    )
 }

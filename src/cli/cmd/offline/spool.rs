@@ -149,7 +149,10 @@ fn take(args: TakeArgs) -> Result<()> {
     }
     let spool = existing_spool(&args.path)?;
     let entry = spool.receive().map_err(store_error)?;
-    let entry = entry.ok_or_else(|| exit::fault(Fault::NoInput, anyhow!("the spool is empty")))?;
+    let entry = match entry {
+        Some(entry) => entry,
+        None => return Err(no_entry(&spool, &args.path)),
+    };
     match &args.out {
         // T-613: take writes a new file; the entry stays in the spool, and
         // nothing is done.
@@ -170,6 +173,31 @@ fn take(args: TakeArgs) -> Result<()> {
         entry.body.len()
     );
     Ok(())
+}
+
+/// The failure of a take that finds no entry that verifies (T-782, GitHub
+/// #937): exit 65 when the spool holds an entry that does not verify, else
+/// exit 66 for an empty spool.
+fn no_entry(spool: &pod_offline::spool::Spool, dir: &std::path::Path) -> anyhow::Error {
+    let faults = match spool.check() {
+        Ok(faults) => faults.len(),
+        Err(e) => return store_error(e),
+    };
+    if faults == 0 {
+        return exit::fault(Fault::NoInput, anyhow!("the spool is empty"));
+    }
+    let what = if faults == 1 {
+        "1 entry does not verify".to_string()
+    } else {
+        format!("{faults} entries do not verify")
+    };
+    exit::fault(
+        Fault::DataError,
+        anyhow!(
+            "the spool has no entry to take: {what}; podnet offline spool check {} names each fault",
+            dir.display()
+        ),
+    )
 }
 
 fn check(args: CheckArgs) -> Result<()> {

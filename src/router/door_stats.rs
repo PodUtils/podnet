@@ -93,11 +93,24 @@ impl Drop for Open {
 pub struct Counting {
     inner: Arc<dyn Dial>,
     stats: Arc<DoorStats>,
+    /// The log line of a failed dial (T-779).
+    failures: Option<FailLog>,
 }
 
 impl Counting {
     pub fn new(inner: Arc<dyn Dial>, stats: Arc<DoorStats>) -> Counting {
-        Counting { inner, stats }
+        Counting {
+            inner,
+            stats,
+            failures: None,
+        }
+    }
+
+    /// The same dial, with one log line for a failed dial of the door
+    /// `listen` (T-779).
+    pub fn logged(mut self, listen: &str) -> Counting {
+        self.failures = Some(FailLog::new(listen));
+        self
     }
 
     /// A door at its quota refuses each new flow (T-405).
@@ -125,7 +138,20 @@ impl Dial for Counting {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             self.refuse_at_quota()?;
-            let mut connected = self.inner.dial(target, deadline).await?;
+            let mut connected = match self.inner.dial(target, deadline).await {
+                Ok(connected) => connected,
+                Err(failure) => {
+                    if let Some(log) = &self.failures {
+                        let way = self.inner.label();
+                        if let Some(line) =
+                            log.note(std::time::Instant::now(), target, &way, &failure)
+                        {
+                            tracing::warn!(kind = "route.door", "{line}");
+                        }
+                    }
+                    return Err(failure);
+                }
+            };
             connected.io = Box::new(CountedIo {
                 inner: connected.io,
                 stats: self.stats.clone(),
@@ -150,6 +176,66 @@ impl Dial for Counting {
                 _open: self.stats.start(),
             }) as Arc<dyn Datagrams>)
         })
+    }
+}
+
+/// One warning line for each failed dial of a door (T-779, GitHub #934):
+/// the door, the way, the target and the failure, each one time. A door writes at most one
+/// line in [`FailLog::EVERY`]; the next line gives the count of the lines
+/// that it held back, so a client that loops does not fill the log.
+pub struct FailLog {
+    door: String,
+    /// The time of the last line, and the lines held back since.
+    last: std::sync::Mutex<(Option<std::time::Instant>, u64)>,
+}
+
+impl FailLog {
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+    pub fn new(door: &str) -> FailLog {
+        FailLog {
+            door: door.to_string(),
+            last: std::sync::Mutex::new((None, 0)),
+        }
+    }
+
+    /// The line of a failed dial at `now`, or `None` when the door wrote a
+    /// line less than [`FailLog::EVERY`] before.
+    pub fn note(
+        &self,
+        now: std::time::Instant,
+        target: &Target,
+        way: &str,
+        failure: &Failure,
+    ) -> Option<String> {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if last
+            .0
+            .is_some_and(|at| now.saturating_duration_since(at) < Self::EVERY)
+        {
+            last.1 += 1;
+            return None;
+        }
+        let held = std::mem::take(&mut last.1);
+        last.0 = Some(now);
+        let more = match held {
+            0 => String::new(),
+            1 => " (and 1 more failed dial since the last line)".to_string(),
+            n => format!(" (and {n} more failed dials since the last line)"),
+        };
+        // Each word once: the failure of a way names the target, and the
+        // failure of a proxy names the proxy, most times.
+        let text = failure.to_string();
+        let target = target.to_string();
+        let via = match text.contains(way) {
+            true => String::new(),
+            false => format!(" via {way}"),
+        };
+        let body = match text.contains(&target) {
+            true => text,
+            false => format!("{target}: {text}"),
+        };
+        Some(format!("door {}{via}: {body}{more}", self.door))
     }
 }
 
@@ -342,3 +428,7 @@ impl Datagrams for CountedDatagrams {
         self.inner.may_fragment()
     }
 }
+
+#[cfg(test)]
+#[path = "door_stats_tests.rs"]
+mod tests;

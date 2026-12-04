@@ -229,6 +229,9 @@ reads the document (flags, exit codes, readiness, failure causes).
   `--network SPEC` (repeatable) brings up a network of the registry, as `forward --network` takes it, and adds
   its row `network SPEC`: `ok` with the status of the link, or `fail` with the stage that failed. The row holds
   no credential.
+  In `--json`, each row of `probes` has `probe`, `status`, `verdict` (the value of `status`) and `detail`. The top
+  key `verdict` is `fail` when the virtual network is not ready, else `ok`; the key `summary` holds the sentence of the
+  text form (`podnet-vnet: ready`, `podnet-vnet: not needed: ...`, `podnet-vnet: not ready: ...`).
 * `podnet components [--json]` lists each carrier and each service of this build, with whether this host can use it
   and the reason if not ([link.md](link.md), Carriers).
 * `podnet status` prints one line of JSON about this host and opens no connection: the version,

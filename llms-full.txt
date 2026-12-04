@@ -2745,7 +2745,7 @@ podnet send
         line). Default: text. Values: text, json.
 
   Rules:
-    Give only one of --text, PATH.
+    Give one of PATH, --text.
 
     Give only one of --relay-pair, --text.
 
@@ -13795,7 +13795,11 @@ podnet offline replica merge
 
   Arguments:
     LOG...
-        The logs, one record on each line.
+        The logs, one record on each line: ACTOR STAMP KEY CLOCK VALUE, with
+        one space between them. ACTOR is the public key of the writer (64 hex
+        digits); STAMP is a number; KEY and VALUE are the bytes in hex; CLOCK
+        is ACTOR:COUNT for each writer, with commas (see docs/offline.md,
+        Replication).
 
   Options:
     --out FILE
@@ -20762,6 +20766,9 @@ doors:
   for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
   a UDP association goes over `via`.
 * `via` names the network or the group for a target that no rule matches.
+* A dial of a door that fails gives the client its SOCKS5 reply code, and gives the log one warning line
+  with the door, the way, the target and the cause (`door tcp://127.0.0.1:1080 via home: ...`). A door
+  writes at most one such line each second; the next line gives the count of the lines that it held back.
 * `rules` is a rules file. A rule is `domain:NAME=WAY`, `domain:.NAME=WAY` (the name and each name under
   it), `cidr:NET=WAY` or `cidr:@FILE=WAY` (one prefix on each line of FILE), `port:N=WAY` or `port:N-M=WAY`
   (these ports of each host), or `tcp:HOST:PORT=WAY` (one host and one port: a name, an IPv4 address or
@@ -22422,6 +22429,9 @@ sudo podnet service remove web
   each other path that the service writes with `--write-path PATH`. The
   binary must not be under `/home`, `/root` or `/run/user` (exit 78): copy
   it to `/usr/local/bin`.
+* A binary in a directory that the host clears at a reboot or a logout (the
+  temporary directory, `/tmp`, `/dev/shm`, `$XDG_RUNTIME_DIR`) is refused
+  with exit 78, as for autostart, also with `--print-unit`.
 * `--print-unit` prints the unit and writes nothing. It needs no root. A
   binary under `/home`, `/root` or `/run/user`, or a `--user ACCOUNT` that is
   not on the host, gives a warning line on stderr, and the exit code is 0.
@@ -22669,6 +22679,9 @@ reads the document (flags, exit codes, readiness, failure causes).
   `--network SPEC` (repeatable) brings up a network of the registry, as `forward --network` takes it, and adds
   its row `network SPEC`: `ok` with the status of the link, or `fail` with the stage that failed. The row holds
   no credential.
+  In `--json`, each row of `probes` has `probe`, `status`, `verdict` (the value of `status`) and `detail`. The top
+  key `verdict` is `fail` when the virtual network is not ready, else `ok`; the key `summary` holds the sentence of the
+  text form (`podnet-vnet: ready`, `podnet-vnet: not needed: ...`, `podnet-vnet: not ready: ...`).
 * `podnet components [--json]` lists each carrier and each service of this build, with whether this host can use it
   and the reason if not ([link.md](link.md), Carriers).
 * `podnet status` prints one line of JSON about this host and opens no connection: the version,

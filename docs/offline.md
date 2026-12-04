@@ -129,6 +129,27 @@ removes or rewrites a record. For each key the state is the record that no other
 concurrent when neither clock covers the other; then the greater own counter wins, and the greater hex of the actor key
 breaks an equal counter. The rule gives the same winner on each replica, whatever the order of the logs.
 
+A record is one line of five fields, with one space between them: `ACTOR STAMP KEY CLOCK VALUE`.
+
+* `ACTOR` is the public key of the writer: 64 hex digits (or the 52 characters of its base32 form).
+* `STAMP` is a decimal number: the place of the record in the log of its writer.
+* `KEY` is the bytes of the key in hex. The key of the state of a session starts with `session:`, the key of a peer with
+  `peer:`.
+* `CLOCK` is `ACTOR:COUNT` for each writer that the record knows, with commas, and no space.
+* `VALUE` is the bytes of the value in hex.
+
+No command of podnet writes a record; a program writes the log with `Replica::save` of `pod-offline`, or a person writes
+the lines. Two logs, each with one write of the key `session:demo` (the value `hello`, and `world`) by another writer:
+
+```text
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0 73657373696f6e3a64656d6f aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1 68656c6c6f
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 0 73657373696f6e3a64656d6f bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1 776f726c64
+```
+
+`replica merge a.log b.log --out merged.log` gives `records 2`, the state `session:demo 776f726c64` (the greater actor
+key breaks the equal counter) and one conflict. A line that is not in this form exits 65; the error names the file, the
+line and the form.
+
 The text form prints `records N`, then one line `KEY HEX` for each key of the state, then one line `conflict KEY
 winner=HASH losers=HASH,... winner_key=HEX` for each conflict. The JSON document has `records`, `state` (key to hex value)
 and `conflicts` (key, `winner`, `winner_hash`, `losers`, `loser_hashes`). The hashes are SHA-256 of the value; they are

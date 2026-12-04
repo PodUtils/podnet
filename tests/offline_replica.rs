@@ -135,3 +135,57 @@ fn two_replicas_diverge_and_converge_with_both_hashes() {
     assert_eq!(conflict.winner_hash, winner_hash);
     assert_eq!(conflict.loser_hashes, vec![loser_hash]);
 }
+
+/// T-783 (GitHub #938): the example lines of `docs/offline.md` merge, and
+/// a line that is not a record names its file, its line and the form, with
+/// exit 65.
+#[test]
+fn the_record_form_of_the_document_merges_and_a_bad_line_names_it() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let key_dir = dir.path().join("merge");
+    let _ = key(&key_dir);
+    let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/offline.md"))
+        .expect("docs/offline.md");
+    let block = doc
+        .split("```text\n")
+        .find(|part| part.starts_with("aaaa"))
+        .and_then(|part| part.split("```").next())
+        .expect("the example block of Replication");
+    let lines: Vec<&str> = block.lines().collect();
+    assert_eq!(lines.len(), 2, "{block}");
+    let (a, b) = (dir.path().join("a.log"), dir.path().join("b.log"));
+    std::fs::write(&a, format!("{}\n", lines[0])).unwrap();
+    std::fs::write(&b, format!("{}\n", lines[1])).unwrap();
+    let out = dir.path().join("merged.log");
+    let merged = merge(dir.path(), &[&a, &b], &out, &key_dir);
+    assert_eq!(merged.status.code(), Some(0), "{merged:?}");
+    let json: serde_json::Value = serde_json::from_slice(&merged.stdout).expect("JSON");
+    assert_eq!(json["records"], 2, "{json}");
+    assert_eq!(json["state"]["session:demo"], hex(b"world"), "{json}");
+    assert_eq!(
+        json["conflicts"].as_array().map(Vec::len),
+        Some(1),
+        "{json}"
+    );
+
+    // (the second line of the log, the words of the fault)
+    let rows = [
+        ("garbage", "a bad actor"),
+        (
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x",
+            "a bad stamp",
+        ),
+    ];
+    for (i, (line, why)) in rows.iter().enumerate() {
+        let bad = dir.path().join(format!("bad{i}.log"));
+        std::fs::write(&bad, format!("{}\n{line}\n", lines[0])).unwrap();
+        let out = dir.path().join(format!("out{i}.log"));
+        let run = merge(dir.path(), &[&bad], &out, &key_dir);
+        let text = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(run.status.code(), Some(65), "{text}");
+        let place = format!("{} line 2", bad.display());
+        for word in [place.as_str(), why, "ACTOR STAMP KEY CLOCK VALUE"] {
+            assert!(text.contains(word), "{word:?} in {text}");
+        }
+    }
+}

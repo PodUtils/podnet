@@ -97,6 +97,9 @@ doors:
   for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
   a UDP association goes over `via`.
 * `via` names the network or the group for a target that no rule matches.
+* A dial of a door that fails gives the client its SOCKS5 reply code, and gives the log one warning line
+  with the door, the way, the target and the cause (`door tcp://127.0.0.1:1080 via home: ...`). A door
+  writes at most one such line each second; the next line gives the count of the lines that it held back.
 * `rules` is a rules file. A rule is `domain:NAME=WAY`, `domain:.NAME=WAY` (the name and each name under
   it), `cidr:NET=WAY` or `cidr:@FILE=WAY` (one prefix on each line of FILE), `port:N=WAY` or `port:N-M=WAY`
   (these ports of each host), or `tcp:HOST:PORT=WAY` (one host and one port: a name, an IPv4 address or

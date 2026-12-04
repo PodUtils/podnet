@@ -247,7 +247,6 @@ has one, and `check_target` from `health.target`) and `clients` (empty: the rout
 `route_export_mwan_json`. Measured: the binary printed the two WANs of a file, and exit 64 for a file with
 no `kernel`.
 
-
 # T-122: Research: a native git server with no installed `git`
 
 **Source:** `docs/research/podnet/capabilities.md`, section 5.3 (design C); the owner's ruling of
@@ -327,7 +326,6 @@ lines of new code. G1 (the spike of the size) opens first when a need is measure
 The owner, 2026-11-11 (`docs/decisions.md`, Native git server): not now in podnet. The latest facts are in
 the update of `docs/research/podnet/native-git.md` (grit-lib 0.5.33). A crate `pod-git` of
 `PodUtils/podcrates` holds a native server later: PodUtils/podnet#453 gives its contract and its acceptance.
-
 
 # T-123: Tailscale in the process: take the fork of tailscale-rs through `pod-ts`
 
@@ -668,7 +666,6 @@ router file). Tests: `https_proxy_dialer_through_a_test_ca`, `https_proxy_with_a
 was a cleartext HTTP pod hop; it is now the proxy over TLS (`pod -x https://` keeps its meaning). The proxy of the
 process (`--proxy https://`) is T-614 (a TLS hop of `pod-proxy`, COORD-134 #779).
 
-
 # T-127: Egress through VLESS, Shadowsocks and Wisp
 
 **Source:** `docs/research/podnet/podssh-copy.md`, sections 2.4 and 3 (C16).
@@ -950,6 +947,7 @@ binary is not measured.
 The call of the lead (2026-11-11): no entry is opened now. E1 and E5 wait for a release of `pod-iroh`. E2 and E4
 go with the transfer (T-102 to T-105: the mailbox client, `send` and `receive`), which waits for the takes of
 `pod-wormhole` and `pod-transit`. E3 waits for the take of `pod-relay-serve`. A self-hosted iroh relay is declined.
+
 # T-131: A crate that podnet and podssh share for the layer, the channel and the identity
 
 **Source:** `docs/research/podnet/podssh-copy.md`, section 4 (option B); the owner's ruling of
@@ -1389,7 +1387,6 @@ three doctor tests; then all passed):
 Not proven: a live relay; a probe through `--connect-proxy`; the instance source in a run of the binary (only the parse
 of the record is tested); a relay that sends text before its identification line.
 
-
 # T-166: The SSH relay leg: the relay, the user and the URL rule are data (GitHub #363)
 
 **Source:** GitHub #363 (https://github.com/PodUtils/podnet/issues/363)
@@ -1486,6 +1483,7 @@ to COORD #455). The Approach is done in the commit below.
 - Not proven: a live relay. The URL rule of `pinggy` in the data is `https://` and `.run.pinggy-free.link`;
   the banner of 2026-10-09 also held `*.free.pinggy.net`, which the rule no longer takes. A fake relay
   that sends a URL in two SSH frames is not added (the unit test covers the reader).
+
 # T-172: A pin of the new public name while the process runs (GitHub #367)
 
 **Source:** GitHub #367 (https://github.com/PodUtils/podnet/issues/367)
@@ -1785,7 +1783,6 @@ Left, with the reason.
 2026-11-26, the commit of this entry. The UDP part is built (56b3027). The design of the TCP part is
 `docs/research/podnet/direction-split-tcp.md`: the far end is the split session of the link (T-302), each half goes
 through the way of a member of the group, and a TCP flow is one stream of the session. The build is T-611.
-
 
 # T-244: `tunnel --inspect`: capture each exchange beside the copy helpers of `forward_http`, keep a ring, redact by default, replay over a 0600 socket (GitHub #435)
 
@@ -2217,7 +2214,6 @@ the row of the network. Test: `net_doctor_has_a_row_for_a_devtunnel_network_that
 devtunnel_network`; the stand-in: the right token gives `ok`, a wrong token gives `fail` with "Dev Tunnels management
 API"; no token in the document). Fail first: before 7d849e1, `net doctor` refused `--network` (a usage error).
 
-
 # T-321: net: a TURN network for UDP flows (GitHub #507)
 
 **Source:** GitHub #507 (https://github.com/PodUtils/podnet/issues/507)
@@ -2561,7 +2557,7 @@ satellite link, a relay plan billed by the gigabyte).
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `docs/router.md` says "The counters of a door start at 0 when it is added and go with
-  it when it is removed" (`docs/router.md:484`); `src/router/door_stats.rs` has counts and bytes, no limit.
+  it when it is removed" (`docs/router.md:487`); `src/router/door_stats.rs` has counts and bytes, no limit.
 
 ## Approach
 
@@ -2658,8 +2654,6 @@ session comes up after the back-off), `router_split_tcp_bad_values_exit_78_with_
 `a_half_with_a_way_needs_a_carrier_that_takes_one` pass, with `cargo test --features full --test link_split` and the
 router tests of the lib.
 
-
-
 # T-645: ACME: the contact of the account (`--acme-email`), and an order against the stand-in CA of `pod-acme` (GitHub #780)
 
 **Source:** GitHub #780 (https://github.com/PodUtils/podnet/issues/780), COORD-135; the answer of podcrates `v0.87.0`
@@ -2713,7 +2707,6 @@ on the listener of `serve_tls`, a chain of the leaf and the CA served, the accou
 start that serves the kept chain with no new order; a contact that the CA refuses exits 69 and names it, nothing served)
 and `an_acme_email_is_one_address_or_exits_64` (a table of seven addresses). `docs/serve.md`, "HTTPS on a public port",
 has the flag and the exit code. The Prove of T-129 (`acme_with_a_test_directory`) now names this test.
-
 
 # T-680: relay: read the alternates of the pool again at each connect of a long run (GitHub #497)
 
@@ -2781,7 +2774,6 @@ pool, a removed file, a host of another deployment, a file that does not parse, 
 control: with no read again (the condition of the read set to false), row 0 fails ("after the write"). `docs/relay.md`,
 "Hosts and limits", has the behaviour. POOL-6 stays T-200.
 
-
 # T-681: relay: a session budget for each deployment from a setting of the user (GitHub #497)
 
 **Source:** GitHub #497 (https://github.com/PodUtils/podnet/issues/497), the row "Per-deployment budget"; T-374.
@@ -2844,7 +2836,6 @@ over the constant, 1 MiB, under 1 MiB, a bad text; the meter is spent at the bud
 exit_codes::a_bad_relay_budget`: 1 passed (exit 64 and one line for the variable and the flag). `docs/relay.md`,
 `docs/cli.md` and the manual facts have the setting; they say that the HTTP/2 edge leg keeps the budget of
 `pod-relay` until T-682.
-
 
 # T-682: relay: the HTTP/2 edge leg takes the session budget of the deployment (GitHub #497)
 
@@ -2957,7 +2948,6 @@ and `the_relay_part_shows_the_time_left_and_no_token` (a token, a valid pair, an
 pair, a file of mode 0644 passed over; no token in the document). `docs/cli.md` and `docs/relay.md` have the part.
 There is no JSON schema of `status` in `docs/schema/`. TOKEN-2, the refusal of TOKEN-3 and TOKEN-4 stay with the
 issuer (T-684).
-
 
 # T-684: relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497)
 

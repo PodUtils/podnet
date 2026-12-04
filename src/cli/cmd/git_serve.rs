@@ -202,7 +202,9 @@ pub(crate) async fn serve(args: GitServeArgs) -> Result<()> {
     }
     let access = access(&args)?;
     let keys = match &args.authorized_keys {
-        Some(path) => podnet::git::ssh::read_authorized_keys(path).fault(Fault::Config)?,
+        Some(path) => podnet::git::ssh::read_authorized_keys(path)
+            .context("--authorized-keys")
+            .fault(Fault::Config)?,
         None => Vec::new(),
     };
     if !args.anon_read && access.users.is_none() && keys.is_empty() {

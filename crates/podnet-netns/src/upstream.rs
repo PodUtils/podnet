@@ -197,6 +197,11 @@ impl Proxy {
             },
             None => (None, None),
         };
+        // T-778: the brackets of an IPv6 literal are whole, with nothing
+        // but `:PORT` after them (the check of the proxy of the process).
+        // The host keeps its brackets.
+        check_brackets(hostport)
+            .map_err(|why| anyhow::anyhow!("proxy {}: {why}", scheme_and_host(scheme, rest)))?;
         // An https:// proxy with no port is on 443, as the proxy of the
         // process (T-614).
         let no_port = !hostport.contains(':') || hostport.ends_with(']');
@@ -205,6 +210,10 @@ impl Proxy {
             hostport.rsplit_once(':'),
         ) {
             (true, _) => (hostport, "443"),
+            // `[v6]` with no port.
+            (false, Some(_)) if hostport.ends_with(']') => {
+                bail!("proxy {} needs host:port", scheme_and_host(scheme, rest))
+            }
             (false, Some(pair)) => pair,
             (false, None) => bail!("proxy {} needs host:port", scheme_and_host(scheme, rest)),
         };
@@ -258,6 +267,20 @@ impl Proxy {
     pub fn chain_addr(&self) -> String {
         self.endpoint()
     }
+}
+
+/// Refuse a `HOST[:PORT]` with an unterminated `[`, text after `]` that is
+/// not `:PORT`, or a `[` or `]` in a host with no leading `[` (T-778).
+fn check_brackets(hostport: &str) -> std::result::Result<(), String> {
+    if hostport.starts_with('[') {
+        return pod_proxy::host::split_host_port(hostport).map(|_| ());
+    }
+    if hostport.contains(['[', ']']) {
+        return Err(format!(
+            "a bracket in the host {hostport:?}: write an IPv6 address as [ADDRESS]:PORT"
+        ));
+    }
+    Ok(())
 }
 
 /// `SCHEME://HOST:PORT` of a proxy URL, with no user and no password: the

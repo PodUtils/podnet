@@ -72,13 +72,12 @@ pub(crate) struct WayArgs {
 }
 
 #[derive(Args, Debug)]
+// T-785: one of PATH and --text, so that the usage line and the error name
+// both forms.
+#[command(group(clap::ArgGroup::new("what").args(["path", "text"]).required(true)))]
 pub(crate) struct SendArgs {
     /// The file or the directory to send. A directory goes as a zip.
-    #[arg(
-        value_name = "PATH",
-        required_unless_present = "text",
-        conflicts_with = "text"
-    )]
+    #[arg(value_name = "PATH")]
     path: Option<PathBuf>,
     /// Send this text in place of a file.
     #[arg(long, value_name = "TEXT")]

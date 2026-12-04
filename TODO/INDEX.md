@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**738 entries: 0 open, 6 partial, 19 blocked, 713 done.**
+**749 entries: 0 open, 6 partial, 19 blocked, 724 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 7 | 364 | 374 |
-| P3 | 0 | 2 | 10 | 248 | 260 |
-| **All** | 0 | 6 | 19 | 713 | 738 |
+| P2 | 0 | 3 | 7 | 373 | 383 |
+| P3 | 0 | 2 | 10 | 250 | 262 |
+| **All** | 0 | 6 | 19 | 724 | 749 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -784,3 +784,14 @@ M8 Overlays, M9 Later.
 | [T-769](fixes.md) | P2 | S | M5 | defect | done | cover: --key and --switch-key files with mode 0666 are accepted with no line |
 | [T-770](fixes.md) | P2 | S | M5 | defect | done | bench and doctor: a stop signal kills the process (143 or 130) and no result is printed |
 | [T-774](fixes.md) | P2 | S | M5 | defect | done | share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64 |
+| [T-778](fixes.md) | P2 | S | M5 | defect | done | route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse |
+| [T-779](fixes.md) | P2 | S | M5 | defect | done | route: a failed dial of a door leaves no log line |
+| [T-780](fixes.md) | P2 | S | M5 | defect | done | pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address |
+| [T-781](fixes.md) | P2 | S | M5 | defect | done | offline capture merge: a missing --secret-file exits 1 and does not name the flag |
+| [T-782](fixes.md) | P2 | S | M5 | defect | done | offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt |
+| [T-783](fixes.md) | P2 | S | M5 | defect | done | offline replica merge: docs/offline.md gives no record format |
+| [T-784](fixes.md) | P2 | S | M5 | defect | done | git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found" |
+| [T-785](fixes.md) | P3 | S | M5 | defect | done | send: with no PATH and no --text, the usage error says that <PATH> is required |
+| [T-786](fixes.md) | P2 | S | M5 | defect | done | pod doctor: the row of netns-kernel gives no cause of a fail |
+| [T-787](fixes.md) | P2 | S | M5 | defect | done | net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status |
+| [T-788](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: service install refuses a binary in /tmp, and the page does not say it |

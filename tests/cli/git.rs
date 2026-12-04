@@ -213,3 +213,58 @@ fn git_serve_init_and_urls() {
     assert!(text.contains("no git serve"), "{text}");
     assert!(text.contains(&fingerprint), "{text}");
 }
+
+/// T-784 (GitHub #939): each file of `git serve` that is missing names its
+/// flag and its path, with exit 78 (a fault of the configuration). Before,
+/// `--authorized-keys` gave "reading PATH: I/O error: entity not found".
+#[test]
+fn each_missing_file_of_git_serve_names_its_flag() {
+    if git_missing() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let root = dir.path().join("repos");
+    std::fs::create_dir(&root).unwrap();
+    let missing = dir.path().join("nonexist");
+    let missing = missing.to_str().unwrap();
+    let base = [
+        "git",
+        "serve",
+        "--root",
+        root.to_str().unwrap(),
+        "--local",
+        "127.0.0.1:0",
+        "--ingress",
+        "none",
+        "--run-for",
+        "2",
+    ];
+    // (the flags of the file, the flag that the line names)
+    let rows: [(&[&str], &str); 3] = [
+        (
+            &["--anon-read", "--authorized-keys", missing],
+            "--authorized-keys",
+        ),
+        (&["--users", missing], "--users"),
+        (
+            &["--push-user", "me", "--push-password-file", missing],
+            "--push-password-file",
+        ),
+    ];
+    let mut faults = Vec::new();
+    for (flags, flag) in rows {
+        let mut args = base.to_vec();
+        args.extend_from_slice(flags);
+        let out = podnet_in(&state, &args);
+        let text = stderr(&out);
+        let want = format!("{flag}: {missing}: no such file");
+        if out.status.code() != Some(78) || !text.contains(&want) || text.lines().count() != 1 {
+            faults.push(format!(
+                "{flag}: exit {:?}, want 78 and {want:?}; got {text:?}",
+                out.status.code()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
