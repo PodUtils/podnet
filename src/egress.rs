@@ -449,7 +449,8 @@ fn dial_error_in(err: &anyhow::Error) -> Option<&DialError> {
 
 /// A failed dial `e` of podnet as the [`Failure`] of a [`Dial`]: the stage
 /// of its hop (else `stage`), and the text of its chain, each cause once.
-/// A dial that failed at the proxy has its [`DialError`] as the cause:
+/// A dial that failed at the proxy has its [`DialError`] as the cause (a
+/// refusal of the proxy as a [`Failure::said`]):
 /// `pod-ws` keeps a cause of that type as it is, and makes any other cause
 /// a `Connect` with no stage (GitHub #697).
 pub(crate) fn dial_failure(e: anyhow::Error, stage: Stage, class: Class) -> Failure {
@@ -470,6 +471,10 @@ pub(crate) fn dial_failure(e: anyhow::Error, stage: Stage, class: Class) -> Fail
         _ => None,
     };
     match typed {
+        // GitHub #865 (PodUtils/podcrates@T-1972): the text says the refusal
+        // in the words of podnet; a join of the chain does not name the
+        // typed cause again.
+        Some(dial @ DialError::ProxyRefused { .. }) => Failure::said(stage, class, text, dial),
         Some(dial) => Failure::caused(stage, class, text, dial),
         None => Failure::caused(stage, class, text, e),
     }

@@ -21403,6 +21403,56 @@ and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 w
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
 
+# T-757: egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-164 of podnet (GitHub
+#865): "`Failure::said(stage, class, text, cause)` is a failure whose text says its cause in its own words:
+`Failure::chain` does not name that cause again, and the typed cause stays the direct source. Give the proxy refusal
+of your dialer with `Failure::said` and the `DialError` as the cause, then remove the stopgap in `exit::tidy` (podnet
+T-702)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-702 named the refusal of a proxy once with a parse of words in `exit::tidy` (`refusal_once`): the words of podnet
+(`the proxy P refused CONNECT to T with HTTP S: R`) and the typed cause of `pod-proxy` (`the proxy P refused CONNECT
+T: S R`) are two forms of one refusal. `pod-core` `v0.89.0` has `Failure::said`, so the typed path can do it.
+
+## Premise
+
+- Read: the module `failure` of `pod-core` (podcrates `v0.89.0`: `Failure::said`, `chain_of`), `src/egress.rs`
+  (`dial_failure`), `crates/podnet-core/src/exit.rs` (`text_of` walked the chain itself and did not know the mark
+  of `Failure::said`).
+
+## Approach
+
+1. `dial_failure` gives a `DialError::ProxyRefused` cause with `Failure::said`.
+2. `exit::text_of` joins the chain with `pod_core::failure::chain_of`, which skips the cause of a `Failure::said`.
+3. `refusal_once` goes from `exit::tidy`.
+4. `the_502_of_a_proxy_is_named_once` builds the typed failures (said, said under a lead, a refusal with no status,
+   and a cause in other words) and checks the error line and `Failure::chain`.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- exit::
+cargo test -p podnet --lib -- fetch:: report::
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `exit::tidy` parses no refusal of a proxy; the typed path names it once.
+
+- Test: `the_502_of_a_proxy_is_named_once` (`crates/podnet-core/src/exit.rs`, four rows). `cargo test -p podnet-core
+  --lib -- exit::`: 9 passed. Test: `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` (`src/fetch.rs`, a stand-in
+  proxy that answers 502). `cargo test -p podnet --lib -- fetch:: report::`: 12 passed.
+- Control: with `Failure::caused` in place of `Failure::said` in `dial_failure`, the stand-in test fails with 2
+  refusals in the line (`left: 2, right: 1`).
+
 # T-758: cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728
 
 **Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-166 of podnet (GitHub #867):

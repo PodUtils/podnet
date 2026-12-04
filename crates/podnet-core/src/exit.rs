@@ -232,22 +232,14 @@ pub fn text(err: &anyhow::Error) -> String {
     text_of(err.as_ref())
 }
 
-/// [`text`] of an error of another type (a failure of a crate).
+/// [`text`] of an error of another type (a failure of a crate). The join is
+/// `pod_core::failure::chain_of`: the cause of a `Failure::said` is not
+/// named (GitHub #865: a refusal of a proxy in the words of podnet, with
+/// the typed refusal of `pod-proxy` as its cause).
 pub fn text_of(err: &(dyn std::error::Error + 'static)) -> String {
-    let mut out = String::new();
-    let mut next = Some(err);
-    while let Some(cause) = next {
-        next = cause.source();
-        let more = cause.to_string();
-        if more.is_empty() || out.contains(&more) {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push_str(": ");
-        }
-        out.push_str(&more);
-    }
-    tidy(&out)
+    let out = pod_core::failure::chain_of(err);
+    // An empty text at the top gives a lead of `: `.
+    tidy(out.trim_start_matches(": "))
 }
 
 /// `text` for one line (GitHub #696, #697): a run of `: `-joined parts that
@@ -270,53 +262,7 @@ pub fn tidy(text: &str) -> String {
             None => i += 1,
         }
     }
-    refusal_once(&way_once(&plain_names(&parts.join(": "))))
-}
-
-/// `text` with the refusal of a proxy named once (GitHub #838). podnet
-/// says it as `WHO refused CONNECT to TARGET with HTTP STATUS: REASON`;
-/// the typed cause of `pod-proxy` that comes after it says the same as
-/// `WHO refused CONNECT TARGET: STATUS REASON`. The cause is dropped.
-fn refusal_once(text: &str) -> String {
-    const MARK: &str = " refused CONNECT to ";
-    let mut out = text.to_string();
-    let mut from = 0;
-    while let Some(at) = out[from..].find(MARK).map(|a| a + from) {
-        from = at + MARK.len();
-        let Some(who) = out[..at].rfind("the proxy").map(|w| out[w..at].to_string()) else {
-            continue;
-        };
-        let rest = &out[from..];
-        // The target ends at a space or at ": " (its port has a colon).
-        let target_len = [" ", ": ", ";", ")"]
-            .iter()
-            .filter_map(|end| rest.find(end))
-            .min()
-            .unwrap_or(rest.len());
-        let target = rest[..target_len].to_string();
-        let mut head = from + target_len;
-        let mut status = String::new();
-        if let Some(code) = out[head..].strip_prefix(" with HTTP ") {
-            status = code.chars().take_while(char::is_ascii_digit).collect();
-            head += " with HTTP ".len() + status.len();
-        }
-        let Some(reason_at) = out[head..].starts_with(": ").then_some(head + 2) else {
-            continue;
-        };
-        let cause = match status.as_str() {
-            "" => format!(": {who} refused CONNECT {target}: "),
-            code => format!(": {who} refused CONNECT {target}: {code} "),
-        };
-        let Some(cause_at) = out[reason_at..].find(&cause).map(|c| c + reason_at) else {
-            continue;
-        };
-        let reason = out[reason_at..cause_at].to_string();
-        let end = cause_at + cause.len();
-        if out[end..].starts_with(&reason) {
-            out.replace_range(cause_at..end + reason.len(), "");
-        }
-    }
-    out
+    way_once(&plain_names(&parts.join(": ")))
 }
 
 /// The text of rustls for a TCP close with no TLS close_notify.
@@ -506,36 +452,79 @@ mod tests {
         }
     }
 
-    /// GitHub #838 (T-702): the refusal of a proxy and its typed cause of
-    /// `pod-proxy` give one clause, in the error line and in a log line.
+    /// GitHub #838 (T-702), #865 (T-757): the refusal of a proxy in the
+    /// words of podnet, with the typed refusal of `pod-proxy` as its cause,
+    /// is named once in the error line and in a log line
+    /// (`Failure::chain`). A cause in other words stays.
     #[test]
     fn the_502_of_a_proxy_is_named_once() {
+        use pod_core::{Class, Failure, Stage};
         let p = "the proxy http://127.0.0.1:9";
-        let cases = [
+        let refused =
+            |target: &str, status: u16, reason: &str| pod_proxy::DialError::ProxyRefused {
+                proxy: "http://127.0.0.1:9".into(),
+                target: target.into(),
+                status,
+                reason: reason.into(),
+            };
+        let words = format!(
+            "GET https://x.invalid/: {p} refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed"
+        );
+        let other = format!("{p} refused CONNECT to x:443 with HTTP 403: Forbidden");
+        // The failure, the lead of a layer above (empty for none), the line.
+        let rows: Vec<(Failure, &str, String)> = vec![
             (
-                format!("GET https://x.invalid/: {p} refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed: {p} refused CONNECT x.invalid:443: 502 Bad Gateway: upstream dial failed"),
-                format!("GET https://x.invalid/: {p} refused CONNECT to x.invalid:443 with HTTP 502: Bad Gateway: upstream dial failed"),
+                Failure::said(
+                    Stage::Proxy,
+                    Class::Unavailable,
+                    words.clone(),
+                    refused("x.invalid:443", 502, "Bad Gateway: upstream dial failed"),
+                ),
+                "",
+                words.clone(),
             ),
             (
-                format!("the public URL does not answer yet (waiting for DNS: GET https://a.example/: {p} refused CONNECT to a.example:443 with HTTP 502: Bad Gateway: {p} refused CONNECT a.example:443: 502 Bad Gateway; a new name takes some seconds)"),
-                format!("the public URL does not answer yet (waiting for DNS: GET https://a.example/: {p} refused CONNECT to a.example:443 with HTTP 502: Bad Gateway; a new name takes some seconds)"),
+                Failure::said(
+                    Stage::Proxy,
+                    Class::Unavailable,
+                    words.clone(),
+                    refused("x.invalid:443", 502, "Bad Gateway: upstream dial failed"),
+                ),
+                "the public URL does not answer yet",
+                format!("the public URL does not answer yet: {words}"),
             ),
             (
-                format!("{p} refused CONNECT to x:443: refused: {p} refused CONNECT x:443: refused"),
+                Failure::said(
+                    Stage::Proxy,
+                    Class::Unavailable,
+                    format!("{p} refused CONNECT to x:443: refused"),
+                    refused("x:443", 0, "refused"),
+                ),
+                "",
                 format!("{p} refused CONNECT to x:443: refused"),
             ),
-            // A cause with other words stays.
+            // A cause in other words stays.
             (
-                format!("{p} refused CONNECT to x:443 with HTTP 403: Forbidden: {p} refused CONNECT y:443: 403 Forbidden"),
-                format!("{p} refused CONNECT to x:443 with HTTP 403: Forbidden: {p} refused CONNECT y:443: 403 Forbidden"),
-            ),
-            (
-                format!("{p} refused CONNECT to x:443 with HTTP 407"),
-                format!("{p} refused CONNECT to x:443 with HTTP 407"),
+                Failure::caused(
+                    Stage::Proxy,
+                    Class::Unavailable,
+                    other.clone(),
+                    refused("y:443", 403, "Forbidden"),
+                ),
+                "",
+                format!("{other}: {p} refused CONNECT y:443: 403 Forbidden"),
             ),
         ];
-        for (text, want) in cases {
-            assert_eq!(tidy(&text), want, "{text}");
+        for (failure, lead, want) in rows {
+            let chain = failure.chain();
+            let err = match lead {
+                "" => anyhow::Error::new(failure),
+                lead => anyhow::Error::new(failure).context(lead.to_string()),
+            };
+            assert_eq!(text(&err), want);
+            if lead.is_empty() {
+                assert_eq!(chain, want, "the log line");
+            }
         }
     }
 
