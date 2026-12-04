@@ -579,5 +579,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #897 | [gh action] requested: live on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | closed: live 47290493726 passed | T-744 |
 | #898 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `ff1c38c` (replaces #895) | closed: the dry run 47295009031 failed in `notes` and `gate / lane` (T-745); a new request replaces it | T-745 |
 | #899 | COORD-176: watch.py and runs.py: a second path (gh api) when forge.web.pkgforge.dev refuses a read (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #900 | [gh action] requested: ci on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
+| #901 | [gh action] requested: live on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
+| #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | open (a request to the operator) | T-745 |
+| #903 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `bce9604` (replaces #898) | open (a request to the operator) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
