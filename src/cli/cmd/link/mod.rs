@@ -103,9 +103,10 @@ pub(crate) struct CarrierArgs {
     /// aes-256-gcm, agreed). A hop between them (a mesh node that forwards the
     /// stream) sees ciphertext only. Give it at both ends: a listener with
     /// --seal serves sealed streams only, and a dialer with --seal opens sealed
-    /// streams only. A suite that does not match exits 78; a key that is
-    /// refused exits 77. The query keys `pad=on`, `compress=snappy`,
-    /// `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
+    /// streams only; with --seal at one end only, the dialer exits 69. A
+    /// suite that does not match exits 78; a key that is refused exits 77.
+    /// The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+    /// `firstflight=BYTES` need it. `profile` selects the
     /// padding distribution, the first-flight target, the pacer and the
     /// entropy band of one kind of traffic (page-load, video-call, terminal,
     /// file-transfer); `pad=on` stays the fixed-bucket path. The local door

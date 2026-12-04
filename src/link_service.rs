@@ -11,8 +11,15 @@
 //!                     3 the hop limit of a forwarded stream is used up,
 //!                     4 the node has no stream to give (resource limit),
 //!                     5 the node has no route to the destination,
-//!                     6 the allow list of the node does not grant it
+//!                     6 the allow list of the node does not grant it,
+//!                     7 the stream is open and sealed (`--seal`, T-759)
 //! ```
+//!
+//! A listener with `--seal` answers 7, a listener with no `--seal` answers
+//! 0. The end of a stream (`link dial`, its SOCKS5 door) checks the answer
+//! against its own `--seal`: a mismatch exits 69 before a byte of data or
+//! of the handshake of `pod-e2e` flows. An opener that carries the bytes
+//! for a client (the control socket) takes both answers.
 //!
 //! A name is 1 to 32 characters from `A-Z a-z 0-9 . _ -`. The default
 //! service is [`RAW`]. The listener maps a name to a target (`--service
@@ -53,6 +60,10 @@ pub const NO_ROUTE: u8 = 5;
 /// the forwarding, to the opener (T-290).
 pub const FORBIDDEN: u8 = 6;
 
+/// The answer: the stream is open, and the end that serves it seals it
+/// (`--seal`): the handshake of `pod-e2e` comes next (T-759).
+pub const OPEN_SEALED: u8 = 7;
+
 /// Check a service name. A bad name exits 64.
 pub fn check_name(name: &str) -> anyhow::Result<()> {
     let good = !name.is_empty()
@@ -73,8 +84,21 @@ pub fn check_name(name: &str) -> anyhow::Result<()> {
 
 /// Ask the other end of `stream` for the service `name` and wait for its
 /// answer. A service that does not exist, or whose origin does not answer,
-/// exits 69.
+/// exits 69. The stream may be plain or sealed: the caller carries its
+/// bytes for a client that seals them itself or not (the control socket,
+/// `forward -L ...=peer:`). An end of the stream uses [`request_as`].
 pub async fn request(stream: &mut Stream, name: &str) -> anyhow::Result<()> {
+    ask(stream, name, None).await
+}
+
+/// [`request`] for the end of a stream that seals it (`sealed`, `--seal`)
+/// or reads it plain. An end that serves the stream in the other form exits
+/// 69 (T-759).
+pub async fn request_as(stream: &mut Stream, name: &str, sealed: bool) -> anyhow::Result<()> {
+    ask(stream, name, Some(sealed)).await
+}
+
+async fn ask(stream: &mut Stream, name: &str, sealed: Option<bool>) -> anyhow::Result<()> {
     check_name(name)?;
     let unavailable = |e: anyhow::Error| exit::fault(Fault::Unavailable, e);
     stream
@@ -88,36 +112,35 @@ pub async fn request(stream: &mut Stream, name: &str) -> anyhow::Result<()> {
         .await
         .context("the peer ended the stream before it answered")
         .map_err(unavailable)?;
-    match answer[0] {
-        OPEN => Ok(()),
-        NO_SERVICE => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the peer has no service {name:?}"),
+    answer_of(answer[0], name, sealed)
+}
+
+/// The result of the answer `answer` to a request for the service `name`,
+/// for an opener that seals the stream (`Some(true)`), reads it plain
+/// (`Some(false)`) or carries it in either form (`None`).
+pub fn answer_of(answer: u8, name: &str, sealed: Option<bool>) -> anyhow::Result<()> {
+    let unavailable = |text: String| Err(exit::fault(Fault::Unavailable, anyhow!(text)));
+    match answer {
+        OPEN if sealed != Some(true) => Ok(()),
+        OPEN_SEALED if sealed != Some(false) => Ok(()),
+        OPEN => unavailable(format!(
+            "the end that serves {name:?} has no --seal: it serves plain streams only; give --seal at both ends"
         )),
-        NO_ORIGIN => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the origin of the service {name:?} did not answer"),
+        OPEN_SEALED => unavailable(format!(
+            "the end that serves {name:?} has --seal: it serves sealed streams only; give --seal at both ends"
         )),
-        HOPS_EXCEEDED => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the hop limit of the stream for {name:?} is used up"),
+        NO_SERVICE => unavailable(format!("the peer has no service {name:?}")),
+        NO_ORIGIN => unavailable(format!("the origin of the service {name:?} did not answer")),
+        HOPS_EXCEEDED => unavailable(format!(
+            "the hop limit of the stream for {name:?} is used up"
         )),
-        RESOURCE_LIMIT => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the peer has no stream to give for {name:?}"),
-        )),
-        NO_ROUTE => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the peer has no route for {name:?}"),
-        )),
+        RESOURCE_LIMIT => unavailable(format!("the peer has no stream to give for {name:?}")),
+        NO_ROUTE => unavailable(format!("the peer has no route for {name:?}")),
         FORBIDDEN => Err(exit::fault(
             Fault::NoPermission,
             anyhow!("the peer does not grant the service {name:?} to this install"),
         )),
-        other => Err(exit::fault(
-            Fault::Unavailable,
-            anyhow!("the peer answered {other} to the service {name:?}"),
-        )),
+        other => unavailable(format!("the peer answered {other} to the service {name:?}")),
     }
 }
 
@@ -191,6 +214,51 @@ pub async fn dial_target(what: &str, host: String, port: u16) -> anyhow::Result<
         Ok(Ok(tcp)) => {
             let _ = tcp.set_nodelay(true);
             Ok(Box::new(tcp))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-759, T-763: each pair of ends, with --seal or not, and the other
+    /// answers: the exit code and the words of the line.
+    #[test]
+    fn the_answer_of_a_service_checks_the_seal_of_both_ends() {
+        type Want = Option<(i32, &'static str)>;
+        const PLAIN_ONLY: &str =
+            "has no --seal: it serves plain streams only; give --seal at both ends";
+        const SEALED_ONLY: &str =
+            "has --seal: it serves sealed streams only; give --seal at both ends";
+        let cases: [(u8, Option<bool>, Want); 11] = [
+            (OPEN, Some(false), None),
+            (OPEN_SEALED, Some(true), None),
+            (OPEN, None, None),
+            (OPEN_SEALED, None, None),
+            (OPEN, Some(true), Some((69, PLAIN_ONLY))),
+            (OPEN_SEALED, Some(false), Some((69, SEALED_ONLY))),
+            (
+                NO_SERVICE,
+                Some(true),
+                Some((69, "the peer has no service \"raw\"")),
+            ),
+            (NO_ORIGIN, None, Some((69, "did not answer"))),
+            (NO_ROUTE, Some(false), Some((69, "no route"))),
+            (FORBIDDEN, Some(true), Some((77, "does not grant"))),
+            (9, None, Some((69, "the peer answered 9"))),
+        ];
+        for (answer, sealed, want) in cases {
+            let got = answer_of(answer, RAW, sealed);
+            match want {
+                None => assert!(got.is_ok(), "{answer} {sealed:?}: {got:?}"),
+                Some((code, words)) => {
+                    let err = got.expect_err(&format!("{answer} {sealed:?}"));
+                    let text = format!("{err:#}");
+                    assert_eq!(exit::code_of(&err), code, "{answer} {sealed:?}: {text}");
+                    assert!(text.contains(words), "{answer} {sealed:?}: {text}");
+                }
+            }
         }
     }
 }

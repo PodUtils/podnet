@@ -182,12 +182,31 @@ fn the_keys_pad_and_compress_need_seal() {
     }
 }
 
+/// T-759, T-763: --seal at one end only exits 69 with one line that names
+/// --seal, and no byte (of the data or of the handshake) reaches stdout.
 #[test]
 fn a_dialer_that_seals_does_not_talk_to_a_listener_that_does_not() {
-    let s = setup(&[]);
-    let out = s.dial("", &["--seal"], b"hello");
-    assert!(!out.status.success());
-    assert!(out.stdout.is_empty());
+    let rows: [(&[&str], &[&str], &str); 2] = [
+        (&[], &["--seal"], "has no --seal"),
+        (&["--seal"], &[], "has --seal"),
+    ];
+    for (listener, dialer, words) in rows {
+        let s = setup(listener);
+        let out = s.dial("", dialer, b"hello");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(69),
+            "{listener:?} {dialer:?}: {err}"
+        );
+        assert!(
+            out.stdout.is_empty(),
+            "{listener:?} {dialer:?}: {:?}",
+            out.stdout
+        );
+        assert!(err.contains(words), "{listener:?} {dialer:?}: {err}");
+        assert!(err.contains("give --seal at both ends"), "{err}");
+    }
 }
 
 /// A sealed client of the service `echo` of the connector, through the

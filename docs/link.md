@@ -58,7 +58,9 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 * `link p2p --peer HOST:PORT [--direct HOST:PORT] [--relay turn://HOST[:PORT]] [--timeout MS] [--check] [--json]` carries a
   TCP stream to a peer. It tries the direct path first, and it takes the relay only when the direct path is refused or does
   not answer before `--timeout` (3000 ms by default): TURN-7, the direct path is preferred, because a relay adds a hop that
-  sees the volume of the flow. Another failure of the direct path (a name that does not resolve, a policy) is the answer. The
+  sees the volume of the flow. Another failure of the direct path (a name that does not resolve, a policy) is the answer. A
+  refused or silent direct path with no `--relay` exits 69; the line gives the cause (the words of the refusal, or no answer in
+  `--timeout`) and asks for `--relay` (T-762). The
   text gives `path`, the class of the direct failure, the allocation `lifetime` and the `rate limit`; the JSON gives `path`,
   `direct_failure`, `lifetime_s` and `rate_limit`. `--check` stops after the path opens. A host that refuses UDP gives one
   line `path relay skipped: the host refuses UDP: HOST-ERROR`, and exit 69. No line, and no JSON document, holds the TURN
@@ -87,8 +89,12 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 
 The hello admits a peer for the whole link and binds no stream. The opener of a stream names the service in its first line,
 `PNSVC1 NAME` (a name of 1 to 32 characters from `A-Z a-z 0-9 . _ -`), and the other end answers with one byte before any data:
-0 open, 1 no such service, 2 the origin of the service did not answer. A byte other than 0 exits 69 at the opener. The default
-service is `raw`.
+0 open, 1 no such service, 2 the origin of the service did not answer, 7 open and sealed (a listener with `--seal`, T-759). A
+byte other than 0 or 7 exits 69 at the opener (6, the allow list does not grant the service, exits 77). `link dial` (and its
+SOCKS5 door) checks the answer against its own `--seal`: 0 to a dialer with `--seal`, or 7 to a dialer with no `--seal`,
+exits 69 with one line that names `--seal`. The control socket takes both answers: it carries the bytes for a client that
+seals them itself or not (`forward -L ...=peer:`). A hop of a mesh passes the answer of the next hop on. The default service
+is `raw`.
 
 ### The service `raw`
 
@@ -850,8 +856,9 @@ no byte lost and no new session.
   keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
   * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give
     --resume at both ends`.
-  * A listener with `--resume` and a dialer without it: `the peer ended the hello: ...`, with the cause (most often `the peer
-    did not start with the preface of pod-link version 1`). The listener logs `a carrier could not join a session`.
+  * A listener with `--resume` and a dialer without it: `the listener did not start pod-link: it runs --resume, or it is no
+    podnet link; give --resume at both ends, or check the address` (T-760). The listener logs `a carrier could not join a
+    session`.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.
@@ -1142,8 +1149,8 @@ podnet link dial 'B-FINGERPRINT@b.example:7000' --carrier tcp --peer B-FINGERPRI
 
 `--seal` of `link listen`, `link connect` and `link dial` seals each stream of a service end to end (T-298, T-299, T-300,
 T-301; `podnet::link_record`, over `pod-e2e` of podcrates). Give it at both ends. A listener with `--seal` serves sealed
-streams only. A dialer with `--seal` opens sealed streams only. A dialer with `--seal` and a listener without it fail (exit
-non-zero, no data).
+streams only. A dialer with `--seal` opens sealed streams only. With `--seal` at one end only, the dialer exits 69 with one
+line that names `--seal`, before any byte goes to the target (the answer 7 of the service request, T-759, T-763).
 
 * The handshake runs on the stream, after the answer OPEN of the service request. It is Noise XX with the Ed25519 key of each
   end. The end that serves the stream must hold the key of the opener in its allow list (else exit 77). The opener checks the
