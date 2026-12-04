@@ -5,22 +5,26 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- `v0.4.0-beta.23` is out (tag at `bce9604`; hand-off COORD-177 #904). It holds the take of podcrates `v0.88.0`
-  (T-732), the fixes of its black-box QA pass (#874 to #880: T-734 to T-740) and the fixes of its release runs (T-741
-  to T-745).
-- `issue-sync` 47342910636 passed on `8559dc3`: the open issues on GitHub equal the record.
+- `v0.4.0-beta.23` is out (tag at `bce9604`; hand-off COORD-177 #904).
+- `main` holds the take of podcrates `v0.89.0` (T-746; hand-off COORD-178 #907) and the calls of the asks that it
+  answers (T-660, T-682, T-691, T-692, T-694, T-747 to T-749, T-753 to T-758). The draft notes of the next beta are
+  `docs/releases/v0.4.0-beta.24.md`. Two new asks: COORD-179 #908 (a screen of `pod-proxy` for one dial) and
+  COORD-180 #909 (the reason of a refused key on `quic`).
+- `ci`, `live`, `deny` and `issue-sync` on the head of `main` go through `[gh action] requested` issues (the newest
+  rows of `TODO/issues.md`).
 - Dispatch and push: this account cannot dispatch a workflow ("Actions has been disabled for this user"), and its pushes
-  start no workflow run. Each run (`ci`, `live`, `deny`, `issue-sync`, the release) goes through a
-  `[gh action] requested` issue (`docs/maintenance.md`, Run GitHub Actions). While a request runs against the head of
-  `main`, push nothing to `main`.
-- `forge.web.pkgforge.dev` answers 403 to the session and to the runners for now. Read GitHub with `gh api`. COORD-176
-  #899 asks podcrates for a second path in the shared watchers.
+  start no workflow run. Each run goes through a `[gh action] requested` issue (`docs/maintenance.md`, Run GitHub
+  Actions). While a request runs against the head of `main`, push nothing to `main`.
+- `forge.web.pkgforge.dev` answers 403 at times. Then read GitHub with `gh api`. COORD-176 #899 asks podcrates for a
+  second path in the shared watchers.
 
 ## Next step
 
-1. The next tag of podcrates after `v0.88.0` (T-137): take it first (`sh scripts/agent/podcrates.sh`).
-2. The black-box QA pass of `0.4.0-beta.24` (`scripts/agent/qa-pass.md`) when a batch of changes is on `main`.
-3. Request `issue-sync` again after a push that closes an issue in the record (the record closes #906).
+1. Read the runs of the requests. On a red run: fix it, push, and file new requests for the new head.
+2. The black-box QA pass of `0.4.0-beta.24` (`scripts/agent/qa-pass.md`) on the build of the head of `main`, then
+   its fixes, then the release of `v0.4.0-beta.24` (`docs/maintenance.md`, Release; `ci`, `live` and `deny` on the
+   commit).
+3. The next tag of podcrates after `v0.89.0` (T-137).
 4. Each other entry of the work order is blocked; its `## Blocker` names who must act.
 
 ## Notes for the session host
@@ -40,7 +44,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Blockers
 
-- podcrates (asks not in `v0.88.0`): COORD-148 #816, COORD-149 #817 (T-660), COORD-151 #819, COORD-152 #820 (T-673),
-  COORD-153 to COORD-156 #821 to #824 (T-682, T-684, T-687, T-688), COORD-158 to COORD-169 #826 to #830 and #864 to
-  #870, COORD-130 #760, COORD-145 #803 (ask 2), COORD-170 to COORD-174 (#883 to #887), and COORD-176 #899 (a second path of the watchers).
+- podcrates (asks not in `v0.89.0`): COORD-148 #816 (asks 2 and 3: T-635, T-654), COORD-151 #819, COORD-152 #820
+  (T-673), COORD-154 to COORD-156 #822 to #824 (T-684, T-687, T-688), COORD-130 #760, COORD-145 #803 (ask 2),
+  COORD-170 to COORD-174 (#883 to #887), COORD-176 #899, COORD-179 #908 and COORD-180 #909.
 - Each other blocked entry names who must act in its `## Blocker`.
