@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::anyhow;
-use pod_session::client::{self, Found, Outcome};
+use pod_session::client::{self, ClientError, Found, Outcome};
 use pod_session::keep::Keeper;
 use pod_session::record::RefuseCode;
 use pod_session::resume;
@@ -179,8 +179,8 @@ pub fn expired(end: &End, window: Duration) -> Option<ResumeExpired> {
     Some(ResumeExpired { window, reason })
 }
 
-/// The far end opened no resumable session: `pod-session` would pass the
-/// bytes as they are, with no resume (T-701, GitHub #837). `first` is the
+/// The far end opened no resumable session: `pod-session` gives
+/// `ClientError::NoLayer` for it (T-701, GitHub #837). `first` is the
 /// first byte of the far end; `None` when it sent nothing in
 /// `client::FIRST_BYTE_WAIT` or closed the carrier. Exit 69.
 fn no_layer(first: Option<u8>) -> anyhow::Error {
@@ -228,13 +228,18 @@ impl Session {
         Fut: Future<Output = Next<C>> + Send + 'static,
         N: FnMut(Note) + Send + 'static,
     {
-        let layer = settings(window);
-        let client = client::start(first, Ask::New, layer, &mut OsEntropy)
-            .await
-            .map_err(failure)?;
-        if let Found::Plain { first } = client.found() {
-            return Err(no_layer(*first));
-        }
+        // The dialer needs the layer: a far end with none is
+        // `ClientError::NoLayer` (PodUtils/podcrates@T-2055), not a link with
+        // no resume (T-701).
+        let layer = Settings {
+            require_layer: true,
+            ..settings(window)
+        };
+        let client = match client::start(first, Ask::New, layer, &mut OsEntropy).await {
+            Ok(client) => client,
+            Err(ClientError::NoLayer(Found::Plain { first })) => return Err(no_layer(first)),
+            Err(e) => return Err(failure(e)),
+        };
         let (app, app_end) = tokio::io::duplex(PIPE);
         let task = tokio::spawn(async move {
             resume::run(client, app_end, connect, note, &mut OsEntropy).await

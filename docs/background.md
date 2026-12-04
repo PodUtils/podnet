@@ -188,10 +188,11 @@ sudo podnet service remove web
 * `--print-unit` prints the unit and writes nothing. It needs no root. A
   binary under `/home`, `/root` or `/run/user`, or a `--user ACCOUNT` that is
   not on the host, gives a warning line on stderr, and the exit code is 0.
-* `install` and `remove` need root: with no root they exit 77, and the
-  line names the command with `sudo` (for example
-  `sudo podnet service remove web`). A host with no systemd as its service
-  manager exits 69.
+* `install` and `remove` need root: with no root they exit 77. The line of
+  `install` names the command with `sudo` (for example
+  `sudo podnet service install web ...`); the line of `remove` says
+  `run it as root (such as with sudo)`. A host with no systemd as its
+  service manager exits 69.
 * `remove` removes the unit and `/etc/podnet/NAME.env`. The state directory
   stays: a new install takes it again. A name that no service has exits 69.
 * `status` prints the unit, the state of systemd (`ActiveState`,

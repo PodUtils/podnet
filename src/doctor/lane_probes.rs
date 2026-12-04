@@ -174,6 +174,7 @@ async fn ws_exchange(
     let name = ServerName::try_from(sni.clone())
         .map_err(|_| (false, format!("the name {sni} is not a TLS name")))?;
     let mut tls = tls_check::connector(verifier, vec![b"http/1.1".to_vec()])
+        .map_err(|e| (false, e))?
         .connect(name, io)
         .await
         .map_err(|err| (true, format!("TLS failed: {err}")))?;

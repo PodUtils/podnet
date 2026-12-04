@@ -398,7 +398,7 @@ pub async fn udp_relay(
 /// The TLS of the client: the system's roots, or no check for a link that
 /// says `allow_insecure=1`.
 fn tls(link: &Link) -> Result<Arc<rustls::ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let alpn: Vec<Vec<u8>> = link.alpn.clone();
     if link.allow_insecure {
         let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())

@@ -77,7 +77,8 @@ pub fn context() -> &'static Arc<Context> {
         let mut settings = Settings::new(words);
         settings.ca_file = replacing.map(|(source, path)| CaFile::new(source, path));
         settings.extra_bundle = beside;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        // PodUtils/podcrates@T-2101: the hybrid group first.
+        let provider = Arc::new(crate::net::tls_provider());
         Arc::new(Context::new(provider, settings))
     })
 }

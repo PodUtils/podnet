@@ -38,7 +38,7 @@ fn failure(class: Class, text: impl Into<String>) -> Failure {
 /// certificate of the shape (the stock client of the gate) verifies none;
 /// the CA chain lets a caller that trusts the leaf verify it.
 pub fn self_signed(name: &str) -> Result<Arc<noq::crypto::rustls::QuicServerConfig>, Failure> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let ca_key = rcgen::KeyPair::generate()
         .map_err(|e| failure(Class::Unavailable, format!("the CA key of the shape: {e}")))?;
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new())

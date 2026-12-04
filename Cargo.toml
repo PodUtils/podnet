@@ -72,7 +72,7 @@ podnet-serve = { path = "crates/podnet-serve", version = "0.4.0-beta.23" }
 podnet-vnet = { path = "crates/podnet-vnet", version = "0.4.0-beta.23" }
 # TLS of PodUtils/podcrates: the roots, the client configurations and the
 # split of the ClientHello, with podnet's settings (src/trust.rs), on ring.
-pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["ech"] }
+pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["ech", "hybrid"] }
 # The HTTP date of a time (the log of detach, the tests of the clock); the
 # dial, the resolver and the failures of pod-proxy.
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0" }

@@ -311,16 +311,8 @@ pub fn install(
 /// exits 69.
 pub fn remove(name: &str, places: &Places, host: &dyn Host) -> Result<Vec<String>> {
     check_name(name).map_err(|e| failure(Class::Usage, format!("{e:#}")))?;
-    // podnet gives its own line: the line of pod-unit names Windows, and
-    // podnet runs on Linux alone (T-706).
-    if !host.admin() {
-        return Err(failure(
-            Class::Refused,
-            format!(
-                "podnet service remove changes the services of the host: run it as root (sudo podnet service remove {name})"
-            ),
-        ));
-    }
+    // pod-unit checks root first, in the words of Linux
+    // (PodUtils/podcrates@T-1971).
     // Only the name and the mark of the unit count for a removal.
     let unit = Unit::new(&unit_name(name), Path::new("/podnet"), MARK).system(None);
     let mut done =

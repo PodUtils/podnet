@@ -194,7 +194,7 @@ pub async fn bind(listen: &str) -> Result<(TcpListener, SocketAddr)> {
 /// The TLS of the listener: what `served` holds at each handshake, with
 /// ALPN `http/1.1` for a visitor and `acme-tls/1` for the CA.
 pub fn acceptor(served: Arc<Served>) -> Result<TlsAcceptor> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::tls_provider());
     pod_tls::server::acceptor_for(provider, served, &[HTTP1, ACME_TLS_1])
         .map_err(|e| exit::fault(Fault::Config, anyhow::anyhow!("the TLS of --acme: {e}")))
 }

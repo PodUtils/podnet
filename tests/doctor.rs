@@ -425,7 +425,7 @@ fn doctor_json_keys_are_fixed() {
     let tls = &path(&doc, "api")["tls"];
     assert_eq!(
         keys(tls),
-        ["detail", "issuer", "status", "verdict"],
+        ["detail", "issuer", "key_exchange", "status", "verdict"],
         "{all}"
     );
 }

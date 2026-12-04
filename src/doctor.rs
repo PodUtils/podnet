@@ -237,6 +237,21 @@ pub struct TlsResult {
     pub verdict: Verdict,
     pub issuer: Option<String>,
     pub detail: String,
+    /// The key exchange of a handshake that ended: `X25519MLKEM768
+    /// (hybrid)` or `X25519 (classical)` (`pod_tls::groups::Taken`).
+    pub exchange: Option<pod_tls::groups::Taken>,
+}
+
+impl TlsResult {
+    /// The lines of the text report: the verdict, then the key exchange of
+    /// a handshake that ended (PodUtils/podcrates@T-2101).
+    pub fn lines(&self) -> String {
+        let mut out = format!("    tls {}: {}\n", self.verdict.name(), self.detail);
+        if let Some(taken) = &self.exchange {
+            out.push_str(&format!("    key exchange {taken}\n"));
+        }
+        out
+    }
 }
 
 /// One leg and its verdict.
@@ -416,7 +431,7 @@ impl Report {
                 out.push_str(&format!("    {}\n", p.detail));
             }
             if let Some(tls) = &p.tls {
-                out.push_str(&format!("    tls {}: {}\n", tls.verdict.name(), tls.detail));
+                out.push_str(&tls.lines());
             }
         }
         out.push_str(&format!(

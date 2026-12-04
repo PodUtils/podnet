@@ -22,7 +22,11 @@ check gives `ok`, `fail` or `unknown`.
   a TCP reset) is an answer, not a loss;
 * TLS on each open path: the issuer, and if the chain ends at the roots that
   podnet expects. A proxy that answers 200 and then sends no byte, and a proxy
-  that terminates TLS, are named;
+  that terminates TLS, are named. A handshake that ends gives one more line,
+  the key exchange: `key exchange X25519MLKEM768 (hybrid)` (post-quantum) or
+  `key exchange X25519 (classical)`. podnet offers the hybrid group first and
+  an X25519 share in the same hello, so a peer that does not know the hybrid
+  group takes X25519 with no retry;
 * names and addresses: if the proxy allows one and refuses the other;
 * UDP 7844: one QUIC packet (answered, refused or unknown);
 * NAT: the class of the NAT of this host (`pod-natprobe`, the profile `Fast`, the
@@ -198,7 +202,7 @@ removed or renamed. A consumer ignores a key that it does not know. The tests pi
 | `roads` | `direct`, `warp` and `relay`, each with `verdict`, `status` and `reason`. |
 | `lanes` | Seven egress lanes: `tunnel_quic`, `tunnel_http2`, `tunnel_quic_warp`, `masque_tcp443`, `masque_udp443`, `ws_upgrade` and `proxy`, each with `verdict`, `ms` and `reason`. |
 | `legs` | `quic`, `http2`, `quic+warp` and `http2+relay`, each with `verdict`, `status` and `reason`. |
-| `paths` | One object for each TCP path: `id`, `target`, `via`, `verdict`, `detail`, `samples` (loss, best, median, p95, jitter), `tls` and `dns`. |
+| `paths` | One object for each TCP path: `id`, `target`, `via`, `verdict`, `detail`, `samples` (loss, best, median, p95, jitter), `tls` and `dns`. `tls.key_exchange` is `null`, or the `group` (`X25519MLKEM768 (hybrid)`) and its `kind` (`hybrid` or `classical`) of a handshake that ended. |
 | `clock`, `git`, `ssh_relay`, `proxy`, `udp` | The clock, the installed git, the SSH relay, the proxy of the run and the UDP 7844 probe. |
 | `derp` | derper's probe of the DERP servers: `verdict`, `status`, `server` (the first server that answered, or null), `fleet` (its fleet, or null for a server of your own), `ms` (its round trip, or null), `answered` (a count), `probed` (each `HOST:PORT` that got a probe) and `detail`. It does not change `ok`. |
 | `nat` | The NAT of this host: `verdict`, `connectivity`, `mapping` and `filtering` (words such as `behind-nat` and `endpoint-independent`, or null) and `detail`. It does not change `ok`. |

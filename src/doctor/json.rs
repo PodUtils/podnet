@@ -51,6 +51,10 @@ impl Report {
                     "status": t.verdict.name(),
                     "issuer": t.issuer,
                     "detail": t.detail,
+                    "key_exchange": t.exchange.map(|k| json!({
+                        "group": k.to_string(),
+                        "kind": k.kind(),
+                    })),
                 })),
                 "dns": p.dns.as_ref().map(|d| match d {
                     Ok((addrs, took)) => json!({

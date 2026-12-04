@@ -274,19 +274,27 @@ pub fn bind_fault_of(listener: Listener, err: anyhow::Error) -> anyhow::Error {
 /// listener: the unix carrier.
 pub const CARRIER_STEP: &str = "this host refuses the TCP listener (a seccomp or LSM rule, or a policy of the host); give the unix carrier (the default: podnet link listen /PATH) (podnet net doctor)";
 
-/// The error of a TCP carrier of `link listen` (tcp, ws, h2) whose bind of
-/// `address` the host refused with `io` (GitHub #858): exit 69, the address
-/// once, the cause and the step of [`bind_step`]. Above port 1023 the step
-/// is the unix carrier ([`CARRIER_STEP`]).
-pub fn carrier_bind_fault(address: &str, io: std::io::Error) -> anyhow::Error {
+/// The error `err` of a TCP carrier of `link listen` (tcp, ws, h2) whose
+/// bind of `address` the host refused (GitHub #858): `pod-link` names the
+/// address of the command (`the tcp carrier: bind ADDRESS: CAUSE`,
+/// PodUtils/podcrates@T-1973); this adds the step of [`bind_step`], exit 69.
+/// Above port 1023 the step is the unix carrier ([`CARRIER_STEP`]). Another
+/// error stays as it is.
+pub fn carrier_bind_fault(address: &str, err: anyhow::Error) -> anyhow::Error {
+    use std::io::ErrorKind::PermissionDenied;
+    let denied = err
+        .chain()
+        .filter_map(|e| e.downcast_ref::<std::io::Error>())
+        .any(|io| io.kind() == PermissionDenied);
     let high = port_in(address).is_none_or(|port| port == 0 || port >= 1024);
-    if io.kind() == std::io::ErrorKind::PermissionDenied && high {
+    if denied && high {
+        let text = crate::exit::text(&err);
         return crate::exit::fault(
             crate::exit::Fault::Unavailable,
-            anyhow::anyhow!("binding {address}: {io}; {CARRIER_STEP}"),
+            anyhow::anyhow!("{text}; {CARRIER_STEP}"),
         );
     }
-    bind_fault(anyhow::Error::new(io).context(format!("binding {address}")))
+    bind_fault(err)
 }
 
 /// The address of a bound listener (GitHub #750): `getsockname` (`got`),
@@ -325,10 +333,19 @@ pub async fn bind_tcp(addr: std::net::SocketAddr) -> Result<tokio::net::TcpListe
     Ok(listener)
 }
 
+/// The TLS provider of podnet: ring, with the hybrid group X25519MLKEM768
+/// of `pod-tls` first (`pod_tls::crypto::hybrid_first`, feature `hybrid`;
+/// PodUtils/podcrates@T-2101). The first hello also holds an X25519 share:
+/// a peer that does not know the hybrid group takes X25519 with no retry.
+pub fn tls_provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
+    pod_tls::crypto::hybrid_first(tokio_rustls::rustls::crypto::ring::default_provider())
+}
+
+/// Install [`tls_provider`] as the provider of the process, once.
 pub fn init_crypto() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let _ = tls_provider().install_default();
     });
 }
 
@@ -433,15 +450,23 @@ mod tests {
             ("127.0.0.1:443", low),
         ];
         for (address, step) in link {
+            // The error of `pod-link`: `CarrierError::bind` with the error
+            // of the system as its source.
             let io = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-            let err = carrier_bind_fault(address, io);
-            let text = format!("{err:#}");
+            let lead = format!("the tcp carrier: bind {address}");
+            let crate_error = crate::exit::fault(
+                crate::exit::Fault::Unavailable,
+                anyhow::Error::new(io).context(lead.clone()),
+            );
+            let err = carrier_bind_fault(address, crate_error);
+            let text = crate::exit::text(&err);
             assert_eq!(
                 crate::exit::code_of(&err),
                 crate::exit::UNAVAILABLE,
                 "{text}"
             );
-            assert!(text.starts_with(&format!("binding {address}: ")), "{text}");
+            assert!(text.starts_with(&format!("{lead}: ")), "{text}");
+            assert_eq!(text.matches(address).count(), 1, "{text}");
             assert!(text.ends_with(&format!("; {}", step.unwrap())), "{text}");
             assert!(
                 !text.contains("loopback") && !text.contains("::1: "),

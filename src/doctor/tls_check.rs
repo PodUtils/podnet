@@ -1,4 +1,5 @@
 use super::*;
+use pod_tls::groups::Taken;
 
 /// A verifier that keeps the chain of the server, then asks `inner` (or
 /// accepts, with no `inner`).
@@ -132,17 +133,28 @@ pub(super) fn verifier(tls: Tls) -> Result<Option<Arc<dyn ServerCertVerifier>>, 
     Ok(Some(v as Arc<dyn ServerCertVerifier>))
 }
 
+/// A client configuration on the provider of podnet (the hybrid group
+/// first, PodUtils/podcrates@T-2101), not on the provider of the process: a
+/// configuration built before `init_crypto` would fix the provider of the
+/// process to another one.
+fn client_config(verifier: Arc<dyn ServerCertVerifier>) -> Result<rustls::ClientConfig, String> {
+    let provider = crate::trust::context().provider().clone();
+    Ok(rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("the TLS versions of podnet: {e}"))?
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth())
+}
+
 /// A TLS connector that asks `verifier` (the probe of the lane `ws_upgrade`).
 pub(super) fn connector(
     verifier: Arc<dyn ServerCertVerifier>,
     alpn: Vec<Vec<u8>>,
-) -> tokio_rustls::TlsConnector {
-    let mut config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(verifier)
-        .with_no_client_auth();
+) -> Result<tokio_rustls::TlsConnector, String> {
+    let mut config = client_config(verifier)?;
     config.alpn_protocols = alpn;
-    tokio_rustls::TlsConnector::from(Arc::new(config))
+    Ok(tokio_rustls::TlsConnector::from(Arc::new(config)))
 }
 
 /// One TLS handshake on the path to `target`.
@@ -151,6 +163,7 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
         verdict: Verdict::Unknown,
         issuer: None,
         detail,
+        exchange: None,
     };
     let inner = match verifier(target.tls) {
         Ok(v) => v,
@@ -159,12 +172,12 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
     let recorder = Arc::new(Recorder {
         inner,
         seen: Mutex::new(Vec::new()),
-        provider: Arc::new(rustls::crypto::ring::default_provider()),
+        provider: Arc::new(crate::net::tls_provider()),
     });
-    let mut config = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(recorder.clone())
-        .with_no_client_auth();
+    let mut config = match client_config(recorder.clone()) {
+        Ok(config) => config,
+        Err(e) => return unknown(e),
+    };
     let sni = match target.tls {
         Tls::Web | Tls::Plain => target.host.clone(),
         Tls::Edge => crate::cloudflare::h2_sni().to_string(),
@@ -200,6 +213,7 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
     let carries_nothing = || TlsResult {
         verdict: Verdict::Refused,
         issuer: None,
+        exchange: None,
         detail: format!(
             "the {} answers and carries nothing: no TLS byte came back",
             if crate::egress::proxy_for(&target.host, target.port).is_some() {
@@ -210,14 +224,19 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
         ),
     };
     match result {
-        Ok(Ok(_)) if target.tls == Tls::Masque => masque_door(issuer),
-        Ok(Ok(_)) => TlsResult {
+        // PodUtils/podcrates@T-2101: the key exchange of the handshake.
+        Ok(Ok(stream)) if target.tls == Tls::Masque => TlsResult {
+            exchange: Some(Taken::of(stream.get_ref().1)),
+            ..masque_door(issuer)
+        },
+        Ok(Ok(stream)) => TlsResult {
             verdict: Verdict::Ok,
             detail: match &issuer {
                 Some(i) => format!("issuer {i}; the chain is valid"),
                 None => "the chain is valid".into(),
             },
             issuer,
+            exchange: Some(Taken::of(stream.get_ref().1)),
         },
         Err(_) if got == 0 => carries_nothing(),
         Err(_) => unknown(format!(
@@ -241,6 +260,7 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
                     verdict: Verdict::Refused,
                     issuer,
                     detail: format!("the certificate is issued by {who}, not by a root that podnet expects; {hint}"),
+                    exchange: None,
                 }
             } else if got == 0 {
                 carries_nothing()
@@ -249,6 +269,7 @@ pub(super) async fn tls(target: &Target, timeout: Duration, gate: &scope::Gate) 
                     verdict: Verdict::Unknown,
                     issuer,
                     detail: format!("{err:#}"),
+                    exchange: None,
                 }
             }
         }
@@ -267,6 +288,7 @@ pub(super) fn masque_door(issuer: Option<String>) -> TlsResult {
             verdict: Verdict::Unknown,
             detail: "the door showed no certificate".into(),
             issuer,
+            exchange: None,
         };
     };
     let class = crate::hop::door_cert(&i);
@@ -282,5 +304,71 @@ pub(super) fn masque_door(issuer: Option<String>) -> TlsResult {
         verdict,
         detail,
         issuer,
+        exchange: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A self-signed certificate and its key, in PEM.
+    fn certificate() -> (String, String) {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let params = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        (cert.pem(), key.serialize_pem())
+    }
+
+    /// The key exchange of the handshake of the doctor (the provider of
+    /// podnet, `client_config`) with a server of each provider: the
+    /// provider of podnet takes the hybrid group, a server of ring alone
+    /// takes X25519. The line of the report names the group and its kind.
+    #[tokio::test]
+    async fn the_doctor_names_the_key_exchange_of_its_handshake() {
+        crate::init_crypto();
+        crate::test_host::need_loopback!();
+        let (cert, key) = certificate();
+        let hybrid = Arc::new(crate::net::tls_provider());
+        let classical = Arc::new(rustls::crypto::ring::default_provider());
+        let rows = [
+            (hybrid, "X25519MLKEM768 (hybrid)", "hybrid"),
+            (classical, "X25519 (classical)", "classical"),
+        ];
+        for (provider, line, kind) in rows {
+            let acceptor =
+                pod_tls::server::acceptor(provider, cert.as_bytes(), key.as_bytes(), &[]).unwrap();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let _ = acceptor.accept(tcp).await;
+            });
+            let recorder = Arc::new(Recorder {
+                inner: None,
+                seen: Mutex::new(Vec::new()),
+                provider: Arc::new(crate::net::tls_provider()),
+            });
+            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let name = ServerName::try_from("localhost").unwrap();
+            let stream = connector(recorder, Vec::new())
+                .unwrap()
+                .connect(name, tcp)
+                .await
+                .unwrap();
+            let taken = Taken::of(stream.get_ref().1);
+            assert_eq!(taken.kind(), kind, "{taken}");
+            let result = TlsResult {
+                verdict: Verdict::Ok,
+                issuer: None,
+                detail: "the chain is valid".into(),
+                exchange: Some(taken),
+            };
+            assert_eq!(
+                result.lines(),
+                format!("    tls ok: the chain is valid\n    key exchange {line}\n")
+            );
+            server.abort();
+        }
     }
 }

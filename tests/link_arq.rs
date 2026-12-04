@@ -258,18 +258,28 @@ async fn one_mebibyte_crosses_the_arq_whole_at_each_loss_up_to_one_in_twenty() {
 /// The records that the ARQ sends for 1,000 writes of 16 bytes on one
 /// stream of a link (T-689, GitHub #498 FRAME-1: "1,000 small writes
 /// produce fewer than 100 chunks"). Each row: the pause after each write,
-/// and the least and the most records. Writes with no pause share the
-/// records of the writer of the link (2026-12-03: 1 record). A pause of 1
-/// ms gives one record for each write, as the writer has no bounded delay
-/// (2026-12-03: 1000 records; T-692 asks `pod-link` for one).
+/// the linger of the writer of the link (`Settings::linger`, T-692), and
+/// the least and the most records. Writes with no pause share the records
+/// of the writer (2026-12-03: 1 record). A pause of 1 ms with no linger
+/// gives one record for each write (1000 records); a linger of 20 ms holds
+/// the writes of 20 ms in one write to the carrier.
 #[tokio::test(start_paused = true)]
 async fn the_records_of_a_thousand_small_writes() {
-    for (pause, least, most) in [
-        (None, 1u64, 99u64),
-        (Some(Duration::from_millis(1)), 1000, 1000),
+    let pause = Some(Duration::from_millis(1));
+    let linger = Duration::from_millis(20);
+    for (pause, linger, least, most) in [
+        (None, Duration::ZERO, 1u64, 99u64),
+        (pause, Duration::ZERO, 1000, 1000),
+        (pause, linger, 1, 99),
     ] {
         let (a, b) = memory::pair(memory::DEFAULT_MTU, memory::DEFAULT_DEPTH);
-        let (dialer, listener) = links(a, b, ArqSettings::default(), (Rekey::Above, Rekey::Above));
+        let s = Settings {
+            linger,
+            ..Settings::default()
+        };
+        let arq = ArqSettings::default();
+        let dialer = link_arq::over(a, Role::Dialer, arq, s, Rekey::Above).unwrap();
+        let listener = link_arq::over(b, Role::Listener, arq, s, Rekey::Above).unwrap();
         let mut s = dialer.link.open().unwrap();
         s.write_all(b"open").await.unwrap();
         let mut got = listener.link.accept().await.unwrap();
@@ -294,7 +304,7 @@ async fn the_records_of_a_thousand_small_writes() {
         let records = dialer.arq.stats().records_sent - before;
         assert!(
             (least..=most).contains(&records),
-            "pause {pause:?}: {records} records for 1000 writes"
+            "pause {pause:?}, linger {linger:?}: {records} records for 1000 writes"
         );
     }
 }

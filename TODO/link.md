@@ -3649,7 +3649,7 @@ measurement of T-689, 2026-12-03.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -3681,7 +3681,17 @@ that writes a little at a time sends one ARQ record for each write.
 cargo test -p podnet --test link_arq
 ```
 
-## Blocker
+## Done
 
-The session of PodUtils/podcrates (`pod-link`). What unblocks it: a tag of podcrates with a bounded delay in the
-writer of a link. The ask is COORD-159 (GitHub #827).
+2026-12-04, the commit of this entry, on podcrates `v0.89.0` (T-746; COORD-159, GitHub #827, answered by
+PodUtils/podcrates@T-1966: `Settings::linger`, `MAX_LINGER`).
+
+- `link listen`, `link dial` and `link connect` take `--link-linger DURATION` (`Nms` or `Ns`, 0 to 1s, default 0;
+  `CarrierArgs::link_settings`). A value out of the range exits 64 with the words of `pod-link` (`a linger of 2s: give 0
+  to 1s`). Each link of the command (the carrier, the ladder of `--resume`, the door of a listener) takes the setting.
+  `docs/link.md` ("Flags of the carriers") gives it.
+- Test: `the_records_of_a_thousand_small_writes` (`tests/link_arq.rs`) has the row: a pause of 1 ms and a linger of 20 ms
+  give 1 to 99 records (measured: 48). The row with no linger stays 1000 records. `cargo test -p podnet --test
+  link_arq`: 9 passed.
+- Test: `the_linger_of_the_link_takes_0_to_1s` (`src/cli/cmd/link/mod.rs`, nine values of the flag and the settings of
+  the link). `cargo test --bin podnet -- cmd::link::tests`: 2 passed.

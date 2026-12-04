@@ -16,7 +16,7 @@ use pod_link::Accepted;
 use podnet::carriers;
 use podnet::exit::{self, Fault};
 use podnet::identity::{AllowList, Identity};
-use podnet::link::{Link, Settings};
+use podnet::link::Link;
 use podnet::session::ladder::{self, Gate, Ladder, Rung, Say, Status};
 use podnet::session::{self, SessionEnd};
 
@@ -189,7 +189,8 @@ pub(super) async fn dial(
 ) -> Result<Dialed> {
     let Some(plan) = plan else {
         let carrier = super::open_carrier(args)?;
-        let (link, peer) = super::dial_peer(carrier, address, me, allow, via).await?;
+        let settings = args.link_settings();
+        let (link, peer) = super::dial_peer(carrier, address, me, allow, via, settings).await?;
         return Ok(Dialed {
             link,
             peer,
@@ -198,7 +199,7 @@ pub(super) async fn dial(
     };
     let ladder = Ladder::new(rungs(plan, args, me, &allow, via)?, plan.window, say())?;
     let status = ladder.status();
-    let opened = ladder::dial(ladder, plan.window, Settings::default()).await?;
+    let opened = ladder::dial(ladder, plan.window, args.link_settings()).await?;
     let (link, end) = opened.into_parts();
     match podnet::hello::dial(&link, me, allow).await {
         Ok(peer) => Ok(Dialed {

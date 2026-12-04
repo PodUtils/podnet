@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**724 entries: 0 open, 6 partial, 20 blocked, 698 done.**
+**730 entries: 0 open, 6 partial, 19 blocked, 705 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 7 | 355 | 365 |
-| P3 | 0 | 2 | 11 | 242 | 255 |
-| **All** | 0 | 6 | 20 | 698 | 724 |
+| P2 | 0 | 3 | 7 | 356 | 366 |
+| P3 | 0 | 2 | 10 | 248 | 260 |
+| **All** | 0 | 6 | 19 | 705 | 730 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -712,7 +712,7 @@ M8 Overlays, M9 Later.
 | [T-689](link.md) | P3 | S | M9 | measurement | done | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
 | [T-690](link.md) | P3 | S | M9 | feature | done | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
 | [T-691](link.md) | P3 | S | M9 | defect | done | pod-core: `http1::Exact` takes a head of its limit and 1 byte |
-| [T-692](link.md) | P3 | S | M9 | feature | blocked | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
+| [T-692](link.md) | P3 | S | M9 | feature | done | pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498) |
 | [T-693](fixes.md) | P2 | S | M5 | chore | done | live: the bench step fails when `cloudflared` gets HTTP 429 at the start of its quick tunnel |
 | [T-694](fixes.md) | P2 | S | M5 | chore | done | live: the step of the second WARP host fails when the WARP API answers HTTP 500 once |
 | [T-695](fixes.md) | P2 | S | M5 | defect | done | route: --check exits 78 for a wrong key; the help and router.md:461 say 64 |
@@ -770,3 +770,9 @@ M8 Overlays, M9 Later.
 | [T-747](fixes.md) | P2 | S | M6 | chore | done | route: the default blocks of a guest wire take the deny list of `pod_core::deny`, with no `pod-broker` |
 | [T-748](fixes.md) | P3 | S | M9 | chore | done | relay: the hosts of a long run come from `pod_relay::relay::LiveList`, with no own copy |
 | [T-749](fixes.md) | P3 | S | M9 | feature | done | status: the part `relay` lists each cached relay token with `Cache::peek_all` |
+| [T-753](fixes.md) | P2 | S | M3 | feature | done | TLS: the hybrid group X25519MLKEM768 first in the provider of podnet, and the key exchange in podnet doctor |
+| [T-754](fixes.md) | P3 | S | M3 | chore | done | link: take the words and the quick end of pod-link; remove the stopgaps of T-717, T-718, T-719 and T-723 |
+| [T-755](fixes.md) | P3 | S | M3 | chore | done | link --resume: the dialer requires the layer of pod-session; remove the check of Client::found of T-701 |
+| [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
+| [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |
+| [T-758](fixes.md) | P3 | S | M3 | chore | done | cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728 |

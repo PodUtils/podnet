@@ -140,9 +140,9 @@ impl Cover {
             site.set_server(server.clone())
                 .map_err(|e| config_fault(format!("--server: {e}")))?;
         }
-        // T-728: each fault of the script names its key and its values.
-        let script = script::load(std::path::Path::new(&config.script))
-            .map_err(|e| config_fault(format!("the cover script {}: {e}", config.script)))?;
+        // T-728: each fault of the script names the path, its key and its
+        // values.
+        let script = script::load(std::path::Path::new(&config.script)).map_err(config_fault)?;
         let mut sites = Sites::new(site.clone());
         if let Some(name) = &config.name {
             sites.insert(name.clone(), site);
@@ -594,7 +594,7 @@ pub async fn run(
     key_pem: Vec<u8>,
     cover: Arc<Cover>,
 ) -> anyhow::Result<()> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let acceptor =
         pod_tls::server::acceptor(provider, &cert_pem, &key_pem, &[pod_tls::server::HTTP1])
             .map_err(|e| config_fault(format!("the certificate or the key: {e}")))?;

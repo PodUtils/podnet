@@ -34,7 +34,7 @@ use crate::link::{self, carrier_fault, Door};
 
 /// The TLS provider of the carrier: ring, as the rest of podnet.
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(crate::net::tls_provider())
 }
 
 /// The key of this install, as the carrier takes it.

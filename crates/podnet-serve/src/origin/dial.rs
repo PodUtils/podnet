@@ -41,7 +41,7 @@ pub fn no_verify_config() -> Arc<ClientConfig> {
     static ONCE: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     ONCE.get_or_init(|| {
         podnet_core::net::init_crypto();
-        let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+        let provider = Arc::new(podnet_core::net::tls_provider());
         let config = ClientConfig::builder()
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoVerify(provider)))

@@ -419,7 +419,7 @@ async fn open(link: &Link, endpoint: &noq::Endpoint) -> Result<Connection> {
 }
 
 fn tls(link: &Link) -> Result<Arc<rustls::ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::net::tls_provider());
     let alpn = vec![ALPN.as_bytes().to_vec()];
     if link.allow_insecure {
         let mut config = rustls::ClientConfig::builder_with_provider(provider.clone())

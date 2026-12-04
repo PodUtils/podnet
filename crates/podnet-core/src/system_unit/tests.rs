@@ -423,11 +423,13 @@ fn the_line_of_no_root_names_linux_only() {
         &host,
         &no_env,
     );
+    // The line of install is the line of podnet; the line of remove is the
+    // line of pod-unit (PodUtils/podcrates@T-1971).
     let cases = [
         (installed.unwrap_err(), "sudo podnet service install web"),
         (
             remove("web", &places, &host).unwrap_err(),
-            "sudo podnet service remove web",
+            "run it as root (such as with sudo)",
         ),
     ];
     for (err, command) in cases {

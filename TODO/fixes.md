@@ -2930,7 +2930,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:219-239` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:26-32`.
-- `src/main.rs:164` allows `--replace` without `--detach` only for `Command::Connect`.
+- `src/main.rs:167` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
 
@@ -3768,7 +3768,7 @@ cfb reads the document to qualify a host. The keys must not change within schema
 
 ## Premise
 
-- Read: `src/doctor.rs:296` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
+- Read: `src/doctor.rs:311` (`to_json`) writes `ok`, `roads`, `legs` (`leg`, `verdict`, `status`, `reason`) and `names`, and `status::stamped` adds `schema` 1 and `podnet`. No test pins the key set.
 - Read: `podnet doctor` has `--samples` and `--timeout` (`src/cli/cmd/host.rs`). It has no `--quick`. The default budget of the samples is 10 s (`Options::budget`).
 - Not measured: the time of a full run on a host with no egress.
 
@@ -3805,7 +3805,7 @@ Ask A-C-10 (P1): "A fixed JSON schema of the egress lanes for the node probe of 
 
 ## Premise
 
-- Read: `src/doctor.rs:266` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
+- Read: `src/doctor.rs:281` (`roads`) groups the legs by road. The legs have their own names, not the seven lane names. A leg has a time (`ms`) in the paths, not in the legs.
 - Read: the verdict words of the doctor are `ok`, `no` and others (`Verdict::name`). The lanes use `ok`, `fail` and `unknown`, so a map is necessary.
 - `ws_upgrade` has no probe now. `proxy` is the row of the proxy (T-184).
 
@@ -12928,7 +12928,7 @@ supervisor for the seccomp backend, no network stack for the netns backend).
 ## Premise
 
 - Read: `podnet pod` goes to `podnet_netns::main_with_args` before the command line is parsed
-  (`src/main.rs:111`). The signal handlers of `src/cli/signals.rs` do not run for it.
+  (`src/main.rs:114`). The signal handlers of `src/cli/signals.rs` do not run for it.
 - Read: the backends install no handler for SIGTERM, SIGINT or SIGHUP. The netns reaper only ignores SIGINT and SIGQUIT
   for itself (`crates/podnet-netns/src/netns/mod.rs:194`). The seccomp supervisor (`supervise_pod`,
   `crates/podnet-netns/src/seccomp/mod.rs:71`) has none. The default action ends podnet and the program stays.
@@ -13007,7 +13007,7 @@ unknown action (`"default":"allow"`) also exits 1.
 ## Premise
 
 - Read: `src/cli/cmd/runtime.rs:165` calls `Policy::load(&file)?` and gives the error no class: exit 1. The same
-  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:60` turns into exit
+  function loads `PODNET_POLICY` in `install_from_env` (`src/policy.rs:520`), which `src/main.rs:63` turns into exit
   78. Thus one loader has two classes.
 - Read: the `--help` of `rules check` says it exits 78 when a rule is unreachable. That case is right
   (`src/cli/cmd/runtime.rs:205` gives `Fault::Config`). The bad file is the other case.
@@ -13856,8 +13856,8 @@ cargo test -p podnet --test claims_docs
 - Change: `docs/host-runtime.md` gives `podnet init generate NODE --relay URL` (the sentence and the example) and
   `PODNET_POLICY=rules.json podnet bench --duration 1 https://example.net/file` (`bench` sends through
   `podnet::fetch`, which asks the policy). The test found four more faults, fixed in the same commit:
-  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:527` (`link listen` with no
-  `--allow`), `docs/link.md:528` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
+  `docs/harness.md` (a usage line with `[--json]`: now two command lines), `docs/link.md:532` (`link listen` with no
+  `--allow`), `docs/link.md:533` (`link dial` has no `--to`: now `--peer FINGERPRINT`) and `docs/serve.md:61`
   (`link connect` with `--peer` and `--allow`, which clap refuses together: now `--allow hub.allow`).
   `scripts/doc-commands.txt` has the new hashes of the five blocks (same classes).
 - Test: `each_command_of_a_document_parses` (`src/cli/help_tests.rs`). The extraction is the one of
@@ -13868,7 +13868,7 @@ cargo test -p podnet --test claims_docs
   each with its reason. The documents have 311 lines.
 - Control: on the documents before the fix the test fails with 6 lines: `docs/harness.md:8` (unexpected argument
   `[--json]`), `docs/host-runtime.md:114` (unexpected argument `--node`), `docs/host-runtime.md:142`
-  (unrecognized subcommand `fetch`), `docs/link.md:527` (required `--allow`), `docs/link.md:528` (unexpected
+  (unrecognized subcommand `fetch`), `docs/link.md:532` (required `--allow`), `docs/link.md:533` (unexpected
   argument `--to`), `docs/serve.md:61` (`--peer` cannot be used with `--allow`).
 - `cargo test -p podnet each_command_of_a_document_parses`: 1 passed. `cargo test -p podnet --test claims_docs`:
   3 passed. `python3 -I scripts/doc-commands.py --check`: 135 blocks, each with a class.
@@ -13986,7 +13986,7 @@ Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
   quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:178`: "69 when a service or a
   network path is not available (no edge leg worked)".
-- `docs/doctor.md:58` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
+- `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
 
 `bench` has the same case ("no request worked": exit 1). Also, `podnet doctor --help` lists the legs "quic, http2,
@@ -13996,7 +13996,7 @@ the relay leg works gives exit 0.
 ## Premise
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
-  `Report::ok` (`src/doctor.rs:298`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
+  `Report::ok` (`src/doctor.rs:313`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
@@ -14012,7 +14012,7 @@ the relay leg works gives exit 0.
 1. `src/manual/facts.rs:222` and `docs/cli.md:178` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -14208,7 +14208,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 ## Premise
 
 - Read: `src/cli/opts.rs:329` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
-  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:111`),
+  command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:114`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
 - The code is podnet's own. Not measured: whether the pod uses the pins at all (the manual says "all commands").
@@ -15013,7 +15013,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
-`src/cli/cmd/link/mod.rs:534`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
+`src/cli/cmd/link/mod.rs:569`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
@@ -19281,7 +19281,7 @@ refused connect on the loopback in `each_failed_connect_names_its_cause_once` st
 
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
-**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:837` to `docs/link.md:838`: a dialer with `--resume` and a listener without it do not start.
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:841` to `docs/link.md:842`: a dialer with `--resume` and a listener without it do not start.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19524,7 +19524,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
-**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:834`: a window out of the range exits 64 with one line.
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:838`: a window out of the range exits 64 with one line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19604,7 +19604,7 @@ cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
-**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:165` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
+**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:169` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19982,7 +19982,7 @@ Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_eac
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1293`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1297`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20004,7 +20004,7 @@ The UDP carriers do not read the ICMP port unreachable of a connected UDP socket
 
 ## Approach
 
-1. `src/link_keyed/reach.rs`: beside the dial of `quic` and `udp` (`link_keyed::raced`), a UDP socket connected to the
+1. src/link_keyed/reach.rs: beside the dial of `quic` and `udp` (`link_keyed::raced`), a UDP socket connected to the
    address of the listener sends one empty datagram, up to three times in 1.4 s. ECONNREFUSED ends the dial at once with 69
    and `no listener answers at ADDRESS: check the address and the port, ...`; ENETUNREACH and EHOSTUNREACH (on `connect`,
    `send` or `recv`) end it with 69 and `no route reaches ADDRESS: ...`. A listener drops the empty datagram (QUIC and the
@@ -20131,7 +20131,7 @@ cargo test -p podnet-core each_listener_has_a_row
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 
-**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:861`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:865`: `handover from tcp to ws after LOSS: N bytes sent again`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20415,7 +20415,7 @@ the exit 64 for `wg:FILE` and `wg serve`. Test:
 (11 rows: 575, 576, 9000, 9001, 65535, 70000, text).
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
-**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1231` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1216` cannot run with the documents only.
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1235` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1220` cannot run with the documents only.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -21563,3 +21563,345 @@ cargo test -p podnet --lib -- status::relay
 min`), and a token file of mode 0644 (passed over); no token text is in the document. Plant: with the keys of the
 process only, the row of `other.example` fails. `cargo test --lib status::relay`: 2 passed. `docs/cli.md` names the
 key.
+
+# T-753: TLS: the hybrid group X25519MLKEM768 first in the provider of podnet, and the key exchange in podnet doctor
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), "Each consumer of pod-tls": "pod-tls
+(PodUtils/podcrates@T-2101): `pod_tls::crypto::hybrid_first(provider)` (feature `hybrid`) puts X25519MLKEM768 first in a provider of ring.
+podnet, podvm, podrunner: turn on the feature `hybrid` and give
+`Arc::new(pod_tls::crypto::hybrid_first(rustls::crypto::ring::default_provider()))` to the context." And: "pod-tls
+(PodUtils/podcrates@T-2101): `Context::group_taken(name)` and `pod_tls::groups::Taken::of(conn)` name the key exchange \"hybrid\" or
+\"classical\". podssh doctor and podnet doctor: show this line."
+**Category:** feature
+**Milestone:** M3
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each TLS client and server of podnet runs on the provider of ring, which has no post-quantum group. A key exchange that
+a recorder keeps now can be broken later. `pod-tls` `v0.89.0` gives the hybrid group X25519MLKEM768 for a provider of
+ring, and the name of the group of a connection.
+
+## Premise
+
+- Read: the module `crypto::hybrid` (`hybrid_first`) and `groups` (`Taken`) of `pod-tls` (podcrates `v0.89.0`), the
+  release notes of `v0.89.0` (the test target tls_hybrid of pod-tls: the pure provider and ring, each direction, a HelloRetryRequest, Go's
+  `crypto/tls`).
+- podnet built `rustls::crypto::ring::default_provider()` at eleven places outside the tests: the shared `Context`
+  (`crates/podnet-core/src/trust.rs`), the provider of the process (`net::init_crypto`), the carriers `tcp` and `trojan`,
+  the cover, the roads `juicity` and `tuic`, the stand-in of WARP over HTTP/3, the doctor, and the ACME listener and the
+  origin of `podnet-serve`.
+- The doctor built its client with `ClientConfig::builder()`, the provider of the process. A configuration that a
+  command builds before `init_crypto` fixes the provider of the process to another one (measured: the test below gave
+  `classical` with a hybrid server when other tests ran first).
+
+## Approach
+
+1. The feature `hybrid` of `pod-tls` in `Cargo.toml` and `crates/podnet-core/Cargo.toml`.
+2. `net::tls_provider()` gives `hybrid_first(ring)`. `init_crypto` installs it; `main` calls `init_crypto` before any
+   command. Each production place takes `tls_provider()`; the tests keep ring.
+3. The doctor builds its clients on the provider of the `Context`. `TlsResult::exchange` holds the `Taken` of a
+   handshake that ended; the text report gives `key exchange GROUP (KIND)` under the line `tls`, and `--json` gives
+   `tls.key_exchange` (`group`, `kind`).
+4. A table test: the client of the doctor against a server of each provider.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- doctor::
+```
+
+## Done
+
+2026-12-04, the commit of this entry. podnet offers X25519MLKEM768 first, with an X25519 share in the same hello, in
+each TLS client and server; `podnet doctor` names the key exchange of each handshake.
+
+- Test: `doctor::tls_check::tests::the_doctor_names_the_key_exchange_of_its_handshake` (`src/doctor/tls_check.rs`): a
+  server on the provider of podnet gives `key exchange X25519MLKEM768 (hybrid)`, a server on ring alone gives `key
+  exchange X25519 (classical)`. `cargo test -p podnet --lib -- doctor::`: 45 passed.
+- Control: with `tls_provider()` as ring alone, the row of the hybrid server fails (`left: "classical", right:
+  "hybrid"`).
+- `docs/doctor.md` gives the line and the JSON key (within schema 1).
+
+# T-754: link: take the words and the quick end of pod-link; remove the stopgaps of T-717, T-718, T-719 and T-723
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answers of COORD-165, COORD-167 and
+COORD-169 of podnet (GitHub #866, #868, #870): "the TCP carriers of `pod-link` (`tcp`, `ws`, `h2`, `poll`, `s3`, `imap`,
+`smtp`) report `available` as true on a host that refuses a bind: their probe does no bind. A listen that cannot bind
+gives `bind ADDRESS: ERROR` with class 69. Remove the stopgap of T-723 (the second bind after exit 69): `link listen`
+names the address of the command." And: "a refused key names the key one time (`SHA256:`), the source is
+`pod_tls::peer::Refusal`; a failure of the way out is the direct source and keeps its stage (`dns`: \"resolve TARGET
+through LABEL\"); a udp or quic dial with no way out ends at once at an ICMP error, a refused port is `NotFound` (66); a
+bad preface always gives the `Protocol` line. podnet: remove the cut of the cause and the dns tag of `fault_at`
+(`src/link/words.rs`), remove the probe of src/link_keyed/reach.rs, map 66 where you expected a timeout; keep the map
+of `Protocol` to 69 in `src/hello.rs`."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+podnet had four stopgaps for the words of `pod-link` `v0.87.0`:
+
+- T-723: after exit 69 of a TCP carrier of `link listen`, podnet bound the address a second time to name it.
+- T-719: `link::fault_at` cut the cause of a refused key and gave a line of podnet; it read the address of the peer from
+  the words of `pod-link` (`words::address_in`).
+- T-717: `link::fault_at` put a failure of the stage `dns` inside the source of a carrier error at the hop `dns`.
+- T-718: `link_keyed::reach` sent empty datagrams from a connected socket beside each `quic` and `udp` dial.
+
+`pod-link` `v0.89.0` does each of these.
+
+## Premise
+
+- Read: the modules `carrier`, `pin`, `reach`, `quic` and `loopback` of `pod-link` (podcrates `v0.89.0`), `src/link.rs`,
+  `src/link/words.rs`, `src/link_keyed.rs`, `src/cli/cmd/link/mod.rs`, `crates/podnet-core/src/net.rs`.
+- podnet maps the class `NotFound` of a carrier to 69 (`link::fault_of`), so a refused port of `quic` and `udp` stays exit
+  69, as `docs/link.md` says; no row expected a timeout.
+- `src/hello.rs` keeps the map of `Protocol` to 69.
+- Measured: on `quic`, the listener gets a refusal of its key whose source is the reason of the close of the dialer. That
+  reason holds the Debug form of the TLS error of the dialer (`invalid peer certificate: Other(OtherError(Unpinned(...)))`)
+  and the key again.
+
+## Approach
+
+1. `link listen` (#866): `tcp_bind_words` binds no address. `net::carrier_bind_fault` adds the step of podnet (the unix
+   carrier above port 1023, privilege below) to the line of `pod-link`.
+2. `link::fault_at` (#868): with a next step (`words::step`: a refused key, or an ICMP error of the peer), the line is the
+   line of `pod-link` with no ` (os error N)`, `; ` and the step (`words::Stepped`; `Stepped::cause` keeps the carrier
+   error). A refusal of the key of this end names no source (the reason of the close of the peer on `quic`). A refused key
+   exits 77, an ICMP error 69. With no step, the carrier error is the cause as it is: a failure of the stage `dns` gives
+   exit 68 with no tag of podnet. `words::address_in` goes.
+3. `link_quic::dial` and `link_udp::dial` call the carrier alone; `link_keyed::raced` and src/link_keyed/reach.rs go.
+4. The listener logs a failed accept with `exit::text`.
+5. The tests read the key in the `SHA256:` form and the step words.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- net::
+cargo test -p podnet --lib -- link::words
+cargo test --features release --test link_carrier_words
+cargo test --features release --test link_tcp --test link_ws --test link_h2 --test link_quic --test link_udp
+```
+
+## Done
+
+2026-12-04, the commits of this entry. podnet binds no address a second time, cuts no cause of a refused key of the pin,
+tags no stage, and sends no probe datagram.
+
+- Test: `a_refused_bind_gives_one_text_in_each_command` (`crates/podnet-core/src/net.rs`): the rows of `link listen`
+  start with the line of `pod-link`, name the address once, and end with the step. `cargo test -p podnet-core --lib --
+  net::`: 9 passed.
+- Test: `link::words::tests::each_fault_of_a_carrier_gets_its_step` (seven rows).
+- Test: `tests/link_carrier_words.rs` (`cargo test --features release --test link_carrier_words`): 3 passed, the row with
+  no route included (`unshare -rn`). `an_unpinned_key_gives_one_line_with_the_key_once`: the key of the peer one time, the
+  key of this end at most one time, no Debug form, the step, on `tcp`, `ws`, `h2`, `quic` and `udp`.
+  `a_closed_port_exits_69_at_once_on_the_udp_carriers`: exit 69 in less than 2 s, one line, no `os error`.
+  `a_name_that_does_not_resolve_exits_68_on_each_carrier`: exit 68 with the step `--resolve HOST=IP`.
+- Control: with no step for an ICMP error, the row of a closed port fails with `the quic carrier: the dial of
+  127.0.0.1:PORT: Connection refused (os error 111)`.
+- The suites `link_tcp`, `link_ws`, `link_h2` (13 passed each), `link_quic`, `link_udp`, `link_poll`, `link_sse`,
+  `link_httppoll`, `link_icmp`, `link_s3`, `link_split`, `link_dns`, `link_resume`, `link_resume_ends` and
+  `egress_policy` pass with `--features release`.
+- The cut that stays: a refusal of the key of this end names no source. The ask for `pod-link` is in the report of the
+  take.
+
+# T-755: link --resume: the dialer requires the layer of pod-session; remove the check of Client::found of T-701
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-168 of podnet (GitHub
+#869): "`pod_session::Settings::require_layer` (default `false`). With it on, `client::start` gives
+`ClientError::NoLayer(Found)` (class `Protocol`) when the far end offers no layer. podnet: for `link --resume`, set
+`require_layer: true`, give exit 69 for `NoLayer`, and remove the check of `Client::found()`. Add an arm for `NoLayer`
+in each exhaustive match on `ClientError`."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-701 read `Client::found` after `client::start` in `Session::dial`: a `Found::Plain` (a listener with no `--resume`)
+gave exit 69. A caller that forgot the check ran with no resume. `pod-session` `v0.89.0` refuses a far end with no
+layer when the settings require it.
+
+## Premise
+
+- Read: the modules `client` and the `Settings` of `pod-session` (podcrates `v0.89.0`), `src/session.rs`
+  (`Session::dial`, `no_layer`), `src/relay_reverse/resume.rs` (it keeps a `ClientError` in `CarryError::Start` and has
+  no exhaustive match on it).
+- `link dial` and `link connect` start a session with `Session::dial`.
+
+## Approach
+
+1. `Session::dial` starts the client with `require_layer: true`. `ClientError::NoLayer(Found::Plain { first })` gives
+   the line of `no_layer` (exit 69, `give --resume at both ends`); the read of `Client::found` goes.
+2. The table test of the four orders of `--resume` stays as it is.
+
+## Prove
+
+```sh
+cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `Session::dial` does not read `Client::found`; `pod-session` refuses a listener
+with no layer.
+
+- Test: `tests/link_resume_ends.rs::a_resume_mismatch_is_refused_in_both_orders` (`cargo test --test
+  link_resume_ends`): ok (4 rows).
+- Control: with `require_layer: false`, the row "listener without, dialer with" fails (exit 0, not 69).
+
+# T-756: pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-163 of podnet (GitHub
+#864): "`pod-unit`: the root check names only the current platform, and the probes run `launchctl` on macOS alone.
+Remove your own root line in `system_unit::remove` and the launchctl filter in `autostart::linux_reasons` (podnet
+T-706, T-708)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-706 gave `system_unit::remove` its own line with no root, because the line of `pod-unit` named Windows. T-708 dropped
+the reason of `launchctl` from the line of a failed probe (`autostart::linux_reasons`), because `pod-unit` probed
+launchd on Linux. `pod-unit` `v0.89.0` names the privilege of the platform that runs and probes `launchctl` on macOS
+alone.
+
+## Premise
+
+- Read: the modules `install` and `install_system` of `pod-unit` (podcrates `v0.89.0`: `need_admin`, `probe`,
+  `probe_system`), `crates/podnet-core/src/system_unit.rs`, `crates/podnet-core/src/autostart.rs`.
+- `crates/podnet-core/src/autostart.rs` is not frozen: its block in the `SOURCES` of `pod-unit` has a `taken` line.
+- The root line of `install` stays: it names the command and `podnet autostart`, and the check of the account comes
+  before it (T-705).
+
+## Approach
+
+1. `system_unit::remove` gives the check of root to `pod-unit` (`run it as root (such as with sudo)`, exit 77).
+2. `autostart::probe` gives the reasons of `pod-unit` as they are; `linux_reasons` goes.
+3. The tests keep their words checks; the test of the probe also checks the programs that it runs.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- autostart system_unit
+```
+
+## Done
+
+2026-12-04, the commit of this entry. No text of podnet filters or replaces a line of `pod-unit` for the platform.
+
+- Test: `the_line_of_no_root_names_linux_only` (`crates/podnet-core/src/system_unit/tests.rs`): install and remove
+  with no root exit 77, name `sudo`, and name no Windows, administrator, macOS or launchd; no program runs. Test:
+  `the_line_of_no_autostart_names_only_the_forms_of_linux` (`crates/podnet-core/src/autostart/tests.rs`): the real
+  probe of `pod-unit` names `systemctl --user` and `crontab -l`, and runs `systemctl` and `crontab` alone.
+- `cargo test -p podnet-core --lib -- autostart system_unit`: 16 passed.
+- `docs/background.md` gives the line of `remove`.
+
+# T-757: egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-164 of podnet (GitHub
+#865): "`Failure::said(stage, class, text, cause)` is a failure whose text says its cause in its own words:
+`Failure::chain` does not name that cause again, and the typed cause stays the direct source. Give the proxy refusal
+of your dialer with `Failure::said` and the `DialError` as the cause, then remove the stopgap in `exit::tidy` (podnet
+T-702)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-702 named the refusal of a proxy once with a parse of words in `exit::tidy` (`refusal_once`): the words of podnet
+(`the proxy P refused CONNECT to T with HTTP S: R`) and the typed cause of `pod-proxy` (`the proxy P refused CONNECT
+T: S R`) are two forms of one refusal. `pod-core` `v0.89.0` has `Failure::said`, so the typed path can do it.
+
+## Premise
+
+- Read: the module `failure` of `pod-core` (podcrates `v0.89.0`: `Failure::said`, `chain_of`), `src/egress.rs`
+  (`dial_failure`), `crates/podnet-core/src/exit.rs` (`text_of` walked the chain itself and did not know the mark
+  of `Failure::said`).
+
+## Approach
+
+1. `dial_failure` gives a `DialError::ProxyRefused` cause with `Failure::said`.
+2. `exit::text_of` joins the chain with `pod_core::failure::chain_of`, which skips the cause of a `Failure::said`.
+3. `refusal_once` goes from `exit::tidy`.
+4. `the_502_of_a_proxy_is_named_once` builds the typed failures (said, said under a lead, a refusal with no status,
+   and a cause in other words) and checks the error line and `Failure::chain`.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- exit::
+cargo test -p podnet --lib -- fetch:: report::
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `exit::tidy` parses no refusal of a proxy; the typed path names it once.
+
+- Test: `the_502_of_a_proxy_is_named_once` (`crates/podnet-core/src/exit.rs`, four rows). `cargo test -p podnet-core
+  --lib -- exit::`: 9 passed. Test: `a_502_of_a_stand_in_proxy_is_named_once_in_the_line` (`src/fetch.rs`, a stand-in
+  proxy that answers 502). `cargo test -p podnet --lib -- fetch:: report::`: 12 passed.
+- Control: with `Failure::caused` in place of `Failure::said` in `dial_failure`, the stand-in test fails with 2
+  refusals in the line (`left: 2, right: 1`).
+
+# T-758: cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-166 of podnet (GitHub #867):
+"`pod-cover` `Script::parse` refuses an unknown key at each level. Each fault names its key, its allowed values and its
+units. Remove the wrapper in `src/cover/script.rs` (podnet T-728)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-728 added a wrapper over `pod_cover::Script::parse`: a list of the keys, a walk of the TOML for an unknown key, and
+the line of each fault. `pod-cover` `v0.89.0` refuses an unknown key (`deny_unknown_fields` at each level) and names
+the key and its values in each fault. The wrapper is now a second copy of the keys.
+
+## Premise
+
+- Read: the module `script` of `pod-cover` (podcrates `v0.89.0`), `src/cover/script.rs`, `src/cover.rs` (`Cover::load`).
+- Measured: the lines of the crate for the twelve faults of the test. An unknown key is a TOML error of four lines (the
+  place, the text of the document with a caret, the fault). A fault of a value starts with "the cover script", and
+  `Cover::load` added "the cover script PATH:" before it; a missing file named its path two times.
+
+## Approach
+
+1. `script::load` calls `Script::load`. The line of a fault is the text of the crate on one line: the first and the last
+   line of a TOML error, and the path after "the cover script". The list of the keys and the walk of the TOML go.
+2. `Cover::load` gives the line as it is.
+3. The table test keeps its twelve rows and checks the key and the values of each row.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- cover::script
+cargo test --test cover
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `src/cover/script.rs` holds no list of keys; the parser of `pod-cover` names
+each fault. A missing file names its path one time.
+
+- Test: `cover::script::tests::each_fault_of_the_cover_script_names_its_key` (twelve rows: three missing keys, two
+  empty tables, three unknown keys at each level, four bad values; each line names the path, the key and its values,
+  on one line with no caret). Test: `cover::script::tests::a_missing_cover_script_names_its_path_once`.
+- Control: with the text of the crate as it is, the rows of an unknown key held the four lines of the TOML error.
+- `cargo test -p podnet --lib -- cover::`: 6 passed.
