@@ -45,7 +45,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.22` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.23` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -55,8 +55,9 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** each entry of the black-box QA pass of `0.4.0-beta.22` (GitHub #831 to #863) is done. The take of
-   podcrates `v0.88.0` goes into `v0.4.0-beta.23`, after its black-box QA pass. Every
+2. **M5, the fixes:** each entry of the black-box QA passes of `0.4.0-beta.22` (GitHub #831 to #863) and of
+   `0.4.0-beta.23` (GitHub #874 to #880) is done. `v0.4.0-beta.23` holds the take of podcrates
+   `v0.88.0` and these fixes. Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604), and T-415 (partial: it waits for a recurrence in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-673 (the proxy stand-in of the test) is blocked on
    COORD-152 #820. T-220 is blocked (item 7); T-478 is in item 2.
