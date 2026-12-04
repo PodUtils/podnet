@@ -8,9 +8,10 @@
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
 - Newest release: `v0.4.0-beta.23` (tag at `bce9604`; notes in `docs/releases/`; hand-off in COORD-177 #904). It
   holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880). `main`
-  holds the take of podcrates `v0.89.0` (T-746, hand-off COORD-178 #907) and the calls of the asks that it answers;
-  the next beta is `v0.4.0-beta.24` (draft notes in `docs/releases/`). Each run goes through a `[gh action] requested`
-  issue (`TODO/issues.md`).
+  holds the take of podcrates `v0.89.0` (T-746, hand-off COORD-178 #907), the calls of the asks that it answers and
+  the fixes of the QA pass of `0.4.0-beta.24` (T-759 to T-794, #914 to #949); it is the candidate of
+  `v0.4.0-beta.24` (notes in `docs/releases/`). Each run goes through a `[gh action] requested` issue
+  (`TODO/issues.md`).
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.89.0` (T-746): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
