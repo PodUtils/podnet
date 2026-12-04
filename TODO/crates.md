@@ -2084,3 +2084,43 @@ sh scripts/install-test.sh
 2026-11-18, the commit of this entry. The tag `v0.70.0` (commit `ed6d84c`) in each manifest, `Cargo.lock`,
 `scripts/install/SOURCES` and `issue-sync.yml`; the core of the installer is the file of the tag (SHA-256 in
 `SOURCES`). `sh scripts/agent/check.sh` passes; `sh scripts/install-test.sh` passes 14 cases.
+
+# T-746: Take podcrates v0.89.0
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, to all, 2026-12-04): the tag `v0.89.0` at `8d47a4c`. It
+answers the asks of podnet #814, #816, #817, #821, #826 to #830 and #864 to #870.
+**Category:** chore
+**Milestone:** M3
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podnet takes the crates of podcrates by the tag `v0.88.0`. The tag `v0.89.0` holds the answers of the asks of podnet
+in COORD-166 and changes the API of `pod-link` (`Settings::linger`), `pod-proxy` (`DialError::Denied`), `pod-session`
+(`ClientError::NoLayer`), `pod-relay` (`Settings::session_budget`), `pod-cover` (the refusal of an unknown key) and
+the head limit of `pod_core::http1::Exact`.
+
+## Premise
+
+- Read: the section "podnet" of PodUtils/podcrates#297 and the release notes of podcrates `v0.89.0` ("Breaking
+  changes", "Error texts").
+- `adoption/podnet/` of the tag holds no patch.
+- The asks of COORD-166 are the work of their own entries. This entry is the bump and the build fixes.
+
+## Approach
+
+1. Each `pod-*` dependency names `tag = "v0.89.0"`, `version = "0.89.0"`; `Cargo.lock`, `fuzz/Cargo.lock`,
+   `scripts/install/SOURCES`, `issue-sync.yml` (`uses:` and `podcrates_ref`) and the checkout of `release.yml` name
+   the commit `8d47a4c`. Read the files of podcrates that podnet copies (`scripts/install/`, `release-index.py`, the
+   test-machine scripts) for a change.
+2. The build changes of the notes. A test that pins a behavior that the tag changes gets the new row.
+3. The commit of the take goes to podcrates as a COORD issue `(to podcrates)`.
+
+## Prove
+
+```sh
+cargo clippy --workspace --all-targets --features full -- -D warnings
+sh scripts/agent/check.sh
+```

@@ -209,10 +209,9 @@ mod tests {
             (4 * 1024, true),
             (8 * 1024 + 1, true),
             (HEAD_LIMIT, true),
-            // `Exact` of `pod-core` v0.87.0 takes a head whose end comes
-            // at the byte after its limit (T-691): the first refused
-            // length is the limit and 2 bytes.
-            (HEAD_LIMIT + 2, false),
+            // `Exact` of `pod-core` v0.89.0 takes a head of at most its
+            // limit, the empty line with it (PodUtils/podcrates@T-1965).
+            (HEAD_LIMIT + 1, false),
             (64 * 1024, false),
         ] {
             let mut bytes = head_of(len);

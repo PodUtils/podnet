@@ -8,7 +8,7 @@ name: issue-sync
 # an issue of an author outside the team that has no label `confirmed`.
 # Do not close an issue by hand: change the record (TODO/RULES.md).
 #
-# `uses:` names the commit of the tag v0.88.0 of podcrates
+# `uses:` names the commit of the tag v0.89.0 of podcrates
 # (scripts/check-workflows.py: each `uses:` names a commit);
 # `podcrates_ref` names the same tag. Move both at each take (T-137).
 # A dispatch is a dry run unless `dry_run` is false. A push and the daily run
@@ -35,7 +35,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: PodUtils/podcrates/.github/workflows/issue-sync.yml@ccfca29070521af2dfc9c9be78b740c8642e022d # v0.88.0
+    uses: PodUtils/podcrates/.github/workflows/issue-sync.yml@8d47a4cec6dc98db8fe13110025427caad09e035 # v0.89.0
     with:
-      podcrates_ref: v0.88.0
+      podcrates_ref: v0.89.0
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}

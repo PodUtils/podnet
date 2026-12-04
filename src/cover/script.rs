@@ -67,7 +67,10 @@ fn unknown_keys(table: &toml::Table) -> Result<(), String> {
     Ok(())
 }
 
-/// The line of a fault of `pod_cover`, with the key and its values.
+/// The line of a fault of `pod_cover`, with the key and its values. The
+/// words of `pod-cover` v0.89.0 name the key in backquotes, for example
+/// "the `split` policy" and "the `[[record_size]]` bucket"
+/// (PodUtils/podcrates@T-1974).
 fn line(error: &ScriptError) -> String {
     let split = format!(
         "[split] with min and max, the bytes of one TLS record ({MIN_RECORD} to {MAX_RECORD}, min not above max)"
@@ -94,13 +97,13 @@ fn line(error: &ScriptError) -> String {
         ScriptError::Invalid(why) if why.contains("timing distribution is empty") => {
             format!("no table timing: give one or more {timing}")
         }
-        ScriptError::Invalid(why) if why.contains("record-size") => {
+        ScriptError::Invalid(why) if why.contains("record_size") => {
             format!("record_size: {why}; give {record_size}")
         }
         ScriptError::Invalid(why) if why.contains("timing") => {
             format!("timing: {why}; give {timing}")
         }
-        ScriptError::Invalid(why) if why.contains("split policy") => {
+        ScriptError::Invalid(why) if why.contains("`split` policy") => {
             format!("split: {why}; give {split}")
         }
         ScriptError::Invalid(why) if why.contains("date") => {
