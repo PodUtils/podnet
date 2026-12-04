@@ -20744,7 +20744,7 @@ No such file or directory`. `bench` reports the DoH failure with the same CA mes
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20788,6 +20788,27 @@ does (issue 173): a variable of the host can name a file that another user canno
 cargo test --test cli a_roots_file_that_cannot_be_used_exits_78_in_each_command
 ```
 
+## Done
+
+2026-12-04. Commits `11fd2da` (the first fix and the tests), `d101d04` (row 78 of the manual in two sentences),
+`f2949ea` (the check at use, not before any work), `dab182e` (the draft notes and the llms files).
+
+- `trust::roots_fault` (called by `main` on the error of a command): when the roots of the process do not load and
+  the error names the file of `SSL_CERT_FILE`, the error is the error of the file with the class config (78), for
+  example `podnet: SSL_CERT_FILE PATH: reading the file: Permission denied`. `--ca-file` keeps its check before any
+  work. `ws::failed` gives a `Config` failure of `pod-ws` the class config (78) and the line `URL: WHY`; `connect`
+  and `connect --stdio` keep that class, and the lead does not say "does not answer". `docs/proxies.md`, the help of
+  `--ca-file`, `podnet man environment` and `podnet man exit-status` (row 78) say it.
+- Tests: `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (tests/cli/exit_codes.rs: `--ca-file` and
+  `SSL_CERT_FILE`, a missing file and a file with no certificate, over `connect`, `bench` and `status`; 12 rows;
+  `status` with `SSL_CERT_FILE` exits 0) and `a_config_failure_of_the_dial_is_78_with_its_cause` (src/ws.rs). Both
+  pass.
+- Control: on the code before the fix, the table test fails in each `SSL_CERT_FILE` row of `connect` (exit 69, "is
+  not a WebSocket URL") and `bench` (exit 1).
+- Binary, as the user `nobody` with `SSL_CERT_FILE` of a file with mode 0600 of root: `connect` and `bench` exit 78
+  with `podnet: SSL_CERT_FILE PATH: reading the file: Permission denied`; `status` exits 0.
+- `cargo test --workspace --no-fail-fast`: ok (197 test targets, 0 failed).
+
 # T-735: net proxy, net switch, net tailscale: a malformed --listen exits 1, not 64
 
 **Source:** GitHub #875 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). `podnet net proxy
@@ -20799,7 +20820,7 @@ kind of value.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20827,6 +20848,19 @@ A bad value of a listen flag gives exit 1, not the usage code 64.
 cargo test --test cli a_bad_listen_address_exits_64_in_each_command
 ```
 
+## Done
+
+2026-12-04. Commits `a77a5f4` (the fix and the test), `dab182e` (the draft notes and the llms files).
+
+- `ProxyListen::parse` takes `pod_warp::forward::Listen::parse`: a bad form is a `pod_core::Failure` of the class
+  usage, so `net proxy`, `net switch` and `net tailscale` exit 64 with the line of the value. The callers that read
+  a listen address of a file (the doors of the router) keep their own class.
+- Test: `a_bad_listen_address_exits_64_in_each_command` (tests/cli/exit_codes.rs: 11 rows over `net proxy`, `net
+  switch`, `net tailscale`, `warp proxy --listen` and `--listen-identity`, `warp forward -L`, `connect -L`,
+  `forward -L` and `serve --local`): ok.
+- Control: on the code before the fix, the rows of `net proxy` (3), `net switch` and `net tailscale` exit 1.
+- `cargo test --workspace --no-fail-fast`: ok (197 test targets, 0 failed).
+
 # T-736: pod: -r rules or --default-action reject with no upstream run the program; docs/pods.md says exit 64
 
 **Source:** GitHub #876 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). With no
@@ -20840,7 +20874,7 @@ that no rule covers then fails with `upstream for example.com:80 failed: no prox
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20878,6 +20912,22 @@ cargo test -p podnet-netns --lib a_pod_needs_an_upstream_unless_each_target_has_
 cargo test --test pod_usage a_pod_with_no_upstream_for_its_flows_exits_64_and_runs_nothing
 ```
 
+## Done
+
+2026-12-04. Commits `8ddd0d0` (the fix, the help, `docs/pods.md` and the tests), `dab182e` (the draft notes and
+the llms files).
+
+- `rules::lacks_upstream`: no `-x` (and no proxy variable) and no rule of `--default-action reject` is a usage error
+  (64). With rules, the line adds `; a target that no -r rule matches takes the -x chain (--default-action reject
+  refuses it)`. `pod --default-action reject -- true` stays legal (exit 0). The help of `-x` and `docs/pods.md`
+  (Upstreams, Rules, the exit status) state the rule. `crates/podnet-netns/src/socks.rs` (frozen) is not touched.
+- Tests: `a_pod_needs_an_upstream_unless_each_target_has_a_rule` (crates/podnet-netns/src/rules.rs, 8 rows) and
+  `a_pod_with_no_upstream_for_its_flows_exits_64_and_runs_nothing` (tests/pod_usage.rs, 6 rows: no rule, a
+  `reject`, a `direct` and a proxy rule, `--default-action allow`, `--learn`). Both pass.
+- Control: on the code before the fix, the integration test fails in the 4 rows with a rule: exit 0, and the
+  program ran.
+- `cargo test --workspace --no-fail-fast`: ok (197 test targets, 0 failed).
+
 # T-738: share and tunnel: a missing --unix socket gives exit 69 for share and exit 64 for tunnel
 
 **Source:** GitHub #878 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). `/run/api.sock`
@@ -20890,7 +20940,7 @@ has two codes.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20923,3 +20973,22 @@ example no permission on a directory) is 69: the origin cannot be reached.
 ```sh
 cargo test --test cli a_unix_origin_that_is_missing_or_not_a_socket_has_one_code
 ```
+
+## Done
+
+2026-12-04. Commits `c73e388` (the fix and the test), `f2949ea` (the check after the parse of the origin flags:
+`tunnel --url http://` stays 64), `dab182e` (the draft notes and the llms files).
+
+- `net::unix_origin` (podnet-core) checks the socket of `tunnel --unix` and of `share --mode proxy --unix`: a path
+  that does not exist exits 66 with `--unix PATH: no such socket (start the origin first)`, a path that is not a
+  socket exits 64 with `--unix PATH: not a unix socket`, another error of the path exits 69. `tunnel` runs the check
+  after the parse of its origin flags. The old rows of `tunnel --unix` (64) and `share --unix` (69) in
+  `bad_flag_values_are_usage_errors` and `share_proxy_takes_a_unix_socket` follow the new code.
+  Row 66 of the table of exit codes (`podnet_core::exit::CONTRACT`, `docs/exit-codes.md`) and
+  of `podnet man exit-status` names the socket of the origin; `docs/tunnels.md`, `docs/serve.md` and the help of
+  both flags give the codes.
+- Test: `a_unix_origin_that_is_missing_or_not_a_socket_has_one_code` (tests/cli/exit_codes.rs: `share` and `tunnel`,
+  with `--check` and with `--run-for`, a missing path and a plain file; 8 rows): ok. `cargo test --test
+  exit_contract`: ok (11 tests).
+- Control: on the code before the fix, a missing socket gives 69 for `share` and 64 for `tunnel`.
+- `cargo test --workspace --no-fail-fast`: ok (197 test targets, 0 failed).

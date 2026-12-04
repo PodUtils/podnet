@@ -569,7 +569,7 @@
 868 issue open
 869 issue open
 870 issue open
-874 issue open
-875 issue open
-876 issue open
-878 issue open
+874 issue closed
+875 issue closed
+876 issue closed
+878 issue closed
