@@ -28,7 +28,8 @@ fn the_cover_script_of_the_document_loads() {
     assert_eq!((script.split.min, script.split.max), (512, 1600));
 }
 
-/// Each missing key, unknown key and bad value: the line names the key.
+/// Each missing key, unknown key and bad value: the line names the path,
+/// the key and its allowed values (PodUtils/podcrates@T-1974).
 #[test]
 fn each_fault_of_the_cover_script_names_its_key() {
     let good = example();
@@ -46,40 +47,77 @@ fn each_fault_of_the_cover_script_names_its_key() {
         }
         out
     };
-    let cases = [
-        (good.replace("date = \"2026-10-30\"\n", ""), "no key date"),
+    // The text, then the words that the line holds: the key and its values.
+    let cases: [(String, &[&str]); 12] = [
+        (
+            good.replace("date = \"2026-10-30\"\n", ""),
+            &["has no date", "`date`", "YYYY-MM-DD"],
+        ),
         (
             good.replace("cover_version = \"1.7.2\"\n", ""),
-            "no key cover_version",
+            &["has no cover_version", "`cover_version`"],
         ),
-        (drop_table("split"), "no table split"),
-        (drop_table("record_size"), "no table record_size"),
-        (drop_table("timing"), "no table timing"),
+        (
+            drop_table("split"),
+            &["no split policy", "`split`", "16..=16384"],
+        ),
+        (drop_table("record_size"), &["`[[record_size]]`", "`count`"]),
+        (
+            drop_table("timing"),
+            &["`[[timing]]`", "`micros`", "microseconds"],
+        ),
         (
             format!("split_policy = \"none\"\n{good}"),
-            "the key split_policy",
+            &[
+                "line 1",
+                "unknown field `split_policy`",
+                "`date`, `cover_version`, `seed`, `record_size`, `timing`, `split`",
+            ],
         ),
         (
             good.replace("[split]\nmin", "[split]\npolicy = 1\nmin"),
-            "split.policy",
+            &["unknown field `policy`", "`min` or `max`"],
         ),
         (
             good.replace("micros = 2400", "delay = 2400"),
-            "timing.delay",
+            &[
+                "unknown field `delay`",
+                "`micros`, `jitter_micros`, `count`",
+            ],
         ),
-        (good.replace("2026-10-30", "30-10-2026"), "date:"),
-        (good.replace("max = 1600", "max = 20000"), "split:"),
-        (good.replace("count = 70", "count = 0"), "timing:"),
-        (good.replace("max = 640", "max = 20000"), "record_size:"),
+        (
+            good.replace("2026-10-30", "30-10-2026"),
+            &["`date` = \"30-10-2026\"", "YYYY-MM-DD"],
+        ),
+        (
+            good.replace("max = 1600", "max = 20000"),
+            &["`split` policy", "`max` = 20000", "16..=16384"],
+        ),
+        (
+            good.replace("count = 70", "count = 0"),
+            &["`[[timing]]` bucket", "`count` = 0", "1 or more"],
+        ),
+        (
+            good.replace("max = 640", "max = 20000"),
+            &["`[[record_size]]` bucket", "`max` = 20000", "1..=16384"],
+        ),
     ];
-    for (text, key) in cases {
-        let err = parse(&text).expect_err(key);
-        assert!(err.contains(key), "{key}: {err}");
-        assert!(!err.contains('\n'), "{key}: one line: {err}");
+    for (text, words) in cases {
+        let err = parse(&text).expect_err(words[0]);
+        assert!(err.starts_with("the cover script cover.toml "), "{err}");
+        for word in words {
+            assert!(err.contains(word), "{word}: {err}");
+        }
+        assert!(!err.contains('\n') && !err.contains('^'), "one line: {err}");
     }
-    let err = parse("split_policy = \"none\"\n").unwrap_err();
-    assert!(
-        err.contains("the keys are date, cover_version, seed, record_size, timing, split"),
-        "{err}"
-    );
+}
+
+/// A missing file names its path one time.
+#[test]
+fn a_missing_cover_script_names_its_path_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("none.toml");
+    let err = load(&path).unwrap_err();
+    assert_eq!(err.matches(&*path.to_string_lossy()).count(), 1, "{err}");
+    assert!(err.contains("is not there"), "{err}");
 }

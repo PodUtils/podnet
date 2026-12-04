@@ -21402,3 +21402,52 @@ cargo deny --locked check advisories licenses bans sources
 and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 writes the notices (8 lines name
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
+
+# T-758: cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-166 of podnet (GitHub #867):
+"`pod-cover` `Script::parse` refuses an unknown key at each level. Each fault names its key, its allowed values and its
+units. Remove the wrapper in `src/cover/script.rs` (podnet T-728)."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-728 added a wrapper over `pod_cover::Script::parse`: a list of the keys, a walk of the TOML for an unknown key, and
+the line of each fault. `pod-cover` `v0.89.0` refuses an unknown key (`deny_unknown_fields` at each level) and names
+the key and its values in each fault. The wrapper is now a second copy of the keys.
+
+## Premise
+
+- Read: the module `script` of `pod-cover` (podcrates `v0.89.0`), `src/cover/script.rs`, `src/cover.rs` (`Cover::load`).
+- Measured: the lines of the crate for the twelve faults of the test. An unknown key is a TOML error of four lines (the
+  place, the text of the document with a caret, the fault). A fault of a value starts with "the cover script", and
+  `Cover::load` added "the cover script PATH:" before it; a missing file named its path two times.
+
+## Approach
+
+1. `script::load` calls `Script::load`. The line of a fault is the text of the crate on one line: the first and the last
+   line of a TOML error, and the path after "the cover script". The list of the keys and the walk of the TOML go.
+2. `Cover::load` gives the line as it is.
+3. The table test keeps its twelve rows and checks the key and the values of each row.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- cover::script
+cargo test --test cover
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `src/cover/script.rs` holds no list of keys; the parser of `pod-cover` names
+each fault. A missing file names its path one time.
+
+- Test: `cover::script::tests::each_fault_of_the_cover_script_names_its_key` (twelve rows: three missing keys, two
+  empty tables, three unknown keys at each level, four bad values; each line names the path, the key and its values,
+  on one line with no caret). Test: `cover::script::tests::a_missing_cover_script_names_its_path_once`.
+- Control: with the text of the crate as it is, the rows of an unknown key held the four lines of the TOML error.
+- `cargo test -p podnet --lib -- cover::`: 6 passed.

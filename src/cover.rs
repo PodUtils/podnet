@@ -140,9 +140,9 @@ impl Cover {
             site.set_server(server.clone())
                 .map_err(|e| config_fault(format!("--server: {e}")))?;
         }
-        // T-728: each fault of the script names its key and its values.
-        let script = script::load(std::path::Path::new(&config.script))
-            .map_err(|e| config_fault(format!("the cover script {}: {e}", config.script)))?;
+        // T-728: each fault of the script names the path, its key and its
+        // values.
+        let script = script::load(std::path::Path::new(&config.script)).map_err(config_fault)?;
         let mut sites = Sites::new(site.clone());
         if let Some(name) = &config.name {
             sites.insert(name.clone(), site);
