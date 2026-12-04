@@ -46,7 +46,7 @@ pub(crate) struct ShareArgs {
     #[arg(long, conflicts_with = "unix", value_parser = clap::value_parser!(u16).range(1..))]
     port: Option<u16>,
     /// A unix socket of a local HTTP server to share (proxy mode), for a
-    /// host with no TCP listener.
+    /// host with no TCP listener. A path that does not exist exits 66.
     #[arg(long, value_name = "PATH")]
     unix: Option<PathBuf>,
     /// Require a 6-digit PIN (always on for proxy mode).
@@ -174,22 +174,8 @@ pub(crate) async fn share(args: ShareArgs) -> Result<()> {
         // Issue 204: --unix gives a unix socket origin.
         ModeArg::Proxy if args.unix.is_some() => {
             let path = args.unix.clone().expect("matched above");
-            use std::os::unix::fs::FileTypeExt as _;
-            match std::fs::metadata(&path) {
-                Ok(meta) if meta.file_type().is_socket() => {}
-                Ok(_) => {
-                    return Err(podnet::exit::fault(
-                        Fault::Usage,
-                        anyhow::anyhow!("--unix {}: not a unix socket", path.display()),
-                    ))
-                }
-                Err(err) => {
-                    return Err(podnet::exit::fault(
-                        Fault::Unavailable,
-                        anyhow::anyhow!("--unix {}: {err}", path.display()),
-                    ))
-                }
-            }
+            // GitHub #878: one check and one code with tunnel --unix.
+            podnet::net::unix_origin("--unix", &path)?;
             ShareConfig::proxy(format!("unix:{}", path.display()))
         }
         ModeArg::Proxy => {

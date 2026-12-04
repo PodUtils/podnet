@@ -25,7 +25,7 @@ pub(crate) struct TunnelArgs {
     #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
     url: Option<String>,
     /// HTTP origin on a unix socket.
-    /// Not with --config.
+    /// Not with --config. A path that does not exist exits 66.
     #[arg(long)]
     unix: Option<PathBuf>,
     /// HTTP origin on 127.0.0.1:<PORT>.
@@ -230,7 +230,14 @@ pub(crate) async fn tunnel(args: TunnelArgs) -> Result<()> {
                 origin: OriginOptions::default(),
             });
         }
-        if let Some(service) = pick_optional_service(&args).fault(Fault::Usage)? {
+        // An error with no class is a usage error; a check of the origin
+        // (--unix, GitHub #878) keeps its class.
+        let picked =
+            pick_optional_service(&args).map_err(|err| match podnet::exit::code_of(&err) {
+                podnet::exit::FAILURE => podnet::exit::fault(Fault::Usage, err),
+                _ => err,
+            });
+        if let Some(service) = picked? {
             let origin = OriginOptions {
                 no_tls_verify: args.no_tls_verify,
                 http_host_header: args.http_host_header.clone(),
@@ -365,12 +372,8 @@ fn pick_optional_service(args: &TunnelArgs) -> Result<Option<Service>> {
     }
     if let Some(path) = &args.unix {
         choices += 1;
-        use std::os::unix::fs::FileTypeExt;
-        match std::fs::metadata(path) {
-            Ok(meta) if meta.file_type().is_socket() => {}
-            Ok(_) => bail!("--unix {}: not a Unix socket", path.display()),
-            Err(err) => bail!("--unix {}: {err}", path.display()),
-        }
+        // GitHub #878: one check and one code with share --unix.
+        podnet::net::unix_origin("--unix", path)?;
         service = Some(Service::Unix(path.clone()));
     }
     if let Some(port) = args.port {

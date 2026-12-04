@@ -647,3 +647,47 @@ fn a_bad_listen_address_exits_64_in_each_command() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+/// GitHub #878 (T-738): each command with a `--unix` origin gives one code
+/// for one fault: a path that does not exist is 66 (no-input), a path that
+/// is not a socket is 64 (usage). Before, a missing socket gave 69 for
+/// share and 64 for tunnel.
+#[test]
+fn a_unix_origin_that_is_missing_or_not_a_socket_has_one_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("api.sock");
+    let file = dir.path().join("plain");
+    std::fs::write(&file, "").unwrap();
+    let commands: [&[&str]; 4] = [
+        &["share", "--mode", "proxy", "--check", "--unix"],
+        &["share", "--mode", "proxy", "--run-for", "2", "--unix"],
+        &["tunnel", "--check", "--unix"],
+        &["tunnel", "--run-for", "2", "--unix"],
+    ];
+    let mut faults = Vec::new();
+    for (path, want, words) in [
+        (&missing, 66, "no such socket"),
+        (&file, 64, "not a unix socket"),
+    ] {
+        for command in commands {
+            let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .args(command)
+                .arg(path)
+                .env_remove("PODNET_ERROR_PROGRAM")
+                .env("PODNET_EDGE", "127.0.0.1:9")
+                .env_remove("TUNNEL_TOKEN")
+                .output()
+                .unwrap();
+            let text = stderr(&out);
+            let line = format!("--unix {}: {words}", path.display());
+            if out.status.code() != Some(want) || !text.contains(&line) {
+                faults.push(format!(
+                    "{command:?} {}: exit {:?}, want {want} and {line:?}; got {text:?}",
+                    path.display(),
+                    out.status.code()
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
