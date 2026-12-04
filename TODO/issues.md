@@ -593,5 +593,16 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #911 | [gh action] requested: live on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: live 47369700707 passed | T-746 |
 | #912 | [gh action] requested: deny on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: deny 47369701368 passed | T-746 |
 | #913 | [gh action] requested: issue-sync (not a dry run) on `7b3471f` | closed: issue-sync 47369701244 passed | none |
+| #933 | [qa 0.4.0-beta.24] route: a malformed proxy host "socks5://[::1" passes `route --check` and the start (exit 0); `pod -x` and `net doctor --network` accept it too, `--proxy` refuses it | open (the black-box QA pass of 0.4.0-beta.24) | T-778 |
+| #934 | [qa 0.4.0-beta.24] route: a failed dial of a door leaves no log line, at any verbosity; the client gets only a SOCKS5 reply code | open (the black-box QA pass of 0.4.0-beta.24) | T-779 |
+| #935 | [qa 0.4.0-beta.24] pod: `--egress relay`, `--egress wg:FILE` give a misleading error; docs/egress.md says these are refused with one line that names the rule | open (the black-box QA pass of 0.4.0-beta.24) | T-780 |
+| #936 | [qa 0.4.0-beta.24] offline capture merge: a missing --secret-file exits 1; docs/offline.md says a missing file exits 66 | open (the black-box QA pass of 0.4.0-beta.24) | T-781 |
+| #937 | [qa 0.4.0-beta.24] offline spool take: says "the spool is empty" (exit 66) when the only entry is corrupt; `spool check` finds it | open (the black-box QA pass of 0.4.0-beta.24) | T-782 |
+| #938 | [qa 0.4.0-beta.24] offline replica merge: docs/offline.md gives no record format, so the example `replica merge ./a.log ./b.log` cannot be run | open (the black-box QA pass of 0.4.0-beta.24) | T-783 |
+| #939 | [qa 0.4.0-beta.24] git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found" (no flag named); --users and --push-password-file name the flag | open (the black-box QA pass of 0.4.0-beta.24) | T-784 |
+| #940 | [qa 0.4.0-beta.24] send: usage error for `podnet send` with no PATH and no --text says "<PATH>" is required; the help says [PATH] and offers --text | open (the black-box QA pass of 0.4.0-beta.24) | T-785 |
+| #941 | [qa 0.4.0-beta.24] pod doctor: the row "backend netns-kernel: fail (--backend netns-kernel only; auto does not take it)" gives no cause of the failure (labs userns-off and bind-denied) | open (the black-box QA pass of 0.4.0-beta.24) | T-786 |
+| #942 | [qa 0.4.0-beta.24] net doctor --json: the key `verdict` is a free-text sentence; docs/doctor.md says `verdict` has the same value as `status`; pod doctor --json has `verdicts` as an object | open (the black-box QA pass of 0.4.0-beta.24) | T-787 |
+| #943 | [qa 0.4.0-beta.24] service: docs/background.md do not say that `service install --print-unit` refuses a binary in /tmp (exit 78); it says only /home, /root, /run/user give a warning and exit 0 | open (the black-box QA pass of 0.4.0-beta.24) | T-788 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

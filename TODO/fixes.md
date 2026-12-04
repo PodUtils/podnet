@@ -21905,3 +21905,492 @@ each fault. A missing file names its path one time.
   on one line with no caret). Test: `cover::script::tests::a_missing_cover_script_names_its_path_once`.
 - Control: with the text of the crate as it is, the rows of an unknown key held the four lines of the TOML error.
 - `cargo test -p podnet --lib -- cover::`: 6 passed.
+
+# T-778: route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse
+
+**Source:** GitHub #933 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). A `networks:`
+entry `home: socks5://[::1` passes `podnet route --config e4.yml --check` (exit 0), and the start runs (exit 0 after
+`--run-for 3`). `podnet pod -x 'socks5://[::1' -- true` gives a warning that the upstream `[::1` does not answer
+("failed to lookup address information"), and exit 0. `podnet net doctor --network 'socks5://[::1'` gives the row
+`ok up`. `podnet update --check --proxy 'socks5://[::1'` gives `--proxy: unterminated [ in "[::1"` and exit 64. The same
+fault: `http://[::1:80` and `socks5://[::1]x:1` in `pod -x`. `docs/router.md` (The file): "a network spec that the
+start refuses exit 78 (a configuration fault, with or without `--check`)". `docs/networks.md`: "A spec that does not
+parse exits 64".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The parser of a proxy hop splits `HOST:PORT` at the last colon. It does not check the brackets of an IPv6 literal, so
+`[::1` gives the host `[:` and the port 1. The spec parser of the networks falls back to that parser, so the router, the
+pod and `net doctor` take a host that cannot exist.
+
+## Premise
+
+- Read: `crates/podnet-netns/src/upstream.rs` (`Proxy::parse`: `hostport.rsplit_once(':')` with no check of a
+  bracket), `src/networks.rs` (`kind`: when the proxy of the process refuses a URL, the hop parser decides),
+  `pod_proxy::host::split_host_port` of podcrates `v0.89.0` (it refuses an unterminated bracket and text after `]`).
+- Not measured before the entry: the exit code of each consumer. The router gives 78 for a bad network and the pod and
+  `net doctor` give 64 for a bad spec.
+
+## Approach
+
+1. `Proxy::parse` checks a host that starts with `[` with `pod_proxy::host::split_host_port`, and refuses a `]` in a
+   host that does not start with `[`. The host keeps its brackets, as before.
+2. One table test of the hop parser: the three forms of the report and the good forms.
+3. One table test of the consumers: `route --check`, `pod -x` and `net doctor --network` refuse the spec with their
+   documented code.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib -- upstream
+cargo test --test cli a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer
+```
+
+# T-779: route: a failed dial of a door leaves no log line
+
+**Source:** GitHub #934 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). A router file has
+the networks `home` (direct), `dead` (`http://127.0.0.1:1`) and `deadsocks` (`socks5h://127.0.0.1:1`), and one door for
+each. `curl --socks5-hostname` through the door of `dead` gives `curl: (97) Can't complete SOCKS5 connection to
+192.0.2.2. (1)`; through the door of `home` to a closed port it gives reply code 5. The log of the router, at the
+default level and with `-v`, holds only the start lines and the DEBUG lines of the resolver and of the rule. No line
+names the cause (the dead proxy refused the connection; the target refused). The pass prompt: each failure gives one
+error line that names each cause once and says what to do. A guest wire has a warning for a refused policy
+(`docs/router.md`); a door has none.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The operator of a router cannot see why a door refuses a flow. The SOCKS5 reply code is the only trace, and the client
+has it, not the operator.
+
+## Premise
+
+- Read: `src/router.rs` (`RouterDoor::build`: the dial of a door is `door_stats::Counting` over the way or the rules),
+  `src/router/door_stats.rs` (`Counting::dial` passes the failure up with no line), `podnet_vnet::door::Door` (it maps
+  the failure to a reply code).
+- Not measured: the count of lines under a flood of failed dials. A client that loops must not fill the log.
+
+## Approach
+
+1. `Counting` knows the listen address of its door. A failed dial writes one warning line: the door, the target, the
+   way and the failure. A door writes at most one line each second; the next line counts the lines that it held back.
+2. A table test of the dial of a door: a refused target, a dead proxy, and a burst of failures (one line, then the
+   count).
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- router::door_limit_tests
+```
+
+# T-780: pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address
+
+**Source:** GitHub #935 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet pod --egress relay -- true
+podnet pod: proxy socks5://relay needs host:port
+[exit 64]
+$ podnet pod --egress wg:/x -- true
+podnet pod: proxy port: invalid digit found in string
+[exit 64]
+```
+
+`docs/egress.md`, section `--egress`: "The relay is not a hop of a pod." and "`wg:FILE` is not a hop of a pod. ... each
+other gives one line. Use `podnet forward --network wg:FILE` or a `networks:` entry"; "A chain (`TOP over BELOW`) is not
+a hop of a pod ... gives one line." The pod reads the spec as the `HOST:PORT` of a SOCKS5 proxy. The exit code 64 is
+right.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line does not say that the spec is not a hop of a pod, and does not say what to do.
+
+## Premise
+
+- Read: `src/cli/way.rs` (`rewrite`: a `--egress` before the word pod becomes `-x`, and `pod_hops` gives the documented
+  line for the relay, `wg:FILE`, a chain, TURN, Dev Tunnels, WARP and the roads), `src/main.rs` (`podnet pod` goes to
+  `podnet_netns::main_with_args` with no check of the root), `crates/podnet-netns/src/cli.rs` (`-x`, `--proxy` and
+  `--egress` go to `Proxy::parse`).
+- Measured by the report: `podnet --egress relay pod -- true` gives the line of `pod_hops`; `podnet pod --egress relay`
+  does not.
+
+## Approach
+
+1. One function gives the refusal of a network that is not a hop of a pod. `pod_hops` uses it, and `src/main.rs` runs it
+   on each value of `-x`, `--proxy` and `--egress` of the pod before the pod parser.
+2. A table test of the words of the pod: the relay, `wg:FILE`, a chain, WARP and a road after the word pod give the line
+   of the rule and exit 64; a proxy and `direct` pass.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet -- cli::way_tests
+cargo test --test pod_usage
+```
+
+# T-781: offline capture merge: a missing --secret-file exits 1 and does not name the flag
+
+**Source:** GitHub #936 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet offline capture merge a.cap b.cap --out cm1.cap --secret-file nonexist
+podnet: nonexist: No such file or directory (os error 2)
+[exit 1]
+$ podnet offline capture merge nonexist.cap --out cm3.cap
+podnet: nonexist.cap: No such file or directory (os error 2)
+[exit 66]
+```
+
+`docs/offline.md`: "66 for a missing file"; `podnet man exit-status`: 1 is "a failure that has no other code", 66 "A
+file that must exist is missing".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A missing secret file gives the code of a failure with no class, and the line does not name `--secret-file`.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/capture.rs` (`merge` reads each `--secret-file` with `read_to_string` and gives an error
+  with no class), `src/cli/cmd/offline/mod.rs` (`store_error` maps a missing file of the store to 66, another file
+  fault to 71).
+
+## Approach
+
+1. A missing `--secret-file` is exit 66, another read fault is exit 71. The line names the flag and the path, with no
+   `(os error N)`.
+2. A table test of the files of `capture merge`: a missing input, a missing secret file, a secret file that is a
+   directory.
+
+## Prove
+
+```sh
+cargo test --test offline_capture
+```
+
+# T-782: offline spool take: "the spool is empty" (exit 66) when the only entry is corrupt
+
+**Source:** GitHub #937 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ echo x | podnet offline spool add ./sp3 ; (append the bytes "garbage" to the .entry file)
+$ podnet offline spool take ./sp3
+podnet: the spool is empty
+[exit 66]
+$ podnet offline spool check ./sp3
+./sp3/0000...entry 197 the body is 9 bytes, and the header says 2
+podnet: 1 entry does not verify
+[exit 65]
+```
+
+`docs/offline.md`: "66 for ... an empty spool"; "An entry with a bad checksum, a bad header or a bad length is a fault,
+and it is not listed by `spool list`." The same with a truncated entry. A script that reads 66 as "nothing to do" skips
+a corrupt entry and never sees exit 65.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line "the spool is empty" is false: the directory holds an entry that does not verify.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/spool.rs` (`take`: `Spool::receive` gives `None`, and the command says the spool is
+  empty), `Spool::receive` and `Spool::check` of `pod-offline` (podcrates `v0.89.0`): `receive` skips each entry that
+  does not verify; `check` lists them.
+
+## Approach
+
+1. When no entry verifies, `take` runs `Spool::check`. With a fault, it exits 65 with one line: the count of the entries
+   that do not verify and the command `podnet offline spool check DIR`. With no fault, it stays exit 66.
+2. A table test of `take`: an empty spool (66), a corrupt entry (65), a truncated entry (65), a good entry beside a
+   corrupt one (0).
+
+## Prove
+
+```sh
+cargo test --test offline_spool
+```
+
+# T-783: offline replica merge: docs/offline.md gives no record format
+
+**Source:** GitHub #938 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ echo garbage > g.log ; podnet offline replica merge g.log --out m3.log
+podnet: the replication log: a bad actor
+[exit 65]
+```
+
+`docs/offline.md`, "Replication": "A replica log is a text file, one record on each line. A record names a key, a
+value, a vector clock and the key of its actor." The example `podnet offline replica merge ./a.log ./b.log --out
+merged.log --json` cannot be run: the documents, `offline replica merge --help` and `man offline replica` do not give
+the syntax of a line, and no command writes a log. The error "a bad actor" does not say what a record is.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A user cannot make a valid input, and the error does not name the line or the form.
+
+## Premise
+
+- Read: `Record::encode` and `Record::decode` of `pod-offline` `replication` (podcrates `v0.89.0`): a line is `ACTOR
+  STAMP KEY CLOCK VALUE`, one space between the fields. ACTOR is a key of 64 hex digits (or 52 base32 characters);
+  STAMP is a decimal number; KEY and VALUE are hex; CLOCK is `ACTOR:COUNT` with commas, or empty.
+  `src/cli/cmd/offline/replica.rs` (`records_of` gives the error of the crate with no file and no line).
+
+## Approach
+
+1. `docs/offline.md` and the help of `LOG` give the form of a line and an example line that merges.
+2. The error of a bad line names the file, the line number and the form.
+3. A test: the example line of the document merges; a bad line names its file, its line and the form, exit 65.
+
+## Prove
+
+```sh
+cargo test --test offline_replica
+```
+
+# T-784: git serve: a missing --authorized-keys file gives "reading nonexist: I/O error: entity not found"
+
+**Source:** GitHub #939 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet git serve --root repos --local 127.0.0.1:18143 --ingress none --anon-read --authorized-keys nonexist --run-for 2
+podnet: reading nonexist: I/O error: entity not found
+[exit 78]
+$ podnet git serve ... --users nonexist --run-for 2
+podnet: --users: nonexist: no such file
+[exit 78]
+$ podnet git serve ... --push-user me --push-password-file nonexist
+podnet: --push-password-file: nonexist: no such file
+[exit 78]
+```
+
+The line does not name the flag, and "I/O error: entity not found" is a word of a library, not the error of the
+system.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line of a missing `--authorized-keys` file differs from the lines of the two other files of the command.
+
+## Premise
+
+- Read: `crates/podnet-serve/src/git/ssh.rs` (`read_authorized_keys` calls `AuthorizedKeys::read_file` of `ssh-key`,
+  whose error of a file is "I/O error: entity not found"), `src/cli/cmd/git_serve.rs` (the error goes up with exit 78
+  and no flag), `crates/podnet-serve/src/files/access.rs` (`Users::load` says "PATH: no such file").
+
+## Approach
+
+1. `read_authorized_keys` reads the file itself: a missing file is "PATH: no such file", another fault gives the words
+   of the system. The text goes to `AuthorizedKeys::new`. The caller adds `--authorized-keys`.
+2. A table test of the three files of `git serve`: each missing file names its flag and its path, exit 78.
+
+## Prove
+
+```sh
+cargo test --test cli each_missing_file_of_git_serve_names_its_flag
+```
+
+# T-785: send: with no PATH and no --text, the usage error says that <PATH> is required
+
+**Source:** GitHub #940 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet send --help | head -4   -> "Usage: podnet send [OPTIONS] [PATH]" and the option --text <TEXT>
+$ podnet send
+error: the following required arguments were not provided:
+  <PATH>
+Usage: podnet-x86_64-unknown-linux-musl send <PATH>
+[exit 64]
+```
+
+The help of `send`: "--text <TEXT> Send this text in place of a file", and PATH is optional in the usage line. The
+error and its usage line say that PATH is required and hide `--text`. The exit code 64 is right.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The usage error of `send` names one of the two forms of the command.
+
+## Premise
+
+- Read: `src/cli/cmd/transfer.rs` (`SendArgs`: `path` has `required_unless_present = "text"` and `conflicts_with =
+  "text"`; clap then names `<PATH>` alone).
+
+## Approach
+
+1. A required group of `PATH` and `--text`, one of the two: the usage line and the error give `<PATH|--text <TEXT>>`.
+2. A table test of the usage errors of `send`: no argument names the two forms; `PATH` with `--text` is a conflict; each
+   exits 64.
+
+## Prove
+
+```sh
+cargo test --test cli the_usage_error_of_send_names_path_and_text
+```
+
+# T-786: pod doctor: the row of netns-kernel gives no cause of a fail
+
+**Source:** GitHub #941 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). Labs userns-off and
+bind-denied (podlab 0.89.0).
+
+```text
+$ podlab run userns-off -- podnet pod doctor
+podnet pod: backend netns:   fail (unshare(NEWUSER|NEWNET): Operation not permitted (os error 1))
+podnet pod: backend seccomp: ok
+podnet pod: backend netns-kernel: fail (--backend netns-kernel only; auto does not take it)
+[exit 0]
+```
+
+On a plain host the row is "ok (--backend netns-kernel only; auto does not take it)". The text in the brackets is the
+same note for ok and for fail. It does not name the cause (no user namespace; a refused TCP connect).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A user cannot tell why the netns-kernel backend fails.
+
+## Premise
+
+- Read: `crates/podnet-netns/src/doctor.rs` (`doctor`: `netns_kernel` is the netfilter probe and the verdict of
+  netns; the row prints only the note), `crates/podnet-netns/src/nfprobe.rs` (the detail of the netfilter probe).
+
+## Approach
+
+1. One function gives the row: the verdict, then the cause of a fail (the netns backend cannot start: its reason; or
+   the detail of the netfilter probe), then the note.
+2. A table test of the row: each pair of the two conditions.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib -- doctor
+```
+
+# T-787: net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status
+
+**Source:** GitHub #942 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ podnet net doctor --json | python3 -c '...print(list(d)); print(d["verdict"]); print(d["probes"][0])'
+['probes', 'verdict', 'schema', 'podnet']
+podnet-vnet: not needed: this host allows AF_INET bind, listen and connect, so programs use real addresses (podnet pod doctor tests the backends of podnet pod)
+{'probe': 'unshare(CLONE_NEWUSER)', 'status': 'ok', 'detail': 'allowed'}
+$ podnet pod doctor --json   -> keys schema, podnet, capabilities, verdicts{netns,seccomp,any}, ... (capabilities[].verdict is "ok"/"fail")
+```
+
+`docs/doctor.md`: each check gives `ok`, `fail` or `unknown` ("the words of `podnet net doctor`"). "In `--json`, the key
+is `status`; the key `verdict` has the same value, for readers of the old key". The same key means the same thing in
+each command.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`verdict` is a word in `pod doctor` and `doctor`, and a sentence in `net doctor`. A row of `net doctor` has `status`
+and no `verdict`.
+
+## Premise
+
+- Read: `src/cli/cmd/net/mod.rs` (the JSON of `net doctor`: each row has `probe`, `status` and `detail`; the top key
+  `verdict` is the sentence of `podnet_vnet::doctor::verdict`), `crates/podnet-vnet/src/doctor.rs`.
+
+## Approach
+
+1. The top key `verdict` of `net doctor --json` is a word: `fail` when the virtual network is not ready, else `ok`. The
+   new key `summary` holds the sentence. Each row has `verdict` with the value of `status`.
+2. `docs/doctor.md` gives the keys. A line under `## Breaking` of the draft notes.
+3. A table test over `pod doctor --json` and `net doctor --json`: each `verdict` is a word of the set.
+
+## Prove
+
+```sh
+cargo test --test net_doctor_spec each_verdict_of_a_doctor_is_a_word
+```
+
+# T-788: docs/background.md: service install refuses a binary in /tmp, and the page does not say it
+
+**Source:** GitHub #943 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04).
+
+```text
+$ /tmp/qaB24/pn-home service install web --print-unit -- tunnel --url http://x
+podnet: /tmp/qaB24/pn-home is in /tmp, which the host clears at a reboot or a logout: copy podnet to a lasting place (for example ~/.local/bin or /usr/local/bin) first
+[exit 78]
+$ /home/ubuntu/pn service install web --print-unit -- tunnel --url http://x
+podnet: warning: /home/ubuntu/pn is under /home/, which ProtectHome=tmpfs hides from the service: copy podnet to /usr/local/bin first   (unit printed, exit 0)
+```
+
+`docs/background.md`, "A system service": "`--print-unit` prints the unit and writes nothing. It needs no root. A binary
+under `/home`, `/root` or `/run/user` ... gives a warning line on stderr, and the exit code is 0." The rule of `/tmp` is
+in the section of autostart only.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The section of the system service does not give the refusal of a binary in a directory that the host clears (exit 78,
+also with `--print-unit`).
+
+## Premise
+
+- Read: `crates/podnet-core/src/autostart.rs` (`lasting_binary`: a binary in the temporary directory, `/tmp`,
+  `/dev/shm` or `$XDG_RUNTIME_DIR` is exit 78), `crates/podnet-core/src/system_unit.rs` (the print and the install take
+  the binary from `lasting_binary`).
+
+## Approach
+
+1. `docs/background.md`, "A system service": the binary in a directory that the host clears is exit 78, with and
+   without `--print-unit`.
+2. A table test pins the code: `--print-unit` of a copy in a cleared directory exits 78, and a copy under a home exits
+   0 with a warning.
+
+## Prove
+
+```sh
+cargo test --test cli service_print_unit_refuses_a_binary_in_a_cleared_directory
+```
