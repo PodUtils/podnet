@@ -2093,7 +2093,7 @@ answers the asks of podnet #814, #816, #817, #821, #826 to #830 and #864 to #870
 **Milestone:** M3
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2124,3 +2124,27 @@ the head limit of `pod_core::http1::Exact`.
 cargo clippy --workspace --all-targets --features full -- -D warnings
 sh scripts/agent/check.sh
 ```
+
+## Done
+
+2026-12-04, the take of podcrates `v0.89.0` (`8d47a4c`). Commit dd7b653:
+
+- Each `pod-*` names `v0.89.0`. `Cargo.lock` and `fuzz/Cargo.lock` name `8d47a4c`; `pod-tls` adds `ml-kem` and
+  `zeroize` to its dependencies, and no package is new. `cargo deny --locked check advisories licenses bans sources`
+  passes, and `cargo about generate` writes the notices with no new license.
+- `issue-sync.yml` (`uses:` and `podcrates_ref`), the checkout of `release.yml` and `scripts/install/SOURCES` name
+  `8d47a4c`. `release-index.py`, `core.sh`, `core-net.sh` and `pins.py` have the same SHA-256. `adoption/podnet/`
+  holds no patch.
+- `scripts/test-machine-test.sh` is the file of the tag (PodUtils/podcrates@T-2274); `docs/hosted-sessions.md` names
+  the commit and the new sum. `scripts/test-machine.sh` does not change.
+- The build needs no change: podnet builds `pod_link::Settings`, `pod_relay::Settings` and `pod_session::Settings`
+  with `..Settings::default()`, and has no exhaustive match on `DialError`, `SettingsError` or `ClientError`.
+- Two tests follow the tag. `link_http::tests::a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not`: 16384
+  bytes are taken, 16385 bytes are refused (PodUtils/podcrates@T-1965).
+  `cover::script::tests::each_fault_of_the_cover_script_names_its_key` failed: the words of `pod-cover` are now "the
+  `split` policy" and "the `[[record_size]]` bucket", so the line lost its key and its values. `cover::script::line`
+  reads the new words; the line does not change.
+
+The asks of COORD-166 are the work of their own entries. Checks: `cargo clippy --workspace --all-targets -- -D
+warnings` and the same with `--features full` pass. `cargo test --workspace --no-fail-fast` had one failure (the cover
+test above); it passes now.
