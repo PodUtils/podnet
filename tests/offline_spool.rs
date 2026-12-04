@@ -220,3 +220,112 @@ fn take_out_refuses_a_file_that_exists_and_keeps_the_entry() {
         "the body of T-613\n"
     );
 }
+
+/// T-737 (GitHub #877): each command that reads a spool takes a DIR that
+/// does not exist, a file in place of DIR, or a directory that it cannot
+/// read as a missing input: exit 66 with one line that names DIR, and the
+/// missing DIR is not made. An existing empty directory stays a spool with
+/// no entry.
+#[test]
+fn a_spool_directory_that_cannot_be_read_is_a_missing_input() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    state(&dir.path().join("state"));
+    let missing = dir.path().join("nonexist");
+    let file = dir.path().join("a-file");
+    std::fs::write(&file, "not a spool\n").expect("a file");
+    let empty = dir.path().join("empty");
+    std::fs::create_dir(&empty).expect("an empty directory");
+    let closed = dir.path().join("closed");
+    std::fs::create_dir(&closed).expect("a directory");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("mode 000");
+    // root reads a directory with mode 000: that row is for another user.
+    let root = unsafe { libc::geteuid() } == 0;
+    let used = dir.path().join("used");
+    let used = used.to_str().expect("a path");
+    // (the command with DIR in its place, the words after the command)
+    type Words = fn(&str, &str) -> Vec<String>;
+    let commands: [(&str, Words); 4] = [
+        ("spool check", |d, _| {
+            vec!["spool".into(), "check".into(), d.into()]
+        }),
+        ("spool list", |d, _| {
+            vec!["spool".into(), "list".into(), d.into()]
+        }),
+        ("spool take", |d, out| {
+            vec![
+                "spool".into(),
+                "take".into(),
+                d.into(),
+                "--out".into(),
+                out.into(),
+            ]
+        }),
+        ("pair accept", |d, out| {
+            vec![
+                "pair".into(),
+                "accept".into(),
+                "--spool".into(),
+                d.into(),
+                "--out".into(),
+                out.into(),
+            ]
+        }),
+    ];
+    // (the case, DIR, the exit code, the words of the line or of stdout)
+    let cases: Vec<(&str, &Path, i32, &str)> = vec![
+        ("missing", &missing, 66, "the directory does not exist"),
+        ("a file", &file, 66, "not a directory"),
+        ("closed", &closed, 66, "cannot be read (permission denied)"),
+        ("empty", &empty, -1, ""),
+    ];
+    for (n, (name, words)) in commands.iter().enumerate() {
+        for (case, path, code, said) in &cases {
+            if *case == "closed" && root {
+                continue;
+            }
+            let out = dir.path().join(format!("out-{n}-{case}"));
+            let mut args = vec!["offline".to_string()];
+            args.extend(words(path.to_str().unwrap(), out.to_str().unwrap()));
+            if *name == "pair accept" {
+                args.extend(["--used".to_string(), used.to_string()]);
+            }
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let run = podnet(dir.path(), &args)
+                .stdin(Stdio::null())
+                .output()
+                .expect("podnet");
+            let stdout = String::from_utf8_lossy(&run.stdout);
+            let stderr = String::from_utf8_lossy(&run.stderr);
+            let row = format!("{name} / {case}: {:?}\n{stdout}{stderr}", run.status);
+            if *case == "empty" {
+                // An empty spool: check and list exit 0, take 66. pair
+                // accept reads the code before the entry (no code here).
+                match *name {
+                    "pair accept" => {}
+                    "spool check" => {
+                        assert_eq!(run.status.code(), Some(0), "{row}");
+                        assert!(stdout.contains("ok: no fault"), "{row}");
+                    }
+                    "spool list" => {
+                        assert_eq!(run.status.code(), Some(0), "{row}");
+                        assert!(stdout.is_empty(), "{row}");
+                    }
+                    _ => {
+                        assert_eq!(run.status.code(), Some(66), "{row}");
+                        assert!(stderr.contains("the spool is empty"), "{row}");
+                    }
+                }
+                continue;
+            }
+            assert_eq!(run.status.code(), Some(*code), "{row}");
+            let line = format!("the spool {}: {said}", path.display());
+            assert!(stderr.contains(&line), "no line {line:?}: {row}");
+            assert_eq!(stderr.trim().lines().count(), 1, "one line: {row}");
+            assert!(!stdout.contains("ok: no fault"), "{row}");
+            assert!(!out.exists(), "no --out file: {row}");
+        }
+        assert!(!missing.exists(), "{name} made the missing spool");
+    }
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode 700");
+}

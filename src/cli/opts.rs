@@ -84,8 +84,8 @@ pub(crate) struct TunnelOpts {
     /// (url).
     #[arg(long, global = true)]
     pub(crate) json: bool,
-    /// Stay up for this many seconds instead of until Ctrl-C (it also ends
-    /// the verify of the public URL).
+    /// Stop this many seconds after the start, instead of at Ctrl-C (a start
+    /// not done then exits 124). It also ends the verify of the public URL.
     #[arg(long, global = true)]
     pub(crate) run_for: Option<u64>,
     /// Each visitor must give this user (HTTP Basic), with the password of

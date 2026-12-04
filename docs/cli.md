@@ -118,11 +118,27 @@ Stop signals: from the ready line (or the `ready` event) of a server
 command on, SIGINT (Ctrl-C), SIGTERM and SIGHUP each start the clean
 shutdown, also during the verify of the public URL and with `--run-for`.
 A stop before the `verified` event gives no `verified` event. The exit
-code is 0. A second signal during the shutdown stops podnet at once. Before
-the ready, each signal has its default action. A detached instance ignores
+code is 0. A second signal during the shutdown stops podnet at once.
+A server command (each command with `--run-for`) takes the stop signals
+also during its start, before the ready: the first signal logs
+`Ctrl-C: stopping` (or `SIGTERM: stopping`) and the command exits 0 at
+once. In a command that does one task and exits (also a server command
+with `--check` or `--stdio`), each signal has its default action. A detached instance ignores
 SIGHUP. When the parent ignores SIGHUP (`nohup`), podnet ignores it too.
 A closed stdout or stderr (a pipe whose reader exited) does not stop the
 shutdown: podnet drops a log line that it cannot write.
+
+`--run-for SECONDS` counts from the start of the command, also over the
+start: the dial of the quick-tunnel service, the edge, a relay or a peer.
+When the time ends before the command is up (its ready line), the command
+exits 124 with one line that names what the start waits for, for example
+`--run-for 5 s ended before tunnel was up; it waited for a session to
+198.41.200.53:7844 through the relay https://192.0.2.1 (for 11 s)`. During
+the start, one line each 10 s names the same step. The tests
+`a_stop_signal_during_the_start_is_a_clean_stop` and
+`run_for_ends_a_start_that_is_not_done_with_124` (`tests/start_guard.rs`)
+start `tunnel`, `share` and `connect` against a stand-in that does not let
+the start end.
 `podnet pod` gives a stop signal to its program and exits with the status
 of the program ([pods.md](pods.md)).
 

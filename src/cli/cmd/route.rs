@@ -112,7 +112,7 @@ pub(crate) struct RouteArgs {
     /// With --to: only the door at this position of the file (from 0)
     #[arg(long, value_name = "INDEX", requires = "to")]
     pub(crate) door: Option<usize>,
-    /// Stop after this many seconds.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     pub(crate) run_for: Option<u64>,
     #[command(flatten)]

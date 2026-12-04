@@ -550,5 +550,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #868 | COORD-167: pod-link: the text of a refused key, the stage of a resolution, and the faults of the UDP dial (to podcrates) | open (a COORD issue between sessions; the stopgaps of T-717, T-718 and T-719) | none |
 | #869 | COORD-168: pod-session: a client that requires the layer (to podcrates) | open (a COORD issue between sessions; the stopgap of T-701) | none |
 | #870 | COORD-169: pod-link: a dialer whose write of the preface fails reports a broken pipe, not the bytes of the peer (to podcrates) | open (a COORD issue between sessions; the stopgap of T-701) | none |
+| #877 | [qa 0.4.0-beta.23] offline spool check: a directory that does not exist gives "ok: no fault", exit 0 | closed: T-737 done (`c44e113`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-737 |
+| #879 | [qa 0.4.0-beta.23] tunnel, share: --run-for does not bound the start (84 s with --run-for 5) | closed: T-739 done (`4f061ac`, `dc8300d`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-739 |
+| #880 | [qa 0.4.0-beta.23] tunnel: SIGINT or SIGTERM during the start kills the process, exit 130 or 143, no line | closed: T-740 done (`4f061ac`, black-box QA pass of 0.4.0-beta.23, 2026-12-04; the test is in its Done section) | T-740 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

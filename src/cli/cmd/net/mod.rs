@@ -93,7 +93,7 @@ pub(crate) struct TailscaleArgs {
     /// starts tailscaled with TS_FORCE_NOISE_443=true.
     #[arg(long, value_name = "NAME")]
     tailnet: Option<String>,
-    /// Stay up for this many seconds instead of until Ctrl-C.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long)]
     run_for: Option<u64>,
 }
@@ -211,7 +211,7 @@ pub(crate) struct ProxyArgs {
     /// Port to use when a client omits one.
     #[arg(long, default_value_t = 80)]
     port: u16,
-    /// Stay up for this many seconds instead of until Ctrl-C.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long)]
     run_for: Option<u64>,
     /// Connect the stack to a switch (unix:/path or tcp://host:port) instead
@@ -263,7 +263,7 @@ pub(crate) struct SwitchArgs {
     /// send it.
     #[arg(long, value_name = "PATH")]
     switch_token_file: Option<PathBuf>,
-    /// Stay up for this many seconds instead of until Ctrl-C.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long)]
     run_for: Option<u64>,
     #[command(flatten)]

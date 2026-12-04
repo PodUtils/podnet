@@ -40,7 +40,7 @@ pub(crate) struct ServeArgs {
     /// at mode 0600.
     #[arg(long, value_name = "FILE")]
     config: PathBuf,
-    /// Stop after this many seconds.
+    /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     run_for: Option<u64>,
     /// The TCP flows of the server at one time (held SYNs and open flows).

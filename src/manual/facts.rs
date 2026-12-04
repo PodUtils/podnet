@@ -215,7 +215,7 @@ pub fn exits() -> Vec<Exit> {
     use crate::exit::*;
     let row = |code: i32, name: &str, meaning: &str| Exit::new(code, name, meaning);
     vec![
-        row(SUCCESS, "success", "The command completed. A server command (tunnel, serve, share, proxy) exits 0 when it is stopped with Ctrl-C or when --run-for ends."),
+        row(SUCCESS, "success", "The command completed. A server command (tunnel, serve, share, proxy) exits 0 when Ctrl-C stops it, also during its start. It also exits 0 when --run-for ends after it is up."),
         row(FAILURE, "failure", "A failure that has no other code. With --check: a check of an origin or of the network failed (a bad flag or configuration has its own code). podnet doctor: no leg can work on this host, or with --private-only a probe target does not answer (--offline exits 0). podnet bench: no request worked."),
         row(NO_BACKEND, "no-backend", "podnet pod and podnet warp run: no backend can run on this host, the program is not in PATH (or cannot run), or the setup of the backend failed. pod doctor gives 3 when no backend can run."),
         // EXIT_VIOLATION of podnet-netns (crates/podnet-netns/src/learn.rs).
@@ -229,7 +229,7 @@ pub fn exits() -> Vec<Exit> {
         row(TEMPFAIL, "tempfail", "The quick-tunnel service refused a provision for now (HTTP 429): the error report (PODNET_ERROR_PROGRAM) has retry_after_s. Also: the edge refused the registration of a tunnel at two starts, and asks for a retry or does not know the new quick tunnel. Also: --detach lost the pipe to the command that started it. Try again later."),
         row(NO_PERM, "no-permission", "A peer is not in the allow list of the link or of a sealed relay session (default deny). Or a peer refused the key of this end: the link, relay --seal, a PresharedKey of wg:FILE. Nothing of a service was offered to it. podnet send and receive: the code did not match at the other end (the code is spent)."),
         row(CONFIG, "config", "A configuration that cannot be used: a variable of the environment such as PODNET_EDGE, or a configuration file given with --config. Also a tunnel token or a credentials file (as a flag or as a key of the file), or a roots file of --ca-file."),
-        row(TIMEOUT, "timeout", "A time limit ended, as timeout(1) exits. --detach: the instance was not ready in --ready-timeout seconds (it is stopped). podnet send: no receiver took the code in --timeout seconds. podnet link: the hello did not end in 10 s."),
+        row(TIMEOUT, "timeout", "A time limit ended, as timeout(1) exits. --run-for ended before the server command was up: --run-for counts from the start of the command, and the line names what the start waits for. --detach: the instance was not ready in --ready-timeout seconds (it is stopped). podnet send: no receiver took the code in --timeout seconds. podnet link: the hello did not end in 10 s."),
         Exit {
             code: Code::Signal,
             name: "signal".into(),

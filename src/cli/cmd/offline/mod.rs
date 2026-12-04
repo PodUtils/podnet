@@ -124,6 +124,40 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     out
 }
 
+/// The spool at `dir` for a command that reads it (T-737, GitHub #877):
+/// `dir` must exist, be a directory and be readable, else exit 66 with one
+/// line that names it. `Spool::open` of `pod-offline` makes a directory
+/// that does not exist, so a read would see an empty spool.
+pub(crate) fn existing_spool(dir: &std::path::Path) -> Result<pod_offline::spool::Spool> {
+    let missing = |why: &str| {
+        podnet::exit::fault(
+            podnet::exit::Fault::NoInput,
+            anyhow::anyhow!("the spool {}: {why}", dir.display()),
+        )
+    };
+    match std::fs::metadata(dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Err(missing("not a directory")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(missing("the directory does not exist"))
+        }
+        Err(e) => return Err(missing(&format!("cannot be read ({})", io_words(&e)))),
+    }
+    if let Err(e) = std::fs::read_dir(dir) {
+        return Err(missing(&format!("cannot be read ({})", io_words(&e))));
+    }
+    pod_offline::spool::Spool::open(dir).map_err(store_error)
+}
+
+/// The words of `err` with no `(os error N)`.
+fn io_words(err: &std::io::Error) -> String {
+    let text = err.to_string();
+    match text.find(" (os error") {
+        Some(at) => text[..at].to_lowercase(),
+        None => text,
+    }
+}
+
 /// The next free sequence of a spool: one above its highest entry.
 pub(crate) fn next_sequence(spool: &pod_offline::spool::Spool) -> Result<u64> {
     let entries = spool.entries().map_err(store_error)?;

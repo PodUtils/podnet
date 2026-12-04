@@ -358,6 +358,7 @@ fn main() {
     ) {
         tracing::info!("{line}");
     }
+    let serving = cli::start::serving(&argv);
     let result = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -365,7 +366,9 @@ fn main() {
         .and_then(|runtime| {
             let result = runtime.block_on(async {
                 install_signals();
-                async_main(cli).await
+                // T-739, T-740: --run-for and the stop signals cover the
+                // start of a server command.
+                cli::start::guard(serving, async_main(cli)).await
             });
             // T-592: a read of stdin blocks a thread of the runtime until
             // the input ends, and a drop of the runtime waits for each such

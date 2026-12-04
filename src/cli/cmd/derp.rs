@@ -68,7 +68,7 @@ pub(crate) enum DerpCommand {
         /// the same document.
         #[arg(long)]
         json: bool,
-        /// Stop after this many seconds (a planned end: no restart).
+        /// Stop this many seconds after the start (a planned end); a start not done exits 124.
         #[arg(long, value_name = "SECONDS")]
         run_for: Option<u64>,
         #[command(flatten)]

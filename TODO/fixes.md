@@ -13414,7 +13414,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
   cause comes twice. `src/report.rs:111` has `chain_text`, which names a cause that is already in the line once. The
   rows of `--check` do not call it. The `origin` rows are the double text of `io_fail`
   (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:391`, `:401`).
-- Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:295`). hickory writes
+- Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:320`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
 - Read: `src/egress.rs:416` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
   connect to {at}` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`, `dial_error`, which strips only
@@ -13432,7 +13432,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 1. podnet: one function gives the text of an error for a row or a line (`report::chain_text`, or a new `words(&err)` that
    calls it). `src/preflight.rs` uses it for each row. A `{err:#}` in a line for the user is a fault: step 5 covers
    each row.
-2. podnet: `system_srv` (`src/tunnel.rs:295`) maps `NoRecordsFound` to one sentence: `no SRV records for NAME at the
+2. podnet: `system_srv` (`src/tunnel.rs:320`) maps `NoRecordsFound` to one sentence: `no SRV records for NAME at the
    system resolver`. It keeps no Debug form of a struct. Before that, read `pod-dns` for a lookup of SRV records
    (shared code first).
 3. podnet: `src/egress.rs:416` names the target once. The line of a dial is
@@ -13984,7 +13984,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:162`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:178`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:58` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13997,10 +13997,10 @@ the relay leg works gives exit 0.
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
   `Report::ok` (`src/doctor.rs:298`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
-  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:299`) lists three legs only.
+  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:162` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:178` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -14009,10 +14009,10 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:222` and `docs/cli.md:162` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:222` and `docs/cli.md:178` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:299`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:58` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -17787,7 +17787,7 @@ a dial failure as `pod_derp::dial::tls` gives it; `cargo test -p podnet --lib de
 
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
-**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:277-278` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
+**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:279-280` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -17863,7 +17863,7 @@ also checks that the first line names TLS; `cargo test -p podnet --lib fetch::` 
 
 # T-626: relay connect: a pair name with an upper-case letter passes the check, and the relay refuses it with exit 69
 
-**Source:** GitHub #792 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet relay connect ... --token abc UPPER` (and `Upper`) writes `the relay refused the session to UPPER: HTTP 400: reverse: use /v1/node/<name>, ...` and exits 69. The same name in lower case reaches the token check. Other bad names (`x/y`, `A B`) exit 64 with no request. Promise: `docs/relay.md:55`: "A name that is not a valid pair name exits 64."
+**Source:** GitHub #792 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet relay connect ... --token abc UPPER` (and `Upper`) writes `the relay refused the session to UPPER: HTTP 400: reverse: use /v1/node/<name>, ...` and exits 69. The same name in lower case reaches the token check. Other bad names (`x/y`, `A B`) exit 64 with no request. Promise: `docs/relay.md:56`: "A name that is not a valid pair name exits 64."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19437,7 +19437,7 @@ cargo test --workspace a_refused_bind_gives_one_text_in_each_command
 
 # T-705: service install: --print-unit --user root prints User=root and exits 0
 
-**Source:** GitHub #841 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service install web --print-unit --user root -- tunnel ...` prints a unit with `User=root` and exits 0 with no line. `--user nosuchuser` gives `User=nosuchuser` and exit 0. `docs/background.md:163` to `docs/background.md:164`: `--user ACCOUNT` must exist and must not be root.
+**Source:** GitHub #841 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet service install web --print-unit --user root -- tunnel ...` prints a unit with `User=root` and exits 0 with no line. `--user nosuchuser` gives `User=nosuchuser` and exit 0. `docs/background.md:164` to `docs/background.md:165`: `--user ACCOUNT` must exist and must not be root.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19556,7 +19556,7 @@ cargo test --test link_resume the_line_of_a_window_out_of_range_names_the_given_
 
 # T-708: autostart add: the error line tries and names launchctl (macOS) on a Linux host
 
-**Source:** GitHub #844 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet autostart add web -- tunnel --url http://127.0.0.1:8080` with no systemd user manager and no crontab exits 69 (right) and prints the line to run at login (right), but the cause names `launchctl print gui/UID: it did not start`. `docs/background.md:90`: systemd user unit, else cron. podnet is for Linux only.
+**Source:** GitHub #844 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet autostart add web -- tunnel --url http://127.0.0.1:8080` with no systemd user manager and no crontab exits 69 (right) and prints the line to run at login (right), but the cause names `launchctl print gui/UID: it did not start`. `docs/background.md:91`: systemd user unit, else cron. podnet is for Linux only.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20021,7 +20021,7 @@ Test: `cargo test --features release --test link_carrier_words a_closed_port_exi
 
 # T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
 
-**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:127`: one line, the cause, the next step.
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:143`: one line, the cause, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20204,7 +20204,7 @@ and no row; `turns://127.0.0.1:1` gives the row `fail` and not 64): ok.
 
 # T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
 
-**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:127`: one line, the cause, the address once, the next step.
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:143`: one line, the cause, the address once, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20729,6 +20729,197 @@ and curl exit 0. A failed try prints the masked tail of the log of the proxy and
 `::warning::the l4 download failed one time (HTTP CODE, curl exit N); it runs once more (T-733)`, then tries once more;
 a second failure gives `l4 download failed two times` and exit 1. The proxy runs for 150 s. `sh -n` passes. The proof
 on the runner is the next `live` run. Approach step 4 waits for a warning.
+
+# T-737: offline spool: a spool directory that does not exist gives "ok: no fault" (check) and "the spool is empty" (take)
+
+**Source:** GitHub #877 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet offline spool check ./nonexist` prints `ok: no fault` and exits 0. `podnet offline spool
+take ./nonexist --out t4.txt` prints `podnet: the spool is empty` and exits 66. `spool list ./nonexist` is the same
+class. `./nonexist` does not exist. `docs/offline.md`: "66 for a missing file or an empty spool"; "spool check DIR
+reads each file ... a spool with no fault prints ok: no fault and exits 0". A directory that does not exist is reported
+as a clean spool by `spool check` (exit 0). A typo in DIR hides a real spool from a check that runs in a script. `spool
+take` calls the missing directory "empty".
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each `offline spool` command that reads DIR takes a directory that does not exist as an empty spool, and makes it.
+
+## Premise
+
+- Read: `src/cli/cmd/offline/spool.rs` and `pair.rs`. Each command calls `Spool::open` of `pod-offline`
+  (PodUtils/podcrates `v0.88.0`, the file crates/pod-offline/src/spool.rs of podcrates). `Spool::open` calls `fs::create_dir_all`: a
+  read of a spool that does not exist makes the directory, and the read finds no entry.
+- The commands that read DIR: `spool list`, `spool take`, `spool check`, and `pair accept --spool`. The commands that
+  write DIR (`spool add`, `pair offer --spool`) make it, as their help says.
+
+## Approach
+
+1. A check in podnet before `Spool::open` for each command that reads DIR: DIR must exist, be a directory and be
+   readable. Else exit 66 with one line that names DIR and the cause. An existing empty directory stays a spool with no
+   entry (`ok: no fault`, exit 0; `the spool is empty`, exit 66).
+2. One table-driven test: each reading command, for a DIR that does not exist, a file in place of DIR, and an empty
+   directory. The missing DIR is not made.
+3. The ask for podcrates: a `Spool::open` that does not make the directory (for a reader).
+
+## Prove
+
+```sh
+cargo test --test offline_spool a_spool_directory_that_cannot_be_read_is_a_missing_input
+```
+
+## Done
+
+2026-12-04, commit c44e113 (`T-737: offline spool: a spool directory that does not exist, is not a directory or
+cannot be read exits 66 with one line, and is not made`). `existing_spool` (`src/cli/cmd/offline/mod.rs`) checks DIR
+before `Spool::open` for `spool list`, `spool take`, `spool check` and `pair accept --spool` (before the code is
+read): `podnet: the spool ./nonexist: the directory does not exist`, `...: not a directory`, `...: cannot be read
+(permission denied)`, exit 66; DIR is not made. The table test
+`a_spool_directory_that_cannot_be_read_is_a_missing_input` (`tests/offline_spool.rs`) runs the four commands on a
+missing DIR, a file, a directory with mode 000 (skipped as root) and an empty directory (check: `ok: no fault`, exit 0;
+list: exit 0; take: `the spool is empty`, exit 66). `cargo test --test offline_spool`: 4 passed. Control: with the
+fix reverted, the test fails at `spool check / missing` (exit 0, not 66). `docs/offline.md`, the help of the four
+commands and the draft notes (Breaking) say it. The ask for podcrates: a `Spool::open` for a reader that does not make
+the directory.
+
+# T-739: tunnel, share: --run-for does not bound the start (84 s with --run-for 5)
+
+**Source:** GitHub #879 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet --no-proxy tunnel --url http://127.0.0.1:8080 --transport relay --relay https://192.0.2.1
+--run-for 5` (the relay does not answer): exit 69 after 84.1 s; the last line `podnet: no edge leg worked:
+http2+relay: ... no session to 198.41.200.53:7844 in 20 s`. `podnet share --mode upload --password --run-for 3`: exit
+0 after 11.6 s. The help of `tunnel` and `share`: "--run-for SECS: Stay up for this many seconds"; `podnet man
+exit-status`, row 0: "exits 0 when ... --run-for ends". A user who gives --run-for 5 expects the command to end near
+5 s. The time of the start is not inside the limit, and the help does not say so. For a dead relay the start alone
+takes 84 s, with log lines at 20 s and 40 s intervals and no line that says what the command waits for.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+`--run-for` starts to count when the service is up, and the log of a long start does not say what the start waits
+for.
+
+## Premise
+
+- Read: `src/cli/cmd/run.rs`. `run_tunnel_then`, `run_share` and `run_demo` take the deadline of `--run-for`
+  (`deadline_of`) after `podnet::tunnel::start`. Each other command with `--run-for` calls `sleep_or_signal`
+  (`src/cli/signals.rs`) after its start: the sleep starts at its first poll. `warp front --h3` uses its own timeout
+  after the bind.
+- Measured with the binary of `b692f3c`: the command of the issue ran 118 s (exit 69). The log had lines at 0 s, 4 s,
+  9 s, 19 s (HTTP 429 of the quick-tunnel service), 38 s (the edge discovery), 58 s and 98 s (the relay waits), and
+  no line named the step in progress.
+- The family: each command with `--run-for` (`tunnel`, `serve`, `share`, `demo`, `git serve`, `connect`, `forward`,
+  `route`, `relay node`, `derp node`, `ssh-relay`, `wg serve`, `net proxy`, `net switch`, `net tailscale`, `warp
+  proxy`, `warp forward`, `warp tun`).
+
+## Approach
+
+1. One start guard around each command that has `--run-for`: the time of `--run-for` counts from the start of the
+   command. When it ends before the command is up, the command ends with one line that names the step that it waits
+   for, and exit 124.
+2. The waits of the commands (`deadline_of`, `sleep_or_signal`) count from the same start; `warp front --h3` uses
+   `sleep_or_signal`.
+3. During the start, one line each 10 s names the step in progress (a session through the relay, a lookup of the SRV
+   record), else the plan of the start and its last step.
+4. The help of `--run-for`, `podnet man exit-status` (rows 0 and 124), `docs/exit-codes.md` where it applies, and the
+   topic documents say it.
+
+## Decision
+
+`--run-for` bounds the whole run from the start of the command (the owner's rule "Quality first": a limit that
+holds). A start that is not done at the limit exits 124 (`timeout`: "a time limit ended, as timeout(1) exits"), not 0:
+0 says that the service was up and ended at its limit, and a script must not read a start that never ended as a
+success. It is a planned end for the supervisor of `--detach` (the record says `done`).
+
+## Prove
+
+```sh
+cargo test --test start_guard
+```
+
+## Done
+
+2026-12-04, commits 4f061ac (`T-739, T-740: the start guard of a server command ...`) and dc8300d (the row 0 of `man
+exit-status`). `src/cli/start.rs`: `serving` finds each command whose flags hold `--run-for` (from the clap model;
+not with `--check`, `--stdio`, `--hash-password`, `--add-user`, `--replace-user`), and `guard` runs it under a start
+guard. `deadline_of` and `sleep_or_signal` count from the start of the command; `warp --h3-shape h3` uses
+`sleep_or_signal`. At the limit before the ready: `podnet: --run-for 25 s ended before tunnel was up; it waited for a
+session to 198.41.192.227:7844 through the relay https://192.0.2.1 (for 11 s)`, exit 124, a planned end. Each 10 s of
+the start: `tunnel is not up after 20 s; it waits for ...`. The steps come from `podnet_core::detach::progress`: the
+relay dial and the SRV lookup of `src/tunnel.rs`, the plan of the start (`a quick tunnel from URL, then the
+registration of an edge leg (http2+relay)`) and the last event of a crate. Measured: the command of the issue with
+`--run-for 25` ended at 25 s with exit 124 (before: 118 s, exit 69). The test `run_for_ends_a_start_that_is_not_done_with_124`
+(`tests/start_guard.rs`) runs `tunnel`, `share` and `connect` with `--run-for 3` against a stand-in that does not let
+the start end: each exits 124 in less than 8 s with the line. The unit tests `the_guard_takes_each_command_with_run_for`
+and `the_words_name_the_step_else_the_plan` pass. Control: with the fix reverted, `tunnel did not end at --run-for`.
+`cargo test --workspace`: 2483 passed, 0 failed after dc8300d. The help of each `--run-for`, `man exit-status` (rows
+0 and 124), `docs/cli.md`, `docs/tunnels.md`, `docs/background.md`, `docs/relay.md`, `docs/forward.md` and the
+draft notes (Breaking) say it.
+
+# T-740: tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line)
+
+**Source:** GitHub #880 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
+(no lab), uid 1000. `podnet --no-proxy tunnel --url http://127.0.0.1:8080 --transport relay --relay https://192.0.2.1 &`
+(the relay does not answer, so the tunnel is still starting), then `kill -INT`: exit 130, no line from podnet. The
+same, then `kill -TERM`: the shell prints "Terminated", exit 143, no line. The same with `--run-for 3`, `kill -INT`
+after 4 s: exit 130. `docs/background.md` and `podnet man exit-status`: a stop signal ends the command; row 0: "A
+server command ... exits 0 when it is stopped with Ctrl-C"; row 128+N is for "a second stop signal during the
+shutdown". After the start, SIGINT and SIGTERM give "Ctrl-C: stopping" / "SIGTERM: stopping" and exit 0 (checked for
+serve, net proxy, forward, connect, pod --serve). Before the tunnel is up, the signal kills the process by the
+default action. There is no log line and no clean stop; the exit code is 130 or 143.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Before a server command is ready, a stop signal has its default action.
+
+## Premise
+
+- Read: `src/cli/signals.rs` (`install_signals`). A signal before `podnet::detach::arm_stop` (the ready line or
+  the first wait) has the default action by design (issue 91). The start of `tunnel`, `share`, `serve --tunnel`,
+  `git serve --tunnel` and `demo` dials the quick-tunnel service and the edge before it arms the stop; `connect`,
+  `relay node`, `ssh-relay` and the `warp` doors dial before their ready too.
+- `tests/signals.rs` (`a_sigterm_to_pid_1_during_provisioning_stops_podnet`) asserts 143 for a SIGTERM during the
+  provisioning of a quick tunnel.
+
+## Approach
+
+1. The start guard of T-739 takes the stop signals from the start of each command that has `--run-for`. A first
+   signal during the start logs `Ctrl-C: stopping` or `SIGTERM: stopping` and ends the command with exit 0. A second
+   signal during the shutdown keeps the default action (128+N).
+2. A table-driven test sends SIGINT and SIGTERM during a start that cannot finish (a quick-tunnel service that answers
+   429, and a forward endpoint that does not answer), for `tunnel`, `share` and `connect`.
+
+## Prove
+
+```sh
+cargo test --test start_guard
+```
+
+## Done
+
+2026-12-04, commit 4f061ac. `begin_start` (`src/cli/signals.rs`) puts the stop signals in the stop request from the
+start of the start guard; the guard ends the start at the first signal with exit 0, after the line `Ctrl-C:
+stopping` or `SIGTERM: stopping`. A second signal keeps the default action. Measured: the command of the issue, `kill
+-INT` and `kill -TERM` after 3 s: each exits 0 at once with its line (before: 130 and 143, no line). The table test
+`a_stop_signal_during_the_start_is_a_clean_stop` (`tests/start_guard.rs`) sends SIGINT and SIGTERM to `tunnel`,
+`share` (a quick-tunnel service that answers 429 with Retry-After: 100) and `connect` (a forward endpoint that never
+answers) during the start: 6 rows, each exit 0 in less than 5 s with its line. Control: with the fix reverted, the row
+`tunnel Ctrl-C` ends by the signal (exit status 2, no code). `a_sigterm_to_pid_1_during_provisioning_stops_podnet`
+(`tests/signals.rs`) now asserts exit 0 and the line (before: 143). `docs/cli.md` and the draft notes (Breaking) say
+it.
 
 # T-741: ci: a hung `apt-get` of `scripts/retry.sh` holds the job until its time limit, with no try again
 

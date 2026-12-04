@@ -20,7 +20,7 @@ podnet offline replica merge ./a.log ./b.log --out merged.log --json
 ```
 
 The exit codes are those of `podnet man exit-status`: 64 for a bad flag, a bad address or an `--out` file that exists, 65 for data that does not verify
-or a delta from another base, 66 for a missing file or an empty spool, 69 for a carrier or a device that the host cannot
+or a delta from another base, 66 for a missing file, a missing spool directory or an empty spool, 69 for a carrier or a device that the host cannot
 use, 71 for another failure of the file system, and 77 for a pairing code that was already used. `podnet offline spool
 check` exits 65 and names each fault at its file and offset, or 0 and prints `ok: no fault`.
 
@@ -48,7 +48,10 @@ file)`. The entry stays in the spool, and the code stays unused. The test
 `each_out_of_offline_refuses_a_file_that_exists_with_64` covers each of the three.
 
 `spool check DIR` reads each file and prints `FILE OFFSET WHY` for each fault, then exits 65; a spool with no fault prints
-`ok: no fault` and exits 0. An entry with a bad checksum, a bad header or a bad length is a fault, and it is not listed by
+`ok: no fault` and exits 0. `spool list`, `spool take`, `spool check` and `pair accept --spool` read `DIR`: it must exist,
+be a directory and be readable. Else the command exits 66 with one line, for example `the spool ./spool: the directory
+does not exist`, and does not make `DIR`. An existing empty directory is a spool with no entry. `spool add` and `pair
+offer --spool` make `DIR`. The test `a_spool_directory_that_cannot_be_read_is_a_missing_input` covers each of the four. An entry with a bad checksum, a bad header or a bad length is a fault, and it is not listed by
 `spool list`.
 
 ## Discovery
