@@ -572,5 +572,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #890 | [gh action] requested: issue-sync (not a dry run) on `113a9e8` | closed: issue-sync 47271690911 passed | none |
 | #891 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `113a9e8` | closed: `ci` and `live` failed on `113a9e8` (T-742, T-743); a new request replaces it | none |
 | #892 | COORD-175: podnet v0.4.0-beta.22 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #893 | [gh action] requested: ci on `51f2665`, the candidate of `v0.4.0-beta.23` (T-743) | open (a request to the operator) | T-743 |
+| #894 | [gh action] requested: live on `51f2665`, the candidate of `v0.4.0-beta.23` (T-742) | open (a request to the operator) | T-742 |
+| #895 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `51f2665` (replaces #891) | open (a request to the operator) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

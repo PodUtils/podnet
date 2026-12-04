@@ -9,7 +9,7 @@
 - Newest release: `v0.4.0-beta.22` (tag at `f046207`; notes in `docs/releases/`; hand-off in COORD-175 #892). `main`
   holds the take of podcrates `v0.88.0` (T-732) and the fixes of the QA pass of `0.4.0-beta.23` (#874 to #880); the
   version is `0.4.0-beta.23`; its release runs through `[gh action] requested` issues (`TODO/issues.md`).
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.87.0` (T-638): `pod-todo`,
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.88.0` (T-732): `pod-todo`,
   `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
   `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
   `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`, `pod-cloudflare`, `pod-cover`, `pod-harness`,
