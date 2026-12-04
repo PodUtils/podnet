@@ -22557,7 +22557,7 @@ listener at "mem1"`. docs/link.md: memory is "Two ends in one process ... for te
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22586,6 +22586,21 @@ cargo test -p podnet --bin podnet the_pause_after_a_failed_accept_grows_and_has_
 cargo test --test link_listen_doors a_memory_listener_waits_and_writes_no_warning
 ```
 
+## Done
+
+2026-12-04. Commit `0084378`.
+
+- The door of one carrier keeps its carrier (`podnet::link::Door::keeping`, `listen_door` of `link listen`), so the
+  `memory` carrier does not close the door after the bind. The accept loop of `link listen` waits after a failed accept:
+  100 ms, two times more after each failure in a row, at most 5 s; a good accept sets it back; a stop signal ends the wait.
+- Tests: `the_pause_after_a_failed_accept_grows_and_has_a_limit` (src/cli/cmd/link/listen.rs, a table of five pauses) and
+  `tests/link_listen_doors.rs` `a_memory_listener_waits_and_writes_no_warning` (the listener lives 1 s after its ready line,
+  with no warning). Both ok.
+- Control: the release binary of the QA pass (`/opt/qa24/podnet-release`) wrote 1032 warning lines in 2 s; the new binary
+  writes none in 3 s.
+- docs/link.md (the row of `memory`): no other process reaches a memory listener; `link listen --carrier memory` waits with
+  no warning.
+
 # T-790: link dial --carrier dns: the timeout line names ZONE:53, not the --dns-server that was queried
 
 **Source:** GitHub #945 (`[qa 0.4.0-beta.24]`, the QA pass of the release build of 0.4.0-beta.24, 2026-12-04). Host: plain
@@ -22597,7 +22612,7 @@ line names a host and a port that podnet never contacts, not the server that did
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22617,11 +22632,32 @@ line names a host and a port that podnet never contacts, not the server that did
 2. A table-driven test of the line.
 3. The ask for podcrates (pod-link): `Dns::connect` names the server in its target.
 
+## Decision
+
+- podnet changes only the line of a handshake that took too long (kind `TimedOut`): its text has no source. Another error of
+  `pod-link` keeps its words, because its source can hold a refused key (exit 77).
+
 ## Prove
 
 ```sh
 cargo test -p podnet --lib link_dns::tests::a_dns_dial_names_the_server_that_it_queried
 ```
+
+## Done
+
+2026-12-04. Commit `8353745`.
+
+- `link_dns::dial` gives `the dns carrier: the handshake with ZONE through the DNS server SERVER (--dns-server) took more than
+  20s: no answer came; check that --dns-server names the listener (the IP:PORT of link listen --carrier dns) or a resolver
+  that sends the zone to it`, exit 124. A server of `/etc/resolv.conf` is named as `the first nameserver of
+  /etc/resolv.conf`, with its own step.
+- Tests: `link_dns::tests::a_dns_dial_names_the_server_that_it_queried` (three rows: --dns-server, resolv.conf, another
+  error that stays). ok.
+- Control: the release binary of the QA pass gave `the handshake with t.example.com:53 took more than 20s` (the text of #945).
+- Binary: `link dial KEY@t.example.com --carrier dns --dns-server 127.0.0.1:1` gives the line above after 20 s, exit 124.
+- docs/link.md ("The DNS carrier"): the line names the zone and the server.
+- The ask for podcrates (pod-link): `Dns::connect` names the server that gets the queries in its target (or in its lines), in
+  place of `ZONE:53`; podnet then drops `link_dns::named`.
 
 # T-791: link carriers says available for tcp, ws, h2 and poll on a host that refuses each TCP socket
 
@@ -22635,7 +22671,7 @@ its reason". The row of icmp gives `unavailable: ... Operation not permitted`.
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22657,11 +22693,36 @@ on purpose (a probe holds no port). podnet passes the answer on, so a host that 
 2. The probe runs once for each report, and only for the rows that are built and available.
 3. A table-driven test of the verdict; docs/link.md and the help.
 
+## Decision
+
+- podnet probes the host, not `pod-link`: `pod-link` (PodUtils/podcrates@T-1973) makes no socket in `available` on purpose.
+  `link carriers` is a diagnosis, so one bind of port 0 and one connect to `127.0.0.1:1` for each report are cheap and hold
+  no port that a user gave. `available` stays true when a dial can work (a host that refuses only the listener): the key
+  `limit` and the line `available (dial only: ...)` say what the host refuses. Only `EACCES` and `EPERM` count; another
+  error says nothing of the host. An egress policy that refuses `127.0.0.1:1` skips the connect. `podnet doctor` and
+  `podnet components` read the same report.
+
 ## Prove
 
 ```sh
 cargo test -p podnet --lib carriers::host::tests::each_answer_of_the_host_gives_its_verdict
 ```
+
+## Done
+
+2026-12-04. Commit `76b6cad`.
+
+- `carriers::host` (new): the probe and the verdict. A host that refuses the TCP bind and the TCP connect makes tcp, ws, h2,
+  poll, sse, chunked and httppoll `unavailable: this host refuses TCP sockets (bind 127.0.0.1:0: ...; connect 127.0.0.1:1:
+  ...): a seccomp or LSM rule, or a policy of the host; give the unix carrier (podnet net doctor)`. A refused UDP bind does
+  the same for quic, udp and dns. A refused TCP bind alone gives `available (dial only: this host refuses the TCP listener
+  (...))`. The JSON has the new key `limit`.
+- Tests: `carriers::host::tests::each_answer_of_the_host_gives_its_verdict` (a table of eight answers of the host). ok.
+- Control: the release binary of the QA pass gave `tcp ... available` in the lab `bind-denied`.
+- Binary: `podlab run --partial bind-denied -- podnet link carriers` gives the TCP rows `unavailable` with the reason above;
+  the JSON gives `available: false` and the reason; the rows of quic, udp and dns stay `available` (the lab refuses TCP
+  only).
+- docs/link.md, the help of `link carriers` and docs/releases/v0.4.0-beta.24.md (Breaking).
 
 # T-792: link dial over a TCP carrier: a connect that gets EACCES is told to check the host, the port and the service
 
@@ -22675,7 +22736,7 @@ the socket (EACCES) exits 69: it is not a refused key". The exit code is right; 
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22701,6 +22762,23 @@ chain. `link::words::step` then gives no step, and the line takes the hint of th
 cargo test -p podnet --lib link::words::tests::each_fault_of_a_carrier_gets_its_step
 ```
 
+## Done
+
+2026-12-04. Commit `0084378`.
+
+- `link::words::step`: a `Refused` with no refusal of a key goes to `reach`, which reads each I/O error of the chain (also
+  under a `pod_core::Failure`). An EACCES or EPERM of a dial gives `...: Permission denied; this host refuses the socket (a
+  seccomp or LSM rule, or a policy of the host), so no peer refused this end; give the unix carrier, or a way out through
+  --proxy (podnet net doctor)`, exit 69, and no line of the hop `connect`. The unix carrier keeps its line (an EACCES there is
+  the mode of the socket file). A bind has its own side (`Side::Bind`, `link::listen_fault`) with no step of a dial.
+- Tests: `link::words::tests::each_fault_of_a_carrier_gets_its_step` (five new rows: EACCES under a failure of a crate,
+  EACCES as the direct source, the side of an accept, the unix carrier, and a bind). ok.
+- Control: the release binary of the QA pass gave `the connect hop failed; check the host and the port of the target, and
+  that a service listens there` in the lab `bind-denied` (run again in this session).
+- Binary: in the lab `bind-denied`, `link dial KEY@127.0.0.1:7300 --carrier tcp` and `--carrier poll` give the line above,
+  exit 69.
+- docs/link.md ("The TCP carrier").
+
 # T-793: link listen quic, udp, poll, sse, chunked, httppoll, dns: a refused bind gives the bare error of the system
 
 **Source:** GitHub #948 (`[qa 0.4.0-beta.24]`, the QA pass of the release build of 0.4.0-beta.24, 2026-12-04). Host: plain
@@ -22713,7 +22791,7 @@ cause and the step (`a port below 1024 needs privilege; give a port above 1023`)
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22737,9 +22815,27 @@ of `link_keyed` and the doors of --resume pass the line of `pod-link` on.
 ## Prove
 
 ```sh
-cargo test -p podnet-core net::tests::a_refused_bind_of_each_carrier_names_its_cause_and_the_step
-cargo test --test link_listen_doors a_refused_bind_of_each_carrier_gives_the_step
+cargo test -p podnet-core net::bind_tests::a_refused_bind_of_each_carrier_names_its_cause_and_the_step
+cargo test --features release --test link_listen_doors a_refused_bind_of_each_carrier_gives_the_step
 ```
+
+## Done
+
+2026-12-04. Commit `0084378`.
+
+- `net::carrier_bind_fault_of` (podnet-core) and `bind_words` of `link listen`: a TCP carrier (tcp, ws, h2, poll, sse, chunked,
+  httppoll) takes the steps of a TCP listener; a UDP carrier (quic, udp, dns) takes the steps of a UDP listener (a port below
+  1024, a port in use, no such address) and above port 1023 `this host refuses the UDP listener ...; give a TCP carrier (tcp,
+  ws, h2) or the unix carrier`. It applies to each door of `listen_door` and of `--resume`. Exit 69 stays.
+- Tests: `net::bind_tests::a_refused_bind_of_each_carrier_names_its_cause_and_the_step` (podnet-core, a table of eight
+  carriers and causes) and `tests/link_listen_doors.rs` `a_refused_bind_of_each_carrier_gives_the_step` (each built carrier
+  at a port that another socket holds: exit 69, one line, the step). Both ok (`--features release`).
+- Control: the release binary of the QA pass gave `the quic carrier: bind 127.0.0.1:81: Permission denied (os error 13)`
+  (the text of #948).
+- Binary: as user ubuntu, `link listen 127.0.0.1:81` with quic, udp, poll and dns gives `...; a port below 1024 needs
+  privilege; give a port above 1023 (podnet net doctor)`, exit 69; also a door of `--resume` (`--address quic=127.0.0.1:81`).
+  In the lab `bind-denied`, `--carrier sse` gives the step of a refused TCP listener.
+- docs/link.md (`link listen`).
 
 # T-794: docs/background.md: a second start with other arguments, and the form of listen, do not agree with link
 
@@ -22752,7 +22848,7 @@ document as `tcp://HOST:PORT`; `podnet link listen 127.0.0.1:7401 --detach` give
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22771,8 +22867,25 @@ form of the carrier.
    64) and the form of `listen` of `link listen` (the address of the carrier: `HOST:PORT`, a path or a name).
 2. A test that holds the two promises of docs/background.md against the binary.
 
+## Decision
+
+- The binary stays and the documents change: a link instance checks its name before the background record
+  (`link_alias::precheck`, exit 64 also with the same arguments, docs/link.md "Names for live links"), and the `listen` of
+  `link listen` is the address of its carrier, which is not always TCP.
+
 ## Prove
 
 ```sh
-cargo test --test cli a_second_start_of_a_link_with_other_arguments_exits_64
+cargo test --test link_listen_doors a_second_start_of_a_link_with_other_arguments_exits_64
 ```
+
+## Done
+
+2026-12-04. Commit `8c2111c`.
+
+- docs/background.md: `link listen` and `link connect` exit 64 for a name that a live link instance holds, also with the same
+  arguments; `listen` of `link listen` is the address of its carrier (`HOST:PORT`, a path or a name).
+- Tests: `tests/link_listen_doors.rs` `a_second_start_of_a_link_with_other_arguments_exits_64` (the two sentences of
+  docs/background.md; a detached `link listen` gives the path in `listen`; a second start with other arguments and with the
+  same ones exits 64). ok.
+- Control: before the change, docs/background.md said "Other arguments exit 69" and `tcp://HOST:PORT` (the text of #949).

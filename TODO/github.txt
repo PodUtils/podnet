@@ -623,9 +623,9 @@
 930 issue closed
 931 issue closed
 932 issue closed
-944 issue open
-945 issue open
-946 issue open
-947 issue open
-948 issue open
-949 issue open
+944 issue closed
+945 issue closed
+946 issue closed
+947 issue closed
+948 issue closed
+949 issue closed
