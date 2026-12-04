@@ -56,7 +56,13 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
   answer is one line on stderr, and the stop goes on. A name that is no link instance exits 64: use `podnet stop`.
 * `link carriers [--json]` prints one line for each carrier: its framing, duplex, order, MTU, the cost class, the rate,
   the address form and the addressing mode, then `available` or `unavailable:` with the reason. The JSON has the same facts,
-  `available` (bool), `reason` (string or null) and `rate` (`bytes_per_second`, `poll_interval_ms`, `poll`, `cost`).
+  `available` (bool), `reason` (string or null), `limit` (string or null) and `rate` (`bytes_per_second`,
+  `poll_interval_ms`, `poll`, `cost`). For the TCP and UDP carriers, podnet asks the host one time: a TCP bind of
+  `127.0.0.1:0`, a TCP connect to `127.0.0.1:1` (a refused port is an allowed socket) and a UDP bind of `127.0.0.1:0`; each
+  socket closes at once. Only `EACCES` and `EPERM` count. A host that refuses the TCP bind and the TCP connect makes the TCP
+  carriers `unavailable`; a host that refuses the UDP bind makes `quic`, `udp` and `dns` `unavailable`. A host that refuses
+  only the TCP bind keeps the TCP carriers `available`, with the limit `dial only: ...` (the line: `available (dial only:
+  ...)`). An egress policy that refuses `127.0.0.1:1` skips the connect.
 * `link p2p --peer HOST:PORT [--direct HOST:PORT] [--relay turn://HOST[:PORT]] [--timeout MS] [--check] [--json]` carries a
   TCP stream to a peer. It tries the direct path first, and it takes the relay only when the direct path is refused or does
   not answer before `--timeout` (3000 ms by default): TURN-7, the direct path is preferred, because a relay adds a hop that

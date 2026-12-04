@@ -556,7 +556,9 @@ pub(crate) enum LinkCommand {
     P2p(p2p::P2pArgs),
     /// List the carriers of this build, with the flags of each and whether
     /// this host can use it. A carrier that this host cannot use gives its
-    /// reason.
+    /// reason. For the TCP and UDP carriers, a bind of 127.0.0.1:0 and a TCP
+    /// connect to 127.0.0.1:1 ask the host which sockets it allows; a host
+    /// that allows a dial and not a listener gives `dial only`.
     Carriers {
         #[command(flatten)]
         carrier: CarrierArgs,
