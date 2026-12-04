@@ -146,3 +146,15 @@ pub fn write_line(line: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
 pub fn socket_fd(socket: &StdUnixStream) -> RawFd {
     socket.as_raw_fd()
 }
+
+/// The words of `e`, an error of `pod-offline` about the device `path`, with
+/// the path once and the name of the error: `PATH: WHY (NAME)`. Some errors
+/// of `pod-offline` name the path first, as `Error::Open` does (T-775).
+pub fn said(path: &str, e: &pod_offline::Error) -> String {
+    let text = e.to_string();
+    let why = text
+        .strip_prefix(path)
+        .and_then(|rest| rest.strip_prefix(": "))
+        .unwrap_or(&text);
+    format!("{path}: {why} ({})", e.name())
+}
