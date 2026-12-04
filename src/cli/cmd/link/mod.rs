@@ -378,21 +378,14 @@ pub(super) async fn listen_door(
     }
 }
 
-/// GitHub #858 (T-723): the TCP carriers check a bind on the loopback
-/// first, and their words name the loopback. When a bind of `address`
-/// fails too, the error names `address`, the cause and the step. Another
-/// error stays as it is.
+/// GitHub #858 (T-723): a refused bind of a TCP carrier names the address
+/// of the command (`pod-link`, PodUtils/podcrates@T-1973) and gets the step
+/// of podnet. Another error stays as it is.
 fn tcp_bind_words(err: anyhow::Error, address: &str) -> anyhow::Error {
     if podnet::exit::code_of(&err) != podnet::exit::UNAVAILABLE {
         return err;
     }
-    use std::io::ErrorKind::{AddrInUse, AddrNotAvailable, PermissionDenied};
-    match std::net::TcpListener::bind(address) {
-        Err(io) if matches!(io.kind(), PermissionDenied | AddrInUse | AddrNotAvailable) => {
-            podnet::net::carrier_bind_fault(address, io)
-        }
-        _ => err,
-    }
+    podnet::net::carrier_bind_fault(address, err)
 }
 
 #[derive(Subcommand, Debug)]
