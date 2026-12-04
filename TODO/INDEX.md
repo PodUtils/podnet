@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**711 entries: 3 open, 6 partial, 23 blocked, 679 done.**
+**711 entries: 0 open, 6 partial, 23 blocked, 682 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 98 | 101 |
-| P2 | 3 | 3 | 8 | 343 | 357 |
+| P2 | 0 | 3 | 8 | 346 | 357 |
 | P3 | 0 | 2 | 13 | 237 | 252 |
-| **All** | 3 | 6 | 23 | 679 | 711 |
+| **All** | 0 | 6 | 23 | 682 | 711 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -754,6 +754,6 @@ M8 Overlays, M9 Later.
 | [T-731](fixes.md) | P2 | S | M5 | defect | done | live: two steps hide the error line of podnet when a tunnel does not get ready |
 | [T-732](fixes.md) | P1 | M | M3 | chore | done | Take podcrates v0.88.0 |
 | [T-733](fixes.md) | P2 | S | M5 | defect | done | live: one stalled flow of the `warp proxy --l4` download fails the second batch with no log of the proxy |
-| [T-737](fixes.md) | P2 | S | M5 | defect | open | offline spool: a spool directory that does not exist gives "ok: no fault" (check) and "the spool is empty" (take) |
-| [T-739](fixes.md) | P2 | M | M5 | defect | open | tunnel, share: --run-for does not bound the start (84 s with --run-for 5) |
-| [T-740](fixes.md) | P2 | S | M5 | defect | open | tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line) |
+| [T-737](fixes.md) | P2 | S | M5 | defect | done | offline spool: a spool directory that does not exist gives "ok: no fault" (check) and "the spool is empty" (take) |
+| [T-739](fixes.md) | P2 | M | M5 | defect | done | tunnel, share: --run-for does not bound the start (84 s with --run-for 5) |
+| [T-740](fixes.md) | P2 | S | M5 | defect | done | tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line) |

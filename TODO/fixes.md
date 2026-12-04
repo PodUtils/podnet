@@ -20743,7 +20743,7 @@ take` calls the missing directory "empty".
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20772,6 +20772,20 @@ Each `offline spool` command that reads DIR takes a directory that does not exis
 cargo test --test offline_spool a_spool_directory_that_cannot_be_read_is_a_missing_input
 ```
 
+## Done
+
+2026-12-04, commit c44e113 (`T-737: offline spool: a spool directory that does not exist, is not a directory or
+cannot be read exits 66 with one line, and is not made`). `existing_spool` (`src/cli/cmd/offline/mod.rs`) checks DIR
+before `Spool::open` for `spool list`, `spool take`, `spool check` and `pair accept --spool` (before the code is
+read): `podnet: the spool ./nonexist: the directory does not exist`, `...: not a directory`, `...: cannot be read
+(permission denied)`, exit 66; DIR is not made. The table test
+`a_spool_directory_that_cannot_be_read_is_a_missing_input` (`tests/offline_spool.rs`) runs the four commands on a
+missing DIR, a file, a directory with mode 000 (skipped as root) and an empty directory (check: `ok: no fault`, exit 0;
+list: exit 0; take: `the spool is empty`, exit 66). `cargo test --test offline_spool`: 4 passed. Control: with the
+fix reverted, the test fails at `spool check / missing` (exit 0, not 66). `docs/offline.md`, the help of the four
+commands and the draft notes (Breaking) say it. The ask for podcrates: a `Spool::open` for a reader that does not make
+the directory.
+
 # T-739: tunnel, share: --run-for does not bound the start (84 s with --run-for 5)
 
 **Source:** GitHub #879 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
@@ -20786,7 +20800,7 @@ takes 84 s, with log lines at 20 s and 40 s intervals and no line that says what
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20831,6 +20845,25 @@ success. It is a planned end for the supervisor of `--detach` (the record says `
 cargo test --test start_guard
 ```
 
+## Done
+
+2026-12-04, commits 4f061ac (`T-739, T-740: the start guard of a server command ...`) and dc8300d (the row 0 of `man
+exit-status`). `src/cli/start.rs`: `serving` finds each command whose flags hold `--run-for` (from the clap model;
+not with `--check`, `--stdio`, `--hash-password`, `--add-user`, `--replace-user`), and `guard` runs it under a start
+guard. `deadline_of` and `sleep_or_signal` count from the start of the command; `warp --h3-shape h3` uses
+`sleep_or_signal`. At the limit before the ready: `podnet: --run-for 25 s ended before tunnel was up; it waited for a
+session to 198.41.192.227:7844 through the relay https://192.0.2.1 (for 11 s)`, exit 124, a planned end. Each 10 s of
+the start: `tunnel is not up after 20 s; it waits for ...`. The steps come from `podnet_core::detach::progress`: the
+relay dial and the SRV lookup of `src/tunnel.rs`, the plan of the start (`a quick tunnel from URL, then the
+registration of an edge leg (http2+relay)`) and the last event of a crate. Measured: the command of the issue with
+`--run-for 25` ended at 25 s with exit 124 (before: 118 s, exit 69). The test `run_for_ends_a_start_that_is_not_done_with_124`
+(`tests/start_guard.rs`) runs `tunnel`, `share` and `connect` with `--run-for 3` against a stand-in that does not let
+the start end: each exits 124 in less than 8 s with the line. The unit tests `the_guard_takes_each_command_with_run_for`
+and `the_words_name_the_step_else_the_plan` pass. Control: with the fix reverted, `tunnel did not end at --run-for`.
+`cargo test --workspace`: 2483 passed, 0 failed after dc8300d. The help of each `--run-for`, `man exit-status` (rows
+0 and 124), `docs/cli.md`, `docs/tunnels.md`, `docs/background.md`, `docs/relay.md`, `docs/forward.md` and the
+draft notes (Breaking) say it.
+
 # T-740: tunnel: SIGINT or SIGTERM during the start kills the process (exit 130 or 143, no line)
 
 **Source:** GitHub #880 (`[qa 0.4.0-beta.23]`, the black-box QA pass of 0.4.0-beta.23, 2026-12-04). Host: plain host
@@ -20846,7 +20879,7 @@ default action. There is no log line and no clean stop; the exit code is 130 or 
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -20874,3 +20907,16 @@ Before a server command is ready, a stop signal has its default action.
 ```sh
 cargo test --test start_guard
 ```
+
+## Done
+
+2026-12-04, commit 4f061ac. `begin_start` (`src/cli/signals.rs`) puts the stop signals in the stop request from the
+start of the start guard; the guard ends the start at the first signal with exit 0, after the line `Ctrl-C:
+stopping` or `SIGTERM: stopping`. A second signal keeps the default action. Measured: the command of the issue, `kill
+-INT` and `kill -TERM` after 3 s: each exits 0 at once with its line (before: 130 and 143, no line). The table test
+`a_stop_signal_during_the_start_is_a_clean_stop` (`tests/start_guard.rs`) sends SIGINT and SIGTERM to `tunnel`,
+`share` (a quick-tunnel service that answers 429 with Retry-After: 100) and `connect` (a forward endpoint that never
+answers) during the start: 6 rows, each exit 0 in less than 5 s with its line. Control: with the fix reverted, the row
+`tunnel Ctrl-C` ends by the signal (exit status 2, no code). `a_sigterm_to_pid_1_during_provisioning_stops_podnet`
+(`tests/signals.rs`) now asserts exit 0 and the line (before: 143). `docs/cli.md` and the draft notes (Breaking) say
+it.
