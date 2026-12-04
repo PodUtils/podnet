@@ -103,9 +103,10 @@ pub(crate) struct CarrierArgs {
     /// aes-256-gcm, agreed). A hop between them (a mesh node that forwards the
     /// stream) sees ciphertext only. Give it at both ends: a listener with
     /// --seal serves sealed streams only, and a dialer with --seal opens sealed
-    /// streams only. A suite that does not match exits 78; a key that is
-    /// refused exits 77. The query keys `pad=on`, `compress=snappy`,
-    /// `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
+    /// streams only; with --seal at one end only, the dialer exits 69. A
+    /// suite that does not match exits 78; a key that is refused exits 77.
+    /// The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+    /// `firstflight=BYTES` need it. `profile` selects the
     /// padding distribution, the first-flight target, the pacer and the
     /// entropy band of one kind of traffic (page-load, video-call, terminal,
     /// file-transfer); `pad=on` stays the fixed-bucket path. The local door
@@ -402,10 +403,14 @@ pub(super) async fn listen_door(
     allow: &AllowList,
 ) -> Result<Door> {
     match carrier {
-        Chosen::Plain(carrier) => podnet::link::listen(&*carrier, address).await,
-        Chosen::Peer(name, tune) => {
-            podnet::link_keyed::listen(name, &tune, me, allow, address).await
-        }
+        // GitHub #944: the door keeps its carrier (the `memory` carrier
+        // closes its doors at its drop).
+        Chosen::Plain(carrier) => podnet::link::listen(&*carrier, address)
+            .await
+            .map(|door| door.keeping(carrier)),
+        Chosen::Peer(name, tune) => podnet::link_keyed::listen(name, &tune, me, allow, address)
+            .await
+            .map_err(|err| bind_words(name, err, address)),
         Chosen::Split(halves) => {
             podnet::link_split::listen(&halves.split(me, allow)?, address).await
         }
@@ -415,19 +420,22 @@ pub(super) async fn listen_door(
                 "h2" => h2::listen(me, allow, address).await,
                 _ => tcp::listen(me, allow, address).await,
             };
-            door.map_err(|err| tcp_bind_words(err, address))
+            door.map_err(|err| bind_words(name, err, address))
         }
     }
 }
 
-/// GitHub #858 (T-723): a refused bind of a TCP carrier names the address
-/// of the command (`pod-link`, PodUtils/podcrates@T-1973) and gets the step
-/// of podnet. Another error stays as it is.
-fn tcp_bind_words(err: anyhow::Error, address: &str) -> anyhow::Error {
-    if podnet::exit::code_of(&err) != podnet::exit::UNAVAILABLE {
-        return err;
-    }
-    podnet::net::carrier_bind_fault(address, err)
+/// GitHub #858 (T-723) and #948: a refused bind of a carrier names the
+/// address of the command (`pod-link`, PodUtils/podcrates@T-1973) and gets
+/// the step of podnet for a TCP or a UDP listener. Another error, and a
+/// carrier with no IP address (unix, memory, serial), stay as they are.
+pub(super) fn bind_words(carrier: &str, err: anyhow::Error, address: &str) -> anyhow::Error {
+    let stream = match carrier {
+        "tcp" | "ws" | "h2" | "poll" | "sse" | "chunked" | "httppoll" => true,
+        "quic" | "udp" | "dns" => false,
+        _ => return err,
+    };
+    podnet::net::carrier_bind_fault_of(stream, address, err)
 }
 
 #[derive(Subcommand, Debug)]
@@ -548,7 +556,9 @@ pub(crate) enum LinkCommand {
     P2p(p2p::P2pArgs),
     /// List the carriers of this build, with the flags of each and whether
     /// this host can use it. A carrier that this host cannot use gives its
-    /// reason.
+    /// reason. For the TCP and UDP carriers, a bind of 127.0.0.1:0 and a TCP
+    /// connect to 127.0.0.1:1 ask the host which sockets it allows; a host
+    /// that allows a dial and not a listener gives `dial only`.
     Carriers {
         #[command(flatten)]
         carrier: CarrierArgs,

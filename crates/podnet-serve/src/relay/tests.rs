@@ -693,3 +693,32 @@ mod probe_tests {
         assert!(got.total < Duration::from_secs(5), "{:?}", got.total);
     }
 }
+
+/// T-776: each class of a failed SSH handshake names the relay, a cause in
+/// words of podnet and the step; it does not end with the bare word of
+/// `russh`.
+#[test]
+fn a_failed_ssh_handshake_names_the_cause_and_the_step() {
+    let cases: [(russh::Error, &str); 3] = [
+        (
+            russh::Error::Disconnect,
+            "closed the connection before its SSH banner",
+        ),
+        (russh::Error::Version, "did not answer with an SSH banner"),
+        (
+            russh::Error::KexInit,
+            "the SSH handshake with the relay free.pinggy.io:443 failed: Key exchange init failed",
+        ),
+    ];
+    for (error, words) in cases {
+        let line = RelayError::Ssh(handshake_words("free.pinggy.io:443", "a", &error)).to_string();
+        assert!(line.contains(words), "{line}");
+        assert!(line.contains("free.pinggy.io:443"), "{line}");
+        assert!(
+            line.contains("podnet doctor --ssh-relay free.pinggy.io:443 --ssh-user a"),
+            "{line}"
+        );
+        assert!(line.contains("--connect-proxy"), "{line}");
+        assert!(!line.ends_with("Disconnected"), "{line}");
+    }
+}

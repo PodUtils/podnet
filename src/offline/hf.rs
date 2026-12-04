@@ -109,10 +109,11 @@ impl HfSpec {
         format!("{NAME}:{},{}", self.path, self.bps)
     }
 
-    /// The serial address of the line to the modem.
+    /// The serial address of the line to the modem: `serial:PATH,115200`.
+    /// `pod_offline::serial::PREFIX` holds its colon (T-775).
     fn line(&self) -> String {
         format!(
-            "{}:{},{}",
+            "{}{},{}",
             pod_offline::serial::PREFIX,
             self.path,
             DEVICE_BAUD
@@ -173,11 +174,29 @@ fn refusal(e: pod_offline::Error, spec: &HfSpec) -> CarrierError {
     CarrierError::new(
         NAME,
         CarrierErrorKind::Unavailable,
-        format!("{}: {} ({})", spec.path(), e, e.name()),
+        bridge::said(spec.path(), &e),
     )
 }
 
+/// The device of the modem must exist and be a character device. The dial
+/// and the listen check it for each form of the address, as `available`
+/// does for `--carrier hf:PATH` (T-775).
+fn check_device(path: &str) -> Result<(), CarrierError> {
+    use std::os::unix::fs::FileTypeExt;
+    let meta = std::fs::metadata(path)
+        .map_err(|e| CarrierError::new(NAME, CarrierErrorKind::NotFound, format!("{path}: {e}")))?;
+    if !meta.file_type().is_char_device() {
+        return Err(CarrierError::new(
+            NAME,
+            CarrierErrorKind::Unavailable,
+            format!("{path}: not a character device; the modem is on a serial line"),
+        ));
+    }
+    Ok(())
+}
+
 fn start(spec: &HfSpec, last: Last) -> Result<tokio::net::UnixStream, CarrierError> {
+    check_device(spec.path())?;
     let line_spec = SerialSpec::parse(&spec.line()).map_err(|e| refusal(e, spec))?;
     let line = pod_offline::serial::open(&line_spec).map_err(|e| refusal(e, spec))?;
     let fd = bridge::device_fd(spec.path())
@@ -332,25 +351,7 @@ impl Carrier for Hf {
         };
         let spec = HfSpec::parse(text)
             .map_err(|e| CarrierError::new(NAME, CarrierErrorKind::Usage, e.to_string()))?;
-        let meta = std::fs::metadata(spec.path()).map_err(|e| {
-            CarrierError::new(
-                NAME,
-                CarrierErrorKind::NotFound,
-                format!("{}: {e}", spec.path()),
-            )
-        })?;
-        use std::os::unix::fs::FileTypeExt;
-        if !meta.file_type().is_char_device() {
-            return Err(CarrierError::new(
-                NAME,
-                CarrierErrorKind::Unavailable,
-                format!(
-                    "{}: not a character device; the modem is on a serial line",
-                    spec.path()
-                ),
-            ));
-        }
-        Ok(())
+        check_device(spec.path())
     }
 
     fn dial<'a>(&'a self, address: &'a str) -> Pending<'a, BoxIo> {
@@ -417,6 +418,48 @@ mod tests {
             "speed"
         );
         assert_eq!(HfSpec::parse("/dev/ttyUSB0").unwrap_err().name(), "address");
+    }
+
+    /// T-775: each form of an address of hf (in --carrier, or in the
+    /// positional address) gives one line for one device: the path once,
+    /// and the true cause. `/dev/null` exists and is no terminal.
+    #[tokio::test]
+    async fn each_form_of_an_hf_address_names_the_device_once() {
+        assert_eq!(
+            HfSpec::parse("hf:/dev/ttyS9,300").unwrap().line(),
+            "serial:/dev/ttyS9,115200"
+        );
+        let cases: [(Option<&str>, &str, &str); 4] = [
+            (
+                Some("hf:/nonexistent"),
+                "hf:/nonexistent",
+                "/nonexistent: No such file",
+            ),
+            (None, "hf:/nonexistent,1200", "/nonexistent: No such file"),
+            (Some("hf:/dev/null"), "hf:/dev/null", "/dev/null: "),
+            (None, "hf:/dev/null", "/dev/null: "),
+        ];
+        for (flag, address, words) in cases {
+            let hf = match flag {
+                Some(spec) => Hf::with_spec(spec.to_string()),
+                None => Hf::default(),
+            };
+            let err = match hf.available() {
+                Err(e) => e,
+                Ok(()) => match hf.dial(address).await {
+                    Err(e) => e,
+                    Ok(_) => panic!("{address}: the dial of no modem worked"),
+                },
+            };
+            let text = err.to_string();
+            let path = words.split(':').next().unwrap();
+            assert!(text.contains(words), "{flag:?} {address}: {text}");
+            assert_eq!(text.matches(path).count(), 1, "{flag:?} {address}: {text}");
+            assert!(!text.contains(": :"), "{flag:?} {address}: {text}");
+            if path == "/dev/null" {
+                assert!(!text.contains("No such file"), "{flag:?} {address}: {text}");
+            }
+        }
     }
 
     #[test]

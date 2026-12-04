@@ -61,6 +61,12 @@ pub fn accept_fault(error: CarrierError) -> anyhow::Error {
     fault_at(error, Side::Accept)
 }
 
+/// [`carrier_fault`] for the bind of a door: the step of a dial does not
+/// apply (GitHub #947); `link listen` adds the step of a bind (#948).
+pub fn listen_fault(error: CarrierError) -> anyhow::Error {
+    fault_at(error, Side::Bind)
+}
+
 /// [`carrier_fault`] on `side`. With a next step of podnet
 /// (`words::step`), the line is the line of `pod-link` and the step
 /// (`words::Stepped`): a refused key (T-719) exits 77, a peer that cannot
@@ -111,19 +117,32 @@ pub async fn dial(
 /// the host can use it.
 pub async fn listen(carrier: &dyn Carrier, address: &str) -> anyhow::Result<Door> {
     carrier.available().map_err(carrier_fault)?;
-    let listener = carrier.listen(address).await.map_err(carrier_fault)?;
-    Ok(Door { listener })
+    let listener = carrier.listen(address).await.map_err(listen_fault)?;
+    Ok(Door::from_listener(listener))
 }
 
 /// A listening carrier address. Its drop frees the address.
 pub struct Door {
     listener: Box<dyn Listener>,
+    /// The carrier of the door, when the door must keep it: the drop of
+    /// the `memory` carrier closes its doors (GitHub #944). It drops after
+    /// the listener.
+    _carrier: Option<Box<dyn Carrier>>,
 }
 
 impl Door {
     /// A door over a listener that a carrier made.
     pub fn from_listener(listener: Box<dyn Listener>) -> Door {
-        Door { listener }
+        Door {
+            listener,
+            _carrier: None,
+        }
+    }
+
+    /// This door, which keeps `carrier` while it lives (GitHub #944).
+    pub fn keeping(mut self, carrier: Box<dyn Carrier>) -> Door {
+        self._carrier = Some(carrier);
+        self
     }
 
     /// The address where peers dial, in the form of the carrier.

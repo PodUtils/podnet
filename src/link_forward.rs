@@ -197,13 +197,17 @@ impl fmt::Display for ForwardError {
 
 impl std::error::Error for ForwardError {}
 
+/// A stream that a route opened, and whether the end that serves it seals
+/// it (the answer [`service::OPEN_SEALED`], T-759).
+pub type Opened = (Stream, bool);
+
 /// Open a stream to the next hop of `way`, send the request, read the
 /// answer.
 async fn open_one(
     link: &crate::link::Link,
     direct: bool,
     next: &Header,
-) -> Result<Stream, ForwardError> {
+) -> Result<Opened, ForwardError> {
     let mut stream = link.open().map_err(|_| ForwardError::ResourceLimit)?;
     let request = if direct {
         format!("{}{}\n", service::TAG, next.service)
@@ -220,7 +224,8 @@ async fn open_one(
         .await
         .map_err(|_| ForwardError::ResourceLimit)?;
     match answer[0] {
-        service::OPEN => Ok(stream),
+        service::OPEN => Ok((stream, false)),
+        service::OPEN_SEALED => Ok((stream, true)),
         other => Err(ForwardError::from_answer(other)),
     }
 }
@@ -228,7 +233,7 @@ async fn open_one(
 /// Open the stream of `header` through the best route and return it, open.
 /// `header.visited` lists the nodes before this one. This node is added for
 /// the next hop. A direct neighbour gets the plain request for the service.
-pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Stream, ForwardError> {
+pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Opened, ForwardError> {
     let me = mesh.public();
     if header.hops == 0 {
         return Err(ForwardError::HopsExceeded);
@@ -244,7 +249,7 @@ pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Stream, F
     for (peer, link) in ways {
         let direct = peer == header.dest;
         match tokio::time::timeout(OPEN_LIMIT, open_one(&link, direct, &next)).await {
-            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Ok(opened)) => return Ok(opened),
             Ok(Err(why)) if why.retry() => last = why,
             Ok(Err(why)) => return Err(why),
             Err(_) => last = ForwardError::ResourceLimit,
@@ -254,13 +259,25 @@ pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Stream, F
 }
 
 /// Open a stream from this node to the service `service` of the node
-/// `dest`, over at most `hops` links (at most [`MAX_HOPS`]).
+/// `dest`, over at most `hops` links (at most [`MAX_HOPS`]). See
+/// [`open_with`] for the form of the stream.
 pub async fn open(
     mesh: &Arc<Mesh>,
     dest: &PublicKey,
     service: &str,
     hops: u8,
 ) -> Result<Stream, ForwardError> {
+    Ok(open_with(mesh, dest, service, hops).await?.0)
+}
+
+/// [`open`], with whether the end that serves the stream seals it (the
+/// answer [`service::OPEN_SEALED`], T-759).
+pub async fn open_with(
+    mesh: &Arc<Mesh>,
+    dest: &PublicKey,
+    service: &str,
+    hops: u8,
+) -> Result<Opened, ForwardError> {
     let header = Header {
         dest: *dest,
         hops: hops.min(MAX_HOPS),
@@ -330,8 +347,14 @@ pub async fn accept_with(
         return Ok(Arrived::Done);
     }
     match forward_open(mesh, &header).await {
-        Ok(mut down) => {
-            service::reply(stream, service::OPEN).await?;
+        Ok((mut down, sealed)) => {
+            // The answer of the end that serves the stream goes on (T-759).
+            let answer = if sealed {
+                service::OPEN_SEALED
+            } else {
+                service::OPEN
+            };
+            service::reply(stream, answer).await?;
             let _ = tokio::io::copy_bidirectional(stream, &mut down).await;
         }
         Err(why) => {

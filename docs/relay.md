@@ -280,7 +280,9 @@ server prints the URL in its banner). `podnet ssh-relay` is the client for them.
 socket and keeps the session: when the relay ends a running session, podnet connects again with a backoff
 and prints the new URL. If the first start fails before a session comes up, podnet prints the cause and
 exits with no retry: exit 68 when the relay name does not resolve, or exit 69 when the relay or proxy
-cannot be reached or does not answer in time.
+cannot be reached or does not answer in time. A failed SSH handshake names the cause (the relay closed the
+connection before its SSH banner, or its banner is not SSH) and the step: `podnet doctor --ssh-relay`,
+`--connect-proxy`, or another `--service` or `--server` (T-776).
 
 ```sh
 podnet ssh-relay --socket /run/user/1000/origin.sock --detach

@@ -1268,7 +1268,7 @@ pod_netns_kernel`: 6 passed, on a host that runs the netns backend (no skip line
 `relay::run` (`crates/podnet-serve/src/relay.rs:502`) dials the relay, requests one remote forward, reads the URL from the
 banner and returns `(TunnelHandle, Handle<Client>)`. Nothing watches the session after that. When the
 relay ends the connection or the forward, the URL is dead and the caller is not told. The default
-relay's free tier ends the tunnel after 60 minutes (the banner text of the test at `crates/podnet-serve/src/relay.rs:667`).
+relay's free tier ends the tunnel after 60 minutes (the banner text of the test at `crates/podnet-serve/src/relay.rs:686`).
 A reconnect gives a new port and a new URL. The reverse road (`relay node`, `src/relay_reverse.rs`)
 reconnects with a 1 s to 30 s backoff; this leg does not.
 
@@ -1818,7 +1818,7 @@ it to the origin and records a new exchange that names the first.
   (`crates/podnet-serve/src/origin/mod.rs`) has no caller outside its own module (a grep of `src`, `crates`
   and `tests`), so a decorator on it would see no traffic.
 - No capture and no request log exist in the tunnel path (a grep for `inspect`).
-- The socket: `claim_socket_path` (`crates/podnet-core/src/net.rs:20`), the check of the peer uid with
+- The socket: `claim_socket_path` (`crates/podnet-core/src/net.rs:22`), the check of the peer uid with
   `SO_PEERCRED` (`crates/podnet-vnet/src/switch.rs:264-270`), and `instances::lookup_dir`
   (`crates/podnet-core/src/instances.rs:85`).
 - `src/proxy.rs` and `src/tunnel.rs` go to `pod-cloudflare` (T-052). Podnet does not develop a new feature
@@ -2458,7 +2458,7 @@ case: a CI job on host A runs a build on host B over a link, and must get the st
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `src/cli/cmd/link/dial.rs` ends with `std::process::exit(0)` when the far end ended the
-  stream first (`:326`). The `exec` service logs the status of the program on the listener only.
+  stream first (`:316`). The `exec` service logs the status of the program on the listener only.
 - The frames of the link are in `pod-link` of podcrates: a new record form of a service may need an ask to podcrates.
 
 ## Approach

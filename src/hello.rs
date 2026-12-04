@@ -125,10 +125,59 @@ async fn within<T>(f: impl std::future::Future<Output = anyhow::Result<T>>) -> a
     }
 }
 
+/// True when the far end of the link did not start with the preface of
+/// `pod-link` (`FrameError::Preface`, also in an I/O error of a stream).
+fn no_preface(err: &anyhow::Error) -> bool {
+    use pod_link::FrameError;
+    let preface = |e: &(dyn std::error::Error + 'static)| {
+        matches!(e.downcast_ref::<FrameError>(), Some(FrameError::Preface))
+            || matches!(
+                e.downcast_ref::<crate::link::Error>(),
+                Some(crate::link::Error::Frame(FrameError::Preface))
+            )
+    };
+    let faulted = err
+        .chain()
+        .find_map(|e| e.downcast_ref::<exit::Faulted>())
+        .map(|f| f.inner());
+    err.chain()
+        .chain(faulted.into_iter().flat_map(|e| e.chain()))
+        .any(|e| {
+            preface(e)
+                || e.downcast_ref::<std::io::Error>()
+                    .and_then(|io| io.get_ref())
+                    .is_some_and(|inner| preface(inner))
+        })
+}
+
+/// The line of a far end that did not start `pod-link` (T-760): a listener
+/// with `--resume` speaks the layer of `pod-session` first. Exit 69.
+fn not_a_link() -> anyhow::Error {
+    exit::fault(
+        Fault::Unavailable,
+        anyhow!(
+            "the listener did not start pod-link: it runs --resume, or it is no podnet link; give --resume at both ends, or check the address"
+        ),
+    )
+}
+
 /// Run the hello as the dialer of `link`: open its first stream and prove
 /// `me`. The listener must prove a key that `allow` holds. The result is
-/// the key of the listener.
+/// the key of the listener. A far end that does not start `pod-link`
+/// exits 69 with one line ([`not_a_link`]).
 pub async fn dial(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
+    let proved = dial_hello(link, me, allow).await;
+    proved.map_err(|e| {
+        if no_preface(&e) {
+            tracing::debug!(error = %format!("{e:#}"), "the hello of the dialer failed");
+            not_a_link()
+        } else {
+            e
+        }
+    })
+}
+
+async fn dial_hello(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
     within(async {
         let mut s = link.open().map_err(ended)?;
         let (mine, nd) = (me.public(), nonce()?);
@@ -201,4 +250,49 @@ pub async fn accept(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Res
         verdict.map(|()| theirs)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-760: the far end of a dial sends other bytes than the preface of
+    /// `pod-link` (the first record of `pod-session` of a listener with
+    /// `--resume`, or a stranger): one line that names --resume, exit 69.
+    /// A far end that closes at once stays a hello that ended.
+    #[tokio::test]
+    async fn a_far_end_that_does_not_start_pod_link_names_resume() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mine, theirs) = (dir.path().join("me"), dir.path().join("peer"));
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::create_dir_all(&theirs).unwrap();
+        let me = crate::identity::create(&mine).unwrap();
+        let peer = crate::identity::create(&theirs).unwrap();
+        let allow = AllowList::of_peers(&[peer.fingerprint()]).unwrap();
+        let cases: [(&[u8], &str); 3] = [
+            (b"podssh-session\x00\x01", "give --resume at both ends"),
+            (b"SSH-2.0-OpenSSH_9.6\r\n", "give --resume at both ends"),
+            (b"", "the peer ended the hello"),
+        ];
+        for (bytes, words) in cases {
+            let (near, mut far) = pod_link::unix::pair().unwrap();
+            let link =
+                crate::link::from_io(near, crate::link::Role::Dialer, Default::default()).unwrap();
+            far.write_all(bytes).await.unwrap();
+            if bytes.is_empty() {
+                drop(far);
+                let err = dial(&link, &me, allow.clone()).await.unwrap_err();
+                let text = format!("{err:#}");
+                assert_eq!(exit::code_of(&err), 69, "{text}");
+                assert!(!text.contains("--resume"), "{text}");
+                continue;
+            }
+            let err = dial(&link, &me, allow.clone()).await.unwrap_err();
+            let text = format!("{err:#}");
+            assert_eq!(exit::code_of(&err), 69, "{bytes:?}: {text}");
+            assert!(text.contains(words), "{bytes:?}: {text}");
+            assert!(!text.contains("broke the link protocol"), "{text}");
+            drop(far);
+        }
+    }
 }

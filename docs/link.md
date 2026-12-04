@@ -22,9 +22,11 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 ```
 
 * `link listen ADDRESS --allow FILE` binds the address through the carrier. It prints the address (for the unix carrier: the
-  path and its mode, 0600), the fingerprint of this install and the size of the allow list. A TCP carrier (`tcp`, `ws`, `h2`)
-  whose bind the host refuses exits 69 with one line: the address, the cause and the step (a port above 1023 for a port below
-  1024; else the unix carrier). `--service NAME=TARGET` (repeat it,
+  path and its mode, 0600), the fingerprint of this install and the size of the allow list. A carrier with an IP address
+  whose bind the host refuses exits 69 with one line: the address, the cause and the step. A TCP carrier (`tcp`, `ws`, `h2`,
+  `poll`, `sse`, `chunked`, `httppoll`) gets a port above 1023 for a port below 1024, another port for a port in use, else the
+  unix carrier. A UDP carrier (`quic`, `udp`, `dns`) gets the same steps for a port, else a TCP carrier or the unix carrier.
+  This is also true for each door of `--resume`. `--service NAME=TARGET` (repeat it,
   16 at most) sets where the streams of the service NAME go; `--to TARGET` is `--service raw=TARGET`. A TARGET is `host:port` or
   `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
   listener at a live address exits 69. A regular file at the address exits 64 and stays. A stale socket file is replaced.
@@ -54,11 +56,19 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
   answer is one line on stderr, and the stop goes on. A name that is no link instance exits 64: use `podnet stop`.
 * `link carriers [--json]` prints one line for each carrier: its framing, duplex, order, MTU, the cost class, the rate,
   the address form and the addressing mode, then `available` or `unavailable:` with the reason. The JSON has the same facts,
-  `available` (bool), `reason` (string or null) and `rate` (`bytes_per_second`, `poll_interval_ms`, `poll`, `cost`).
+  `available` (bool), `reason` (string or null), `limit` (string or null) and `rate` (`bytes_per_second`,
+  `poll_interval_ms`, `poll`, `cost`). For the TCP and UDP carriers, podnet asks the host one time: a TCP bind of
+  `127.0.0.1:0`, a TCP connect to `127.0.0.1:1` (a refused port is an allowed socket) and a UDP bind of `127.0.0.1:0`; each
+  socket closes at once. Only `EACCES` and `EPERM` count. A host that refuses the TCP bind and the TCP connect makes the TCP
+  carriers `unavailable`; a host that refuses the UDP bind makes `quic`, `udp` and `dns` `unavailable`. A host that refuses
+  only the TCP bind keeps the TCP carriers `available`, with the limit `dial only: ...` (the line: `available (dial only:
+  ...)`). An egress policy that refuses `127.0.0.1:1` skips the connect.
 * `link p2p --peer HOST:PORT [--direct HOST:PORT] [--relay turn://HOST[:PORT]] [--timeout MS] [--check] [--json]` carries a
   TCP stream to a peer. It tries the direct path first, and it takes the relay only when the direct path is refused or does
   not answer before `--timeout` (3000 ms by default): TURN-7, the direct path is preferred, because a relay adds a hop that
-  sees the volume of the flow. Another failure of the direct path (a name that does not resolve, a policy) is the answer. The
+  sees the volume of the flow. Another failure of the direct path (a name that does not resolve, a policy) is the answer. A
+  refused or silent direct path with no `--relay` exits 69; the line gives the cause (the words of the refusal, or no answer in
+  `--timeout`) and asks for `--relay` (T-762). The
   text gives `path`, the class of the direct failure, the allocation `lifetime` and the `rate limit`; the JSON gives `path`,
   `direct_failure`, `lifetime_s` and `rate_limit`. `--check` stops after the path opens. A host that refuses UDP gives one
   line `path relay skipped: the host refuses UDP: HOST-ERROR`, and exit 69. No line, and no JSON document, holds the TURN
@@ -87,8 +97,12 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
 
 The hello admits a peer for the whole link and binds no stream. The opener of a stream names the service in its first line,
 `PNSVC1 NAME` (a name of 1 to 32 characters from `A-Z a-z 0-9 . _ -`), and the other end answers with one byte before any data:
-0 open, 1 no such service, 2 the origin of the service did not answer. A byte other than 0 exits 69 at the opener. The default
-service is `raw`.
+0 open, 1 no such service, 2 the origin of the service did not answer, 7 open and sealed (a listener with `--seal`, T-759). A
+byte other than 0 or 7 exits 69 at the opener (6, the allow list does not grant the service, exits 77). `link dial` (and its
+SOCKS5 door) checks the answer against its own `--seal`: 0 to a dialer with `--seal`, or 7 to a dialer with no `--seal`,
+exits 69 with one line that names `--seal`. The control socket takes both answers: it carries the bytes for a client that
+seals them itself or not (`forward -L ...=peer:`). A hop of a mesh passes the answer of the next hop on. The default service
+is `raw`.
 
 ### The service `raw`
 
@@ -418,7 +432,7 @@ code is `src/link_query.rs`. The command checks the query first, before it opens
 | Name | Address | What it is |
 | --- | --- | --- |
 | `unix` | a path (1 to 107 bytes), or `unix:PATH` | A stream over `AF_UNIX`. The socket has the mode 0600. The uid of the peer is checked. It needs no network. |
-| `memory` | a name | Two ends in one process, with a ring for each direction. A full ring blocks the writer. It is for tests and for programs that embed the link. |
+| `memory` | a name | Two ends in one process, with a ring for each direction. A full ring blocks the writer. It is for tests and for programs that embed the link: no other process reaches a memory listener (a dial of `link dial` exits 69, `no listener at NAME`), and `link listen --carrier memory` waits with no warning. |
 | `tcp` | `KEY@HOST:PORT` to dial, `IP:PORT` to listen | TCP with TLS 1.3 and a pinned Ed25519 key (T-268). Build feature `tcp`. See "The TCP carrier". |
 | `ws` | `KEY@wss://HOST[:PORT]/PATH` to dial, `IP:PORT` to listen | A WebSocket over TLS 1.3 and a pinned Ed25519 key (T-269). Build feature `ws`. See "The WebSocket carrier". |
 | `h2` | `KEY@https://HOST[:PORT]/PATH` to dial, `IP:PORT` to listen | One POST of HTTP/2 over TLS 1.3 and a pinned Ed25519 key (T-270). Build feature `h2`. See "The HTTP/2 carrier". |
@@ -467,6 +481,8 @@ Build with `--features tcp`. `pod-link` of PodUtils/podcrates does the work (`po
   that the listener proves must also be in the allow list of the dialer (`--peer` or `--allow`).
 * A key that is not pinned exits 77, at the dialer and at the listener. The line names the key one time, in the `SHA256:` form, and
   the next step. The listener names the key that it refused on stderr and keeps its door open. A host that denies the socket (`EACCES`) exits 69: it is not a refused key.
+  The line of a dial says that this host refuses the socket, and gives the step: the unix carrier, or a way out through
+  `--proxy`. The same is true for `ws`, `h2` and the poll carriers.
 * There is no plaintext mode. The carrier always runs TLS, also on a loopback bind. So the rule "a public bind with `--plaintext` exits
   68" has no case, and `link listen` has no `--plaintext` flag.
 
@@ -714,7 +730,8 @@ Build with `--features dns` (it holds `tcp`). `pod-link` of PodUtils/podcrates d
 * A listener is the authoritative server of the zone `--dns-zone ZONE` on UDP `IP:PORT` (a listener with no zone exits 64). Delegate
   the zone to it (an `NS` record) so that a resolver sends it the queries. It takes a client only when its key is in the allow list.
 * A dialer gives `KEY@ZONE` and sends its queries to `--dns-server IP:PORT` (a resolver or the listener itself), else to the first
-  `nameserver` of `/etc/resolv.conf` at port 53. With neither, the dial exits 64.
+  `nameserver` of `/etc/resolv.conf` at port 53. With neither, the dial exits 64. A handshake with no answer in 20 s exits 124;
+  the line names the zone and the server that got the queries (`--dns-server` or the nameserver), and the step.
 * `--dns-server` and `--dns-zone` with another carrier exit 64. The overhead class is `highest`.
 * A key that is not pinned exits 77. A host that denies UDP sockets exits 69.
 
@@ -850,8 +867,9 @@ no byte lost and no new session.
   keeps the session. With `--resume` at one end only, the link does not start, and the dialer exits 69 with one line (T-701):
   * A dialer with `--resume` and a listener without it: `the listener has no --resume: it did not open a resumable session; give
     --resume at both ends`.
-  * A listener with `--resume` and a dialer without it: `the peer ended the hello: ...`, with the cause (most often `the peer
-    did not start with the preface of pod-link version 1`). The listener logs `a carrier could not join a session`.
+  * A listener with `--resume` and a dialer without it: `the listener did not start pod-link: it runs --resume, or it is no
+    podnet link; give --resume at both ends, or check the address` (T-760). The listener logs `a carrier could not join a
+    session`.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.
@@ -1142,8 +1160,8 @@ podnet link dial 'B-FINGERPRINT@b.example:7000' --carrier tcp --peer B-FINGERPRI
 
 `--seal` of `link listen`, `link connect` and `link dial` seals each stream of a service end to end (T-298, T-299, T-300,
 T-301; `podnet::link_record`, over `pod-e2e` of podcrates). Give it at both ends. A listener with `--seal` serves sealed
-streams only. A dialer with `--seal` opens sealed streams only. A dialer with `--seal` and a listener without it fail (exit
-non-zero, no data).
+streams only. A dialer with `--seal` opens sealed streams only. With `--seal` at one end only, the dialer exits 69 with one
+line that names `--seal`, before any byte goes to the target (the answer 7 of the service request, T-759, T-763).
 
 * The handshake runs on the stream, after the answer OPEN of the service request. It is Noise XX with the Ed25519 key of each
   end. The end that serves the stream must hold the key of the opener in its allow list (else exit 77). The opener checks the

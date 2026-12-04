@@ -10794,7 +10794,10 @@ podnet link
                allocation lifetime
     carriers   List the carriers of this build, with the flags of each and
                whether this host can use it. A carrier that this host cannot
-               use gives its reason
+               use gives its reason. For the TCP and UDP carriers, a bind of
+               127.0.0.1:0 and a TCP connect to 127.0.0.1:1 ask the host which
+               sockets it allows; a host that allows a dial and not a listener
+               gives `dial only`
 
   Options:
     --ca-file PATH
@@ -10929,11 +10932,12 @@ podnet link listen
         or aes-256-gcm, agreed). A hop between them (a mesh node that forwards
         the stream) sees ciphertext only. Give it at both ends: a listener with
         --seal serves sealed streams only, and a dialer with --seal opens
-        sealed streams only. A suite that does not match exits 78; a key that
-        is refused exits 77. The query keys `pad=on`, `compress=snappy`,
-        `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
-        padding distribution, the first-flight target, the pacer and the
-        entropy band of one kind of traffic (page-load, video-call, terminal,
+        sealed streams only; with --seal at one end only, the dialer exits 69.
+        A suite that does not match exits 78; a key that is refused exits 77.
+        The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+        `firstflight=BYTES` need it. `profile` selects the padding
+        distribution, the first-flight target, the pacer and the entropy band
+        of one kind of traffic (page-load, video-call, terminal,
         file-transfer); `pad=on` stays the fixed-bucket path. The local door
         (`link dial --listen`) and the control socket do not seal yet.
     --dns-server IP:PORT
@@ -11234,11 +11238,12 @@ podnet link dial
         or aes-256-gcm, agreed). A hop between them (a mesh node that forwards
         the stream) sees ciphertext only. Give it at both ends: a listener with
         --seal serves sealed streams only, and a dialer with --seal opens
-        sealed streams only. A suite that does not match exits 78; a key that
-        is refused exits 77. The query keys `pad=on`, `compress=snappy`,
-        `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
-        padding distribution, the first-flight target, the pacer and the
-        entropy band of one kind of traffic (page-load, video-call, terminal,
+        sealed streams only; with --seal at one end only, the dialer exits 69.
+        A suite that does not match exits 78; a key that is refused exits 77.
+        The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+        `firstflight=BYTES` need it. `profile` selects the padding
+        distribution, the first-flight target, the pacer and the entropy band
+        of one kind of traffic (page-load, video-call, terminal,
         file-transfer); `pad=on` stays the fixed-bucket path. The local door
         (`link dial --listen`) and the control socket do not seal yet.
     --dns-server IP:PORT
@@ -11512,11 +11517,12 @@ podnet link connect
         or aes-256-gcm, agreed). A hop between them (a mesh node that forwards
         the stream) sees ciphertext only. Give it at both ends: a listener with
         --seal serves sealed streams only, and a dialer with --seal opens
-        sealed streams only. A suite that does not match exits 78; a key that
-        is refused exits 77. The query keys `pad=on`, `compress=snappy`,
-        `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
-        padding distribution, the first-flight target, the pacer and the
-        entropy band of one kind of traffic (page-load, video-call, terminal,
+        sealed streams only; with --seal at one end only, the dialer exits 69.
+        A suite that does not match exits 78; a key that is refused exits 77.
+        The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+        `firstflight=BYTES` need it. `profile` selects the padding
+        distribution, the first-flight target, the pacer and the entropy band
+        of one kind of traffic (page-load, video-call, terminal,
         file-transfer); `pad=on` stays the fixed-bucket path. The local door
         (`link dial --listen`) and the control socket do not seal yet.
     --dns-server IP:PORT
@@ -12227,7 +12233,10 @@ podnet link p2p
 
 podnet link carriers
   List the carriers of this build, with the flags of each and whether this host
-  can use it. A carrier that this host cannot use gives its reason.
+  can use it. A carrier that this host cannot use gives its reason. For the TCP
+  and UDP carriers, a bind of 127.0.0.1:0 and a TCP connect to 127.0.0.1:1 ask
+  the host which sockets it allows; a host that allows a dial and not a
+  listener gives `dial only`.
 
   Usage: podnet link carriers [OPTIONS]
 
@@ -12284,11 +12293,12 @@ podnet link carriers
         or aes-256-gcm, agreed). A hop between them (a mesh node that forwards
         the stream) sees ciphertext only. Give it at both ends: a listener with
         --seal serves sealed streams only, and a dialer with --seal opens
-        sealed streams only. A suite that does not match exits 78; a key that
-        is refused exits 77. The query keys `pad=on`, `compress=snappy`,
-        `profile=NAME` and `firstflight=BYTES` need it. `profile` selects the
-        padding distribution, the first-flight target, the pacer and the
-        entropy band of one kind of traffic (page-load, video-call, terminal,
+        sealed streams only; with --seal at one end only, the dialer exits 69.
+        A suite that does not match exits 78; a key that is refused exits 77.
+        The query keys `pad=on`, `compress=snappy`, `profile=NAME` and
+        `firstflight=BYTES` need it. `profile` selects the padding
+        distribution, the first-flight target, the pacer and the entropy band
+        of one kind of traffic (page-load, video-call, terminal,
         file-transfer); `pad=on` stays the fixed-bucket path. The local door
         (`link dial --listen`) and the control socket do not seal yet.
     --dns-server IP:PORT
@@ -21757,7 +21767,9 @@ server prints the URL in its banner). `podnet ssh-relay` is the client for them.
 socket and keeps the session: when the relay ends a running session, podnet connects again with a backoff
 and prints the new URL. If the first start fails before a session comes up, podnet prints the cause and
 exits with no retry: exit 68 when the relay name does not resolve, or exit 69 when the relay or proxy
-cannot be reached or does not answer in time.
+cannot be reached or does not answer in time. A failed SSH handshake names the cause (the relay closed the
+connection before its SSH banner, or its banner is not SSH) and the step: `podnet doctor --ssh-relay`,
+`--connect-proxy`, or another `--service` or `--server` (T-776).
 
 ```sh
 podnet ssh-relay --socket /run/user/1000/origin.sock --detach
@@ -22271,7 +22283,7 @@ Each detached document has these keys; the keys of each command follow them:
 | `command`, `event` (`detached`), `name`, `pid`, `log` | the instance |
 | `schema`, `podnet` | 1, and the version line ([cli.md](cli.md), "JSON documents") |
 | `url` | the URL for a client, or `null` when the command has none |
-| `listen` | the first local listener (`tcp://HOST:PORT` or `unix:PATH`), or `null` |
+| `listen` | the first local listener (`tcp://HOST:PORT` or `unix:PATH`), or `null`. `link listen` gives the address of its carrier, in the form of the carrier: `HOST:PORT`, a path or a name |
 | `listens` | each local listener, or `[]` |
 
 * `tunnel`, `serve`, `share` and `demo`: `url` is the public URL (or the URL of `--local`).
@@ -22285,7 +22297,9 @@ or a container that kills each process of its run also ends it.
 
 * A second start with the same name and the same arguments prints the same
   document and starts nothing. Other arguments exit 69; `--replace` stops
-  the instance and starts the new one.
+  the instance and starts the new one. `link listen` and `link connect`
+  exit 64 for a name that a live link instance holds, also with the same
+  arguments ([link.md](link.md), "Names for live links").
 * Without `--name`, the name is the command and a hash of its arguments.
 * `--ready-timeout SECS` (default 240: the check of a new public name takes up to 180 s): after it, the start stops the
   instance and exits 124 (as `timeout`). An instance that ends before it is ready gives its
@@ -22795,7 +22809,9 @@ token and of each stored pair (T-683). It reads the files of the state
 directory only, and it never shows a token:
 
 * `tokens`: each cached relay token of the state directories (each deployment
-  once, from the first directory that has its file): `deployment`, `minted_at`.
+  once, from the first directory that has its file): `deployment`, and
+  `minted_by`, the relay that minted the token (`host` or `host:port`; null
+  for an entry of an old cache).
 * `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
   podnet cannot read has `error` in place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`

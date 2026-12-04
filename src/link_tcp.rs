@@ -63,7 +63,10 @@ pub fn carrier_via(me: &Identity, allow: &AllowList, via: Arc<dyn pod_core::Dial
 /// Listen at `address` (`IP:PORT`) through `tcp`.
 pub async fn listen(tcp: &Tcp, address: &str) -> anyhow::Result<Door> {
     tcp.available().map_err(carrier_fault)?;
-    let listener = tcp.listen(address).await.map_err(carrier_fault)?;
+    let listener = tcp
+        .listen(address)
+        .await
+        .map_err(crate::link::listen_fault)?;
     Ok(Door::from_listener(listener))
 }
 

@@ -100,24 +100,33 @@ pub async fn open(
             } else {
                 failure.class
             };
-            relayed(relay, peer, timeout, class).await
+            let why = format!("failed: {}", pod_core::failure::chain_of(&failure));
+            relayed(relay, peer, timeout, (class, why)).await
         }
-        Err(_) => relayed(relay, peer, timeout, Class::Timeout).await,
+        Err(_) => {
+            let why = format!("did not answer in {} ms", timeout.as_millis());
+            relayed(relay, peer, timeout, (Class::Timeout, why)).await
+        }
     }
 }
 
+/// Take the relay after a direct failure of the class and the words of
+/// `direct`. With no relay, the failure is `Unavailable` (exit 69, T-762):
+/// a refused or silent direct path is no refusal of a key (77) and no limit
+/// of the hello (124). Its line gives the cause and the step.
 async fn relayed(
     relay: Option<&Arc<dyn Dial>>,
     peer: &Target,
     timeout: Duration,
-    class: Class,
+    direct: (Class, String),
 ) -> Result<Opened, Failure> {
+    let (class, why) = direct;
     let Some(relay) = relay else {
         return Err(Failure::new(
             Stage::Relay,
-            class,
+            Class::Unavailable,
             format!(
-                "{peer}: the direct path failed and no relay is given: give --relay turn://HOST:PORT"
+                "{peer}: the direct path {why}, and no relay is given: give --relay turn://HOST:PORT"
             ),
         ));
     };
@@ -317,22 +326,58 @@ mod tests {
         }
     }
 
-    /// A refused direct path with no relay is a named error that asks for
-    /// one.
+    /// A way that does not answer before the time limit.
+    struct Silent;
+
+    impl Dial for Silent {
+        fn label(&self) -> String {
+            "silent".into()
+        }
+
+        fn dial<'a>(
+            &'a self,
+            _: &'a Target,
+            _: Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// T-762: a direct path with no relay that fails for a reason of the
+    /// fallback (a refused connect, a refusal, a timeout of the way, no
+    /// answer in the time limit) is `Unavailable` (exit 69). The line gives
+    /// the cause of the direct path and asks for --relay.
     #[tokio::test]
-    async fn a_refusal_with_no_relay_names_the_flag() {
-        let direct = Way::new("direct", Some(Class::Refused));
-        let failure = open(
-            &(direct as Arc<dyn Dial>),
-            &target(),
-            None,
-            &target(),
-            Duration::from_secs(5),
-        )
-        .await
-        .expect_err("no relay");
-        assert_eq!(failure.stage, Stage::Relay);
-        assert!(failure.text().contains("--relay"), "{failure}");
+    async fn a_direct_failure_with_no_relay_exits_69_and_names_its_cause() {
+        let cases: [(Arc<dyn Dial>, &str); 4] = [
+            (Way::refused(), "the direct path failed: direct"),
+            (
+                Way::new("refusal", Some(Class::Refused)),
+                "the direct path failed: refusal",
+            ),
+            (
+                Way::new("late", Some(Class::Timeout)),
+                "the direct path failed: late",
+            ),
+            (Arc::new(Silent), "the direct path did not answer in 50 ms"),
+        ];
+        for (direct, words) in cases {
+            let failure = open(
+                &direct,
+                &target(),
+                None,
+                &target(),
+                Duration::from_millis(50),
+            )
+            .await
+            .expect_err("no relay");
+            let text = failure.text().to_string();
+            assert_eq!(failure.stage, Stage::Relay, "{text}");
+            assert_eq!(failure.class, Class::Unavailable, "{text}");
+            assert_eq!(crate::exit::code_of_class(failure.class), 69, "{text}");
+            assert!(text.contains(words), "{text}");
+            assert!(text.contains("give --relay turn://HOST:PORT"), "{text}");
+        }
     }
 
     #[test]

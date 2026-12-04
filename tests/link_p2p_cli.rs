@@ -227,14 +227,16 @@ fn a_host_that_refuses_udp_is_a_named_skip() {
 }
 
 /// A refused direct path with no relay asks for the flag: the command does
-/// not invent a relay.
+/// not invent a relay. A refused connect is no refusal of a key: exit 69,
+/// and the line gives the cause (T-762).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn link_p2p_names_the_relay_flag_when_no_relay_is_given() {
     test_host::need_loopback!();
     let mut cmd = podnet(&["--peer", "127.0.0.1:1", "--timeout", "1000", "--check"]);
     let done = run(&mut cmd).await;
-    assert_eq!(done.code, Some(77), "{}", done.text());
+    assert_eq!(done.code, Some(69), "{}", done.text());
     assert!(done.stderr.contains("--relay"), "{}", done.text());
+    assert!(done.stderr.contains("refused"), "{}", done.text());
 }
 
 /// T-592: the stream is a byte pipe to the end of both sides. The answer of

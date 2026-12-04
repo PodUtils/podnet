@@ -27,7 +27,7 @@ Each detached document has these keys; the keys of each command follow them:
 | `command`, `event` (`detached`), `name`, `pid`, `log` | the instance |
 | `schema`, `podnet` | 1, and the version line ([cli.md](cli.md), "JSON documents") |
 | `url` | the URL for a client, or `null` when the command has none |
-| `listen` | the first local listener (`tcp://HOST:PORT` or `unix:PATH`), or `null` |
+| `listen` | the first local listener (`tcp://HOST:PORT` or `unix:PATH`), or `null`. `link listen` gives the address of its carrier, in the form of the carrier: `HOST:PORT`, a path or a name |
 | `listens` | each local listener, or `[]` |
 
 * `tunnel`, `serve`, `share` and `demo`: `url` is the public URL (or the URL of `--local`).
@@ -41,7 +41,9 @@ or a container that kills each process of its run also ends it.
 
 * A second start with the same name and the same arguments prints the same
   document and starts nothing. Other arguments exit 69; `--replace` stops
-  the instance and starts the new one.
+  the instance and starts the new one. `link listen` and `link connect`
+  exit 64 for a name that a live link instance holds, also with the same
+  arguments ([link.md](link.md), "Names for live links").
 * Without `--name`, the name is the command and a hash of its arguments.
 * `--ready-timeout SECS` (default 240: the check of a new public name takes up to 180 s): after it, the start stops the
   instance and exits 124 (as `timeout`). An instance that ends before it is ready gives its

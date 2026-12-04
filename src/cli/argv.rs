@@ -143,6 +143,56 @@ fn read_token_file(path: &std::path::Path) -> Result<String> {
 /// variable of the command, before the parse: the token is then not on a
 /// command line, and each user of the token reads it as before. A token
 /// flag together with a token file is an error.
+/// The flag or variable whose file gave the token (`apply_token_files`).
+static TOKEN_FILE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Where the token of a named tunnel of this command came from: `--token`,
+/// the file of `--token-file` or `TUNNEL_TOKEN_FILE`, or `TUNNEL_TOKEN`.
+fn token_source(argv: &[String]) -> &'static str {
+    let given = argv
+        .iter()
+        .take_while(|w| *w != "--")
+        .any(|w| w == "--token" || w.starts_with("--token="));
+    match (given, TOKEN_FILE.get()) {
+        (true, _) => "--token",
+        (false, Some(file)) => file,
+        (false, None) => "TUNNEL_TOKEN",
+    }
+}
+
+/// The credentials of the token of a named tunnel of `tunnel`, `serve` and
+/// `share`. A value that is no token exits 78 with one line ([`named_token`]).
+pub(crate) fn tunnel_token(token: &str) -> Result<podnet::config::Credentials> {
+    let argv: Vec<String> = std::env::args().collect();
+    named_token(token, token_source(&argv))
+}
+
+/// [`tunnel_token`] with the source of the token: the line names the
+/// source, the part of the token that is wrong and the step (T-777).
+fn named_token(token: &str, source: &str) -> Result<podnet::config::Credentials> {
+    use podnet::exit::{fault, Fault};
+    podnet::config::parse_token(token).map_err(|e| {
+        let text = podnet::exit::text_of(&e);
+        let why = if text.starts_with("token is not valid base64") {
+            "it is not base64".to_string()
+        } else if text.starts_with("base64") {
+            "its secret (the field s) is not base64".to_string()
+        } else if let Some(rest) = text.strip_prefix("the token payload: ") {
+            format!("its payload is not the JSON of a token: {rest}")
+        } else if text.starts_with("token tunnel id is not a UUID") {
+            "its tunnel id (the field t) is not a UUID".to_string()
+        } else {
+            text
+        };
+        fault(
+            Fault::Config,
+            anyhow::anyhow!(
+                "{source}: the value is not the token of a named tunnel: {why}; copy the whole token again from the Cloudflare dashboard (the tunnel, its install command)"
+            ),
+        )
+    })
+}
+
 pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
     let relay_connect = command_name(argv).as_deref() == Some("relay connect");
     let variable = if relay_connect {
@@ -169,6 +219,7 @@ pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
             path = words.next().map(PathBuf::from);
         }
     }
+    let path_from_flag = path.is_some();
     if path.is_none() && !relay_connect && std::env::var_os("TUNNEL_TOKEN").is_none() {
         path = std::env::var_os("TUNNEL_TOKEN_FILE")
             .filter(|v| !v.is_empty())
@@ -179,6 +230,11 @@ pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
     };
     let token = read_token_file(&path)?;
     podnet::report::hide(&token);
+    let _ = TOKEN_FILE.set(if path_from_flag {
+        "--token-file"
+    } else {
+        "TUNNEL_TOKEN_FILE"
+    });
     // SAFETY: one thread: the runtime does not exist yet.
     unsafe { std::env::set_var(variable, token) };
     Ok(())
@@ -314,4 +370,73 @@ pub(crate) fn pod_args_of(argv: &[String], parsed: &[String]) -> Vec<String> {
         return tail.to_vec();
     }
     parsed.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-777: a value that is no token of a named tunnel names its source,
+    /// the part that is wrong, and the step; each exits 78. The words of
+    /// the parser alone (`base64: Invalid input length`) are not the line.
+    #[test]
+    fn a_bad_tunnel_token_names_its_source_and_the_step() {
+        use base64::Engine as _;
+        let b64 = |text: &str| base64::engine::general_purpose::STANDARD.encode(text);
+        let uuid = "11111111-2222-3333-4444-555555555555";
+        let cases: [(String, &str, &str); 5] = [
+            (
+                "abc".into(),
+                "--token",
+                "its payload is not the JSON of a token",
+            ),
+            (
+                b64(r#"{"a":"a","t":"x","s":"z"}"#),
+                "TUNNEL_TOKEN",
+                "its secret (the field s) is not base64",
+            ),
+            (
+                b64(r#"{"a":"x"}"#),
+                "--token-file",
+                "its payload is not the JSON of a token: missing field `t`",
+            ),
+            (
+                b64(r#"{"a":"x","t":"no","s":"c2VjcmV0"}"#),
+                "--token",
+                "its tunnel id (the field t) is not a UUID",
+            ),
+            (
+                "!!!".into(),
+                "--token",
+                "the value is not the token of a named tunnel",
+            ),
+        ];
+        for (token, source, words) in cases {
+            let err = named_token(&token, source).unwrap_err();
+            let text = podnet::exit::text(&err);
+            assert_eq!(podnet::exit::code_of(&err), 78, "{token}: {text}");
+            assert!(text.starts_with(&format!("{source}: ")), "{token}: {text}");
+            assert!(text.contains(words), "{token}: {text}");
+            assert!(
+                text.contains("copy the whole token again"),
+                "{token}: {text}"
+            );
+            assert!(!text.contains("base64: Invalid"), "{token}: {text}");
+        }
+        let good = b64(&format!(r#"{{"a":"x","t":"{uuid}","s":"c2VjcmV0"}}"#));
+        assert!(named_token(&good, "--token").is_ok());
+        let argv = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            token_source(&argv(&["podnet", "tunnel", "--token", "x"])),
+            "--token"
+        );
+        assert_eq!(
+            token_source(&argv(&["podnet", "tunnel", "--token=x"])),
+            "--token"
+        );
+        assert_eq!(
+            token_source(&argv(&["podnet", "tunnel", "--", "--token"])),
+            "TUNNEL_TOKEN"
+        );
+    }
 }

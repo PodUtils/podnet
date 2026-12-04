@@ -182,31 +182,44 @@ fn a_token_comes_from_a_file() {
         }
         cmd.output().unwrap()
     };
-    for out in [
-        run(
-            &[
-                "tunnel",
-                "--token-file",
-                path,
-                "--url",
-                "http://127.0.0.1:1",
-            ],
-            None,
+    for (out, source) in [
+        (
+            run(
+                &[
+                    "tunnel",
+                    "--token-file",
+                    path,
+                    "--url",
+                    "http://127.0.0.1:1",
+                ],
+                None,
+            ),
+            "--token-file",
         ),
-        run(
-            &[
-                "tunnel",
-                &format!("--token-file={path}"),
-                "--url",
-                "http://127.0.0.1:1",
-            ],
-            None,
+        (
+            run(
+                &[
+                    "tunnel",
+                    &format!("--token-file={path}"),
+                    "--url",
+                    "http://127.0.0.1:1",
+                ],
+                None,
+            ),
+            "--token-file",
         ),
-        run(&["tunnel", "--url", "http://127.0.0.1:1"], Some(path)),
+        (
+            run(&["tunnel", "--url", "http://127.0.0.1:1"], Some(path)),
+            "TUNNEL_TOKEN_FILE",
+        ),
     ] {
         let err = stderr(&out);
-        // The token of the file was read: it is not a valid token.
-        assert!(err.contains("not valid base64"), "{err}");
+        // The token of the file was read: it is not a valid token (T-777:
+        // the line names the source and the part).
+        let line =
+            format!("{source}: the value is not the token of a named tunnel: it is not base64");
+        assert!(err.contains(&line), "{err}");
+        assert_eq!(out.status.code(), Some(78), "{err}");
         assert!(!err.contains("bad*token*value"), "{err}");
     }
     std::fs::write(&file, " \n").unwrap();

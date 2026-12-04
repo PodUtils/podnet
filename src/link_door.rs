@@ -70,7 +70,8 @@ impl Way {
 /// A stream with the service `socks5` of the peer, after the greeting.
 async fn session(link: &Link) -> Result<Stream> {
     let mut stream = link.open().map_err(crate::link::fault)?;
-    service::request(&mut stream, crate::link_socks::NAME).await?;
+    // The door speaks SOCKS5 on the stream itself: plain only (T-759).
+    service::request_as(&mut stream, crate::link_socks::NAME, false).await?;
     stream.write_all(&[5, 1, 0]).await?;
     let mut method = [0u8; 2];
     stream.read_exact(&mut method).await?;

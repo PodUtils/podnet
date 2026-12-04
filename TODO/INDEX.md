@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**749 entries: 0 open, 6 partial, 19 blocked, 724 done.**
+**766 entries: 0 open, 6 partial, 19 blocked, 741 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 7 | 373 | 383 |
-| P3 | 0 | 2 | 10 | 250 | 262 |
-| **All** | 0 | 6 | 19 | 724 | 749 |
+| P2 | 0 | 3 | 7 | 377 | 387 |
+| P3 | 0 | 2 | 10 | 263 | 275 |
+| **All** | 0 | 6 | 19 | 741 | 766 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -776,6 +776,11 @@ M8 Overlays, M9 Later.
 | [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
 | [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |
 | [T-758](fixes.md) | P3 | S | M3 | chore | done | cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728 |
+| [T-759](fixes.md) | P2 | S | M5 | defect | done | link dial: a dialer without --seal gets exit 0 and the text `podssh-e2e/1` from a listener that runs --seal |
+| [T-760](fixes.md) | P3 | S | M5 | defect | done | link dial / link connect: a dialer with no --resume against a --resume listener says `the peer broke the link protocol` |
+| [T-761](fixes.md) | P2 | S | M5 | defect | done | link dial: when the listener dies in the middle of a stream, dial exits 0 with no line |
+| [T-762](fixes.md) | P2 | S | M5 | defect | done | link p2p: a refused direct path exits 77 and a timed-out direct path exits 124, and the line hides the cause |
+| [T-763](fixes.md) | P3 | S | M5 | defect | done | link dial --seal against a listener with no --seal: the line is `the node's message failed Noise's check (input error)` |
 | [T-764](fixes.md) | P2 | S | M5 | defect | done | serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal allow list; the document says 64 |
 | [T-765](fixes.md) | P2 | S | M5 | defect | done | serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64 |
 | [T-766](fixes.md) | P2 | S | M5 | defect | done | serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64 |
@@ -783,7 +788,13 @@ M8 Overlays, M9 Later.
 | [T-768](fixes.md) | P2 | S | M5 | defect | done | cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0 |
 | [T-769](fixes.md) | P2 | S | M5 | defect | done | cover: --key and --switch-key files with mode 0666 are accepted with no line |
 | [T-770](fixes.md) | P2 | S | M5 | defect | done | bench and doctor: a stop signal kills the process (143 or 130) and no result is printed |
+| [T-771](fixes.md) | P3 | S | M5 | defect | done | relay pair: the line says `the relay refused a pair` when the relay was not reached at all |
+| [T-772](fixes.md) | P3 | S | M5 | defect | done | relay node / connect / stop: an unreadable pair file gives a path that does not exist and the advice `chmod 600` |
+| [T-773](fixes.md) | P3 | S | M5 | defect | done | status: `relay.tokens[].minted_at` holds the deployment host name, not a time |
 | [T-774](fixes.md) | P2 | S | M5 | defect | done | share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64 |
+| [T-775](fixes.md) | P3 | S | M5 | defect | done | link --carrier hf:/dev/null: `No such file or directory` for a file that exists, and the path is printed twice |
+| [T-776](fixes.md) | P3 | S | M5 | defect | done | ssh-relay (default relay): `SSH session failed: handshake failed: Disconnected` names no cause and no step |
+| [T-777](fixes.md) | P3 | S | M5 | defect | done | tunnel --token with a bad token: the line does not name --token and does not say what to do |
 | [T-778](fixes.md) | P2 | S | M5 | defect | done | route, pod -x, net doctor --network: a proxy host with an unterminated bracket passes the parse |
 | [T-779](fixes.md) | P2 | S | M5 | defect | done | route: a failed dial of a door leaves no log line |
 | [T-780](fixes.md) | P2 | S | M5 | defect | done | pod: --egress relay and --egress wg:FILE after the word pod give the line of a bad SOCKS5 address |
@@ -795,3 +806,9 @@ M8 Overlays, M9 Later.
 | [T-786](fixes.md) | P2 | S | M5 | defect | done | pod doctor: the row of netns-kernel gives no cause of a fail |
 | [T-787](fixes.md) | P2 | S | M5 | defect | done | net doctor --json: the key verdict is a sentence; docs/doctor.md says it has the value of status |
 | [T-788](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: service install refuses a binary in /tmp, and the page does not say it |
+| [T-789](fixes.md) | P2 | S | M5 | defect | done | link listen --carrier memory: the listener spins at 90% CPU and writes about 500 warning lines a second |
+| [T-790](fixes.md) | P3 | S | M5 | defect | done | link dial --carrier dns: the timeout line names ZONE:53, not the --dns-server that was queried |
+| [T-791](fixes.md) | P3 | S | M5 | defect | done | link carriers says available for tcp, ws, h2 and poll on a host that refuses each TCP socket |
+| [T-792](fixes.md) | P3 | S | M5 | defect | done | link dial over a TCP carrier: a connect that gets EACCES is told to check the host, the port and the service |
+| [T-793](fixes.md) | P3 | S | M5 | defect | done | link listen quic, udp, poll, sse, chunked, httppoll, dns: a refused bind gives the bare error of the system |
+| [T-794](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |

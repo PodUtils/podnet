@@ -349,10 +349,12 @@ async fn over<'a, Fut: std::future::Future<Output = Result<()>>>(
     seal: Option<&Seal>,
     serve: impl FnOnce(Io<'a>) -> Fut,
 ) -> Result<()> {
-    service::reply(stream, service::OPEN).await?;
+    // T-759: the answer says whether this end seals the stream.
     let Some(seal) = seal else {
+        service::reply(stream, service::OPEN).await?;
         return serve(Io::Plain(stream)).await;
     };
+    service::reply(stream, service::OPEN_SEALED).await?;
     let shape = seal
         .options
         .shape

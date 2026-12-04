@@ -128,7 +128,7 @@ fn refusal(e: pod_offline::Error, spec: &SerialSpec) -> CarrierError {
         pod_offline::Error::Baud { .. } => CarrierErrorKind::Usage,
         _ => CarrierErrorKind::Io(io::ErrorKind::Other),
     };
-    CarrierError::new(NAME, kind, format!("{}: {} ({})", spec.path(), e, e.name()))
+    CarrierError::new(NAME, kind, bridge::said(spec.path(), &e))
 }
 
 /// Open the line and start the thread of the bridge.

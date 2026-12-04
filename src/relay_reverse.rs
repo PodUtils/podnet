@@ -135,8 +135,39 @@ pub async fn pair(relay: &Relay) -> Result<Pair> {
     }
     let inner = pod_relay::pair::create(&pair_context(relay))
         .await
-        .map_err(|e| anyhow::anyhow!("the relay refused a pair: {e}"))?;
+        .map_err(|e| pair_error(&relay.url(), e))?;
     Ok(Pair::of(inner, relay.url()))
+}
+
+/// The error of a request for a pair (T-771). A failure before an answer of
+/// the relay (the dial, the proxy, DNS, TLS, a time limit) says that the
+/// relay was not reached, with the stage and the class of the failure (68
+/// for a name that does not resolve) and the step. An answer of the relay
+/// keeps its words.
+fn pair_error(url: &str, error: pod_relay::pair::PairError) -> anyhow::Error {
+    use pod_relay::pair::PairError;
+    match error {
+        PairError::Connect(
+            e @ (ConnectError::Config(_)
+            | ConnectError::Dial(_)
+            | ConnectError::Tls(_)
+            | ConnectError::Timeout { .. }),
+        ) => {
+            let (stage, class) = e.stage_and_class();
+            let text = format!(
+                "the relay {url} was not reached for a pair: {e}; check the URL of --relay and the way out of this host (--proxy, DNS)"
+            );
+            anyhow::Error::new(pod_core::Failure::said(stage, class, text, e))
+        }
+        other => {
+            let text = other.to_string();
+            if text.starts_with("the relay") {
+                anyhow::anyhow!("{text}")
+            } else {
+                anyhow::anyhow!("the request for a pair failed: {text}")
+            }
+        }
+    }
 }
 
 /// The directory of the pairs: `relay` in the state directory.
@@ -578,6 +609,76 @@ pub use pod_ws::close_hint;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-771: a request for a pair that did not reach the relay says so,
+    /// with the step and the exit code of its cause; an answer of the relay
+    /// keeps its words.
+    #[test]
+    fn a_pair_that_did_not_reach_the_relay_does_not_say_refused() {
+        use pod_proxy::DialError;
+        use pod_relay::pair::PairError;
+        let url = "https://relay.example";
+        let connect = |e: ConnectError| PairError::Connect(e);
+        let cases: [(PairError, &str, i32); 6] = [
+            (
+                connect(ConnectError::Dial(DialError::Connect {
+                    target: "127.0.0.1:1".into(),
+                    detail: "could not connect to 127.0.0.1:1: Connection refused".into(),
+                    cut: None,
+                    kind: Some(std::io::ErrorKind::ConnectionRefused),
+                })),
+                "the relay https://relay.example was not reached for a pair: could not connect",
+                69,
+            ),
+            (
+                connect(ConnectError::Dial(DialError::Resolve {
+                    host: "x.invalid".into(),
+                    detail: "could not resolve x.invalid: Name does not resolve".into(),
+                    cause: None,
+                })),
+                "was not reached for a pair: could not resolve x.invalid",
+                68,
+            ),
+            (
+                connect(ConnectError::Timeout {
+                    step: "the TCP connect",
+                    after: Duration::from_secs(10),
+                }),
+                "was not reached for a pair: the TCP connect timed out",
+                69,
+            ),
+            (
+                PairError::NotMade {
+                    detail: String::new(),
+                },
+                "the relay refused to make a pair",
+                69,
+            ),
+            (
+                PairError::RateLimited {
+                    retry_after: None,
+                    detail: String::new(),
+                },
+                "the relay is limiting new pairs",
+                69,
+            ),
+            (
+                connect(ConnectError::Upgrade("no 101".into())),
+                "the request for a pair failed: the WebSocket upgrade failed",
+                69,
+            ),
+        ];
+        for (error, words, code) in cases {
+            let err = crate::exit::fault(crate::exit::Fault::Unavailable, pair_error(url, error));
+            let text = crate::exit::text(&err);
+            assert!(text.contains(words), "{text}");
+            assert!(!text.contains("refused a pair"), "{text}");
+            assert_eq!(crate::exit::code_of(&err), code, "{text}");
+            if text.contains("not reached") {
+                assert!(text.contains("check the URL of --relay"), "{text}");
+            }
+        }
+    }
 
     // A proxy that refuses the WebSocket upgrade answers with its own page:
     // podnet says so (exit 69), and does not blame the token. The relay's

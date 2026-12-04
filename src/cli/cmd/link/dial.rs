@@ -125,6 +125,7 @@ async fn open_node(
     node: &str,
     service: &str,
     hops: u8,
+    sealed: bool,
 ) -> Result<(link::Stream, PublicKey)> {
     let unavailable = |e: anyhow::Error| exit::fault(Fault::Unavailable, e);
     let end = std::time::Instant::now() + ROUTE_WAIT;
@@ -140,9 +141,15 @@ async fn open_node(
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     };
-    let stream = podnet::link_forward::open(mesh, &dest, service, hops)
+    let (stream, served_sealed) = podnet::link_forward::open_with(mesh, &dest, service, hops)
         .await
         .map_err(|e| unavailable(anyhow!("the stream to the node {node}: {e}")))?;
+    let answer = if served_sealed {
+        podnet::link_service::OPEN_SEALED
+    } else {
+        podnet::link_service::OPEN
+    };
+    podnet::link_service::answer_of(answer, service, Some(sealed))?;
     Ok((stream, dest))
 }
 
@@ -257,10 +264,12 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
         Guard::start(mesh, &link, peer, args.announce_weight, INTERVAL_MS)
     });
     let (stream, expect) = match (&args.node, &mesh) {
-        (Some(node), Some(mesh)) => open_node(mesh, node, &args.service, args.hops).await?,
+        (Some(node), Some(mesh)) => {
+            open_node(mesh, node, &args.service, args.hops, args.carrier.seal).await?
+        }
         _ => {
             let mut stream = link.open().map_err(link::fault)?;
-            podnet::link_service::request(&mut stream, &args.service).await?;
+            podnet::link_service::request_as(&mut stream, &args.service, args.carrier.seal).await?;
             (stream, peer)
         }
     };
@@ -286,29 +295,10 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
         tokio::io::stderr().flush().await?;
         std::process::exit(code);
     }
-    let mut buf = vec![0u8; 16 * 1024];
-    loop {
-        let n = match down.read(&mut buf).await {
-            Ok(n) => n,
-            // The resume window ended the sealed stream: exit 69 (T-301).
-            Err(e) if is_expired(&e) => {
-                send.abort();
-                link.close().await;
-                return Err(podnet::link_record::ended(e));
-            }
-            // A lost half of a split session: exit 69 (T-302).
-            Err(e) if podnet::link_split::is_lost(&e) => {
-                send.abort();
-                link.close().await;
-                return Err(podnet::link_split::ended(e));
-            }
-            Err(_) => 0,
-        };
-        if n == 0 {
-            break;
-        }
-        stdout.write_all(&buf[..n]).await?;
-        stdout.flush().await?;
+    if let Err(e) = copy_down(&mut down, &mut stdout).await {
+        send.abort();
+        link.close().await;
+        return Err(e);
     }
     let stdin_done = send.is_finished();
     send.abort();
@@ -326,6 +316,39 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
         std::process::exit(0);
     }
     Ok(())
+}
+
+/// Copy the stream of the far end to `out` until the far end ends it (its
+/// FIN). A read error is a cut stream, and the output can be cut: the end
+/// of the resume window (T-301), a lost half of a split session (T-302),
+/// and each other error (a reset, the end of the link with no FIN: T-761)
+/// exit 69.
+async fn copy_down<R, W>(down: &mut R, out: &mut W) -> Result<()>
+where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = match down.read(&mut buf).await {
+            Ok(n) => n,
+            Err(e) if is_expired(&e) => return Err(podnet::link_record::ended(e)),
+            Err(e) if podnet::link_split::is_lost(&e) => return Err(podnet::link_split::ended(e)),
+            Err(e) => {
+                return Err(exit::fault(
+                    Fault::Unavailable,
+                    anyhow!(
+                        "the link ended before the stream ended, so the output can be cut: {e}"
+                    ),
+                ))
+            }
+        };
+        if n == 0 {
+            return Ok(());
+        }
+        out.write_all(&buf[..n]).await?;
+        out.flush().await?;
+    }
 }
 
 /// Copy the records of `exec-status:` to stdout and stderr; the exit status
@@ -362,6 +385,87 @@ where
                         "the stream ended with no exit status (is the service exec-status:?)"
                     ),
                 ))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    /// A reader that gives `data`, then `end`: the FIN (`None`) or an error.
+    struct Scripted {
+        data: Option<Vec<u8>>,
+        end: Option<Error>,
+    }
+
+    impl tokio::io::AsyncRead for Scripted {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            if let Some(data) = self.data.take() {
+                buf.put_slice(&data);
+                return std::task::Poll::Ready(Ok(()));
+            }
+            std::task::Poll::Ready(self.end.take().map_or(Ok(()), Err))
+        }
+    }
+
+    fn reader(data: &[u8], end: Option<Error>) -> Scripted {
+        Scripted {
+            data: Some(data.to_vec()),
+            end,
+        }
+    }
+
+    /// T-761: the copy of a dial ends with 0 at the FIN of the far end
+    /// alone. A reset, the end of the link with no FIN and the end of the
+    /// resume window exit 69, with the bytes before them copied.
+    #[tokio::test]
+    async fn a_cut_stream_of_a_dial_exits_69() {
+        let link = |e: podnet::link::Error| Error::from(e);
+        let expired = Error::other(podnet::session::ResumeExpired {
+            window: std::time::Duration::from_secs(1),
+            reason: "no new link".into(),
+        });
+        let cases: [(Option<Error>, Option<&str>); 5] = [
+            (None, None),
+            (
+                Some(link(podnet::link::Error::CarrierEnded)),
+                Some("the link ended before the stream ended"),
+            ),
+            (
+                Some(link(podnet::link::Error::Reset {
+                    id: 1,
+                    code: podnet::link::ResetCode::CANCEL,
+                    by_peer: true,
+                })),
+                Some("the output can be cut"),
+            ),
+            (
+                Some(Error::from(ErrorKind::UnexpectedEof)),
+                Some("the output can be cut"),
+            ),
+            (Some(expired), Some("the sealed stream ended")),
+        ];
+        for (end, want) in cases {
+            let shown = format!("{end:?}");
+            let mut down = reader(b"part", end);
+            let mut out = Vec::new();
+            let got = copy_down(&mut down, &mut out).await;
+            assert_eq!(out, b"part", "{shown}");
+            match want {
+                None => assert!(got.is_ok(), "{shown}: {got:?}"),
+                Some(words) => {
+                    let err = got.expect_err(&shown);
+                    let text = format!("{err:#}");
+                    assert_eq!(exit::code_of(&err), 69, "{shown}: {text}");
+                    assert!(text.contains(words), "{shown}: {text}");
+                }
             }
         }
     }

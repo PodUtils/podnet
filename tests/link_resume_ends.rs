@@ -70,7 +70,13 @@ fn wait_for(path: &Path, listener: &mut Proc) {
 fn a_resume_mismatch_is_refused_in_both_orders() {
     let rows: [(bool, bool, i32, &str); 4] = [
         (false, true, 69, "the listener has no --resume"),
-        (true, false, 69, "the peer ended the hello"),
+        // T-760: the line names --resume and the step.
+        (
+            true,
+            false,
+            69,
+            "it runs --resume, or it is no podnet link; give --resume at both ends",
+        ),
         (true, true, 0, "peer "),
         (false, false, 0, "peer "),
     ];

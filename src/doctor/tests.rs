@@ -566,6 +566,7 @@ fn carrier_report(name: &'static str, available: Result<(), String>) -> crate::c
         facts: pod_link::Facts::STREAM,
         addressing: crate::network::Addressing::Peer,
         available,
+        limit: None,
     }
 }
 

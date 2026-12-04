@@ -27,6 +27,7 @@ use crate::link_query::Query;
 use crate::network::Addressing;
 
 mod address;
+pub mod host;
 
 pub use address::{check_address, unix_path};
 
@@ -622,6 +623,8 @@ pub struct Report {
     pub addressing: Addressing,
     /// `Ok`, or the reason that the host cannot use the carrier.
     pub available: Result<(), String>,
+    /// A limit of the host on an available carrier (`dial only: ...`).
+    pub limit: Option<String>,
 }
 
 impl Report {
@@ -685,9 +688,10 @@ impl Report {
                 addressing = self.addressing.name(),
             );
         }
-        let state = match &self.available {
-            Ok(()) => "available".to_string(),
-            Err(reason) => format!("unavailable: {reason}"),
+        let state = match (&self.available, &self.limit) {
+            (Ok(()), Some(limit)) => format!("available ({limit})"),
+            (Ok(()), None) => "available".to_string(),
+            (Err(reason), _) => format!("unavailable: {reason}"),
         };
         format!(
             "{name}: {framing}, {duplex}, {ordered}, mtu {mtu}, rate {rate}, address {address} ({addressing}): {state}",
@@ -721,6 +725,7 @@ pub fn report(options: &Options) -> Vec<Report> {
 
 /// [`report`] over the rows `rows`.
 pub fn report_in(rows: &[Row], options: &Options) -> Vec<Report> {
+    let probe = std::cell::OnceCell::new();
     rows.iter()
         .map(|row| {
             let made = match row.off() {
@@ -741,6 +746,16 @@ pub fn report_in(rows: &[Row], options: &Options) -> Vec<Report> {
                 }
                 Err(e) => (Facts::STREAM, Err(e.to_string()), cost_name(row.cost)),
             };
+            // GitHub #946: the socket families of the host.
+            let (available, limit) = match (available, host::family_of(row.name)) {
+                (Ok(()), Some(family)) => {
+                    match host::verdict(family, probe.get_or_init(host::probe)) {
+                        Ok(limit) => (Ok(()), limit),
+                        Err(why) => (Err(why), None),
+                    }
+                }
+                (available, _) => (available, None),
+            };
             Report {
                 name: row.name,
                 about: row.about,
@@ -752,6 +767,7 @@ pub fn report_in(rows: &[Row], options: &Options) -> Vec<Report> {
                 facts,
                 addressing: Addressing::Peer,
                 available,
+                limit,
             }
         })
         .collect()

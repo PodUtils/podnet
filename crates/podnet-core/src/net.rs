@@ -2,6 +2,8 @@
 
 use std::sync::Once;
 
+#[cfg(test)]
+mod bind_tests;
 pub mod loopback;
 
 use anyhow::{Context, Result};
@@ -297,6 +299,38 @@ pub fn carrier_bind_fault(address: &str, err: anyhow::Error) -> anyhow::Error {
     bind_fault(err)
 }
 
+/// The step of a UDP carrier of `link listen` (quic, udp, dns) whose host
+/// refuses each UDP listener (GitHub #948).
+pub const UDP_CARRIER_STEP: &str = "this host refuses the UDP listener (a seccomp or LSM rule, or a policy of the host); give a TCP carrier (tcp, ws, h2) or the unix carrier (podnet net doctor)";
+
+/// [`carrier_bind_fault`] for each carrier of `link listen` (GitHub #948):
+/// a carrier over TCP (`stream`: tcp, ws, h2 and the poll carriers) takes
+/// the steps of a TCP listener; a carrier over UDP (quic, udp, dns) takes
+/// the steps of a UDP listener, and [`UDP_CARRIER_STEP`] above port 1023.
+/// The text is one line, exit 69. Another error stays as it is.
+pub fn carrier_bind_fault_of(stream: bool, address: &str, err: anyhow::Error) -> anyhow::Error {
+    use std::io::ErrorKind::PermissionDenied;
+    if crate::exit::code_of(&err) != crate::exit::UNAVAILABLE {
+        return err;
+    }
+    if stream {
+        return carrier_bind_fault(address, err);
+    }
+    let denied = err
+        .chain()
+        .filter_map(|e| e.downcast_ref::<std::io::Error>())
+        .any(|io| io.kind() == PermissionDenied);
+    let port = port_in(address).unwrap_or(0);
+    if denied && (port == 0 || port >= 1024) {
+        let text = crate::exit::text(&err);
+        return crate::exit::fault(
+            crate::exit::Fault::Unavailable,
+            anyhow::anyhow!("{text}; {UDP_CARRIER_STEP}"),
+        );
+    }
+    bind_fault_udp(port)(err)
+}
+
 /// The address of a bound listener (GitHub #750): `getsockname` (`got`),
 /// else the address that the command asked for (`asked`) when its port is
 /// fixed. With port 0 the port that the kernel gave is not known: exit 69,
@@ -351,6 +385,7 @@ pub fn init_crypto() {
 
 #[cfg(test)]
 mod tests {
+
     /// GitHub #750: a refused getsockname takes the asked address when its
     /// port is fixed; with port 0 it exits 69 with the label and a step.
     #[test]

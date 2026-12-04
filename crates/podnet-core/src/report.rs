@@ -247,7 +247,10 @@ fn hide_bearer(line: &str) -> String {
 }
 
 /// Each run of 32 or more hexadecimal characters that is a whole word (a
-/// key, a token, an account id) -> `<hidden>`. A shorter run stays.
+/// key, a token, an account id) -> `<hidden>`. A shorter run stays. The
+/// name of a pair of the relay (`p-` and 32 hexadecimal characters, a
+/// whole word) stays: `podnet relay pair` prints it, and it is no secret
+/// (T-772).
 fn hide_hex(line: &str) -> String {
     let bytes = line.as_bytes();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
@@ -260,7 +263,11 @@ fn hide_hex(line: &str) -> String {
             while j < bytes.len() && bytes[j].is_ascii_hexdigit() {
                 j += 1;
             }
-            if j - i >= 32 && (j == bytes.len() || !word(bytes[j])) {
+            let pair_name = j - i == 32
+                && i >= 2
+                && &bytes[i - 2..i] == b"p-"
+                && (i == 2 || !word(bytes[i - 3]));
+            if j - i >= 32 && (j == bytes.len() || !word(bytes[j])) && !pair_name {
                 out.push_str(&line[at..i]);
                 out.push_str(HIDDEN);
                 at = j;
@@ -608,6 +615,29 @@ mod tests {
         let word = "x0123456789abcdef0123456789abcdef";
         assert_eq!(mask(word), word, "part of a longer word");
         assert_eq!(mask("hash 1a2b3c4d5e6f7a8b"), "hash 1a2b3c4d5e6f7a8b");
+    }
+
+    /// T-772: the name of a pair of the relay (`p-` and 32 hexadecimal
+    /// characters, a whole word) stays, also in the name of its file; a
+    /// token next to it, a longer run and a run in a longer word do not.
+    #[test]
+    fn mask_keeps_the_name_of_a_pair_and_hides_the_tokens() {
+        const NAME: &str = "p-f573a944a7c776e384f236583585d18d";
+        const HEX: &str = "f573a944a7c776e384f236583585d18d";
+        let cases: [(String, String); 6] = [
+            (format!("pair {NAME} made"), format!("pair {NAME} made")),
+            (
+                format!("/s/relay/pair-{NAME}.json: it does not parse"),
+                format!("/s/relay/pair-{NAME}.json: it does not parse"),
+            ),
+            (format!("token {HEX}"), "token <hidden>".into()),
+            (format!("p-{HEX}0a"), "p-<hidden>".into()),
+            (format!("xp-{HEX}"), "xp-<hidden>".into()),
+            (format!("{NAME} {HEX}"), format!("{NAME} <hidden>")),
+        ];
+        for (line, want) in cases {
+            assert_eq!(mask(&line), want, "{line}");
+        }
     }
 
     #[test]

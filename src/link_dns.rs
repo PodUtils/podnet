@@ -20,7 +20,7 @@ use std::net::{IpAddr, SocketAddr};
 use anyhow::anyhow;
 use pod_identity::PublicKey;
 use pod_link::dns::Dns;
-use pod_link::{Link, Settings};
+use pod_link::{CarrierError, CarrierErrorKind, Link, Settings};
 
 use crate::exit::{self, Fault};
 use crate::identity::{AllowList, Identity};
@@ -84,15 +84,59 @@ pub async fn dial(
 ) -> anyhow::Result<(Link, PublicKey)> {
     let (name, zone) = Dns::address(address).map_err(carrier_fault)?;
     let mut dns = dns.clone();
-    if dns.server.is_none() {
-        let text = std::fs::read_to_string(RESOLV_CONF).unwrap_or_default();
-        let server = first_nameserver(&text).ok_or_else(|| {
-            usage("give the server with --dns-server IP:PORT (no nameserver in /etc/resolv.conf)")
-        })?;
-        dns = dns.to(server);
-    }
+    let (server, source) = match dns.server {
+        Some(server) => (server, Source::Flag),
+        None => {
+            let text = std::fs::read_to_string(RESOLV_CONF).unwrap_or_default();
+            let server = first_nameserver(&text).ok_or_else(|| {
+                usage(
+                    "give the server with --dns-server IP:PORT (no nameserver in /etc/resolv.conf)",
+                )
+            })?;
+            (server, Source::ResolvConf)
+        }
+    };
+    dns = dns.to(server);
     pod_link::Carrier::available(&dns).map_err(carrier_fault)?;
-    dialed(dns.connect(&zone, &name).await, allow, settings)
+    let connected = dns.connect(&zone, &name).await;
+    dialed(
+        connected.map_err(|e| named(e, &zone, server, source)),
+        allow,
+        settings,
+    )
+}
+
+/// Where the server of a dial comes from.
+#[derive(Debug, Clone, Copy)]
+enum Source {
+    /// `--dns-server`.
+    Flag,
+    /// The first `nameserver` of [`RESOLV_CONF`].
+    ResolvConf,
+}
+
+/// GitHub #945: `pod-link` names the target of a dial `ZONE:53`, a host
+/// that the dial does not contact. A handshake that took too long names
+/// the zone and the server that got the queries, and the step. Exit 124
+/// stays. Another error stays as it is: its source can hold a refused key.
+fn named(e: CarrierError, zone: &str, server: SocketAddr, source: Source) -> CarrierError {
+    let late = e.kind == CarrierErrorKind::Io(std::io::ErrorKind::TimedOut);
+    let target = format!("{zone}:53");
+    if !late || !e.text().contains(&target) {
+        return e;
+    }
+    let (via, step) = match source {
+        Source::Flag => (
+            format!("{zone} through the DNS server {server} (--dns-server)"),
+            "check that --dns-server names the listener (the IP:PORT of link listen --carrier dns) or a resolver that sends the zone to it",
+        ),
+        Source::ResolvConf => (
+            format!("{zone} through the DNS server {server} (the first nameserver of {RESOLV_CONF})"),
+            "that resolver must send the zone to the listener; else give the listener with --dns-server IP:PORT",
+        ),
+    };
+    let text = e.text().replace(&target, &via);
+    CarrierError::new(e.carrier, e.kind, format!("{text}: no answer came; {step}"))
 }
 
 /// The carrier for the registry: the facts (the cost class `highest`) and
@@ -118,5 +162,67 @@ mod tests {
         );
         assert_eq!(first_nameserver("nameserver nope\n"), None);
         assert_eq!(first_nameserver(""), None);
+    }
+
+    /// GitHub #945: the line of a dial names the server that got the
+    /// queries, not `ZONE:53`; only a handshake that took too long changes.
+    #[test]
+    fn a_dns_dial_names_the_server_that_it_queried() {
+        use std::io::ErrorKind;
+        let server: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        let late = || {
+            CarrierError::new(
+                "dns",
+                CarrierErrorKind::Io(ErrorKind::TimedOut),
+                "the handshake with t.example.com:53 took more than 20s",
+            )
+        };
+        let other = || {
+            CarrierError::new(
+                "dns",
+                CarrierErrorKind::Io(ErrorKind::InvalidData),
+                "the listener at t.example.com:53 sent 9 where its acceptance goes",
+            )
+        };
+        let cases: [(CarrierError, Source, &[&str], &[&str]); 3] = [
+            (
+                late(),
+                Source::Flag,
+                &[
+                    "through the DNS server 127.0.0.1:1 (--dns-server)",
+                    "took more than 20s",
+                    "check that --dns-server names the listener",
+                ],
+                &["t.example.com:53"],
+            ),
+            (
+                late(),
+                Source::ResolvConf,
+                &[
+                    "127.0.0.1:1 (the first nameserver of /etc/resolv.conf)",
+                    "give the listener with --dns-server",
+                ],
+                &["t.example.com:53"],
+            ),
+            (
+                other(),
+                Source::Flag,
+                &["t.example.com:53 sent 9"],
+                &["127.0.0.1:1"],
+            ),
+        ];
+        for (e, source, has, lacks) in cases {
+            let kind = e.kind;
+            let got = named(e, "t.example.com", server, source);
+            let text = got.to_string();
+            assert_eq!(got.kind, kind, "{text}");
+            assert!(text.starts_with("the dns carrier: "), "{text}");
+            for want in has {
+                assert!(text.contains(want), "{want}: {text}");
+            }
+            for not in lacks {
+                assert!(!text.contains(not), "{not}: {text}");
+            }
+        }
     }
 }

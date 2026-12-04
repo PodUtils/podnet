@@ -446,6 +446,7 @@ fn report_doc(r: &Report) -> Value {
         "built": r.built,
         "available": r.available.is_ok(),
         "reason": r.available.as_ref().err(),
+        "limit": r.limit,
     })
 }
 
