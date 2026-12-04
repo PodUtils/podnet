@@ -204,7 +204,7 @@ pub(crate) async fn share(args: ShareArgs) -> Result<()> {
     let mut config = Config::default();
     if let Some(token) = &args.token {
         podnet::report::hide(token);
-        config.credentials = podnet::config::parse_token(token).fault(Fault::Config)?;
+        config.credentials = crate::cli::argv::tunnel_token(token)?;
     }
     config.ingress = Ingress::new().catch_all(podnet::ingress::share(share_config.clone()));
     config = args.common.apply(config)?;
@@ -284,7 +284,7 @@ pub(crate) async fn demo(args: DemoArgs) -> Result<()> {
     let mut config = Config::default();
     if let Some(token) = &args.token {
         podnet::report::hide(token);
-        config.credentials = podnet::config::parse_token(token).fault(Fault::Config)?;
+        config.credentials = crate::cli::argv::tunnel_token(token)?;
     }
     config.ingress = Ingress::new().catch_all(Service::HelloWorld);
     config = args.common.apply(config)?;

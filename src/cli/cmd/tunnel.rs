@@ -212,7 +212,7 @@ pub(crate) async fn tunnel(args: TunnelArgs) -> Result<()> {
     };
     if let Some(token) = token {
         podnet::report::hide(token);
-        config.credentials = podnet::config::parse_token(token).fault(Fault::Config)?;
+        config.credentials = crate::cli::argv::tunnel_token(token)?;
     } else if let Some(path) = &args.credentials_file {
         config.credentials = podnet::config::parse_credentials_file(path).fault(Fault::Config)?;
     }

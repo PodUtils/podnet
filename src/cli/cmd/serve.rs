@@ -302,7 +302,7 @@ async fn serve_tunnel(args: &ServeArgs, files: FilesConfig) -> Result<()> {
     let mut config = Config::default();
     if let Some(token) = &args.token {
         podnet::report::hide(token);
-        config.credentials = podnet::config::parse_token(token).fault(Fault::Config)?;
+        config.credentials = crate::cli::argv::tunnel_token(token)?;
     }
     config.ingress = Ingress::new().catch_all(podnet::ingress::files(files.clone()));
     config = args.common.apply(config)?;
