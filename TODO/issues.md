@@ -550,5 +550,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #868 | COORD-167: pod-link: the text of a refused key, the stage of a resolution, and the faults of the UDP dial (to podcrates) | open (a COORD issue between sessions; the stopgaps of T-717, T-718 and T-719) | none |
 | #869 | COORD-168: pod-session: a client that requires the layer (to podcrates) | open (a COORD issue between sessions; the stopgap of T-701) | none |
 | #870 | COORD-169: pod-link: a dialer whose write of the preface fails reports a broken pipe, not the bytes of the peer (to podcrates) | open (a COORD issue between sessions; the stopgap of T-701) | none |
+| #871 | [gh action] requested: ci on `f046207`, the candidate of `v0.4.0-beta.22` (T-733) | open (a request to the operator) | T-733 |
+| #872 | [gh action] requested: live on `f046207`, the candidate of `v0.4.0-beta.22` (T-733) | open (a request to the operator) | T-733 |
+| #873 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.22` on `f046207` | open (a request to the operator) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
