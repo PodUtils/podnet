@@ -2589,30 +2589,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pod-broker"
-version = "0.89.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.89.0#8d47a4cec6dc98db8fe13110025427caad09e035"
-dependencies = [
- "base64",
- "pod-acme",
- "pod-control",
- "pod-core",
- "pod-proxy",
- "pod-tls",
- "rcgen",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tokio",
- "toml",
- "tracing",
- "yasna",
- "zeroize",
-]
-
-[[package]]
 name = "pod-cloudflare"
 version = "0.89.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.89.0#8d47a4cec6dc98db8fe13110025427caad09e035"
@@ -2644,18 +2620,6 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
-]
-
-[[package]]
-name = "pod-control"
-version = "0.89.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.89.0#8d47a4cec6dc98db8fe13110025427caad09e035"
-dependencies = [
- "pod-core",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
- "zeroize",
 ]
 
 [[package]]
@@ -3258,7 +3222,6 @@ dependencies = [
  "httparse",
  "libc",
  "noq",
- "pod-broker",
  "pod-cloudflare",
  "pod-core",
  "pod-cover",

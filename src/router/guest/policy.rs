@@ -6,9 +6,10 @@
 //!    that this guest did not get from its DNS is refused: a guest cannot
 //!    use the fake addresses of another guest.
 //! 2. A name of `host_gateway` goes to its unix socket at its port only.
-//! 3. The default blocks (the fixed denies of `pod_broker::DenyList`, each
-//!    IPv4-mapped address and the NAT64 nets) and the nets of the guests of
-//!    the router come before the rules of the guest.
+//! 3. The default blocks (the fixed denies of `pod_core::deny::DenyList`,
+//!    with its nets of IPv6 that carry an IPv4 address: each IPv4-mapped
+//!    address and the NAT64 nets) and the nets of the guests of the router
+//!    come before the rules of the guest.
 //! 4. With `egress: restricted`, a name goes on when `allow_domains` has it,
 //!    and an address when `allow_cidrs` has it. Each other flow is refused.
 //!
@@ -22,44 +23,35 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{bail, Result};
-use pod_broker::deny::{DenyList, NameRule, Net};
+use pod_core::deny::{DenyList, NameRule, Net};
 use podnet_netns::dns;
 use podnet_netns::fakedns::{self, FakeDns};
 
 use super::{GuestConfig, GuestNet};
 use crate::network::{Class, Failure, Stage, Target};
 
-/// The blocks of IPv6 that the fixed denies of `pod-broker` do not give:
-/// each IPv4-mapped address and each NAT64 address, whatever IPv4 address
-/// it holds. A guest wire carries IPv4 only.
-const BLOCKS_V6: [(&str, &str); 3] = [
-    ("::ffff:0:0/96", "guest:ipv4-mapped"),
-    ("64:ff9b::/96", "guest:nat64"),
-    ("64:ff9b:1::/48", "guest:nat64"),
-];
-
 /// The blocks that apply also with `default_blocks: false`: the loopback
 /// and the link-local nets (with the metadata services) of the host of the
 /// router. The screen of a wire dropped them before T-634.
 const ALWAYS: [&str; 3] = ["fixed:loopback", "fixed:link-local", "fixed:metadata"];
 
-/// The fixed denies of `pod-broker`, then [`BLOCKS_V6`].
+/// The fixed denies of `pod_core::deny`, then its nets of IPv6 that carry
+/// an IPv4 address (`fixed:mapped`, `fixed:nat64`; COORD-148, T-747). A
+/// guest wire carries IPv4 only.
 fn denies() -> &'static DenyList {
     static LIST: OnceLock<DenyList> = OnceLock::new();
-    LIST.get_or_init(DenyList::fixed)
+    LIST.get_or_init(|| {
+        let mut list = DenyList::fixed();
+        list.extend(&DenyList::embedded_v4());
+        list
+    })
 }
 
-/// The rule of the default blocks that holds `ip`: `fixed:NAME` (the
-/// fixed denies of `pod-broker`, which check the IPv4 address inside an
-/// IPv6 address too), `guest:ipv4-mapped` or `guest:nat64`.
+/// The rule of the default blocks that holds `ip`: `fixed:NAME`. The list
+/// checks the IPv4 address inside an IPv6 address too, so an address of a
+/// fixed net keeps the rule of that net.
 pub fn block_rule(ip: IpAddr) -> Option<String> {
-    if let Some(rule) = denies().check_ip(ip) {
-        return Some(rule.to_string());
-    }
-    BLOCKS_V6
-        .iter()
-        .find(|(net, _)| Net::parse(net).is_ok_and(|n| n.contains(ip)))
-        .map(|(_, rule)| rule.to_string())
+    denies().check_ip(ip).map(str::to_string)
 }
 
 /// The nets of the guests of a router (T-633): a flow of a guest to the

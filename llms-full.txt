@@ -20824,8 +20824,8 @@ it. The checks, in this order:
    addresses of another guest. A UDP datagram carries an address, so UDP to a fake address is refused
    (`guest:fake-ip-udp`); an HTTP/3 client goes back to TCP.
 2. A name and a port of `host_gateway` go to its unix socket.
-3. The default blocks of an address: the fixed denies of `pod-broker` (`pod_broker::DenyList`, PodUtils/podcrates)
-   and two nets of IPv6. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
+3. The default blocks of an address: the fixed denies of `pod_core::deny::DenyList` (PodUtils/podcrates), with its
+   nets of IPv6 that carry an IPv4 address. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
    cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
    services) is refused, and the fake-IP DNS gives it NXDOMAIN.
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
@@ -20839,8 +20839,8 @@ it. The checks, in this order:
 | `fixed:link-local` | `169.254.0.0/16`, `fe80::/10` |
 | `fixed:cgnat` | `100.64.0.0/10` |
 | `fixed:unspecified`, `fixed:special`, `fixed:site-local`, `fixed:multicast`, `fixed:reserved` | `0.0.0.0/8`, `::/128`, `192.0.0.0/24`, `fec0::/10`, `224.0.0.0/4`, `ff00::/8`, `240.0.0.0/4` |
-| `guest:ipv4-mapped` | `::ffff:0:0/96` (an IPv4 address that a block holds keeps the rule of that block) |
-| `guest:nat64` | `64:ff9b::/96`, `64:ff9b:1::/48` (the same) |
+| `fixed:mapped` | `::ffff:0:0/96` (an IPv4 address that a block holds keeps the rule of that block) |
+| `fixed:nat64` | `64:ff9b::/96`, `64:ff9b:1::/48` (the same) |
 
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
 for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest). The guest

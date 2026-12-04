@@ -87,9 +87,6 @@ pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", ve
 # The resolver of each direct dial (src/resolve.rs): an IP address, the pins
 # of --resolve, the system and DNS over HTTPS, with podnet's settings.
 pod-dns = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0", features = ["ech"] }
-# The fixed denies of an address and of a name (pod_broker::DenyList): the
-# default blocks of a guest wire of the router (T-634).
-pod-broker = { git = "https://github.com/PodUtils/podcrates", tag = "v0.89.0", version = "0.89.0" }
 # The services of other parties: the relay, the edge of Cloudflare's tunnels
 # and its roots, the quick tunnels, WARP, 1.1.1.1 and Pinggy, as data with
 # their sources.

@@ -4044,7 +4044,7 @@ above. The check to satisfy is: no other user can connect, at any instant.
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
 - The defaults in `/tmp`: `src/cli/cmd/net/mod.rs:80`, `src/cli/cmd/net/mod.rs:97` and
   `src/cli/cmd/net/mod.rs:177` (and `/tmp/podnet-vnet.switch` at `src/cli/cmd/net/mod.rs:248`).
-- `libc` is a dependency (`Cargo.toml:208`, `crates/podnet-netns/Cargo.toml:24`). No code calls
+- `libc` is a dependency (`Cargo.toml:205`, `crates/podnet-netns/Cargo.toml:24`). No code calls
   `renameat2` yet.
 - T-186 (done, GitHub #385) added `claim_unix_path` and `bind_claimed`. They do not cover the interval.
   GitHub #306 (closed) fixed the inbound directory of `accept.rs` only.
@@ -21402,3 +21402,66 @@ cargo deny --locked check advisories licenses bans sources
 and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 writes the notices (8 lines name
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
+
+# T-747: route: the default blocks of a guest wire take the deny list of `pod_core::deny`, with no `pod-broker`
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answers of PodUtils/podnet#816
+(COORD-148) asks 1 and 2: PodUtils/podcrates@T-2041 (the deny list in `pod_core::deny`) and
+PodUtils/podcrates@T-2042 (`pod_proxy::Dialer::with_screen`).
+**Category:** chore
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+COORD-166: "the deny list is in `pod_core::deny`, with no broker. podnet: take `pod_core::deny::DenyList::fixed()`,
+then `list.extend(&pod_core::deny::DenyList::embedded_v4())` (it denies `::ffff:0:0/96` as `fixed:mapped`,
+`64:ff9b::/96` and `64:ff9b:1::/48` as `fixed:nat64`). Remove your own nets of the mode and the dependency on
+`pod-broker`. For the dial check of PodUtils/podcrates@T-2042, give the list: `Dialer::with_screen(Arc::new(list))`." And: "`pod-proxy`
+`Dialer::with_screen(Arc<dyn pod_proxy::Screen>)` checks each address before the connect [...] Give your deny list as
+the screen [...] and close podnet@T-654."
+
+## Premise
+
+- Read (podcrates at `v0.89.0`): `PodUtils/podcrates:crates/pod-core/src/deny/mod.rs`,
+  `PodUtils/podcrates:crates/pod-proxy/src/screen.rs` and `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`;
+  `src/router/guest/policy.rs` (the own nets `BLOCKS_V6`) and `src/router/guest/guard.rs` (T-654).
+- The guard of a guest flow (T-654) resolves the name, checks each address with the policy of that guest (the nets of
+  the guests, the default blocks, `default_blocks`), and dials the checked addresses through the `Dial` of the
+  network of the flow. That `Dial` is not always a `pod_proxy::Dialer`: `relay`, `turn` and the stand-ins of the tests
+  have their own dial.
+- The screen of `pod_proxy::Dialer` is one screen for each dialer. The dialer of the process also dials the server of
+  a network (a relay, a TURN server, the host of a road) in the task of a guest flow, so a screen there with the
+  policy of the guest would refuse a server on a private net.
+
+## Approach
+
+1. `policy::denies()` is `DenyList::fixed()` and `DenyList::embedded_v4()` of `pod_core::deny`. Remove `BLOCKS_V6`
+   and the dependency on `pod-broker` (and the `pod_broker` target of the log filter).
+2. The rules `guest:ipv4-mapped` and `guest:nat64` become `fixed:mapped` and `fixed:nat64` (`docs/router.md`).
+3. Ask 2: keep the guard of T-654. It is the check of each resolved address for each network of the router, which
+   the screen of one `pod_proxy::Dialer` does not reach.
+
+## Decision
+
+The screen of `pod-proxy` does not replace the guard of a guest flow: the screen is one for each dialer, the policy is
+one for each guest, and the dialer of the process dials the servers of the networks in the same task. podnet keeps
+`guard.rs` until `pod-proxy` takes a screen for one dial (an ask to podcrates).
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+cargo test -p podnet-core the_log_filter_names_each_pod_crate_of_podnet
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `src/router/guest/policy.rs` takes `pod_core::deny::DenyList` (`fixed()`, then
+`embedded_v4()`); `BLOCKS_V6` and the dependency on `pod-broker` (with `pod-control`, in `Cargo.lock` and
+`fuzz/Cargo.lock`) are removed. `guest_policy_default_blocks_hold_each_net_of_the_list` expects `fixed:mapped` for
+`::ffff:8.8.8.8` and `fixed:nat64` for three NAT64 addresses; `::ffff:127.0.0.1` stays `fixed:loopback` and
+`64:ff9b::a9fe:a9fe` stays `fixed:metadata`. `cargo test --lib router::guest`: 29 passed. The guard of T-654 stays
+(Decision).

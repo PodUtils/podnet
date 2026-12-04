@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**721 entries: 0 open, 6 partial, 23 blocked, 692 done.**
+**722 entries: 0 open, 6 partial, 23 blocked, 693 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 3 | 8 | 353 | 364 |
+| P2 | 0 | 3 | 8 | 354 | 365 |
 | P3 | 0 | 2 | 13 | 238 | 253 |
-| **All** | 0 | 6 | 23 | 692 | 721 |
+| **All** | 0 | 6 | 23 | 693 | 722 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -767,3 +767,4 @@ M8 Overlays, M9 Later.
 | [T-744](fixes.md) | P2 | S | M5 | defect | done | the llms files were not written again after a docs edit, and one live block reads the GitHub API through a service that answers 403 at times |
 | [T-745](fixes.md) | P1 | S | M5 | defect | done | the dry run of `v0.4.0-beta.23` stops at the license notices (`bzip2-1.0.6`) and at a refusal of the quick-tunnel service in the lane |
 | [T-746](crates.md) | P1 | M | M3 | chore | done | Take podcrates v0.89.0 |
+| [T-747](fixes.md) | P2 | S | M6 | chore | done | route: the default blocks of a guest wire take the deny list of `pod_core::deny`, with no `pod-broker` |
