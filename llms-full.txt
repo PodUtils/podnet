@@ -17376,8 +17376,8 @@ EXIT STATUS
   78 (config)
       A configuration that cannot be used: a variable of the environment such
       as PODNET_EDGE, or a configuration file given with --config. Also a
-      tunnel token or a credentials file (as a flag or as a key of the file),
-      or a roots file of --ca-file or SSL_CERT_FILE.
+      tunnel token or a credentials file (as a flag or as a key of the file).
+      Also a roots file of --ca-file or SSL_CERT_FILE.
   124 (timeout)
       A time limit ended, as timeout(1) exits. --detach: the instance was not
       ready in --ready-timeout seconds (it is stopped). podnet send: no
