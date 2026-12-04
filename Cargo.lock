@@ -3235,7 +3235,7 @@ dependencies = [
 
 [[package]]
 name = "podnet"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "axum",
@@ -3324,7 +3324,7 @@ dependencies = [
 
 [[package]]
 name = "podnet-capi"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "podnet",
@@ -3335,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "podnet-core"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "futures",
@@ -3363,7 +3363,7 @@ dependencies = [
 
 [[package]]
 name = "podnet-netns"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "base64",
@@ -3384,7 +3384,7 @@ dependencies = [
 
 [[package]]
 name = "podnet-serve"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "axum",
@@ -3430,7 +3430,7 @@ dependencies = [
 
 [[package]]
 name = "podnet-vnet"
-version = "0.4.0-beta.22"
+version = "0.4.0-beta.23"
 dependencies = [
  "anyhow",
  "base64",
