@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**738 entries: 8 open, 6 partial, 19 blocked, 705 done.**
+**738 entries: 0 open, 6 partial, 19 blocked, 713 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 8 | 3 | 7 | 356 | 374 |
+| P2 | 0 | 3 | 7 | 364 | 374 |
 | P3 | 0 | 2 | 10 | 248 | 260 |
-| **All** | 8 | 6 | 19 | 705 | 738 |
+| **All** | 0 | 6 | 19 | 713 | 738 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -776,11 +776,11 @@ M8 Overlays, M9 Later.
 | [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
 | [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |
 | [T-758](fixes.md) | P3 | S | M3 | chore | done | cover: the parser of pod-cover names each fault of the script; remove the wrapper of T-728 |
-| [T-764](fixes.md) | P2 | S | M5 | defect | open | serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal allow list; the document says 64 |
-| [T-765](fixes.md) | P2 | S | M5 | defect | open | serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64 |
-| [T-766](fixes.md) | P2 | S | M5 | defect | open | serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64 |
-| [T-767](fixes.md) | P2 | S | M5 | defect | open | forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL |
-| [T-768](fixes.md) | P2 | S | M5 | defect | open | cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0 |
-| [T-769](fixes.md) | P2 | S | M5 | defect | open | cover: --key and --switch-key files with mode 0666 are accepted with no line |
-| [T-770](fixes.md) | P2 | S | M5 | defect | open | bench and doctor: a stop signal kills the process (143 or 130) and no result is printed |
-| [T-774](fixes.md) | P2 | S | M5 | defect | open | share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64 |
+| [T-764](fixes.md) | P2 | S | M5 | defect | done | serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal allow list; the document says 64 |
+| [T-765](fixes.md) | P2 | S | M5 | defect | done | serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64 |
+| [T-766](fixes.md) | P2 | S | M5 | defect | done | serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64 |
+| [T-767](fixes.md) | P2 | S | M5 | defect | done | forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL |
+| [T-768](fixes.md) | P2 | S | M5 | defect | done | cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0 |
+| [T-769](fixes.md) | P2 | S | M5 | defect | done | cover: --key and --switch-key files with mode 0666 are accepted with no line |
+| [T-770](fixes.md) | P2 | S | M5 | defect | done | bench and doctor: a stop signal kills the process (143 or 130) and no result is printed |
+| [T-774](fixes.md) | P2 | S | M5 | defect | done | share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64 |

@@ -593,13 +593,13 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #911 | [gh action] requested: live on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: live 47369700707 passed | T-746 |
 | #912 | [gh action] requested: deny on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: deny 47369701368 passed | T-746 |
 | #913 | [gh action] requested: issue-sync (not a dry run) on `7b3471f` | closed: issue-sync 47369701244 passed | none |
-| #919 | [qa 0.4.0-beta.24] serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal temporary allow list; the document says a bad spec exits 64 | open (the black-box QA pass of 0.4.0-beta.24) | T-764 |
-| #920 | [qa 0.4.0-beta.24] serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64 | open (the black-box QA pass of 0.4.0-beta.24) | T-765 |
-| #921 | [qa 0.4.0-beta.24] serve --acme --check with a bad --listen: the row says `--local bogus` and the exit is 1, not 64 | open (the black-box QA pass of 0.4.0-beta.24) | T-766 |
-| #922 | [qa 0.4.0-beta.24] forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL | open (the black-box QA pass of 0.4.0-beta.24) | T-767 |
-| #923 | [qa 0.4.0-beta.24] cover: SIGTERM and SIGINT kill the process (exit 143 / 130); every other server exits 0 | open (the black-box QA pass of 0.4.0-beta.24) | T-768 |
-| #924 | [qa 0.4.0-beta.24] cover: --key and --switch-key files with mode 0666 are accepted with no line | open (the black-box QA pass of 0.4.0-beta.24) | T-769 |
-| #925 | [qa 0.4.0-beta.24] bench and doctor: a stop signal kills the process (143 / 130) and no result is printed | open (the black-box QA pass of 0.4.0-beta.24) | T-770 |
-| #929 | [qa 0.4.0-beta.24] share --file with a missing file exits 78 and share --dir under an unwritable path exits 1; serve and git serve give 64 | open (the black-box QA pass of 0.4.0-beta.24) | T-774 |
+| #919 | [qa 0.4.0-beta.24] serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal temporary allow list; the document says a bad spec exits 64 | closed: T-764 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-764 |
+| #920 | [qa 0.4.0-beta.24] serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64 | closed: T-765 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-765 |
+| #921 | [qa 0.4.0-beta.24] serve --acme --check with a bad --listen: the row says `--local bogus` and the exit is 1, not 64 | closed: T-766 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-766 |
+| #922 | [qa 0.4.0-beta.24] forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL | closed: T-767 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-767 |
+| #923 | [qa 0.4.0-beta.24] cover: SIGTERM and SIGINT kill the process (exit 143 / 130); every other server exits 0 | closed: T-768 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-768 |
+| #924 | [qa 0.4.0-beta.24] cover: --key and --switch-key files with mode 0666 are accepted with no line | closed: T-769 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-769 |
+| #925 | [qa 0.4.0-beta.24] bench and doctor: a stop signal kills the process (143 / 130) and no result is printed | closed: T-770 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-770 |
+| #929 | [qa 0.4.0-beta.24] share --file with a missing file exits 78 and share --dir under an unwritable path exits 1; serve and git serve give 64 | closed: T-774 done (`a767d3d`, black-box QA pass of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-774 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.

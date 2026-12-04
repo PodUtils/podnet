@@ -21920,7 +21920,7 @@ never gave.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21947,6 +21947,22 @@ goes into a temporary allow list, and the listener refuses that file with exit 7
 cargo test --bin podnet the_spec_of_at_is_checked
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the test, the draft notes and the llms files).
+
+- `parse_at` (`src/cli/cmd/serve_at.rs`) checks the fingerprint with `link_ctl::peer_list` before the banner: a bad
+  fingerprint exits 64 with `--at "peer:xx/files": peer "xx": it is no fingerprint (display form or SHA256:) and no
+  key`. `peer_list` drops the prefix of the line number that the parser of the allow list writes (also for `forward -L ...=peer:` and
+  the network `peer:`). No temporary file is named.
+- Test: `the_spec_of_at_is_checked` (src/cli/cmd/serve_at.rs, 7 rows of a bad spec: each exits 64, names the fault,
+  and names no allow list and no line number): ok.
+- Control: on the code before the fix, the test fails at the row `peer:xx/files` (the parse passes).
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-765: serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64
 
 **Source:** GitHub #920 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
@@ -21960,7 +21976,7 @@ tcp://0.0.0.0:443`, exit 64. `docs/serve.md`, HTTPS (--acme), the exit table: "6
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -21993,6 +22009,24 @@ cargo test -p podnet-serve acme::tests::the_listen_of_acme_takes_tcp_addr_port_o
 cargo test --test cli a_bad_listen_of_acme_exits_64_with_and_without_check
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the tests, `docs/serve.md`, the draft notes and the llms files).
+
+- `podnet_serve::acme::listen_addr` takes `tcp://ADDR:PORT` only: a unix path, a bare `ADDR:PORT` and each other form
+  exit 64 with `--listen VALUE: give tcp://ADDR:PORT, for example tcp://0.0.0.0:443`. `acme::bind` uses it, and
+  `AcmeOpts::domain` calls it before `--check` and before the run: a bad form makes no state and asks the CA for
+  nothing.
+- Tests: `the_listen_of_acme_takes_tcp_addr_port_only` (crates/podnet-serve/src/acme/tests.rs, 9 rows) and
+  `a_bad_listen_of_acme_exits_64_with_and_without_check` (tests/cli/serve.rs: 4 bad forms x `serve` and `git serve`
+  x `--check` and `--run-for`, then the good form with `--check`; no `acme/` state is made): ok.
+- Control: on the code before the fix, `the_listen_of_acme_takes_tcp_addr_port_only` fails at `127.0.0.1:0` (it
+  parses), and the test of the binary fails at its first row: `serve ... --listen 127.0.0.1:0 --check` exits 0.
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-766: serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64
 
 **Source:** GitHub #921 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
@@ -22006,7 +22040,7 @@ user did not give, quotes the wrong rule, and exits 1.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22033,6 +22067,23 @@ cargo test --test cli a_bad_listen_of_acme_exits_64_with_and_without_check
 cargo test --lib preflight::tests::each_listener_row_names_its_flag
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the tests, `docs/serve.md`, the draft notes and the llms files).
+
+- The check of T-765 runs before `--check`: `serve --acme D --listen bogus --check` exits 64 with the line of the run.
+  `preflight::listen_rows` writes the flag of each row: `--check` gives `listen 1` for `--listen` of `--acme` (after
+  the rows of `--local`), and `git serve --check` gives `ssh 1` with `--ssh` (before: `--local`).
+- Tests: `each_listener_row_names_its_flag` (src/preflight.rs, 5 rows over `--local`, `--listen` and `--ssh`) and
+  `a_bad_listen_of_acme_exits_64_with_and_without_check` (tests/cli/serve.rs: no line names `--local`; the good form
+  gives the row `listen 1`): ok.
+- Control: on the code before the fix, `each_listener_row_names_its_flag` fails at the row `listen 1` (its text is
+  `--local bogus: ...`).
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-767: forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL
 
 **Source:** GitHub #922 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet forward
@@ -22046,7 +22097,7 @@ did not reach its target: 1.1.1.1:53 through the proxy http://127.0.0.1:1: could
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22071,6 +22122,22 @@ closes the connection with no answer.
 cargo test --lib forwards::udp::tests::dns_door_answers_servfail_when_the_upstream_cannot_be_reached
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix and the test).
+
+- `serve_dns_on` (`src/forwards/udp.rs`) sends each TCP connection of a DNS door to `dns_tcp`, with the table of
+  names as an option. A door with no names reads the query, and a dial that fails gets SERVFAIL over TCP, as over UDP.
+  Before, a door with no names had a plain TCP forward, which reset the connection.
+- Test: `dns_door_answers_servfail_when_the_upstream_cannot_be_reached` (src/forwards/udp_tests.rs, 2 rows: a door
+  with names and a door with no names; each gets SERVFAIL over UDP and over TCP): ok.
+- Control: on the code before the fix, the row of the door with no names fails: no answer over TCP (the read of the
+  length fails at the reset).
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-768: cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0
 
 **Source:** GitHub #923 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet cover
@@ -22084,7 +22151,7 @@ stop handling; the shell shows `Terminated`.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22107,6 +22174,22 @@ stop handling; the shell shows `Terminated`.
 cargo test --test signals a_stop_signal_ends_cover_bench_and_doctor_cleanly
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the test, `docs/link.md`, `podnet man exit-status`, the draft notes and the
+llms files).
+
+- `podnet cover` runs `cover::run` beside `shutdown_signal`: SIGINT, SIGTERM and SIGHUP log `SIGTERM: stopping` (or
+  `Ctrl-C: stopping`) and exit 0, as each server command. Row 0 of `podnet man exit-status` names cover.
+- Test: `a_stop_signal_ends_cover_bench_and_doctor_cleanly` (tests/signals.rs: `cover`, `bench` and `doctor` x
+  SIGTERM and SIGINT, 6 rows; each must stop in 20 s with its code, its log line and its output): ok.
+- Control: on the code before the fix, the first row fails: `cover` dies of SIGTERM (no exit code, the shell gives
+  143).
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-769: cover: --key and --switch-key files with mode 0666 are accepted with no line
 
 **Source:** GitHub #924 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `chmod 666 key.pem
@@ -22122,7 +22205,7 @@ links.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22153,6 +22236,24 @@ does (`podnet man exit-status`, 71). `--cert` is public, and it keeps the plain 
 cargo test --bin podnet cover::tests::a_secret_of_cover_that_is_open_or_a_link_exits_71
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the test, `docs/link.md`, the help, `podnet man exit-status`, the draft notes
+and the llms files).
+
+- `--key` and `--switch-key` of `podnet cover` go through `pod_core::files::read_secret` (64 KiB at most): a symbolic
+  link, a file that is not regular, a file of another user, a file open to other users and a file with a hard link
+  exit 71 with the line of the crate, after the flag (for example `--key: /path/key.pem is open to other users (mode
+  666); make it private: chmod 600 /path/key.pem`). A missing file stays 78. `--cert` keeps the plain read. The help
+  of both flags, `docs/link.md` (the cover listener) and row 71 of `podnet man exit-status` give the rule.
+- Test: `a_secret_of_cover_that_is_open_or_a_link_exits_71` (src/cli/cmd/cover.rs: mode 0600, 0666, 0644, a symbolic
+  link and a missing file, for each flag; 10 rows): ok.
+- Control: on the code before the fix (the plain read), the test fails at the row of mode 0666: the file reads.
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-770: bench and doctor: a stop signal kills the process (143 or 130) and no result is printed
 
 **Source:** GitHub #925 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet bench
@@ -22166,7 +22267,7 @@ are lost, and no line says why it ended.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22199,6 +22300,25 @@ keeps its own rule.
 cargo test --test signals a_stop_signal_ends_cover_bench_and_doctor_cleanly
 ```
 
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the test, `docs/doctor.md`, `docs/exit-codes.md`, `podnet man exit-status`,
+the help of `--duration`, the draft notes and the llms files).
+
+- `bench`: the workers take the stop request (`signals::armed_stop`): at a stop signal each worker ends, a request in
+  flight is dropped, and the result of the requests done prints (text or `--json`), with the exit rule of the end of
+  `--duration`.
+- `doctor`: the run goes beside `shutdown_signal`; at a stop signal it ends with `podnet: doctor: a stop signal ended
+  the run before its verdict; no report` and exit 1. The log line of the signal comes first.
+- Test: `a_stop_signal_ends_cover_bench_and_doctor_cleanly` (tests/signals.rs; `bench` against a loopback server,
+  `doctor` through a proxy that never answers): ok.
+- Control: on the code before the fix, `podnet --no-proxy bench --duration 60 URL` and `podnet --proxy SILENT doctor`
+  die of the signal after 2.5 s: exit 143 (SIGTERM) and 130 (SIGINT), no byte on stdout or stderr.
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
+
+
 # T-774: share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64
 
 **Source:** GitHub #929 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet share
@@ -22216,7 +22336,7 @@ documented for it.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -22249,3 +22369,23 @@ path of the host that cannot be used), not 1.
 ```sh
 cargo test --test cli a_missing_or_unusable_input_path_has_one_code
 ```
+
+## Done
+
+2026-12-04. Commit `a767d3d` (the fix, the tests, `docs/serve.md`, `docs/exit-codes.md`, `podnet man exit-status`,
+the draft notes and the llms files).
+
+- `ShareApp::new`: a `--file` that does not exist exits 66 (`--file PATH: no such file`), a `--file` that is no
+  regular file or directory 64, another error of the path 71. A `--dir` that is no directory exits 64, and a `--dir`
+  that podnet cannot make exits 71 (`--dir PATH: cannot make the directory: ...`). `files::router`: a directory to
+  serve that does not exist exits 66 (a path that is no directory stays 64). `git::real_root`: a `--root` that does not
+  exist exits 66. Through the tunnel the service keeps its class (`proxy::Services::prepare`), and
+  `exit::code_of_class` gives `Class::Permission` its code 71. Rows 66 and 71 of the table of exit codes
+  (`podnet_core::exit::CONTRACT`, `docs/exit-codes.md`) and of `podnet man exit-status` name the paths. The old row of
+  `exit_codes_of_flags_and_configuration` (`share --file` 78) follows the new code.
+- Test: `a_missing_or_unusable_input_path_has_one_code` (tests/cli/serve.rs: 9 rows with `--local` over `share
+  --file`, `share --dir`, `serve DIR` and `git serve --root`, and 4 rows through the tunnel): ok.
+- Control: on the code before the fix, the first row fails: `share --file MISSING --local ...` exits 78.
+- `cargo test --workspace --no-fail-fast`: 198 test results ok and 1 failed: the rule of 25 words of the manual
+  (`each_text_of_the_manual_keeps_the_rules`) on row 1 of `podnet man exit-status`. The commit splits the sentence;
+  then `cargo test --bin podnet`: 113 passed.
