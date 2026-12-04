@@ -460,8 +460,8 @@ Build with `--features tcp`. `pod-link` of PodUtils/podcrates does the work (`po
 * A dialer gives `KEY@HOST:PORT`. `KEY` is the key of the listener: the display fingerprint that `link listen` prints, a `SHA256:`
   fingerprint, or the key in hex or base32. The dial goes through the chain of `--egress` elements (see "A chain before the carrier"), or, with none, through the way out of the process (`--proxy`). It ends in 20 s. The key
   that the listener proves must also be in the allow list of the dialer (`--peer` or `--allow`).
-* A key that is not pinned exits 77, at the dialer and at the listener. The listener names the key that it refused on stderr and keeps
-  its door open. A host that denies the socket (`EACCES`) exits 69: it is not a refused key.
+* A key that is not pinned exits 77, at the dialer and at the listener. The line names the key one time, in the `SHA256:` form, and
+  the next step. The listener names the key that it refused on stderr and keeps its door open. A host that denies the socket (`EACCES`) exits 69: it is not a refused key.
 * There is no plaintext mode. The carrier always runs TLS, also on a loopback bind. So the rule "a public bind with `--plaintext` exits
   68" has no case, and `link listen` has no `--plaintext` flag.
 
@@ -627,10 +627,9 @@ Build with `--features quic` (it holds `tcp`). `pod-link` of PodUtils/podcrates 
   dialer (`--peer` or `--allow`).
 * A name of the address resolves through the resolver chain of podnet: the pins of `--resolve HOST=IP` apply. A name that does not
   resolve exits 68 with the step of the `dns` hop, as on `tcp`.
-* Beside the handshake, the dialer sends one empty datagram from a connected UDP socket. A port with no socket (ICMP port
-  unreachable) ends the dial at once with exit 69 and `no listener answers at ADDRESS`; an address with no route ends it with
-  exit 69 and `no route reaches ADDRESS`. A listener drops the empty datagram. A host that sends no ICMP gives the time limit of the
-  handshake (exit 124).
+* The dial sends from a UDP socket that is connected to the listener. A port with no socket (ICMP port unreachable) ends the dial
+  at once with exit 69: the line names the address and `no listener answers at the port`. An address with no route ends it with
+  exit 69 and `no route reaches the address`. A host that sends no ICMP gives the time limit of the handshake (exit 124).
 * The connection ends after 30 s of silence; each end sends a keepalive each 10 s.
 * A key that is not pinned exits 77. A host that denies UDP sockets exits 69, and `podnet link carriers` gives the reason.
 

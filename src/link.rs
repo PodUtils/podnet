@@ -20,7 +20,6 @@ pub use pod_link::{
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::exit::{self, Fault};
-use crate::hop::Hop;
 
 /// The exit class of a failure of pod-link, when podnet has one. A bad
 /// value is 64, a missing or held or refused path is 69.
@@ -47,7 +46,7 @@ pub fn fault(error: Error) -> anyhow::Error {
 
 mod words;
 
-pub use words::Side;
+pub use words::{Side, Step, Stepped};
 
 /// A failure of a carrier with the exit class of podnet: 64 for an
 /// address that cannot be used, 77 for a key that a handshake refused,
@@ -62,37 +61,29 @@ pub fn accept_fault(error: CarrierError) -> anyhow::Error {
     fault_at(error, Side::Accept)
 }
 
-/// [`carrier_fault`] on `side`. A refused key is one line of podnet
-/// (`words::key_refused`, T-719): the key once and the next step, with
-/// no cause under it. The text of `pod-link` goes to the debug log.
+/// [`carrier_fault`] on `side`. With a next step of podnet
+/// ([`words::step`]), the line is the line of `pod-link` and the step
+/// ([`words::Stepped`]): a refused key (T-719) exits 77, a peer that cannot
+/// be reached (T-718) exits 69. The whole chain of `pod-link` goes to the
+/// debug log. A name that does not resolve keeps the stage `dns` of
+/// `pod-link` (exit 68, T-717).
 pub fn fault_at(error: CarrierError, side: Side) -> anyhow::Error {
-    if let Some(line) = words::key_refused(&error, side) {
-        tracing::debug!(error = %exit::text_of(&error), "a handshake refused a key");
-        return exit::fault(Fault::NoPermission, anyhow::anyhow!(line));
-    }
     let class = error.class();
-    let dns = failure_in(&error).and_then(crate::hop::of_failure) == Some(Hop::Dns);
-    let mut error = anyhow::Error::new(error);
-    if dns {
-        // T-717: a name that does not resolve (the resolver of `quic` and
-        // `udp`) is at the hop `dns`: exit 68 and the step `--resolve`.
-        error = crate::hop::at(Hop::Dns, error);
-    }
-    match fault_of(class) {
+    let (fault, error) = match words::step(&error, side) {
+        Some(step) => {
+            tracing::debug!(error = %exit::text_of(&error), "a carrier failed");
+            let (fault, step) = match step {
+                Step::Key(step) => (Some(Fault::NoPermission), step),
+                Step::Reach(step) => (Some(Fault::Unavailable), step),
+            };
+            (fault, anyhow::Error::new(Stepped::new(error, step)))
+        }
+        None => (fault_of(class), anyhow::Error::new(error)),
+    };
+    match fault {
         Some(f) => exit::fault(f, error),
         None => error,
     }
-}
-
-/// The failure of a crate under `error`: `pod-link` keeps it in the
-/// `io::Error` of its source, where the chain of the error does not show it.
-fn failure_in(error: &CarrierError) -> Option<&pod_core::Failure> {
-    use std::error::Error as _;
-    error
-        .source()?
-        .downcast_ref::<std::io::Error>()?
-        .get_ref()?
-        .downcast_ref::<pod_core::Failure>()
 }
 
 /// Start a link over a byte stream that already exists (a socket pair, the

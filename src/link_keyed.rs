@@ -140,27 +140,6 @@ pub async fn listen_on<C: Carrier>(carrier: &C, address: &str) -> anyhow::Result
     Ok(Door::from_listener(listener))
 }
 
-pub mod reach;
-
-/// The connect of `quic` or `udp` to `target` with the probe of
-/// [`reach::no_answer`] beside it (T-718): a port with no listener, or an
-/// address with no route, ends the dial at once (exit 69).
-pub async fn raced<F>(
-    carrier: &'static str,
-    target: &pod_core::Target,
-    connect: F,
-) -> Result<(BoxIo, PublicKey), CarrierError>
-where
-    F: std::future::Future<Output = Result<(BoxIo, PublicKey), CarrierError>>,
-{
-    let resolver = crate::egress::resolver();
-    tokio::select! {
-        biased;
-        refused = reach::no_answer(carrier, target, &*resolver) => Err(refused),
-        connected = connect => connected,
-    }
-}
-
 /// The end of a dial: the key that the listener proved must be in `allow`
 /// (else exit 77). It gives the link and that key.
 pub fn dialed(

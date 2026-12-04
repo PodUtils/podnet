@@ -96,9 +96,16 @@ fn line_of(e: &anyhow::Error) -> String {
     exit::text(e)
 }
 
-/// The rule of T-719 for one line: one line, the key once in any form, no
-/// Debug form of the TLS error, and the step.
-fn check_key_line(row: &str, line: &str, key: &Identity, shown: bool, step: &str) {
+/// The rule of T-719 for one line: one line, the key `times` in any form,
+/// no Debug form of the TLS error, and the step. A refusal of the key of
+/// this end can name that key once (`pod-link` names it on some carriers).
+fn check_key_line(
+    row: &str,
+    line: &str,
+    key: &Identity,
+    times: std::ops::RangeInclusive<usize>,
+    step: &str,
+) {
     assert!(!line.contains('\n'), "{row}: one line: {line}");
     for debug in [
         "Other(",
@@ -113,13 +120,11 @@ fn check_key_line(row: &str, line: &str, key: &Identity, shown: bool, step: &str
         );
     }
     let public = key.public();
-    let times = line.matches(&public.display_fingerprint()).count()
+    let named = line.matches(&public.display_fingerprint()).count()
         + line.matches(&public.fingerprint()).count();
-    assert_eq!(
-        times,
-        usize::from(shown),
-        "{row}: the key {}: {line}",
-        u8::from(shown)
+    assert!(
+        times.contains(&named),
+        "{row}: the key {named} times: {line}"
     );
     assert!(line.contains(step), "{row}: the step {step:?}: {line}");
 }
@@ -153,19 +158,13 @@ async fn an_unpinned_key_gives_one_line_with_the_key_once() {
             &row,
             &line_of(&e),
             &b,
-            true,
+            1..=1,
             "check the key of the address and --peer",
         );
         if let Ok(Err(e)) = accepted {
             assert_eq!(code_of(&e), 77, "{carrier}: {e:#}");
             let row = format!("{carrier}, another key, the listener");
-            check_key_line(
-                &row,
-                &format!("{e:#}"),
-                &b,
-                false,
-                "the dialer pins another key",
-            );
+            check_key_line(&row, &line_of(&e), &b, 0..=1, "the dialer pins another key");
         }
 
         // The dialer c is not in the allow list of the listener b.
@@ -180,15 +179,15 @@ async fn an_unpinned_key_gives_one_line_with_the_key_once() {
         };
         assert_eq!(code_of(&e), 77, "{carrier}: {e:#}");
         let row = format!("{carrier}, a stranger, the dialer");
-        check_key_line(&row, &line_of(&e), &c, false, "allow list of the listener");
+        check_key_line(&row, &line_of(&e), &c, 0..=1, "allow list of the listener");
         if let Ok(Err(e)) = accepted {
             assert_eq!(code_of(&e), 77, "{carrier}: {e:#}");
             let row = format!("{carrier}, a stranger, the listener");
             check_key_line(
                 &row,
-                &format!("{e:#}"),
+                &line_of(&e),
                 &c,
-                true,
+                1..=1,
                 "add it to the file of --allow",
             );
         }
@@ -259,8 +258,10 @@ fn a_name_that_does_not_resolve_exits_68_on_each_carrier() {
             Some(69),
             "{carrier}: the pin applies: {err}"
         );
+        // The line names the target of the command; the pin sent the dial
+        // to the closed port of 127.0.0.1.
         assert!(
-            err.contains("no listener answers at 127.0.0.1"),
+            err.contains("nohost.invalid") && err.contains("no listener answers"),
             "{carrier}: {err}"
         );
     }
@@ -288,8 +289,8 @@ fn a_closed_port_exits_69_at_once_on_the_udp_carriers() {
     let bin = env!("CARGO_BIN_EXE_podnet");
     for carrier in ["quic", "udp"] {
         let rows: [(&str, bool, &str); 2] = [
-            ("a closed port", true, "no listener answers at 127.0.0.1"),
-            ("no route", netns, "no route reaches 127.0.0.1"),
+            ("a closed port", true, "no listener answers"),
+            ("no route", netns, "no route reaches"),
         ];
         for (row, runs, words) in rows {
             if !runs {
@@ -320,6 +321,7 @@ fn a_closed_port_exits_69_at_once_on_the_udp_carriers() {
             assert_eq!(out.status.code(), Some(69), "{carrier}, {row}: {err}");
             assert!(took < Duration::from_secs(2), "{carrier}, {row}: {took:?}");
             assert!(err.contains(words), "{carrier}, {row}: {err}");
+            assert!(err.contains("127.0.0.1"), "{carrier}, {row}: {err}");
             assert_eq!(err.trim_end().lines().count(), 1, "{carrier}, {row}: {err}");
             assert!(!err.contains("os error"), "{carrier}, {row}: {err}");
         }

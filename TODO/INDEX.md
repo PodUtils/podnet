@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**725 entries: 0 open, 6 partial, 23 blocked, 696 done.**
+**726 entries: 0 open, 6 partial, 23 blocked, 697 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 3 | 8 | 353 | 364 |
-| P3 | 0 | 2 | 13 | 242 | 257 |
-| **All** | 0 | 6 | 23 | 696 | 725 |
+| P3 | 0 | 2 | 13 | 243 | 258 |
+| **All** | 0 | 6 | 23 | 697 | 726 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -767,6 +767,7 @@ M8 Overlays, M9 Later.
 | [T-744](fixes.md) | P2 | S | M5 | defect | done | the llms files were not written again after a docs edit, and one live block reads the GitHub API through a service that answers 403 at times |
 | [T-745](fixes.md) | P1 | S | M5 | defect | done | the dry run of `v0.4.0-beta.23` stops at the license notices (`bzip2-1.0.6`) and at a refusal of the quick-tunnel service in the lane |
 | [T-746](crates.md) | P1 | M | M3 | chore | done | Take podcrates v0.89.0 |
+| [T-754](fixes.md) | P3 | S | M3 | chore | done | link: take the words and the quick end of pod-link; remove the stopgaps of T-717, T-718, T-719 and T-723 |
 | [T-755](fixes.md) | P3 | S | M3 | chore | done | link --resume: the dialer requires the layer of pod-session; remove the check of Client::found of T-701 |
 | [T-756](fixes.md) | P3 | S | M3 | chore | done | pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708 |
 | [T-757](fixes.md) | P3 | S | M3 | chore | done | egress: give the refusal of a proxy as a Failure::said; remove the stopgap of T-702 in exit::tidy |

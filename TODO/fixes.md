@@ -15013,7 +15013,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
-`src/cli/cmd/link/mod.rs:534`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
+`src/cli/cmd/link/mod.rs:527`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:57`,
 `src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:504`, `:618` and `:635`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
@@ -19271,7 +19271,7 @@ refused connect on the loopback in `each_failed_connect_names_its_cause_once` st
 
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
-**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:837` to `docs/link.md:838`: a dialer with `--resume` and a listener without it do not start.
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:836` to `docs/link.md:837`: a dialer with `--resume` and a listener without it do not start.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19514,7 +19514,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
-**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:834`: a window out of the range exits 64 with one line.
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:833`: a window out of the range exits 64 with one line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19972,7 +19972,7 @@ Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_eac
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1293`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1292`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19994,7 +19994,7 @@ The UDP carriers do not read the ICMP port unreachable of a connected UDP socket
 
 ## Approach
 
-1. `src/link_keyed/reach.rs`: beside the dial of `quic` and `udp` (`link_keyed::raced`), a UDP socket connected to the
+1. src/link_keyed/reach.rs: beside the dial of `quic` and `udp` (`link_keyed::raced`), a UDP socket connected to the
    address of the listener sends one empty datagram, up to three times in 1.4 s. ECONNREFUSED ends the dial at once with 69
    and `no listener answers at ADDRESS: check the address and the port, ...`; ENETUNREACH and EHOSTUNREACH (on `connect`,
    `send` or `recv`) end it with 69 and `no route reaches ADDRESS: ...`. A listener drops the empty datagram (QUIC and the
@@ -20121,7 +20121,7 @@ cargo test -p podnet-core each_listener_has_a_row
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 
-**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:861`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:860`: `handover from tcp to ws after LOSS: N bytes sent again`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20405,7 +20405,7 @@ the exit 64 for `wg:FILE` and `wg serve`. Test:
 (11 rows: 575, 576, 9000, 9001, 65535, 70000, text).
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
-**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1231` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1216` cannot run with the documents only.
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1230` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1215` cannot run with the documents only.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -21402,6 +21402,91 @@ cargo deny --locked check advisories licenses bans sources
 and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 writes the notices (8 lines name
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
+
+# T-754: link: take the words and the quick end of pod-link; remove the stopgaps of T-717, T-718, T-719 and T-723
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answers of COORD-165, COORD-167 and
+COORD-169 of podnet (GitHub #866, #868, #870): "the TCP carriers of `pod-link` (`tcp`, `ws`, `h2`, `poll`, `s3`, `imap`,
+`smtp`) report `available` as true on a host that refuses a bind: their probe does no bind. A listen that cannot bind
+gives `bind ADDRESS: ERROR` with class 69. Remove the stopgap of T-723 (the second bind after exit 69): `link listen`
+names the address of the command." And: "a refused key names the key one time (`SHA256:`), the source is
+`pod_tls::peer::Refusal`; a failure of the way out is the direct source and keeps its stage (`dns`: \"resolve TARGET
+through LABEL\"); a udp or quic dial with no way out ends at once at an ICMP error, a refused port is `NotFound` (66); a
+bad preface always gives the `Protocol` line. podnet: remove the cut of the cause and the dns tag of `fault_at`
+(`src/link/words.rs`), remove the probe of src/link_keyed/reach.rs, map 66 where you expected a timeout; keep the map
+of `Protocol` to 69 in `src/hello.rs`."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+podnet had four stopgaps for the words of `pod-link` `v0.87.0`:
+
+- T-723: after exit 69 of a TCP carrier of `link listen`, podnet bound the address a second time to name it.
+- T-719: `link::fault_at` cut the cause of a refused key and gave a line of podnet; it read the address of the peer from
+  the words of `pod-link` (`words::address_in`).
+- T-717: `link::fault_at` put a failure of the stage `dns` inside the source of a carrier error at the hop `dns`.
+- T-718: `link_keyed::reach` sent empty datagrams from a connected socket beside each `quic` and `udp` dial.
+
+`pod-link` `v0.89.0` does each of these.
+
+## Premise
+
+- Read: the modules `carrier`, `pin`, `reach`, `quic` and `loopback` of `pod-link` (podcrates `v0.89.0`), `src/link.rs`,
+  `src/link/words.rs`, `src/link_keyed.rs`, `src/cli/cmd/link/mod.rs`, `crates/podnet-core/src/net.rs`.
+- podnet maps the class `NotFound` of a carrier to 69 (`link::fault_of`), so a refused port of `quic` and `udp` stays exit
+  69, as `docs/link.md` says; no row expected a timeout.
+- `src/hello.rs` keeps the map of `Protocol` to 69.
+- Measured: on `quic`, the listener gets a refusal of its key whose source is the reason of the close of the dialer. That
+  reason holds the Debug form of the TLS error of the dialer (`invalid peer certificate: Other(OtherError(Unpinned(...)))`)
+  and the key again.
+
+## Approach
+
+1. `link listen` (#866): `tcp_bind_words` binds no address. `net::carrier_bind_fault` adds the step of podnet (the unix
+   carrier above port 1023, privilege below) to the line of `pod-link`.
+2. `link::fault_at` (#868): with a next step (`words::step`: a refused key, or an ICMP error of the peer), the line is the
+   line of `pod-link` with no ` (os error N)`, `; ` and the step (`words::Stepped`; `Stepped::cause` keeps the carrier
+   error). A refusal of the key of this end names no source (the reason of the close of the peer on `quic`). A refused key
+   exits 77, an ICMP error 69. With no step, the carrier error is the cause as it is: a failure of the stage `dns` gives
+   exit 68 with no tag of podnet. `words::address_in` goes.
+3. `link_quic::dial` and `link_udp::dial` call the carrier alone; `link_keyed::raced` and src/link_keyed/reach.rs go.
+4. The listener logs a failed accept with `exit::text`.
+5. The tests read the key in the `SHA256:` form and the step words.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- net::
+cargo test -p podnet --lib -- link::words
+cargo test --features release --test link_carrier_words
+cargo test --features release --test link_tcp --test link_ws --test link_h2 --test link_quic --test link_udp
+```
+
+## Done
+
+2026-12-04, the commits of this entry. podnet binds no address a second time, cuts no cause of a refused key of the pin,
+tags no stage, and sends no probe datagram.
+
+- Test: `a_refused_bind_gives_one_text_in_each_command` (`crates/podnet-core/src/net.rs`): the rows of `link listen`
+  start with the line of `pod-link`, name the address once, and end with the step. `cargo test -p podnet-core --lib --
+  net::`: 9 passed.
+- Test: `link::words::tests::each_fault_of_a_carrier_gets_its_step` (seven rows).
+- Test: `tests/link_carrier_words.rs` (`cargo test --features release --test link_carrier_words`): 3 passed, the row with
+  no route included (`unshare -rn`). `an_unpinned_key_gives_one_line_with_the_key_once`: the key of the peer one time, the
+  key of this end at most one time, no Debug form, the step, on `tcp`, `ws`, `h2`, `quic` and `udp`.
+  `a_closed_port_exits_69_at_once_on_the_udp_carriers`: exit 69 in less than 2 s, one line, no `os error`.
+  `a_name_that_does_not_resolve_exits_68_on_each_carrier`: exit 68 with the step `--resolve HOST=IP`.
+- Control: with no step for an ICMP error, the row of a closed port fails with `the quic carrier: the dial of
+  127.0.0.1:PORT: Connection refused (os error 111)`.
+- The suites `link_tcp`, `link_ws`, `link_h2` (13 passed each), `link_quic`, `link_udp`, `link_poll`, `link_sse`,
+  `link_httppoll`, `link_icmp`, `link_s3`, `link_split`, `link_dns`, `link_resume`, `link_resume_ends` and
+  `egress_policy` pass with `--features release`.
+- The cut that stays: a refusal of the key of this end names no source. The ask for `pod-link` is in the report of the
+  take.
 
 # T-755: link --resume: the dialer requires the layer of pod-session; remove the check of Client::found of T-701
 

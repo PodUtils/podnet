@@ -23,7 +23,7 @@ use pod_link::{Link, Settings};
 
 use crate::identity::{AllowList, Identity};
 use crate::link::{carrier_fault, Door};
-use crate::link_keyed::{dialed, listen_on, raced, Tune};
+use crate::link_keyed::{dialed, listen_on, Tune};
 use crate::link_probe::{self, Probe};
 use crate::link_tcp::{key_of, keys, provider};
 
@@ -76,7 +76,7 @@ pub async fn dial(
     let (name, target) = Udp::address(address).map_err(carrier_fault)?;
     pod_link::Carrier::available(udp).map_err(carrier_fault)?;
     let connect = udp.connect(&target, &name);
-    dialed(raced("udp", &target, connect).await, allow, settings)
+    dialed(connect.await, allow, settings)
 }
 
 /// The carrier for the registry: the facts and the host check, no key of

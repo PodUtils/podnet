@@ -224,7 +224,9 @@ pub(crate) async fn listen(mut args: ListenArgs) -> Result<()> {
                     drop(slot);
                 });
             }
-            Err(err) => tracing::warn!(error = %format!("{err:#}"), "a peer could not connect"),
+            Err(err) => {
+                tracing::warn!(error = %podnet::exit::text(&err), "a peer could not connect")
+            }
         }
     }
 }
