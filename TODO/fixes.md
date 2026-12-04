@@ -21905,3 +21905,347 @@ each fault. A missing file names its path one time.
   on one line with no caret). Test: `cover::script::tests::a_missing_cover_script_names_its_path_once`.
 - Control: with the text of the crate as it is, the rows of an unknown key held the four lines of the TOML error.
 - `cargo test -p podnet --lib -- cover::`: 6 passed.
+
+# T-764: serve --at peer:BADFP/SERVICE: exit 78 with the path of an internal allow list; the document says 64
+
+**Source:** GitHub #919 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
+--at peer:xx/files --at-listen /tmp/qaA24/a/f2.sock` prints the start banner `podnet: serve  pub  at peer:xx/files  (a
+stream of the service files)`, then `podnet: the allow list /tmp/pn-at-8f4d428de46220eb/allow: line 1: it is no
+fingerprint (display form or SHA256:) and no key`, and exits 78 (2 runs; the second run names
+`/tmp/pn-at-ebaff2b91e47beff/allow`). `docs/serve.md`, "Serve at a peer (--at)": "`--at` is refused with ... A bad
+spec exits 64." `--at nonsense` and `--at peer:FP` (no service) exit 64 with `--at "nonsense": give
+peer:FINGERPRINT/SERVICE`. A bad fingerprint is not checked as a spec. The line names a temporary file that the user
+never gave.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The parse of `--at` checks the form `peer:FP/SERVICE` and the service name, but not the fingerprint. The fingerprint
+goes into a temporary allow list, and the listener refuses that file with exit 78.
+
+## Premise
+
+- Read: `src/cli/cmd/serve_at.rs` (`parse_at` checks only that the fingerprint is not empty), `src/link_ctl/util.rs`
+  (`peer_list`: the check of one fingerprint as an allow list, class usage), `src/networks/peer.rs` (the network
+  `peer:` uses `peer_list`).
+- Not measured: the run with a real peer.
+
+## Approach
+
+1. `parse_at` checks the fingerprint with `link_ctl::peer_list` before the banner: a bad fingerprint exits 64 with a
+   line that names `--at` and the value.
+2. `peer_list` drops the prefix `line 1: ` of the allow-list parser: a single fingerprint has no lines.
+3. The unit test of `parse_at` gets the rows of a bad fingerprint.
+
+## Prove
+
+```sh
+cargo test --bin podnet the_spec_of_at_is_checked
+```
+
+# T-765: serve --acme: --listen HOST:PORT (no tcp://) is accepted and runs; the document says it exits 64
+
+**Source:** GitHub #920 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
+--acme files.example.com --listen 127.0.0.1:0 --check` gives the rows `pass files pub: a readable directory` and `pass
+local 1 127.0.0.1:0: can be bound (no listen)`, then `podnet: the check passed; nothing was started`, exit 0 (2 runs).
+`podnet serve pub --acme files.example.com --listen 127.0.0.1:0 --run-for 5` makes a new account at
+acme-v02.api.letsencrypt.org. `--listen bogus` gives `podnet: --listen bogus: give tcp://ADDR:PORT, for example
+tcp://0.0.0.0:443`, exit 64. `docs/serve.md`, HTTPS (--acme), the exit table: "64 ... a `--listen` that is not
+`tcp://ADDR:PORT`". With `--check` the row is not named `--listen`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The form of `--listen` that the help (`tcp://ADDR:PORT`) and the document give is not the form that the code
+takes: `pod_serve` `acme::bind` also takes `HOST:PORT`. The check of `--check` does not read the form at all.
+
+## Premise
+
+- Read: `crates/podnet-serve/src/acme.rs` (`bind` strips an optional `tcp://`), `src/cli/cmd/acme.rs` (`AcmeOpts`:
+  the help of `--listen` says `tcp://ADDR:PORT`; `domain()` checks the name and the contacts, not `--listen`),
+  `src/cli/cmd/serve.rs` and `src/cli/cmd/git_serve.rs` (`--check` adds `--listen` to the rows of `--local`).
+- Measured (debug binary): the rows of the issue give the same results.
+
+## Approach
+
+1. One check of the form of `--listen` in `podnet-serve` (`acme::listen_addr`): `tcp://ADDR:PORT` only; a unix path
+   and any other form exit 64. `bind` uses it, and `AcmeOpts::domain` calls it before `--check` and before the run.
+2. A table test of the forms (unit), and a table test of the binary for `serve` and `git serve`, with and without
+   `--check`.
+
+## Decision
+
+The help, `docs/serve.md` and the line of a bad value all give `tcp://ADDR:PORT`. The code follows them: `HOST:PORT`
+with no `tcp://` exits 64. The listener of `--acme` is a public listener, and the scheme makes that plain.
+
+## Prove
+
+```sh
+cargo test -p podnet-serve acme::tests::the_listen_of_acme_takes_tcp_addr_port_only
+cargo test --test cli a_bad_listen_of_acme_exits_64_with_and_without_check
+```
+
+# T-766: serve --acme --check with a bad --listen: the row says --local bogus and the exit is 1, not 64
+
+**Source:** GitHub #921 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet serve pub
+--acme files.example.com --listen bogus --check` gives `pass files pub: a readable directory`, `fail local 1 --local
+bogus: give HOST:PORT or unix:PATH (invalid socket address)`, `podnet: the check failed (1 of 2); nothing was
+started`, exit 1. The same command with no `--check` gives `podnet: --listen bogus: give tcp://ADDR:PORT, for example
+tcp://0.0.0.0:443`, exit 64. `docs/serve.md`: "`--check` checks the bind of `--listen` with the rows of `--local`";
+the exit table gives 64 for a `--listen` that is not `tcp://ADDR:PORT`. The check names the flag `--local` that the
+user did not give, quotes the wrong rule, and exits 1.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`--check` puts the value of `--listen` into the rows of `--local`: the row has the name and the rule of `--local`.
+A bad form is a failed row (exit 1), not a usage error (64).
+
+## Premise
+
+- Read: `src/preflight.rs` (`local_rows` and `local_address` write `--local` in each row), `src/cli/cmd/serve.rs` and
+  `src/cli/cmd/git_serve.rs` (the listener of `--acme` goes into the list of `--local`; `git serve --check` gives
+  the rows of `--ssh` the text `--local` too).
+- One cause with T-765: the form of `--listen` is not checked before `--check`.
+
+## Approach
+
+1. The check of T-765 runs before `--check`: a bad form exits 64 with the line of the run.
+2. The rows of `--check` name their flag: `listen 1` with `--listen`, `ssh 1` with `--ssh`, `local N` with `--local`.
+3. The table test of T-765 has the rows of `--check`; a test of the rows names the flag of each row.
+
+## Prove
+
+```sh
+cargo test --test cli a_bad_listen_of_acme_exits_64_with_and_without_check
+cargo test --lib preflight::tests::each_listener_row_names_its_flag
+```
+
+# T-767: forward --dns: a TCP query to a door whose upstream dial fails gets a connection reset, not SERVFAIL
+
+**Source:** GitHub #922 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet forward
+--dns 127.0.0.1:9491 --network http://127.0.0.1:1 --run-for 9`; a client sends a DNS query over TCP for example.com
+A, with the 2-byte length prefix. Result (2 connections): `ConnectionResetError: [Errno 104] Connection reset by
+peer`. The UDP query on the same door gets rcode 2 (SERVFAIL) in 0.5 ms. The log: `WARN podnet::forwards: a forward
+did not reach its target: 1.1.1.1:53 through the proxy http://127.0.0.1:1: could not reach the proxy ...`.
+`docs/forward.md`, DNS door: "answers DNS queries (UDP and TCP)"; "A query that the door cannot send to the upstream
+(the network carries no UDP, or the dial fails) gets the answer SERVFAIL, not a timeout." (3 of 3.)
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The TCP side of a DNS door with no names of its own (`--name`, `--alias`) is a plain TCP forward: a failed dial
+closes the connection with no answer.
+
+## Premise
+
+- Read: `src/forwards/udp.rs` (`serve_dns_on`: with no table, TCP goes to `serve_tcp`; with a table, `dns_tcp` reads
+  the query and answers SERVFAIL when the dial fails), `src/forwards/udp_tests.rs`
+  (`dns_door_answers_servfail_when_the_upstream_cannot_be_reached` tests the door with a table only).
+
+## Approach
+
+1. TCP of each DNS door goes through `dns_tcp`; the table is optional.
+2. The test of GitHub #638 becomes a table: a door with names and a door with no names; each answers SERVFAIL over
+   UDP and over TCP.
+
+## Prove
+
+```sh
+cargo test --lib forwards::udp::tests::dns_door_answers_servfail_when_the_upstream_cannot_be_reached
+```
+
+# T-768: cover: SIGTERM and SIGINT kill the process (exit 143 or 130); each other server exits 0
+
+**Source:** GitHub #923 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet cover
+--listen 127.0.0.1:9481 --site SITE --script cover.toml --cert chain.pem --key key.pem --switch-key sw.hex --to
+127.0.0.1:9301`, then `kill -TERM` or `kill -INT` after 2 s: no line `signals: SIGTERM: stopping`; exit 143 on SIGTERM
+and 130 on SIGINT (2 runs each). `serve`, `forward`, `link listen`, `connect -L` and `share` log `INFO
+podnet::cli::signals: SIGTERM: stopping` and exit 0. `podnet man exit-status`, 0: "A server command (tunnel, serve,
+share, proxy) exits 0 when Ctrl-C stops it". The pass rule: "a stop signal ends it at once and cleanly". cover has no
+stop handling; the shell shows `Terminated`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`cover` never waits for the stop request, so the stop signals keep their default action (`src/cli/signals.rs`).
+
+## Premise
+
+- Read: `src/cli/cmd/cover.rs` (`cover::run` with no select), `src/cli/signals.rs` (`shutdown_signal` arms the stop
+  request; before it, each stop signal has the default action).
+- One cause with T-770: `bench` and `doctor` do not wait for the stop request either.
+
+## Approach
+
+1. `cover` runs `cover::run` beside `shutdown_signal`: a stop signal ends it with exit 0 and the log line.
+2. One table test of the binary for the stop signals of `cover`, `bench` and `doctor` (T-770).
+
+## Prove
+
+```sh
+cargo test --test signals a_stop_signal_ends_cover_bench_and_doctor_cleanly
+```
+
+# T-769: cover: --key and --switch-key files with mode 0666 are accepted with no line
+
+**Source:** GitHub #924 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `chmod 666 key.pem
+sw.hex; podnet cover --listen 127.0.0.1:9482 --site SITE --script cover.toml --cert chain.pem --key key.pem
+--switch-key sw.hex --to 127.0.0.1:9301` prints the normal start line `cover 127.0.0.1:9482 site ... mux off`, no
+warning, and serves (2 runs). The same with `--switch-key` through a symbolic link. `podnet man exit-status`, 71: "A
+file of the host cannot be used: a key file or an allow list with a mode that lets other users change it (the key:
+any access), a symbolic link in place of the file". `link` gives exit 71 for the identity key at mode 0644 and for an
+allow list that is a symbolic link. `docs/link.md` names mode 0600 for the key files of the trojan and ss services.
+The P-256 private key and the switch key (a shared secret) of cover are read with any mode and through symbolic
+links.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`cover` reads its two secret files with `std::fs::read`: no check of the mode, the owner or a symbolic link.
+
+## Premise
+
+- Read: `src/cli/cmd/cover.rs` (`read`: each failure exits 78). `pod-core` `files::read_secret` (podcrates
+  `v0.89.0`, the module `files::secret` of `pod-core`) refuses a symbolic link, a file that is not regular, a file of
+  another user, a file open to other users, a file with a hard link and a file past a size limit, each with its own
+  line and the remedy (shared code first).
+
+## Approach
+
+1. `--key` and `--switch-key` go through `pod_core::files::read_secret`: a refusal exits 71 with the line of the
+   crate. A file that is not there stays 78, as `docs/link.md` says for the key that cannot be used.
+2. `docs/link.md` (the cover listener) gives the rule and the exit 71.
+3. A table test: mode 0666 and a symbolic link, for each of the two flags.
+
+## Decision
+
+A secret of `cover` that other users can read or change, or that is a symbolic link, exits 71, as the key of the link
+does (`podnet man exit-status`, 71). `--cert` is public, and it keeps the plain read.
+
+## Prove
+
+```sh
+cargo test --bin podnet cover::tests::a_secret_of_cover_that_is_open_or_a_link_exits_71
+```
+
+# T-770: bench and doctor: a stop signal kills the process (143 or 130) and no result is printed
+
+**Source:** GitHub #925 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet bench
+http://127.0.0.1:9301/ --no-proxy --duration 20` (`kill -TERM` after 2.5 s; also `kill -INT`) and `podnet doctor`
+(`kill -TERM` or `-INT` after 2.5 s): nothing on stdout or stderr; exit 143 on SIGTERM, 130 on SIGINT (bench 2 runs,
+doctor 2 runs). The shell prints `Terminated`. The pass rule: "A command that waits: a stop signal ends it at once and
+cleanly". `podnet bench` text gives p50/p95/p99 of the requests done (a partial result is useful). The other long
+commands print `signals: SIGTERM: stopping` and exit 0. The default signal action runs: the numbers of the run so far
+are lost, and no line says why it ended.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`bench` and `doctor` never wait for the stop request, so a stop signal has its default action.
+
+## Premise
+
+- Read: `src/cli/cmd/bench.rs` (the workers run to the deadline of `--duration`), `src/cli/cmd/host.rs` (`doctor`
+  waits for `podnet::doctor::run`; the report comes at the end of the run, in one piece), `src/cli/signals.rs`.
+- One cause with T-768.
+
+## Approach
+
+1. `bench`: the workers end at the stop request; a request in flight is dropped. The result of the requests done
+   prints as at the end of `--duration`, with the same exit rule (0 when one request worked).
+2. `doctor`: the run goes beside `shutdown_signal`. At a stop signal no row is complete, so no report prints: one line
+   says that the run stopped before its verdict, and the exit is 1.
+3. The table test of T-768 has the rows of `bench` and `doctor`. `docs/doctor.md` and `docs/exit-codes.md` give the
+   rule.
+
+## Decision
+
+A stopped `doctor` has no verdict. Exit 0 says "the check passed", so it is not the code of a stop: the code is 1 (the
+check did not pass), with one line that names the stop. A stopped `bench` has a result (the requests done), so it
+keeps its own rule.
+
+## Prove
+
+```sh
+cargo test --test signals a_stop_signal_ends_cover_bench_and_doctor_cleanly
+```
+
+# T-774: share: a missing --file exits 78 and a --dir that cannot be made exits 1; serve and git serve give 64
+
+**Source:** GitHub #929 (`[qa 0.4.0-beta.24]`, the black-box QA pass of 0.4.0-beta.24, 2026-12-04). `podnet share
+--file /nonexistent --local 127.0.0.1:0` gives `podnet: --file /nonexistent: No such file or directory (os error 2)`,
+exit 78 (3 runs, also `--mode download`). `podnet share --dir /nonexistent/x --local 127.0.0.1:0 --run-for 1` gives
+`podnet: creating /nonexistent/x: Permission denied (os error 13)`, exit 1. `podnet serve /nonexistent --local
+127.0.0.1:0` gives `podnet: the directory to serve (/nonexistent) does not exist`, exit 64. `podnet git serve --root
+/nonexistent --local 127.0.0.1:0 --ingress none` gives `podnet: --root /nonexistent: not a directory`, exit 64.
+`podnet man exit-status`: 66 "A file that must exist is missing"; 71 "A file of the host cannot be used"; 78 is "A
+configuration that cannot be used: a variable of the environment ..., a configuration file given with --config, a
+tunnel token or a credentials file". `docs/serve.md` (share): "A `--unix` path that does not exist exits 66, a path
+that is not a socket exits 64". A missing input file gets four different codes in four commands; 78 is not
+documented for it.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The input path of `share`, `serve` and `git serve` has no one rule: a missing path is 78, 64 or 64, and a directory
+that cannot be made is 1.
+
+## Premise
+
+- Read: `crates/podnet-serve/src/share/mod.rs` (`ShareApp::new`: each error of `--file` is 78, issue 249; the upload
+  directory comes from `podnet_core::util::ensure_dir`, with no class), `crates/podnet-serve/src/files/mod.rs`
+  (`router`: a missing directory is 64, issue 95), `src/cli/cmd/git.rs` (`real_root`: each root that is not a
+  directory is 64). T-738 gave the rule of `--unix`: a missing path 66, a path of the wrong kind 64.
+
+## Approach
+
+1. One rule for an input path of the three commands, as T-738 gives for `--unix`: a path that does not exist exits 66
+   and names the flag; a path of the wrong kind exits 64; a path that this user cannot read or make exits 71.
+2. `podnet man exit-status` (rows 66 and 71), `docs/exit-codes.md` and `docs/serve.md` give the rule.
+3. A table test of the binary over `share --file`, `share --dir`, `serve DIR` and `git serve --root`.
+
+## Decision
+
+A missing input path is 66 in each command: `podnet man exit-status` gives 66 to "a file that must exist is missing",
+and `share --unix` has it since T-738. `serve` and `git serve` move from 64 to 66 for a missing path, so the four
+commands agree; a path of the wrong kind stays 64. A directory of `share --dir` that this user may not make is 71 (a
+path of the host that cannot be used), not 1.
+
+## Prove
+
+```sh
+cargo test --test cli a_missing_or_unusable_input_path_has_one_code
+```
