@@ -3602,7 +3602,7 @@ The head that ends at the byte after the limit is taken by `Exact`: T-691 (block
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -3631,11 +3631,15 @@ is `max + 2`. The `http` service of a link reads its head with `Exact` (T-690), 
 cargo test -p podnet --lib link_http
 ```
 
-## Blocker
 
-The session of PodUtils/podcrates (`pod-core`). What unblocks it: a tag of podcrates in which `Exact` refuses a head
-of `max + 1` bytes. The ask is COORD-158 (GitHub #826).
+## Done
 
+2026-12-04, on podcrates `v0.89.0` (PodUtils/podcrates@T-1965 answers COORD-158, GitHub #826): `Exact` takes a head
+of at most `max` bytes with its empty line, and refuses a head of `max + 1` bytes. The take (T-746, commit dd7b653)
+added the row `(HEAD_LIMIT + 1, false)` to `link_http::tests::a_head_up_to_sixteen_kib_is_taken_and_a_longer_one_is_not`
+and removed the comment: 16384 bytes are taken, 16385 bytes are refused. The other caller,
+`crates/podnet-netns/src/tailscale.rs` (`pod_proxy::http::read_head_exact`), takes the same bound with no change.
+`cargo test --lib link_http` passes.
 
 # T-692: pod-link: a bounded delay in the writer of a link, so that small writes share an ARQ record (GitHub #498)
 
