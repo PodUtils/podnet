@@ -21403,6 +21403,53 @@ and fails when `about.toml` does not accept `bzip2-1.0.6`. `cargo-about` 0.9.2 w
 `bzip2`), and `cargo-deny` 0.20.2 gives `advisories ok, bans ok, licenses ok, sources ok`. The case `way-tunnel` of
 `scripts/lab-lane.sh` gives n.a. for a refusal of the quick-tunnel service. The proof on a runner is the next dry run.
 
+# T-755: link --resume: the dialer requires the layer of pod-session; remove the check of Client::found of T-701
+
+**Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-168 of podnet (GitHub
+#869): "`pod_session::Settings::require_layer` (default `false`). With it on, `client::start` gives
+`ClientError::NoLayer(Found)` (class `Protocol`) when the far end offers no layer. podnet: for `link --resume`, set
+`require_layer: true`, give exit 69 for `NoLayer`, and remove the check of `Client::found()`. Add an arm for `NoLayer`
+in each exhaustive match on `ClientError`."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-701 read `Client::found` after `client::start` in `Session::dial`: a `Found::Plain` (a listener with no `--resume`)
+gave exit 69. A caller that forgot the check ran with no resume. `pod-session` `v0.89.0` refuses a far end with no
+layer when the settings require it.
+
+## Premise
+
+- Read: the modules `client` and the `Settings` of `pod-session` (podcrates `v0.89.0`), `src/session.rs`
+  (`Session::dial`, `no_layer`), `src/relay_reverse/resume.rs` (it keeps a `ClientError` in `CarryError::Start` and has
+  no exhaustive match on it).
+- `link dial` and `link connect` start a session with `Session::dial`.
+
+## Approach
+
+1. `Session::dial` starts the client with `require_layer: true`. `ClientError::NoLayer(Found::Plain { first })` gives
+   the line of `no_layer` (exit 69, `give --resume at both ends`); the read of `Client::found` goes.
+2. The table test of the four orders of `--resume` stays as it is.
+
+## Prove
+
+```sh
+cargo test --test link_resume_ends a_resume_mismatch_is_refused_in_both_orders
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `Session::dial` does not read `Client::found`; `pod-session` refuses a listener
+with no layer.
+
+- Test: `tests/link_resume_ends.rs::a_resume_mismatch_is_refused_in_both_orders` (`cargo test --test
+  link_resume_ends`): ok (4 rows).
+- Control: with `require_layer: false`, the row "listener without, dialer with" fails (exit 0, not 69).
+
 # T-756: pod-unit: the root check and the probe name the forms of Linux alone; remove the stopgaps of T-706 and T-708
 
 **Source:** PodUtils/podcrates#297 (COORD-166 of podcrates, 2026-12-04), the answer of COORD-163 of podnet (GitHub
