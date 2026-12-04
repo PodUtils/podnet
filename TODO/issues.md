@@ -575,5 +575,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #893 | [gh action] requested: ci on `51f2665`, the candidate of `v0.4.0-beta.23` (T-743) | closed: ci 47281317844 failed in `test`, `features`, `restricted-host` and `no-loopback` (the llms files: T-744) | T-743, T-744 |
 | #894 | [gh action] requested: live on `51f2665`, the candidate of `v0.4.0-beta.23` (T-742) | closed: live 47281317853 failed at one block of `docs/maintenance.md` (the forge service answered 403: T-744) | T-742, T-744 |
 | #895 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `51f2665` (replaces #891) | closed: the gate stopped (ci failed on `51f2665`); a new request replaces it | none |
+| #896 | [gh action] requested: ci on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | open (a request to the operator) | T-744 |
+| #897 | [gh action] requested: live on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | open (a request to the operator) | T-744 |
+| #898 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `ff1c38c` (replaces #895) | open (a request to the operator) | none |
+| #899 | COORD-176: watch.py and runs.py: a second path (gh api) when forge.web.pkgforge.dev refuses a read (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
