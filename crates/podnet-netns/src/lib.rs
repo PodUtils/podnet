@@ -220,13 +220,19 @@ fn run_args(args: Args, report: &report::Report) -> i32 {
             Err(e) => return report.fail(EXIT_NO_BACKEND, &format!("{e:#}")),
         }
     }
-    // Issue 95: no -x, no proxy variable and no rule is a usage mistake
-    // (exit 64), not a host that has no backend (exit 3).
-    if args.proxies.is_empty() && args.rules.is_empty() {
-        return report.fail(
-            USAGE,
-            "no proxy: give -x PROXY, or set ALL_PROXY, HTTPS_PROXY or HTTP_PROXY",
-        );
+    // Issue 95: no -x and no proxy variable is a usage mistake (exit 64),
+    // not a host that has no backend (exit 3). GitHub #876 (T-736): a rule
+    // does not make an upstream; only --default-action reject leaves no
+    // target for the -x chain.
+    if rules::lacks_upstream(&args.proxies, &args.rules) {
+        let mut line =
+            "no proxy: give -x PROXY, or set ALL_PROXY, HTTPS_PROXY or HTTP_PROXY".to_string();
+        if !args.rules.is_empty() {
+            line.push_str(
+                "; a target that no -r rule matches takes the -x chain (--default-action reject refuses it)",
+            );
+        }
+        return report.fail(USAGE, &line);
     }
     // T-516: a program that cannot run gets one line and exit 3 on each
     // backend (pod-hold exits 127 with no line).

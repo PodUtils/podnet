@@ -224,3 +224,49 @@ fn a_chain_that_cannot_work_is_a_usage_error() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+/// GitHub #876 (T-736): a rule does not make an upstream. With no `-x` and
+/// no proxy variable, each pod whose targets can take the `-x` chain exits
+/// 64 and runs nothing. Before, a `-r` rule let the program run.
+#[test]
+fn a_pod_with_no_upstream_for_its_flows_exits_64_and_runs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("ran");
+    let learned = dir.path().join("l3.txt");
+    let rows: &[&[&str]] = &[
+        &[],
+        &["-r", "cidr:127.0.0.0/8=reject"],
+        &["-r", "domain:.corp.example=direct"],
+        &["--rule", "port:22=socks5://127.0.0.1:1"],
+        &["--default-action", "allow", "-r", "cidr:10.0.0.0/8=reject"],
+        &["--learn", learned.to_str().unwrap()],
+    ];
+    let mut faults = Vec::new();
+    for args in rows {
+        let out = pod_command()
+            .args(*args)
+            .arg("--")
+            .arg("touch")
+            .arg(&marker)
+            .env_remove("ALL_PROXY")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("HTTP_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("https_proxy")
+            .env_remove("http_proxy")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if out.status.code() != Some(64) || !stderr.starts_with("podnet pod: no proxy:") {
+            faults.push(format!(
+                "{args:?}: exit {:?}, want 64 and the line of no proxy; got {stderr:?}",
+                out.status.code()
+            ));
+        }
+        if marker.exists() {
+            faults.push(format!("{args:?}: the program ran"));
+            let _ = std::fs::remove_file(&marker);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

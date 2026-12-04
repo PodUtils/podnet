@@ -73,6 +73,15 @@ impl Rule {
     }
 }
 
+/// True when a pod with the upstreams `proxies` and the rules `rules` has
+/// a target that needs an upstream and gets none (GitHub #876, T-736). A
+/// target that no rule matches takes the `-x` chain. Only the rule of
+/// `--default-action reject` (no matcher) matches each target, so with no
+/// upstream the pod needs it.
+pub fn lacks_upstream(proxies: &[Proxy], rules: &[Rule]) -> bool {
+    proxies.is_empty() && !rules.iter().any(|rule| rule.matcher.is_none())
+}
+
 /// The decision of the rules for one target.
 #[derive(Clone, Copy, Debug)]
 pub enum Choice<'a> {
@@ -247,6 +256,37 @@ pub(crate) fn note_refusal_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GitHub #876 (T-736): a pod with no upstream needs
+    /// `--default-action reject`; a rule of its own does not make an
+    /// upstream.
+    #[test]
+    fn a_pod_needs_an_upstream_unless_each_target_has_a_rule() {
+        let rule = |spec: &str| Rule::parse(spec).unwrap();
+        let upstream = vec![Proxy::parse("socks5://127.0.0.1:1").unwrap()];
+        let rows: Vec<(&[Proxy], Vec<Rule>, bool)> = vec![
+            (&[], vec![], true),
+            (&[], vec![rule("cidr:127.0.0.0/8=reject")], true),
+            (&[], vec![rule("domain:.corp.example=direct")], true),
+            (&[], vec![rule("port:22=socks5://127.0.0.1:1")], true),
+            (&[], vec![Rule::default_reject()], false),
+            (
+                &[],
+                vec![rule("domain:.corp.example=direct"), Rule::default_reject()],
+                false,
+            ),
+            (&upstream, vec![], false),
+            (&upstream, vec![rule("cidr:127.0.0.0/8=reject")], false),
+        ];
+        for (proxies, rules, lacks) in rows {
+            let specs: Vec<&str> = rules.iter().map(|r| r.spec.as_str()).collect();
+            assert_eq!(
+                lacks_upstream(proxies, &rules),
+                lacks,
+                "{proxies:?} {specs:?}"
+            );
+        }
+    }
 
     // T-156: `reject` and `block` refuse; the decision names the rule.
     #[test]
