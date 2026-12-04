@@ -24358,10 +24358,11 @@ leaves the other network at its exit, and the front door sees that exit.
   `ProxyCommand` of SSH.
 * A nested session (issue 156): a second device whose session goes through
   the first. The front door of the second device sees the exit of the
-  first.
+  first. `--detach` returns when the first proxy listens, so the second
+  session does not start before it; `podnet stop` ends the first proxy.
 
   ```sh
-  podnet warp --identity a.json proxy --listen tcp://127.0.0.1:40000 &
+  podnet warp --identity a.json proxy --listen tcp://127.0.0.1:40000 --detach
   podnet --proxy socks5h://127.0.0.1:40000 warp --identity b.json proxy \
       --listen tcp://127.0.0.1:40001
   ```

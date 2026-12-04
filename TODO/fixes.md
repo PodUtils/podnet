@@ -21315,3 +21315,44 @@ unshare -rn cargo test --offline --test cli exit_codes::a_roots_file
 2026-12-04, the commit of this entry. The `connect` rows use `--stdio`. The test
 `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (`tests/cli/exit_codes.rs`) passes on the plain host and under
 `unshare -rn` (no loopback). The proof on a runner is the next `ci` run.
+
+# T-744: the llms files were not written again after a docs edit, and one live block reads the GitHub API through a service that answers 403 at times
+
+**Source:** `ci` 47281317844 and `live` 47281317853 on `51f2665` (2026-12-04, GitHub #893 and #894).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. `cli::manual_tests::the_llms_files_equal_the_model` failed in the jobs `test`, `features`, `restricted-host` and
+   `no-loopback`. The edit of `docs/target-environment.md` (T-742) changed the text of `llms-full.txt`, and the commit
+   did not write the file again.
+2. The step "The documented commands of the class live" failed at `docs/maintenance.md:15` (block `10b256c498`):
+   `forge.web.pkgforge.dev` answered 403 to the runner. The block `1da99bd822` of the same service is already of the
+   class `live-manual` for this reason.
+
+## Premise
+
+- Read: the logs of the two runs. Each other test and each other live block passed.
+- The service also answered 403 to this session on 2026-12-04; `gh api` gave the same data.
+
+## Approach
+
+1. Write the llms files again: `cargo test --bin podnet -- --ignored write_the_llms_files`.
+2. Set the block `10b256c498` to the class `live-manual`, with the note of `1da99bd822`.
+
+## Prove
+
+```sh
+cargo test --bin podnet the_llms_files_equal_the_model
+python3 scripts/doc-commands.py
+```
+
+## Done
+
+2026-12-04, the commit of this entry. `llms-full.txt` is written again; the test `the_llms_files_equal_the_model`
+(`src/cli/manual_tests.rs`) passes. The block `10b256c498` is of the class `live-manual`. The proof on a runner is the
+next `ci` and `live` run.
