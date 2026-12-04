@@ -164,7 +164,7 @@ fn not_a_link() -> anyhow::Error {
 /// Run the hello as the dialer of `link`: open its first stream and prove
 /// `me`. The listener must prove a key that `allow` holds. The result is
 /// the key of the listener. A far end that does not start `pod-link`
-/// exits 69 with one line ([`not_a_link`]).
+/// exits 69 with one line (`not_a_link`).
 pub async fn dial(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
     let proved = dial_hello(link, me, allow).await;
     proved.map_err(|e| {
