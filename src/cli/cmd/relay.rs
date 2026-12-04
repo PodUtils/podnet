@@ -234,7 +234,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 Some(token) => (token, relay, None),
                 None => {
                     let pair = reverse::load(&dir, Some(&name))
-                        .context("no --token and no local pair file")?;
+                        .context("no --token, and the local pair cannot be used")?;
                     let relay =
                         podnet::ws_relay::Relay::new(&pair.relay, None).fault(Fault::Config)?;
                     (pair.connect_token().to_string(), relay, Some(pair.expires))

@@ -44,7 +44,10 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
         .peek_all()
         .into_iter()
         .map(|(key, peek)| {
-            let mut doc = json!({ "deployment": key, "minted_at": peek.minted_at });
+            // `minted_at` of `pod-relay` is the relay that minted the token
+            // (`host` or `host:port`), not a time: the key is `minted_by`
+            // (T-773).
+            let mut doc = json!({ "deployment": key, "minted_by": peek.minted_at });
             add_lifetime(&mut doc, peek.expires_ms, now_ms);
             doc
         })
@@ -218,6 +221,12 @@ mod tests {
             (&token["state"], &token["left"], &token["expires_in"]),
             (&json!("expiring"), &json!("5 min"), &json!(300))
         );
+        // T-773: the relay that minted each token is `minted_by`; no key
+        // holds a host name in the place of a time.
+        for token in tokens {
+            assert_eq!(token["minted_by"], token["deployment"], "{text}");
+            assert!(token.get("minted_at").is_none(), "{text}");
+        }
         let pairs = doc["pairs"].as_array().unwrap();
         let names: Vec<&str> = pairs.iter().map(|p| p["name"].as_str().unwrap()).collect();
         assert_eq!(

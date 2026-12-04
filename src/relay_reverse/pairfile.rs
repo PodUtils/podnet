@@ -78,24 +78,41 @@ fn read(path: &Path) -> Result<Pair> {
         }
         Ok(_) => {}
     }
-    let unusable = |why: String| {
+    // A file that is not private (its mode, its owner, its size) keeps the
+    // advice of the mode. A private file whose content is no pair says so,
+    // and says to remove it (T-772).
+    let not_private = |why: String| {
         fault(
             Fault::Config,
             anyhow::anyhow!("{why} (the file holds tokens: chmod 600 it, or make a new pair)"),
         )
     };
-    let inner = pod_relay::pair::read_file(path).map_err(|e| unusable(e.to_string()))?;
+    let not_a_pair = |why: &str| {
+        let why = match why.strip_prefix("it ") {
+            Some("is not readable") | None => "does not parse as a pair",
+            Some(rest) => rest,
+        };
+        fault(
+            Fault::Config,
+            anyhow::anyhow!(
+                "{shown}: the file {why}; remove it and make a new pair (podnet relay pair)"
+            ),
+        )
+    };
     // The store keeps the relay with no scheme; a pair file of a test names
     // a plain relay as `http://` (pod-relay call C103).
-    let text = pod_relay::cache::read_private(path).map_err(unusable)?;
-    let doc: serde_json::Value =
-        serde_json::from_str(&text).map_err(|_| unusable(format!("{shown} is not a pair")))?;
+    let text = pod_relay::cache::read_private(path).map_err(not_private)?;
+    let inner = pod_relay::pair::read_file(path).map_err(|e| match e {
+        pod_relay::pair::PairError::File { why, .. } => not_a_pair(&why),
+        other => not_a_pair(&other.to_string()),
+    })?;
+    let doc: serde_json::Value = serde_json::from_str(&text).map_err(|_| not_a_pair(""))?;
     let relay = doc
         .get("relay")
         .and_then(|v| v.as_str())
         .unwrap_or_default();
     let url = Relay::single(relay, None)
-        .map_err(|e| unusable(format!("the relay of {shown}: {e:#}")))?
+        .map_err(|e| not_a_pair(&format!("it names a relay that cannot be used: {e:#}")))?
         .url();
     Ok(Pair::of(inner, url))
 }
@@ -179,6 +196,46 @@ pub(super) mod tests {
         assert_eq!(crate::exit::code_of(&err), 69, "{err:#}");
         let err = load(dir.path(), Some("../x")).unwrap_err();
         assert_eq!(crate::exit::code_of(&err), 64, "{err:#}");
+    }
+
+    /// T-772: a pair file that is not private keeps the advice of the
+    /// mode; a private file whose content is no pair names the file once,
+    /// with its pair name, and says to remove it. Each exits 78.
+    #[test]
+    fn a_bad_pair_file_names_its_cause_and_the_step() {
+        const NAME: &str = "p-f573a944a7c776e384f236583585d18d";
+        let dir = tempfile::tempdir().unwrap();
+        let cases: [(&str, u32, &str, &str); 4] = [
+            (
+                "{broken",
+                0o600,
+                "does not parse as a pair; remove it",
+                "chmod",
+            ),
+            (
+                "{\"connect_token\":\"testonly-c\"}",
+                0o600,
+                "remove it",
+                "chmod",
+            ),
+            ("{}", 0o644, "chmod 600", "remove it"),
+            ("", 0o600, "remove it", "chmod"),
+        ];
+        for (body, mode, words, not) in cases {
+            let path = write(dir.path(), NAME, 5);
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            let err = load(dir.path(), Some(NAME)).unwrap_err();
+            let text = crate::report::mask(&crate::exit::text(&err));
+            assert_eq!(crate::exit::code_of(&err), 78, "{body:?}: {text}");
+            assert!(text.contains(words), "{body:?}: {text}");
+            assert!(!text.contains(not), "{body:?}: {text}");
+            assert!(
+                text.contains(&format!("pair-{NAME}.json")),
+                "{body:?}: {text}"
+            );
+            assert_eq!(text.matches(NAME).count(), 1, "{body:?}: {text}");
+        }
     }
 
     #[test]

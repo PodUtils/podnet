@@ -51,7 +51,9 @@ token and of each stored pair (T-683). It reads the files of the state
 directory only, and it never shows a token:
 
 * `tokens`: each cached relay token of the state directories (each deployment
-  once, from the first directory that has its file): `deployment`, `minted_at`.
+  once, from the first directory that has its file): `deployment`, and
+  `minted_by`, the relay that minted the token (`host` or `host:port`; null
+  for an entry of an old cache).
 * `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
   podnet cannot read has `error` in place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`
