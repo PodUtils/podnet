@@ -265,3 +265,72 @@ fn a_refused_bind_of_each_carrier_gives_the_step() {
         assert_eq!(text.trim().lines().count(), 1, "{name}: {text}");
     }
 }
+
+/// GitHub #949: the two promises of docs/background.md for a link instance.
+/// A second start under the name of a live link instance exits 64, with
+/// other arguments and with the same ones; `listen` of the detached
+/// document is the address of the carrier (a path for unix), not
+/// `tcp://HOST:PORT`.
+#[test]
+fn a_second_start_of_a_link_with_other_arguments_exits_64() {
+    let docs = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/background.md"))
+        .unwrap();
+    let docs = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        docs.contains(
+            "exit 64 for a name that a live link instance holds, also with the same arguments"
+        ),
+        "background.md"
+    );
+    assert!(
+        docs.contains("`link listen` gives the address of its carrier"),
+        "background.md"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let allow = dir.join("allow");
+    std::fs::write(&allow, "").unwrap();
+    let sock = dir.join("l.sock");
+    let run = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        podnet(dir, &args).output().unwrap()
+    };
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let start = |to: &str| {
+        run(&[
+            "link",
+            "listen",
+            sock.to_str().unwrap(),
+            "--allow",
+            allow.to_str().unwrap(),
+            "--to",
+            to,
+            "--detach",
+            "--name",
+            "l794",
+        ])
+    };
+    let first = start("unix:/nonexistent/a.sock");
+    assert_eq!(first.status.code(), Some(0), "{}", text(&first.stderr));
+    let doc = text(&first.stdout)
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|d| d["event"] == "detached")
+        .unwrap_or_else(|| panic!("no detached document: {}", text(&first.stdout)));
+    assert_eq!(doc["listen"], sock.to_str().unwrap(), "{doc}");
+    let rows = [
+        ("other arguments", "unix:/nonexistent/b.sock"),
+        ("the same arguments", "unix:/nonexistent/a.sock"),
+    ];
+    let mut codes = Vec::new();
+    for (label, to) in rows {
+        let again = start(to);
+        codes.push((label, again.status.code(), text(&again.stderr)));
+    }
+    let stop = run(&["stop", "l794"]);
+    for (label, code, err) in codes {
+        assert_eq!(code, Some(64), "{label}: {err}");
+        assert!(err.contains("--name l794"), "{label}: {err}");
+    }
+    assert_eq!(stop.status.code(), Some(0), "{}", text(&stop.stderr));
+}
