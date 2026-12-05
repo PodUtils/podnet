@@ -642,5 +642,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #960 | [gh action] requested: live on `e6f19b4` (the candidate of `v0.4.0-beta.24`) | closed: live 47472067051 passed | none |
 | #961 | [gh action] requested: deny on `e6f19b4` (the candidate of `v0.4.0-beta.24`) | closed: deny 47472067048 passed | none |
 | #962 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `e6f19b4` | closed: the dry run 47478761680 failed in `gate / lane` (T-796); no publish ran | T-796 |
+| #963 | [gh action] requested: ci on `366c665` (the candidate of `v0.4.0-beta.24`) | closed: ci 47484530586 passed | T-796 |
+| #964 | [gh action] requested: live on `366c665` (the candidate of `v0.4.0-beta.24`) | closed: live 47484530363 passed | none |
+| #965 | [gh action] requested: deny on `366c665` (the candidate of `v0.4.0-beta.24`) | closed: deny 47484530297 passed | none |
+| #966 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `366c665` | closed: dry run 47487952433, publish 47491372868, the release run on the tag 47491400083 and release-proofs 47495040405 passed | T-796 |
+| #967 | COORD-185: podnet v0.4.0-beta.24 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
