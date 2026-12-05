@@ -447,6 +447,8 @@ for _ in range(2):
             -subj /CN=site.lab -addext subjectAltName=DNS:site.lab >/dev/null 2>&1 || { echo "openssl made no certificate"; exit 1; }
         mkdir -p site && echo '<p>the lab cover</p>' >site/index.html
         python3 -I -c 'import os; print(os.urandom(32).hex())' >switch.key
+        # cover refuses a key file that other users can read (T-769).
+        chmod 600 cover.key switch.key
         port=$(free)
         "$podnet" cover --listen "127.0.0.1:$port" --site site --script "$dir/../cover-script.toml" --cert cover.pem \
             --key cover.key --switch-key switch.key --to 127.0.0.1:9 >cover.txt 2>cover.err &

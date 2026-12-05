@@ -23988,3 +23988,41 @@ sh scripts/restricted-host.sh --test cli serve::a_bad_listen_of_acme
 (`tests/cli/serve.rs`) passes on the plain host, under `unshare -rn` ("skipping, this host has no loopback") and with
 `scripts/deny-bind.c` preloaded ("skipping, this host denies bind(AF_INET)"). The workspace with `--no-fail-fast` under
 the two host kinds: see the commit message. The proof on a runner is the next `ci` run.
+
+# T-796: lane: the case local-tcp writes the cover keys with mode 644, which cover now refuses
+
+**Source:** the dry run of `release.yml` 47478761680 on `e6f19b4` (2026-12-05, GitHub #962), the job `gate / lane`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The row `local-tcp` of `scripts/lab-lane.sh` failed in each of the 21 profiles: `cover -> exit 1`, `the cover does not
+listen`, `podnet: --switch-key: switch.key is open to other users (mode 644); make it private: chmod 600 switch.key`.
+The case wrote `switch.key` with the umask of the lab. Since T-769 (GitHub #924), `cover` reads `--key` and
+`--switch-key` as secrets and refuses a file that other users can read (docs/link.md). The release block of
+`v0.4.0-beta.24` stopped at this dry run.
+
+## Premise
+
+- Read: the log of job 145544408338. Each other row of the lane passed or was n.a.
+- docs/link.md already says that `--key` and `--switch-key` must have mode 0600. The binary is right; the lane is not.
+
+## Approach
+
+1. The case `local-tcp` makes `cover.key` and `switch.key` private (`chmod 600`) before it starts `cover`.
+
+## Prove
+
+```sh
+sh scripts/lab-lane.sh --case local-tcp target/debug/podnet DIR   # with cover-script.toml beside DIR
+```
+
+## Done
+
+2026-12-05, the commit of this entry. `scripts/lab-lane.sh`, case `local-tcp`: `chmod 600 cover.key switch.key`. The
+case on this host with a build of `--features release`: `cover -> exit 0`, exit 0. Control: the script before the
+change gives `cover -> exit 1` and the line of the job. The proof on a runner is the next dry run.

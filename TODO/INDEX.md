@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**767 entries: 0 open, 5 partial, 19 blocked, 743 done.**
+**768 entries: 0 open, 5 partial, 19 blocked, 744 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 2 | 7 | 379 | 388 |
+| P2 | 0 | 2 | 7 | 380 | 389 |
 | P3 | 0 | 2 | 10 | 263 | 275 |
-| **All** | 0 | 5 | 19 | 743 | 767 |
+| **All** | 0 | 5 | 19 | 744 | 768 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -813,3 +813,4 @@ M8 Overlays, M9 Later.
 | [T-793](fixes.md) | P3 | S | M5 | defect | done | link listen quic, udp, poll, sse, chunked, httppoll, dns: a refused bind gives the bare error of the system |
 | [T-794](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |
 | [T-795](fixes.md) | P2 | S | M5 | defect | done | test: the positive control of the acme listen test binds the loopback, which fails on a host with no loopback |
+| [T-796](fixes.md) | P2 | S | M5 | defect | done | lane: the case local-tcp writes the cover keys with mode 644, which cover now refuses |

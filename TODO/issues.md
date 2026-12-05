@@ -638,5 +638,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #956 | [gh action] requested: deny on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: deny 47447390284 passed | none |
 | #957 | [gh action] requested: issue-sync (not a dry run) on `07efd7f` | closed: issue-sync 47447391138 passed | none |
 | #958 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `07efd7f` | closed: the block stopped at the red ci 47447390269 (T-795); no dry run ran | T-795 |
+| #959 | [gh action] requested: ci on `e6f19b4` (the candidate of `v0.4.0-beta.24`) | closed: ci 47472066850 passed | T-795 |
+| #960 | [gh action] requested: live on `e6f19b4` (the candidate of `v0.4.0-beta.24`) | closed: live 47472067051 passed | none |
+| #961 | [gh action] requested: deny on `e6f19b4` (the candidate of `v0.4.0-beta.24`) | closed: deny 47472067048 passed | none |
+| #962 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `e6f19b4` | closed: the dry run 47478761680 failed in `gate / lane` (T-796); no publish ran | T-796 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
