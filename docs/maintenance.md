@@ -348,6 +348,14 @@ Betas are allowed; there is no crates.io release (`docs/decisions.md`,
    or `gh workflow run`)
    and wait until it passes: `publish` needs the job `gate` of `release.yml`,
    and a fault of the lane shows earlier here.
+   Before the push, run the tests as the jobs `restricted-host` and `no-loopback` do, with `--no-fail-fast` (each
+   job stops at the first test binary that fails): `sh scripts/restricted-host.sh --no-fail-fast` and
+   `unshare -rn cargo test --offline --workspace --no-fail-fast`. A test that binds the loopback skips through
+   `tests/test_host` (T-795). On a session host as root, the router tests, the tests of another uid and the git tests
+   fail for causes of the host (`docs/HANDOFF.md`, Notes for the session host).
+   When a fix changes how a command reads an input (for example a secret that must have mode 0600, T-769), search
+   `scripts/lab-lane.sh`, `scripts/doc-scenarios/` and `tests/` for each place that writes that input, and change
+   them in the same commit (T-796).
 4. Dispatch `release.yml` on `main` with `publish` empty: the dry run.
 5. When the dry run passes, dispatch `release.yml` with `publish` set to
    `vX.Y.Z-beta.N`. The job makes the tag and starts the release run on it.
