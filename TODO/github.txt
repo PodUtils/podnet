@@ -652,3 +652,8 @@
 951 issue open
 952 issue open
 953 issue open
+954 issue closed
+955 issue closed
+956 issue closed
+957 issue closed
+958 issue closed

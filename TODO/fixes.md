@@ -23946,3 +23946,45 @@ cargo test --test link_listen_doors a_second_start_of_a_link_with_other_argument
   docs/background.md; a detached `link listen` gives the path in `listen`; a second start with other arguments and with the
   same ones exits 64). ok.
 - Control: before the change, docs/background.md said "Other arguments exit 69" and `tcp://HOST:PORT` (the text of #949).
+
+# T-795: test: the positive control of the acme listen test binds the loopback, which fails on a host with no loopback
+
+**Source:** `ci` 47447390269 on `07efd7f` (2026-12-04, GitHub #954), the jobs `restricted-host` and `no-loopback`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`serve::a_bad_listen_of_acme_exits_64_with_and_without_check` (T-765) failed in the jobs `restricted-host` and
+`no-loopback`: the positive control `serve DIR --acme files.example.com --listen tcp://127.0.0.1:0 --check` gave exit 1
+and `binding 127.0.0.1:0: Permission denied (os error 13)`. The check of `--listen` binds the address, and such a host
+refuses the bind. The release block of `v0.4.0-beta.24` (GitHub #958) stopped at this run.
+
+## Premise
+
+- Read: the logs of jobs 145440222866 and 145440222910. Each other test of the binary `cli` passed; the jobs stop at
+  the first binary that fails.
+- `test_host::loopback()` tells a host with no loopback, or that refuses `bind(AF_INET)`, and gives the skip line.
+
+## Approach
+
+1. The positive control (a good `--listen` gives exit 0 and the row `listen 1`) runs only when the loopback works;
+   else the test writes the skip line. The checks of the bad addresses and of the state stay on each host.
+
+## Prove
+
+```sh
+cargo test --test cli serve::a_bad_listen_of_acme
+unshare -rn cargo test --offline --test cli serve::a_bad_listen_of_acme
+sh scripts/restricted-host.sh --test cli serve::a_bad_listen_of_acme
+```
+
+## Done
+
+2026-12-05, the commit of this entry. The test `a_bad_listen_of_acme_exits_64_with_and_without_check`
+(`tests/cli/serve.rs`) passes on the plain host, under `unshare -rn` ("skipping, this host has no loopback") and with
+`scripts/deny-bind.c` preloaded ("skipping, this host denies bind(AF_INET)"). The workspace with `--no-fail-fast` under
+the two host kinds: see the commit message. The proof on a runner is the next `ci` run.

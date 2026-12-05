@@ -711,22 +711,28 @@ fn a_bad_listen_of_acme_exits_64_with_and_without_check() {
             }
         }
     }
-    for command in [&serve[..], &git[..]] {
-        let mut args = command.to_vec();
-        args.extend([
-            "--acme",
-            "files.example.com",
-            "--listen",
-            "tcp://127.0.0.1:0",
-            "--check",
-        ]);
-        let (code, text) = run_in(&state, &args);
-        assert_eq!(code, Some(0), "{args:?}: {text}");
-        assert!(text.contains("listen 1"), "{args:?}: {text}");
-        assert!(
-            !text.contains("--local") && !text.contains("local 1"),
-            "{args:?}: {text}"
-        );
+    // The good --listen binds the loopback: restricted-host and no-loopback skip it.
+    match test_host::loopback() {
+        Err(why) => test_host::skip_line(&why),
+        Ok(_) => {
+            for command in [&serve[..], &git[..]] {
+                let mut args = command.to_vec();
+                args.extend([
+                    "--acme",
+                    "files.example.com",
+                    "--listen",
+                    "tcp://127.0.0.1:0",
+                    "--check",
+                ]);
+                let (code, text) = run_in(&state, &args);
+                assert_eq!(code, Some(0), "{args:?}: {text}");
+                assert!(text.contains("listen 1"), "{args:?}: {text}");
+                assert!(
+                    !text.contains("--local") && !text.contains("local 1"),
+                    "{args:?}: {text}"
+                );
+            }
+        }
     }
     assert!(
         !state.join("acme").exists(),

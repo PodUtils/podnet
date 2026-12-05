@@ -633,5 +633,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #951 | COORD-182: pod-relay: a pair file that does not parse, and minted_at that holds a host (T-772, T-773) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #952 | COORD-183: pod-cloudflare: a typed error for a bad tunnel token (T-777) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #953 | COORD-184: pod-offline: an empty spool against a spool with no valid entry, and the form of a record line (T-782, T-783) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #954 | [gh action] requested: ci on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: ci 47447390269 failed in the jobs restricted-host and no-loopback (T-795) | T-795 |
+| #955 | [gh action] requested: live on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: live 47447390850 passed | none |
+| #956 | [gh action] requested: deny on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: deny 47447390284 passed | none |
+| #957 | [gh action] requested: issue-sync (not a dry run) on `07efd7f` | closed: issue-sync 47447391138 passed | none |
+| #958 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `07efd7f` | closed: the block stopped at the red ci 47447390269 (T-795); no dry run ran | T-795 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
