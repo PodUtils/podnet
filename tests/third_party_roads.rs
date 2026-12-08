@@ -435,7 +435,7 @@ async fn syncthing_relay_road_supports_tls_transport() {
     let cert_der = cert.cert.der().clone();
     let key_der = rustls::pki_types::PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into());
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let server_cfg = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()

@@ -59,7 +59,7 @@ fn free_port() -> u16 {
 
 /// The certificate and the key of the server, as PEM files.
 fn certificate(dir: &std::path::Path) -> (PathBuf, PathBuf) {
-    let key = rcgen::KeyPair::generate().unwrap();
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let params = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
     let cert = params.self_signed(&key).unwrap();
     let cert_path = dir.join("cert.pem");

@@ -39,7 +39,7 @@ fn failure(class: Class, text: impl Into<String>) -> Failure {
 /// the CA chain lets a caller that trusts the leaf verify it.
 pub fn self_signed(name: &str) -> Result<Arc<noq::crypto::rustls::QuicServerConfig>, Failure> {
     let provider = Arc::new(crate::net::tls_provider());
-    let ca_key = rcgen::KeyPair::generate()
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
         .map_err(|e| failure(Class::Unavailable, format!("the CA key of the shape: {e}")))?;
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new())
         .map_err(|e| failure(Class::Unavailable, format!("the CA of the shape: {e}")))?;
@@ -51,7 +51,7 @@ pub fn self_signed(name: &str) -> Result<Arc<noq::crypto::rustls::QuicServerConf
         .self_signed(&ca_key)
         .map_err(|e| failure(Class::Unavailable, format!("the CA of the shape: {e}")))?;
     let issuer = rcgen::Issuer::new(params, ca_key);
-    let leaf_key = rcgen::KeyPair::generate().map_err(|e| {
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(|e| {
         failure(
             Class::Unavailable,
             format!("the leaf key of the shape: {e}"),

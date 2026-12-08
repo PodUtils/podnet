@@ -649,5 +649,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #967 | COORD-185: podnet v0.4.0-beta.24 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #968 | [gh action] requested: issue-sync (not a dry run) on `3185523` | closed: issue-sync 47502096567 passed | none |
 | #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
+| #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | open (a request of a test machine; it closes at its release) | none |
+| #975 | COORD-187: pod-tls: rustls 0.23.48 deprecates the ring provider; one function for the hybrid provider and one for the classical provider (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969 and #970 (Dependabot) are closed; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.

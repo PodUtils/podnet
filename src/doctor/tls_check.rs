@@ -314,7 +314,7 @@ mod tests {
 
     /// A self-signed certificate and its key, in PEM.
     fn certificate() -> (String, String) {
-        let key = rcgen::KeyPair::generate().unwrap();
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let params = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
         let cert = params.self_signed(&key).unwrap();
         (cert.pem(), key.serialize_pem())
@@ -330,7 +330,7 @@ mod tests {
         crate::test_host::need_loopback!();
         let (cert, key) = certificate();
         let hybrid = Arc::new(crate::net::tls_provider());
-        let classical = Arc::new(rustls::crypto::ring::default_provider());
+        let classical = Arc::new(podnet_core::net::ring_provider());
         let rows = [
             (hybrid, "X25519MLKEM768 (hybrid)", "hybrid"),
             (classical, "X25519 (classical)", "classical"),

@@ -17,17 +17,17 @@ const NAME: &str = "doh.test";
 /// The loopback server: its port, the trust of its CA, the connections it
 /// accepted and the requests it read.
 async fn server() -> (u16, Trust, Arc<AtomicUsize>, Arc<AtomicUsize>) {
-    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     let ca = params.self_signed(&ca_key).unwrap();
     let issuer = rcgen::Issuer::new(params, ca_key);
-    let leaf_key = rcgen::KeyPair::generate().unwrap();
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let leaf = rcgen::CertificateParams::new(vec![NAME.to_string()])
         .unwrap()
         .signed_by(&leaf_key, &issuer)
         .unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -139,7 +139,7 @@ async fn doh_queries_share_one_connection() {
         dials: AtomicUsize::new(0),
     });
     let context = Arc::new(Context::new(
-        Arc::new(rustls::crypto::ring::default_provider()),
+        Arc::new(podnet_core::net::ring_provider()),
         pod_tls::Settings::new(Words::new("podnet")),
     ));
     let resolver = Resolver::new(settings).with_doh(context, dial.clone());

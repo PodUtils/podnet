@@ -40,13 +40,15 @@ pub fn certificates() -> &'static Certificates {
     use rcgen::{BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair};
     static MADE: OnceLock<Certificates> = OnceLock::new();
     MADE.get_or_init(|| {
-        let ca_key = KeyPair::generate().expect("a key of the CA of the stand");
+        let ca_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .expect("a key of the CA of the stand");
         let mut ca_params = CertificateParams::new(vec!["podnet mail stand CA".to_string()])
             .expect("the CA parameters");
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = ca_params.self_signed(&ca_key).expect("the CA of the stand");
         let issuer = rcgen::Issuer::new(ca_params, ca_key);
-        let leaf_key = KeyPair::generate().expect("a key of the leaf of the stand");
+        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .expect("a key of the leaf of the stand");
         let mut leaf_params =
             CertificateParams::new(vec!["localhost".to_string(), "127.0.0.1".to_string()])
                 .expect("the leaf parameters");
@@ -63,7 +65,7 @@ pub fn certificates() -> &'static Certificates {
 }
 
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(podnet_core::net::ring_provider())
 }
 
 fn acceptor() -> TlsAcceptor {

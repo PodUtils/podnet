@@ -30,7 +30,7 @@ const ORIGIN: &str = "origin.test";
 const LITERAL: &str = "93.184.216.34";
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(podnet_core::net::ring_provider())
 }
 
 /// The root CA of the test, and one leaf that it signs for the proxy
@@ -45,12 +45,12 @@ struct Pki {
 fn pki() -> &'static Pki {
     static MADE: std::sync::OnceLock<Pki> = std::sync::OnceLock::new();
     MADE.get_or_init(|| {
-        let ca_key = KeyPair::generate().unwrap();
+        let ca_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let mut ca_params = CertificateParams::new(vec!["podnet test MITM root".into()]).unwrap();
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = ca_params.self_signed(&ca_key).unwrap();
         let issuer = rcgen::Issuer::new(ca_params, ca_key);
-        let leaf_key = KeyPair::generate().unwrap();
+        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let mut leaf = CertificateParams::new(vec!["127.0.0.1".into(), ORIGIN.into()]).unwrap();
         leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         let leaf = leaf.signed_by(&leaf_key, &issuer).unwrap();

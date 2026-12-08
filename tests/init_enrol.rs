@@ -21,7 +21,7 @@ use tokio::net::{TcpListener, TcpStream};
 const CA_NAME: &str = "podnet enrol test CA";
 
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(podnet_core::net::ring_provider())
 }
 
 /// A CA and a leaf for `127.0.0.1`, made once.
@@ -29,13 +29,15 @@ fn certificates() -> (&'static str, &'static str, &'static str) {
     static MADE: OnceLock<(String, String, String)> = OnceLock::new();
     let (leaf, key, ca) = MADE.get_or_init(|| {
         use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
-        let ca_key = KeyPair::generate().expect("a key of the CA");
+        let ca_key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key of the CA");
         let mut ca_params =
             CertificateParams::new(vec![CA_NAME.to_string()]).expect("the CA parameters");
         ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = ca_params.self_signed(&ca_key).expect("the CA");
         let issuer = rcgen::Issuer::new(ca_params, ca_key);
-        let leaf_key = KeyPair::generate().expect("a key of the leaf");
+        let leaf_key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key of the leaf");
         let leaf_params =
             CertificateParams::new(vec!["127.0.0.1".to_string()]).expect("the leaf parameters");
         let leaf = leaf_params.signed_by(&leaf_key, &issuer).expect("the leaf");

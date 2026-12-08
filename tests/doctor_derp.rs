@@ -22,7 +22,7 @@ enum Probe {
 /// A CA in a PEM file, and the TLS of a server for 127.0.0.1 that it
 /// signs. The CA file goes to `--ca-file`.
 fn tls(dir: &std::path::Path) -> (std::path::PathBuf, Arc<rustls::ServerConfig>) {
-    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     params
@@ -30,14 +30,14 @@ fn tls(dir: &std::path::Path) -> (std::path::PathBuf, Arc<rustls::ServerConfig>)
         .push(rcgen::DnType::CommonName, "podnet doctor derp test CA");
     let ca = params.self_signed(&ca_key).unwrap();
     let issuer = rcgen::Issuer::new(params, ca_key);
-    let leaf_key = rcgen::KeyPair::generate().unwrap();
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let leaf = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()])
         .unwrap()
         .signed_by(&leaf_key, &issuer)
         .unwrap();
     let path = dir.join("ca.pem");
     std::fs::write(&path, ca.pem()).unwrap();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

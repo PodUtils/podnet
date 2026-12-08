@@ -33,7 +33,7 @@ pub struct ServerCert {
 /// `::1`, and the WARP MASQUE SNI.
 pub fn generate_cert() -> ServerCert {
     let provider = crate::warp::provider();
-    let ca_key = rcgen::KeyPair::generate().expect("CA key");
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("CA key");
     let mut ca_params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("CA params");
     ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     ca_params
@@ -41,7 +41,7 @@ pub fn generate_cert() -> ServerCert {
         .push(rcgen::DnType::CommonName, "podnet masque test CA");
     let ca = ca_params.self_signed(&ca_key).expect("self-signed CA");
     let issuer = rcgen::Issuer::new(ca_params, ca_key);
-    let leaf_key = rcgen::KeyPair::generate().expect("leaf key");
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("leaf key");
     let leaf = rcgen::CertificateParams::new(vec![
         "localhost".into(),
         "127.0.0.1".into(),

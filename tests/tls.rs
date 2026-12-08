@@ -17,7 +17,7 @@ struct Ca {
 /// A private CA and a certificate for `localhost` that it signs. With
 /// `expired`, the certificate ended in 2021.
 fn ca(expired: bool) -> Ca {
-    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     params
@@ -26,7 +26,7 @@ fn ca(expired: bool) -> Ca {
     let ca_cert = params.self_signed(&ca_key).unwrap();
     let issuer = rcgen::Issuer::new(params, ca_key);
 
-    let leaf_key = rcgen::KeyPair::generate().unwrap();
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut leaf = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
     if expired {
         leaf.not_before = rcgen::date_time_ymd(2020, 1, 1);
@@ -43,7 +43,7 @@ fn ca(expired: bool) -> Ca {
 /// Serve HTTPS on a local port: each request gets `403` and a short body.
 /// Gives the port.
 fn serve(ca: &Ca) -> u16 {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

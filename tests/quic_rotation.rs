@@ -37,8 +37,8 @@ fn crypto() -> (
     Arc<QuicServerConfig>,
     Arc<rustls::RootCertStore>,
 ) {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let provider = Arc::new(podnet_core::net::ring_provider());
+    let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     params
@@ -46,7 +46,7 @@ fn crypto() -> (
         .push(rcgen::DnType::CommonName, "podnet rotation test CA");
     let ca = params.self_signed(&ca_key).unwrap();
     let issuer = rcgen::Issuer::new(params, ca_key);
-    let leaf_key = rcgen::KeyPair::generate().unwrap();
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let leaf = rcgen::CertificateParams::new(vec![NAME.to_string()])
         .unwrap()
         .signed_by(&leaf_key, &issuer)

@@ -16,7 +16,7 @@ use super::{test_host, World};
 
 /// The TLS provider of the test.
 fn provider() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
-    std::sync::Arc::new(rustls::crypto::ring::default_provider())
+    std::sync::Arc::new(podnet_core::net::ring_provider())
 }
 
 /// The API of the stand-in at `base`, with a direct HTTP client.

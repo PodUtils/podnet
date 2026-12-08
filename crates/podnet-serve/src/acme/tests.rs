@@ -188,7 +188,7 @@ fn client(roots: &[&str], alpn: &[u8]) -> tokio_rustls::TlsConnector {
             store.add(der).unwrap();
         }
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -335,7 +335,7 @@ fn an_acme_email_is_one_address_or_exits_64() {
 async fn acme_with_a_test_directory_orders_with_the_contact() {
     use pod_acme::standin::{Plan, Standin};
     pod_testkit::need_loopback!();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(podnet_core::net::ring_provider());
     let email = "mailto:ops@example.org";
     for refused in [false, true] {
         let (listener, bound) = bind("tcp://127.0.0.1:0").await.unwrap();
