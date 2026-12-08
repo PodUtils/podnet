@@ -1,55 +1,50 @@
 # Handoff
 
-The current state for the next session, at 2026-12-04. Replace the content of this file at the end of each turn; do
+The current state for the next session, at 2026-12-08. Replace the content of this file at the end of each turn; do
 not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each entry is in `TODO/INDEX.md`.
 
 ## In flight
 
-- `v0.4.0-beta.24` is out (tag at `366c665`; hand-off COORD-185 #967). It holds the take of podcrates `v0.89.0`
-  (T-746), the fixes of its black-box QA pass (T-759 to T-794, #914 to #949) and the fixes of the release runs (T-795,
-  T-796).
-- `issue-sync` 47502096567 on `3185523` closed the issues that the record closes (#813, #914 to #949, #954 to #966).
-  The open issues are the deferred ones, the asks to podcrates (COORD) and the hand-offs.
-- New asks to podcrates from the QA fixes: COORD-181 to COORD-184 (#950 to #953).
-- Dispatch and push: this account cannot dispatch a workflow ("Actions has been disabled for this user"), and its pushes
-  start no workflow run. Each run goes through a `[gh action] requested` issue (`docs/maintenance.md`, Run GitHub
-  Actions). While a request runs against the head of `main`, push nothing to `main`.
-- `forge.web.pkgforge.dev` answers 403 at times. Then read GitHub with `gh api`. COORD-176 #899 asks podcrates for a
-  second path in the shared watchers.
+- podcrates `v0.90.0` is taken (T-137, 792d28f; hand-off COORD-188 #976). Its answered asks are taken: T-687,
+  T-688 (#823, #824), T-797, T-798, T-800, T-801 (#883 to #887), T-807 and T-673 (#819, #820), T-811 (#816 ask 3).
+  T-799 removed `trust::roots_fault`. T-114 and T-115 (the headscale harness `ts-headscale.yml`, #760) are done.
+- The release gate of `0.4.0-beta.25` runs:
+  - The black-box QA pass runs on the test machine of #978 (`eph-12081213-bcdb`; `/opt/qa25`: the `ci` artifact
+    of 744fd57, `README.md`, `docs/`, podlab `v0.90.0`). Its findings are issues titled `[qa 0.4.0-beta.25] ...`.
+    Triage each into an entry; fix each P1 and P2 finding before the release.
+  - `gate.yml` 48057186592 on 744fd57 failed one row, `connect-no-name`: "opening the connection" comes two
+    times in the line of a failed name lookup (since T-797). T-820 fixes it.
+- Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
+- rcgen stays at 0.14.10 (0.14.11 makes P-384 the default key; `pod_tls::server` takes P-256 only). rustls is
+  0.23.48; `podnet_core::net::ring_provider()` holds the one call of the deprecated ring provider and fixes the
+  order of the groups. Asks in COORD-187 #975.
 
 ## Next step
 
-1. The next tag of podcrates after `v0.89.0` (T-137): take it, then the black-box QA pass of `0.4.0-beta.25`
-   (`scripts/agent/qa-pass.md`) on the build of the head of `main`, its fixes, and the release of `v0.4.0-beta.25`
-   (`docs/maintenance.md`, Release).
-2. Each other entry of the work order is blocked; its `## Blocker` names who must act.
+1. Triage the QA findings of `0.4.0-beta.25`, merge T-820, fix the P1 and P2 findings, then the full lane of
+   `gate.yml` again, and the release of `v0.4.0-beta.25` (`docs/maintenance.md`, Release). Release the test machine
+   of #978 when the pass ends (`sh scripts/test-machine.sh release PodUtils/podnet#978`).
+2. Update COORD-186 #971 (the catalogue of the open issues) with the issues that the record closed in this session.
+3. The next tag of podcrates after `v0.90.0` (T-137).
 
 ## Notes for the session host
 
 - On a session host that signs git commits through a local server on the loopback, the git tests (`page::tests`,
   `tests/forge.rs`) fail under `unshare -n`. A GitHub runner has no such config.
 - Under `unshare -rn` (the uid map of one user), the tests of another uid fail (`link_unix`, `shim_datagram_user`,
-  `shim_direct`, `warp_register`, `listen::tests::the_inbound_directory_is_private`). The job `no-loopback` has no such
-  map.
-- `scripts/restricted-host.sh` as root also fails the router tests and `a_resolv_conf_of_a_deleted_file_still_resolves`;
-  as the runner user they skip or pass.
-- Do not kill all `cargo test` processes: workers on the same host build too.
-- The black-box QA pass needs a user that is not root (on a cloud host: `ubuntu`, uid 1000) and the binary and the
-  documents in a directory that the lab user can read (for example `/opt/qaNN`); `SSL_CERT_FILE` of the host can point
-  at a file that this user cannot read.
-- A body of an issue holds one state block of `pod-todo` at most. When you replace a body (for example the guide of
-  #89), keep the block of the current body, and add no second one: `issue-sync` stops at a body with two.
-- The session cannot close an issue by hand or delete a remote branch: the record closes issues through
-  `issue-sync.yml`.
-- Remote branches other than `main` hold no work that `main` does not have; the owner can delete them:
-  `wip/take-088` (merged into `main`), and `wip/beta21-release-notes`, `wip/worktree-agent-a0fa474aa2d48b577` and
-  `wip/worktree-agent-a1b55fa9cb5648e19` (2026-11-26, from the history before the rewrite of `main`; their release
-  notes, scenarios and T-358 work are on `main` or replaced by later edits).
+  `shim_direct`, `warp_register`, `listen::tests::the_inbound_directory_is_private`). A TMPDIR that another uid
+  cannot enter fails `link::a_dialer_of_another_uid_needs_allow_other_uid`.
+- The test `the_llms_files_equal_the_model` fails after a change of a document that the llms files copy: run
+  `cargo test --bin podnet -- --ignored write_the_llms_files`.
+- The `ts-headscale` test of the shims needs root for the target `tailscaled`; the workflow runs it with sudo.
+- The black-box QA pass needs a user that is not root (the test machine has `user`, uid 1000) and the files in a
+  directory that this user can read (`/opt/qaNN`).
+- A body of an issue holds one state block of `pod-todo` at most. Keep the block when you replace a body.
+- The session cannot close an issue by hand: the record closes issues through `issue-sync.yml`.
 
 ## Blockers
 
-- podcrates (asks not in `v0.89.0`): COORD-148 #816 (asks 2 and 3: T-635, T-654), COORD-151 #819, COORD-152 #820
-  (T-673), COORD-154 to COORD-156 #822 to #824 (T-684, T-687, T-688), COORD-130 #760, COORD-145 #803 (ask 2),
-  COORD-170 to COORD-174 (#883 to #887), COORD-176 #899, COORD-179 #908, COORD-180 #909 and COORD-181 to COORD-184
-  (#950 to #953).
+- podcrates (asks not in `v0.90.0`): COORD-145 #803 (ask 2), COORD-154 #822 (T-684),
+  COORD-176 #899 (answered on `main` of podcrates), COORD-179 #908, COORD-180 #909, COORD-181 to COORD-184 (#950 to
+  #953), COORD-187 #975, COORD-189 #977.
 - Each other blocked entry names who must act in its `## Blocker`.
