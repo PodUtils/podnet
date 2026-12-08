@@ -25276,3 +25276,44 @@ The pins of podnet:
 ```sh
 # a release dry run passes each target with the new zig, and deny.yml passes with the new cargo-deny
 ```
+
+# T-837: live: an HTTP 429 of the speed service fails the l4 download check
+
+**Source:** live run 48122371378 on 34ac51e2 (the release head of `v0.4.0-beta.25`).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The step `warp proxy --l4` of `scripts/live-batch2.sh` downloads 20 MB from `speed.cloudflare.com` through the L4 door.
+In live run 48122371378, the speed service gave HTTP 429 to each download of the run (h3, h2 and l4). The check failed
+two times and ended the live job. A 429 is a reply that came back through the L4 door: the path works, and only the
+rate is not measured.
+
+## Premise
+
+- Read: `scripts/live-batch2.sh`, the loop of the l4 download (T-733).
+- Real: yes. The trace through the same door gave `warp=on`.
+
+## Approach
+
+1. When both tries give HTTP 429, give a warning that names the limit and continue. Each other failure still ends the
+   step.
+
+## Prove
+
+```sh
+sh -n scripts/live-batch2.sh
+# the next live run passes the step, or gives the warning on HTTP 429
+```
+
+## Done
+
+2026-12-08. The commit that holds this entry.
+
+- `scripts/live-batch2.sh`: two HTTP 429 replies give the warning `the speed service limits this address` and the step
+  continues. A stall, a timeout or another code still fails the step on the second try.
+

@@ -292,6 +292,14 @@ while :; do
     echo "l4 download 20 MB (try $l4_try): HTTP ${l4_code}, curl exit $l4_rc, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
     [ "$l4_code" = "200" ] && [ "$l4_rc" = 0 ] && break
     redact "$dir/l4.log"
+    # HTTP 429: the speed service limits the address of the runner (live
+    # 48122371378: each download of the run got 429). The reply came back
+    # through the L4 door, so the path works; the rate is not measured.
+    # Give a warning, not a failure (T-837).
+    if [ "$l4_code" = "429" ] && [ "$l4_try" -ge 2 ]; then
+        echo "::warning::the speed service limits this address (HTTP 429 two times); the l4 path answers, its rate is not measured (T-837)"
+        break
+    fi
     if [ "$l4_try" -ge 2 ]; then
         echo "l4 download failed two times: HTTP $l4_code, curl exit $l4_rc"
         exit 1

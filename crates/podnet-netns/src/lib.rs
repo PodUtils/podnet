@@ -629,6 +629,7 @@ mod tests {
     // allowed one is probed as before.
     #[test]
     fn unreachable_line_asks_the_policy_before_the_dial() {
+        pod_testkit::need_loopback!();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
