@@ -239,6 +239,50 @@ pub(crate) struct DetachArgs {
     pub(crate) no_restart: bool,
 }
 
+/// [`DetachArgs`] of a command that has its own `--name` (`forward`,
+/// `cover`; GitHub #987): the instance name is `--instance`.
+#[derive(Args, Clone, Debug, Default)]
+pub(crate) struct InstanceDetachArgs {
+    /// Run in the background: podnet prints one JSON document when the
+    /// command is ready (its listen addresses) and exits 0. The instance
+    /// keeps running when the shell or the terminal closes. podnet ps,
+    /// logs, wait and stop manage it.
+    #[arg(long)]
+    pub(crate) detach: bool,
+    /// The name of the detached instance (the --name of this command is
+    /// another option). Default: the command and a hash of its arguments.
+    /// With no --detach: register this process under the name; podnet ps,
+    /// logs, wait and stop see it.
+    #[arg(long = "instance", value_name = "NAME")]
+    pub(crate) instance: Option<String>,
+    /// With --detach: seconds to wait for the instance to be ready (else
+    /// exit 124).
+    #[arg(long, value_name = "SECS", default_value_t = 240)]
+    pub(crate) ready_timeout: u64,
+    /// Stop a running instance of the same name that has other arguments,
+    /// and start this one (needs --detach).
+    #[arg(long)]
+    pub(crate) replace: bool,
+    /// Do not start the instance again when it ends. Without it, a
+    /// supervisor starts it again with a backoff (1 s to 30 s). With
+    /// --instance and no --detach, there is no supervisor.
+    #[arg(long)]
+    pub(crate) no_restart: bool,
+}
+
+impl InstanceDetachArgs {
+    /// The same options as [`DetachArgs`].
+    pub(crate) fn as_detach(&self) -> DetachArgs {
+        DetachArgs {
+            detach: self.detach,
+            name: self.instance.clone(),
+            ready_timeout: self.ready_timeout,
+            replace: self.replace,
+            no_restart: self.no_restart,
+        }
+    }
+}
+
 impl DetachArgs {
     pub(crate) fn options(&self) -> podnet::detach::Options {
         podnet::detach::Options {
@@ -264,7 +308,19 @@ pub(crate) fn replaces_a_socket(command: &Command) -> bool {
 }
 
 /// The options of --detach of a command that can run in the background.
-pub(crate) fn detach_of(command: &Command) -> Option<&DetachArgs> {
+pub(crate) fn detach_of(command: &Command) -> Option<std::borrow::Cow<'_, DetachArgs>> {
+    use std::borrow::Cow;
+    // GitHub #987: the commands with an own --name take --instance.
+    match command {
+        Command::Forward(args) => return Some(Cow::Owned(args.detach.as_detach())),
+        Command::Cover(args) => return Some(Cow::Owned(args.detach.as_detach())),
+        Command::Wg(args) => return crate::cli::cmd::wg::detach_of(args).map(Cow::Borrowed),
+        _ => {}
+    }
+    borrowed_detach_of(command).map(Cow::Borrowed)
+}
+
+fn borrowed_detach_of(command: &Command) -> Option<&DetachArgs> {
     match command {
         Command::Tunnel(args) => Some(&args.common.detach),
         Command::Serve(args) => Some(&args.common.detach),

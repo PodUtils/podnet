@@ -54,6 +54,8 @@ pub(crate) struct CoverArgs {
     /// completes first and both lanes share one budget (MUX-1 and MUX-2).
     #[arg(long)]
     mux: bool,
+    #[command(flatten)]
+    pub(crate) detach: crate::cli::opts::InstanceDetachArgs,
 }
 
 fn config_fault(text: String) -> anyhow::Error {
@@ -119,7 +121,9 @@ pub(crate) async fn cover(args: CoverArgs) -> Result<()> {
     // GitHub #923: a stop signal ends the listener cleanly (exit 0), as
     // each other server command.
     tokio::select! {
-        ran = cover::run(args.listen, cert, key, std::sync::Arc::new(cover)) => ran,
+        ran = cover::run(args.listen, cert, key, std::sync::Arc::new(cover), |addr| {
+            podnet::detach::ready(serde_json::json!({ "listen": format!("tcp://{addr}") }));
+        }) => ran,
         _ = crate::cli::signals::shutdown_signal() => Ok(()),
     }
 }

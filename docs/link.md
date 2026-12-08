@@ -1298,6 +1298,8 @@ podnet cover --listen 127.0.0.1:8443 --site DIR --script cover.toml \
 * `--key` and `--switch-key` are secrets: each must be a regular file of this user with mode 0600 (no access for other users),
   with one name and no symbolic link. Another file exits 71 with the cause and the remedy (`chmod 600`).
 * A stop signal (Ctrl-C, SIGTERM, SIGHUP) stops the listener cleanly, with exit 0.
+* `--detach` runs the listener in the background; the instance name is `--instance NAME` (`--name` is the name of the
+  site). The ready document gives the bound `listen` ([background.md](background.md)).
 * Exit 78: the site, the script, the certificate, the key or the switch key cannot be used (for example a missing file).
   Exit 71: a key file with a wide mode, of another user, or a symbolic link. Exit 69: the listener cannot bind.
 

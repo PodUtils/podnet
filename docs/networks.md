@@ -197,6 +197,8 @@ podnet wg serve --config wg-server.conf --egress socks5h://127.0.0.1:1080 --run-
 ```
 
 `podnet wg serve` is a WireGuard peer for a list of peers. It makes no TUN device and needs no capability.
+`--detach --name NAME` runs it in the background; the ready document gives `listen` (`udp:ADDR:PORT`)
+([background.md](background.md)).
 The file is a wg-quick file:
 
 ```ini

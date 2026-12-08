@@ -45,15 +45,53 @@ fn forward_rule_parses_each_form() {
     let rule = Rule::parse("udp:5353=1.1.1.1:53").unwrap();
     assert!(rule.udp);
     assert!(!Rule::parse("5353=1.1.1.1:53").unwrap().udp);
-    for bad in [
-        "udp:unix:/x=h:1",
-        "8080",
-        "0=h:1",
-        "8080=h",
-        "8080=h:0",
-        "8080=:22",
-    ] {
+    for bad in ["udp:unix:/x=h:1", "8080", "8080=h", "8080=h:0", "8080=:22"] {
         assert!(Rule::parse(bad).is_err(), "{bad}");
+    }
+}
+
+/// GitHub #988: each form of the port 0 parses to a free port on its
+/// address; a listener that two rules give is refused before any bind.
+#[test]
+fn port_zero_parses_and_a_doubled_listener_is_refused() {
+    let loopback_zero = ProxyListen::Tcp("127.0.0.1:0".parse().unwrap());
+    for (spec, udp) in [
+        ("0=127.0.0.1:9", false),
+        ("udp:0=127.0.0.1:9", true),
+        ("127.0.0.1:0=127.0.0.1:9", false),
+        ("tcp://127.0.0.1:0=127.0.0.1:9", false),
+    ] {
+        let rule = Rule::parse(spec).unwrap_or_else(|e| panic!("{spec}: {e:#}"));
+        assert_eq!(rule.listen, loopback_zero, "{spec}");
+        assert_eq!(rule.udp, udp, "{spec}");
+    }
+    let rules =
+        |specs: &[&str]| -> Vec<Rule> { specs.iter().map(|s| Rule::parse(s).unwrap()).collect() };
+    // The rules, and the address of the refusal (None: no refusal).
+    let table: [(&[&str], Option<&str>); 6] = [
+        (&["18094=h:80", "18094=h:81"], Some("-L 127.0.0.1:18094: ")),
+        (
+            &["udp:53=h:53", "udp:127.0.0.1:53=h:54"],
+            Some("-L udp:127.0.0.1:53: "),
+        ),
+        (
+            &["unix:/run/a.sock=h:1", "unix:/run/a.sock=h:2"],
+            Some("-L unix:/run/a.sock: "),
+        ),
+        (&["18094=h:80", "udp:18094=h:80"], None),
+        (&["0=h:80", "0=h:81", "udp:0=h:53"], None),
+        (&["18094=h:80", "18095=h:80"], None),
+    ];
+    for (specs, refused) in table {
+        match (check_listens(&rules(specs)), refused) {
+            (Ok(()), None) => {}
+            (Err(e), Some(start)) => {
+                let line = format!("{e:#}");
+                assert!(line.starts_with(start), "{specs:?}: {line}");
+                assert!(line.contains("two rules listen"), "{specs:?}: {line}");
+            }
+            (got, want) => panic!("{specs:?}: {got:?}, want {want:?}"),
+        }
     }
 }
 

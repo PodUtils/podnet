@@ -14,7 +14,9 @@ podnet stop web                                  # or: podnet stop --all
 `--detach` works with `tunnel`, `serve`, `share`, `demo`, `connect`,
 `warp proxy`, `warp forward`, `warp tun`, `warp exec`, `relay node`,
 `relay connect`, `ssh-relay`, `git serve`, `route`, `link listen`, `link connect`,
-`net proxy` and `net switch`. The command runs in the foreground until it
+`net proxy`, `net switch`, `forward`, `wg serve` and `cover`. `forward` and `cover` have their own `--name` (a
+name of a host, the name of the site): their instance name is `--instance NAME`. `exit` has no `--detach`: its
+session is its stdin and stdout. The command runs in the foreground until it
 is ready: until the public URL answers, or until the listener is bound.
 Then it leaves the terminal (`setsid`, SIGHUP ignored, stdin to
 `/dev/null`, stdout and stderr to its log), and the start prints one JSON
@@ -34,6 +36,10 @@ Each detached document has these keys; the keys of each command follow them:
 * `git serve`: `url` is the tunnel URL, else the first URL of `http`, else the first URL of `ssh`. `http` and `ssh`
   list each URL. `listens` has each local listener (`--local`, `--ssh`).
 * `route`: `listen` and `listens` are the `listen` of the doors; `doors` has their state.
+* `forward`: `listens` has each bound listener (`tcp://ADDR:PORT`, `udp:ADDR:PORT`, `unix:PATH`, and
+  `dns:ADDR:PORT` for `--dns`), with the port that port 0 took.
+* `wg serve`: `listen` is `udp:ADDR:PORT`; `net` and `via` are the net of the peers and the way out.
+* `cover`: `listen` is the bound `tcp://ADDR:PORT`.
 * `relay node`: `url` is `null`; `pair`, `relay` and `target` name the pair.
 * A reader of `.url` gets `null` (not a missing key) from a command that has no URL.
 The instance keeps running when the shell or the terminal closes. A sandbox
@@ -90,7 +96,8 @@ or a container that kills each process of its run also ends it.
   too. `podnet ps`, `logs`, `wait` and `stop` see it. A second process with
   the name fails ("runs already") and exits 69, as a start with `--detach`
   and other arguments does: stop the instance first (`podnet stop NAME`), or
-  use another `--name`. `--replace` needs `--detach`.
+  use another `--name`. `--replace` needs `--detach`. `forward` and `cover`
+  take `--instance NAME` for this.
 
 ## Autostart
 

@@ -3159,6 +3159,26 @@ podnet forward
     --run-for SECONDS
         Stop this many seconds after the start (a start not done then exits
         124).
+    --detach
+        Run in the background: podnet prints one JSON document when the command
+        is ready (its listen addresses) and exits 0. The instance keeps running
+        when the shell or the terminal closes. podnet ps, logs, wait and stop
+        manage it.
+    --instance NAME
+        The name of the detached instance (the --name of this command is
+        another option). Default: the command and a hash of its arguments. With
+        no --detach: register this process under the name; podnet ps, logs,
+        wait and stop see it.
+    --ready-timeout SECS
+        With --detach: seconds to wait for the instance to be ready (else exit
+        124). Default: 240.
+    --replace
+        Stop a running instance of the same name that has other arguments, and
+        start this one (needs --detach).
+    --no-restart
+        Do not start the instance again when it ends. Without it, a supervisor
+        starts it again with a backoff (1 s to 30 s). With --instance and no
+        --detach, there is no supervisor.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -9883,6 +9903,33 @@ podnet wg serve
     --peer-udp-flows N
         The UDP flows of one peer at one time. Default: --udp-flows divided by
         the peers, at least 16.
+    --detach
+        Run in the background: podnet prints one JSON document when the command
+        is ready (its URL or its listen address) and exits 0. The instance
+        keeps running when the shell or the terminal closes. podnet ps, logs,
+        wait and stop manage it.
+    --name NAME
+        The name of the detached instance. Default: the command and a hash of
+        its arguments. A second start with the same name and the same arguments
+        gives the same instance. With no --detach: register this process under
+        the name (it is not forked and not restarted); podnet ps, logs, wait
+        and stop see it.
+    --ready-timeout SECS
+        With --detach: seconds to wait for the instance to be ready (else exit
+        124). The default covers the check of a new public name (180 s).
+        Default: 240.
+    --replace
+        Stop a running instance of the same name that has other arguments, and
+        start this one (needs --detach). connect: also take a unix socket of -L
+        that another process serves (by default, a socket that answers is
+        refused, exit 69; a stale socket file is replaced).
+    --no-restart
+        Do not start the instance again when it ends. Without it, a supervisor
+        starts it again with a backoff (1 s to 30 s). It does not start it
+        after exit 64 or 78. It does not start it after a planned end either
+        (the limit of the run time of the command, where it has one). A quick
+        tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
+        there is no supervisor.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -14203,6 +14250,26 @@ podnet cover
     --mux
         Carry a page load and a session over one connection: the page completes
         first and both lanes share one budget (MUX-1 and MUX-2).
+    --detach
+        Run in the background: podnet prints one JSON document when the command
+        is ready (its listen addresses) and exits 0. The instance keeps running
+        when the shell or the terminal closes. podnet ps, logs, wait and stop
+        manage it.
+    --instance NAME
+        The name of the detached instance (the --name of this command is
+        another option). Default: the command and a hash of its arguments. With
+        no --detach: register this process under the name; podnet ps, logs,
+        wait and stop see it.
+    --ready-timeout SECS
+        With --detach: seconds to wait for the instance to be ready (else exit
+        124). Default: 240.
+    --replace
+        Stop a running instance of the same name that has other arguments, and
+        start this one (needs --detach).
+    --no-restart
+        Do not start the instance again when it ends. Without it, a supervisor
+        starts it again with a backoff (1 s to 30 s). With --instance and no
+        --detach, there is no supervisor.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -20557,6 +20624,8 @@ podnet wg serve --config wg-server.conf --egress socks5h://127.0.0.1:1080 --run-
 ```
 
 `podnet wg serve` is a WireGuard peer for a list of peers. It makes no TUN device and needs no capability.
+`--detach --name NAME` runs it in the background; the ready document gives `listen` (`udp:ADDR:PORT`)
+([background.md](background.md)).
 The file is a wg-quick file:
 
 ```ini
@@ -21667,7 +21736,9 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
 ```
 
 * `-L, --local LISTEN=HOST:PORT` is repeatable. `LISTEN` is `PORT` (on 127.0.0.1), `ADDR:PORT`,
-  `tcp://ADDR:PORT` or `unix:/PATH`.
+  `tcp://ADDR:PORT` or `unix:/PATH`. The port 0 (`-L 0=HOST:PORT`, `-L udp:0=HOST:PORT`) takes a free port, and the
+  line of the forward shows the bound port. Two rules on one listener (the same address and port, or the same socket)
+  exit 64 before any bind. A TCP and a UDP rule can share a port.
 * `-L LISTEN=peer:FINGERPRINT/SERVICE` opens one stream of a link to a peer for each accepted connection, and asks the peer
   for its service (see "A service of a peer" below). It carries TCP only.
 * `--network SPEC` selects the network (see [egress.md](egress.md)): `direct`, a proxy URL, `relay` or
@@ -21689,6 +21760,9 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
   network, use the router ([router.md](router.md), "Doors" and `resolvers`).
 * `--run-for SECONDS` stops that time after the start of the command; a start that is not done then exits 124
   ([cli.md](cli.md)).
+* `--detach` runs the forwards in the background ([background.md](background.md)): `podnet forward -L 0=HOST:PORT
+  --detach --instance f1` prints the ready document with each bound listener in `listens`. The instance name is
+  `--instance NAME`, because `--name` is a name of a host. `podnet ps`, `logs`, `wait` and `stop` manage it.
 
 ### Names for a client that takes only HOST:PORT
 
@@ -22576,7 +22650,9 @@ podnet stop web                                  # or: podnet stop --all
 `--detach` works with `tunnel`, `serve`, `share`, `demo`, `connect`,
 `warp proxy`, `warp forward`, `warp tun`, `warp exec`, `relay node`,
 `relay connect`, `ssh-relay`, `git serve`, `route`, `link listen`, `link connect`,
-`net proxy` and `net switch`. The command runs in the foreground until it
+`net proxy`, `net switch`, `forward`, `wg serve` and `cover`. `forward` and `cover` have their own `--name` (a
+name of a host, the name of the site): their instance name is `--instance NAME`. `exit` has no `--detach`: its
+session is its stdin and stdout. The command runs in the foreground until it
 is ready: until the public URL answers, or until the listener is bound.
 Then it leaves the terminal (`setsid`, SIGHUP ignored, stdin to
 `/dev/null`, stdout and stderr to its log), and the start prints one JSON
@@ -22596,6 +22672,10 @@ Each detached document has these keys; the keys of each command follow them:
 * `git serve`: `url` is the tunnel URL, else the first URL of `http`, else the first URL of `ssh`. `http` and `ssh`
   list each URL. `listens` has each local listener (`--local`, `--ssh`).
 * `route`: `listen` and `listens` are the `listen` of the doors; `doors` has their state.
+* `forward`: `listens` has each bound listener (`tcp://ADDR:PORT`, `udp:ADDR:PORT`, `unix:PATH`, and
+  `dns:ADDR:PORT` for `--dns`), with the port that port 0 took.
+* `wg serve`: `listen` is `udp:ADDR:PORT`; `net` and `via` are the net of the peers and the way out.
+* `cover`: `listen` is the bound `tcp://ADDR:PORT`.
 * `relay node`: `url` is `null`; `pair`, `relay` and `target` name the pair.
 * A reader of `.url` gets `null` (not a missing key) from a command that has no URL.
 The instance keeps running when the shell or the terminal closes. A sandbox
@@ -22652,7 +22732,8 @@ or a container that kills each process of its run also ends it.
   too. `podnet ps`, `logs`, `wait` and `stop` see it. A second process with
   the name fails ("runs already") and exits 69, as a start with `--detach`
   and other arguments does: stop the instance first (`podnet stop NAME`), or
-  use another `--name`. `--replace` needs `--detach`.
+  use another `--name`. `--replace` needs `--detach`. `forward` and `cover`
+  take `--instance NAME` for this.
 
 ## Autostart
 
@@ -24869,6 +24950,10 @@ disagreement with both numbers; the run does not average them.
 podnet stat --serve 127.0.0.1:9000    # the peer: start it first, in its own shell
 podnet stat --peer 127.0.0.1:9000 --rate 1000 --size 50 --count 10 --out pod-stat.txt
 ```
+
+The peer prints `podnet: stat peer UDP ADDR` with the bound address (port 0
+gives a free port). Ctrl-C, SIGTERM or `kill` stops the peer with exit 0. A
+`--count`, `--size` (1 to 4096) or `--rate` of 0 exits 64 and names the flag.
 
 The output is a capture file with one line for each packet and a summary. A
 regression is a diff of two capture files. `src/stat.rs` holds the run.
