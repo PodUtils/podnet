@@ -110,7 +110,9 @@ pub(crate) struct StatArgs {
 
 pub(crate) fn stat(args: StatArgs) -> Result<()> {
     if let Some(addr) = args.serve {
-        return podnet::stat::serve(&addr);
+        // GitHub #982: a stop signal ends the peer with exit 0.
+        let stop = crate::cli::signals::armed_stop();
+        return podnet::stat::serve(&addr, &|| *stop.borrow());
     }
     let peer = args.peer.ok_or_else(|| {
         podnet::exit::fault(

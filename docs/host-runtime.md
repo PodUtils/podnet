@@ -79,6 +79,10 @@ podnet stat --serve 127.0.0.1:9000    # the peer: start it first, in its own she
 podnet stat --peer 127.0.0.1:9000 --rate 1000 --size 50 --count 10 --out pod-stat.txt
 ```
 
+The peer prints `podnet: stat peer UDP ADDR` with the bound address (port 0
+gives a free port). Ctrl-C, SIGTERM or `kill` stops the peer with exit 0. A
+`--count`, `--size` (1 to 4096) or `--rate` of 0 exits 64 and names the flag.
+
 The output is a capture file with one line for each packet and a summary. A
 regression is a diff of two capture files. `src/stat.rs` holds the run.
 

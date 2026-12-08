@@ -410,13 +410,15 @@ fn cover_args(dir: &Path) -> Vec<String> {
     ]
 }
 
-/// GitHub #923, #925: a stop signal ends `cover`, `bench` and `doctor` at
-/// once, with the log line of the signal, never with the default action
-/// (exit 143 or 130). `cover` exits 0, as each server command. `bench`
-/// prints the result of the requests done and exits 0. `doctor` has no
-/// verdict: one line, and exit 1.
+/// GitHub #923, #925, #982, #983: a stop signal ends `cover`, `bench`,
+/// `doctor`, `stat --serve` and `offline discover listen` at once, with
+/// the log line of the signal, never with the default action (exit 143 or
+/// 130). `cover` and `stat --serve` exit 0, as each server command;
+/// `stat --serve` printed its bound address. `bench` prints the result of
+/// the requests done and exits 0. `discover listen` prints its summary and
+/// exits 0. `doctor` has no verdict: one line, and exit 1.
 #[test]
-fn a_stop_signal_ends_cover_bench_and_doctor_cleanly() {
+fn a_stop_signal_ends_each_waiting_command_cleanly() {
     test_host::need_loopback!();
     let web = loopback_server(true);
     let silent = loopback_server(false);
@@ -445,7 +447,8 @@ fn a_stop_signal_ends_cover_bench_and_doctor_cleanly() {
             .map(|s| s.to_string())
             .collect();
         // The command, the code, a text of stdout, a text of stderr.
-        let rows: [(Vec<String>, i32, &str, &str); 3] = [
+        let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let rows: [(Vec<String>, i32, &str, &str); 5] = [
             (cover_args(&dir), 0, "cover ", ""),
             (bench, 0, "podnet bench: ", ""),
             (
@@ -453,6 +456,26 @@ fn a_stop_signal_ends_cover_bench_and_doctor_cleanly() {
                 1,
                 "",
                 "a stop signal ended the run before its verdict",
+            ),
+            (
+                words(&["stat", "--serve", "127.0.0.1:0"]),
+                0,
+                "podnet: stat peer UDP 127.0.0.1:",
+                "",
+            ),
+            (
+                words(&[
+                    "offline",
+                    "discover",
+                    "listen",
+                    "--bind",
+                    "127.0.0.1:0",
+                    "--timeout",
+                    "60",
+                ]),
+                0,
+                "",
+                "0 peer(s), 0 record(s), 0 ignored",
             ),
         ];
         for (args, code, out_text, err_text) in rows {
@@ -495,6 +518,7 @@ fn a_stop_signal_ends_cover_bench_and_doctor_cleanly() {
             assert!(err.contains(logged), "{args:?}: {err}");
             assert!(out.contains(out_text), "{args:?}: {out}");
             assert!(err.contains(err_text), "{args:?}: {err}");
+            assert!(!out.contains("127.0.0.1:0\n"), "{args:?}: port 0\n{out}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
