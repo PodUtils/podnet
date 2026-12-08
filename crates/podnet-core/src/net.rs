@@ -28,7 +28,7 @@ pub fn claim_socket_path(path: &std::path::Path, replace: bool) -> Result<()> {
                 return Err(fault(
                     Fault::Unavailable,
                     anyhow::anyhow!(
-                        "unix:{} is served by another process (podnet ps; podnet stop NAME, or --replace where the command has it)",
+                        "unix:{} is served by another process (podnet ps; podnet stop NAME, or --detach --replace where the command has it)",
                         path.display()
                     ),
                 ));
@@ -766,22 +766,35 @@ mod tests {
         assert_eq!(crate::exit::code_of(&err), crate::exit::UNAVAILABLE);
     }
 
+    // GitHub #986 (T-828): a live socket gives 69 and names --detach
+    // --replace; a file gives 64 and stays; a stale socket goes.
     #[test]
     fn a_claim_gives_69_for_a_live_socket_64_for_a_file_and_removes_a_stale_one() {
         use crate::exit::{code_of, UNAVAILABLE, USAGE};
         let dir = tempfile::tempdir().unwrap();
-        let live = dir.path().join("live.sock");
+        let [live, file, stale] = ["live.sock", "plain", "stale.sock"].map(|n| dir.path().join(n));
         let _listener = std::os::unix::net::UnixListener::bind(&live).unwrap();
-        let err = claim_socket_path(&live, false).unwrap_err();
-        assert_eq!(code_of(&err), UNAVAILABLE);
-        let file = dir.path().join("plain");
         std::fs::write(&file, b"x").unwrap();
-        let err = claim_socket_path(&file, false).unwrap_err();
-        assert_eq!(code_of(&err), USAGE);
-        assert!(file.exists());
-        let stale = dir.path().join("stale.sock");
         drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
-        claim_socket_path(&stale, false).unwrap();
-        assert!(!stale.exists());
+        let said = "or --detach --replace where the command has it)";
+        let file_said = "exists and is not a socket";
+        for (path, replace, code, words, stays) in [
+            (&live, false, Some(UNAVAILABLE), said, true),
+            (&file, false, Some(USAGE), file_said, true),
+            (&file, true, Some(USAGE), file_said, true),
+            (&stale, false, None, "", false),
+            (&live, true, None, "", false),
+        ] {
+            let claim = claim_socket_path(path, replace);
+            match code {
+                Some(code) => {
+                    let err = claim.unwrap_err();
+                    assert_eq!(code_of(&err), code, "{err:#}");
+                    assert!(format!("{err:#}").contains(words), "{err:#}");
+                }
+                None => claim.unwrap(),
+            }
+            assert_eq!(path.exists(), stays, "{}", path.display());
+        }
     }
 }

@@ -46,6 +46,9 @@ impl AcmeOpts {
     /// #921).
     pub(crate) fn domain(&self) -> Result<Option<String>> {
         self.contacts()?;
+        // GitHub #985: a directory that is not https:// fails the check
+        // too, with the line of the start.
+        podnet::acme::check_directory(self.acme_directory.as_deref())?;
         if let Some(listen) = &self.listen {
             podnet::acme::listen_addr(listen)?;
         }

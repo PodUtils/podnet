@@ -110,6 +110,37 @@ fn no_state_directory_and_a_bad_directory_url_are_refused() {
     }
 }
 
+// GitHub #985 (T-827): the check of --acme-directory gives the line and
+// the code of the start, so `--check` and the start agree.
+#[test]
+fn acme_directory_check_and_start_agree() {
+    let state = tempfile::tempdir().unwrap();
+    let places = places(Some(state.path().to_path_buf())).unwrap();
+    for (directory, refused) in [
+        (None, false),
+        (Some("http://x"), true),
+        (Some("ftp://x"), true),
+        (Some("ca.example/dir"), true),
+        (Some("https://ca.example/dir"), false),
+    ] {
+        let checked = check_directory(directory);
+        assert_eq!(checked.is_err(), refused, "{directory:?}");
+        let Some(text) = directory else { continue };
+        let started = open(NAME, Some(text), http(), &places, Vec::new());
+        assert_eq!(started.is_err(), refused, "{text}");
+        if let (Err(checked), Err(started)) = (checked, started) {
+            assert_eq!(code(&checked), 64, "{checked:#}");
+            assert_eq!(code(&started), 64, "{started:#}");
+            let line = podnet_core::exit::text;
+            assert_eq!(line(&checked), line(&started));
+            assert_eq!(
+                line(&checked),
+                format!("--acme-directory: {text}: not an https:// URL")
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_kept_certificate_is_served_with_no_order_and_renewed_30_days_before_its_end() {
     let state = tempfile::tempdir().unwrap();
