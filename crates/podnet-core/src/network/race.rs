@@ -150,7 +150,7 @@ pub(super) fn combine(
         .map(|(i, e)| {
             let label = ways.get(*i).map(Way::label).unwrap_or_default();
             match e.downcast_ref::<Failure>() {
-                Some(f) => (f.stage, f.class, format!("{label}: {}", f.text())),
+                Some(f) => (f.stage, f.class, format!("{label}: {}", f.chain())),
                 None => (
                     Stage::Connect,
                     Class::Unavailable,
@@ -185,7 +185,7 @@ pub(super) async fn first_datagrams(ways: &[Way]) -> Result<Arc<dyn Datagrams>, 
                     Some(c) if c == e.class => Some(c),
                     Some(_) => Some(Class::Unavailable),
                 };
-                texts.push(format!("{}: {}", way.label(), e.text()));
+                texts.push(format!("{}: {}", way.label(), e.chain()));
             }
         }
     }
