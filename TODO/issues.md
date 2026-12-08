@@ -578,7 +578,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #896 | [gh action] requested: ci on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | closed: ci 47290493540 passed | T-744 |
 | #897 | [gh action] requested: live on `ff1c38c`, the candidate of `v0.4.0-beta.23` (T-744) | closed: live 47290493726 passed | T-744 |
 | #898 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `ff1c38c` (replaces #895) | closed: the dry run 47295009031 failed in `notes` and `gate / lane` (T-745); a new request replaces it | T-745 |
-| #899 | COORD-176: watch.py and runs.py: a second path (gh api) when forge.web.pkgforge.dev refuses a read (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #899 | COORD-176: watch.py and runs.py: a second path (gh api) when forge.web.pkgforge.dev refuses a read (to podcrates) | closed (answered by podcrates `v0.90.0`; the watchers of podnet take it at 5b8b2fd) | none |
 | #900 | [gh action] requested: ci on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: ci 47303998871 passed | T-745 |
 | #901 | [gh action] requested: live on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: live 47303999209 passed | T-745 |
 | #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: deny 47303999038 passed | T-745 |

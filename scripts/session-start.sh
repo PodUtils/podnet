@@ -72,10 +72,11 @@ sync_main() {
 }
 
 # The watcher scripts and checksums come from the pinned podcrates revision.
-pin=5fd6fb7e3495d5e9a591e36c5752e268309f6e4a
-watch_sha=14702c073ba50d68572531f29dbbc10b366b25216ef69658da385ac60d4e9391
-watch_test_sha=ff8d8a3d6ebbbde57135e174ee93b0330c237f611f479451f76e1173280a7568
-runs_sha=80754a64ba6281d7b0e03d59932bf6a7fe93aaab956bda907315854d81d13d36
+pin=5b8b2fda49e7f9c63bb9a4b3d5e05762ee4c000d
+watch_sha=9ee2ce5258d3887096aceef6bed2637034246062991d4e8958731f0d2bd4b433
+watch_test_sha=c5caafd2f934127b7409280b3fb3ade037b3fed87ffa025b25b5897c92ece46d
+runs_sha=711cabb447208aba322fea8d106f6410e430b09cc2f4873849407e3c45ee41b7
+ghread_sha=7239d751209580e8b0ed5bcbd31a8e3121e3f82b244cc20860a452a3f361b5b4
 watcher_dir=".work/podcrates-agent/$pin"
 fetch_watcher() (
     file=$1
@@ -140,10 +141,12 @@ if [ "$mode" = run-watcher ]; then
     case "$watcher_name" in
         watch)
             fetch_watcher watch.py "$watch_sha"
+            fetch_watcher ghread.py "$ghread_sha"
             run_watcher_fg watch podnet --state .work/agent
             ;;
         runs)
             fetch_watcher runs.py "$runs_sha"
+            fetch_watcher ghread.py "$ghread_sha"
             run_watcher_fg runs --repo PodUtils/podnet --branch main --every 120
             ;;
         *)
@@ -165,6 +168,7 @@ status=0
 sync_main || status=1
 sh scripts/cloud-setup.sh || status=1
 fetch_watcher watch.py "$watch_sha"
+fetch_watcher ghread.py "$ghread_sha"
 fetch_watcher watch_test.py "$watch_test_sha"
 fetch_watcher runs.py "$runs_sha"
 timeout 20 python3 -I "$watcher_dir/watch.py" --self-test </dev/null >/dev/null

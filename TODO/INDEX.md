@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**791 entries: 0 open, 4 partial, 15 blocked, 772 done.**
+**792 entries: 1 open, 4 partial, 15 blocked, 772 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 103 | 106 |
-| P2 | 0 | 2 | 6 | 392 | 400 |
+| P2 | 1 | 2 | 6 | 392 | 401 |
 | P3 | 0 | 1 | 7 | 276 | 284 |
-| **All** | 0 | 4 | 15 | 772 | 791 |
+| **All** | 1 | 4 | 15 | 772 | 792 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -837,3 +837,4 @@ M8 Overlays, M9 Later.
 | [T-833](fixes.md) | P3 | S | M5 | defect | done | route: the health-threshold error names K and R, not the keys of the file |
 | [T-834](fixes.md) | P2 | S | M5 | defect | done | agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 |
 | [T-835](fixes.md) | P2 | S | M5 | defect | done | status: instances use the key `at`, while ps --json and the detach document use url and listen |
+| [T-836](fixes.md) | P2 | S | M5 | chore | open | CI: move the pins of zig and cargo-deny to the versions of static-pkgs (PodUtils/static-pkgs#32) |

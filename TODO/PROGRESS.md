@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 791 entries: 0 open, 4 partial, 15 blocked, 772 done.
+`TODO/INDEX.md` holds 792 entries: 1 open, 4 partial, 15 blocked, 772 done.
 
 ## State
 
@@ -59,6 +59,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    QA pass of `0.4.0-beta.25` (GitHub #979 to #993): each of its entries is done. Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence in `live`). Each TLS path gives 78 and the line of the roots file;
    `trust::roots_fault` is removed.
+   After the release of `v0.4.0-beta.25`: T-836 (P2, the pins of zig and cargo-deny; PodUtils/static-pkgs#32). A release dry
+   run goes with it.
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.

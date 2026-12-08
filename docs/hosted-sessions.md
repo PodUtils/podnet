@@ -101,7 +101,8 @@ allows the process to write its UID and GID maps in `/proc`.
 ## Watch issues and CI
 
 The startup script runs the two read-only watchers of PodUtils/podcrates
-from a pinned revision. The logs are `.work/watch.log` for organization
+from a pinned revision (`watch.py`, `runs.py` and `ghread.py`). When the
+mirror answers 403, they read GitHub through `gh api`. The logs are `.work/watch.log` for organization
 activity and `.work/runs.log` for Actions. The watchers use `flock` and
 `setsid` from util-linux. On hosts that require explicit daemon tasks
 (such as Antigravity), start each watcher in the foreground as a daemon

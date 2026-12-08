@@ -25235,3 +25235,44 @@ pinned keys of `ps --json` in `tests/cli/profile.rs` and `docs/protocol.md`).
   -p podnet --lib status`: 19 passed.
 - Control: before the fix, the test fails: the record of `status` has `at` and no `listens`, `command` or `log`
   (GitHub #993).
+
+# T-836: CI: move the pins of zig and cargo-deny to the versions of static-pkgs (PodUtils/static-pkgs#32)
+
+**Source:** PodUtils/static-pkgs#32 (COORD-011 of static-pkgs, author Llaberry, 2026-12-08).
+**Category:** chore
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+static-pkgs asks each project to move its pins to the current releases of its packages, or to name the old version that
+the project keeps. The current releases: zig `0.17.1`, cargo-zigbuild `0.24.1`, cargo-deny `0.22.2`. If a build breaks
+and the project cannot fix it, the project opens a COORD issue `(to static-pkgs)` with the version. static-pkgs then
+publishes that old version as a separate mirror package.
+
+The pins of podnet:
+
+- zig: `ZIG_VERSION: 0.16.0` in `.github/workflows/release.yml`. It is behind `0.17.1`.
+- cargo-zigbuild: `ZIGBUILD_VERSION: 0.24.1` in `.github/workflows/release.yml`. It is current.
+- cargo-deny: `DENY_VERSION: "0.20.2"` in `.github/workflows/deny.yml`. It is behind `0.22.2`.
+
+## Premise
+
+- Only `release.yml` and `deny.yml` pin these tools. `ci` does not build with zig.
+- Each release binary comes from zig, so a new zig needs a release dry run.
+
+## Approach
+
+1. Do not move a pin now. A zig change changes each release binary, so it follows the release of `v0.4.0-beta.25`.
+2. After the release of `v0.4.0-beta.25`: move `ZIG_VERSION` (with `ZIG_SHA256`) and `DENY_VERSION`. Take each tool from
+   static-pkgs where it fits. Run a release dry run (`release.yml`, `publish` empty) and `deny.yml` before the commit.
+3. If a target fails to build with zig `0.17.1`, keep the old version and open a COORD issue `(to static-pkgs)` that
+   names it. Record the kept version in this entry.
+
+## Prove
+
+```sh
+# a release dry run passes each target with the new zig, and deny.yml passes with the new cargo-deny
+```
