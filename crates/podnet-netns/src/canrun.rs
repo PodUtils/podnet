@@ -47,6 +47,23 @@ impl NoNetns {
     }
 }
 
+/// The error line of a seccomp backend that cannot start (GitHub #980):
+/// the error of the start (`seccomp`), and the cause of the netns backend
+/// when `auto` took the seccomp backend because netns cannot run (`netns`).
+/// Each cause is named once, with the next step.
+pub(crate) fn seccomp_start_line(netns: Option<&str>, seccomp: &str) -> String {
+    match netns {
+        Some(why) => format!(
+            "no backend can run here: netns: {why}; seccomp: {seccomp}; run podnet pod doctor \
+             to see each probe"
+        ),
+        None => format!(
+            "the seccomp backend cannot start here ({seccomp}); podnet pod doctor shows each \
+             probe, and --backend netns runs where a user namespace works"
+        ),
+    }
+}
+
 /// Whether the netns backend can run here: no TCP refusal, and `unshare`
 /// of a network namespace (as root) or of a user and a network namespace,
 /// with `lo` and a TUN (or a veth pair) in it.
@@ -308,5 +325,31 @@ mod tests {
         let probe = probe_id_maps();
         assert_eq!(probe.name, ID_MAPS);
         assert!(!probe.detail.is_empty());
+    }
+
+    // GitHub #980 (T-822): a seccomp backend that cannot start names its
+    // error and, under `auto`, the cause of netns, each once, with the
+    // step `podnet pod doctor`.
+    #[test]
+    fn no_backend_line_names_each_cause_once() {
+        let netns = "unshare(NEWUSER|NEWNET): Operation not permitted (os error 1)";
+        let einval = "seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER): Invalid argument (os error 22)";
+        let eperm =
+            "seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER): Operation not permitted (os error 1)";
+        for (refused, start, head) in [
+            (Some(netns), einval, "no backend can run here: netns: "),
+            (Some(netns), eperm, "no backend can run here: netns: "),
+            (None, einval, "the seccomp backend cannot start here ("),
+            (None, eperm, "the seccomp backend cannot start here ("),
+        ] {
+            let line = seccomp_start_line(refused, start);
+            assert!(line.starts_with(head), "{line}");
+            assert!(line.contains("podnet pod doctor"), "{line}");
+            assert_eq!(line.matches(start).count(), 1, "{line}");
+            if let Some(why) = refused {
+                assert_eq!(line.matches(why).count(), 1, "{line}");
+            }
+            assert_ne!(line, start);
+        }
     }
 }

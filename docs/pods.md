@@ -237,7 +237,10 @@ needs the same and the row `netfilter in a namespace`. `auto` takes `netns` only
 `--backend netns` and `--backend netns-kernel` run the probe before the start. Where it fails, they print
 one line with the cause and the next step (`use --backend seccomp`) and exit 3, and the report has
 `backend` null, `hold` `none` and that line as `reason`. Where `auto` takes `seccomp` because `netns` cannot
-run, the line of `--name-backend` does not give `--backend netns` as a next step. When a program and WARP are the goal, use
+run, the line of `--name-backend` does not give `--backend netns` as a next step. Where the seccomp filter
+then cannot start either, `auto` prints one line with both causes and the step, and exits 3: `no backend can
+run here: netns: WHY; seccomp: ERROR; run podnet pod doctor to see each probe`. With `--backend seccomp`, the
+line is `the seccomp backend cannot start here (ERROR)` with the same step. When a program and WARP are the goal, use
 `podnet warp run` and `podnet warp exec` ([warp.md](warp.md)): they run a pod over WARP.
 
 

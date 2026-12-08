@@ -314,11 +314,14 @@ fn run_args(args: Args, report: &report::Report) -> i32 {
                     "auto takes netns first; the user and network namespace and the TUN (or a veth pair) work here",
                 )
             }
-            Err(why) => seccomp(
-                args,
-                &format!("auto takes netns first, but netns cannot run here ({why})"),
-                false,
-            ),
+            Err(why) => {
+                let reason = format!("auto takes netns first, but netns cannot run here ({why})");
+                let args = Args {
+                    netns_refused: Some(why.to_string()),
+                    ..args
+                };
+                seccomp(args, &reason, false)
+            }
         },
     };
     match result {
@@ -508,17 +511,31 @@ fn with_res_option(env: &mut Vec<std::ffi::CString>, option: &str, same: &[&str]
 /// ([`upstream::silent`]); it does not wait 30 s for each connect.
 /// T-729: only the first hop of a chain is probed: this host dials it, and
 /// the first hop reaches the next hops. A later hop that this host cannot
-/// reach gets no false warning.
+/// reach gets no false warning. GitHub #981: the egress policy of the
+/// process ([`rules::set_permit`]) decides before the dial of the probe.
 fn warn_unreachable(proxies: &[upstream::Proxy], reset: bool) {
     if let Some(proxy) = proxies.first() {
-        if let Some((line, kind)) = unreachable_line(proxy, reset) {
-            warn(&line);
-            notice::upstream_dead(proxy.connect_context());
-            if kind == std::io::ErrorKind::TimedOut {
-                upstream::silent::mark(proxy);
+        match unreachable_line(proxy, reset, rules::permit()) {
+            Some(Unreachable::Refused(line)) => warn(&line),
+            Some(Unreachable::Dead(line, kind)) => {
+                warn(&line);
+                notice::upstream_dead(proxy.connect_context());
+                if kind == std::io::ErrorKind::TimedOut {
+                    upstream::silent::mark(proxy);
+                }
             }
+            None => {}
         }
     }
+}
+
+/// The result of the probe of the first upstream.
+#[derive(Debug, PartialEq)]
+enum Unreachable {
+    /// The egress policy refuses the upstream: no dial was made.
+    Refused(String),
+    /// The upstream did not answer the connect, with the kind of the error.
+    Dead(String, std::io::ErrorKind),
 }
 
 /// The warning for an upstream that does not answer a connect in
@@ -526,8 +543,13 @@ fn warn_unreachable(proxies: &[upstream::Proxy], reset: bool) {
 /// `None`. Issue 621: `direct` is no upstream to dial, so it gets no line.
 /// Issue 610: the line gives what the program sees: `ECONNREFUSED`, or a
 /// reset on the netns-kernel backend (`reset`), which accepts the connect
-/// first (T-452).
-fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<(String, std::io::ErrorKind)> {
+/// first (T-452). GitHub #981: a TCP upstream that `permit` refuses gets
+/// the line of the policy, and no connect.
+fn unreachable_line(
+    proxy: &upstream::Proxy,
+    reset: bool,
+    permit: Option<rules::Permit>,
+) -> Option<Unreachable> {
     use std::net::ToSocketAddrs;
     let limit = upstream::silent::PROBE_LIMIT;
     if proxy.kind == upstream::ProxyKind::Direct {
@@ -540,6 +562,12 @@ fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<(String, std
         ),
         None => {
             let shown = format!("{}:{}", proxy.host, proxy.port);
+            let host = proxy.host.trim_start_matches('[').trim_end_matches(']');
+            if let Some(Err(reason)) = permit.map(|check| check(host, proxy.port)) {
+                return Some(Unreachable::Refused(format!(
+                    "warning: the upstream {shown} is not probed: PODNET_POLICY: {reason}"
+                )));
+            }
             let result = (proxy.host.as_str(), proxy.port)
                 .to_socket_addrs()
                 .and_then(|mut addrs| {
@@ -556,7 +584,7 @@ fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<(String, std
         true => "is reset",
         false => "fails with ECONNREFUSED",
     };
-    Some((
+    Some(Unreachable::Dead(
         format!(
             "warning: the upstream {shown} does not answer ({err}); each connection of the program through it {seen}"
         ),
@@ -566,7 +594,7 @@ fn unreachable_line(proxy: &upstream::Proxy, reset: bool) -> Option<(String, std
 
 #[cfg(test)]
 mod tests {
-    use super::{unreachable_line, with_res_option, with_single_request};
+    use super::{unreachable_line, with_res_option, with_single_request, Unreachable};
     use crate::prelude::*;
 
     // Issue 621: -x direct dials no upstream, so it gets no warning. Issue
@@ -575,14 +603,59 @@ mod tests {
     #[test]
     fn only_a_dead_upstream_gets_the_warning() {
         let direct = crate::upstream::Proxy::parse("direct").unwrap();
-        assert_eq!(unreachable_line(&direct, false), None);
+        assert_eq!(unreachable_line(&direct, false, None), None);
         let dir = std::env::temp_dir().join(format!("podnet-netns-dead-{}", std::process::id()));
         let spec = format!("socks5h+unix:{}", dir.join("no-such.sock").display());
         let dead = crate::upstream::Proxy::parse(&spec).unwrap();
         for (reset, seen) in [(false, "fails with ECONNREFUSED"), (true, "is reset")] {
-            let (line, _) = unreachable_line(&dead, reset).expect("a line for a dead upstream");
+            let Some(Unreachable::Dead(line, _)) = unreachable_line(&dead, reset, None) else {
+                panic!("a line for a dead upstream");
+            };
             assert!(line.contains("does not answer"), "{line}");
             assert!(line.ends_with(seen), "{reset}: {line}");
+        }
+    }
+
+    fn refuse(host: &str, port: u16) -> std::result::Result<(), String> {
+        Err(format!("no rule matches {host}:{port} (any family), so the policy refuses it before any connect (EGRESS-3)"))
+    }
+
+    fn allow(_: &str, _: u16) -> std::result::Result<(), String> {
+        Ok(())
+    }
+
+    // GitHub #981 (T-823): the policy decides before the dial of the probe.
+    // A refused upstream gets the line of the policy and no connect; an
+    // allowed one is probed as before.
+    #[test]
+    fn unreachable_line_asks_the_policy_before_the_dial() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let live = crate::upstream::Proxy::parse(&format!("socks5://127.0.0.1:{port}")).unwrap();
+        let accepts = |listener: &std::net::TcpListener| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::iter::from_fn(|| listener.accept().ok()).count()
+        };
+        let policy = format!(
+            "warning: the upstream 127.0.0.1:{port} is not probed: PODNET_POLICY: no rule matches 127.0.0.1:{port}"
+        );
+        let refuse: crate::rules::Permit = refuse;
+        let allow: crate::rules::Permit = allow;
+        for (permit, line, dials) in [
+            (Some(refuse), Some(policy.as_str()), 0),
+            (Some(allow), None, 1),
+            (None, None, 1),
+        ] {
+            let got = unreachable_line(&live, false, permit);
+            match (line, got) {
+                (Some(line), Some(Unreachable::Refused(got))) => {
+                    assert!(got.starts_with(line), "{got}")
+                }
+                (None, None) => {}
+                (line, got) => panic!("{line:?}: {got:?}"),
+            }
+            assert_eq!(accepts(&listener), dials, "{line:?}");
         }
     }
 
