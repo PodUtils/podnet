@@ -597,10 +597,14 @@ fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
             let text = stderr(&out);
             let lines: Vec<&str> = text.lines().filter(|l| !l.contains(" INFO ")).collect();
             let named = format!("{source} {file}");
-            let line_ok = want == 0 || lines.len() == 1 && lines[0].contains(&named);
+            // T-799: the line names the remote of connect once.
+            let once = lines
+                .iter()
+                .all(|l| l.matches("wss://nx.invalid/x").count() <= 1);
+            let line_ok = want == 0 || lines.len() == 1 && lines[0].contains(&named) && once;
             if out.status.code() != Some(want) || !line_ok || text.contains("WebSocket URL") {
                 faults.push(format!(
-                    "{source} {file} {command:?}: exit {:?}, want {want} (78: one line with {named:?}); got {lines:?}",
+                    "{source} {file} {command:?}: exit {:?}, want {want} (78: one line with {named:?} and the URL once); got {lines:?}",
                     out.status.code()
                 ));
             }

@@ -218,6 +218,14 @@ fn class_code(err: &anyhow::Error) -> i32 {
             {
                 return Some(TEMPFAIL);
             }
+            // T-799: roots that do not load (a file of --ca-file or
+            // SSL_CERT_FILE) are config (78) on each path that passes the
+            // error of pod-tls up with `?`.
+            if let Some(pod_tls::Error::Roots(_) | pod_tls::Error::Bundle { .. }) =
+                e.downcast_ref::<pod_tls::Error>()
+            {
+                return Some(CONFIG);
+            }
             e.downcast_ref::<pod_core::Failure>()
                 .map(|f| code_of_class(f.class))
         })
@@ -389,6 +397,31 @@ mod tests {
         assert_eq!(format!("{err:#}").matches("HTTP 400").count(), 2);
         let plain = anyhow::anyhow!("no route").context("the dial");
         assert_eq!(text(&plain), format!("{plain:#}"));
+    }
+
+    /// T-799: an error of pod-tls that a path passes up with `?` is config
+    /// (78) when the roots do not load, and keeps the other codes.
+    #[test]
+    fn roots_that_do_not_load_are_config() {
+        let cases: [(pod_tls::Error, i32); 3] = [
+            (
+                pod_tls::Error::Roots("SSL_CERT_FILE /x: no file".into()),
+                CONFIG,
+            ),
+            (
+                pod_tls::Error::Bundle {
+                    path: "/x".into(),
+                    why: "no file".into(),
+                },
+                CONFIG,
+            ),
+            (pod_tls::Error::Server("no key".into()), FAILURE),
+        ];
+        for (error, want) in cases {
+            let line = error.to_string();
+            let err = anyhow::Error::new(error).context("the WARP socket");
+            assert_eq!(code_of(&err), want, "{line}");
+        }
     }
 
     use anyhow::Context;

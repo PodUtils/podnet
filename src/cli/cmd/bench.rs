@@ -220,11 +220,17 @@ pub(crate) async fn bench(args: BenchArgs) -> Result<()> {
 /// 1, as the help of bench says: the error has no class.
 /// The refusal of a proxy stays with the error (GitHub #838): the step
 /// after the line names the refusal, not --proxy.
+/// T-799: a configuration that did not load (the roots file of --ca-file
+/// or SSL_CERT_FILE) keeps the class config (78): no request left this
+/// host.
 fn no_request(first: anyhow::Error) -> anyhow::Error {
     let text = format!(
         "bench: no request worked: {}",
         podnet::report::chain_text(&first)
     );
+    if podnet::exit::code_of(&first) == podnet::exit::CONFIG {
+        return podnet::exit::fault(Fault::Config, anyhow::anyhow!(text));
+    }
     let err = match podnet::egress::refusal(&first) {
         Some(refusal) => anyhow::Error::new(podnet::egress::Refusal {
             status: refusal.status,

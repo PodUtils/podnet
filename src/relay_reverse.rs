@@ -147,9 +147,12 @@ pub async fn pair(relay: &Relay) -> Result<Pair> {
 fn pair_error(url: &str, error: pod_relay::pair::PairError) -> anyhow::Error {
     use pod_relay::pair::PairError;
     match error {
+        // T-799: the line of the roots file and its source, config (78).
+        PairError::Connect(e @ ConnectError::Roots(_)) => {
+            crate::trust::config_fault(&format!("the relay {url} was not reached for a pair"), &e)
+        }
         PairError::Connect(
             e @ (ConnectError::Config(_)
-            | ConnectError::Roots(_)
             | ConnectError::Dial(_)
             | ConnectError::Tls(_)
             | ConnectError::Timeout { .. }),
@@ -561,7 +564,7 @@ pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
     }
     match err {
         ConnectError::Config(why) => fault(Fault::Usage, anyhow::anyhow!(why)),
-        err @ ConnectError::Roots(_) => fault(Fault::Config, anyhow::anyhow!("{err}")),
+        err @ ConnectError::Roots(_) => crate::trust::config_fault("", &err),
         ConnectError::Refused {
             status: status @ (401 | 403),
             ..

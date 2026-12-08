@@ -87,7 +87,9 @@ pub fn remote_lead(remote: &str, err: &anyhow::Error) -> String {
     }
 }
 
-/// A failure of [`dial`] in podnet's words, with its hop.
+/// A failure of [`dial`] in podnet's words, with its hop. The words do not
+/// name `url`: the lead of the caller names the remote ([`remote_lead`],
+/// [`dial_again`]), and the line names each cause once (T-799).
 pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
     let host = pod_ws::url::WsUrl::parse(url)
         .map(|u| u.host)
@@ -96,28 +98,25 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
         // GitHub #874: pod-ws gives `Config` for a header with a line break
         // and a bad server name. The URL is not the cause: the line gives
         // the cause, and the class is config (78).
-        ConnectError::Config(why) => crate::exit::fault(
-            crate::exit::Fault::Config,
-            anyhow::anyhow!("{url}: {why}"),
-        ),
-        // PodUtils/podnet#885: a roots file that cannot be used is
-        // `Roots`, of the class config (78).
-        err @ ConnectError::Roots(_) => crate::exit::fault(
-            crate::exit::Fault::Config,
-            anyhow::anyhow!("{url}: {err}"),
-        ),
+        ConnectError::Config(why) => {
+            crate::exit::fault(crate::exit::Fault::Config, anyhow::anyhow!("{why}"))
+        }
+        // PodUtils/podnet#885, T-799: a roots file that cannot be used is
+        // `Roots`, of the class config (78), in the words of the file and
+        // its source (`SSL_CERT_FILE PATH`), not `CA bundle PATH`.
+        err @ ConnectError::Roots(_) => crate::trust::config_fault("", &err),
         ConnectError::Refused { status: 401, .. } => anyhow::anyhow!(
-            "{url} refused the WebSocket upgrade: HTTP 401 (the tunnel needs --auth-user and --auth-password-file)"
+            "the WebSocket upgrade was refused: HTTP 401 (the tunnel needs --auth-user and --auth-password-file)"
         ),
         ConnectError::Refused { status, .. } => {
-            anyhow::anyhow!("{url} refused the WebSocket upgrade: HTTP {status}")
+            anyhow::anyhow!("the WebSocket upgrade was refused: HTTP {status}")
         }
         ConnectError::Timeout { step, after } if step.contains("TLS") => crate::hop::at(
             crate::hop::Hop::TlsTimeout,
             anyhow::anyhow!("TLS to {host}: no answer in {} s", after.as_secs()),
         ),
         ConnectError::Timeout { after, .. } => anyhow::anyhow!(
-            "the WebSocket upgrade at {url}: no answer in {} s",
+            "the WebSocket upgrade: no answer in {} s",
             after.as_secs()
         ),
         ConnectError::Tls(failure) => {
@@ -147,7 +146,7 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
                 None => err,
             }
         }
-        other => anyhow::Error::new(other).context(format!("the WebSocket upgrade at {url}")),
+        other => anyhow::Error::new(other).context("the WebSocket upgrade"),
     }
 }
 
@@ -181,10 +180,12 @@ async fn dial_again(url: &str, authorization: Option<&str>) -> Result<Session> {
         };
         let final_error = matches!(err, ConnectError::Config(_) | ConnectError::Roots(_))
             || matches!(err, ConnectError::Refused { status, .. } if (400..500).contains(&status));
+        // No lead of a caller names the remote here: the line does.
+        let err = failed(url, err).context(format!("the remote {url}"));
         if final_error || tries >= DIAL_TRIES {
-            return Err(failed(url, err));
+            return Err(err);
         }
-        tracing::warn!(attempt = tries, error = %failed(url, err), "the WebSocket dial failed; podnet dials again");
+        tracing::warn!(attempt = tries, error = %format!("{err:#}"), "the WebSocket dial failed; podnet dials again");
         tokio::time::sleep(std::time::Duration::from_millis(250 * u64::from(tries))).await;
     }
 }
@@ -353,6 +354,38 @@ mod tests {
                 "{line}"
             );
             assert_eq!(remote_lead(url, &err), format!("the remote {url}"));
+        }
+    }
+
+    /// T-799: the lead of the caller names the remote, so the words of
+    /// each failure of the dial do not name the URL again: the line holds
+    /// it once.
+    #[test]
+    fn the_line_of_a_failed_dial_names_the_url_once() {
+        let url = "wss://example.com/__podnet/ws";
+        let cases = [
+            ConnectError::Config("the Authorization value contains a line break".into()),
+            ConnectError::Roots(pod_tls::Error::Roots(
+                "SSL_CERT_FILE /x.pem: no file".into(),
+            )),
+            ConnectError::Refused {
+                status: 401,
+                body: String::new(),
+            },
+            ConnectError::Refused {
+                status: 403,
+                body: String::new(),
+            },
+            ConnectError::Timeout {
+                step: "the upgrade",
+                after: std::time::Duration::from_secs(20),
+            },
+            ConnectError::Upgrade("no Sec-WebSocket-Accept".into()),
+        ];
+        for case in cases {
+            let err = failed(url, case);
+            let line = format!("{}: {}", remote_lead(url, &err), crate::exit::text(&err));
+            assert_eq!(line.matches(url).count(), 1, "{line}");
         }
     }
 

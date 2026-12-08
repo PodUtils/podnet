@@ -2010,7 +2010,7 @@ CONNECT ...: 502`, exit 69, and `curl --proxy ... URL` gives 200. `--no-verify` 
 
 1. Move `verify_fetch` and `Verified` into a new file of the tunnel module. Track `resolution_only`
    for each attempt: hop `Dns`, or a `Refusal` of CONNECT in the error chain (`err.chain()` downcast;
-   `src/fetch.rs:71-83`). Any other `Err` clears it.
+   `src/fetch.rs:77-89`). Any other `Err` clears it.
 2. After the loop, when `resolution_only` holds: log a warning in STE ("the tunnel is registered; this
    host cannot resolve the name yet; the URL is not proved") and return `Ok(Verified { dns: "none" })`.
    Apply this also when a body token is set (the demo).
@@ -2761,7 +2761,7 @@ cargo test --test relay_reverse
 
 ## Problem
 
-`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:323-347`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:185-187`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
+`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:323-347`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:188-190`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
 
 ## Premise
 
@@ -13223,13 +13223,13 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   condition that the user cannot test.
 - #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:161` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
-- #697. Read: `src/ws.rs:113` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
+- #697. Read: `src/ws.rs:114` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
   `DialError::Connect` with the text only and the stage `Connect` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`,
-  `dial_error`), so the stage is gone when `src/ws.rs:116` reads it. No hop, no hint.
+  `dial_error`), so the stage is gone when `src/ws.rs:115` reads it. No hop, no hint.
 - #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:91`,
   `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:191`): the hop of `src/fetch.rs` is lost.
-  `src/relay_reverse/resume.rs:436` and `:449` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
+  `src/relay_reverse/resume.rs:441` and `:454` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
 - The rule that works: `report::error_line` (`src/report.rs:9`) gives the hint of `hop::of(err)`. A command whose error
   keeps the typed chain gets the hint. Not read: `send` and the `warp proxy` path of #698 (the tester names no cause).
 
@@ -24133,7 +24133,7 @@ COORD-174; PodUtils/podcrates@T-2341): "`pod-ws` `ConnectError::Roots(pod_tls::E
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24164,6 +24164,34 @@ gives 78 for a roots file that cannot be used.
 ```sh
 cargo test --test cli a_roots_file_that_cannot_be_used_exits_78_in_each_command
 ```
+
+## Done
+
+2026-12-08, commit `4a8257a3`. `trust::roots_fault` and its call in `main` are removed. Each TLS path gives exit 78
+and one line that names the file and its source:
+
+- `trust::config_fault` and `trust::roots_failure` (`crates/podnet-core/src/trust.rs`): the line of the roots of the
+  process (`SSL_CERT_FILE PATH: CAUSE` or `--ca-file PATH: CAUSE`) in place of the words of the read of the file
+  (`CA bundle PATH`), with the class config.
+- `ws::failed`, the operator socket (`relay_reverse::connect_error`), the pair request (`pair_error`) and the resume
+  of the relay give `ConnectError::Roots` that line. `fetch::failed` gives a failure of the stage TLS and the class
+  config the class config (78) and no hop (the fetches, DNS over HTTPS, the WARP API, the quick-tunnel API).
+  `bench` keeps the class config of its first error. `exit::code_of` gives 78 to `pod_tls::Error::Roots` and
+  `Bundle` in a chain (the paths that pass the error up with `?`: the edge, the WARP socket, the agent).
+- The words of `ws::failed` do not name the URL: the lead of `connect` (`remote_lead`) or of `dial_again` (`the
+  remote URL`) names it, so the line holds the URL once (a refusal, a time limit, `Config`, `Roots`, `Upgrade`).
+  `relay_reverse::connect_error` names the node, not the URL, and did not repeat it.
+- Binary (debug, `SSL_CERT_FILE=/nonexistent.pem --no-proxy`): `connect wss://nx.invalid/x --stdio` exits 78 with
+  `podnet: the remote wss://nx.invalid/x: SSL_CERT_FILE /nonexistent.pem: reading the file: No such file or
+  directory`; `bench https://nx.invalid/ --duration 1` exits 78 with `podnet: bench: no request
+  worked: GET https://nx.invalid/: SSL_CERT_FILE /nonexistent.pem: reading the file: No such file or directory`.
+- Tests: `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (tests/cli/exit_codes.rs, 12 rows): passes
+  without `roots_fault`. Control: the measurement of the Premise (4 rows of 12 fail with the call removed and no
+  fix). The table test also checks that the line holds the URL of `connect` once.
+  `roots_that_do_not_load_are_config` (`crates/podnet-core/src/exit.rs`) and
+  `the_line_of_a_failed_dial_names_the_url_once` (`src/ws.rs`): new.
+  `cargo test -p podnet-core --lib -- exit:: trust::`: 13 passed. `cargo test -p podnet --lib -- ws:: fetch::
+  relay_reverse`: 19 passed. `docs/exit-codes.md` says that `bench` gives 78 for a roots file.
 
 # T-800: listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen
 

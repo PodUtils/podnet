@@ -63,6 +63,12 @@ fn without_query(url: &str) -> &str {
 /// [`hop::tls_text`], a silent TLS peer is at `tls-timeout`, and one that TLS
 /// refused is at the hop `tls`.
 pub(crate) fn failed(failure: Failure, what: &str) -> anyhow::Error {
+    // T-799: a TLS configuration that did not load (the roots of
+    // --ca-file or SSL_CERT_FILE) is config (78), with the line of the
+    // file and its source, and no hop: no byte left this host.
+    if failure.stage == Stage::Tls && failure.class == pod_core::Class::Config {
+        return crate::trust::config_fault(what, &crate::exit::text_of(&failure));
+    }
     let (mut refusal, mut dialed, mut io) = (None, None, None);
     let mut next: Option<&(dyn std::error::Error + 'static)> = Some(&failure);
     while let Some(e) = next {
