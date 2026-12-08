@@ -35,6 +35,11 @@ pub fn report() -> pod_core::Report {
         events: std::sync::Arc::new(|event: pod_core::Event| {
             let text = crate::exit::tidy(&event.text);
             // T-739: the start guard names the last event of a slow start.
+            // T-801 (PodUtils/podnet#887): an event `tunnel.wait` names the
+            // step of the start that runs now.
+            if event.kind == crate::detach::progress::WAIT_KIND {
+                crate::detach::progress::stage(&text);
+            }
             crate::detach::progress::note(&text);
             match event.level {
                 pod_core::Level::Info => tracing::info!(kind = event.kind, "{text}"),
@@ -148,6 +153,31 @@ mod tests {
         )));
         assert!(summary().contains("test.other="));
         assert!(text.lines().all(|l| l.starts_with('#') || l.contains("} ")));
+    }
+
+    /// T-801 (PodUtils/podnet#887): an Info event `tunnel.wait` of a crate
+    /// sets the step of the start; an event of another kind does not.
+    #[test]
+    fn a_tunnel_wait_event_names_the_step_of_the_start() {
+        let report = report();
+        let rows = [
+            ("tunnel.wait", "the start waits for test-801 (one)", true),
+            (
+                "edge.discovery",
+                "test-801: an event of another kind",
+                false,
+            ),
+            ("tunnel.wait", "the start waits for test-801 (two)", true),
+        ];
+        let mut want = None;
+        for (kind, text, step) in rows {
+            report.event(pod_core::Event::info(kind, text.to_string()));
+            if step {
+                want = Some(text.to_string());
+            }
+            let got = crate::detach::progress::current_stage();
+            assert_eq!(got, want, "{kind} {text}");
+        }
     }
 
     /// #769: an equal warning is said once in its quiet time, and again

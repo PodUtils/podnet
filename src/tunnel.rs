@@ -305,11 +305,9 @@ struct SystemResolver;
 
 impl SystemSrv for SystemResolver {
     fn srv<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<(String, u16)>, Failure>> {
+        // T-801: the event `tunnel.wait` of the discovery names this lookup
+        // in the words of a slow start.
         Box::pin(async move {
-            // T-739: a slow start names the lookup.
-            let _step = crate::detach::progress::waiting_for(format!(
-                "the SRV record {name} from the system resolver"
-            ));
             system_srv(name)
                 .await
                 .map_err(|e| failure(Stage::Dns, Class::Unavailable, e))
@@ -379,11 +377,6 @@ impl Dial for RelayDial {
             let limit = deadline
                 .saturating_duration_since(tokio::time::Instant::now())
                 .max(Duration::from_secs(1));
-            // T-739: a slow start names the session through the relay.
-            let _step = crate::detach::progress::waiting_for(format!(
-                "a session to {addr} through the relay {}",
-                relay.url()
-            ));
             let io = relay
                 .connect(*addr, limit)
                 .await

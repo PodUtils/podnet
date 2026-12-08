@@ -360,7 +360,7 @@ async fn https_proxy_dialer_through_a_test_ca() {
         .await
         .unwrap();
     let err = round_trip(&link, echo.port, b"x").await.expect_err("a 407");
-    let text = err.text();
+    let text = err.chain();
     assert!(
         text.contains("407") && text.contains(&format!("https://{at}")),
         "{text}"

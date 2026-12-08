@@ -60,28 +60,6 @@ pub use pod_core::{
     SystemDatagrams, Target, Transmit,
 };
 
-/// The text of a dial failure that `pod-proxy` made from a `DialError`.
-const OPENING: &str = "opening the connection";
-
-/// `failure` with the words of its dial in its text. Since podcrates
-/// v0.88.0 (PodUtils/podcrates@T-1377), a `DialError` of `pod-proxy` becomes
-/// a [`Failure`] with the text "opening the connection", and the words of
-/// the dial (the proxy, the target, the status) are in its cause only. A
-/// line of podnet that gives the text of a failure gives these words. Each
-/// other failure stays as it is.
-pub fn with_dial_words(failure: Failure) -> Failure {
-    if failure.text() != OPENING {
-        return failure;
-    }
-    let Some(dial) = std::error::Error::source(&failure)
-        .and_then(|e| e.downcast_ref::<pod_proxy::DialError>())
-        .cloned()
-    else {
-        return failure;
-    };
-    Failure::caused(failure.stage, failure.class, dial.to_string(), dial)
-}
-
 /// The addressing mode of a dialer and of a consumer of dialers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Addressing {

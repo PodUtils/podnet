@@ -119,6 +119,11 @@ fn words_of(
 /// that file. Else `err` as it is. A command that opens no TLS connection
 /// never reads the file, so a variable of the host that names a file that
 /// this user cannot read does not stop it.
+///
+/// T-799: since podcrates v0.90.0, `pod_ws::ConnectError::Roots` gives 78 to
+/// the WebSocket dial, with the words `CA bundle PATH`. The other TLS paths
+/// (`bench` and the fetches) still give 1: this function stays until each
+/// path gives 78 with the line of the file.
 pub fn roots_fault(err: anyhow::Error) -> anyhow::Error {
     let Some(failure) = CONTEXT.get().and_then(|c| c.roots().err()) else {
         return err;

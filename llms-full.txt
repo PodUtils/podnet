@@ -5970,8 +5970,8 @@ podnet warp
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6135,8 +6135,8 @@ podnet warp register
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6289,8 +6289,8 @@ podnet warp status
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6450,8 +6450,8 @@ podnet warp license
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6602,8 +6602,8 @@ podnet warp rotate
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6754,8 +6754,8 @@ podnet warp delete
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -6909,8 +6909,8 @@ podnet warp probe
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7068,8 +7068,8 @@ podnet warp exit
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7248,8 +7248,8 @@ podnet warp export
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7416,8 +7416,8 @@ podnet warp scan
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7610,8 +7610,8 @@ podnet warp forward
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -7848,8 +7848,8 @@ podnet warp proxy
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8048,8 +8048,8 @@ podnet warp up
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8215,8 +8215,8 @@ podnet warp down
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8374,8 +8374,8 @@ podnet warp env
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8578,8 +8578,8 @@ podnet warp exec
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8752,8 +8752,8 @@ podnet warp shell
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -8928,8 +8928,8 @@ podnet warp nc
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9100,8 +9100,8 @@ podnet warp ssh-config
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9295,8 +9295,8 @@ podnet warp tun
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9458,8 +9458,8 @@ podnet warp h3
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -9630,8 +9630,8 @@ podnet warp run
         IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853; the
         certificate must have NAME, or the IP address). Repeatable; the first
         that answers wins. For the L4 door of warp proxy, DNS over TLS only
-        (default tls://1.1.1.1 and tls://1.0.0.1). Variable:
-        PODNET_WARP_RESOLVERS.
+        (default tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
+        Variable: PODNET_WARP_RESOLVERS.
     --device-name NAME
         The name of a new device in the dashboard (1 to 64 characters).
         Variable: PODNET_WARP_DEVICE_NAME.
@@ -19850,8 +19850,10 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   `cf-connect-ip` session of stream 0 first; each TCP flow then sends an IP
   literal as `:authority` on its own `CONNECT` stream. A name becomes its
   addresses by the pins of `--resolve`, else by DNS over TLS through the L4
-  door: the resolvers of `--resolver`, else `tls://1.1.1.1` and
-  `tls://1.0.0.1` (port 853). The host resolves no name. A `--resolver` on
+  door: the resolvers of `--resolver`, else the DNS over TLS endpoints of
+  `cloudflare-dns` in `pod-services`, in this order: `tls://1.1.1.1`,
+  `tls://1.0.0.1`, `tls://[2606:4700:4700::1111]` and
+  `tls://[2606:4700:4700::1001]` (port 853). The host resolves no name. A `--resolver` on
   UDP exits 64: the door carries no UDP. UDP (SOCKS5 UDP ASSOCIATE)
   is not served. The rules apply (`-r`, `--rules-file`, `--rule-default`): a
   `cidr:` rule decides an address, and a name with no other rule takes
@@ -23174,10 +23176,16 @@ shutdown: podnet drops a log line that it cannot write.
 `--run-for SECONDS` counts from the start of the command, also over the
 start: the dial of the quick-tunnel service, the edge, a relay or a peer.
 When the time ends before the command is up (its ready line), the command
-exits 124 with one line that names what the start waits for, for example
-`--run-for 5 s ended before tunnel was up; it waited for a session to
-198.41.200.53:7844 through the relay https://192.0.2.1 (for 11 s)`. During
-the start, one line each 10 s names the same step. The tests
+exits 124 with one line that names what the start waits for: the plan of
+the start, then the step that runs now, for example
+`--run-for 25 s ended before tunnel was up; it waited for a quick tunnel
+from https://api.trycloudflare.com, then the registration of an edge leg
+(http2+relay); the step: the start waits for the discovery of the edge
+addresses (SRV _v2-origintunneld._tcp.argotunnel.com) (for 2 s)`. During the start, one line each 10 s
+names the same step. Each step also gives one `INFO` line of the kind
+`tunnel.wait` when it starts: the quick tunnel from its service, the
+discovery of the edge addresses (its SRV record) and the registration of
+each edge leg. The tests
 `a_stop_signal_during_the_start_is_a_clean_stop` and
 `run_for_ends_a_start_that_is_not_done_with_124` (`tests/start_guard.rs`)
 start `tunnel`, `share` and `connect` against a stand-in that does not let

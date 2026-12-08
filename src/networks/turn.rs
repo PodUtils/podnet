@@ -412,9 +412,10 @@ impl RelayWorker {
     }
 }
 
-/// A copy of `failure`, for the two waits of an accept job.
+/// A copy of `failure` with the text of its chain, for the two waits of an
+/// accept job.
 fn failure_of(failure: &Failure) -> Failure {
-    Failure::new(failure.stage, failure.class, failure.text().to_string())
+    Failure::new(failure.stage, failure.class, failure.chain())
 }
 
 impl TurnDialer {

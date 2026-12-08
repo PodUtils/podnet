@@ -189,11 +189,12 @@ async fn a_link_with_no_close_function_closes() {
     link.close().await;
 }
 
-/// A dial failure of `pod-proxy` (the text "opening the connection", the
-/// `DialError` as the cause) gets the words of its dial; each other failure
-/// stays as it is (podcrates v0.88.0).
+/// PodUtils/podnet#883 ask 1 (T-797): a dial failure of `pod-proxy` has the
+/// text "opening the connection" and the words of the dial in its cause.
+/// `Failure::chain` gives both, and the words of the dial one time; the line
+/// of a race of ways gives the chain of each failure.
 #[test]
-fn a_dial_failure_says_the_words_of_its_dial() {
+fn the_line_of_a_dial_failure_names_the_words_of_its_dial_once() {
     let refused = pod_proxy::DialError::ProxyRefused {
         proxy: "https://127.0.0.1:3128".into(),
         target: "127.0.0.1:9".into(),
@@ -201,32 +202,26 @@ fn a_dial_failure_says_the_words_of_its_dial() {
         reason: "Proxy Authentication Required".into(),
     };
     let words = refused.to_string();
-    let cases: Vec<(&str, Failure, String)> = vec![
-        (
-            "a dial of pod-proxy",
-            Failure::from(refused.clone()),
-            words.clone(),
-        ),
-        (
-            "other words with a dial cause",
-            Failure::caused(Stage::Proxy, Class::Unavailable, "s0: the road", refused),
-            "s0: the road".into(),
-        ),
-        (
-            "no cause",
-            Failure::new(Stage::Connect, Class::Unavailable, "opening the connection"),
-            "opening the connection".into(),
-        ),
-    ];
-    for (what, failure, want) in cases {
-        let (stage, class) = (failure.stage, failure.class);
-        let got = with_dial_words(failure);
-        assert_eq!(got.text(), want, "{what}");
-        assert_eq!((got.stage, got.class), (stage, class), "{what}");
-        assert!(got.chain().contains(&want), "{what}");
-    }
     assert!(
         words.contains("407") && words.contains("https://127.0.0.1:3128"),
         "{words}"
     );
+    let log = super::fakes::log();
+    let ways = vec![super::fakes::Fake::up("s0", &log).way()];
+    let raced = super::race::combine(
+        &ways,
+        &Target::new("example.test", 443),
+        vec![(0, anyhow::Error::new(Failure::from(refused.clone())))],
+    );
+    let cases: Vec<(&str, String)> = vec![
+        ("the chain", Failure::from(refused.clone()).chain()),
+        ("a race of ways", raced.text().to_string()),
+        (
+            "other words with a dial cause",
+            Failure::caused(Stage::Proxy, Class::Unavailable, "s0: the road", refused).chain(),
+        ),
+    ];
+    for (what, line) in cases {
+        assert_eq!(line.matches(&words).count(), 1, "{what}: {line}");
+    }
 }
