@@ -25,7 +25,9 @@ const USER: &str = "podnet-ts-login";
 
 /// The uid of the login: the uid of this process, as a daemon that is not
 /// root serves its own uid alone. Under root, 65534: Tailscale SSH refuses
-/// a name that is not `root` with the uid 0.
+/// a name that is not `root` with the uid 0. A target that is not root
+/// cannot change the user of the login ("operation not permitted" on a
+/// GitHub runner), so `ts-headscale.yml` runs this test with sudo.
 fn uid() -> String {
     let out = Command::new("id").arg("-u").output().expect("id -u");
     match String::from_utf8_lossy(&out.stdout).trim() {

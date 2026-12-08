@@ -97,8 +97,16 @@ jobs:
           set -u
           log="$RUNNER_TEMP/ts-headscale.log"
           [ -z "$TS_HS_PLANT" ] || echo "the plant $TS_HS_PLANT is set: this run must fail"
-          if ! cargo test --locked -p podnet --test ts_headscale --test ts_headscale_ssh \
-            -- --nocapture > "$log" 2>&1; then
+          if ! cargo test --locked -p podnet --test ts_headscale -- --nocapture > "$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          # The login of Tailscale SSH changes the user, so tailscaled of the
+          # target must run as root: the test of the shims runs with sudo.
+          ssh_test=$(cargo test --locked -p podnet --test ts_headscale_ssh --no-run --message-format=json |
+            jq -r 'select(.profile.test == true and .target.name == "ts_headscale_ssh") | .executable')
+          if ! sudo --preserve-env=POD_TESTKIT_HEADSCALE,POD_TESTKIT_HEADSCALE_BIN,TS_HS_PLANT \
+            "$ssh_test" --nocapture >> "$log" 2>&1; then
             cat "$log"
             exit 1
           fi
