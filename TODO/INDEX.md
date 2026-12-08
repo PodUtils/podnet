@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**790 entries: 15 open, 4 partial, 15 blocked, 756 done.**
+**791 entries: 15 open, 4 partial, 15 blocked, 757 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 2 | 1 | 2 | 100 | 105 |
+| P1 | 2 | 1 | 2 | 101 | 106 |
 | P2 | 11 | 2 | 6 | 381 | 400 |
 | P3 | 2 | 1 | 7 | 274 | 284 |
-| **All** | 15 | 4 | 15 | 756 | 790 |
+| **All** | 15 | 4 | 15 | 757 | 791 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -821,6 +821,7 @@ M8 Overlays, M9 Later.
 | [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
 | [T-807](link.md) | P3 | S | M9 | chore | done | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |
 | [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |
+| [T-820](fixes.md) | P1 | S | M5 | defect | done | connect, resolve: the line of a failed resolve says "opening the connection" two times |
 | [T-821](fixes.md) | P2 | S | M5 | defect | open | warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type |
 | [T-822](fixes.md) | P2 | S | M5 | defect | open | pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step |
 | [T-823](fixes.md) | P2 | S | M5 | defect | open | pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it |
