@@ -24,6 +24,7 @@ pub mod connect;
 pub mod derp_way;
 pub mod land;
 pub mod messages;
+pub mod missed;
 pub mod piping;
 pub mod podnet_relay;
 mod receive;
@@ -238,7 +239,14 @@ pub fn transit_key(hole: &pod_wormhole::Wormhole) -> Result<[u8; 32], Failed> {
 
 /// A failure of the wormhole with its exit class.
 pub fn failed(failed: Failed) -> anyhow::Error {
-    if matches!(failed, Failed::Unreachable(_)) {
+    if let Failed::Unreachable(missed) = &failed {
+        // GitHub #990: each point that answered the upgrade with the same
+        // status is said once; the error line adds the step.
+        if let Some(refused) = missed::upgrade_refused(missed) {
+            let step = refused.step();
+            let err = crate::hop::with_step(step, anyhow::Error::new(refused));
+            return exit::fault(Fault::Unavailable, err);
+        }
         if let Some((proxy, target, status, reason)) = proxy_refusal_in(&failed) {
             return exit::fault(
                 Fault::Unavailable,

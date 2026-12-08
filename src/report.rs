@@ -87,6 +87,9 @@ pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
         // certificate that the door showed tells the cause.
         let hint = crate::hop::door_cert(issuer).hint();
         line.push_str(&format!("\npodnet: the MASQUE door failed; {hint}"));
+    } else if let Some(step) = crate::hop::step_of(err) {
+        // GitHub #990: an error that gives its own next step.
+        line.push_str(&format!("\npodnet: {step}"));
     } else if let Some(hop) = crate::hop::of(err).filter(|_| dialed(err)) {
         line.push_str(&format!("\npodnet: the {hop} hop failed; {}", hop.hint()));
     }
