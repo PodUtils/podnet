@@ -466,7 +466,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #779 | COORD-134: pod-proxy: a TLS hop for an https:// proxy of the process; pod-egress: its stand-ins behind a feature (to podcrates) | closed (answered by podcrates `v0.87.0`, PodUtils/podcrates#286; taken in T-638) | none |
 | #780 | COORD-135: pod-acme: a contact of the account, and an ACME stand-in behind a feature (to podcrates) | closed (answered by podcrates `v0.87.0`, PodUtils/podcrates#286; taken in T-638) | none |
 | #781 | COORD-136: pod-cloudflare: the capture hook names the ingress rule, and ends an exchange whose chunked body the decoder refuses (to podcrates) | closed (answered by podcrates `v0.87.0`, PodUtils/podcrates#286; taken in T-638) | none |
-| #782 | COORD-137: pod-egress: a Wisp road that opens again, stand-ins behind a feature, Shadowsocks over a WebSocket from a key file, the Wisp password (to podcrates) | open (a COORD issue between sessions; asks 1 to 4 are answered by podcrates `v0.87.0` and taken in T-638; ask 5 waits for the next tag) | none |
+| #782 | COORD-137: pod-egress: a Wisp road that opens again, stand-ins behind a feature, Shadowsocks over a WebSocket from a key file, the Wisp password (to podcrates) | closed (asks 1 to 4 are answered by podcrates `v0.87.0` and taken in T-638; ask 5 is answered by `v0.88.0`, `vless::AnswerWait::Bound` in `src/networks/servers/vless.rs`) | none |
 | #783 | COORD-138: pod-derp: podnet takes it (derp node, derp connect, send --derp); neutral names of the derper tests (to podcrates) | closed (answered by podcrates `v0.87.0`, PodUtils/podcrates#286; taken in T-638) | none |
 | #784 | COORD-139: podnet pod removes its inbound sockets at its end; in v0.4.0-beta.21 (to podrunner) | closed (done: PodUtils/podrunner#369 names the fix in v0.4.0-beta.21; podrunner takes it in its own entry) | none |
 | #785 | COORD-140: pod-egress: a parser of a Trojan request on the accept side; the accept-side API of Shadowsocks (to podcrates) | closed (answered by podcrates `v0.87.0`, PodUtils/podcrates#286; taken in T-638) | none |
@@ -651,5 +651,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
 | #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | open (a request of a test machine; it closes at its release) | none |
 | #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.

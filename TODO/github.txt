@@ -480,7 +480,7 @@
 779 issue closed
 780 issue closed
 781 issue closed
-782 issue open
+782 issue closed
 783 issue closed
 784 issue closed
 785 issue closed
@@ -674,3 +674,4 @@
 973 pull closed
 974 issue open
 975 issue open
+976 issue open
