@@ -655,18 +655,18 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | open (a COORD issue between sessions; an ask of T-114) | none |
 | #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | closed (released after the QA pass of 0.4.0-beta.25) | none |
 | #979 | [qa 0.4.0-beta.25] warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type | open | T-821 |
-| #980 | [qa 0.4.0-beta.25] pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step | open | T-822 |
-| #981 | [qa 0.4.0-beta.25] pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it | open | T-823 |
+| #980 | [qa 0.4.0-beta.25] pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step | closed: T-822 done (`1ba8ed4f`, `16a0b68f`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-822 |
+| #981 | [qa 0.4.0-beta.25] pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it | closed: T-823 done (`1ba8ed4f`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-823 |
 | #982 | [qa 0.4.0-beta.25] stat --serve: SIGTERM and SIGINT end it with exit 143 and 130, and it prints no address | open | T-824 |
 | #983 | [qa 0.4.0-beta.25] offline discover listen: SIGTERM and SIGINT end it with exit 143 and 130, and the summary is lost | open | T-825 |
 | #984 | [qa 0.4.0-beta.25] stat: a bad --count, --size or --rate exits 1, not 64 | open | T-826 |
-| #985 | [qa 0.4.0-beta.25] serve --check: a --acme-directory that is not https:// passes, but the start exits 64 | open | T-827 |
-| #986 | [qa 0.4.0-beta.25] serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace | open | T-828 |
+| #985 | [qa 0.4.0-beta.25] serve --check: a --acme-directory that is not https:// passes, but the start exits 64 | closed: T-827 done (`1cea6716`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-827 |
+| #986 | [qa 0.4.0-beta.25] serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace | closed: T-828 done (`1cea6716`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-828 |
 | #987 | [qa 0.4.0-beta.25] forward, wg serve, exit, cover: no --detach, and --name of forward means a forward name, so ps, logs and stop cannot manage it | open | T-829 |
 | #988 | [qa 0.4.0-beta.25] forward: the Address in use line says port 0 gives a free port, but -L 0=HOST:PORT and -L udp:0=... exit 64 | open | T-830 |
 | #989 | [qa 0.4.0-beta.25] connect: -L tcp://127.0.0.1:0 prints the requested address, not the bound port | open | T-831 |
-| #990 | [qa 0.4.0-beta.25] send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step | open | T-832 |
-| #991 | [qa 0.4.0-beta.25] route: the health-threshold error names K and R, not the keys of the file | open | T-833 |
+| #990 | [qa 0.4.0-beta.25] send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step | closed: T-832 done (`f28f5ac0`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-832 |
+| #991 | [qa 0.4.0-beta.25] route: the health-threshold error names K and R, not the keys of the file | closed: T-833 done (`4eb55897`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-833 |
 | #992 | [qa 0.4.0-beta.25] agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 | open | T-834 |
 | #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | open | T-835 |
 
