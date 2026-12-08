@@ -24133,7 +24133,7 @@ COORD-174; PodUtils/podcrates@T-2341): "`pod-ws` `ConnectError::Roots(pod_tls::E
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24164,6 +24164,29 @@ gives 78 for a roots file that cannot be used.
 ```sh
 cargo test --test cli a_roots_file_that_cannot_be_used_exits_78_in_each_command
 ```
+
+## Done
+
+2026-12-08, commit `4a8257a3`. `trust::roots_fault` and its call in `main` are removed. Each TLS path gives exit 78
+and one line that names the file and its source:
+
+- `trust::config_fault` and `trust::roots_failure` (`crates/podnet-core/src/trust.rs`): the line of the roots of the
+  process (`SSL_CERT_FILE PATH: CAUSE` or `--ca-file PATH: CAUSE`) in place of the words of the read of the file
+  (`CA bundle PATH`), with the class config.
+- `ws::failed`, the operator socket (`relay_reverse::connect_error`), the pair request (`pair_error`) and the resume
+  of the relay give `ConnectError::Roots` that line. `fetch::failed` gives a failure of the stage TLS and the class
+  config the class config (78) and no hop (the fetches, DNS over HTTPS, the WARP API, the quick-tunnel API).
+  `bench` keeps the class config of its first error. `exit::code_of` gives 78 to `pod_tls::Error::Roots` and
+  `Bundle` in a chain (the paths that pass the error up with `?`: the edge, the WARP socket, the agent).
+- Binary (debug, `SSL_CERT_FILE=/nonexistent.pem --no-proxy`): `connect wss://nx.invalid/x --stdio` exits 78 with
+  `podnet: the remote wss://nx.invalid/x: wss://nx.invalid/x: SSL_CERT_FILE /nonexistent.pem: reading the file: No
+  such file or directory`; `bench https://nx.invalid/ --duration 1` exits 78 with `podnet: bench: no request
+  worked: GET https://nx.invalid/: SSL_CERT_FILE /nonexistent.pem: reading the file: No such file or directory`.
+- Tests: `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (tests/cli/exit_codes.rs, 12 rows): passes
+  without `roots_fault`. Control: the measurement of the Premise (4 rows of 12 fail with the call removed and no
+  fix). `roots_that_do_not_load_are_config` (`crates/podnet-core/src/exit.rs`): new.
+  `cargo test -p podnet-core --lib -- exit:: trust::`: 13 passed. `cargo test -p podnet --lib -- ws:: fetch::
+  relay_reverse`: 19 passed. `docs/exit-codes.md` says that `bench` gives 78 for a roots file.
 
 # T-800: listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen
 
