@@ -24367,7 +24367,7 @@ caller keeps its read of the file and its path for a file that does not read.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24402,6 +24402,25 @@ line, no clap text).
 ```sh
 cargo test -p podnet --lib cli::way
 ```
+
+## Done
+
+2026-12-08. Commit `9726bfce` (the fix and the test).
+
+- The relay way of `--egress relay` and `relay:URL` needs both options `--transport` and `--relay` (`takes`). `warp
+  proxy`, `warp register` and each other `warp` command have a `--transport` with other values and no `--relay`: they now
+  get the one line `--egress relay: the relay carries the tunnel of the edge only (tunnel, serve, share, demo, git
+  serve); warp proxy has no relay way` (exit 64). The list of the line was wrong: `agent up` has no `--transport`; the
+  line now names `demo` and `git serve` in its place.
+- Test: `egress_relay_goes_to_the_tunnel_commands_only` (src/cli/way_tests.rs; `relay` and `relay:URL` x `tunnel`,
+  `serve`, `share`, `git serve` (rewritten, and the rewrite parses) and x `agent up`, `warp proxy`, `warp register`,
+  `warp tun`, `bench`, `connect`, `pod` (one line, no `--relay`)): ok. The Prove named `--lib cli::way`; the module is in
+  the binary: `cargo test -p podnet --bin podnet way_tests`: 15 passed.
+- Control: before the fix, the rows of `warp proxy`, `warp register` and `warp tun` fail: the rewrite gives `--transport
+  relay --relay URL`, and clap refuses them (GitHub #979).
+- The binary: `podnet warp proxy --ephemeral --egress relay:https://127.0.0.1:9 ...` and `podnet warp register
+  --ephemeral --egress relay` print the one line and exit 64.
+
 
 # T-822: pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step
 
@@ -24499,7 +24518,7 @@ cargo test -p podnet-netns --lib unreachable_line
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24530,6 +24549,20 @@ and asserts exit 0.
 cargo test -p podnet --test signals stat_serve
 ```
 
+## Done
+
+2026-12-08. Commit `8201f139` (the fix, the test, `docs/host-runtime.md`; the llms files in `210f71c8`).
+
+- `stat::serve` takes a stop (`armed_stop` of `src/cli/signals.rs`), reads with a limit of 200 ms, and prints `podnet: stat
+  peer UDP ADDR` with the bound address. SIGTERM and SIGINT log `SIGTERM: stopping` (or `Ctrl-C: stopping`) and exit 0.
+  A bind that fails exits 69 (64 for an address that does not parse).
+- Test: `a_stop_signal_ends_each_waiting_command_cleanly` (tests/signals.rs: `cover`, `bench`, `doctor`, `stat --serve` and `offline discover listen` x SIGTERM and SIGINT, 10 rows; each must stop in 20 s with its code, its log line and its output): ok. The row of `stat --serve` also checks that the address line has no port 0. The Prove named the
+  filter `stat_serve`; the family has one table, so the filter is the name above:
+  `cargo test -p podnet --test signals a_stop_signal_ends_each`: 1 passed.
+- Control: before the fix, `serve` had no handler and no stop check: the row of `stat --serve` fails with the default
+  action of the signal (no exit code; the shell gives 143 and 130, as GitHub #982 measured).
+
+
 # T-825: offline discover listen: SIGTERM and SIGINT end it with exit 143 and 130, and the summary is lost
 
 **Source:** GitHub #983 (`[qa 0.4.0-beta.25]`, the black-box QA pass of 0.4.0-beta.25, 2026-12-08).
@@ -24537,7 +24570,7 @@ cargo test -p podnet --test signals stat_serve
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24566,6 +24599,19 @@ summary line on stderr.
 cargo test -p podnet --test signals discover_listen
 ```
 
+## Done
+
+2026-12-08. Commit `8201f139` (the fix, the test, `docs/offline.md`).
+
+- `mdns::listen` takes a stop and ends its loop at it, as at its timeout. An interrupted read (EINTR) is a read with no
+  datagram. `discover listen` arms the stop with `armed_stop`: the peers and the summary print, and the exit code is 0.
+- Test: `a_stop_signal_ends_each_waiting_command_cleanly` (tests/signals.rs: `cover`, `bench`, `doctor`, `stat --serve` and `offline discover listen` x SIGTERM and SIGINT, 10 rows; each must stop in 20 s with its code, its log line and its output): ok (`cargo test -p podnet --test signals a_stop_signal_ends_each`: 1 passed). The row of `discover
+  listen` asserts exit 0 and `0 peer(s), 0 record(s), 0 ignored` on stderr.
+- Control: before the fix, the loop had no stop: the row fails with the default action of the signal (143 and 130,
+  GitHub #983). A first try of the fix without the EINTR arm failed the row with `Interrupted system call (os error 4)`
+  and exit 1.
+
+
 # T-826: stat: a bad --count, --size or --rate exits 1, not 64
 
 **Source:** GitHub #984 (`[qa 0.4.0-beta.25]`, the black-box QA pass of 0.4.0-beta.25, 2026-12-08).
@@ -24573,7 +24619,7 @@ cargo test -p podnet --test signals discover_listen
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24598,6 +24644,18 @@ One table-driven test of `stat::run`: the values (`count 0`, `size 0`, `size 409
 ```sh
 cargo test -p podnet --lib stat::tests
 ```
+
+## Done
+
+2026-12-08. Commit `8201f139` (the fix, the test, `docs/host-runtime.md`).
+
+- `stat::check` refuses a `--count` of 0, a `--size` of 0 or over 4096 and a `--rate` of 0 with `Fault::Usage` (exit
+  64), and the line names the flag (`--count: the count is 1 or more`). `stat::run` calls it before the resolve of the
+  peer.
+- Test: `a_bad_value_is_a_usage_fault` (src/stat.rs; 5 rows: count 0, size 0, size 4097, size 100000, rate 0, with the
+  peer `noport`, so the check must come before the resolve): ok. `cargo test -p podnet --lib stat::tests`: 3 passed.
+- Control: before the fix, each row fails: `bail!` gives no fault, the code is 1.
+
 
 # T-827: serve --check: a --acme-directory that is not https:// passes, but the start exits 64
 
@@ -24680,7 +24738,7 @@ cargo test -p podnet-core --lib net
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24712,6 +24770,29 @@ in `podnet ps --json`, `stop` it.
 cargo test -p podnet --test detach background_commands
 ```
 
+## Done
+
+2026-12-08. Commit `210f71c8` (the fix, the test, `docs/background.md`, `docs/forward.md`, `docs/link.md`,
+`docs/networks.md`, the llms files).
+
+- `forward`, `wg serve` and `cover` take `--detach`, `--ready-timeout`, `--replace` and `--no-restart`. `forward` and
+  `cover` keep their own `--name`; their instance name is `--instance NAME` (`InstanceDetachArgs` of
+  `src/cli/opts.rs`). `wg serve` takes `--name`. Each gives a ready document after its bind: `forward` gives `listens`
+  (each bound listener, with `dns:` for `--dns`), `wg serve` gives `listen` (`udp:ADDR:PORT`), `net` and `via`, `cover`
+  gives the bound `listen`.
+- `podnet::detach::name_flag` gives the instance flag of a command. The hash of an instance and the arguments of an
+  autostart entry strip that flag only: before, they stripped the own `--name` of `forward` and `cover` (an autostart
+  entry of `cover --name site` lost the name of the site).
+- `exit` gets no `--detach`: its session is its stdin and stdout. `docs/background.md` says so. One change took the
+  three other commands, so no split entry was necessary.
+- Test: `background_commands` (tests/detach/background.rs; `forward` with a TCP listener on port 0, a unix socket and
+  a `--name`, `wg serve`, `cover` with its `--name`: each starts with `--detach`, gives its bound listener in the ready
+  document, is in `podnet ps --json` with its command, and `podnet stop` ends it): ok. `cargo test -p podnet --test
+  detach background_commands`: 1 passed. `the_instance_flag_of_each_command_is_stripped`
+  (crates/podnet-core/src/detach/tests.rs; 3 rows): ok.
+- Control: before the fix, each row fails at the start: clap refuses `--detach` (exit 64, GitHub #987).
+
+
 # T-830: forward: the Address in use line says port 0 gives a free port, but -L 0=HOST:PORT and -L udp:0=... exit 64
 
 **Source:** GitHub #988 (`[qa 0.4.0-beta.25]`, the black-box QA pass of 0.4.0-beta.25, 2026-12-08).
@@ -24719,7 +24800,7 @@ cargo test -p podnet --test detach background_commands
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24749,6 +24830,20 @@ address.
 cargo test -p podnet --lib forwards
 ```
 
+## Done
+
+2026-12-08. Commit `210f71c8` (the fix, the test, `docs/forward.md`).
+
+- `Rule::parse` takes the port 0 of the short form (`-L 0=...`, `-L udp:0=...`) as `127.0.0.1:0`: the bound port is in
+  the line of the forward. `forwards::check_listens` refuses two rules on one listener (the same TCP address, the same
+  UDP address or the same socket; a TCP and a UDP rule can share a port; port 0 never clashes) before any bind, with one
+  line (exit 64): `-L 127.0.0.1:18094: two rules listen on this address; give each rule its own port`.
+- Test: `port_zero_parses_and_a_doubled_listener_is_refused` (src/forwards/tests.rs; 4 forms of port 0 and 6 tables of
+  rules): ok. `cargo test -p podnet --lib forwards`: 12 passed.
+- Control: before the fix, the rows `0=...` and `udp:0=...` fail (`the listen port must be 1 to 65535`), and the
+  doubled rows bind the first listener and fail at the second (GitHub #988).
+
+
 # T-831: connect: -L tcp://127.0.0.1:0 prints the requested address, not the bound port
 
 **Source:** GitHub #989 (`[qa 0.4.0-beta.25]`, the black-box QA pass of 0.4.0-beta.25, 2026-12-08).
@@ -24756,7 +24851,7 @@ cargo test -p podnet --lib forwards
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24781,6 +24876,17 @@ One test of connect with `-L tcp://127.0.0.1:0` that reads the line and checks t
 ```sh
 cargo test -p podnet --test connect listen_port_zero
 ```
+
+## Done
+
+2026-12-08. Commit `460e9665` (the fix, the test, `docs/tunnels.md`).
+
+- `connect` names each TCP listener by its bound address (`podnet: tcp://127.0.0.1:PORT -> URL`). The ready document has
+  `listen` (the first listener), `listens` and `listeners`; before, `listen` joined each listener with a comma.
+- Test: `listen_port_zero` (tests/connect.rs): ok. `cargo test -p podnet --test connect`: 9 passed.
+- Control: before the fix, the test fails: the line is `podnet: tcp://127.0.0.1:0 -> wss://127.0.0.1:9/x` (GitHub
+  #989), and the port parses as 0.
+
 
 # T-832: send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step
 
@@ -24864,7 +24970,7 @@ cargo test -p podnet-core --lib health
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24897,6 +25003,22 @@ signal): the error holds the code once and the cause line.
 cargo test -p podnet --lib run_self_json
 ```
 
+## Done
+
+2026-12-08. Commit `f8a64658` (the fix, the test, `docs/doctor.md`).
+
+- `run_self_json` pipes the stderr of the child: each log line goes on at once, the error lines (`podnet: ...`) at the
+  end. On a failure, the last error line is the cause: `podnet warp up failed (exit 69): CAUSE` (a signal:
+  `killed by signal N`). `warp_error` holds that line. The line `agent up: podnet warp up failed: ...` in the middle is
+  gone; the last line is `agent up: WARP was needed, and podnet warp up failed (exit 69): CAUSE; podnet doctor shows
+  each probe`. The JSON document still goes to stdout with exit 69 (`docs/doctor.md`).
+- Test: `run_self_json_names_the_code_once_and_the_cause` (src/cli/cmd/agent.rs; a stand-in child `/bin/sh -c`: exit 69
+  with two error lines, exit 78, killed by signal 9, and a success with a JSON line): ok. The test is in the binary:
+  `cargo test -p podnet --bin podnet run_self_json`: 1 passed.
+- Control: before the fix, each failure row fails: the line is `podnet warp up --port 40000 exited exit status: 69`, with
+  no cause (GitHub #992).
+
+
 # T-835: status: instances use the key `at`, while ps --json and the detach document use url and listen
 
 **Source:** GitHub #993 (`[qa 0.4.0-beta.25]`, the black-box QA pass of 0.4.0-beta.25, 2026-12-08).
@@ -24904,7 +25026,7 @@ cargo test -p podnet --lib run_self_json
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24931,3 +25053,21 @@ One test that builds one record with both functions and asserts the same keys.
 ```sh
 cargo test -p podnet --lib status
 ```
+
+## Done
+
+2026-12-08. Commits `ddf059ca` (the fix, the test, `docs/doctor.md`, `docs/background.md`) and `16f5bb05` (the
+pinned keys of `ps --json` in `tests/cli/profile.rs` and `docs/protocol.md`).
+
+- `podnet::status::instance` gives each instance the keys of `podnet ps --json`: `name`, `state`, `pid`, `supervisor`,
+  `command`, `restarts`, `log`, and `url`, `listen` and `listens` of the ready document (`null`, `null` and `[]` when
+  there is none). `ps --json` builds each instance with the same function and adds `args`, `cwd`, `started` and
+  `ready`; so `ps --json` gets the keys `url`, `listen` and `listens` too (`connector_profile_is_pinned`,
+  `docs/protocol.md`). `bug-report` repeats `status`.
+- Breaking change for the release notes: the key `at` of each item of `instances` in `podnet status` (and
+  `bug-report`) is removed; read `url`, else `listen`. `docs/schema/` has no schema of `status`.
+- Test: `status_and_ps_give_one_record` (src/cli/cmd/instances.rs; one record of `route` with two listeners, and an
+  empty record): ok. The test is in the binary: `cargo test -p podnet --bin podnet status_and_ps`: 1 passed. `cargo test
+  -p podnet --lib status`: 19 passed.
+- Control: before the fix, the test fails: the record of `status` has `at` and no `listens`, `command` or `log`
+  (GitHub #993).
