@@ -106,7 +106,7 @@ fails, but at the parse of the key.
 **Milestone:** M8
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -152,6 +152,9 @@ waits for T-114.
 tailscale:SOCK` uses the spec of the registry. Step 3 (a test of `--via`, `--net` of the router or a group in
 the harness) can start; it waits for the first CI run of T-114.
 
+2026-12-08, step 3 is done (see Done). `--via` of `serve` is gone (`expose --via` has no network spec), so
+the `via` of a door of the router is the `--via` of step 2.
+
 ## Done
 
 2026-11-12, commit ebd5e5c (steps 1 and 2; step 3 waits for T-114). `src/networks/tailscale.rs` reads the login
@@ -170,6 +173,25 @@ of a `tailscale:/PATH` spec.
 - Docs: `docs/egress.md`, `docs/router.md`, `docs/networks.md`, `docs/doctor.md`; `llms-full.txt`.
 - Not proven: a live tailnet (a real `tailscaled` and a login). The `--egress tailscale:` form for a command
   that is not `pod` stays refused. Step 3 (the harness, `gh workflow run ts-headscale.yml`) waits for T-114.
+
+2026-12-08 (step 3). `tests/ts_headscale.rs`, test
+`route_and_forward_through_a_tailnet_network_reach_a_service_of_a_peer`, against headscale 0.29.7 and two real
+`tailscaled` 1.104.7 nodes (`pod-testkit`, feature `headscale`):
+
+- `podnet route --check` with a file of a `tailscale:SOCK` network `tail`, a `direct` network and a group
+  `g: tail*1` prints `podnet: route  tailnet tail: socket=SOCK BackendState=Running tailnet=...`.
+- `podnet route` with a door `via: tail` and a door `via: g`: SOCKS5 and HTTP CONNECT through each door
+  reach an HTTP service of the target node.
+- `podnet forward --network tailscale:SOCK -L unix:PATH=ADDR:PORT` reaches the same service.
+- The workflow `ts-headscale.yml` must read three new lines: `ts-headscale: route --check read the tailnet
+  network as Running`, `ts-headscale: route gave a tailnet network and a group of it to a service of a
+  peer`, `ts-headscale: forward --network tailscale reached a service of a peer`. Its paths now include
+  `src/router/**`, `src/cli/cmd/route.rs` and `src/cli/cmd/forward.rs`.
+- Local run (this host, programs of `headscale-tests.sh --fetch` and pkgs.tailscale.com):
+  `POD_TESTKIT_HEADSCALE=required cargo test -p podnet --test ts_headscale`: 3 passed, the six lines
+  printed. The CI run of `ts-headscale.yml` is left to the orchestrator.
+- Not proven: a router with a daemon that is not `Running` against a real node (the fake LocalAPI test
+  covers it).
 
 # T-116: WireGuard: read a wg-quick file into a peer, with optional reserved bytes
 

@@ -7,6 +7,9 @@
 //!   service through the door.
 //! * `podnet pod -x tailscale:SOCK -- curl`: the program reaches the
 //!   service through the tailnet.
+//! * T-115: `podnet route` with a `tailscale:SOCK` network and a group of
+//!   it: `--check` reads the login state, and a door of each reaches the
+//!   service. `podnet forward --network tailscale:SOCK` reaches it too.
 //!
 //! Each test prints one line `ts-headscale: ...` that the workflow
 //! ts-headscale.yml must read, so that a skip cannot pass. The programs are
@@ -53,35 +56,41 @@ impl Drop for Door {
     }
 }
 
-/// Start `podnet net tailscale` on the socket of the peer, with the door on
-/// the unix socket `door`, and wait for its line `podnet: proxy`.
-fn door(socket: &Path, door: &Path) -> Door {
-    let mut child = podnet()
-        .args(["net", "tailscale", "--run-for", "600", "--socket"])
-        .arg(socket)
-        .arg("--listen")
-        .arg(format!("unix:{}", door.display()))
+/// Start `cmd`, and wait for `count` lines of its output that start with
+/// `ready`. Then drain the rest of the output, so that a write never blocks.
+fn started(mut cmd: Command, ready: &str, count: usize) -> Door {
+    let mut child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
-        .expect("podnet net tailscale starts");
+        .expect("podnet starts");
     let out = child.stdout.take().unwrap();
     let mut started = Door(child);
     let mut lines = BufReader::new(out).lines();
-    loop {
+    let mut seen = 0;
+    while seen < count {
         match lines.next() {
-            Some(Ok(line)) if line.starts_with("podnet: proxy") => break,
+            Some(Ok(line)) if line.starts_with(ready) => seen += 1,
             Some(Ok(_)) => continue,
             _ => {
                 let status = started.0.wait().unwrap();
-                panic!("podnet net tailscale ended before its door was up: {status}");
+                panic!("podnet ended before its line {ready:?} came {count} times: {status}");
             }
         }
     }
-    // Drain the rest of the output, so that a write never blocks the door.
     std::thread::spawn(move || for _ in lines {});
-    started.0.stdout = None;
     started
+}
+
+/// Start `podnet net tailscale` on the socket of the peer, with the door on
+/// the unix socket `door`, and wait for its line `podnet: proxy`.
+fn door(socket: &Path, door: &Path) -> Door {
+    let mut cmd = podnet();
+    cmd.args(["net", "tailscale", "--run-for", "600", "--socket"])
+        .arg(socket)
+        .arg("--listen")
+        .arg(format!("unix:{}", door.display()));
+    started(cmd, "podnet: proxy", 1)
 }
 
 /// A connection to the door with a bound on each read.
@@ -189,4 +198,83 @@ fn pod_through_tailscale_reaches_a_service_of_a_peer() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), common::BODY);
     eprintln!("ts-headscale: pod -x tailscale reached a service of a peer");
+}
+
+/// T-115: the tailnet as a network of the router, as the `via` of a door
+/// and as the member of a group, and as the network of a forward.
+#[test]
+fn route_and_forward_through_a_tailnet_network_reach_a_service_of_a_peer() {
+    need_loopback!();
+    let tools = need_headscale!();
+    let net = common::tailnet(&tools);
+    let to = common::reach(&net, common::service());
+    let dir = net.headscale.dir();
+    let socket = net.peer.socket();
+    let (by_net, by_group) = (dir.join("route-net.sock"), dir.join("route-group.sock"));
+    let file = dir.join("router.yml");
+    std::fs::write(
+        &file,
+        format!(
+            "networks:\n  tail: tailscale:{}\n  home: direct\ngroups:\n  g: tail*1\n\
+             doors:\n  - listen: unix:{}\n    via: tail\n  - listen: unix:{}\n    via: g\n",
+            socket.display(),
+            by_net.display(),
+            by_group.display()
+        ),
+    )
+    .unwrap();
+
+    let check = podnet()
+        .args(["route", "--check", "--config"])
+        .arg(&file)
+        .output()
+        .expect("podnet route --check starts");
+    let stdout = String::from_utf8_lossy(&check.stdout);
+    assert!(
+        check.status.success(),
+        "podnet route --check: {}: {stdout}{}",
+        check.status,
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let row = format!(
+        "podnet: route  tailnet tail: socket={} BackendState=Running tailnet=",
+        socket.display()
+    );
+    assert!(
+        stdout.lines().any(|line| line.starts_with(&row)),
+        "no row {row:?} in: {stdout}"
+    );
+    eprintln!("ts-headscale: route --check read the tailnet network as Running");
+
+    let mut cmd = podnet();
+    cmd.args(["route", "--run-for", "600", "--config"])
+        .arg(&file);
+    let _router = started(cmd, "podnet: route  door ", 2);
+    for door in [&by_net, &by_group] {
+        assert_eq!(
+            common::body_of(&socks5(door, to)),
+            common::BODY,
+            "{}",
+            door.display()
+        );
+        assert_eq!(
+            common::body_of(&http_connect(door, to)),
+            common::BODY,
+            "{}",
+            door.display()
+        );
+    }
+    eprintln!(
+        "ts-headscale: route gave a tailnet network and a group of it to a service of a peer"
+    );
+
+    let local = dir.join("forward.sock");
+    let mut cmd = podnet();
+    cmd.args(["forward", "--run-for", "600", "--network"])
+        .arg(format!("tailscale:{}", socket.display()))
+        .arg("-L")
+        .arg(format!("unix:{}={to}", local.display()));
+    let _forward = started(cmd, "podnet: forward  unix:", 1);
+    assert_eq!(common::body_of(&get(connect(&local))), common::BODY);
+    eprintln!("ts-headscale: forward --network tailscale reached a service of a peer");
 }
