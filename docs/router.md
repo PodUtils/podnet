@@ -314,7 +314,10 @@ The probe connects to `health.target` through each member of each group, each `i
 | `window` | 8 | How many passing probe times the floor of `minrtt` reads (0 to 64). |
 | `egress` | none | A map `NETWORK: HOST:PORT=IP`, the egress check of a network (below). |
 
-The values must give K > R > 1 and R > K/2. A member in `cooldown` or `probation` is not up. A group
+The values must give `down_after` > `up_after` > 1 and `up_after` > `down_after` / 2 (K > R > 1 and R >
+K/2). Other values exit 78, and the line names both keys and their values; a value that the file does not give
+is marked `(the default)`, for example `health: down_after 2 and up_after 3 (the default) need down_after >
+up_after > 1 and up_after > down_after / 2`. A member in `cooldown` or `probation` is not up. A group
 with no member that takes flows refuses new flows.
 
 ### Groups of links

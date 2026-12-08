@@ -163,7 +163,7 @@ impl Health {
             timeout: secs("timeout", self.timeout, d.timeout)?,
             rtt_window: self.window.unwrap_or(d.rtt_window),
         };
-        t.check()
+        t.check_given(self.down_after.is_some(), self.up_after.is_some())
             .map_err(|e| anyhow::anyhow!("health: {}", e.text()))?;
         Ok(t)
     }
