@@ -1,0 +1,115 @@
+name: ts-headscale
+
+# The tailscaled sidecar against a stand-in tailnet (T-114): headscale with
+# its embedded DERP server and a CA of the run, and real tailscaled nodes,
+# each a child process of the test on 127.0.0.1 (pod-testkit of
+# PodUtils/podcrates, feature headscale). No Tailscale account.
+#
+# * tests/ts_headscale.rs: podnet net tailscale --socket (SOCKS5 and HTTP
+#   CONNECT to a service of a peer), and podnet pod -x tailscale:SOCK -- curl.
+# * tests/ts_headscale_ssh.rs: podnet net ts-shims with tailscaled --ssh, and
+#   a login of tailscale ssh with a user of no passwd entry.
+#
+# The programs: scripts/ci/headscale-tests.sh --fetch of PodUtils/podcrates
+# at the commit of the tag v0.90.0 (the tag of Cargo.toml), checked by
+# SHA-256 before it runs. It puts the release binary of headscale 0.29.7
+# (checked by its SHA-256) and tailscaled and tailscale of Tailscale's image
+# 1.104.7 (pinned to a digest) in a directory. POD_TESTKIT_HEADSCALE=required
+# makes a skip a failure, and the step must read one line of each test.
+#
+# The plant: the input plant=unknown-key makes the nodes join with a key
+# that headscale does not know (TS_HS_PLANT). Then the run must fail.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ts-headscale.yml"
+      - "Cargo.lock"
+      - "tests/ts_headscale.rs"
+      - "tests/ts_headscale_ssh.rs"
+      - "tests/ts_headscale/**"
+      - "crates/podnet-netns/src/tailscale.rs"
+      - "crates/podnet-vnet/src/tailscale*"
+      - "crates/podnet-vnet/shim/**"
+      - "src/cli/cmd/net/**"
+      - "src/networks/tailscale.rs"
+  workflow_dispatch:
+    inputs:
+      plant:
+        description: "A planted fault that must fail the run (none, unknown-key)"
+        type: choice
+        options: [none, unknown-key]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ts-headscale-${{ github.ref }}-${{ inputs.plant }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  tailnet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: PodUtils/podcrates
+          ref: 5b8b2fda49e7f9c63bb9a4b3d5e05762ee4c000d
+          path: .podcrates
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: headscale, tailscaled and tailscale, pinned
+        run: |
+          set -eu
+          cd .podcrates
+          sha256sum -c - <<'EOF'
+          9bab41b758775c2d178c6e4f83ede9dc88444867c623e8c021f9d4791545d873  scripts/ci/headscale-tests.sh
+          2d8d011f0eecd27b0fc07181a6252204cf2db13546b2db7c6a97332dba7f9a86  scripts/ci/fetch-tool.sh
+          51bd12c3c28466ebe7085517f27ae363f5ddb40ac4d315b1f4807609f59b3ca4  scripts/retry.sh
+          97ecca4eef498f4f4bdca7977c78d628bd1e0df15135b1fd34459a29b581c555  scripts/pull-image.sh
+          EOF
+          sh scripts/ci/headscale-tests.sh --fetch "$RUNNER_TEMP/tailnet"
+      - name: Toolchain
+        run: |
+          sh scripts/retry.sh rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Build
+        run: cargo test --locked -p podnet --test ts_headscale --test ts_headscale_ssh --no-run
+      - name: The sidecar against the stand-in tailnet
+        env:
+          POD_TESTKIT_HEADSCALE: required
+          POD_TESTKIT_HEADSCALE_BIN: ${{ runner.temp }}/tailnet
+          TS_HS_PLANT: ${{ inputs.plant != 'none' && inputs.plant || '' }}
+        run: |
+          set -u
+          log="$RUNNER_TEMP/ts-headscale.log"
+          [ -z "$TS_HS_PLANT" ] || echo "the plant $TS_HS_PLANT is set: this run must fail"
+          if ! cargo test --locked -p podnet --test ts_headscale --test ts_headscale_ssh \
+            -- --nocapture > "$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          cat "$log"
+          for line in \
+            'ts-headscale: net tailscale gave SOCKS5 to a service of a peer' \
+            'ts-headscale: net tailscale gave HTTP CONNECT to a service of a peer' \
+            'ts-headscale: pod -x tailscale reached a service of a peer' \
+            'ts-headscale: ts-shims let tailscale ssh log in with a user of no passwd entry'; do
+            if ! grep -qxF "$line" "$log"; then
+              echo "ts-headscale: the run did not say: $line"
+              exit 1
+            fi
+          done

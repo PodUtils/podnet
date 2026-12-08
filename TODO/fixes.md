@@ -7464,7 +7464,7 @@ documented commands" of the job `test` of `ci.yml`; set the entry `done` when th
 
 ## Done
 
-2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:587` (`net passwd-shim`,
+2026-11-15, eeac027 (the fix). ci 43774698575 on f2d96fc ran the documented block `docs/networks.md:604` (`net passwd-shim`,
 then `ssh-keygen`) in the step "The documented commands": `pass docs/networks.md:337`; `doc-commands: 4 passed, 0 failed,
 0 not run`.
 
@@ -19746,7 +19746,7 @@ grep -n -- '--features release' docs/maintenance.md
 
 ## Done
 
-2026-12-03, the commit of this entry. `docs/maintenance.md:326` (Release, step 0) gives the build of a local binary
+2026-12-03, the commit of this entry. `docs/maintenance.md:327` (Release, step 0) gives the build of a local binary
 for the pass with `--features release`. The binary of the pass is built again from `24c86a9a` with the release
 feature set, and the pass tests the network carriers with it. Check: `grep -n -- '--features release'
 docs/maintenance.md` names the line.
@@ -20310,7 +20310,7 @@ test fails at the first row (`net proxy, SIGTERM: alive after 3 s`).
 
 # T-727: wg serve: an MTU above 9000 starts, and the error names 576 to 65535; the help says 576 to 9000
 
-**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:196`: 576 to 9000.
+**Source:** GitHub #862 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet wg serve --config FILE` with `MTU = 9001` or `10000` starts; `MTU = 100` exits 64 with `MTU "100" is not a number from 576 to 65535`. The help of `wg serve` and `docs/networks.md:213`: 576 to 9000.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3

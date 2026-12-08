@@ -20462,6 +20462,23 @@ A host whose outbound traffic is limited to port 443 starts `tailscaled`
 with `TS_FORCE_NOISE_443=true`. Without it, the control connection tries port
 80 first, and a middlebox can accept that connection and stall.
 
+The workflow `ts-headscale.yml` tests the sidecar against real `tailscaled` nodes with no Tailscale account
+(T-114). The stand-in tailnet is `headscale::Tailnet` of `pod-testkit` (PodUtils/podcrates, feature
+`headscale`): headscale with its embedded DERP server and a CA of the run, a target node with Tailscale SSH and
+a peer node, each a child process on 127.0.0.1. `tests/ts_headscale.rs` runs `net tailscale --socket` (SOCKS5
+and HTTP CONNECT) and `pod -x tailscale:SOCK -- curl` to a service of the peer. `tests/ts_headscale_ssh.rs`
+runs `net ts-shims` with `tailscaled --ssh`: `tailscale ssh` logs in with a name that `/etc/passwd` does not
+have. Get the pinned programs with `scripts/ci/headscale-tests.sh --fetch DIR` of podcrates, then run:
+
+```sh
+POD_TESTKIT_HEADSCALE=required POD_TESTKIT_HEADSCALE_BIN=DIR \
+  cargo test -p podnet --test ts_headscale --test ts_headscale_ssh
+```
+
+With no programs, the tests skip; `POD_TESTKIT_HEADSCALE=required` makes a skip a failure.
+`TS_HS_PLANT=unknown-key` (the input `plant` of the workflow) joins the nodes with a key that headscale does
+not know: each test must fail.
+
 `net socksify --cidr ROUTE` routes only the listed destinations to the door
 (repeatable: `tailnet`, `ADDR`, `ADDR/BITS`, `IPV4:PORT` or `[IPV6]:PORT`),
 for example a client with the fixed origin `127.0.0.1:3000`. `net shim

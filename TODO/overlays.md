@@ -13,7 +13,7 @@ code is `pod-ts` of `PodUtils/podcrates`. Sources: `docs/research/podnet/podssh.
 **Milestone:** M8
 **Priority:** P2
 **Effort:** M
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -46,13 +46,10 @@ The owner, 2026-11-05 (`docs/decisions.md`, Shared crates): the shared crates of
 ## Prove
 
 ```sh
+POD_TESTKIT_HEADSCALE=required POD_TESTKIT_HEADSCALE_BIN=DIR cargo test -p podnet --test ts_headscale --test ts_headscale_ssh
 gh workflow run ts-headscale.yml
 gh workflow run ts-headscale.yml -f plant=unknown-key   # must fail
 ```
-
-## Blocker
-
-A shared headscale harness in podcrates (COORD-130, #760): `pod-testkit` of `v0.85.0` has none, and podnet copies no script of podssh.
 
 ## Start condition
 
@@ -63,6 +60,39 @@ The shared crate that this entry reads has a release in `PodUtils/podcrates` (T-
 2026-11-05, podnet copies no file of podssh (`docs/decisions.md`, Shared crates). The harness is a script and a
 workflow, not a crate: the shared crate that holds it is not known (`pod-testkit` is the candidate).
 Ask the podcrates session before the work. The Premise lists the harness of podssh as a reading.
+
+2026-12-08, the Start condition holds. podcrates v0.88.0 answered COORD-130 (#760): `pod-testkit` has the
+feature `headscale` (`headscale::Tailnet`, `Headscale`, `Node`, `need_headscale!`) and
+`headscale-tests.sh --fetch DIR` (in its `scripts/ci`). podnet takes podcrates v0.90.0. The Blocker is removed.
+
+2026-12-08, measured with tailscaled 1.104.7: Tailscale SSH refuses a login name that is not `root` with the
+uid 0 ("tailnet policy does not permit you to SSH as user"). Under root, the test of `net ts-shims` gives the
+synthetic user the uid 65534. As a user that is not root, it gives the uid of the process.
+`Headscale::unknown_key` of `pod-testkit` v0.90.0 makes a key that `tailscale up` refuses as too short
+("key too short, expected at least 77 chars after prefix, got 48"), before headscale reads it. The plant
+fails, but at the parse of the key.
+
+## Done
+
+Done so far: 2026-12-08, commit COMMIT (steps 1, 2 and 3; the CI run is left).
+
+- Step 1: the dev-dependency `pod-testkit` takes the feature `headscale`. The workflow
+  `.github/workflows/ts-headscale.yml` checks out PodUtils/podcrates at `5b8b2fd` (the tag v0.90.0), checks
+  the SHA-256 of its `headscale-tests.sh` and of the three scripts it calls, and runs it with
+  `--fetch`. It runs the tests with `POD_TESTKIT_HEADSCALE=required`, and reads one line of each test.
+- Step 2: `tests/ts_headscale.rs` (`net tailscale --socket`: SOCKS5 and HTTP CONNECT; `pod -x tailscale:SOCK
+  -- curl`) and `tests/ts_headscale_ssh.rs` (`net ts-shims` with `tailscaled --ssh`, a login of `tailscale
+  ssh` with a name of no passwd entry).
+- Step 3: the input `plant=unknown-key` of the workflow sets `TS_HS_PLANT=unknown-key`: the nodes join with
+  `Headscale::unknown_key`, and each test fails.
+- Local run on 2026-12-08 (root, in a container; headscale 0.29.7 from `--fetch`, tailscaled 1.104.7 from
+  the release archive of pkgs.tailscale.com, as this host has no docker daemon): `cargo test -p podnet --test
+  ts_headscale --test ts_headscale_ssh` with `POD_TESTKIT_HEADSCALE=required`: 3 passed. With
+  `TS_HS_PLANT=unknown-key`: 2 of 2 failed. With no programs: 3 skipped as passed. Control: with no shims in
+  the `PATH` of the target, the login of `tailscale ssh` fails.
+- Left: the CI run. `gh workflow run ts-headscale.yml` must pass, and
+  `gh workflow run ts-headscale.yml -f plant=unknown-key` must fail. Then set the entry to `done` with the
+  run ids, and close #760 through the record.
 
 # T-115: The tailnet as a network of the registry and of the router
 
@@ -113,6 +143,10 @@ waits for T-114.
 2026-11-12, steps 1 and 2 are done (see Done). Step 3 (the test in the harness of T-114) is left.
 
 2026-11-26: step 3 waits for the shared headscale harness of T-114 (COORD-130, #760).
+
+2026-12-08: T-114 has the harness (`tests/ts_headscale.rs`, `ts-headscale.yml`). Its test of `pod -x
+tailscale:SOCK` uses the spec of the registry. Step 3 (a test of `--via`, `--net` of the router or a group in
+the harness) can start; it waits for the first CI run of T-114.
 
 ## Done
 
