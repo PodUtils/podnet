@@ -644,6 +644,12 @@ directory) and `instances` (array). Each instance has these keys:
 | `restarts` | number |
 | `log` | string (a path) |
 | `ready` | object or null (the ready document) |
+| `url` | string or null (`url` of the ready document) |
+| `listen` | string or null (`listen` of the ready document) |
+| `listens` | array of strings (`listens` of the ready document, or `[]`) |
+
+Each instance of `podnet status` has the same keys except `args`, `cwd`,
+`started` and `ready`.
 
 ### `podnet doctor --json`
 

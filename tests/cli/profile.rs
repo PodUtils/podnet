@@ -206,6 +206,8 @@ fn connector_profile_is_pinned() {
             "args",
             "command",
             "cwd",
+            "listen",
+            "listens",
             "log",
             "name",
             "pid",
@@ -213,7 +215,8 @@ fn connector_profile_is_pinned() {
             "restarts",
             "started",
             "state",
-            "supervisor"
+            "supervisor",
+            "url"
         ]
     );
     for key in top.iter().chain(&item_keys) {
