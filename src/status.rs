@@ -438,18 +438,24 @@ fn instances() -> Value {
     )
 }
 
-/// One instance of [`instances`].
-fn instance(record: &crate::instances::Record) -> Value {
+/// One instance of `instances`: the keys of `podnet ps --json`
+/// (GitHub #993) with the endpoint of the ready document at the top
+/// level: `url`, `listen` and `listens`, as each ready document has them.
+/// `podnet ps --json` builds each instance from this record too.
+pub fn instance(record: &crate::instances::Record) -> Value {
     let ready = |key: &str| record.ready.as_ref().and_then(|d| d.get(key));
-    let at = ready("url")
-        .filter(|u| !u.is_null())
-        .or_else(|| ready("listen"))
-        .cloned();
+    let endpoint = |key: &str, none: Value| ready(key).cloned().unwrap_or(none);
     let mut doc = json!({
         "name": record.name,
         "state": record.state,
         "pid": record.pid,
-        "at": at,
+        "supervisor": record.supervisor,
+        "command": record.command,
+        "restarts": record.restarts,
+        "log": record.log,
+        "url": endpoint("url", Value::Null),
+        "listen": endpoint("listen", Value::Null),
+        "listens": endpoint("listens", json!([])),
     });
     // T-140: `warp proxy` writes them; other commands have none.
     for key in ["data_path", "last_probe"] {
@@ -554,7 +560,7 @@ mod tests {
             ..Default::default()
         };
         let doc = instance(&record);
-        assert_eq!(doc["at"], "unix:/r/warp.sock");
+        assert_eq!(doc["listen"], "unix:/r/warp.sock");
         assert!(doc.get("data_path").is_none(), "{doc}");
         crate::warp::live::instance::amend(
             &mut record,

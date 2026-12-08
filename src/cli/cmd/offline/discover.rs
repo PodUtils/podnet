@@ -89,7 +89,12 @@ fn announce(args: AnnounceArgs) -> Result<()> {
 }
 
 fn listen(args: ListenArgs) -> Result<()> {
-    let heard = mdns::listen(&args.bind, Duration::from_secs(args.timeout))?;
+    // GitHub #983: a stop signal ends the listen as its timeout does, and
+    // the summary prints.
+    let stop = crate::cli::signals::armed_stop();
+    let heard = mdns::listen(&args.bind, Duration::from_secs(args.timeout), &|| {
+        *stop.borrow()
+    })?;
     let peers = heard.discovery.peers();
     if args.json {
         let rows: Vec<serde_json::Value> = peers

@@ -44,17 +44,78 @@ pub(crate) enum AgentCommand {
 /// a detached start), with its stderr on this stderr.
 pub(crate) fn run_self_json(args: &[String]) -> Result<serde_json::Value> {
     let exe = std::env::current_exe()?;
-    let out = std::process::Command::new(exe)
+    run_json(&exe, args, &label_of(args))
+}
+
+/// `podnet` and the command words of `args` (the words before the first
+/// option): `podnet warp up`.
+fn label_of(args: &[String]) -> String {
+    let words: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .take_while(|w| !w.starts_with('-'))
+        .collect();
+    format!("podnet {}", words.join(" "))
+}
+
+/// Run `program ARGS` and give its last line of stdout as JSON. Each line
+/// of its stderr goes to this stderr as it comes, except the error lines
+/// (`podnet: ...`): they come at the end. On a failure (GitHub #992), the
+/// last error line is the cause in the error, not a second line, and the
+/// error says the code once: `LABEL failed (exit 69): CAUSE`.
+fn run_json(program: &std::path::Path, args: &[String], label: &str) -> Result<serde_json::Value> {
+    use std::io::BufRead as _;
+    let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::inherit())
-        .output()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    if !out.status.success() {
-        bail!("podnet {} exited {}", args.join(" "), out.status);
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .with_context(|| format!("{label}: the start"))?;
+    let stderr = child.stderr.take().context("the stderr of the child")?;
+    let errors = std::thread::spawn(move || {
+        let mut errors = Vec::new();
+        for line in std::io::BufReader::new(stderr).lines() {
+            let Ok(line) = line else { break };
+            if line.starts_with("podnet: ") {
+                errors.push(line);
+            } else {
+                eprintln!("{line}");
+            }
+        }
+        errors
+    });
+    let mut text = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        use std::io::Read as _;
+        let _ = stdout.read_to_string(&mut text);
+    }
+    let status = child.wait()?;
+    let mut errors = errors.join().unwrap_or_default();
+    let cause = if status.success() { None } else { errors.pop() };
+    for line in &errors {
+        eprintln!("{line}");
+    }
+    if !status.success() {
+        bail!("{}", failure_line(label, status, cause.as_deref()));
     }
     let last = text.lines().last().unwrap_or("");
-    serde_json::from_str(last).with_context(|| format!("the output of podnet {}", args.join(" ")))
+    serde_json::from_str(last).with_context(|| format!("the output of {label}"))
+}
+
+/// The line of a child that failed: the code (or the signal) once, then
+/// its last error line with no `podnet: ` before it.
+fn failure_line(label: &str, status: std::process::ExitStatus, cause: Option<&str>) -> String {
+    use std::os::unix::process::ExitStatusExt as _;
+    let how = match (status.code(), status.signal()) {
+        (Some(code), _) => format!("exit {code}"),
+        (None, Some(signal)) => format!("killed by signal {signal}"),
+        (None, None) => "no exit code".to_string(),
+    };
+    match cause.map(|c| c.trim_start_matches("podnet: ").trim()) {
+        Some(cause) if !cause.is_empty() => format!("{label} failed ({how}): {cause}"),
+        _ => format!("{label} failed ({how}); its stderr has no cause"),
+    }
 }
 
 /// `podnet agent up`, `down` and `status`.
@@ -90,10 +151,9 @@ pub(crate) async fn agent(command: AgentCommand) -> Result<()> {
                 }
                 match run_self_json(&args) {
                     Ok(d) => warp_doc = d,
-                    Err(err) => {
-                        eprintln!("podnet: agent up: podnet warp up failed: {err:#}");
-                        doc["warp_error"] = format!("{err:#}").into();
-                    }
+                    // GitHub #992: the cause is in warp_error and in the
+                    // one error line at the end, not in a line here too.
+                    Err(err) => doc["warp_error"] = format!("{err:#}").into(),
                 }
             }
             let mut exposed = Vec::new();
@@ -162,7 +222,7 @@ pub(crate) async fn agent(command: AgentCommand) -> Result<()> {
                 // Issue 97: do not give the command that just failed as advice.
                 advice.retain(|line| !line.contains("podnet warp up"));
                 advice.push(format!(
-                    "podnet warp up failed ({err}); see podnet net doctor, and use podnet warp run -- CMD for one program"
+                    "{err}; see podnet doctor, and use podnet warp run -- CMD for one program"
                 ));
             }
             // Issue 117: say what --persist changed.
@@ -180,10 +240,12 @@ pub(crate) async fn agent(command: AgentCommand) -> Result<()> {
             let doc = podnet::status::stamped(doc);
             println!("{doc}");
             // Issue 97: WARP was needed and did not start: not a success.
-            if warp_wanted && !doc["warp_error"].is_null() {
+            if let Some(err) = doc["warp_error"].as_str().filter(|_| warp_wanted) {
                 return Err(podnet::exit::fault(
                     Fault::Unavailable,
-                    anyhow::anyhow!("agent up: WARP was needed, and podnet warp up failed"),
+                    anyhow::anyhow!(
+                        "agent up: WARP was needed, and {err}; podnet doctor shows each probe"
+                    ),
                 ));
             }
             // Issue 173: an expose that failed is not a success.
@@ -249,6 +311,40 @@ pub(crate) fn agent_commands(warp: bool, warp_tcp: bool) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use clap::Parser as _;
+
+    /// GitHub #992: a child that fails gives one line with its code (or
+    /// its signal) once and its last error line as the cause.
+    #[test]
+    fn run_self_json_names_the_code_once_and_the_cause() {
+        let sh = std::path::Path::new("/bin/sh");
+        // The script of the stand-in child, and the error line.
+        let rows = [
+            (
+                "echo 'podnet: a log' >&2; echo 'podnet: the WARP API does not answer' >&2; exit 69",
+                "podnet warp up failed (exit 69): the WARP API does not answer",
+            ),
+            (
+                "echo 'podnet: --port: bad' >&2; exit 78",
+                "podnet warp up failed (exit 78): --port: bad",
+            ),
+            (
+                "kill -9 $$",
+                "podnet warp up failed (killed by signal 9); its stderr has no cause",
+            ),
+        ];
+        for (script, want) in rows {
+            let args = vec!["-c".to_string(), script.to_string()];
+            let err = super::run_json(sh, &args, "podnet warp up").unwrap_err();
+            let line = format!("{err:#}");
+            assert_eq!(line, want, "{script}");
+            assert!(!line.contains("exit status"), "{line}");
+        }
+        let args = vec!["-c".to_string(), "echo '{\"a\": 1}'".to_string()];
+        let doc = super::run_json(sh, &args, "podnet warp up").unwrap();
+        assert_eq!(doc["a"], 1);
+        let words: Vec<String> = ["warp", "up", "--port", "40000"].map(String::from).to_vec();
+        assert_eq!(super::label_of(&words), "podnet warp up");
+    }
 
     #[test]
     fn agent_status_accepts_json_flag() {

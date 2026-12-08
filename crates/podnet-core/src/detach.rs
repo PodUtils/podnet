@@ -457,7 +457,7 @@ fn start_inner(command: &str, options: &Options) -> Result<i32> {
     let secrets = instances::secrets_of(&vars);
     // The hash leaves out the options of --detach itself: a second start
     // with another --ready-timeout is the same instance.
-    let hashed = without_detach_options(&args);
+    let hashed = without_detach_options(&args, command);
     let hash = instances::hash_of(&hashed, &secrets);
     let name = match &options.name {
         Some(name) => name.clone(),
@@ -478,7 +478,8 @@ fn start_inner(command: &str, options: &Options) -> Result<i32> {
             return Err(fault(
                 Fault::Unavailable,
                 anyhow::anyhow!(
-                    "the instance {name} runs with other arguments; use --replace, or another --name"
+                    "the instance {name} runs with other arguments; use --replace, or another {}",
+                    name_flag(command)
                 ),
             ));
         }
@@ -500,22 +501,33 @@ fn start_inner(command: &str, options: &Options) -> Result<i32> {
     bail!("podnet could not run itself again: {}", tried.join("; "))
 }
 
-/// The arguments with no `--detach`, `--name`, `--ready-timeout`,
-/// `--replace` or `--no-restart` (and their values). The words after `--`
-/// (a program and its arguments) stay.
-pub fn without_detach_options(args: &[String]) -> Vec<String> {
-    strip(args, &["--detach", "--replace", "--no-restart"])
+/// The flag of the instance name of `command` (GitHub #987): `--instance`
+/// where the command has its own `--name` (`forward`: a name of a host;
+/// `cover`: the name of the site), else `--name`.
+pub fn name_flag(command: &str) -> &'static str {
+    match command {
+        "forward" | "cover" => "--instance",
+        _ => "--name",
+    }
 }
 
-/// The arguments for an autostart entry (issue 265): no `--detach`,
-/// `--name`, `--ready-timeout` or `--no-restart`. The entry runs in the
-/// foreground under its service manager. `--replace` stays: `connect`
-/// uses it for its own socket.
-pub fn without_start_options(args: &[String]) -> Vec<String> {
-    strip(args, &["--detach", "--no-restart"])
+/// The arguments of `command` with no `--detach`, the instance name (its
+/// [`name_flag`]), `--ready-timeout`, `--replace` or `--no-restart` (and
+/// their values). The words after `--` (a program and its arguments) stay.
+pub fn without_detach_options(args: &[String], command: &str) -> Vec<String> {
+    strip(args, &["--detach", "--replace", "--no-restart"], command)
 }
 
-fn strip(args: &[String], flags: &[&str]) -> Vec<String> {
+/// The arguments for an autostart entry (issue 265): no `--detach`, the
+/// instance name, `--ready-timeout` or `--no-restart`. The entry runs in
+/// the foreground under its service manager. `--replace` stays: `connect`
+/// uses it for its own socket. The `--name` of `forward` and `cover` stays.
+pub fn without_start_options(args: &[String], command: &str) -> Vec<String> {
+    strip(args, &["--detach", "--no-restart"], command)
+}
+
+fn strip(args: &[String], flags: &[&str], command: &str) -> Vec<String> {
+    let name = name_flag(command);
     let mut out = Vec::new();
     let mut skip = false;
     for (i, arg) in args.iter().enumerate() {
@@ -530,7 +542,7 @@ fn strip(args: &[String], flags: &[&str]) -> Vec<String> {
         let flag = arg.split('=').next().unwrap_or("");
         match flag {
             f if flags.contains(&f) => {}
-            "--name" | "--ready-timeout" => skip = !arg.contains('='),
+            f if f == name || f == "--ready-timeout" => skip = !arg.contains('='),
             _ => out.push(arg.clone()),
         }
     }

@@ -185,9 +185,10 @@ pub struct Heard {
     pub records: usize,
 }
 
-/// Listen on `bind` for `timeout`. The group is joined when `bind` names
-/// the wildcard address or the group itself.
-pub fn listen(bind: &str, timeout: Duration) -> anyhow::Result<Heard> {
+/// Listen on `bind` for `timeout`, or until `stop` gives true (a stop
+/// signal, GitHub #983). The group is joined when `bind` names the
+/// wildcard address or the group itself.
+pub fn listen(bind: &str, timeout: Duration, stop: &dyn Fn() -> bool) -> anyhow::Result<Heard> {
     let bind: SocketAddr = bind
         .parse()
         .map_err(|e| anyhow::anyhow!("{bind}: the bind address is not IP:PORT: {e}"))?;
@@ -205,7 +206,7 @@ pub fn listen(bind: &str, timeout: Duration) -> anyhow::Result<Heard> {
     let mut packet = vec![0u8; 9000];
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
+        if left.is_zero() || stop() {
             break;
         }
         socket.set_read_timeout(Some(left.min(Duration::from_millis(200))))?;
@@ -221,7 +222,11 @@ pub fn listen(bind: &str, timeout: Duration) -> anyhow::Result<Heard> {
             Err(e)
                 if matches!(
                     e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        // A stop signal interrupts the read: the loop
+                        // checks the stop.
+                        | std::io::ErrorKind::Interrupted
                 ) => {}
             Err(e) => return Err(e.into()),
         }

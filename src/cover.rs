@@ -588,11 +588,14 @@ pub async fn serve(
 }
 
 /// Bind `address` and serve `cover` with the certificate of the two files.
+/// `bound` gets the bound address once the listener is up (the ready
+/// document of `--detach`, GitHub #987).
 pub async fn run(
     address: SocketAddr,
     cert_pem: Vec<u8>,
     key_pem: Vec<u8>,
     cover: Arc<Cover>,
+    bound: impl FnOnce(SocketAddr),
 ) -> anyhow::Result<()> {
     let provider = Arc::new(crate::net::tls_provider());
     let acceptor =
@@ -602,6 +605,7 @@ pub async fn run(
         .await
         .with_context(|| format!("the cover listener at {address}"))
         .map_err(crate::net::bind_fault)?;
+    bound(listener.local_addr().unwrap_or(address));
     serve(listener, acceptor, cover)
         .await
         .map_err(|e| exit::fault(Fault::Unavailable, anyhow!("the cover listener: {e}")))

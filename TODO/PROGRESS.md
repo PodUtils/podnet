@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 791 entries: 15 open, 4 partial, 15 blocked, 757 done.
+`TODO/INDEX.md` holds 791 entries: 6 open, 4 partial, 15 blocked, 766 done.
 
 ## State
 
@@ -56,8 +56,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
 2. **M5, the fixes:** each entry of the black-box QA passes of `0.4.0-beta.22` (GitHub #831 to #863) and of
    `0.4.0-beta.23` (GitHub #874 to #880) and of `0.4.0-beta.24` (GitHub #914 to #949) is done. The current work is the
-   QA pass of `0.4.0-beta.25` (GitHub #979 to #993, T-821 to T-835), P1 first: T-824 and T-825 (a stop signal), then the
-   P2 entries, then T-831, T-833 (P3). Every
+   QA pass of `0.4.0-beta.25` (GitHub #979 to #993). Nine of its entries are done (the stop signals,
+   the detach of forward, the keys of status). What stays: T-822, T-823, T-827, T-828, T-832 (P2), then T-833 (P3). Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence in `live`). Each TLS path gives 78 and the line of the roots file;
    `trust::roots_fault` is removed.
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of

@@ -63,7 +63,8 @@ name, the address, the port and the key. `--repeat` sends it more than once, bec
 
 `discover listen [--bind IP:PORT] [--timeout SECONDS] [--json]` hears the announcements for the time (5 s by default),
 verifies each signature, and prints `NAME ADDRESS:PORT KEY` for each peer that verifies. The JSON document has `peers`,
-`records` (each packet that carried a record) and `ignored` (each record whose signature did not verify). A wildcard bind
+`records` (each packet that carried a record) and `ignored` (each record whose signature did not verify). Ctrl-C or SIGTERM ends the listen as the timeout does:
+the peers and the summary print, and the exit code is 0. A wildcard bind
 joins the group. A record whose name, address, port or key was changed after signing does not verify: it is counted in
 `ignored` and is not a peer. The test `a_listener_takes_the_signed_record_and_ignores_a_changed_one` sends one good
 record and one record with a changed port, and reads one peer and at least one ignored record.

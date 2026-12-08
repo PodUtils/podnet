@@ -19,7 +19,9 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
 ```
 
 * `-L, --local LISTEN=HOST:PORT` is repeatable. `LISTEN` is `PORT` (on 127.0.0.1), `ADDR:PORT`,
-  `tcp://ADDR:PORT` or `unix:/PATH`.
+  `tcp://ADDR:PORT` or `unix:/PATH`. The port 0 (`-L 0=HOST:PORT`, `-L udp:0=HOST:PORT`) takes a free port, and the
+  line of the forward shows the bound port. Two rules on one listener (the same address and port, or the same socket)
+  exit 64 before any bind. A TCP and a UDP rule can share a port.
 * `-L LISTEN=peer:FINGERPRINT/SERVICE` opens one stream of a link to a peer for each accepted connection, and asks the peer
   for its service (see "A service of a peer" below). It carries TCP only.
 * `--network SPEC` selects the network (see [egress.md](egress.md)): `direct`, a proxy URL, `relay` or
@@ -41,6 +43,9 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
   network, use the router ([router.md](router.md), "Doors" and `resolvers`).
 * `--run-for SECONDS` stops that time after the start of the command; a start that is not done then exits 124
   ([cli.md](cli.md)).
+* `--detach` runs the forwards in the background ([background.md](background.md)): `podnet forward -L 0=HOST:PORT
+  --detach --instance f1` prints the ready document with each bound listener in `listens`. The instance name is
+  `--instance NAME`, because `--name` is a name of a host. `podnet ps`, `logs`, `wait` and `stop` manage it.
 
 ### Names for a client that takes only HOST:PORT
 

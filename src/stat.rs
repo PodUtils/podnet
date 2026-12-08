@@ -194,18 +194,28 @@ impl Default for Options {
     }
 }
 
+/// Check the values of `options` before the peer resolves (GitHub #984):
+/// a bad `--count`, `--size` or `--rate` is a usage fault (exit 64).
+pub fn check(options: &Options) -> anyhow::Result<()> {
+    let line = if options.count == 0 {
+        "--count: the count is 1 or more".to_string()
+    } else if options.size == 0 || options.size > MAX_SIZE {
+        format!("--size: the size is 1 to {MAX_SIZE} bytes")
+    } else if options.rate_bps == 0 {
+        "--rate: the rate is 1 bit/s or more".to_string()
+    } else {
+        return Ok(());
+    };
+    Err(crate::exit::fault(
+        crate::exit::Fault::Usage,
+        anyhow::anyhow!(line),
+    ))
+}
+
 /// Measure `options.peer`. Each packet is paced by `rate_bps`, and the peer
 /// times its arrival.
 pub fn run(options: &Options) -> anyhow::Result<Capture> {
-    if options.count == 0 {
-        anyhow::bail!("the count is 1 or more");
-    }
-    if options.size == 0 || options.size > MAX_SIZE {
-        anyhow::bail!("the size is 1 to {MAX_SIZE} bytes");
-    }
-    if options.rate_bps == 0 {
-        anyhow::bail!("the rate is 1 bit/s or more");
-    }
+    check(options)?;
     let addr = resolve(&options.peer)?;
     // EGRESS-3 and EGRESS-4: the peer is a destination of the policy,
     // checked before the datagram socket is bound.
@@ -446,13 +456,33 @@ pub fn disagreement_of(peer_bps: Option<f64>, sender_bps: Option<f64>) -> Option
 }
 
 /// Serve as the peer: timestamp each request and return its arrival and
-/// processing time. Runs until the process ends.
-pub fn serve(addr: &str) -> anyhow::Result<()> {
+/// processing time. Prints the bound address (`podnet: stat peer UDP
+/// ADDR`), and runs until `stop` gives true (GitHub #982: a stop signal
+/// ends it with exit 0). `stop` is read at each request and at least each
+/// 200 ms.
+pub fn serve(addr: &str, stop: &dyn Fn() -> bool) -> anyhow::Result<()> {
     // egress-exempt: a listener that answers the measurement peer
-    let socket = UdpSocket::bind(addr).map_err(|e| anyhow::anyhow!("{addr}: {e}"))?;
+    let socket = UdpSocket::bind(addr).map_err(|e| {
+        let fault = if e.kind() == std::io::ErrorKind::InvalidInput {
+            crate::exit::Fault::Usage
+        } else {
+            crate::exit::Fault::Unavailable
+        };
+        crate::exit::fault(fault, anyhow::anyhow!("--serve {addr}: {e}"))
+    })?;
+    socket
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .map_err(|e| anyhow::anyhow!("the read limit: {e}"))?;
+    let bound = socket
+        .local_addr()
+        .map_err(|e| anyhow::anyhow!("{addr}: {e}"))?;
+    println!("podnet: stat peer UDP {bound}");
     let start = Instant::now();
     let mut buf = vec![0u8; MAX_SIZE + 128];
     loop {
+        if stop() {
+            return Ok(());
+        }
         let Ok((n, from)) = socket.recv_from(&mut buf) else {
             continue;
         };
@@ -543,6 +573,59 @@ fn float(value: Option<f64>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GitHub #984: each bad value of `--count`, `--size` or `--rate` is a
+    /// usage fault (exit 64) that names its flag, before the peer resolves.
+    #[test]
+    fn a_bad_value_is_a_usage_fault() {
+        let base = Options {
+            peer: "noport".into(),
+            ..Options::default()
+        };
+        let rows: [(&str, Options); 5] = [
+            (
+                "--count",
+                Options {
+                    count: 0,
+                    ..base.clone()
+                },
+            ),
+            (
+                "--size",
+                Options {
+                    size: 0,
+                    ..base.clone()
+                },
+            ),
+            (
+                "--size",
+                Options {
+                    size: MAX_SIZE + 1,
+                    ..base.clone()
+                },
+            ),
+            (
+                "--size",
+                Options {
+                    size: 100_000,
+                    ..base.clone()
+                },
+            ),
+            (
+                "--rate",
+                Options {
+                    rate_bps: 0,
+                    ..base.clone()
+                },
+            ),
+        ];
+        for (flag, options) in rows {
+            let err = run(&options).unwrap_err();
+            assert_eq!(crate::exit::code_of(&err), 64, "{flag}: {err:#}");
+            assert!(format!("{err:#}").starts_with(flag), "{flag}: {err:#}");
+        }
+        assert!(check(&base).is_ok());
+    }
 
     /// STAT-2: a peer and a sender that differ by more than 5 percent are a
     /// disagreement, not an average.

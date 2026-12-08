@@ -16,9 +16,54 @@ fn the_detach_options_are_not_in_the_hash() {
     .map(|s| s.to_string())
     .collect();
     assert_eq!(
-        without_detach_options(&args),
+        without_detach_options(&args, "tunnel"),
         vec!["tunnel", "--port", "3000"]
     );
+}
+
+/// GitHub #987: `forward` and `cover` have their own `--name`, and their
+/// instance name is `--instance`. The hash and the autostart entry keep
+/// the own `--name` and drop the instance name.
+#[test]
+fn the_instance_flag_of_each_command_is_stripped() {
+    let words = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // The command, its arguments, the arguments with no detach options.
+    let rows: [(&str, &[&str], &[&str]); 3] = [
+        (
+            "forward",
+            &[
+                "forward",
+                "--name",
+                "db=h:5432",
+                "--instance",
+                "f1",
+                "--detach",
+            ],
+            &["forward", "--name", "db=h:5432"],
+        ),
+        (
+            "cover",
+            &["cover", "--name=site", "--instance=c1", "--detach"],
+            &["cover", "--name=site"],
+        ),
+        (
+            "net proxy",
+            &["net", "proxy", "--name", "p1", "--detach"],
+            &["net", "proxy"],
+        ),
+    ];
+    for (command, args, kept) in rows {
+        assert_eq!(
+            without_detach_options(&words(args), command),
+            words(kept),
+            "{command}"
+        );
+        assert_eq!(
+            without_start_options(&words(args), command),
+            words(kept),
+            "{command}"
+        );
+    }
 }
 
 #[test]

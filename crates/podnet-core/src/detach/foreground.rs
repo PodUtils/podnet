@@ -65,7 +65,7 @@ pub fn register(name: &str, command: &str) -> Result<()> {
         supervisor: None,
         started: instances::now(),
         command: command.to_string(),
-        hash: instances::hash_of(&without_detach_options(&args), &secrets),
+        hash: instances::hash_of(&without_detach_options(&args, command), &secrets),
         args,
         cwd: std::env::current_dir()
             .map(|d| d.display().to_string())

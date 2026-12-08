@@ -241,10 +241,12 @@ fn main() {
             std::process::exit(podnet::exit::USAGE);
         }
         // Issue 209: --name with no --detach registers this process.
+        // GitHub #987: forward and cover name it with --instance.
+        let flag = podnet::detach::name_flag(command.as_deref().unwrap_or_default());
         match &detach.name {
             Some(name) => {
                 if let Err(err) = podnet::instances::check_name(name) {
-                    eprintln!("podnet: --name: {}", podnet::exit::text(&err));
+                    eprintln!("podnet: {flag}: {}", podnet::exit::text(&err));
                     std::process::exit(podnet::exit::USAGE);
                 }
                 if let Err(err) =
@@ -252,7 +254,7 @@ fn main() {
                 {
                     // T-712: the class of the error gives the code (a name in
                     // use is 69); an error with no class stays 75.
-                    eprintln!("podnet: --name: {}", podnet::exit::text(&err));
+                    eprintln!("podnet: {flag}: {}", podnet::exit::text(&err));
                     let code = podnet::exit::code_of(&err);
                     std::process::exit(match code {
                         podnet::exit::FAILURE => podnet::detach::TEMPFAIL,
@@ -261,7 +263,7 @@ fn main() {
                 }
             }
             None if detach.no_restart => {
-                eprintln!("podnet: --no-restart needs --detach or --name");
+                eprintln!("podnet: --no-restart needs --detach or {flag}");
                 std::process::exit(podnet::exit::USAGE);
             }
             None => {}

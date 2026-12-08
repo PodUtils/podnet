@@ -82,9 +82,16 @@ pub(crate) fn command_args(mut args: Vec<String>, what: &str) -> Result<Vec<Stri
     }
     // Issue 265: an entry with --detach forked at each boot, and its
     // service manager saw the parent end.
-    let kept = podnet::detach::without_start_options(&args);
+    let argv: Vec<String> = std::iter::once("podnet".to_string())
+        .chain(args.iter().cloned())
+        .collect();
+    let command = crate::cli::argv::command_name(&argv).unwrap_or_default();
+    let kept = podnet::detach::without_start_options(&args, &command);
     if kept != args {
-        eprintln!("podnet: {what}: --detach, --name, --ready-timeout and --no-restart are removed; the command runs in the foreground");
+        eprintln!(
+            "podnet: {what}: --detach, {}, --ready-timeout and --no-restart are removed; the command runs in the foreground",
+            podnet::detach::name_flag(&command)
+        );
         args = kept;
     }
     if let Err(err) = Cli::try_parse_from(std::iter::once("podnet".to_string()).chain(args.clone()))

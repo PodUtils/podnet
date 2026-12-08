@@ -8,6 +8,7 @@ use podnet::exit::{Fault, ResultExt};
 use podnet::network::{Addressing, Ctx, Dial, Network as _, Target};
 use podnet_netns::listen::ProxyListen;
 
+use crate::cli::opts::InstanceDetachArgs;
 use crate::cli::signals::sleep_or_signal;
 
 #[derive(Args, Debug)]
@@ -72,6 +73,8 @@ pub(crate) struct ForwardArgs {
     /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     run_for: Option<u64>,
+    #[command(flatten)]
+    pub(crate) detach: InstanceDetachArgs,
 }
 
 /// Run the forwards until a signal or --run-for.
@@ -112,6 +115,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
         .map(|spec| podnet::forwards::Rule::parse(&spec))
         .collect::<Result<Vec<_>>>()
         .fault(Fault::Usage)?;
+    podnet::forwards::check_listens(&rules).fault(Fault::Usage)?;
     let dial: Arc<dyn Dial> = match &args.network {
         Some(spec) => {
             let network = podnet::networks::parse(spec)
@@ -133,10 +137,13 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
         None => podnet::dialers::process(),
     };
     let mut servers = tokio::task::JoinSet::new();
+    // GitHub #987: the bound listeners, for the ready document of --detach.
+    let mut listens: Vec<String> = Vec::new();
     if let (Some(addr), Some(upstream)) = (args.dns, upstream) {
         // GitHub #638: the line comes after the bind; a bind that fails
         // prints no line.
         let (udp, tcp) = podnet::forwards::bind_dns(addr).await?;
+        listens.push(format!("dns:{}", bound(udp.local_addr(), addr)));
         println!(
             "podnet: dns door  {}  ->  {upstream}  via {}",
             bound(udp.local_addr(), addr),
@@ -175,6 +182,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
                 .await
                 .with_context(|| format!("-L udp:{addr}"))
                 .map_err(podnet::net::bind_fault_udp(addr.port()))?;
+            listens.push(format!("udp:{}", bound(socket.local_addr(), addr)));
             println!(
                 "podnet: forward  udp:{}  ->  {shown}  via {}",
                 bound(socket.local_addr(), addr),
@@ -194,6 +202,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
                     .with_context(|| format!("-L {addr}"))
                     .map_err(podnet::net::bind_fault)?;
                 podnet::net::loopback::check_listener(&listener, &format!("-L {addr}"))?;
+                listens.push(format!("tcp://{}", bound(listener.local_addr(), addr)));
                 println!(
                     "podnet: forward  {}  ->  {shown}  via {}",
                     bound(listener.local_addr(), addr),
@@ -210,6 +219,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
                     use std::os::unix::fs::PermissionsExt as _;
                     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
                 }
+                listens.push(format!("unix:{}", path.display()));
                 println!(
                     "podnet: forward  unix:{}  ->  {shown}  via {}",
                     path.display(),
@@ -219,10 +229,20 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
             }
         }
     }
+    podnet::detach::ready(listens_doc(listens));
     tokio::select! {
         _ = sleep_or_signal(args.run_for) => Ok(()),
         Some(ended) = servers.join_next() => ended.context("a forward stopped")?,
     }
+}
+
+/// The ready document of a command with more than one listener (GitHub
+/// #987): `listen` is the first, `listens` each one (as `route`).
+pub(crate) fn listens_doc(listens: Vec<String>) -> serde_json::Value {
+    serde_json::json!({
+        "listen": listens.first().cloned().unwrap_or_default(),
+        "listens": listens,
+    })
 }
 
 /// The dialer of the network `peer:FINGERPRINT/SERVICE`. The network checks

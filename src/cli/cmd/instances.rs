@@ -12,29 +12,23 @@ pub(crate) fn instances_doc(
     list: &[podnet::instances::Entry],
     dir: &std::path::Path,
 ) -> serde_json::Value {
-    let items: Vec<serde_json::Value> = list
-        .iter()
-        .map(|e| {
-            let r = &e.record;
-            serde_json::json!({
-                "name": r.name,
-                "state": r.state,
-                "pid": r.pid,
-                "supervisor": r.supervisor,
-                "command": r.command,
-                "args": r.args,
-                "cwd": r.cwd,
-                "started": r.started,
-                "restarts": r.restarts,
-                "log": r.log,
-                "ready": r.ready,
-            })
-        })
-        .collect();
+    let items: Vec<serde_json::Value> = list.iter().map(|e| ps_instance(&e.record)).collect();
     serde_json::json!({
         "instances": items,
         "dir": dir.display().to_string(),
     })
+}
+
+/// One instance of `podnet ps --json`: the record of `podnet status`
+/// (GitHub #993: one function gives the keys of both), and the arguments,
+/// the directory, the start and the whole ready document.
+fn ps_instance(r: &podnet::instances::Record) -> serde_json::Value {
+    let mut doc = podnet::status::instance(r);
+    doc["args"] = serde_json::json!(r.args);
+    doc["cwd"] = r.cwd.clone().into();
+    doc["started"] = serde_json::json!(r.started);
+    doc["ready"] = serde_json::json!(r.ready);
+    doc
 }
 
 /// `podnet ps`: the instances of the run directory.
@@ -166,4 +160,54 @@ pub(crate) fn instances_wait(name: &str, timeout: u64) -> Result<()> {
         podnet::detach::wait_ready_record(&dir, name, std::time::Duration::from_secs(timeout))?;
     println!("{doc}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// GitHub #993: an instance of `podnet status` and of `podnet ps
+    /// --json` has the same keys and values (`ps` adds its own), with no
+    /// key `at`.
+    #[test]
+    fn status_and_ps_give_one_record() {
+        let ready = serde_json::json!({
+            "url": null,
+            "listen": "tcp://127.0.0.1:1090",
+            "listens": ["tcp://127.0.0.1:1090", "unix:/r/d.sock"],
+        });
+        let record = podnet::instances::Record {
+            name: "r1".into(),
+            state: "ready".into(),
+            pid: 42,
+            command: "route".into(),
+            log: "/r/r1.log".into(),
+            ready: Some(ready.clone()),
+            ..Default::default()
+        };
+        let status = podnet::status::instance(&record);
+        let ps = super::ps_instance(&record);
+        let keys = status.as_object().unwrap();
+        for key in [
+            "name",
+            "state",
+            "pid",
+            "supervisor",
+            "command",
+            "restarts",
+            "log",
+            "url",
+            "listen",
+            "listens",
+        ] {
+            assert!(keys.contains_key(key), "{key}: {status}");
+        }
+        for (key, value) in keys {
+            assert_eq!(&ps[key], value, "{key}");
+        }
+        assert!(status.get("at").is_none(), "{status}");
+        assert_eq!(status["listens"], ready["listens"]);
+        assert_eq!(ps["ready"], ready);
+        let empty = podnet::status::instance(&podnet::instances::Record::default());
+        assert!(empty["url"].is_null() && empty["listen"].is_null());
+        assert_eq!(empty["listens"], serde_json::json!([]));
+    }
 }

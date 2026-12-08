@@ -118,6 +118,7 @@ fn listing(dir: &Path) -> Vec<String> {
     names
 }
 
+mod background;
 mod logs;
 mod names;
 mod route;

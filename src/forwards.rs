@@ -46,8 +46,8 @@ impl Rule {
             Some(rest) => (true, rest),
             None => (false, listen),
         };
+        // GitHub #988: the port 0 takes a free port, as `ADDR:0` does.
         let listen = match listen.parse::<u16>() {
-            Ok(0) => bail!("-L {spec:?}: the listen port must be 1 to 65535"),
             Ok(port) => ProxyListen::Tcp(std::net::SocketAddr::from(([127, 0, 0, 1], port))),
             Err(_) => {
                 ProxyListen::parse(listen).map_err(|e| anyhow::anyhow!("-L {spec:?}: {e}"))?
@@ -85,6 +85,29 @@ impl Rule {
             via: None,
         })
     }
+}
+
+/// Refuse two rules on one listener before any bind (GitHub #988): a
+/// doubled listener started the first rule and then failed. A TCP and a
+/// UDP rule can share an address; port 0 gives a new port each time.
+pub fn check_listens(rules: &[Rule]) -> Result<()> {
+    for (i, rule) in rules.iter().enumerate() {
+        if matches!(&rule.listen, ProxyListen::Tcp(addr) if addr.port() == 0) {
+            continue;
+        }
+        if rules[..i]
+            .iter()
+            .any(|seen| seen.udp == rule.udp && seen.listen == rule.listen)
+        {
+            let listen = match (&rule.listen, rule.udp) {
+                (ProxyListen::Tcp(addr), true) => format!("udp:{addr}"),
+                (ProxyListen::Tcp(addr), false) => addr.to_string(),
+                (ProxyListen::Unix(path), _) => format!("unix:{}", path.display()),
+            };
+            bail!("-L {listen}: two rules listen on this address; give each rule its own port");
+        }
+    }
+    Ok(())
 }
 
 /// Carry each connection of `listener` through `dial` to `target`, until

@@ -58,6 +58,15 @@ pub(crate) struct ServeArgs {
     /// by the peers, at least 16.
     #[arg(long, value_name = "N")]
     peer_udp_flows: Option<usize>,
+    #[command(flatten)]
+    pub(crate) detach: crate::cli::opts::DetachArgs,
+}
+
+/// The options of --detach of `wg serve` (GitHub #987).
+pub(crate) fn detach_of(args: &WgArgs) -> Option<&crate::cli::opts::DetachArgs> {
+    match &args.command {
+        WgCommand::Serve(args) => Some(&args.detach),
+    }
 }
 
 pub(crate) async fn wg(args: WgArgs, egress: Vec<String>) -> Result<()> {
@@ -112,6 +121,11 @@ async fn serve(args: ServeArgs, egress: Vec<String>) -> Result<()> {
         status["flows"]["tcp_share"],
         status["flows"]["udp_share"],
     );
+    podnet::detach::ready(serde_json::json!({
+        "listen": format!("udp:{}", server.local_addr()),
+        "net": status["net"],
+        "via": status["via"],
+    }));
     tokio::select! {
         _ = sleep_or_signal(args.run_for) => Ok(()),
         why = server.wait() => Err(anyhow::anyhow!("podnet wg serve stopped: {why}")),
