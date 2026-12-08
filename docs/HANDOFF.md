@@ -13,7 +13,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
     of 744fd57, `README.md`, `docs/`, podlab `v0.90.0`). Its findings are issues titled `[qa 0.4.0-beta.25] ...`.
     Triage each into an entry; fix each P1 and P2 finding before the release.
   - `gate.yml` 48057186592 on 744fd57 failed one row, `connect-no-name`: "opening the connection" comes two
-    times in the line of a failed name lookup (since T-797). T-820 fixes it.
+    times in the line of a failed name lookup (since T-797). a new entry fixes it.
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
 - rcgen stays at 0.14.10 (0.14.11 makes P-384 the default key; `pod_tls::server` takes P-256 only). rustls is
   0.23.48; `podnet_core::net::ring_provider()` holds the one call of the deprecated ring provider and fixes the
@@ -21,7 +21,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. Triage the QA findings of `0.4.0-beta.25`, merge T-820, fix the P1 and P2 findings, then the full lane of
+1. Triage the QA findings of `0.4.0-beta.25`, merge the fix of the gate row, fix the P1 and P2 findings, then the full lane of
    `gate.yml` again, and the release of `v0.4.0-beta.25` (`docs/maintenance.md`, Release). Release the test machine
    of #978 when the pass ends (`sh scripts/test-machine.sh release PodUtils/podnet#978`).
 2. Update COORD-186 #971 (the catalogue of the open issues) with the issues that the record closed in this session.
