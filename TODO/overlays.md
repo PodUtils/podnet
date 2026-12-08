@@ -189,7 +189,7 @@ of a `tailscale:/PATH` spec.
   `src/router/**`, `src/cli/cmd/route.rs` and `src/cli/cmd/forward.rs`.
 - Local run (this host, programs of `headscale-tests.sh --fetch` and pkgs.tailscale.com):
   `POD_TESTKIT_HEADSCALE=required cargo test -p podnet --test ts_headscale`: 3 passed, the six lines
-  printed. The CI run of `ts-headscale.yml` is left to the orchestrator.
+  printed. CI: `ts-headscale` 48064934488 (push of c966369) passed and printed the seven lines.
 - Not proven: a router with a daemon that is not `Running` against a real node (the fake LocalAPI test
   covers it).
 
