@@ -7,24 +7,26 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use pod_identity::{Identity, KeyName};
+use pod_link::irc::standin::Standin as IrcStandin;
+use pod_link::syncthing::standin::Standin as SyncthingStandin;
+use pod_link::Carrier as _;
 use podnet::carriers;
-use podnet::roads::third_party::irc::{IrcEndpoint, IrcStream};
+use podnet::dialers::Direct;
+use podnet::roads::third_party::irc::Irc;
 use podnet::roads::third_party::mqtt::{
     read_packet, write_packet, MqttClient, MqttEndpoint, Packet,
 };
-use podnet::roads::third_party::syncthing::{
-    dial_tcp, dial_tls, join_relay, join_session, read_message, write_message, RelayMessage,
-    SyncthingEndpoint,
-};
+use podnet::roads::third_party::syncthing::Syncthing;
 use podnet::roads::third_party::{
     check_front, classify_road, default_registry, parse_front_param, probe_road, select_road,
     RoadCandidate, RoadClass, SelectionPolicy, ThirdPartyKind, ThirdPartyRoad, VerifiedDate,
     WatchState, ADAPTER_REGISTRY,
 };
 use podnet::status::{self, DependencyClass, DependencyCollector};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, mpsc, Mutex};
+use tokio::sync::{mpsc, Mutex};
 
 #[test]
 fn third_party_roads_appear_in_carriers_with_cost_and_verified_date() {
@@ -97,70 +99,6 @@ fn third_party_roads_appear_in_carriers_with_cost_and_verified_date() {
     }
 }
 
-/// Spawn a minimal loopback IRC server that handles NICK, USER, JOIN, PING, and PRIVMSG fanout.
-async fn spawn_irc_standin() -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let (tx, _) = broadcast::channel::<(String, String)>(128);
-
-    tokio::spawn(async move {
-        while let Ok((socket, _)) = listener.accept().await {
-            let tx = tx.clone();
-            let mut rx = tx.subscribe();
-            tokio::spawn(async move {
-                let (read_half, mut write_half) = socket.into_split();
-                let mut reader = BufReader::new(read_half);
-                let mut nick = String::from("anon");
-                let mut line = String::new();
-                let mut joined = false;
-
-                // Send a server PING first to prove client PONG handling.
-                let _ = write_half.write_all(b"PING :loopback-probe\r\n").await;
-                let _ = write_half.flush().await;
-
-                loop {
-                    tokio::select! {
-                        res = reader.read_line(&mut line) => {
-                            match res {
-                                Ok(0) | Err(_) => break,
-                                Ok(_) => {
-                                    let trimmed = line.trim_end_matches(['\r', '\n']).to_string();
-                                    line.clear();
-                                    if let Some(n) = trimmed.strip_prefix("NICK ") {
-                                        nick = n.trim().to_string();
-                                    } else if let Some(ch) = trimmed.strip_prefix("JOIN ") {
-                                        let ch = ch.trim();
-                                        let reply = format!(":standin 001 {nick} :welcome\r\n:{nick}!u@h JOIN {ch}\r\n");
-                                        if write_half.write_all(reply.as_bytes()).await.is_err() {
-                                            break;
-                                        }
-                                        let _ = write_half.flush().await;
-                                        joined = true;
-                                    } else if trimmed.starts_with("PRIVMSG ") {
-                                        let wire = format!(":{nick}!u@h {trimmed}\r\n");
-                                        let _ = tx.send((nick.clone(), wire));
-                                    }
-                                }
-                            }
-                        }
-                        msg = rx.recv(), if joined => {
-                            if let Ok((from, wire)) = msg {
-                                if from != nick {
-                                    if write_half.write_all(wire.as_bytes()).await.is_err() {
-                                        break;
-                                    }
-                                    let _ = write_half.flush().await;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-    });
-    addr
-}
-
 async fn exchange_bidirectional<S>(mut a: S, mut b: S, send_a: Vec<u8>, send_b: Vec<u8>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
@@ -192,24 +130,17 @@ where
     assert_eq!(got_b, want_b);
 }
 
+/// The IRC road: the `irc` carrier of pod-link through the direct way of
+/// podnet, against the stand-in server of pod-link (T-807).
 #[tokio::test]
 async fn irc_road_bidirectional_transfer_against_loopback_standin() {
     pod_testkit::need_loopback!();
-    let addr = spawn_irc_standin().await;
-    let url = format!("irc://{addr}/podnet-test");
-    let ep_a = IrcEndpoint::parse(&url)
-        .unwrap()
-        .with_nick("alice")
-        .with_stream_id(7);
-    let ep_b = IrcEndpoint::parse(&url)
-        .unwrap()
-        .with_nick("bob")
-        .with_stream_id(7);
-
-    let a = IrcStream::connect(&ep_a).await.unwrap();
-    let b = IrcStream::connect(&ep_b).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(30)).await;
-
+    let standin = IrcStandin::start().await.unwrap();
+    let url = format!("irc://{}/podnet-test?stream=7", standin.addr());
+    let irc = Irc::new(Arc::new(Direct));
+    let mut listener = irc.listen(&format!("{url}&nick=bob")).await.unwrap();
+    let a = irc.dial(&format!("{url}&nick=alice")).await.unwrap();
+    let b = listener.accept().await.unwrap();
     let payload_a: Vec<u8> = (0..1024).map(|i| ((i * 31) & 0xFF) as u8).collect();
     let payload_b: Vec<u8> = (0..1024).map(|i| ((i * 17 + 5) & 0xFF) as u8).collect();
     exchange_bidirectional(a, b, payload_a, payload_b).await;
@@ -309,200 +240,62 @@ async fn mqtt_road_bidirectional_transfer_against_loopback_standin() {
     .await;
 }
 
-/// Spawn a minimal loopback Syncthing Relay Protocol v1 stand-in server over TCP.
-async fn spawn_syncthing_standin() -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let invite_txs: Arc<Mutex<Vec<mpsc::UnboundedSender<RelayMessage>>>> =
-        Arc::new(Mutex::new(Vec::new()));
-    let pending: Arc<Mutex<HashMap<Vec<u8>, TcpStream>>> = Arc::new(Mutex::new(HashMap::new()));
-
-    tokio::spawn(async move {
-        while let Ok((mut socket, _)) = listener.accept().await {
-            let invite_txs = invite_txs.clone();
-            let pending = pending.clone();
-            tokio::spawn(async move {
-                let Ok(first) = read_message(&mut socket).await else {
-                    return;
-                };
-                match first {
-                    RelayMessage::JoinRelayRequest { .. } => {
-                        let _ = write_message(
-                            &mut socket,
-                            &RelayMessage::Response {
-                                code: 0,
-                                message: "success".into(),
-                            },
-                        )
-                        .await;
-                        let (tx, mut rx) = mpsc::unbounded_channel();
-                        invite_txs.lock().await.push(tx);
-                        while let Some(inv) = rx.recv().await {
-                            if write_message(&mut socket, &inv).await.is_err() {
-                                break;
-                            }
-                        }
-                    }
-                    RelayMessage::ConnectRequest { id } => {
-                        let key = b"syncthing-session-key-0123456789".to_vec();
-                        let inv = RelayMessage::SessionInvitation {
-                            from: id,
-                            key: key.clone(),
-                            address: vec![127, 0, 0, 1],
-                            port: addr.port(),
-                            server_socket: false,
-                        };
-                        for tx in invite_txs.lock().await.iter() {
-                            let _ = tx.send(inv.clone());
-                        }
-                        let _ = write_message(&mut socket, &inv).await;
-                    }
-                    RelayMessage::JoinSessionRequest { key } => {
-                        let _ = write_message(
-                            &mut socket,
-                            &RelayMessage::Response {
-                                code: 0,
-                                message: "success".into(),
-                            },
-                        )
-                        .await;
-                        let peer = pending.lock().await.remove(&key);
-                        if let Some(mut other) = peer {
-                            let _ = tokio::io::copy_bidirectional(&mut socket, &mut other).await;
-                        } else {
-                            pending.lock().await.insert(key, socket);
-                        }
-                    }
-                    _ => {}
-                }
-            });
-        }
-    });
-    addr
-}
-
+/// The Syncthing relay road: the `syncthing` carrier of pod-link (Relay
+/// Protocol v1: the protocol connection on TLS with the device ID of the
+/// relay pinned, the session connection on TCP) through the direct way of
+/// podnet, against the stand-in relay of pod-link (T-807).
 #[tokio::test]
 async fn syncthing_relay_road_bidirectional_transfer_against_loopback_standin() {
     pod_testkit::need_loopback!();
-    let addr = spawn_syncthing_standin().await;
-    let url = format!("syncthing://{addr}/?id=TESTDEV-1234567-ABCDEFG");
-    let endpoint = SyncthingEndpoint::parse(&url).unwrap();
-
-    // Target peer joins the relay and waits for a SessionInvitation.
-    let mut relay_ctrl = TcpStream::connect(endpoint.authority()).await.unwrap();
-    join_relay(&mut relay_ctrl, vec!["bep/1.0".into()])
+    let provider = Arc::new(podnet_core::net::ring_provider());
+    let id = |n: u8| Arc::new(Identity::from_seed(&[n; 32]));
+    let keys = [1u8, 2].map(|n| KeyName::Key(id(n).public()));
+    let relay = SyncthingStandin::start(provider.clone(), keys, "token")
         .await
         .unwrap();
-
-    let target_authority = endpoint.authority();
-    let target_task = tokio::spawn(async move {
-        let inv = read_message(&mut relay_ctrl).await.unwrap();
-        let key = match inv {
-            RelayMessage::SessionInvitation { key, .. } => key,
-            other => panic!("expected SessionInvitation, got {other:?}"),
-        };
-        let data = TcpStream::connect(&target_authority).await.unwrap();
-        let mut session = join_session(data, &key).await.unwrap();
-        let mut buf = vec![0u8; 2048];
-        session.read_exact(&mut buf).await.unwrap();
-        let reply: Vec<u8> = buf.iter().map(|b| b ^ 0xA5).collect();
-        session.write_all(&reply).await.unwrap();
-        session.flush().await.unwrap();
-        buf
-    });
-
-    // Initiator dials via ConnectRequest + JoinSessionRequest and exchanges bytes.
-    let mut client = dial_tcp(&endpoint).await.unwrap();
-    let payload: Vec<u8> = (0..2048).map(|i| ((i * 29 + 1) & 0xFF) as u8).collect();
-    client.write_all(&payload).await.unwrap();
-    client.flush().await.unwrap();
-
-    let mut reply = vec![0u8; payload.len()];
-    tokio::time::timeout(Duration::from_secs(5), client.read_exact(&mut reply))
-        .await
-        .expect("Syncthing relay transfer within 5s")
-        .unwrap();
-    let received_by_target = target_task.await.unwrap();
-    assert_eq!(received_by_target, payload);
-    let expected_reply: Vec<u8> = payload.iter().map(|b| b ^ 0xA5).collect();
-    assert_eq!(reply, expected_reply);
+    let near = Syncthing::new(Arc::new(Direct), provider.clone(), id(1));
+    let far = Syncthing::new(Arc::new(Direct), provider, id(2));
+    let address = format!("{}&token=token", relay.address());
+    let mut listener = far.listen(&address).await.unwrap();
+    let dial = format!("{address}&to={}", far.device());
+    let (a, b) = tokio::join!(near.dial(&dial), listener.accept());
+    let payload_a: Vec<u8> = (0..2048).map(|i| ((i * 29 + 1) & 0xFF) as u8).collect();
+    let payload_b: Vec<u8> = payload_a.iter().map(|b| b ^ 0xA5).collect();
+    exchange_bidirectional(a.unwrap(), b.unwrap(), payload_a, payload_b).await;
 }
 
+/// The probe of a Syncthing road with an old form (`syncthing+tls://`,
+/// `&tls=`, or a device ID as text) degrades the road with one line and
+/// dials nothing.
 #[tokio::test]
-async fn syncthing_relay_road_supports_tls_transport() {
-    pod_testkit::need_loopback!();
-    let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
-    let cert_der = cert.cert.der().clone();
-    let key_der = rustls::pki_types::PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into());
-
-    let provider = Arc::new(podnet_core::net::ring_provider());
-    let server_cfg = rustls::ServerConfig::builder_with_provider(provider.clone())
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert_der.clone()], key_der)
-        .unwrap();
-    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
-
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(cert_der).unwrap();
-    let client_cfg = Arc::new(
-        rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth(),
-    );
-
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        // First connection: ConnectRequest -> SessionInvitation.
-        let (tcp1, _) = listener.accept().await.unwrap();
-        let mut s1 = acceptor.accept(tcp1).await.unwrap();
-        let req = read_message(&mut s1).await.unwrap();
-        assert!(matches!(req, RelayMessage::ConnectRequest { .. }));
-        write_message(
-            &mut s1,
-            &RelayMessage::SessionInvitation {
-                from: b"tls-peer".to_vec(),
-                key: b"tls-key-01234567".to_vec(),
-                address: vec![127, 0, 0, 1],
-                port: addr.port(),
-                server_socket: false,
-            },
-        )
-        .await
-        .unwrap();
-        // Second connection: JoinSessionRequest -> Response(0) -> echo bytes.
-        let (tcp2, _) = listener.accept().await.unwrap();
-        let mut s2 = acceptor.accept(tcp2).await.unwrap();
-        let join = read_message(&mut s2).await.unwrap();
-        assert!(matches!(join, RelayMessage::JoinSessionRequest { .. }));
-        write_message(
-            &mut s2,
-            &RelayMessage::Response {
-                code: 0,
-                message: "success".into(),
-            },
-        )
-        .await
-        .unwrap();
-        let mut buf = [0u8; 16];
-        s2.read_exact(&mut buf).await.unwrap();
-        s2.write_all(&buf).await.unwrap();
-        s2.flush().await.unwrap();
-    });
-
-    let ep = SyncthingEndpoint::parse(&format!("syncthing+tls://{addr}/?id=TLS-DEV")).unwrap();
-    assert!(ep.tls);
-    let server_name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
-    let mut tls_stream = dial_tls(&ep, client_cfg, server_name).await.unwrap();
-    tls_stream.write_all(b"0123456789abcdef").await.unwrap();
-    tls_stream.flush().await.unwrap();
-    let mut echoed = [0u8; 16];
-    tls_stream.read_exact(&mut echoed).await.unwrap();
-    assert_eq!(&echoed, b"0123456789abcdef");
+async fn an_old_syncthing_form_degrades_the_road_with_one_line() {
+    let today = VerifiedDate::new(2026, 12, 8).unwrap();
+    let rows = [
+        (
+            "syncthing+tls://127.0.0.1:1/?id=TLS-DEV",
+            "relay://HOST:PORT",
+        ),
+        (
+            "syncthing://127.0.0.1:1/?id=TLS-DEV&tls=1",
+            "relay://HOST:PORT",
+        ),
+        (
+            "syncthing://127.0.0.1:1/?id=TESTDEV-1234567",
+            "TESTDEV-1234567",
+        ),
+    ];
+    for (endpoint, part) in rows {
+        let mut road =
+            ThirdPartyRoad::new(ThirdPartyKind::Syncthing, pod_link::Cost::Medium, today, 30)
+                .with_endpoint(endpoint);
+        let state = probe_road(&mut road, Duration::from_millis(500), today).await;
+        let WatchState::Degraded { reason } = &state else {
+            panic!("{endpoint}: {state:?}");
+        };
+        assert!(reason.starts_with("road syncthing: "), "{reason}");
+        assert!(reason.contains(part), "{endpoint}: {reason}");
+        assert!(!reason.contains('\n'), "{endpoint}: one line: {reason}");
+    }
 }
 
 #[tokio::test]
@@ -566,7 +359,7 @@ fn status_reports_oldest_date_flags_stale_and_deduplicates_six_roads_on_one_doma
     for url in [
         "irc://a.shared.test:6667/chan",
         "mqtt://b.shared.test:1883/topic",
-        "syncthing://c.shared.test:22067/?id=DEV",
+        "relay://c.shared.test:22067/?id=DEV",
         "https://d.shared.test:443/pipe",
         "wss://e.shared.test:443/ws",
         "tcp://shared.test:4001",

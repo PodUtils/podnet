@@ -1,21 +1,22 @@
-//! A guest wire behind a proxy (T-636, GitHub #812). The stand-in is a
-//! proxy that inspects TLS (a MITM): it takes HTTP CONNECT (on TCP, or
-//! inside TLS for `https://`) and SOCKS5, refuses each IP-literal target,
-//! and signs the TLS of the guest with a root CA of the test. The guest asks
-//! the fake-IP DNS of the router (`dns: fake`) and connects to the fake
+//! A guest wire behind a proxy (T-636, GitHub #812). The stand-in is the
+//! proxy of `pod_egress::standin::via` (T-673): HTTP CONNECT (on TCP, or
+//! inside TLS for `https://`) or SOCKS5, in `Mode::NamesOnly` (it refuses
+//! each IP-literal target), with a map of names, and with a MITM that signs
+//! the TLS of the guest with a root CA of the test. The guest asks the
+//! fake-IP DNS of the router (`dns: fake`) and connects to the fake
 //! address: the router sends the name to the proxy, and the HTTPS request of
 //! the guest reaches its origin through the MITM. An IP literal of the guest
 //! gets the refusal of the proxy as a RST.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use pod_egress::standin::via::{self, Ca, Face, Mitm, Mode, Plan, Refusal, Seen, Stand};
 use podnet_netns::dns;
-use rcgen::{BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair};
-use rustls::pki_types::{CertificateDer, ServerName};
-use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
-use tokio::net::{TcpListener, TcpStream};
+use rustls::pki_types::ServerName;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
 use super::kit::{at, guest_config, join, within, GUEST};
@@ -33,53 +34,31 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(podnet_core::net::ring_provider())
 }
 
-/// The root CA of the test, and one leaf that it signs for the proxy
-/// (`127.0.0.1`) and for the origin (the MITM).
-struct Pki {
-    ca_pem: String,
-    ca_der: CertificateDer<'static>,
-    leaf_pem: String,
-    key_pem: String,
+/// The root CA of the test: it signs the leaf of the proxy (`127.0.0.1`),
+/// of the origin, and of the MITM.
+fn ca() -> Arc<Ca> {
+    static MADE: std::sync::OnceLock<Arc<Ca>> = std::sync::OnceLock::new();
+    MADE.get_or_init(|| Arc::new(Ca::new("podnet test MITM root").unwrap()))
+        .clone()
 }
 
-fn pki() -> &'static Pki {
-    static MADE: std::sync::OnceLock<Pki> = std::sync::OnceLock::new();
-    MADE.get_or_init(|| {
-        let ca_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-        let mut ca_params = CertificateParams::new(vec!["podnet test MITM root".into()]).unwrap();
-        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        let ca = ca_params.self_signed(&ca_key).unwrap();
-        let issuer = rcgen::Issuer::new(ca_params, ca_key);
-        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-        let mut leaf = CertificateParams::new(vec!["127.0.0.1".into(), ORIGIN.into()]).unwrap();
-        leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-        let leaf = leaf.signed_by(&leaf_key, &issuer).unwrap();
-        Pki {
-            ca_pem: ca.pem(),
-            ca_der: ca.der().clone(),
-            leaf_pem: leaf.pem(),
-            key_pem: leaf_key.serialize_pem(),
-        }
-    })
-}
-
-fn acceptor() -> TlsAcceptor {
-    let p = pki();
-    let config = pod_tls::server::server_config(
-        provider(),
-        p.leaf_pem.as_bytes(),
-        p.key_pem.as_bytes(),
-        &[b"http/1.1"],
-    )
-    .unwrap();
-    TlsAcceptor::from(config)
+/// A TLS client that trusts the root CA of the test alone.
+fn client_config() -> Arc<rustls::ClientConfig> {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca().der().clone()).unwrap();
+    let config = rustls::ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Arc::new(config)
 }
 
 /// The TLS of podnet with the root CA of the test alone, as `--ca-file`
 /// gives it.
 fn podnet_tls(dir: &std::path::Path) -> (Arc<pod_tls::Context>, pod_tls::Trust) {
     let path = dir.join("mitm-root.pem");
-    std::fs::write(&path, &pki().ca_pem).unwrap();
+    std::fs::write(&path, ca().pem()).unwrap();
     let mut settings = pod_tls::Settings::new(pod_tls::Words::new("proxy test"));
     settings.ca_file = Some(pod_tls::CaFile::new("--ca-file", path));
     let tls = Arc::new(pod_tls::Context::new(provider(), settings));
@@ -88,132 +67,28 @@ fn podnet_tls(dir: &std::path::Path) -> (Arc<pod_tls::Context>, pod_tls::Trust) 
     (tls, trust)
 }
 
-/// Each target that the proxy read, and whether it refused it.
-type Seen = Arc<Mutex<Vec<(String, bool)>>>;
-
-/// The proxy: one port for HTTP CONNECT, HTTP CONNECT inside TLS and
-/// SOCKS5. `names` maps a name to the address of its origin.
-async fn mitm(names: HashMap<String, SocketAddr>) -> (u16, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let seen: Seen = Arc::default();
-    let (names, record) = (Arc::new(names), seen.clone());
-    tokio::spawn(async move {
-        while let Ok((tcp, _)) = listener.accept().await {
-            let (names, seen) = (names.clone(), record.clone());
-            tokio::spawn(async move {
-                let mut first = [0u8; 1];
-                if tcp.peek(&mut first).await.unwrap_or(0) == 0 {
-                    return;
-                }
-                match first[0] {
-                    0x05 => socks5(tcp, &names, &seen).await,
-                    0x16 => {
-                        if let Ok(tls) = acceptor().accept(tcp).await {
-                            connect(tls, &names, &seen).await;
-                        }
-                    }
-                    _ => connect(tcp, &names, &seen).await,
-                }
-            });
-        }
-    });
-    (port, seen)
-}
-
-/// The origin of `target`: `None` (refused) for an IP literal or a name that
-/// the proxy does not know.
-fn decide(target: &str, names: &HashMap<String, SocketAddr>, seen: &Seen) -> Option<SocketAddr> {
-    let host = target.rsplit_once(':').map_or(target, |(h, _)| h);
-    let literal = host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok();
-    let origin = names.get(host).copied().filter(|_| !literal);
-    seen.lock()
-        .unwrap()
-        .push((target.to_string(), origin.is_none()));
-    origin
-}
-
-async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
-    mut s: S,
-    names: &HashMap<String, SocketAddr>,
-    seen: &Seen,
-) {
-    let Some(head) = read_head(&mut s).await else {
-        return;
+/// The proxy for `scheme` (`http`, `https`, `socks5h`): names only, the
+/// name of the origin mapped to `origin`, and the MITM.
+async fn mitm(scheme: &str, origin: SocketAddr) -> Stand {
+    let face = match scheme {
+        "http" => Face::Plain,
+        "https" => Face::Tls(ca().server_config("127.0.0.1", provider()).unwrap()),
+        _ => Face::Socks5,
     };
-    let target = head.split(' ').nth(1).unwrap_or_default().to_string();
-    match decide(&target, names, seen) {
-        Some(origin) => {
-            let ok = b"HTTP/1.1 200 Connection established\r\n\r\n";
-            if s.write_all(ok).await.is_ok() {
-                intercept(s, origin).await;
-            }
-        }
-        None => {
-            let no = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
-            let _ = s.write_all(no).await;
-        }
-    }
-}
-
-async fn socks5(mut s: TcpStream, names: &HashMap<String, SocketAddr>, seen: &Seen) {
-    let mut hello = [0u8; 2];
-    if s.read_exact(&mut hello).await.is_err() {
-        return;
-    }
-    let mut methods = vec![0u8; hello[1] as usize];
-    if s.read_exact(&mut methods).await.is_err() || s.write_all(&[5, 0]).await.is_err() {
-        return;
-    }
-    let mut request = [0u8; 4];
-    if s.read_exact(&mut request).await.is_err() {
-        return;
-    }
-    let host = match request[3] {
-        1 => {
-            let mut ip = [0u8; 4];
-            let _ = s.read_exact(&mut ip).await;
-            IpAddr::from(ip).to_string()
-        }
-        4 => {
-            let mut ip = [0u8; 16];
-            let _ = s.read_exact(&mut ip).await;
-            format!("[{}]", IpAddr::from(ip))
-        }
-        _ => {
-            let len = s.read_u8().await.unwrap_or(0) as usize;
-            let mut name = vec![0u8; len];
-            let _ = s.read_exact(&mut name).await;
-            String::from_utf8_lossy(&name).into_owned()
-        }
+    let plan = Plan {
+        alpn: vec![b"http/1.1".to_vec()],
+        mode: Mode::NamesOnly,
+        names: vec![(ORIGIN.to_string(), origin)],
+        mitm: Some(Mitm {
+            ca: ca(),
+            origin: client_config(),
+        }),
+        ..Plan::new()
     };
-    let port = s.read_u16().await.unwrap_or(0);
-    let origin = decide(&format!("{host}:{port}"), names, seen);
-    // 0x02: the rules refuse the connection (RFC 1928).
-    let code = if origin.is_some() { 0 } else { 2 };
-    if s.write_all(&[5, code, 0, 1, 0, 0, 0, 0, 0, 0])
-        .await
-        .is_err()
-    {
-        return;
-    }
-    if let Some(origin) = origin {
-        intercept(s, origin).await;
-    }
+    via::serve(face, plan).await.unwrap()
 }
 
-/// The MITM: end the TLS of the guest with the leaf of the test CA, and
-/// carry the plain bytes to the origin.
-async fn intercept<S: AsyncRead + AsyncWrite + Unpin>(s: S, origin: SocketAddr) {
-    let Ok(mut tls) = acceptor().accept(s).await else {
-        return;
-    };
-    if let Ok(mut up) = TcpStream::connect(origin).await {
-        let _ = tokio::io::copy_bidirectional(&mut tls, &mut up).await;
-    }
-}
-
-async fn read_head<S: AsyncRead + Unpin>(s: &mut S) -> Option<String> {
+async fn read_head<S: tokio::io::AsyncRead + Unpin>(s: &mut S) -> Option<String> {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         head.push(s.read_u8().await.ok()?);
@@ -221,13 +96,19 @@ async fn read_head<S: AsyncRead + Unpin>(s: &mut S) -> Option<String> {
     Some(String::from_utf8_lossy(&head).into_owned())
 }
 
-/// An HTTP origin that answers `origin HOST` (the `Host` of the request).
+/// An HTTPS origin (a leaf of the test CA for its name) that answers
+/// `origin HOST` (the `Host` of the request).
 async fn origin() -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let acceptor = TlsAcceptor::from(ca().server_config(ORIGIN, provider()).unwrap());
     tokio::spawn(async move {
-        while let Ok((mut s, _)) = listener.accept().await {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
             tokio::spawn(async move {
+                let Ok(mut s) = acceptor.accept(tcp).await else {
+                    return;
+                };
                 let Some(head) = read_head(&mut s).await else {
                     return;
                 };
@@ -314,18 +195,11 @@ impl Behind {
     async fn https_get(&self, ip: IpAddr, name: &str) -> std::io::Result<String> {
         let mut tcp = self.guest.connect(SocketAddr::new(ip, 443)).await?;
         within(10, "the handshake", tcp.established()).await?;
-        let mut roots = rustls::RootCertStore::empty();
-        roots.add(pki().ca_der.clone()).unwrap();
-        let config = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
         let server = ServerName::try_from(name.to_string()).unwrap();
         let mut tls = within(
             10,
             "TLS",
-            TlsConnector::from(Arc::new(config)).connect(server, tcp),
+            TlsConnector::from(client_config()).connect(server, tcp),
         )
         .await?;
         let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
@@ -367,10 +241,10 @@ async fn guest_behind_a_mitm_proxy_sends_the_name_and_reaches_the_origin() {
         ("socks5h", "SOCKS5 with a domain address"),
     ];
     for (scheme, what) in rows {
-        let (port, seen) = mitm(HashMap::from([(ORIGIN.to_string(), origin)])).await;
-        let spec = format!("{scheme}://127.0.0.1:{port}");
+        let proxy = mitm(scheme, origin).await;
+        let spec = format!("{scheme}://127.0.0.1:{}", proxy.port);
         let rig = behind(&spec, way_of(&spec, dir.path()).await).await;
-        rig.reaches_by_name(&seen, what).await;
+        rig.reaches_by_name(&proxy.seen, what).await;
     }
 }
 
@@ -392,8 +266,8 @@ async fn guest_behind_the_proxy_of_the_process_sends_the_name() {
         ),
     ];
     for (var, scheme, what) in rows {
-        let (port, seen) = mitm(HashMap::from([(ORIGIN.to_string(), origin)])).await;
-        let url = format!("{scheme}://127.0.0.1:{port}");
+        let proxy = mitm(scheme, origin).await;
+        let url = format!("{scheme}://127.0.0.1:{}", proxy.port);
         let vars = HashMap::from([(var.to_string(), url.clone())]);
         let get = move |name: &str| vars.get(name).map(std::ffi::OsString::from);
         let (tls, trust) = podnet_tls(dir.path());
@@ -405,13 +279,14 @@ async fn guest_behind_the_proxy_of_the_process_sends_the_name() {
         let rig = behind(&url, Way::destination(dial)).await;
         let via = rig.router.status()["guests"][0]["via"].clone();
         assert_eq!(via, format!("{url} of {var}"), "{what}: the status");
-        rig.reaches_by_name(&seen, what).await;
+        rig.reaches_by_name(&proxy.seen, what).await;
     }
 }
 
 impl Behind {
     /// The guest reaches the origin by its name through the proxy, and an IP
-    /// literal gets the refusal of the proxy as a RST.
+    /// literal gets the refusal of the proxy as a RST. The proxy saw the
+    /// name, refused the literal, and ended the TLS of the guest once.
     async fn reaches_by_name(&self, seen: &Seen, what: &str) {
         let fake = self.resolve(ORIGIN).await;
         assert!(podnet_netns::fakedns::in_pool(match fake {
@@ -430,13 +305,25 @@ impl Behind {
             Err(std::io::ErrorKind::ConnectionRefused),
             "{what}: an IP literal"
         );
-        let seen = seen.lock().unwrap().clone();
+        let connects: Vec<_> = seen
+            .connects()
+            .into_iter()
+            .map(|c| (c.target, c.refused))
+            .collect();
         assert_eq!(
-            seen,
+            connects,
             [
-                (format!("{ORIGIN}:443"), false),
-                (format!("{LITERAL}:443"), true)
+                (format!("{ORIGIN}:443"), None),
+                (format!("{LITERAL}:443"), Some(Refusal::Literal))
             ],
+            "{what}"
+        );
+        let intercepted = seen.intercepted();
+        assert_eq!(intercepted.len(), 1, "{what}: {intercepted:?}");
+        assert_eq!(intercepted[0].sni.as_deref(), Some(ORIGIN), "{what}");
+        assert_eq!(intercepted[0].origin_error, None, "{what}");
+        assert!(
+            intercepted[0].first.starts_with(b"GET / HTTP/1.1"),
             "{what}"
         );
     }

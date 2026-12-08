@@ -8,7 +8,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 use tokio::net::TcpStream;
 
-use super::irc::split_host_port;
+use super::split_host_port;
 
 /// Default MQTT TCP port when omitted from a URL.
 pub const DEFAULT_MQTT_PORT: u16 = 1883;

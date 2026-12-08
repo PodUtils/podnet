@@ -3282,7 +3282,7 @@ the router for the proxy of the process: `direct` does not read `HTTPS_PROXY`).
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -3308,10 +3308,18 @@ MITM face. The test of T-636 (`src/router/guest/proxy_tests.rs`) keeps its own s
 cargo test --lib router::guest::proxy_tests
 ```
 
-## Blocker
+## Done
 
-podcrates acts: the four asks of COORD-152 (GitHub #820) for `pod_egress::standin`. What unblocks it: a tag of
-podcrates with them; then step 2.
+2026-12-08, commit 6a752e51. podnet takes `pod_egress::standin::via::serve(Face, Plan)` of podcrates `v0.90.0`
+(PodUtils/podcrates@T-2046, the answer of COORD-152, GitHub #820). `src/router/guest/proxy_tests.rs` drops its own
+proxy (the peek of the first byte, the CONNECT and SOCKS5 faces, the refusal of a literal, the MITM; about 120 lines).
+Each row starts one stand-in: `Face::Plain` (`http://`), `Face::Tls` with a leaf of the test CA for `127.0.0.1`
+(`https://`), or `Face::Socks5` (`socks5h://`); the plan has `Mode::NamesOnly`, `Plan::names` (the name of the
+origin) and `Plan::mitm` (the `Ca` of the crate, and a client that trusts it). The origin is now HTTPS with a leaf of
+the same CA, as the MITM of the crate opens its own TLS to the origin. The test asserts each CONNECT
+(`Seen::connects`: the name carried, the literal refused with `Refusal::Literal`) and the one TLS that the proxy
+ended (`Seen::intercepted`: the SNI, no error to the origin, the first bytes of the request).
+`cargo test -p podnet --lib router::guest::proxy_tests`: 2 passed.
 
 
 # T-674: route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`)

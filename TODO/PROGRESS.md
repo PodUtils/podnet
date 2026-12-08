@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 773 entries: 1 open, 5 partial, 17 blocked, 750 done.
+`TODO/INDEX.md` holds 774 entries: 1 open, 5 partial, 16 blocked, 752 done.
 
 ## State
 
@@ -57,8 +57,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 2. **M5, the fixes:** each entry of the black-box QA passes of `0.4.0-beta.22` (GitHub #831 to #863) and of
    `0.4.0-beta.23` (GitHub #874 to #880) and of `0.4.0-beta.24` (GitHub #914 to #949) is done. Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604), T-415 (partial: it waits for a recurrence in `live`), and T-799 (open, P3: each TLS path gives 78 for a bad roots file, then `trust::roots_fault` goes).
-3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812). T-673 (the proxy stand-in of the test) is blocked on
-   COORD-152 #820. T-220 is blocked (item 7); T-478 is in item 2.
+3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
+   the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.
 5. **M8, the overlays:** T-114 and T-115 (blocked: a shared headscale harness, COORD-130 #760) and T-586 (blocked:
    `pod-link` p2p).
@@ -66,7 +66,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).
    - T-368 (partial: `pod-services` `irc` and the multi-vantage watch, COORD-145 #803). The IRC and Syncthing
-     codecs of the roads wait for podcrates (COORD-151 #819).
+     roads are the carriers of `pod-link` (COORD-151 #819).
    - The link workstream (GitHub #466 to #476): T-283 and T-284 (each is a take of `pod-link`). The Trojan service
      is done. `docs/link.md` describes the built part. `docs/decisions.md`,
      2026-11-12, The link workstream, has the calls and the asks for podcrates.

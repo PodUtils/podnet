@@ -127,8 +127,10 @@ pod-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", ve
 # The link of the link workstream, of PodUtils/podcrates (call C120 to C124):
 # many streams over one carrier byte stream with credit windows and a
 # keepalive, and the carriers (unix, memory) behind one trait. The glue is
-# src/link.rs, the registry of the carriers src/carriers.rs.
-pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0" }
+# src/link.rs, the registry of the carriers src/carriers.rs. The features
+# `irc` and `syncthing` are the codecs of the third-party roads
+# (src/roads/third_party/mod.rs; T-807).
+pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["irc", "syncthing"] }
 # The key of an install (call C118): the Ed25519 seed in a key file, the
 # fingerprints, the allow list. The glue is src/identity.rs.
 pod-identity = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0" }
@@ -391,8 +393,9 @@ pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", 
 pod-wormhole = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["standin"] }
 # The stand-in DERP server in memory (tests/derp_road.rs).
 pod-derp = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["standin"] }
-# The stand-in of the S3 API on the loopback (tests/link_s3.rs).
-pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["s3-standin"] }
+# The stand-ins of the S3 API (tests/link_s3.rs), of an IRC server and of a
+# Syncthing relay (tests/third_party_roads.rs) on the loopback.
+pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["s3-standin", "irc-standin", "syncthing-standin"] }
 # The stand-ins of the far ends of the roads: a forward proxy over TLS, a
 # wstunnel server, VLESS, Wisp and Shadowsocks servers, an echo target
 # (src/networks/via_tests.rs, src/networks/servers/tests.rs,
