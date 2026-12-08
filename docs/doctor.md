@@ -269,6 +269,8 @@ podnet --egress socks5h://127.0.0.1:1080 bench https://example.com/ --connection
   had the count in `ok`.
 * The exit code is 0 when at least one request works (a status below 400). When no request works (`ok` is `false`),
   the output comes first, then the line `podnet: bench: no request worked: FIRST_ERROR`, and the exit code is 1.
+  When the roots file of `--ca-file` or `SSL_CERT_FILE` cannot be used, the exit code is 78 (config), and the line
+  names the file and its source.
 * A stop signal (Ctrl-C, SIGTERM, SIGHUP) ends the run before `--duration`: a request in flight is dropped, the
   output gives the requests done (`duration_s` is the time of the run), and the rule of the exit code stays.
 
