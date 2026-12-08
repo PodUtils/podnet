@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 775 entries: 0 open, 6 partial, 15 blocked, 754 done.
+`TODO/INDEX.md` holds 775 entries: 0 open, 5 partial, 15 blocked, 755 done.
 
 ## State
 
@@ -61,10 +61,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.
-5. **M8, the overlays:** T-114 (partial: the harness of `pod-testkit` (feature `headscale`), the tests and
-   `ts-headscale.yml` are in; the first CI run, and the run with `plant=unknown-key` that must fail, are left;
-   then close COORD-130 #760). T-115 (partial: step 3, a test in the harness of T-114). T-586 (blocked:
-   `pod-link` p2p).
+5. **M8, the overlays:** the headscale harness of CI is done (`ts-headscale.yml`, COORD-130 #760). T-115
+   (partial: step 3, a test in that harness, can start). T-586 (blocked: `pod-link` p2p).
 6. **M9, later:**
    - T-123 and T-124 (blocked: podcrates has no `pod-ts`; GitHub #806).
    - T-161 and T-200 (blocked on `pod-relay`: a relay that serves the renewal and the alternates; COORD-006 #413).

@@ -458,7 +458,7 @@
 757 issue closed
 758 issue closed
 759 issue closed
-760 issue open
+760 issue closed
 761 issue closed
 762 issue closed
 763 issue closed

@@ -13,7 +13,7 @@ code is `pod-ts` of `PodUtils/podcrates`. Sources: `docs/research/podnet/podssh.
 **Milestone:** M8
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -74,7 +74,7 @@ fails, but at the parse of the key.
 
 ## Done
 
-Done so far: 2026-12-08, commit aad91fdb (steps 1, 2 and 3; the CI run is left).
+2026-12-08, commit aad91fdb (steps 1, 2 and 3).
 
 - Step 1: the dev-dependency `pod-testkit` takes the feature `headscale`. The workflow
   `.github/workflows/ts-headscale.yml` checks out PodUtils/podcrates at `5b8b2fd` (the tag v0.90.0), checks
@@ -90,9 +90,13 @@ Done so far: 2026-12-08, commit aad91fdb (steps 1, 2 and 3; the CI run is left).
   ts_headscale --test ts_headscale_ssh` with `POD_TESTKIT_HEADSCALE=required`: 3 passed. With
   `TS_HS_PLANT=unknown-key`: 2 of 2 failed. With no programs: 3 skipped as passed. Control: with no shims in
   the `PATH` of the target, the login of `tailscale ssh` fails.
-- Left: the CI run. `gh workflow run ts-headscale.yml` must pass, and
-  `gh workflow run ts-headscale.yml -f plant=unknown-key` must fail. Then set the entry to `done` with the
-  run ids, and close #760 through the record.
+- The first CI run (48020072022 on 0488a0f) failed the login of `tailscale ssh` on the runner: "operation not
+  permitted". A target `tailscaled` that is not root cannot change the user of the login. b5f5040 runs the test
+  of the shims with sudo.
+
+2026-12-08, commit b5f5040: `ts-headscale` 48021880919 (push of b5f5040) passed and printed the four
+`ts-headscale:` lines; `ts-headscale` 48021879271 (`plant=unknown-key`) failed, as the plant must, as did
+48020075730. #760 closes through the record.
 
 # T-115: The tailnet as a network of the registry and of the router
 
