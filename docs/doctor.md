@@ -293,4 +293,6 @@ proxy, default 40000). For each `--expose PORT`, it starts a detached quick tunn
 prints one JSON document: `mode` (`warp` or `direct`), the paths that work for each task, the URLs, and
 the commands to use (`eval "$(podnet warp env)"`, `podnet warp exec -- CMD`, `podnet warp ssh-config`).
 When WARP was needed and `podnet warp up` failed, the document has `warp_error`, and the exit code is 69.
+`warp_error` is `podnet warp up failed (exit CODE): CAUSE`, with the last error line of `warp up` as the cause. The
+stderr has that cause once, in the last line, with the step `podnet doctor`. The document still goes to stdout.
 When an expose failed (its `state` in `exposed` is not `ready`), the exit code is 69 too.
