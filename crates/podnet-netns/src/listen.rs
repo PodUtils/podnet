@@ -1,45 +1,16 @@
 //! Listen addresses for the proxy front doors.
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 
-/// Where the proxy accepts clients.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ProxyListen {
-    /// An `AF_UNIX` socket, usually an abstract-free filesystem path.
-    Unix(PathBuf),
-    /// A real TCP listener, for a host that permits `AF_INET` binds.
-    Tcp(SocketAddr),
-}
-
-impl ProxyListen {
-    /// Parse `unix:/path`, `unix:///path`, `tcp://host:port`, `tcp:host:port`
-    /// or `host:port`, with the reader of `pod-warp` (one reader for each
-    /// listen flag). GitHub #875 (T-735): a bad form is a failure of the
-    /// class usage, so each command that passes it up exits 64. Before,
-    /// the error had no class, and `net proxy --listen foo` exited 1.
-    pub fn parse(value: &str) -> Result<Self> {
-        use pod_warp::forward::Listen;
-        match Listen::parse(value) {
-            Ok(Listen::Unix(path)) => Ok(Self::Unix(path)),
-            Ok(Listen::Tcp(addr)) => Ok(Self::Tcp(addr)),
-            Err(failure) => Err(anyhow::Error::new(failure)),
-        }
-    }
-}
-
-impl std::fmt::Display for ProxyListen {
-    /// `unix:PATH` or `tcp://HOST:PORT`, the form that [`ProxyListen::parse`]
-    /// reads.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unix(path) => write!(f, "unix:{}", path.display()),
-            Self::Tcp(addr) => write!(f, "tcp://{addr}"),
-        }
-    }
-}
+/// Where the proxy accepts clients: `pod_core::Listen` of PodUtils/podcrates
+/// (PodUtils/podnet#886, T-800), one reader for each listen flag. `parse`
+/// reads `unix:/path`, `unix:///path`, `tcp://host:port`, `tcp:host:port` or
+/// `host:port`; a bad form is a failure of the class usage, so each command
+/// that passes it up exits 64 (GitHub #875, T-735). `Display` gives
+/// `unix:PATH` or `tcp://HOST:PORT`, the form that `parse` reads.
+pub use pod_core::Listen as ProxyListen;
 
 /// The default directory of the inbound sockets of the seccomp backend
 /// (issue 306): `$XDG_RUNTIME_DIR/podnet-netns-inbound` when that directory is

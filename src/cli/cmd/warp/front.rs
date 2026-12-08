@@ -114,7 +114,7 @@ pub(crate) async fn bind_early(args: &WarpArgs) -> Result<Option<Early>> {
             let listens = listen
                 .iter()
                 .map(|l| ProxyListen::parse(l))
-                .collect::<Result<Vec<_>>>()
+                .collect::<Result<Vec<_>, _>>()
                 .fault(Fault::Usage)?;
             // Issue 97: each listener is bound on its own. A listener that
             // the host refuses (EACCES on a TCP bind) is reported; the proxy

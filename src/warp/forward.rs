@@ -25,10 +25,8 @@ impl Rule {
     /// `tunnel:` or `tcp://`; an IPv6 address is in brackets.
     pub fn parse(spec: &str) -> Result<Self> {
         let rule = pod_warp::forward::Rule::parse(spec).warped()?;
-        let listen = match &rule.listen {
-            pod_warp::forward::Listen::Tcp(addr) => ProxyListen::Tcp(*addr),
-            pod_warp::forward::Listen::Unix(path) => ProxyListen::Unix(path.clone()),
-        };
+        // T-800: `ProxyListen` is `pod_core::Listen`, as `forward::Listen`.
+        let listen: ProxyListen = rule.listen.clone();
         Ok(Rule { listen, rule })
     }
 
