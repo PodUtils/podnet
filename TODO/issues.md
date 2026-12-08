@@ -653,7 +653,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | open (a COORD issue between sessions; an ask of T-114) | none |
-| #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | open (a request of a test machine; it closes at its release) | none |
+| #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | closed (released after the QA pass of 0.4.0-beta.25) | none |
 | #979 | [qa 0.4.0-beta.25] warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type | open | T-821 |
 | #980 | [qa 0.4.0-beta.25] pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step | open | T-822 |
 | #981 | [qa 0.4.0-beta.25] pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it | open | T-823 |
