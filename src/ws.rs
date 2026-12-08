@@ -100,12 +100,10 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
             crate::exit::Fault::Config,
             anyhow::anyhow!("{url}: {why}"),
         ),
-        // PodUtils/podnet#885: a roots file that cannot be used is
-        // `Roots`, of the class config (78).
-        err @ ConnectError::Roots(_) => crate::exit::fault(
-            crate::exit::Fault::Config,
-            anyhow::anyhow!("{url}: {err}"),
-        ),
+        // PodUtils/podnet#885, T-799: a roots file that cannot be used is
+        // `Roots`, of the class config (78), in the words of the file and
+        // its source (`SSL_CERT_FILE PATH`), not `CA bundle PATH`.
+        err @ ConnectError::Roots(_) => crate::trust::config_fault(url, &err),
         ConnectError::Refused { status: 401, .. } => anyhow::anyhow!(
             "{url} refused the WebSocket upgrade: HTTP 401 (the tunnel needs --auth-user and --auth-password-file)"
         ),

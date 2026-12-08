@@ -393,9 +393,6 @@ fn main() {
         });
     podnet::detach::unregister();
     if let Err(err) = result {
-        // GitHub #874: a command that failed on the roots of SSL_CERT_FILE
-        // gives the line of the file and 78, as --ca-file does.
-        let err = podnet::trust::roots_fault(err);
         let code = podnet::exit::code_of(&err);
         let line = podnet::report::error_line_in(&err, command.as_deref());
         // Issues 182 and 210: a supervised child tells its supervisor how

@@ -321,7 +321,12 @@ impl Legs {
                 ))
             }
             Err(ConnectError::Config(why)) => Next::Stop(why),
-            Err(err @ ConnectError::Roots(_)) => Next::Stop(err.to_string()),
+            // T-799: the line of the roots file and its source.
+            Err(err @ ConnectError::Roots(_)) => Next::Stop(
+                crate::trust::roots_failure()
+                    .map(|failure| failure.to_string())
+                    .unwrap_or_else(|| err.to_string()),
+            ),
             Err(err) => Next::Retry(err.to_string()),
         }
     }

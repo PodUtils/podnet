@@ -113,28 +113,30 @@ fn words_of(
     }
 }
 
-/// GitHub #874 (T-734): `err` in the words of the roots file, with the
-/// class config (78), when the command used the roots of the process, the
-/// file of `SSL_CERT_FILE` (or `--ca-file`) cannot be used, and `err` names
-/// that file. Else `err` as it is. A command that opens no TLS connection
-/// never reads the file, so a variable of the host that names a file that
-/// this user cannot read does not stop it.
-///
-/// T-799: since podcrates v0.90.0, `pod_ws::ConnectError::Roots` gives 78 to
-/// the WebSocket dial, with the words `CA bundle PATH`. The other TLS paths
-/// (`bench` and the fetches) still give 1: this function stays until each
-/// path gives 78 with the line of the file.
-pub fn roots_fault(err: anyhow::Error) -> anyhow::Error {
-    let Some(failure) = CONTEXT.get().and_then(|c| c.roots().err()) else {
-        return err;
+/// GitHub #874, T-799: the failure of the roots of the process, in the
+/// words of the file and its source (`SSL_CERT_FILE PATH: CAUSE` or
+/// `--ca-file PATH: CAUSE`). `None` when the roots load. A TLS path of
+/// podnet gives this line in place of the words of its own read of the
+/// file (`CA bundle PATH`), with the class config (78).
+pub fn roots_failure() -> Option<pod_tls::Error> {
+    context().roots().err()
+}
+
+/// T-799: the error of a TLS path whose configuration did not load
+/// (`cause`), with the class config (78). When the roots of the process do
+/// not load, the line is the line of the file and its source
+/// ([`roots_failure`]), in place of `cause`. `lead` comes before it, when
+/// not empty.
+pub fn config_fault(lead: &str, cause: &dyn std::fmt::Display) -> anyhow::Error {
+    let why = match roots_failure() {
+        Some(failure) => failure.to_string(),
+        None => cause.to_string(),
     };
-    let Some((_, path)) = replacing_file() else {
-        return err;
+    let text = match lead {
+        "" => why,
+        lead => format!("{lead}: {why}"),
     };
-    if !format!("{err:#}").contains(&path.display().to_string()) {
-        return err;
-    }
-    crate::exit::fault(crate::exit::Fault::Config, failure.into())
+    crate::exit::fault(crate::exit::Fault::Config, anyhow::anyhow!(text))
 }
 
 /// The trust of each WebSocket and relay connection (`pod-ws`, `pod-relay`):

@@ -24,7 +24,8 @@ the first table stay distinct for that reason. `tests/exit_contract.rs`
 invokes the binary for each code and reads the status directly.
 
 `podnet doctor` and `podnet bench` give 1 (failure), not 69, when no leg
-can work or no request worked. `podnet doctor --private-only` gives 1 when a
+can work or no request worked. A roots file of `--ca-file` or
+`SSL_CERT_FILE` that podnet cannot use gives 78 in `podnet bench` also. `podnet doctor --private-only` gives 1 when a
 probe target does not answer; `podnet doctor --offline` gives 0. A stop
 signal (Ctrl-C, SIGTERM) ends `podnet doctor` before its verdict with one
 line and 1. It ends `podnet bench` with the result of the requests done,
