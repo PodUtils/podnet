@@ -93,13 +93,18 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
         .map(|u| u.host)
         .unwrap_or_default();
     match err {
-        // GitHub #874: pod-ws gives `Config` for a TLS configuration that
-        // does not load (a roots file), a header with a line break and a
-        // bad server name. The URL is not the cause: the line gives the
-        // cause, and the class is config (78).
+        // GitHub #874: pod-ws gives `Config` for a header with a line break
+        // and a bad server name. The URL is not the cause: the line gives
+        // the cause, and the class is config (78).
         ConnectError::Config(why) => crate::exit::fault(
             crate::exit::Fault::Config,
             anyhow::anyhow!("{url}: {why}"),
+        ),
+        // PodUtils/podnet#885: a roots file that cannot be used is
+        // `Roots`, of the class config (78).
+        err @ ConnectError::Roots(_) => crate::exit::fault(
+            crate::exit::Fault::Config,
+            anyhow::anyhow!("{url}: {err}"),
         ),
         ConnectError::Refused { status: 401, .. } => anyhow::anyhow!(
             "{url} refused the WebSocket upgrade: HTTP 401 (the tunnel needs --auth-user and --auth-password-file)"
@@ -174,7 +179,7 @@ async fn dial_again(url: &str, authorization: Option<&str>) -> Result<Session> {
             Ok(session) => return Ok(session),
             Err(err) => err,
         };
-        let final_error = matches!(err, ConnectError::Config(_))
+        let final_error = matches!(err, ConnectError::Config(_) | ConnectError::Roots(_))
             || matches!(err, ConnectError::Refused { status, .. } if (400..500).contains(&status));
         if final_error || tries >= DIAL_TRIES {
             return Err(failed(url, err));

@@ -321,6 +321,7 @@ impl Legs {
                 ))
             }
             Err(ConnectError::Config(why)) => Next::Stop(why),
+            Err(err @ ConnectError::Roots(_)) => Next::Stop(err.to_string()),
             Err(err) => Next::Retry(err.to_string()),
         }
     }

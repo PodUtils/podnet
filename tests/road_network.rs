@@ -40,6 +40,8 @@ async fn https_proxy() -> proxy_stand::Stand {
         alpn: vec![b"http/1.1".to_vec()],
         mode: proxy_stand::Mode::Carry,
         credentials: Some((USER.into(), PASSWORD.into())),
+        mitm: None,
+        names: Default::default(),
     };
     proxy_stand::start(stand::server_config(), plan)
         .await

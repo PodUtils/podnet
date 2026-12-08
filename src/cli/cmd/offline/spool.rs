@@ -9,7 +9,7 @@ use clap::{Args, Subcommand};
 use podnet::exit::{self, Fault};
 use podnet::offline::spool::Spool;
 
-use super::{existing_spool, hex, key, next_sequence, refuse_existing_out, store_error, write_new};
+use super::{hex, key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct SpoolArgs {
@@ -109,7 +109,7 @@ fn add(args: AddArgs) -> Result<()> {
 }
 
 fn list(args: ListArgs) -> Result<()> {
-    let spool = existing_spool(&args.path)?;
+    let spool = pod_offline::spool::Spool::existing(&args.path).map_err(store_error)?;
     let entries = spool.entries().map_err(store_error)?;
     if args.json {
         let rows: Vec<serde_json::Value> = entries
@@ -147,7 +147,7 @@ fn take(args: TakeArgs) -> Result<()> {
     if let Some(path) = &args.out {
         refuse_existing_out(path, "take")?;
     }
-    let spool = existing_spool(&args.path)?;
+    let spool = pod_offline::spool::Spool::existing(&args.path).map_err(store_error)?;
     let entry = spool.receive().map_err(store_error)?;
     let entry = match entry {
         Some(entry) => entry,
@@ -201,7 +201,7 @@ fn no_entry(spool: &pod_offline::spool::Spool, dir: &std::path::Path) -> anyhow:
 }
 
 fn check(args: CheckArgs) -> Result<()> {
-    let spool = existing_spool(&args.path)?;
+    let spool = pod_offline::spool::Spool::existing(&args.path).map_err(store_error)?;
     let faults = spool.check().map_err(store_error)?;
     for fault in &faults {
         println!("{} {} {}", fault.file.display(), fault.offset, fault.why);

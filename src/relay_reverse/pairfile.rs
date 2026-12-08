@@ -28,10 +28,11 @@ fn check_dir(dir: &Path) -> Result<()> {
 }
 
 /// The pair file of the pair `name` in `dir`. A name that the relay
-/// refuses (`pod_relay::relay::check_node_name`: 1 to 128 lower-case ASCII
-/// letters, digits, `.`, `-` and `_`, not starting with `-` or `.`) exits 64.
+/// refuses (`pod_core::names::check_named`: 1 to 128 lower-case ASCII
+/// letters, digits, `.`, `-` and `_`, not starting with `-` or `.`) exits 64
+/// with one line that names the name and the cause.
 pub fn file_of(dir: &Path, name: &str) -> Result<PathBuf> {
-    pod_relay::relay::check_node_name(name)
+    pod_core::names::check_named(name, "a pair name")
         .map_err(|e| fault(Fault::Usage, anyhow::anyhow!("{e}")))?;
     let file = pod_relay::pair::file_name(name)
         .map_err(|e| fault(Fault::Usage, anyhow::anyhow!("{e}")))?;
@@ -265,18 +266,18 @@ pub(super) mod tests {
 
     #[test]
     fn a_pair_name_with_an_upper_case_letter_exits_64() {
-        // The words of `pod_core::names::check_node_name` (v0.88.0,
+        // The words of `pod_core::names::check_named` (v0.90.0, T-2344;
         // PodUtils/podnet#800 ask 3).
-        const UPPER: &str = "is not allowed: the relay takes only lower-case letters";
+        const UPPER: &str = "is not a pair name: 'U' is upper case";
         let dir = tempfile::tempdir().unwrap();
         let cases: &[(&str, Option<&str>)] = &[
             ("UPPER", Some(UPPER)),
             ("Upper", Some(UPPER)),
-            ("aBc-1", Some(UPPER)),
-            ("box_A.1", Some(UPPER)),
+            ("aBc-1", Some("is not a pair name: 'B' is upper case")),
+            ("box_A.1", Some("is not a pair name: 'A' is upper case")),
             ("x/y", Some("is not a pair name")),
             ("A B", Some("is not a pair name")),
-            ("", Some("pair name is empty")),
+            ("", Some("is not a pair name: it is empty")),
             ("-a", Some("is not a pair name")),
             (".a", Some("is not a pair name")),
             ("upper", None),

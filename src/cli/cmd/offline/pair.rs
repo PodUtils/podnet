@@ -10,7 +10,7 @@ use podnet::exit::{self, Fault};
 use podnet::offline::pairing::{take, Code, Offer, UsedCodes, WORDS_COUNT};
 use podnet::offline::spool::Spool;
 
-use super::{existing_spool, key, next_sequence, refuse_existing_out, store_error, write_new};
+use super::{key, next_sequence, refuse_existing_out, store_error, write_new};
 
 #[derive(Args, Debug)]
 pub(crate) struct PairArgs {
@@ -117,7 +117,7 @@ fn accept(args: AcceptArgs) -> Result<()> {
     // T-737: a spool that does not exist ends the command before it asks
     // for the code.
     let spool = match &args.spool {
-        Some(dir) => Some(existing_spool(dir)?),
+        Some(dir) => Some(pod_offline::spool::Spool::existing(dir).map_err(store_error)?),
         None => None,
     };
     let me = key(&args.key, true)?;

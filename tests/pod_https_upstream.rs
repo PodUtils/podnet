@@ -149,6 +149,8 @@ async fn the_door_of_a_pod_reaches_an_https_upstream_over_tls() {
         alpn: vec![b"http/1.1".to_vec()],
         mode: proxy_stand::Mode::Carry,
         credentials: Some((USER.into(), PASSWORD.into())),
+        mitm: None,
+        names: Default::default(),
     };
     let proxy = proxy_stand::start(stand::server_config(), plan)
         .await

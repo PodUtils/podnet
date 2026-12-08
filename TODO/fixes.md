@@ -2761,7 +2761,7 @@ cargo test --test relay_reverse
 
 ## Problem
 
-`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:323-347`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:184-186`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
+`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:323-347`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:185-187`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
 
 ## Premise
 
@@ -13223,13 +13223,13 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   condition that the user cannot test.
 - #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:161` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
-- #697. Read: `src/ws.rs:108` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
+- #697. Read: `src/ws.rs:113` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
   `DialError::Connect` with the text only and the stage `Connect` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`,
-  `dial_error`), so the stage is gone when `src/ws.rs:111` reads it. No hop, no hint.
+  `dial_error`), so the stage is gone when `src/ws.rs:116` reads it. No hop, no hint.
 - #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:91`,
   `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:191`): the hop of `src/fetch.rs` is lost.
-  `src/relay_reverse/resume.rs:435` and `:448` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
+  `src/relay_reverse/resume.rs:436` and `:449` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
 - The rule that works: `report::error_line` (`src/report.rs:9`) gives the hint of `hop::of(err)`. A command whose error
   keeps the typed chain gets the hint. Not read: `send` and the `warp proxy` path of #698 (the tester names no cause).
 

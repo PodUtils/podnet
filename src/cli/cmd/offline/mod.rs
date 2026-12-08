@@ -79,10 +79,23 @@ pub(crate) fn key(
 pub(crate) fn store_error(e: pod_offline::Error) -> anyhow::Error {
     use pod_offline::Error;
     use podnet::exit::{self, Fault};
+    if let Error::SpoolUnreadable { path, source } = &e {
+        let line = format!(
+            "the spool {}: cannot be read ({})",
+            path.display(),
+            io_words(source)
+        );
+        return exit::fault(Fault::NoInput, anyhow::anyhow!(line));
+    }
     let fault = match &e {
         Error::File { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
             Fault::NoInput
         }
+        Error::SpoolMissing { .. }
+        | Error::SpoolNotDirectory { .. }
+        | Error::SpoolUnreadable { .. }
+        | Error::NoSuchJob { .. } => Fault::NoInput,
+        Error::JobPending { .. } | Error::RunnerBusy { .. } => Fault::TempFail,
         Error::File { .. } => Fault::OsError,
         Error::Address { .. }
         | Error::Baud { .. }
@@ -90,7 +103,8 @@ pub(crate) fn store_error(e: pod_offline::Error) -> anyhow::Error {
         | Error::Open { .. }
         | Error::Settings { .. }
         | Error::Window { .. }
-        | Error::Speed { .. } => Fault::Usage,
+        | Error::Speed { .. }
+        | Error::JobBad { .. } => Fault::Usage,
         Error::CodeUsed | Error::CodeExpired => Fault::NoPermission,
         Error::Manifest { .. }
         | Error::WrongBase { .. }
@@ -122,31 +136,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         out.push_str(&format!("{byte:02x}"));
     }
     out
-}
-
-/// The spool at `dir` for a command that reads it (T-737, GitHub #877):
-/// `dir` must exist, be a directory and be readable, else exit 66 with one
-/// line that names it. `Spool::open` of `pod-offline` makes a directory
-/// that does not exist, so a read would see an empty spool.
-pub(crate) fn existing_spool(dir: &std::path::Path) -> Result<pod_offline::spool::Spool> {
-    let missing = |why: &str| {
-        podnet::exit::fault(
-            podnet::exit::Fault::NoInput,
-            anyhow::anyhow!("the spool {}: {why}", dir.display()),
-        )
-    };
-    match std::fs::metadata(dir) {
-        Ok(meta) if meta.is_dir() => {}
-        Ok(_) => return Err(missing("not a directory")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(missing("the directory does not exist"))
-        }
-        Err(e) => return Err(missing(&format!("cannot be read ({})", io_words(&e)))),
-    }
-    if let Err(e) = std::fs::read_dir(dir) {
-        return Err(missing(&format!("cannot be read ({})", io_words(&e))));
-    }
-    pod_offline::spool::Spool::open(dir).map_err(store_error)
 }
 
 /// The words of `err` with no `(os error N)`.

@@ -149,6 +149,7 @@ fn pair_error(url: &str, error: pod_relay::pair::PairError) -> anyhow::Error {
     match error {
         PairError::Connect(
             e @ (ConnectError::Config(_)
+            | ConnectError::Roots(_)
             | ConnectError::Dial(_)
             | ConnectError::Tls(_)
             | ConnectError::Timeout { .. }),
@@ -560,6 +561,7 @@ pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
     }
     match err {
         ConnectError::Config(why) => fault(Fault::Usage, anyhow::anyhow!(why)),
+        err @ ConnectError::Roots(_) => fault(Fault::Config, anyhow::anyhow!("{err}")),
         ConnectError::Refused {
             status: status @ (401 | 403),
             ..
