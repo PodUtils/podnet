@@ -24026,3 +24026,242 @@ sh scripts/lab-lane.sh --case local-tcp target/debug/podnet DIR   # with cover-s
 2026-12-05, the commit of this entry. `scripts/lab-lane.sh`, case `local-tcp`: `chmod 600 cover.key switch.key`. The
 case on this host with a build of `--features release`: `cover -> exit 0`, exit 0. Control: the script before the
 change gives `cover -> exit 1` and the line of the job. The proof on a runner is the next dry run.
+
+# T-797: networks, link chain, connect: read the words of a dial in Failure::chain; remove with_dial_words
+
+**Source:** PodUtils/podnet#883 ask 1 (COORD-170), answered by podcrates `v0.90.0` (PodUtils/podcrates#310, COORD-174;
+PodUtils/podcrates@T-2327, call C1235): "show `Failure::chain`; remove `podnet_core::network::with_dial_words`". The ask:
+"a failure of `Dial::dial` from a `DialError` has only the text \"opening the connection\". Keep the words of the dial in
+the text, or document that a consumer reads `chain()`."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Since podcrates `v0.88.0`, `pod-proxy` makes a `DialError` into a `Failure` with the text "opening the connection"; the
+words of the dial (the proxy, the target, the status) are in its cause only. T-732 added the stopgap
+`with_dial_words`, which put the words of the dial into the text, at the roads of a server, the chain check and the
+WebSocket dial. `v0.90.0` keeps the text, and `Failure::chain` says each cause once: a consumer reads the chain.
+
+## Premise
+
+- Read: `chain_of` and `Failure::into_root` of `pod-core` `v0.90.0`; the `From<DialError>` of `pod-proxy`
+  (the text "opening the connection", the `DialError` as the cause).
+- Read: the readers of the text of a dial failure in podnet: the line of a race of ways
+  (`crates/podnet-core/src/network/race.rs`), the copy of a failure of a TURN accept (`src/networks/turn.rs`), the
+  chain check (`src/link_chain.rs`) and `ws::failed` (`src/ws.rs`; the error line walks the sources of the failure).
+
+## Approach
+
+1. `via::Labeled` gives the failure of its road as it is. The line of a race of ways, the copy of a TURN failure and the
+   chain check give `Failure::chain`. `ws::failed` keeps the failure as the source of its error.
+2. `with_dial_words` and its test go. A table test pins that each line names the words of the dial one time.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- network::tests::the_line_of_a_dial_failure_names_the_words_of_its_dial_once
+cargo test -p podnet --lib -- networks::via_tests::https_proxy_dialer_through_a_test_ca
+```
+
+## Done
+
+2026-12-08, commit `ce6bb42f`. `network::with_dial_words` is removed. `via::Labeled` gives the failure of its road as
+it is; `race::combine`, `race::first_datagrams`, `turn::failure_of` and the chain check of `link_chain` give
+`Failure::chain`; `ws::failed` keeps the failure as the source of its error. A user line of a dial through a proxy now
+starts with `opening the connection: ` before the words of the dial; the exit codes do not change.
+
+- Test: `the_line_of_a_dial_failure_names_the_words_of_its_dial_once` (`crates/podnet-core/src/network/tests.rs`; three
+  rows: the chain, a race of ways, other words with a dial cause): each line holds the words of the dial one time.
+  `cargo test -p podnet-core --lib -- network:: detach::progress decisions::`: 65 passed.
+- `networks::via_tests::https_proxy_dialer_through_a_test_ca` reads the 407 of the proxy in `Failure::chain`: ok.
+
+# T-798: warp proxy --l4: take the DoT endpoints of cloudflare-dns for the default resolvers
+
+**Source:** PodUtils/podnet#883 ask 3 (COORD-170), answered by podcrates `v0.90.0` (PodUtils/podcrates#310, COORD-174;
+PodUtils/podcrates@T-2329): "`get(\"cloudflare-dns\").endpoints_of(\"dot\")` gives `dot-1`, `dot-2`, `dot-v6-1` and
+`dot-v6-2` (scheme `tls`, port 853, `server_name()` `one.one.one.one`); build `tls://IP` from them in place of the `udp`
+endpoints." The ask: "a DoT endpoint (`tls`, port 853) of `cloudflare-dns`. podnet builds `tls://IP` from the `udp`
+endpoints now."
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`l4::default_resolvers` (`src/warp/l4.rs`) built DNS over TLS resolvers from the addresses of the `udp` endpoints of
+`cloudflare-dns` and the port 853 of podnet. The service file did not say that these addresses serve DNS over TLS.
+
+## Premise
+
+- Read: `services/cloudflare-dns.toml` of `pod-services` `v0.90.0`: four endpoints of the role `dot` (1.1.1.1, 1.0.0.1,
+  2606:4700:4700::1111, 2606:4700:4700::1001), scheme `tls`, port 853. The endpoints `udp` hold the two IPv4 addresses
+  only.
+- `Resolver::parse` of `pod-warp` reads `tls://ADDR:PORT` and checks the address in the certificate.
+
+## Approach
+
+1. `default_resolvers` reads `endpoints_of("dot")` and builds `tls://ADDR:PORT` from each address, in the order of the
+   file. The IPv6 addresses come after the IPv4 addresses.
+2. The test of the door names the four defaults; `docs/warp.md` and the help of `--resolver` name them.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- warp::l4::tests
+```
+
+## Done
+
+2026-12-08, commit `2b748cce`. `default_resolvers` reads the endpoints `dot` of `cloudflare-dns`. The defaults are
+`tls://1.1.1.1:853`, `tls://1.0.0.1:853`, `tls://[2606:4700:4700::1111]:853` and `tls://[2606:4700:4700::1001]:853`
+(before: the two IPv4 addresses only). The test `the_names_of_the_door_take_resolvers_over_tls_only` names the four;
+`cargo test -p podnet --lib -- warp::l4::tests networks::via_tests tunnel:: link_chain`: 23 passed. `docs/warp.md`
+and the help of `--resolver` (`llms-full.txt`) name them.
+
+# T-799: TLS: a roots file that cannot be used gives 78 on each TLS path, so that trust::roots_fault can go
+
+**Source:** PodUtils/podnet#885 (COORD-172, the stopgap of T-734), answered by podcrates `v0.90.0` (PodUtils/podcrates#310,
+COORD-174; PodUtils/podcrates@T-2341): "`pod-ws` `ConnectError::Roots(pod_tls::Error)` (stage Tls, class Config, exit
+78; remove `trust::roots_fault`)." The take of `v0.90.0` (T-137, `792d28f`) maps `ConnectError::Roots` to 78.
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`trust::roots_fault` (`crates/podnet-core/src/trust.rs`, called by `src/main.rs` on the error of each command) gives a
+command that failed on the roots of `SSL_CERT_FILE` the line of the file and exit 78 (GitHub #874, T-734). podcrates
+`v0.90.0` gives the WebSocket dial its own failure of the roots. The function can go only when each TLS path of podnet
+gives 78 for a roots file that cannot be used.
+
+## Premise
+
+- Measured on 2026-12-08 (podcrates `v0.90.0`, a debug binary with the call of `roots_fault` removed from `main`):
+  `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (`tests/cli/exit_codes.rs`) fails in 4 rows of 12.
+  `connect --stdio` with `SSL_CERT_FILE` exits 78, but the line is `the remote URL: URL: CA bundle PATH: ...` and does
+  not name `SSL_CERT_FILE`. `bench` with `SSL_CERT_FILE` exits 1: `bench: no request worked: GET URL: SSL_CERT_FILE
+  PATH: reading the file: No such file or directory`, and a second line of the TLS hop.
+- With the call in `main`, the 12 rows pass.
+
+## Approach
+
+1. Each TLS path of podnet that reads the roots of the process (`bench`, the fetches, DNS over HTTPS, the WARP API, the
+   quick-tunnel API, the edge) gives the failure of the roots (`trust::context().roots()`) the class config, with the
+   line of the file (`SOURCE PATH: CAUSE`).
+2. The WebSocket dial gives the line of the file in place of `CA bundle PATH`.
+3. Remove `roots_fault` and its call when the table test passes without it.
+
+## Prove
+
+```sh
+cargo test --test cli a_roots_file_that_cannot_be_used_exits_78_in_each_command
+```
+
+# T-800: listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen
+
+**Source:** PodUtils/podnet#886 (COORD-173, the ask of T-735), answered by podcrates `v0.90.0` (PodUtils/podcrates#310,
+COORD-174; PodUtils/podcrates@T-2342): "`pod_core::Listen` (also `pod_warp::forward::Listen`); a bad form is `Usage` of
+the stage `Host`." The ask: "move `forward::Listen::parse` to a neutral crate".
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`ProxyListen` (`crates/podnet-netns/src/listen.rs`) was an enum of podnet with the same two forms as
+`pod_warp::forward::Listen`; its `parse` called the reader of `pod-warp` and copied the result. `warp forward` copied
+the listen of each rule into a `ProxyListen` again.
+
+## Premise
+
+- Read: `pod_core::Listen` of `v0.90.0`: the forms `unix:PATH`, `unix:///PATH`, `tcp://ADDR:PORT`, `tcp:ADDR:PORT`
+  and `ADDR:PORT`; a bad form is a `Failure` of the stage `Host` and the class usage; `Display` gives `unix:PATH` or
+  `tcp://ADDR:PORT`. `pod_warp::forward::Listen` is a re-export of it.
+- The exit code comes from the class: a bad form stays 64.
+
+## Approach
+
+1. `ProxyListen` is `pub use pod_core::Listen as ProxyListen`. `warp forward` takes the listen of a rule as it is.
+2. `a_bad_listen_address_exits_64_in_each_command` (T-735) pins the exit code and the line of each listen flag.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib -- listen
+cargo test --test cli a_bad_listen_address_exits_64_in_each_command
+```
+
+## Done
+
+2026-12-08, commit `81d412a9`. `ProxyListen` is `pub use pod_core::Listen as ProxyListen`: the copy of the enum, its
+`parse` and its `Display` go; `warp forward` takes the listen of a rule as it is. A bad form is a failure of the
+stage `Host` (before: `Warp`) and the class usage; the line and exit 64 do not change.
+
+- `a_bad_listen_address_exits_64_in_each_command` (`tests/cli/exit_codes.rs`): ok; `cargo test --test cli
+  exit_codes::`: 19 passed. `cargo test -p podnet-netns --lib -- listen`: 9 passed.
+
+# T-801: tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare
+
+**Source:** PodUtils/podnet#887 (COORD-174, the ask of T-739), answered by podcrates `v0.90.0` (PodUtils/podcrates#310;
+PodUtils/podcrates@T-2343): "`TunnelBuilder::start` sends an Info event of kind `tunnel.wait` at the start of each step,
+with its target." The ask: "an event at the start of each step of TunnelBuilder::start".
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-739 named the step of a slow start with two steps of the glue of podnet (`src/tunnel.rs`): the lookup of the SRV
+record and each session through the relay. The other steps of the start (the quick tunnel, the registration of a leg
+that is not on the relay, the WARP session of `quic+warp`) gave the plan and the last event only.
+
+## Premise
+
+- Read: `plan::wait`, `plan::leg_waits` and `warp_targets` of `pod-cloudflare` `v0.90.0`. The events: "the start waits
+  for a quick tunnel from URL", "the start waits for the discovery of the edge addresses (SRV NAME)", "the edge leg KIND
+  waits for the registration at ADDR (and N more addresses) through the relay URL" (or "through WARP"), and "the edge
+  leg quic+warp waits for a WARP session to ADDR".
+- Read: `decisions::report` (`crates/podnet-core/src/decisions.rs`) gives each event of a crate to the log (`INFO`, with
+  its kind) and to `detach::progress::note`.
+
+## Approach
+
+1. An event of the kind `tunnel.wait` sets the step of the crate in `detach::progress` (`stage`); the next one replaces
+   it. The words of a slow start and of a start that `--run-for` ended give the plan, then
+   `the step: TEXT (for N s)`, then the last event when it is another one.
+2. The two steps of the glue in `src/tunnel.rs` go: the events name the same steps.
+3. `docs/cli.md` gives the new example line.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- detach::progress
+cargo test --test start_guard
+```
+
+## Done
+
+2026-12-08, commit `136c8ab0`. An event `tunnel.wait` sets the step of the start (`detach::progress::stage`). The
+glue steps of `src/tunnel.rs` are removed. Measured (debug binary, `tunnel --url http://127.0.0.1:8080 --transport
+relay --relay https://192.0.2.1 --run-for 25`; the quick-tunnel service answered 429): the beat line at 20 s gives
+`... the step: the start waits for a quick tunnel from https://api.trycloudflare.com (for 19 s); the last event:
+provisioning failed: ...`, and the end line `--run-for 25 s ended before tunnel was up; it waited for a quick tunnel
+from https://api.trycloudflare.com, then the registration of an edge leg (http2+relay); the step: the start waits for
+the discovery of the edge addresses (SRV _v2-origintunneld._tcp.argotunnel.com) (for 0 s)`, exit 124.
+
+- Tests: `a_tunnel_wait_event_names_the_step_of_the_start` (`crates/podnet-core/src/decisions.rs`; three rows: an event
+  `tunnel.wait` sets the step, an event of another kind does not, the next `tunnel.wait` replaces it) and
+  `the_words_name_the_step_else_the_plan` (`crates/podnet-core/src/detach/progress.rs`, eight rows): ok.
+- `cargo test --test start_guard`: 2 passed.

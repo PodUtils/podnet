@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**768 entries: 0 open, 5 partial, 19 blocked, 744 done.**
+**773 entries: 1 open, 5 partial, 19 blocked, 748 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 0 | 2 | 10 | 263 | 275 |
-| **All** | 0 | 5 | 19 | 744 | 768 |
+| P3 | 1 | 2 | 10 | 267 | 280 |
+| **All** | 1 | 5 | 19 | 748 | 773 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -814,3 +814,8 @@ M8 Overlays, M9 Later.
 | [T-794](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |
 | [T-795](fixes.md) | P2 | S | M5 | defect | done | test: the positive control of the acme listen test binds the loopback, which fails on a host with no loopback |
 | [T-796](fixes.md) | P2 | S | M5 | defect | done | lane: the case local-tcp writes the cover keys with mode 644, which cover now refuses |
+| [T-797](fixes.md) | P3 | S | M3 | chore | done | networks, link chain, connect: read the words of a dial in Failure::chain; remove with_dial_words |
+| [T-798](fixes.md) | P3 | S | M3 | chore | done | warp proxy --l4: take the DoT endpoints of cloudflare-dns for the default resolvers |
+| [T-799](fixes.md) | P3 | S | M5 | chore | open | TLS: a roots file that cannot be used gives 78 on each TLS path, so that trust::roots_fault can go |
+| [T-800](fixes.md) | P3 | S | M3 | chore | done | listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen |
+| [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
