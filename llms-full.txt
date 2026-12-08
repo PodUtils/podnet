@@ -20466,9 +20466,12 @@ The workflow `ts-headscale.yml` tests the sidecar against real `tailscaled` node
 (T-114). The stand-in tailnet is `headscale::Tailnet` of `pod-testkit` (PodUtils/podcrates, feature
 `headscale`): headscale with its embedded DERP server and a CA of the run, a target node with Tailscale SSH and
 a peer node, each a child process on 127.0.0.1. `tests/ts_headscale.rs` runs `net tailscale --socket` (SOCKS5
-and HTTP CONNECT) and `pod -x tailscale:SOCK -- curl` to a service of the peer. `tests/ts_headscale_ssh.rs`
+and HTTP CONNECT) and `pod -x tailscale:SOCK -- curl` to a service of the peer. It also runs `podnet route`
+with a `tailscale:SOCK` network and a group of it (T-115): `--check` must print the row `BackendState=Running`,
+and a door of the network and a door of the group must reach the service (SOCKS5 and HTTP CONNECT). Then
+`forward --network tailscale:SOCK` must reach it. `tests/ts_headscale_ssh.rs`
 runs `net ts-shims` with `tailscaled --ssh`: `tailscale ssh` logs in with a name that `/etc/passwd` does not
-have. Get the pinned programs with `scripts/ci/headscale-tests.sh --fetch DIR` of podcrates, then run:
+have. The login changes the user, so this test runs as root (the workflow runs it with sudo). Get the pinned programs with `scripts/ci/headscale-tests.sh --fetch DIR` of podcrates, then run:
 
 ```sh
 POD_TESTKIT_HEADSCALE=required POD_TESTKIT_HEADSCALE_BIN=DIR \
@@ -21057,7 +21060,8 @@ doors:
   `TOP over BELOW` (`wg:/etc/wg0.conf over warp`). A `tailscale:/PATH` network is a member of a group
   and the `via` of a door, as each other network. When `tailscaled` is not `Running` at the start, the
   router prints one warning and goes on: each dial through that network fails until the daemon is logged
-  in.
+  in. The workflow `ts-headscale.yml` runs a router with a tailnet network and a group of
+  it against real `tailscaled` nodes ([networks.md](networks.md)).
 * `groups` maps a name to a list of members. A member is a network name with an optional weight
   (`home*2`). The default weight is 1.
 * The file needs one door or more, unless it has a `guests` entry or a `kernel` section. A file with `kernel` needs no door.

@@ -106,7 +106,10 @@ The workflow `ts-headscale.yml` tests the sidecar against real `tailscaled` node
 (T-114). The stand-in tailnet is `headscale::Tailnet` of `pod-testkit` (PodUtils/podcrates, feature
 `headscale`): headscale with its embedded DERP server and a CA of the run, a target node with Tailscale SSH and
 a peer node, each a child process on 127.0.0.1. `tests/ts_headscale.rs` runs `net tailscale --socket` (SOCKS5
-and HTTP CONNECT) and `pod -x tailscale:SOCK -- curl` to a service of the peer. `tests/ts_headscale_ssh.rs`
+and HTTP CONNECT) and `pod -x tailscale:SOCK -- curl` to a service of the peer. It also runs `podnet route`
+with a `tailscale:SOCK` network and a group of it (T-115): `--check` must print the row `BackendState=Running`,
+and a door of the network and a door of the group must reach the service (SOCKS5 and HTTP CONNECT). Then
+`forward --network tailscale:SOCK` must reach it. `tests/ts_headscale_ssh.rs`
 runs `net ts-shims` with `tailscaled --ssh`: `tailscale ssh` logs in with a name that `/etc/passwd` does not
 have. The login changes the user, so this test runs as root (the workflow runs it with sudo). Get the pinned programs with `scripts/ci/headscale-tests.sh --fetch DIR` of podcrates, then run:
 

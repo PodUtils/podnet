@@ -76,7 +76,8 @@ doors:
   `TOP over BELOW` (`wg:/etc/wg0.conf over warp`). A `tailscale:/PATH` network is a member of a group
   and the `via` of a door, as each other network. When `tailscaled` is not `Running` at the start, the
   router prints one warning and goes on: each dial through that network fails until the daemon is logged
-  in.
+  in. The workflow `ts-headscale.yml` runs a router with a tailnet network and a group of
+  it against real `tailscaled` nodes ([networks.md](networks.md)).
 * `groups` maps a name to a list of members. A member is a network name with an optional weight
   (`home*2`). The default weight is 1.
 * The file needs one door or more, unless it has a `guests` entry or a `kernel` section. A file with `kernel` needs no door.

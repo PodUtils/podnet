@@ -6,7 +6,9 @@ name: ts-headscale
 # PodUtils/podcrates, feature headscale). No Tailscale account.
 #
 # * tests/ts_headscale.rs: podnet net tailscale --socket (SOCKS5 and HTTP
-#   CONNECT to a service of a peer), and podnet pod -x tailscale:SOCK -- curl.
+#   CONNECT to a service of a peer), podnet pod -x tailscale:SOCK -- curl,
+#   and (T-115) podnet route with a tailscale:SOCK network and a group of it
+#   (--check and two doors), and podnet forward --network tailscale:SOCK.
 # * tests/ts_headscale_ssh.rs: podnet net ts-shims with tailscaled --ssh, and
 #   a login of tailscale ssh with a user of no passwd entry.
 #
@@ -34,6 +36,9 @@ on:
       - "crates/podnet-vnet/shim/**"
       - "src/cli/cmd/net/**"
       - "src/networks/tailscale.rs"
+      - "src/router/**"
+      - "src/cli/cmd/route.rs"
+      - "src/cli/cmd/forward.rs"
   workflow_dispatch:
     inputs:
       plant:
@@ -115,6 +120,9 @@ jobs:
             'ts-headscale: net tailscale gave SOCKS5 to a service of a peer' \
             'ts-headscale: net tailscale gave HTTP CONNECT to a service of a peer' \
             'ts-headscale: pod -x tailscale reached a service of a peer' \
+            'ts-headscale: route --check read the tailnet network as Running' \
+            'ts-headscale: route gave a tailnet network and a group of it to a service of a peer' \
+            'ts-headscale: forward --network tailscale reached a service of a peer' \
             'ts-headscale: ts-shims let tailscale ssh log in with a user of no passwd entry'; do
             if ! grep -qxF "$line" "$log"; then
               echo "ts-headscale: the run did not say: $line"
