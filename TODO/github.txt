@@ -516,7 +516,7 @@
 815 pull closed
 816 issue open
 817 issue closed
-818 issue open
+818 issue closed
 819 issue open
 820 issue open
 821 issue closed
@@ -602,10 +602,10 @@
 901 issue closed
 902 issue closed
 903 issue closed
-904 issue open
+904 issue closed
 905 issue closed
 906 issue closed
-907 issue open
+907 issue closed
 908 issue open
 909 issue open
 910 issue closed
@@ -667,3 +667,6 @@
 966 issue closed
 967 issue open
 968 issue closed
+969 pull closed
+970 pull closed
+971 issue open

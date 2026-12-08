@@ -497,7 +497,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #814 | COORD-147: podnet took the test-machine scripts of COORD-161 (PodUtils/podcrates#287) at 6927902 (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-746) | none |
 | #816 | COORD-148: a deny list with no broker, a check of each resolved address, the nameservers of pod-hostprobe (to podcrates) | open (a COORD issue between sessions; the asks of T-634, T-654 and T-635) | none |
 | #817 | COORD-149: pod_hold::spawn::start deadlocks when the child calls close before execve (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-660) | none |
-| #818 | COORD-150: podnet took podcrates v0.87.0 and pod-unit; the asks #779, #780, #781, #783 and #785 are closed (to podcrates) | open (a COORD issue between sessions; read by podcrates; the take of T-638 and T-219) | none |
+| #818 | COORD-150: podnet took podcrates v0.87.0 and pod-unit; the asks #779, #780, #781, #783 and #785 are closed (to podcrates) | closed (read by podcrates; the takes of v0.88.0 and v0.89.0 replace it; catalogue COORD-186 #971) | none |
 | #819 | COORD-151: podnet's IRC and Syncthing relay codecs into podcrates; podnet takes pod-wormhole's MQTT codec (to podcrates) | open (a COORD issue between sessions; the ask of T-679) | none |
 | #820 | COORD-152: pod-egress standin: a proxy that refuses IP literals, maps names, speaks SOCKS5 and MITM TLS (to podcrates) | open (a COORD issue between sessions; the ask of T-673) | none |
 | #821 | COORD-153: pod-relay: a session budget field in `Settings` that each caller of the Context reads (T-682, #497) (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-682) | none |
@@ -583,10 +583,10 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #901 | [gh action] requested: live on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: live 47303999209 passed | T-745 |
 | #902 | [gh action] requested: deny on `bce9604`, the candidate of `v0.4.0-beta.23` (T-745) | closed: deny 47303999038 passed | T-745 |
 | #903 | [gh action] requested: the dry run and the publish of `release.yml` for `v0.4.0-beta.23` on `bce9604` (replaces #898) | closed: the dry run 47317348609, the publish 47325577328, the release run on the tag 47325658130 and release-proofs 47332091247 passed | none |
-| #904 | COORD-177: podnet v0.4.0-beta.23 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #904 | COORD-177: podnet v0.4.0-beta.23 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.24, COORD-185 #967) | none |
 | #905 | [gh action] requested: issue-sync (not a dry run) on `7747f5e` | closed: issue-sync 47342138172 closed the issues of the record and stopped at #89 (two state blocks in the body; the body is repaired); a new request runs it again | none |
 | #906 | [gh action] requested: issue-sync (not a dry run) on `8559dc3` (replaces #905) | closed: issue-sync 47342910636 passed; the open issues on GitHub equal the record | none |
-| #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-746) | none |
+| #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | closed (read by podcrates; the take of v0.90.0 replaces it; catalogue COORD-186 #971) | none |
 | #908 | COORD-179: pod-proxy: a screen for one dial, so that each guest flow has its own policy (T-747, #816 ask 2) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #909 | COORD-180: pod-link: a refused key on quic names the key two times with the Debug text of rustls; CarrierError keeps (os error N) (T-754) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #910 | [gh action] requested: ci on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: ci 47369701092 passed | T-746 |
@@ -648,5 +648,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #966 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `366c665` | closed: dry run 47487952433, publish 47491372868, the release run on the tag 47491400083 and release-proofs 47495040405 passed | T-796 |
 | #967 | COORD-185: podnet v0.4.0-beta.24 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #968 | [gh action] requested: issue-sync (not a dry run) on `3185523` | closed: issue-sync 47502096567 passed | none |
+| #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810 and #815 (Dependabot) are closed; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969 and #970 (Dependabot) are closed; they are pull requests.
