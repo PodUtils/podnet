@@ -672,7 +672,8 @@
 971 issue open
 972 pull closed
 973 pull closed
-974 issue open
+974 issue closed
 975 issue open
 976 issue open
 977 issue open
+978 issue open
