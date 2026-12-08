@@ -24372,7 +24372,7 @@ connection: could not connect: Network unreachable`.
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -24405,3 +24405,20 @@ times: once for the target, once inside the reason of each DoH resolver.
 ```sh
 cargo test -p podnet --lib -- resolve::line_tests
 ```
+
+## Done
+
+2026-12-08, commit `f373386d`. The DoH way of the resolver of podnet is `network::Worded`. The line of the gate row is
+now `podnet: the remote wss://nowhere.invalid/__podnet/ws: TCP to nowhere.invalid: opening the connection: could not
+resolve nowhere.invalid: ...; DNS over HTTPS: each of 8 resolvers failed: could not connect: Network unreachable`.
+
+- Test: `resolve::line_tests::each_line_of_a_failed_resolve_names_each_part_once` (two faults of the DoH way, a network
+  that is unreachable and a dead proxy, times four lines: `ws::failed` of connect, `Failure::chain` that a via road and
+  a TURN copy give, a race of ways, the check of a link chain). Each line names each part once, and keeps "could not
+  resolve", "DNS over HTTPS" and the words of the fault. The control
+  `a_doh_way_with_no_words_says_its_lead_two_times` gives the line of the gate with a DoH way that is not `Worded`.
+  `cargo test -p podnet --lib -- resolve::`: 5 passed.
+- Lab: `podlab run no-proxy-no-dns -- sh scripts/lab-errors.sh`: each row passes with the binary before and after the
+  change (see Premise); the debug log shows the inner lead before the change and no inner lead after it.
+- Ask of podcrates: `pod-dns` `get::open` can write the reason of a DoH resolver as the words of the dial (the cause
+  of the `Failure`), not its chain. Then a caller of `pod-dns` needs no `Worded`.

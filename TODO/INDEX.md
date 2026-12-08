@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**776 entries: 1 open, 5 partial, 15 blocked, 755 done.**
+**776 entries: 0 open, 5 partial, 15 blocked, 756 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 1 | 2 | 100 | 104 |
+| P1 | 0 | 1 | 2 | 101 | 104 |
 | P2 | 0 | 2 | 6 | 381 | 389 |
 | P3 | 0 | 2 | 7 | 273 | 282 |
-| **All** | 1 | 5 | 15 | 755 | 776 |
+| **All** | 0 | 5 | 15 | 756 | 776 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -821,4 +821,4 @@ M8 Overlays, M9 Later.
 | [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
 | [T-807](link.md) | P3 | S | M9 | chore | done | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |
 | [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |
-| [T-820](fixes.md) | P1 | S | M5 | defect | open | connect, resolve: the line of a failed resolve says "opening the connection" two times |
+| [T-820](fixes.md) | P1 | S | M5 | defect | done | connect, resolve: the line of a failed resolve says "opening the connection" two times |
