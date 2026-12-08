@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**768 entries: 0 open, 5 partial, 19 blocked, 744 done.**
+**768 entries: 0 open, 5 partial, 17 blocked, 746 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 0 | 2 | 10 | 263 | 275 |
-| **All** | 0 | 5 | 19 | 744 | 768 |
+| P3 | 0 | 2 | 8 | 265 | 275 |
+| **All** | 0 | 5 | 17 | 746 | 768 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -707,8 +707,8 @@ M8 Overlays, M9 Later.
 | [T-684](later.md) | P3 | M | M9 | feature | blocked | relay server: a state file that rebuilds a deployment, and a pair that renews and moves with its name (GitHub #497) |
 | [T-685](link.md) | P3 | M | M9 | feature | done | link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498) |
 | [T-686](link.md) | P3 | M | M9 | feature | done | link: at the loss of a carrier, the session resumes on the next carrier of a list, the cheapest first (GitHub #498) |
-| [T-687](link.md) | P3 | M | M9 | feature | blocked | link: a degraded-link profile that sets each timeout of the session (GitHub #498) |
-| [T-688](link.md) | P3 | M | M9 | feature | blocked | offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498) |
+| [T-687](link.md) | P3 | M | M9 | feature | done | link: a degraded-link profile that sets each timeout of the session (GitHub #498) |
+| [T-688](link.md) | P3 | M | M9 | feature | done | offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498) |
 | [T-689](link.md) | P3 | S | M9 | measurement | done | link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498) |
 | [T-690](link.md) | P3 | S | M9 | feature | done | link: the `http` service takes a request head of 16 KiB, and a half-closed stream carries 1 MiB (GitHub #498) |
 | [T-691](link.md) | P3 | S | M9 | defect | done | pod-core: `http1::Exact` takes a head of its limit and 1 byte |

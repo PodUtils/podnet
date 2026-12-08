@@ -196,7 +196,7 @@
 495 issue closed
 496 issue closed
 497 issue open
-498 issue open
+498 issue closed
 499 issue closed
 500 issue closed
 501 issue closed
@@ -521,8 +521,8 @@
 820 issue open
 821 issue closed
 822 issue open
-823 issue open
-824 issue open
+823 issue closed
+824 issue closed
 825 issue closed
 826 issue closed
 827 issue closed
