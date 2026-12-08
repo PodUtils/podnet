@@ -652,5 +652,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | open (a request of a test machine; it closes at its release) | none |
 | #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
+| #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | open (a COORD issue between sessions; an ask of T-114) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.
