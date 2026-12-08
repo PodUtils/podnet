@@ -133,10 +133,16 @@ shutdown: podnet drops a log line that it cannot write.
 `--run-for SECONDS` counts from the start of the command, also over the
 start: the dial of the quick-tunnel service, the edge, a relay or a peer.
 When the time ends before the command is up (its ready line), the command
-exits 124 with one line that names what the start waits for, for example
-`--run-for 5 s ended before tunnel was up; it waited for a session to
-198.41.200.53:7844 through the relay https://192.0.2.1 (for 11 s)`. During
-the start, one line each 10 s names the same step. The tests
+exits 124 with one line that names what the start waits for: the plan of
+the start, then the step that runs now, for example
+`--run-for 25 s ended before tunnel was up; it waited for a quick tunnel
+from https://api.trycloudflare.com, then the registration of an edge leg
+(http2+relay); the step: the start waits for the discovery of the edge
+addresses (SRV _v2-origintunneld._tcp.argotunnel.com) (for 2 s)`. During the start, one line each 10 s
+names the same step. Each step also gives one `INFO` line of the kind
+`tunnel.wait` when it starts: the quick tunnel from its service, the
+discovery of the edge addresses (its SRV record) and the registration of
+each edge leg. The tests
 `a_stop_signal_during_the_start_is_a_clean_stop` and
 `run_for_ends_a_start_that_is_not_done_with_124` (`tests/start_guard.rs`)
 start `tunnel`, `share` and `connect` against a stand-in that does not let
