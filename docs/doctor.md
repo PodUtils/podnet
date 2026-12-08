@@ -240,7 +240,9 @@ reads the document (flags, exit codes, readiness, failure causes).
 * `podnet status` prints one line of JSON about this host and opens no connection: the version,
   the platform, the proxy and its source, the TLS roots in `tls_roots`, the state of the WARP identity,
   the limit of open files in `nofile`, the detached instances and `PODNET_ERROR_PROGRAM`. It has
-  `"schema": 1`.
+  `"schema": 1`. Each item of `instances` has the keys of `podnet ps --json`: `name`, `state`, `pid`, `supervisor`,
+  `command`, `restarts`, `log`, and `url`, `listen` and `listens` of the ready document ([background.md](background.md)).
+  A WARP instance adds `data_path` and `last_probe`. The key `at` of 0.4.0-beta.25 and before is gone.
 * `podnet ports [--probe] [--json]` lists the listening TCP ports of this host (Linux).
   `--probe` connects to each port and lists only those that accept. With `--json`, the others are in
   `unreachable`.

@@ -89,7 +89,9 @@ or a container that kills each process of its run also ends it.
 * `podnet autostart add NAME --from INSTANCE` makes a detached instance start
   at boot too. It copies the arguments of the record and the secrets of
   `INSTANCE.secrets`.
-* `podnet status` lists the instances.
+* `podnet status` lists the instances. Each has the keys of `podnet ps --json` (`name`, `state`, `pid`,
+  `supervisor`, `command`, `restarts`, `log`) and `url`, `listen` and `listens` of its ready document. `podnet ps
+  --json` has the same keys, and `args`, `cwd`, `started` and the whole `ready` document.
 * `--name NAME` with no `--detach` registers the process in the foreground
   (for a program that runs podnet as its child): it is not forked and not
   restarted, its stdout and stderr stay, and its log lines go to `NAME.log`
