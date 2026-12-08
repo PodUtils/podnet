@@ -3256,7 +3256,7 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 4. One table test in `tests/link_session.rs` with the paused clock of tokio: rows of (window, gap, result): 10 minutes
    and 1 hour and 12 hours with a gap of the window less 5 s carry 1 MiB with an equal digest; a gap of the window and
    1 s ends with `ResumeExpired` (exit 69); a window of 9 minutes or of 73 hours exits 64.
-5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:332` about the resume.
+5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:338` about the resume.
 
 ## Prove
 
@@ -3373,7 +3373,7 @@ carriers"; T-375.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -3413,12 +3413,27 @@ passed by the serial, radio and spool carriers."
 cargo test -p podnet --test link_arq
 ```
 
-## Blocker
+## Done
 
-The session of PodUtils/podcrates (`pod-link`, `pod-session`). What unblocks it: a tag of podcrates with a profile
-type and the pump times as settings. The ask is COORD-155 (GitHub #823).
-
-
+2026-12-08, commit 728b4123. podnet takes `pod_core::Profile` (also `pod_link::Profile`) of podcrates `v0.90.0` (PodUtils/podcrates@T-2050,
+the answer of COORD-155, GitHub #823). `link listen`, `link dial` and `link connect` have `--link-profile NAME`
+(`default`, `degraded`; default `default`). An unknown name exits 64 with one line that names the profiles
+(`profile_of` in `src/cli/cmd/link/mod.rs`). The flag sets: `link::Settings::default().for_profile(&p)` (the frame size,
+the keepalive and the dead time; `CarrierArgs::link_settings`); `pod_session::Settings::for_profile` for a session of
+`--resume` (`session::settings_under`, `Session::dial_under`, `Far::under`, `ladder::dial_under`, `Gate::under`; the
+window of `--resume` stays the window of the caller); the handshake timeout of each carrier of `pod-link`
+(`podnet::timed!`, `pod_link::handshake_timeout(&p, CARRIER.handshake_timeout)`, in `link_keyed`, `link_split` and the
+keyed `tcp`, `ws` and `h2`); and `ArqSettings::for_profile` for the ARQ of the `dns` and `icmp` carriers. Under `default`
+each value is the present one. Both ends select the profile (PROF-3: selected, never measured). Docs: `docs/link.md`
+("Flags of the carriers"); the help of each command.
+`cargo test -p podnet --test link_arq`: 9 passed, among them `the_degraded_profile_carries_an_echo_across_an_outage_of_60_s`
+(a table of two rows over the lossy shim with a rate of 1 kbit/s and 5 % loss on a paused clock: under `degraded` each
+derived timeout is longer than one record and an echo crosses an outage of 60 s; under `default` the link ends in the
+outage). `cargo test -p podnet --bin podnet the_link_profile_is_a_name_and_sets_the_link` (a table of the names) and
+`cargo test -p podnet --test link_session the_profile_sets_the_beat_of_the_layer_and_keeps_the_window` pass.
+`sh scripts/agent/check.sh` passes.
+Not proven: the echo benchmark of the gate over the serial, radio and spool carriers (the test runs the ARQ over the
+in-process shim); the serial and hf carriers take their timeouts from the baud rate, not from the profile.
 # T-688: offline: a queue of jobs that a peer collects by id on the next connection (GitHub #498)
 
 **Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Store-and-forward shell"; T-375.
@@ -3426,7 +3441,7 @@ type and the pump times as settings. The ask is COORD-155 (GitHub #823).
 **Milestone:** M9
 **Priority:** P3
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -3467,12 +3482,28 @@ reconnect and is collected by id; a 1 GiB output is truncated at the limit with 
 cargo test -p podnet --test offline_spool
 ```
 
-## Blocker
+## Done
 
-The session of PodUtils/podcrates (`pod-offline`). What unblocks it: a tag of podcrates with a queue of jobs over the
-spool. The ask is COORD-156 (GitHub #824).
-
-
+2026-12-08, commit 728b4123. podnet takes `pod_offline::jobs::{Queue, Runner, Job, JobId, Limits}` of podcrates
+`v0.90.0` (PodUtils/podcrates@T-2051, the answer of COORD-156, GitHub #824). podnet had no queue of its own: the commands and the service
+are new, and no code was removed. `podnet offline job submit DIR [--key DIR] [--number N] [--env NAME]... [--stdin
+FILE] -- PROGRAM [ARG]...` calls `Queue::open(DIR)?.submit(&identity, &Job { .. })` and prints the id
+`NUMBER-SENDER` (`src/cli/cmd/offline/job.rs`). The link service `--service NAME=jobs:/ABS/DIR` (with `--exec-env
+NAME=VAR` as its allow list) calls `Runner::open(Queue::existing(DIR)?, allow, Limits { output, time })?.run_pending()`
+at each stream, sends one line for each job that ran (`ID stdout KEPT CUT stderr KEPT CUT OUTCOME`) and ends
+(`src/link_jobs.rs`; 1 MiB of each output, 10 minutes). A busy queue gets the answer 4, a missing queue the answer 2.
+`podnet offline job collect DIR ID` calls `JobId::parse`, `Queue::collect`, writes the output, then calls
+`Queue::forget`. The exit codes of `store_error` stay: `NoSuchJob` 66, `JobBad` 64, `JobPending` and `RunnerBusy` 75;
+a bad id is 64. Docs: `docs/offline.md` ("The queue of jobs"), `docs/link.md` (the service `exec`), `docs/exit-codes.md`
+("The queue of jobs").
+`cargo test -p podnet --test offline_spool`: 6 passed, among them
+`a_queued_job_runs_at_the_next_connection_and_is_collected_by_id` (a table of four jobs submitted with no listener: an
+echo with no shell expansion, a variable of the allow list, an output of 1 GiB kept at 1 MiB with 1072693248 bytes
+counted as cut, and a variable out of the list refused; a collect before the run exits 75, a relative program exits 64,
+each job runs at the stream of the service `jobs` and is collected by its id, and a second collect exits 66 with "no
+such job"). `cargo test -p podnet --lib link_jobs` passes. `sh scripts/agent/check.sh` passes.
+Not proven: a queue that crosses a disconnect of a real carrier (the test runs the link over a unix socket; the queue
+directory is on the host of the runner).
 # T-689: link: the ARQ carries 1 MiB at 5 % loss, and small writes are counted as records (GitHub #498)
 
 **Source:** GitHub #498 (https://github.com/PodUtils/podnet/issues/498), the row "Framing for lossy carriers"; T-375.

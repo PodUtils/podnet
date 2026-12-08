@@ -50,6 +50,17 @@ failed. 69 is for the command that needs the service, for example
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 
+## The queue of jobs
+
+`podnet offline job submit` and `podnet offline job collect` (T-688) also
+give 65 and 75. 65 (data-error): the number of the job is in the queue
+already. 75 (temp-fail): the job has no result at this time (it waits in the queue,
+or it runs), or another runner holds the queue; collect it again later.
+66 is an id that the queue does not hold, for example a second collect of
+the same id (`no such job: ID`). 64 is a program that is not an absolute
+path, a bad variable name or an id that is not `NUMBER-SENDER`.
+[offline.md](offline.md), "The queue of jobs", has the full list.
+
 ## The test of the table
 
 The test `the_help_holds_the_table_of_the_one_constant` reads the help of

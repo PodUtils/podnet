@@ -120,6 +120,7 @@ pub mod link_h2;
 pub mod link_http;
 #[cfg(feature = "icmp")]
 pub mod link_icmp;
+pub mod link_jobs;
 pub mod link_keyed;
 pub mod link_p2p;
 #[cfg(feature = "poll")]

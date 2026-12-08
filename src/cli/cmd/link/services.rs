@@ -57,6 +57,14 @@ pub(crate) struct ServiceArgs {
     /// program in the same way. The peer gets its stdout, its stderr and its
     /// exit status as records (`link dial --status`).
     ///
+    /// A TARGET `jobs:/ABS/DIR` is a queue of jobs (`podnet offline job
+    /// submit`). A stream to the service runs each job of the queue one
+    /// time (no shell; the environment of --exec-env only; 1 MiB of stdout
+    /// and of stderr at most, the rest counted; 10 minutes at most), sends
+    /// one line for each job that ran (ID stdout KEPT CUT stderr KEPT CUT
+    /// OUTCOME), and ends. `podnet offline job collect` gives the result.
+    /// A second stream while the queue runs gets the answer 4.
+    ///
     /// The service `ss` takes no target: `--service ss` makes this end a
     /// Shadowsocks server of the AEAD form (SIP004; the build feature ss).
     /// The key METHOD:PASSWORD comes from the file in
@@ -100,6 +108,9 @@ pub(super) enum Service {
     Http,
     /// Run a program for each stream (`--service NAME=exec:/PATH`, T-296).
     Exec(podnet::link_exec::Spec),
+    /// Run the queue of jobs at each stream (`--service NAME=jobs:/DIR`,
+    /// T-688).
+    Jobs(podnet::link_jobs::Spec),
     /// Serve Shadowsocks on the stream (`--service ss`, T-294).
     #[cfg(feature = "ss")]
     Shadowsocks(Arc<podnet::link_ss::Server>),
@@ -115,6 +126,7 @@ impl std::fmt::Display for Service {
             Service::Socks5(_) => f.write_str("socks5"),
             Service::Http => f.write_str("http"),
             Service::Exec(spec) => write!(f, "{spec}"),
+            Service::Jobs(spec) => write!(f, "{spec}"),
             #[cfg(feature = "ss")]
             Service::Shadowsocks(server) => write!(f, "{server}"),
             #[cfg(feature = "trojan")]
@@ -184,6 +196,12 @@ pub(super) fn services_of(
             Service::Exec(exec_of(args, name, program)?.framed())
         } else if let Some(program) = text.strip_prefix(podnet::link_exec::PREFIX) {
             Service::Exec(exec_of(args, name, program)?)
+        } else if let Some(dir) = text.strip_prefix(podnet::link_jobs::PREFIX) {
+            let env = values_of(&args.exec_env, name);
+            Service::Jobs(podnet::link_jobs::Spec::new(
+                dir,
+                env.into_iter().map(String::from).collect(),
+            )?)
         } else {
             Service::Target(target(text, "--service")?)
         };
@@ -200,7 +218,8 @@ pub(super) fn services_of(
     ] {
         for item in list {
             let name = item.split_once('=').map_or("", |(n, _)| n);
-            if !matches!(out.get(name), Some(Service::Exec(_))) {
+            let jobs = flag == "--exec-env" && matches!(out.get(name), Some(Service::Jobs(_)));
+            if !jobs && !matches!(out.get(name), Some(Service::Exec(_))) {
                 return Err(usage(format!(
                     "{flag} {item:?}: give NAME=VALUE for a service NAME with an exec: target"
                 )));
@@ -451,6 +470,7 @@ pub(super) async fn bridge(
             };
             return over(stream, seal, |io| running.pump(io)).await;
         }
+        Service::Jobs(spec) => return jobs(stream, seal, spec.clone()).await,
         Service::Socks5(bind_ip) => {
             return over(stream, seal, |io| {
                 podnet::link_socks::serve_with(io, *bind_ip)
@@ -480,6 +500,39 @@ pub(super) async fn bridge(
     over(stream, seal, |mut wire| async move {
         tokio::io::copy_bidirectional(&mut wire, &mut io).await?;
         Ok(())
+    })
+    .await
+}
+
+/// The service `jobs` (T-688): take the queue as its one runner, answer
+/// OPEN, run each job, and send the line of each job that ran. A queue
+/// that another runner holds gets the answer 4; a queue that cannot be
+/// read gets the answer 2.
+async fn jobs(
+    stream: &mut link::Stream,
+    seal: Option<&Seal>,
+    spec: podnet::link_jobs::Spec,
+) -> Result<()> {
+    let opened = tokio::task::spawn_blocking(move || spec.runner()).await?;
+    let runner = match opened {
+        Ok(runner) => runner,
+        Err((answer, err)) => {
+            service::reply(stream, answer).await?;
+            return Err(err);
+        }
+    };
+    over(stream, seal, |mut io| async move {
+        use tokio::io::AsyncWriteExt;
+        let lines = tokio::task::spawn_blocking(move || podnet::link_jobs::run(&runner)).await?;
+        let (lines, failed) = match lines {
+            Ok(lines) => (lines, None),
+            Err(err) => (vec![format!("error: {err:#}")], Some(err)),
+        };
+        for line in lines {
+            io.write_all(format!("{line}\n").as_bytes()).await?;
+        }
+        io.shutdown().await?;
+        failed.map_or(Ok(()), Err)
     })
     .await
 }

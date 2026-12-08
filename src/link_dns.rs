@@ -47,7 +47,8 @@ pub fn first_nameserver(text: &str) -> Option<SocketAddr> {
 
 /// The carrier of this install: it presents the key of `me`, a listener
 /// takes the clients of `allow` and serves the zone of `tune`, and a dial
-/// sends its queries to the server of `tune`.
+/// sends its queries to the server of `tune`. Its ARQ has the settings of
+/// the profile of `tune`.
 pub fn carrier(me: &Identity, allow: &AllowList, tune: &Tune) -> Dns {
     let mut dns = Dns::new(provider(), key_of(me)).with_clients(keys(allow));
     if let Some(zone) = &tune.dns_zone {
@@ -56,6 +57,8 @@ pub fn carrier(me: &Identity, allow: &AllowList, tune: &Tune) -> Dns {
     if let Some(server) = tune.dns_server {
         dns = dns.to(server);
     }
+    // T-687: the ARQ of the carrier under the profile of `--link-profile`.
+    dns.arq = dns.arq.for_profile(&tune.profile);
     dns
 }
 

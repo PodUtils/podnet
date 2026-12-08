@@ -88,11 +88,20 @@ pub fn half(
     }
     match name {
         #[cfg(feature = "tcp")]
-        "tcp" => Ok(Arc::new(crate::link_tcp::carrier(me, allow))),
+        "tcp" => Ok(Arc::new(crate::timed!(
+            crate::link_tcp::carrier(me, allow),
+            &tune.profile
+        ))),
         #[cfg(feature = "ws")]
-        "ws" => Ok(Arc::new(crate::link_ws::carrier(me, allow))),
+        "ws" => Ok(Arc::new(crate::timed!(
+            crate::link_ws::carrier(me, allow),
+            &tune.profile
+        ))),
         #[cfg(feature = "h2")]
-        "h2" => Ok(Arc::new(crate::link_h2::carrier(me, allow))),
+        "h2" => Ok(Arc::new(crate::timed!(
+            crate::link_h2::carrier(me, allow),
+            &tune.profile
+        ))),
         _ if ["tcp", "ws", "h2"].contains(&name) => {
             crate::build_features::require(name).map(|()| unreachable!())
         }
@@ -115,11 +124,20 @@ fn half_via(
     let _ = &way;
     match name {
         #[cfg(feature = "tcp")]
-        "tcp" => Ok(Arc::new(crate::link_tcp::carrier_via(me, allow, way))),
+        "tcp" => Ok(Arc::new(crate::timed!(
+            crate::link_tcp::carrier_via(me, allow, way),
+            &tune.profile
+        ))),
         #[cfg(feature = "ws")]
-        "ws" => Ok(Arc::new(crate::link_ws::carrier_via(me, allow, way))),
+        "ws" => Ok(Arc::new(crate::timed!(
+            crate::link_ws::carrier_via(me, allow, way),
+            &tune.profile
+        ))),
         #[cfg(feature = "h2")]
-        "h2" => Ok(Arc::new(crate::link_h2::carrier_via(me, allow, way))),
+        "h2" => Ok(Arc::new(crate::timed!(
+            crate::link_h2::carrier_via(me, allow, way),
+            &tune.profile
+        ))),
         _ if ["tcp", "ws", "h2"].contains(&name) => {
             crate::build_features::require(name).map(|()| unreachable!())
         }

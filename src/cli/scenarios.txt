@@ -63,6 +63,8 @@ offline capture merge | lane:local-files
 offline pair offer | lane:local-files
 offline pair accept | lane:local-files
 offline replica merge | lane:local-files
+offline job submit |
+offline job collect |
 pod | lane:errors; lane:pod-seccomp; lane:pod-netns; lane:consumer-podrunner; lane:net-pod-auto; lane:net-pod-seccomp; lane:net-pod-netns; lane:proxy-pod-auto; lane:proxy-pod-seccomp; lane:proxy-pod-env
 ports | lane:local
 ps | live:SSH through the reverse relay; live:agent up and down; live:An IPv6-only host

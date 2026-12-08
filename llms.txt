@@ -127,6 +127,9 @@ llms-full.txt has the manual and the documents in one file.
 - `podnet offline pair accept`: Take an offer with a code, use the code once, and write the record that binds the peer key to this key. The eight words of the code come from stdin; on a terminal the command asks for them (one line)
 - `podnet offline replica`: An append-only replication log: last-writer-wins for each key with a vector clock and a stated tie rule
 - `podnet offline replica merge`: Merge replication logs into one, and print the state of each key and each conflict that the rule resolved
+- `podnet offline job`: A queue of jobs: a program that the link service `jobs` of a peer runs one time at the next connection, and its result collected by id
+- `podnet offline job submit`: Put a job into a queue: a program with an absolute path, its arguments, the names of its variables and its stdin. Print the id of the job. The link service `jobs` runs it one time, with no shell
+- `podnet offline job collect`: Give the result of a job by its id: its stdout to stdout, its stderr to stderr, and one line on stderr with the outcome and the bytes that the runner kept and cut. Then remove the job: a second collect of the id exits 66
 - `podnet cover`: A TLS listener that answers as a static site until a client proves that it holds the switch key. An authenticated client gets the tunnel; every other byte goes to the site with the same certificate and no close. The cover script and its record sizes are data; with --mux one connection carries the page load and the session
 - `podnet pod`: Run a program with all its traffic sent through a proxy (podnet-netns)
 - `podnet man`: Show the manual, generated from this binary

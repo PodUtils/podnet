@@ -189,7 +189,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #495 | [DEFERRED] Add a packet sidecar: desync search, disagreement probe, fake TCP, bonding | closed (consolidated onto `main` with `pod-sidecar` `v0.82.0`; T-372 done) | T-372 |
 | #496 | [DEFERRED] Keep the session end to end: opaque destination and keys from the ends | closed (consolidated onto `main` with `pod-e2e` `v0.82.0`; T-373 done) | T-373 |
 | #497 | [DEFERRED] Make the pool live, the budget per deployment, tokens expiring, hosts movable | open (the deferral lifted on 2026-12-03; T-374 done: the rows are T-680 to T-684) | T-374, T-680, T-681, T-682, T-683, T-684 |
-| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | open (the deferral lifted on 2026-12-03; T-375 done: the rows are T-685 to T-690) | T-375, T-685, T-686, T-687, T-688, T-689, T-690 |
+| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | closed (each row is done: T-685 to T-690; T-687 and T-688 take podcrates `v0.90.0`, commit 728b4123) | T-375, T-685, T-686, T-687, T-688, T-689, T-690 |
 | #499 | [DEFERRED] Carry a session with no network: serial, HF, spool, discovery, pairing | closed (consolidated onto `main` with `pod-offline` `v0.82.0`; T-376 done) | T-376 |
 | #500 | [DEFERRED] State the host runtime: no open port, classified egress, stated limits | closed (consolidated onto `main`; T-377 done) | T-377 |
 | #501 | [DEFERRED] Build the verification harness: classifier, exit codes, conformance matrix | closed (consolidated onto `main` with `pod-harness` `v0.82.0`; T-378 done) | T-378 |
@@ -502,8 +502,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #820 | COORD-152: pod-egress standin: a proxy that refuses IP literals, maps names, speaks SOCKS5 and MITM TLS (to podcrates) | open (a COORD issue between sessions; the ask of T-673) | none |
 | #821 | COORD-153: pod-relay: a session budget field in `Settings` that each caller of the Context reads (T-682, #497) (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-682) | none |
 | #822 | COORD-154: pod-relay-serve: a state file that rebuilds a deployment, a pair on a second host, a renewal, and the expiry of each token (T-684, #497) (to podcrates) | open (a COORD issue between sessions; the ask of T-684) | none |
-| #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-687) | none |
-| #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | open (a COORD issue between sessions; the ask of T-688) | none |
+| #823 | COORD-155: pod-link and pod-session: a degraded-link profile that sets each timeout (T-687, #498) (to podcrates) | closed (answered by podcrates `v0.90.0`, PodUtils/podcrates#310; taken in T-687) | none |
+| #824 | COORD-156: pod-offline: a queue of jobs over the spool, collected by id (T-688, #498) (to podcrates) | closed (answered by podcrates `v0.90.0`, PodUtils/podcrates#310; taken in T-688) | none |
 | #825 | COORD-157: pod-cloudflare: take the QUIC leg of the stand-in edge (to podcrates) | closed (answered by podcrates `v0.88.0`, PodUtils/podcrates#295; taken in T-732: T-316) | none |
 | #826 | COORD-158: pod-core: `http1::Exact` takes a head of its limit and 1 byte (T-691) (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-691) | none |
 | #827 | COORD-159: pod-link: a bounded delay (linger) in the writer of a link, so that small writes share a record (T-692, #498) (to podcrates) | closed (answered by podcrates `v0.89.0`, PodUtils/podcrates#297; taken in T-692) | none |

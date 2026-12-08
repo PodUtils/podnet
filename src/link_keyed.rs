@@ -66,6 +66,24 @@ pub struct Tune {
     pub s3_credentials: Option<std::path::PathBuf>,
     /// `--s3-prune` (s3): the reader removes each object it read.
     pub s3_prune: bool,
+    /// `--link-profile NAME` (each carrier, T-687): the handshake timeout
+    /// of the carrier is [`pod_link::handshake_timeout`] of its present
+    /// value under this profile.
+    pub profile: pod_core::Profile,
+}
+
+/// `carrier` with its handshake timeout under `profile` (T-687): the
+/// present value, or the time of a TLS handshake under the profile when
+/// that is longer. Each carrier of `pod-link` has the field.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! timed {
+    ($carrier:expr, $profile:expr) => {{
+        let mut carrier = $carrier;
+        carrier.handshake_timeout =
+            pod_link::handshake_timeout($profile, carrier.handshake_timeout);
+        carrier
+    }};
 }
 
 /// The largest `mtu` of the udp carrier: no IP fragmentation (GitHub #468).
@@ -104,6 +122,15 @@ impl Tune {
         }
         Ok(tune)
     }
+}
+
+/// The icmp carrier of `me` under the profile of `tune` (T-687): its
+/// handshake timeout and the settings of its ARQ.
+#[cfg(feature = "icmp")]
+fn icmp(me: &Identity, allow: &AllowList, tune: &Tune) -> pod_link::icmp::Icmp {
+    let mut icmp = crate::timed!(crate::link_icmp::carrier(me, allow), &tune.profile);
+    icmp.arq = icmp.arq.for_profile(&tune.profile);
+    icmp
 }
 
 /// The gate of a carrier of [`RAW`]: `allowed` (the values of
@@ -170,33 +197,36 @@ pub async fn dial(
     match name {
         #[cfg(feature = "quic")]
         "quic" => {
-            let carrier = crate::link_quic::carrier(me, allow);
+            let carrier = crate::timed!(crate::link_quic::carrier(me, allow), &tune.profile);
             crate::link_quic::dial(&carrier, allow, address, settings).await
         }
         #[cfg(feature = "udp")]
         "udp" => {
-            let carrier = crate::link_udp::carrier(me, allow, tune);
+            let carrier = crate::timed!(crate::link_udp::carrier(me, allow, tune), &tune.profile);
             crate::link_udp::dial(&carrier, allow, address, settings).await
         }
         #[cfg(feature = "poll")]
         "poll" | "sse" | "chunked" | "httppoll" => {
             let form = crate::link_poll::form_of(name).expect("a poll form");
-            let carrier = crate::link_poll::carrier(me, allow, form, tune);
+            let carrier = crate::timed!(
+                crate::link_poll::carrier(me, allow, form, tune),
+                &tune.profile
+            );
             crate::link_poll::dial(&carrier, allow, address, settings).await
         }
         #[cfg(feature = "dns")]
         "dns" => {
-            let carrier = crate::link_dns::carrier(me, allow, tune);
+            let carrier = crate::timed!(crate::link_dns::carrier(me, allow, tune), &tune.profile);
             crate::link_dns::dial(&carrier, allow, address, settings).await
         }
         #[cfg(feature = "icmp")]
         "icmp" => {
-            let carrier = crate::link_icmp::carrier(me, allow);
+            let carrier = icmp(me, allow, tune);
             crate::link_icmp::dial(&carrier, allow, address, settings).await
         }
         #[cfg(feature = "s3")]
         "s3" => {
-            let carrier = crate::link_s3::carrier(me, allow, tune)?;
+            let carrier = crate::timed!(crate::link_s3::carrier(me, allow, tune)?, &tune.profile);
             crate::link_s3::dial(&carrier, allow, address, settings).await
         }
         _ => Err(off(name)),
@@ -217,16 +247,21 @@ pub fn carrier(
     let _ = (&tune, &me, &allow);
     match name {
         #[cfg(feature = "quic")]
-        "quic" => Ok(std::sync::Arc::new(crate::link_quic::carrier(me, allow))),
+        "quic" => Ok(std::sync::Arc::new(crate::timed!(
+            crate::link_quic::carrier(me, allow),
+            &tune.profile
+        ))),
         #[cfg(feature = "udp")]
-        "udp" => Ok(std::sync::Arc::new(crate::link_udp::carrier(
-            me, allow, tune,
+        "udp" => Ok(std::sync::Arc::new(crate::timed!(
+            crate::link_udp::carrier(me, allow, tune,),
+            &tune.profile
         ))),
         #[cfg(feature = "poll")]
         "poll" | "sse" | "chunked" | "httppoll" => {
             let form = crate::link_poll::form_of(name).expect("a poll form");
-            Ok(std::sync::Arc::new(crate::link_poll::carrier(
-                me, allow, form, tune,
+            Ok(std::sync::Arc::new(crate::timed!(
+                crate::link_poll::carrier(me, allow, form, tune,),
+                &tune.profile
             )))
         }
         #[cfg(feature = "dns")]
@@ -237,16 +272,18 @@ pub fn carrier(
                     std::fs::read_to_string(crate::link_dns::RESOLV_CONF).unwrap_or_default();
                 tune.dns_server = crate::link_dns::first_nameserver(&text);
             }
-            Ok(std::sync::Arc::new(crate::link_dns::carrier(
-                me, allow, &tune,
+            Ok(std::sync::Arc::new(crate::timed!(
+                crate::link_dns::carrier(me, allow, &tune,),
+                &tune.profile
             )))
         }
         #[cfg(feature = "icmp")]
-        "icmp" => Ok(std::sync::Arc::new(crate::link_icmp::carrier(me, allow))),
+        "icmp" => Ok(std::sync::Arc::new(icmp(me, allow, tune))),
         #[cfg(feature = "s3")]
-        "s3" => Ok(std::sync::Arc::new(crate::link_s3::carrier(
-            me, allow, tune,
-        )?)),
+        "s3" => Ok(std::sync::Arc::new(crate::timed!(
+            crate::link_s3::carrier(me, allow, tune,)?,
+            &tune.profile
+        ))),
         _ => Err(off(name)),
     }
 }
@@ -265,13 +302,15 @@ pub fn carrier_via(
     let _ = (&tune, &me, &allow, &way);
     match name {
         #[cfg(feature = "quic")]
-        "quic" => Ok(std::sync::Arc::new(
+        "quic" => Ok(std::sync::Arc::new(crate::timed!(
             crate::link_quic::carrier(me, allow).with_way(way),
-        )),
+            &tune.profile
+        ))),
         #[cfg(feature = "udp")]
-        "udp" => Ok(std::sync::Arc::new(
+        "udp" => Ok(std::sync::Arc::new(crate::timed!(
             crate::link_udp::carrier(me, allow, tune).with_way(way),
-        )),
+            &tune.profile
+        ))),
         #[cfg(feature = "dns")]
         "dns" => {
             let mut tune = tune.clone();
@@ -280,15 +319,17 @@ pub fn carrier_via(
                     std::fs::read_to_string(crate::link_dns::RESOLV_CONF).unwrap_or_default();
                 tune.dns_server = crate::link_dns::first_nameserver(&text);
             }
-            Ok(std::sync::Arc::new(
+            Ok(std::sync::Arc::new(crate::timed!(
                 crate::link_dns::carrier(me, allow, &tune).with_way(way),
-            ))
+                &tune.profile
+            )))
         }
         #[cfg(feature = "poll")]
         "poll" | "sse" | "chunked" | "httppoll" => {
             let form = crate::link_poll::form_of(name).expect("a poll form");
-            Ok(std::sync::Arc::new(crate::link_poll::carrier_via(
-                me, allow, form, tune, way,
+            Ok(std::sync::Arc::new(crate::timed!(
+                crate::link_poll::carrier_via(me, allow, form, tune, way,),
+                &tune.profile
             )))
         }
         "icmp" | "s3" => Err(crate::link_split::no_way(name)),
@@ -308,24 +349,45 @@ pub async fn listen(
     let _ = (&tune, &me, &allow, &address);
     match name {
         #[cfg(feature = "quic")]
-        "quic" => crate::link_quic::listen(&crate::link_quic::carrier(me, allow), address).await,
+        "quic" => {
+            crate::link_quic::listen(
+                &crate::timed!(crate::link_quic::carrier(me, allow), &tune.profile),
+                address,
+            )
+            .await
+        }
         #[cfg(feature = "udp")]
         "udp" => {
-            let carrier = crate::link_udp::carrier(me, allow, tune);
+            let carrier = crate::timed!(crate::link_udp::carrier(me, allow, tune), &tune.profile);
             crate::link_udp::listen(&carrier, address).await
         }
         #[cfg(feature = "poll")]
         "poll" | "sse" | "chunked" | "httppoll" => {
             let form = crate::link_poll::form_of(name).expect("a poll form");
-            let carrier = crate::link_poll::carrier(me, allow, form, tune);
+            let carrier = crate::timed!(
+                crate::link_poll::carrier(me, allow, form, tune),
+                &tune.profile
+            );
             crate::link_poll::listen(&carrier, address).await
         }
         #[cfg(feature = "dns")]
-        "dns" => crate::link_dns::listen(&crate::link_dns::carrier(me, allow, tune), address).await,
+        "dns" => {
+            crate::link_dns::listen(
+                &crate::timed!(crate::link_dns::carrier(me, allow, tune), &tune.profile),
+                address,
+            )
+            .await
+        }
         #[cfg(feature = "icmp")]
-        "icmp" => crate::link_icmp::listen(&crate::link_icmp::carrier(me, allow), address).await,
+        "icmp" => crate::link_icmp::listen(&icmp(me, allow, tune), address).await,
         #[cfg(feature = "s3")]
-        "s3" => crate::link_s3::listen(&crate::link_s3::carrier(me, allow, tune)?, address).await,
+        "s3" => {
+            crate::link_s3::listen(
+                &crate::timed!(crate::link_s3::carrier(me, allow, tune)?, &tune.profile),
+                address,
+            )
+            .await
+        }
         _ => Err(off(name)),
     }
 }
