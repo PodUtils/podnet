@@ -398,9 +398,11 @@ fn process_way(
         ("process", _) => Vec::new(),
         _ if https => vec!["--proxy".into(), spec.clone()],
         (_, Some(url)) => {
-            if !takes(command, "transport") {
+            // GitHub #979: `warp` has a --transport with other values and
+            // no --relay; a relay way needs both options.
+            if !(takes(command, "transport") && takes(command, "relay")) {
                 return Err(format!(
-                    "--egress {}: the relay carries the tunnel of the edge only (tunnel, serve, share, agent up); {} has no relay way",
+                    "--egress {}: the relay carries the tunnel of the edge only (tunnel, serve, share, demo, git serve); {} has no relay way",
                     network.label(),
                     command.unwrap_or("this command")
                 ));

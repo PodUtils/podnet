@@ -99,6 +99,49 @@ fn egress_alias_relay_is_transport_relay() {
     );
 }
 
+/// GitHub #979: `--egress relay` and `relay:URL` give `--transport relay`
+/// only to a command with both `--transport` and `--relay`. Each other
+/// command refuses them with one line, before clap (no clap text).
+#[test]
+fn egress_relay_goes_to_the_tunnel_commands_only() {
+    let url = "relay:https://127.0.0.1:9";
+    let taken: [&[&str]; 4] = [
+        &["tunnel", "--url", "http://localhost:8080"],
+        &["serve", "--dir", "."],
+        &["share", "--dir", "."],
+        &["git", "serve", "--root", "."],
+    ];
+    for spec in ["relay", url] {
+        for rest in taken {
+            let mut via = words(&["podnet"]);
+            via.extend(words(rest));
+            via.extend(words(&["--egress", spec]));
+            let rewritten = rewrite(&via).unwrap_or_else(|e| panic!("{via:?}: {e}"));
+            assert!(rewritten.contains(&"--transport".to_string()), "{via:?}");
+            parse(&rewritten);
+        }
+    }
+    let refused: [(&str, &[&str]); 7] = [
+        ("agent up", &["agent", "up"]),
+        ("warp proxy", &["warp", "proxy", "--ephemeral"]),
+        ("warp register", &["warp", "register", "--ephemeral"]),
+        ("warp tun", &["warp", "tun"]),
+        ("bench", &["bench", "http://127.0.0.1:9/"]),
+        ("connect", &["connect", "wss://127.0.0.1:9/x"]),
+        ("pod", &["pod", "--", "true"]),
+    ];
+    for spec in ["relay", url] {
+        for (name, rest) in refused {
+            let mut via = words(&["podnet", "--egress", spec]);
+            via.extend(words(rest));
+            let line = rewrite(&via).expect_err(name);
+            assert!(line.starts_with("--egress "), "{name}: {line}");
+            assert!(!line.contains('\n'), "{name}: {line}");
+            assert!(!line.contains("--relay"), "{name}: {line}");
+        }
+    }
+}
+
 #[test]
 fn egress_alias_pod_takes_netbird_as_a_socks5_hop_on_the_loopback() {
     let rewritten = rewrite(&words(&[
