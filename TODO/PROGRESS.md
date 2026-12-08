@@ -10,13 +10,13 @@
   holds the take of podcrates `v0.89.0` (T-746, hand-off COORD-178 #907), the calls of the asks that it answers, the
   fixes of the QA pass of `0.4.0-beta.24` (T-759 to T-794, #914 to #949) and the fixes of the release runs (T-795,
   T-796). Each run goes through a `[gh action] requested` issue (`TODO/issues.md`).
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.89.0` (T-746): `pod-todo`,
-  `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-hold`, `pod-wg`,
-  `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`, `pod-turn`, `pod-devtunnel`,
-  `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`, `pod-cloudflare`, `pod-cover`, `pod-harness`,
-  `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`, `pod-natprobe`, `pod-release` (T-494,
-  `podnet update`), `pod-testkit`, and `pod-sidecar` (optional, feature `sidecar`). `pod-ts` does not exist in
-  podcrates (T-123, T-124).
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.90.0` (T-137,
+  PodUtils/podcrates#310): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
+  `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
+  `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
+  `pod-cloudflare`, `pod-cover`, `pod-harness`, `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`,
+  `pod-natprobe`, `pod-release` (T-494, `podnet update`), `pod-testkit`, and `pod-sidecar` (optional, feature
+  `sidecar`). `pod-ts` does not exist in podcrates (T-123, T-124).
 - Frozen code: a file that a block `repo PodUtils/podnet` of `crates/*/SOURCES` in podcrates names with no `taken` line
   takes fixes only, each as a COORD issue `(to podcrates)`. Two blocks are open: `crates/podnet-netns/src/socks.rs`
   (`pod-proxy`) and `crates/podnet-core/src/autostart.rs` (`pod-unit`). Run `sh scripts/agent/podcrates.sh` for the
@@ -40,7 +40,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.89.0` is taken; the next tag after `v0.89.0` is the next take.
+   tag `v0.90.0` is taken; the next tag after `v0.90.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).

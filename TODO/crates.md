@@ -1011,6 +1011,8 @@ Done so far:
 
 2026-11-24: v0.83.0 is taken (T-542; PodUtils/podcrates#259, COORD-154): each `pod-*` dependency names `tag = "v0.83.0"` and `version = "0.83.0"`. It answers COORD-115 (the rest of T-516 and T-522) and COORD-117 (`pod_core::files::socket_answers`). `pod-natprobe` (T-543) and `runs.py` (T-544) are entries of their own. No hand-off for podnet.
 
+2026-12-08: v0.90.0 is taken (792d28f; PodUtils/podcrates#310, COORD-174): each `pod-*` dependency names `tag = "v0.90.0"` and `version = "0.90.0"`; `Cargo.lock` and `fuzz/Cargo.lock` name `5b8b2fd`; `rust-version` stays 1.99. `serde_json` moves to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). `issue-sync.yml`, `release.yml`, `scripts/install/SOURCES` and `docs/hosted-sessions.md` name `5b8b2fd`; the files of podcrates that podnet copies have the same SHA-256. Build changes: the readers of a spool call `Spool::existing`, and `store_error` maps `SpoolMissing`, `SpoolNotDirectory` and `SpoolUnreadable` to 66 (#884); `ConnectError::Roots` is 78 and final (#885); each literal `standin::via::Plan` names `mitm` and `names`; `pairfile::file_of` refuses a bad name with `pod_core::names::check_named`. `cargo test --workspace --no-fail-fast`, `sh scripts/agent/check.sh` and `cargo deny --locked check` pass. The other asks of COORD-174 for podnet (#816 ask 3, #819, #820, #823, #824, #883, #886, #887) are the work of their own entries. No hand-off for podnet.
+
 # T-161: relay node: renew the pair before it expires (GitHub #358)
 
 **Source:** GitHub #358 (https://github.com/PodUtils/podnet/issues/358); PodUtils/podcrates#35 (cfb), ask A-N-12.
