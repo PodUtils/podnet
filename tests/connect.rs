@@ -481,3 +481,36 @@ async fn connect_stdio_ends_when_the_remote_closes() {
     assert_eq!(out.0.code(), Some(0));
     assert_eq!(out.1, "bye");
 }
+
+// GitHub #989: a TCP listener on port 0 prints the bound port, as
+// `forward` and `net proxy` do.
+#[test]
+fn listen_port_zero() {
+    test_host::need_loopback!();
+    let local = "tcp://127.0.0.1:0";
+    let out = podnet(&[
+        "connect",
+        "wss://127.0.0.1:9/x",
+        "-L",
+        local,
+        "--no-check",
+        "--run-for",
+        "1",
+    ])
+    .stdout(Stdio::piped())
+    .output()
+    .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{local}: {text}");
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("podnet: tcp://127.0.0.1:"))
+        .unwrap_or_else(|| panic!("{local}: no listener line: {text}"));
+    let port: u16 = line["podnet: tcp://127.0.0.1:".len()..]
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_ne!(port, 0, "{local}: {line}");
+}

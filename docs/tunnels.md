@@ -272,8 +272,9 @@ event of `--json`, the ready document of `--detach` and `podnet ps --json`
 have it as `forward` (and `forward_path`); `podnet ps` shows it on a second
 line.
 
-`-L` accepts `tcp://[bind:]port` and `unix:///path` and is repeatable. Each
-local connection gets its own WebSocket. `--forward` and an origin can be used
+`-L` accepts `tcp://[bind:]port` and `unix:///path` and is repeatable. Port 0
+takes a free port; the line `podnet: tcp://ADDR:PORT -> URL` shows the bound
+port. Each local connection gets its own WebSocket. `--forward` and an origin can be used
 together: the origin gets all paths other than `/__podnet/ws`.
 
 `podnet connect` dials as the other commands do: `--proxy` (or HTTPS_PROXY and
@@ -283,7 +284,8 @@ the remote does not answer; `--no-check` starts without this check. A unix
 socket that another process serves is refused (exit 69); `--replace` takes
 it. At the end, podnet removes the socket files that it made. `--detach` and
 `--name` work as for `tunnel` (see [background.md](background.md)); the ready
-document has `remote`, `listen` and `listeners`. At `-v`, each WebSocket
+document has `remote`, `listen` (the first listener), `listens` and
+`listeners` (each listener, with the bound port). At `-v`, each WebSocket
 logs the time of its TCP, TLS and upgrade steps.
 
 `podnet connect URL --stdio` carries one stream on stdin and stdout, with no

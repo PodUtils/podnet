@@ -114,7 +114,13 @@ pub(crate) async fn connect(args: ConnectArgs) -> Result<()> {
                     &listener,
                     &format!("-L tcp://{bind}:{port}"),
                 )?;
-                tcp.push((local.describe(), listener));
+                // GitHub #989: the line names the bound port (port 0
+                // takes a free one), not the requested one.
+                let name = match listener.local_addr() {
+                    Ok(addr) => format!("tcp://{addr}"),
+                    Err(_) => local.describe(),
+                };
+                tcp.push((name, listener));
             }
             LocalSpec::Unix(path) => {
                 #[cfg(unix)]
@@ -174,7 +180,8 @@ pub(crate) async fn connect(args: ConnectArgs) -> Result<()> {
     // Issue 207: the ready document of --detach and --name.
     podnet::detach::ready(serde_json::json!({
         "remote": args.remote,
-        "listen": listens.join(", "),
+        "listen": listens.first().cloned().unwrap_or_default(),
+        "listens": listens,
         "listeners": listens,
     }));
     sleep_or_signal(args.run_for).await;
