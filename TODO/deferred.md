@@ -771,6 +771,10 @@ catalog for each of the five kinds. Ask 2 (scheduled watch runs from more than o
 `pod-services-watch` (the watch kind `irc-welcome`, `--network LABEL`; PodUtils/podcrates@T-1687), but no run of
 podcrates publishes new dates from a second network yet. The entry stays `partial` for ask 2.
 
+2026-12-08, the take of podcrates `v0.90.0` (T-807; PodUtils/podnet#819): the IRC and Syncthing roads are the
+carriers `irc` and `syncthing` of `pod-link`; podnet keeps no codec of its own for them. The address of the
+Syncthing road is `relay://HOST:PORT/?id=RELAY_ID[&to=DEVICE_ID][&token=TOKEN]`.
+
 
 # T-369: Deferred: switch after a real handshake, with a cover script and multiplexed cover (GitHub #491)
 

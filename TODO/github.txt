@@ -517,8 +517,8 @@
 816 issue open
 817 issue closed
 818 issue closed
-819 issue open
-820 issue open
+819 issue closed
+820 issue closed
 821 issue closed
 822 issue open
 823 issue closed

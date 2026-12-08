@@ -3206,7 +3206,7 @@ cargo test --lib roads::third_party
 reader keeps the bound `MAX_PACKET_BYTES` before it reads a body. Tests: the table test
 `roads::third_party::mqtt::tests::the_reader_of_the_road_refuses_each_malformed_packet` (1 passed) and
 `cargo test -p podnet --test third_party_roads` (9 passed, with the stand-in broker on the shared `Packet`). The IRC
-and Syncthing codecs wait for podcrates (COORD-151, GitHub #819).
+and Syncthing codecs wait for podcrates (COORD-151, GitHub #819). 2026-12-08: T-807 takes them from `pod-link`.
 
 # T-685: link: `--resume WINDOW` runs a link over the resumable session, with a window of 10 minutes to 72 hours (GitHub #498)
 
@@ -3735,7 +3735,7 @@ PodUtils/podcrates@T-2044, @T-2045); T-679.
 **Milestone:** M9
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3773,3 +3773,23 @@ refuses. Remove src/roads/third_party/irc.rs and syncthing.rs."
 cargo test -p podnet --test third_party_roads
 cargo test -p podnet --lib roads::third_party
 ```
+
+## Done
+
+2026-12-08, commit 6a752e51. podnet takes the carriers `irc` and `syncthing` of `pod-link` (podcrates `v0.90.0`,
+PodUtils/podcrates@T-2044, @T-2045). The two codecs of podnet are removed (815 lines). `Cargo.toml` enables the
+features `irc` and `syncthing`, and `irc-standin` and `syncthing-standin` for the tests.
+`podnet::roads::third_party::{irc, syncthing}` are the modules of `pod-link`, so the path of the library stays.
+`src/roads/third_party/forms.rs` holds `split_host_port` and `check_endpoint`: the parsers of `pod-link`, and one
+line that names `relay://HOST:PORT/?id=RELAY_ID[&to=DEVICE_ID][&token=TOKEN]` for `syncthing+tls://` and `&tls=`.
+The watch probe calls it before it dials, so an old form degrades the road with that line. The forms in
+`podnet link carriers --third-party` and in `docs/link.md` are the forms of `pod-link`.
+
+For users: the address of the Syncthing road changes. `?id=` is the device ID of the relay (pinned in its TLS), and
+the dialer adds `&to=DEVICE_ID`; the protocol connection is always TLS and the session connection is TCP. The IRC
+road refuses a key of the query that is not `nick` or `stream`, and a gap in the sequence numbers ends the session.
+
+Tests: `each_address_of_the_irc_and_syncthing_roads_is_checked` (one table: the IRC and Syncthing forms accepted or
+refused with one line), `an_old_syncthing_form_degrades_the_road_with_one_line`, and the two transfer tests of
+`tests/third_party_roads.rs` through `podnet::dialers::Direct` against the stand-ins of `pod-link`.
+`cargo test -p podnet --test third_party_roads`: 9 passed. `cargo test -p podnet --lib roads::third_party`: 3 passed.

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**769 entries: 0 open, 6 partial, 17 blocked, 746 done.**
+**769 entries: 0 open, 5 partial, 16 blocked, 748 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 0 | 3 | 8 | 265 | 276 |
-| **All** | 0 | 6 | 17 | 746 | 769 |
+| P3 | 0 | 2 | 7 | 267 | 276 |
+| **All** | 0 | 5 | 16 | 748 | 769 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -695,7 +695,7 @@ M8 Overlays, M9 Later.
 | [T-659](fixes.md) | P2 | S | M5 | defect | done | live: the step shell passes a step with a FAIL of a sub-step when another sub-step met HTTP 429 |
 | [T-660](pods.md) | P2 | M | M7 | defect | done | `podnet pod --backend seccomp` in a `podvm` unit on the native-static rung waits at its time limit |
 | [T-666](fixes.md) | P2 | S | M5 | chore | done | live: the step of coturn fails at `apt-get install`, because the package index of the runner names a deleted file |
-| [T-673](services.md) | P3 | S | M6 | chore | blocked | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
+| [T-673](services.md) | P3 | S | M6 | chore | done | tests: take a proxy stand-in that refuses IP-literal targets and maps names from pod-egress |
 | [T-674](services.md) | P3 | S | M6 | feature | done | route: a network of the router for the proxy of the process (`--proxy`, `HTTPS_PROXY`) |
 | [T-676](fixes.md) | P3 | S | M5 | defect | done | `--egress https://HOST` of a command other than pod says that an HTTPS proxy is not a proxy of the process |
 | [T-677](fixes.md) | P3 | S | M7 | defect | done | pod: `-x` does not percent-decode the user and the password of a proxy URL |
@@ -814,4 +814,4 @@ M8 Overlays, M9 Later.
 | [T-794](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |
 | [T-795](fixes.md) | P2 | S | M5 | defect | done | test: the positive control of the acme listen test binds the loopback, which fails on a host with no loopback |
 | [T-796](fixes.md) | P2 | S | M5 | defect | done | lane: the case local-tcp writes the cover keys with mode 644, which cover now refuses |
-| [T-807](link.md) | P3 | S | M9 | chore | partial | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |
+| [T-807](link.md) | P3 | S | M9 | chore | done | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |

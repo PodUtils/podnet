@@ -2868,10 +2868,15 @@ name = "pod-link"
 version = "0.90.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.90.0#5b8b2fda49e7f9c63bb9a4b3d5e05762ee4c000d"
 dependencies = [
+ "base64",
  "libc",
  "pod-core",
  "pod-identity",
+ "pod-tls",
+ "rustls",
+ "sha2 0.11.1",
  "tokio",
+ "tokio-rustls",
  "tracing",
 ]
 
