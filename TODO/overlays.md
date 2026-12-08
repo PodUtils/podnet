@@ -74,7 +74,7 @@ fails, but at the parse of the key.
 
 ## Done
 
-Done so far: 2026-12-08, commit COMMIT (steps 1, 2 and 3; the CI run is left).
+Done so far: 2026-12-08, commit aad91fdb (steps 1, 2 and 3; the CI run is left).
 
 - Step 1: the dev-dependency `pod-testkit` takes the feature `headscale`. The workflow
   `.github/workflows/ts-headscale.yml` checks out PodUtils/podcrates at `5b8b2fd` (the tag v0.90.0), checks
