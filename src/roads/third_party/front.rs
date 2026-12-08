@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use super::irc::split_host_port;
+use super::split_host_port;
 
 /// Hard upper bound for a `front=` health check.
 pub const MAX_FRONT_CHECK_TIMEOUT: Duration = Duration::from_secs(1);

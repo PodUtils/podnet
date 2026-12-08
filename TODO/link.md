@@ -3726,3 +3726,50 @@ PodUtils/podcrates@T-1966: `Settings::linger`, `MAX_LINGER`).
   link_arq`: 9 passed.
 - Test: `the_linger_of_the_link_takes_0_to_1s` (`src/cli/cmd/link/mod.rs`, nine values of the flag and the settings of
   the link). `cargo test --bin podnet -- cmd::link::tests`: 2 passed.
+
+# T-807: The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819)
+
+**Source:** PodUtils/podnet#819 (COORD-151), the answer of podcrates `v0.90.0` (PodUtils/podcrates#310, COORD-174;
+PodUtils/podcrates@T-2044, @T-2045); T-679.
+**Category:** chore
+**Milestone:** M9
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+T-368 wrote two codecs of the third-party roads in podnet: irc.rs and syncthing.rs of src/roads/third_party. The
+rule "Shared code first" (the owner, 2026-11-17) puts them in podcrates (T-679, COORD-151). The answer of podcrates
+`v0.90.0`: "`pod-link` features `irc` and `syncthing`. `irc::Irc::new(way)` on
+`[irc://]HOST[:PORT]/CHANNEL[?nick=&stream=]` and `irc::session::open(io, &Session)` replace
+`IrcStream::from_stream`; the frame text is podnet's, with length limits and a refused sequence gap.
+`syncthing::Syncthing` on `relay://HOST:PORT/?id=RELAY_ID[&to=DEVICE_ID][&token=]` speaks the Relay Protocol v1 of
+Syncthing: podnet's codec sent the device ID as text and TLS on the session connection, which a public relay
+refuses. Remove src/roads/third_party/irc.rs and syncthing.rs."
+
+## Premise
+
+- Read: `pod-link/src/irc.rs`, `irc/session.rs`, `irc/standin.rs`, `syncthing.rs`, `syncthing/standin.rs` and the
+  tests `irc.rs` and `syncthing.rs` of `pod-link` at podcrates `v0.90.0` (`5b8b2fd`).
+- Read: the users of the two codecs in podnet: the watch probe (`watch.rs`: the default ports), `split_host_port`
+  (in `irc.rs`, used by `front.rs`, `mqtt.rs` and `watch.rs`), and `tests/third_party_roads.rs`. No command of the
+  CLI dials an IRC or Syncthing road; the address form shows in `podnet link carriers --third-party`.
+- The form of the Syncthing road changes: `?id=` is the device ID of the relay, `&to=` the device to dial;
+  `syncthing+tls://` and `&tls=` are gone.
+
+## Approach
+
+1. Enable the features `irc` and `syncthing` of `pod-link`, and `irc-standin` and `syncthing-standin` for the
+   tests. `podnet::roads::third_party::{irc, syncthing}` are the modules of `pod-link`.
+2. Remove the two codecs. `split_host_port` moves to `src/roads/third_party/forms.rs`, with `check_endpoint`: the
+   parsers of `pod-link`, and one line that names the new form for an old Syncthing form. The watch probe calls it.
+3. The road tests run the carriers through `podnet::dialers::Direct` against the stand-ins of `pod-link`.
+4. `docs/link.md`: the address forms and the carriers.
+
+## Prove
+
+```sh
+cargo test -p podnet --test third_party_roads
+cargo test -p podnet --lib roads::third_party
+```

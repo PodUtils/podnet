@@ -5,11 +5,16 @@
 //! Users pass endpoints at runtime; this module contains no hardcoded third-party hostnames.
 
 pub mod fallback;
+pub mod forms;
 pub mod front;
-pub mod irc;
 pub mod mqtt;
-pub mod syncthing;
 pub mod watch;
+
+/// The IRC road: the `irc` carrier of `pod-link` (T-807, PodUtils/podnet#819).
+pub use pod_link::irc;
+/// The Syncthing relay road: the `syncthing` carrier of `pod-link` (T-807,
+/// PodUtils/podnet#819).
+pub use pod_link::syncthing;
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,6 +30,8 @@ pub use fallback::{
     classify_road, select_road, AdapterEntry, AdapterKind, RoadCandidate, RoadClass,
     SelectionPolicy, ADAPTER_REGISTRY,
 };
+pub use forms::check_endpoint;
+pub(crate) use forms::split_host_port;
 pub use front::{check_front, parse_front_param, FrontCheckError, MAX_FRONT_CHECK_TIMEOUT};
 pub use watch::{probe_registry, probe_road, DEFAULT_PROBE_TIMEOUT};
 
@@ -89,9 +96,11 @@ impl ThirdPartyKind {
     /// Address template shown in carrier listings.
     pub fn address_form(self) -> &'static str {
         match self {
-            ThirdPartyKind::Irc => "irc://HOST:PORT/CHANNEL",
+            ThirdPartyKind::Irc => "irc://HOST:PORT/CHANNEL[?nick=NICK&stream=ID]",
             ThirdPartyKind::Mqtt => "mqtt://HOST:PORT/TOPIC",
-            ThirdPartyKind::Syncthing => "syncthing://HOST:PORT/?id=DEVICE_ID",
+            ThirdPartyKind::Syncthing => {
+                "relay://HOST:PORT/?id=RELAY_ID[&to=DEVICE_ID][&token=TOKEN]"
+            }
             ThirdPartyKind::Piping => "https://HOST[:PORT]/PATH",
             ThirdPartyKind::WormholeTransit => "tcp:HOST:PORT",
         }
@@ -102,7 +111,9 @@ impl ThirdPartyKind {
         match self {
             ThirdPartyKind::Irc => "chunked base64 PRIVMSG stream over an IRC channel",
             ThirdPartyKind::Mqtt => "MQTT 3.1.1 publish/subscribe byte stream over TCP",
-            ThirdPartyKind::Syncthing => "Syncthing Relay Protocol v1 binary session over TCP/TLS",
+            ThirdPartyKind::Syncthing => {
+                "Syncthing Relay Protocol v1: the protocol connection on TLS, the session on TCP"
+            }
             ThirdPartyKind::Piping => "HTTP streaming relay through a piping server",
             ThirdPartyKind::WormholeTransit => "magic-wormhole transit relay over TCP",
         }

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio::net::TcpStream;
 
-use super::irc::split_host_port;
+use super::split_host_port;
 use super::{ThirdPartyKind, ThirdPartyRegistry, ThirdPartyRoad, VerifiedDate, WatchState};
 
 /// Default timeout for a third-party road endpoint probe.
@@ -91,14 +91,12 @@ fn extract_tcp_target(
     kind: ThirdPartyKind,
     endpoint: &str,
 ) -> Result<(String, u16, String), String> {
+    super::check_endpoint(kind, endpoint)?;
     let trimmed = endpoint.trim();
-    if trimmed.is_empty() {
-        return Err("empty endpoint".to_string());
-    }
     let default_port = match kind {
-        ThirdPartyKind::Irc => super::irc::DEFAULT_IRC_PORT,
+        ThirdPartyKind::Irc => pod_link::irc::PORT,
         ThirdPartyKind::Mqtt => super::mqtt::DEFAULT_MQTT_PORT,
-        ThirdPartyKind::Syncthing => super::syncthing::DEFAULT_SYNCTHING_PORT,
+        ThirdPartyKind::Syncthing => pod_link::syncthing::PORT,
         ThirdPartyKind::Piping => {
             if trimmed.starts_with("http://") {
                 80

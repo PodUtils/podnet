@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**768 entries: 0 open, 5 partial, 17 blocked, 746 done.**
+**769 entries: 0 open, 6 partial, 17 blocked, 746 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 0 | 2 | 8 | 265 | 275 |
-| **All** | 0 | 5 | 17 | 746 | 768 |
+| P3 | 0 | 3 | 8 | 265 | 276 |
+| **All** | 0 | 6 | 17 | 746 | 769 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -814,3 +814,4 @@ M8 Overlays, M9 Later.
 | [T-794](fixes.md) | P3 | S | M5 | defect | done | docs/background.md: a second start with other arguments, and the form of listen, do not agree with link |
 | [T-795](fixes.md) | P2 | S | M5 | defect | done | test: the positive control of the acme listen test binds the loopback, which fails on a host with no loopback |
 | [T-796](fixes.md) | P2 | S | M5 | defect | done | lane: the case local-tcp writes the cover keys with mode 644, which cover now refuses |
+| [T-807](link.md) | P3 | S | M9 | chore | partial | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |

@@ -1406,12 +1406,14 @@ Third-party roads share one interface (`podnet::roads::third_party::ThirdPartyRo
 
 | Road | Address | Cost class | Protocol |
 | --- | --- | --- | --- |
-| `irc` | `irc://HOST:PORT/CHANNEL` | `high` | `NICK`/`USER`/`JOIN` and chunked base64 `PRIVMSG` frames over TCP. |
+| `irc` | `irc://HOST[:PORT]/CHANNEL[?nick=NICK&stream=ID]` | `high` | `NICK`/`USER`/`JOIN` and base64 `PRIVMSG` frames (240 bytes of data in a line of at most 512 bytes) over TCP. A gap in the sequence numbers ends the session with an error. |
 | `mqtt` | `mqtt://HOST:PORT/TOPIC` | `medium` | MQTT 3.1.1 `CONNECT`/`CONNACK`/`SUBSCRIBE`/`SUBACK`/`PUBLISH`/`PINGREQ` over TCP. |
-| `syncthing` | `syncthing://HOST:PORT/?id=DEVICE_ID` | `medium` | Syncthing Relay Protocol v1 (`0x9E79BC40` magic) over TCP or TLS. |
+| `syncthing` | `relay://HOST[:PORT]/?id=RELAY_ID[&to=DEVICE_ID][&token=TOKEN]` | `medium` | Syncthing Relay Protocol v1 (`0x9E79BC40` magic): the protocol connection on TLS, with the device ID of the relay pinned; the session connection on TCP. |
 | `piping` | `https://HOST[:PORT]/PATH` | `medium` | HTTP streaming relay through a piping server. |
 | `wormhole-transit` | `tcp:HOST:PORT` | `medium` | Magic-wormhole transit relay over TCP. |
 
+* The `irc` and `syncthing` roads are the carriers `pod_link::irc::Irc` and `pod_link::syncthing::Syncthing` of `pod-link`. Both dial through a way out of the caller (`podnet::dialers`). Give the same channel and stream id at the two ends of an `irc` road. The listener joins the channel before the dialer sends.
+* A `syncthing` address names the device ID of the relay in `?id=`. The listener joins the relay; the dialer adds `&to=DEVICE_ID`, the device ID of the listener (`Syncthing::device`). `syncthing://` is the same as `relay://`. The forms `syncthing+tls://` and `&tls=` are gone: a probe of such an address degrades the road with one line that names the new form.
 * Run `podnet link carriers --third-party` (or `--third-party --json`) to list built-in carriers together with registered third-party roads, cost classes, and last-verified dates.
 * Watch probes (`probe_road`, `probe_registry`) test configured endpoints. A failed probe sets `WatchState::Degraded` naming the road and leaves active sessions running.
 * A road whose `last_verified` date is older than `stale_after_days` reports `WatchState::Stale` and fails verification checks.
@@ -1423,7 +1425,7 @@ Third-party roads share one interface (`podnet::roads::third_party::ThirdPartyRo
 
 `podnet::link` opens a link over a carrier (`dial`, `listen`, `Door::accept`, `Door::accept_peer`, `unix_pair`, `memory_pair`). `podnet::session` runs
 a link over a session that resumes after the loss of its carrier, in a window of 10 minutes to 72 hours (`parse_window`,
-`check_window`); `podnet::session::ladder` gives it a list of carriers, the cheapest first (`Ladder`, `Rung`, `Gate`, `Status`). `podnet::carriers` is the registry (including `third_party_roads`). `podnet::roads::third_party` holds the third-party road codecs (`irc`, `mqtt`, `syncthing`), watch probes, `front=` health checks, and fallback adapter selection.
+`check_window`); `podnet::session::ladder` gives it a list of carriers, the cheapest first (`Ladder`, `Rung`, `Gate`, `Status`). `podnet::carriers` is the registry (including `third_party_roads`). `podnet::roads::third_party` holds the third-party roads (`irc` and `syncthing` are the modules of `pod-link`, `mqtt`), the check of an address (`check_endpoint`), watch probes, `front=` health checks, and fallback adapter selection.
 `podnet::identity` is the key and the allow list. `podnet::hello` is the hello. `podnet::mesh_announce` is the signed announcement. `podnet::mesh_table` is the route table of the mesh. `podnet::link_announce` sends and takes the announcements on a link. `podnet::link_arq` runs a link over the ARQ of `pod-link` over any lossy carrier of datagrams. `podnet::link_forward` forwards a stream through the mesh. `podnet::link_chain` checks and brings up a chain of `--egress` elements (`Plan::parse`, `open`, `check`). `podnet::link_tcp` (feature `tcp`) makes the TCP carrier from the key and the allow list (`carrier`, `carrier_via` over a chain),
 listens (`listen`) and dials (`dial`, which gives the key that the listener proved). `podnet::link_ws` (feature `ws`) and `podnet::link_h2` (feature `h2`) have the same calls for the WebSocket and the HTTP/2 carrier. `podnet::link_keyed` opens the other carriers that pin the keys by name (`dial`, `listen`, `Tune`): `podnet::link_quic` (feature `quic`) `podnet::link_udp` (feature `udp`) `podnet::link_poll` (feature `poll`), `podnet::link_dns` (feature `dns`) and `podnet::link_icmp` (feature `icmp`).
 The streams, the windows and the keepalive are the work of `pod-link` of PodUtils/podcrates. `crates/podnet-capi` is the C interface of the link (see The C library).
