@@ -654,5 +654,20 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | open (a COORD issue between sessions; an ask of T-114) | none |
 | #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | open (a request of a test machine; it closes at its release) | none |
+| #979 | [qa 0.4.0-beta.25] warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type | open | T-821 |
+| #980 | [qa 0.4.0-beta.25] pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step | open | T-822 |
+| #981 | [qa 0.4.0-beta.25] pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it | open | T-823 |
+| #982 | [qa 0.4.0-beta.25] stat --serve: SIGTERM and SIGINT end it with exit 143 and 130, and it prints no address | open | T-824 |
+| #983 | [qa 0.4.0-beta.25] offline discover listen: SIGTERM and SIGINT end it with exit 143 and 130, and the summary is lost | open | T-825 |
+| #984 | [qa 0.4.0-beta.25] stat: a bad --count, --size or --rate exits 1, not 64 | open | T-826 |
+| #985 | [qa 0.4.0-beta.25] serve --check: a --acme-directory that is not https:// passes, but the start exits 64 | open | T-827 |
+| #986 | [qa 0.4.0-beta.25] serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace | open | T-828 |
+| #987 | [qa 0.4.0-beta.25] forward, wg serve, exit, cover: no --detach, and --name of forward means a forward name, so ps, logs and stop cannot manage it | open | T-829 |
+| #988 | [qa 0.4.0-beta.25] forward: the Address in use line says port 0 gives a free port, but -L 0=HOST:PORT and -L udp:0=... exit 64 | open | T-830 |
+| #989 | [qa 0.4.0-beta.25] connect: -L tcp://127.0.0.1:0 prints the requested address, not the bound port | open | T-831 |
+| #990 | [qa 0.4.0-beta.25] send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step | open | T-832 |
+| #991 | [qa 0.4.0-beta.25] route: the health-threshold error names K and R, not the keys of the file | open | T-833 |
+| #992 | [qa 0.4.0-beta.25] agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 | open | T-834 |
+| #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | open | T-835 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.

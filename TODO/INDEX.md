@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**775 entries: 0 open, 4 partial, 15 blocked, 756 done.**
+**790 entries: 15 open, 4 partial, 15 blocked, 756 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 100 | 103 |
-| P2 | 0 | 2 | 6 | 381 | 389 |
-| P3 | 0 | 1 | 7 | 274 | 282 |
-| **All** | 0 | 4 | 15 | 756 | 775 |
+| P1 | 2 | 1 | 2 | 100 | 105 |
+| P2 | 11 | 2 | 6 | 381 | 400 |
+| P3 | 2 | 1 | 7 | 274 | 284 |
+| **All** | 15 | 4 | 15 | 756 | 790 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -821,3 +821,18 @@ M8 Overlays, M9 Later.
 | [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
 | [T-807](link.md) | P3 | S | M9 | chore | done | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |
 | [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |
+| [T-821](fixes.md) | P2 | S | M5 | defect | open | warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type |
+| [T-822](fixes.md) | P2 | S | M5 | defect | open | pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step |
+| [T-823](fixes.md) | P2 | S | M5 | defect | open | pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it |
+| [T-824](fixes.md) | P1 | S | M5 | defect | open | stat --serve: SIGTERM and SIGINT end it with exit 143 and 130, and it prints no address |
+| [T-825](fixes.md) | P1 | S | M5 | defect | open | offline discover listen: SIGTERM and SIGINT end it with exit 143 and 130, and the summary is lost |
+| [T-826](fixes.md) | P2 | S | M5 | defect | open | stat: a bad --count, --size or --rate exits 1, not 64 |
+| [T-827](fixes.md) | P2 | S | M5 | defect | open | serve --check: a --acme-directory that is not https:// passes, but the start exits 64 |
+| [T-828](fixes.md) | P2 | S | M5 | defect | open | serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace |
+| [T-829](fixes.md) | P2 | M | M5 | defect | open | forward, wg serve, exit, cover: no --detach, and --name of forward means a forward name, so ps, logs and stop cannot manage it |
+| [T-830](fixes.md) | P2 | S | M5 | defect | open | forward: the Address in use line says port 0 gives a free port, but -L 0=HOST:PORT and -L udp:0=... exit 64 |
+| [T-831](fixes.md) | P3 | S | M5 | defect | open | connect: -L tcp://127.0.0.1:0 prints the requested address, not the bound port |
+| [T-832](fixes.md) | P2 | S | M5 | defect | open | send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step |
+| [T-833](fixes.md) | P3 | S | M5 | defect | open | route: the health-threshold error names K and R, not the keys of the file |
+| [T-834](fixes.md) | P2 | S | M5 | defect | open | agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 |
+| [T-835](fixes.md) | P2 | S | M5 | defect | open | status: instances use the key `at`, while ps --json and the detach document use url and listen |
