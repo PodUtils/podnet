@@ -390,7 +390,9 @@ pod-cloudflare = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0
 pod-devtunnel = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["standin"] }
 # The stand-in API and the HTTP/2 part of the stand-in edge of WARP
 # (src/networks/warp_tests.rs, tests/warp_edge, tests/warp_stand_in.rs).
-pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["stand", "masque", "refused"] }
+# The stand-in tailnet of headscale and tailscaled (feature headscale; T-114,
+# tests/ts_headscale.rs, tests/ts_headscale_ssh.rs).
+pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["stand", "masque", "refused", "headscale"] }
 # The stand-in mailbox of magic-wormhole of the transfer tests
 # (tests/transfer_harness/mod.rs).
 pod-wormhole = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0", features = ["standin"] }

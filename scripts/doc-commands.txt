@@ -79,6 +79,7 @@ docs/maintenance.md 29261c6550 skip a template of the take procedure: vX.Y.Z and
 docs/networks.md 159ce1fea2 skip a reference list: foreground servers and the placeholder ./server
 docs/networks.md 8d40d38a40 skip a reference list: a foreground switch and the placeholder switch-host
 docs/networks.md 20a2357daf live-manual needs a running tailscaled and a tailnet
+docs/networks.md 353b7f06b9 skip a cargo test in the repository; DIR is a placeholder for the programs of headscale-tests.sh --fetch; ts-headscale.yml runs it
 docs/networks.md d8966cbe82 live-manual needs netbird and a NetBird account (NB_SETUP_KEY=... is a placeholder)
 docs/networks.md 6f828b326d live-manual needs a WireGuard peer and its config file
 docs/networks.md 630acf650f live-manual needs a WireGuard peer and WARP

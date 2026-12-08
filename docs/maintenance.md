@@ -282,6 +282,7 @@ into `TODO/github.txt`, and its row in `TODO/issues.md` has the entries
 | `publish.yml` | a tag `v*`, or by hand | `cargo publish --workspace --dry-run`; the real publish only when `[workspace.metadata.podnet] crates-io = true` (trusted publishing, no token) |
 | `release-proofs.yml` | after a release | checks the release files, SHA256SUMS and the signatures |
 | `fuzz.yml` | on a schedule | fuzz targets |
+| `ts-headscale.yml` | a push to `main` that changes the tailscale code or `Cargo.lock`; by hand (input `plant`: `none`, `unknown-key`) | the `tailscaled` sidecar against the stand-in tailnet of `pod-testkit` (T-114): `net tailscale`, `pod -x tailscale:`, `net ts-shims` with Tailscale SSH; `plant=unknown-key` must fail |
 | `record-issues.yml` | each day, by hand | `TODO/github.txt` against GitHub (`scripts/check-github-numbers.py`) |
 | `issue-sync.yml` | push to `main` (not with `[skip ci]`), each day, by hand (a dry run by default) | the state and the status block of each issue from the record (`issue-sync.yml` of podcrates at the tag of T-137) |
 

@@ -3053,6 +3053,8 @@ dependencies = [
  "pod-h2",
  "pod-hostprobe",
  "pod-manual",
+ "rcgen",
+ "serde_json",
  "tokio",
 ]
 
