@@ -147,11 +147,18 @@ pub fn plain() -> Arc<pod_dns::Resolver> {
 }
 
 /// The chain whose DoH queries go through `dial`, whose own resolver is
-/// [`plain`].
+/// [`plain`]. The reason of each DoH resolver gives the words of its dial
+/// alone (T-820): the line of a failed resolve says "opening the
+/// connection" once.
 pub fn with_doh(dial: Arc<dyn pod_core::Dial>) -> pod_dns::Resolver {
-    pod_dns::Resolver::new(settings())
-        .with_doh(crate::trust::context().clone(), dial)
-        .with_observer(crate::egress::counters())
+    doh_chain(settings(), dial).with_observer(crate::egress::counters())
+}
+
+/// The chain of `settings` whose DoH queries go through `dial`, in the
+/// words of [`crate::network::Worded`].
+fn doh_chain(settings: pod_dns::Settings, dial: Arc<dyn pod_core::Dial>) -> pod_dns::Resolver {
+    let dial = Arc::new(crate::network::Worded(dial));
+    pod_dns::Resolver::new(settings).with_doh(crate::trust::context().clone(), dial)
 }
 
 /// Write one line, once, when the egress resolves names: each DoH server is
@@ -257,3 +264,5 @@ mod tests {
 
 #[cfg(test)]
 mod kept_tests;
+#[cfg(test)]
+mod line_tests;

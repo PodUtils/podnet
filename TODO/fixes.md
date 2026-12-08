@@ -24359,3 +24359,49 @@ caller keeps its read of the file and its path for a file that does not read.
   rows).
 - `cargo test -p podnet-netns --lib loopdns`: 1 passed (`the_pod_answers_at_each_loopback_nameserver`, five rows).
 - `cargo test -p podnet-core --lib log_filter`: 1 passed.
+
+# T-820: connect, resolve: the line of a failed resolve says "opening the connection" two times
+
+**Source:** `gate` 48057186592 on `744fd57` (2026-12-08), job `lane`, row `connect-no-name` of `scripts/lab-errors.sh`
+in seven lab profiles (proxy-only, no-proxy-no-dns, bind-denied, proxy-tls-reterminate, proxy-per-name,
+ws-upgrade-refused, testers). The checker: "fault: the part 'opening the connection' comes two times". The line (exit
+68): `podnet: the remote wss://nowhere.invalid/__podnet/ws: TCP to nowhere.invalid: opening the connection: could not
+resolve nowhere.invalid: system resolver: no answer in 4 s; DNS over HTTPS: each of 8 resolvers failed: opening the
+connection: could not connect: Network unreachable`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The release gate fails. T-797 (`ce6bb42`) removed `with_dial_words`: a dial failure of `pod-proxy` now gives the text
+"opening the connection" and the words of the dial in its cause, and each line gives `Failure::chain`. `pod-dns`
+(`get::open`) writes the reason of a DoH resolver whose dial failed as `Failure::chain` of that failure. The resolve
+failure of the target is itself a dial failure with the same text. The line then says "opening the connection" two
+times: once for the target, once inside the reason of each DoH resolver.
+
+## Premise
+
+- Read: `pod-dns` `v0.90.0` `get::open` (`why: failure.chain()`), `lookup::fold` and `line::fit` (a short form of a
+  cause keeps its head: with the old text, the head was "opening the connection"); `From<DialError> for Failure` of
+  `pod-proxy`; `ws::failed`, `race::combine`, `via::Labeled`, `turn::failure_of` and the chain check of `link_chain`.
+- Measured: in the lab profile no-proxy-no-dns, the debug log of the line of the sources (`pod_dns::line`) holds
+  "4 with opening the connection: could not connect: ..." before the change, and "4 with could not connect: ..."
+  after it. On this host, the IPv4 and IPv6 resolvers fail with two causes, so the user line keeps only the words of
+  the system, and the row passes before and after the change. The gate host gives one cause for each resolver.
+
+## Approach
+
+1. `podnet_core::network::Worded` wraps a way. A failure with the text "opening the connection" and a `DialError` as
+   its cause gets the words of the dial as its text (`dial_words`); the cause stays.
+2. `resolve::with_doh` gives the DoH way of the resolver through `Worded`. The reason of each DoH resolver gives the
+   words of its dial alone. The outer dial failure says "opening the connection" once.
+3. A table test applies the rule of the checker (each part of a line once) to each line that nests a failed resolve.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- resolve::line_tests
+```
