@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**774 entries: 1 open, 5 partial, 16 blocked, 752 done.**
+**775 entries: 1 open, 5 partial, 16 blocked, 753 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 1 | 2 | 7 | 271 | 281 |
-| **All** | 1 | 5 | 16 | 752 | 774 |
+| P3 | 1 | 2 | 7 | 272 | 282 |
+| **All** | 1 | 5 | 16 | 753 | 775 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -820,3 +820,4 @@ M8 Overlays, M9 Later.
 | [T-800](fixes.md) | P3 | S | M3 | chore | done | listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen |
 | [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
 | [T-807](link.md) | P3 | S | M9 | chore | done | The IRC and Syncthing roads take the carriers `irc` and `syncthing` of `pod-link` (GitHub #819) |
+| [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |
