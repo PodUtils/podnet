@@ -169,8 +169,10 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   `cf-connect-ip` session of stream 0 first; each TCP flow then sends an IP
   literal as `:authority` on its own `CONNECT` stream. A name becomes its
   addresses by the pins of `--resolve`, else by DNS over TLS through the L4
-  door: the resolvers of `--resolver`, else `tls://1.1.1.1` and
-  `tls://1.0.0.1` (port 853). The host resolves no name. A `--resolver` on
+  door: the resolvers of `--resolver`, else the DNS over TLS endpoints of
+  `cloudflare-dns` in `pod-services`, in this order: `tls://1.1.1.1`,
+  `tls://1.0.0.1`, `tls://[2606:4700:4700::1111]` and
+  `tls://[2606:4700:4700::1001]` (port 853). The host resolves no name. A `--resolver` on
   UDP exits 64: the door carries no UDP. UDP (SOCKS5 UDP ASSOCIATE)
   is not served. The rules apply (`-r`, `--rules-file`, `--rule-default`): a
   `cidr:` rule decides an address, and a name with no other rule takes

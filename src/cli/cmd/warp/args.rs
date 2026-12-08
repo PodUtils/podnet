@@ -31,7 +31,7 @@ pub(crate) struct WarpArgs {
     /// IP[:PORT] (UDP), or tls://IP[:PORT][#NAME] (DNS over TLS, port 853;
     /// the certificate must have NAME, or the IP address). Repeatable; the
     /// first that answers wins. For the L4 door of warp proxy, DNS over TLS only (default
-    /// tls://1.1.1.1 and tls://1.0.0.1).
+    /// tls://1.1.1.1, tls://1.0.0.1, then their IPv6 addresses).
     #[arg(
         long,
         value_name = "SPEC",

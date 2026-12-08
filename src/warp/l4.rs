@@ -24,16 +24,16 @@ use crate::exit::{self, Fault};
 pub const FORM_VARIABLE: &str = "PODNET_WARP_L4_FORM";
 
 /// The resolvers of the names of the door when no `--resolver` is set: DNS
-/// over TLS (port 853) to each address of the resolver of the tunnel (the
-/// endpoints `udp` of `cloudflare-dns` of `pod-services`), checked by the
-/// address in its certificate.
+/// over TLS to each address and port of the endpoints `dot` of
+/// `cloudflare-dns` of `pod-services` (PodUtils/podnet#883 ask 3), checked by
+/// the address in its certificate.
 pub fn default_resolvers() -> Vec<Resolver> {
     let mut list = Vec::new();
     let Some(dns) = pod_services::get("cloudflare-dns") else {
         return list;
     };
-    for addr in dns.endpoints_of("udp").flat_map(|e| e.socket_addrs()) {
-        if let Ok(resolver) = Resolver::parse(&format!("tls://{}", addr.ip())) {
+    for addr in dns.endpoints_of("dot").flat_map(|e| e.socket_addrs()) {
+        if let Ok(resolver) = Resolver::parse(&format!("tls://{addr}")) {
             if !list.contains(&resolver) {
                 list.push(resolver);
             }
@@ -99,7 +99,17 @@ mod tests {
         let defaults = default_resolvers();
         assert!(!defaults.is_empty());
         assert!(defaults.iter().all(|r| matches!(r, Resolver::Tls { .. })));
-        assert_eq!(defaults[0].to_string(), "tls://1.1.1.1:853");
+        // T-798: the endpoints `dot` of `cloudflare-dns`, in their order.
+        let shown: Vec<String> = defaults.iter().map(|r| r.to_string()).collect();
+        assert_eq!(
+            shown,
+            [
+                "tls://1.1.1.1:853",
+                "tls://1.0.0.1:853",
+                "tls://[2606:4700:4700::1111]:853",
+                "tls://[2606:4700:4700::1001]:853"
+            ]
+        );
         type Case = (&'static str, &'static [&'static str], Option<&'static str>);
         let cases: &[Case] = &[
             ("no resolver: the defaults", &[], None),
