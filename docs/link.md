@@ -745,7 +745,8 @@ Build with `--features dns` (it holds `tcp`). `pod-link` of PodUtils/podcrates d
 * A listener is the authoritative server of the zone `--dns-zone ZONE` on UDP `IP:PORT` (a listener with no zone exits 64). Delegate
   the zone to it (an `NS` record) so that a resolver sends it the queries. It takes a client only when its key is in the allow list.
 * A dialer gives `KEY@ZONE` and sends its queries to `--dns-server IP:PORT` (a resolver or the listener itself), else to the first
-  `nameserver` of `/etc/resolv.conf` at port 53. With neither, the dial exits 64. A handshake with no answer in 20 s exits 124;
+  `nameserver` of `/etc/resolv.conf` with an address at port 53 (the zone of `fe80::1%eth0` gives the interface). With neither,
+  the dial exits 64. A handshake with no answer in 20 s exits 124;
   the line names the zone and the server that got the queries (`--dns-server` or the nameserver), and the step.
 * `--dns-server` and `--dns-zone` with another carrier exit 64. The overhead class is `highest`.
 * A key that is not pinned exits 77. A host that denies UDP sockets exits 69.

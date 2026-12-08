@@ -22829,8 +22829,11 @@ podnet doctor --json | jq '.legs'
 
 Each run also gives the row `local`: the addresses of the interfaces (no
 loopback and no link-local address), the default routes of IPv4 and IPv6,
-and the nameservers of `/etc/resolv.conf`. The row reads files and sends no
-packet.
+and the nameservers of `/etc/resolv.conf`, in the order of the file. A
+link-local nameserver keeps its zone (`fe80::1%eth0`). A `nameserver` line
+with no address that parses is not in the list; the row gives the count of
+these lines (`(1 nameserver line with no address)`). The row reads files and
+sends no packet.
 
 ## No dial to a public host: `--offline` and `--private-only`
 

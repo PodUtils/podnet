@@ -39,6 +39,9 @@ pod-hold = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", ver
 # The reader of the rules (the matcher of a rule: domain, cidr, port, tcp) of
 # PodUtils/podcrates: one reader for the doors, the pods and WARP.
 pod-warp = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0" }
+# The parser of /etc/resolv.conf (pod_hostprobe::net::resolv): the loopback
+# nameservers of the second path of the resolver (netns/loopdns.rs).
+pod-hostprobe = { git = "https://github.com/PodUtils/podcrates", tag = "v0.90.0", version = "0.90.0" }
 serde_json = "1"
 # The userspace stack of the router (its config, its streams): the TUN or
 # the veth wire, under the hold of pod-hold. A build needs

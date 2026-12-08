@@ -33,18 +33,12 @@ pub(crate) struct Sockets {
 /// `resolv_conf` (`127.0.0.53` of systemd-resolved, `::1`). glibc takes an
 /// answer only from the address that it asked, so the pod binds each one
 /// (a socket on `0.0.0.0` answers from `127.0.0.1`: glibc drops that).
+/// The parser of the file is `pod_hostprobe::net::resolv`.
 fn addresses(resolv_conf: &str) -> Vec<std::net::IpAddr> {
     let mut out = vec![std::net::IpAddr::from([127, 0, 0, 1])];
-    for line in resolv_conf.lines() {
-        let mut words = line.split_whitespace();
-        if words.next() != Some("nameserver") {
-            continue;
-        }
-        let Some(Ok(ip)) = words.next().map(str::parse::<std::net::IpAddr>) else {
-            continue;
-        };
-        if ip.is_loopback() && !out.contains(&ip) {
-            out.push(ip);
+    for ns in pod_hostprobe::net::resolv(resolv_conf).nameservers {
+        if ns.ip.is_loopback() && !out.contains(&ns.ip) {
+            out.push(ns.ip);
         }
     }
     out
@@ -54,7 +48,7 @@ fn addresses(resolv_conf: &str) -> Vec<std::net::IpAddr> {
 /// namespace of this process. An address that cannot be bound (no IPv6 on
 /// the loopback) is left out; with none bound, the error of the first.
 pub(crate) fn bind() -> std::io::Result<Sockets> {
-    let conf = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    let conf = std::fs::read_to_string(pod_hostprobe::net::RESOLV_CONF).unwrap_or_default();
     let mut pairs = Vec::new();
     let mut first = None;
     for ip in addresses(&conf) {
@@ -172,8 +166,12 @@ mod tests {
                 vec!["127.0.0.1", "::1"],
             ),
             (
-                "nameserver bogus\n# nameserver 127.0.0.9\n",
+                "nameserver bogus\n# nameserver 127.0.0.9\n; nameserver 127.0.0.8\n",
                 vec!["127.0.0.1"],
+            ),
+            (
+                "  nameserver 127.0.0.53 # resolved\n",
+                vec!["127.0.0.1", "127.0.0.53"],
             ),
         ] {
             let want: Vec<_> = want.into_iter().map(ip).collect();

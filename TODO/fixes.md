@@ -4041,7 +4041,7 @@ above. The check to satisfy is: no other user can connect, at any instant.
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
 - The defaults in `/tmp`: `src/cli/cmd/net/mod.rs:80`, `src/cli/cmd/net/mod.rs:97` and
   `src/cli/cmd/net/mod.rs:177` (and `/tmp/podnet-vnet.switch` at `src/cli/cmd/net/mod.rs:248`).
-- `libc` is a dependency (`Cargo.toml:205`, `crates/podnet-netns/Cargo.toml:24`). No code calls
+- `libc` is a dependency (`Cargo.toml:208`, `crates/podnet-netns/Cargo.toml:24`). No code calls
   `renameat2` yet.
 - T-186 (done, GitHub #385) added `claim_unix_path` and `bind_claimed`. They do not cover the interval.
   GitHub #306 (closed) fixed the inbound directory of `accept.rs` only.
@@ -19216,7 +19216,7 @@ refused connect on the loopback in `each_failed_connect_names_its_cause_once` st
 
 # T-701: link dial: --resume to a listener with no --resume starts a link with no resume and no line
 
-**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:873` to `docs/link.md:874`: a dialer with `--resume` and a listener without it do not start.
+**Source:** GitHub #837 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer FP --resume=10m` to a listener with no `--resume` starts a plain link, carries the data and exits 0, with no line. `docs/link.md:874` to `docs/link.md:875`: a dialer with `--resume` and a listener without it do not start.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19459,7 +19459,7 @@ cargo test --workspace the_line_of_no_root_names_linux_only
 
 # T-707: link: --resume=259201 says "the window of 72 h is out of the range 10 min to 72 h"
 
-**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:870`: a window out of the range exits 64 with one line.
+**Source:** GitHub #843 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial SOCK --peer X --resume=259201` exits 64 (right) with `--resume: the window of 72 h is out of the range 10 min to 72 h`; `--resume=599s` says `the window of 9 min is out of the range`. `link listen` gives the same lines. `docs/link.md:871`: a window out of the range exits 64 with one line.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19539,7 +19539,7 @@ cargo test --workspace the_line_of_no_autostart_names_only_the_forms_of_linux
 
 # T-709: doctor: --relay http://127.0.0.1:PORT gives http2+relay unknown "no TLS result" and exit 1
 
-**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:171` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
+**Source:** GitHub #845 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet doctor --relay http://127.0.0.1:18080` (a loopback `http://` relay, which `docs/doctor.md:174` and the help allow): the path row is `ok`, but the leg `http2+relay` is `unknown: 127.0.0.1:18080: no TLS result`, the row `relay` of roads is `unknown`, and the doctor says no leg works and exits 1. With no `--relay` the leg is `ok`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -19917,7 +19917,7 @@ Test: `tests/link_carrier_words.rs::a_name_that_does_not_resolve_exits_68_on_eac
 
 # T-718: link dial: a closed port on quic and udp waits 10 s and exits 124, not 69 'no listener answers'
 
-**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1334`: 69 when no listener answers.
+**Source:** GitHub #854 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link dial FP@127.0.0.1:19099 --carrier quic` (or `udp`) with no listener waits 10 s and exits 124 `the QUIC handshake with 127.0.0.1:19099 took more than 10s`; `tcp` exits 69 at once. `docs/link.md:1335`: 69 when no listener answers.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20066,7 +20066,7 @@ cargo test -p podnet-core each_listener_has_a_row
 
 # T-721: link dial: the loss and handover lines carry a docs.rs/rustls URL as the cause of the loss
 
-**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:898`: `handover from tcp to ws after LOSS: N bytes sent again`.
+**Source:** GitHub #857 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). After a TCP close with no TLS close_notify: `link: the carrier tcp was lost: the link failed: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof; ...` and the handover line repeats it. `docs/link.md:899`: `handover from tcp to ws after LOSS: N bytes sent again`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20351,7 +20351,7 @@ the exit 64 for `wg:FILE` and `wg serve`. Test:
 
 # T-728: cover: no help or document gives the keys of the --script TOML; a user cannot start the cover
 
-**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1268` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1253` cannot run with the documents only.
+**Source:** GitHub #863 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet cover ... --script FILE` with the scripts that a user can guess exits 78 one item at a time (`no date`, `no cover_version`, `no split policy`), and `split_policy = "none"` still gives `no split policy`. `docs/link.md:1269` names the parts of the script (record sizes, delays, split policy, date, version), not the keys. The example of `docs/link.md:1254` cannot run with the documents only.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -24265,3 +24265,69 @@ the discovery of the edge addresses (SRV _v2-origintunneld._tcp.argotunnel.com) 
   `tunnel.wait` sets the step, an event of another kind does not, the next `tunnel.wait` replaces it) and
   `the_words_name_the_step_else_the_plan` (`crates/podnet-core/src/detach/progress.rs`, eight rows): ok.
 - `cargo test --test start_guard`: 2 passed.
+
+# T-811: doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv
+
+**Source:** PodUtils/podnet#816 (COORD-148) ask 3, answered by PodUtils/podcrates@T-2043 in podcrates `v0.90.0`
+(taken by podnet in `792d28f`, T-137).
+**Category:** chore
+**Milestone:** M3
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+COORD-148 ask 3: "`podnet doctor --offline` prints the nameservers of `/etc/resolv.conf` in its row `local`.
+`pod-hostprobe` gives a count of the nameservers and the default routes, but no list of addresses. podnet reads the
+file itself now. Ask: a function that gives the list (the addresses, in order, with the `search` and `options` lines if
+easy)." The release notes of podcrates `v0.90.0`: "`pod-hostprobe`: `net`: `resolv`, `routes_v4`, `routes_v6`,
+`connected`, `cloud::Dmi` (PodUtils/podcrates@T-2043)" and "`pod-dns`: `route::default_route_in` takes the route parser of
+`pod-hostprobe` on Linux (PodUtils/podcrates@T-2043)".
+
+## Premise
+
+- Read (podcrates at `v0.90.0`): `PodUtils/podcrates:crates/pod-hostprobe/src/net.rs` and
+  `PodUtils/podcrates:crates/pod-hostprobe/src/net/cloud.rs`.
+- podnet has three parsers of `/etc/resolv.conf`: `nameservers` in `src/doctor/census.rs` (the row `local`),
+  `first_nameserver` in `src/link_dns.rs` (the server of a dns dial with no `--dns-server`) and `addresses` in
+  `crates/podnet-netns/src/netns/loopdns.rs` (the loopback nameservers of the second path of the resolver of a pod).
+- podnet has no parser of `/proc/net/route` or `/proc/net/ipv6_route`: each default route comes from
+  `pod_dns::route::has_default_route`, which takes the parser of `pod-hostprobe` (PodUtils/podcrates@T-2043). The route table of
+  `warp tun --default-route` is `pod_warp::route`. podnet reads no DMI file and has no cloud detection, so
+  `net::cloud` has no consumer in podnet.
+
+## Approach
+
+1. The three parsers call `pod_hostprobe::net::resolv`; `RESOLV_CONF` is the constant of the crate.
+2. The row `local` keeps the zone of a link-local nameserver (`fe80::1%eth0`) and gives the count of the
+   `nameserver` lines with no address (the field `invalid` of the crate). Before, the row showed the word of such a
+   line as a resolver.
+3. The dns carrier: the zone of a link-local nameserver becomes the scope of the address (`if_nametoindex`, or the
+   number of the zone; else 0). Before, the zone was dropped.
+4. Add `pod-hostprobe` to `podnet` and `podnet-netns`, and `pod_hostprobe` to the log filter.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib doctor::census
+cargo test -p podnet --features dns --lib link_dns
+cargo test -p podnet-netns --lib loopdns
+cargo test -p podnet-core --lib log_filter
+```
+
+## Done
+
+2026-12-08, the commit of this entry. `src/doctor/census.rs`, `src/link_dns.rs` and
+`crates/podnet-netns/src/netns/loopdns.rs` take `pod_hostprobe::net::resolv`; the three own parsers are removed.
+User-visible: the row `local` of `podnet doctor` keeps the zone of a link-local nameserver and gives
+`(N nameserver lines with no address)` in place of the word of such a line; the dns carrier of `link` dials a
+link-local nameserver with the scope of its zone (`docs/doctor.md`, `docs/link.md`). The routes and `net::cloud`:
+podnet has no own parser of them (Premise), so there is nothing to replace. No fallback of podnet is lost: each
+caller keeps its read of the file and its path for a file that does not read.
+
+- `cargo test -p podnet --lib doctor::census`: 1 passed (`the_census_reads_the_nameservers_of_the_file`, five rows).
+- `cargo test -p podnet --features dns --lib link_dns`: 2 passed (`the_first_nameserver_of_the_resolver_file`, eight
+  rows).
+- `cargo test -p podnet-netns --lib loopdns`: 1 passed (`the_pod_answers_at_each_loopback_nameserver`, five rows).
+- `cargo test -p podnet-core --lib log_filter`: 1 passed.

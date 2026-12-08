@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**773 entries: 1 open, 5 partial, 17 blocked, 750 done.**
+**774 entries: 1 open, 5 partial, 17 blocked, 751 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 100 | 103 |
 | P2 | 0 | 2 | 7 | 380 | 389 |
-| P3 | 1 | 2 | 8 | 269 | 280 |
-| **All** | 1 | 5 | 17 | 750 | 773 |
+| P3 | 1 | 2 | 8 | 270 | 281 |
+| **All** | 1 | 5 | 17 | 751 | 774 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -819,3 +819,4 @@ M8 Overlays, M9 Later.
 | [T-799](fixes.md) | P3 | S | M5 | chore | open | TLS: a roots file that cannot be used gives 78 on each TLS path, so that trust::roots_fault can go |
 | [T-800](fixes.md) | P3 | S | M3 | chore | done | listen flags: take pod_core::Listen in place of the copy of pod_warp::forward::Listen |
 | [T-801](fixes.md) | P3 | S | M3 | chore | done | tunnel, share: name the step of a slow start from the tunnel.wait events of pod-cloudflare |
+| [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |

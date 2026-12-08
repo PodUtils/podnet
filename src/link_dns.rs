@@ -15,7 +15,7 @@
 //! * [`dial`] connects to `KEY@ZONE` through the server. It pins `KEY`.
 //! * A refused key exits 77 ([`crate::link::carrier_fault`]).
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, SocketAddr, SocketAddrV6};
 
 use anyhow::anyhow;
 use pod_identity::PublicKey;
@@ -30,19 +30,35 @@ use crate::link_probe::{self, Probe};
 use crate::link_tcp::{key_of, keys, provider};
 
 /// The resolver file of the host.
-pub const RESOLV_CONF: &str = "/etc/resolv.conf";
+pub use pod_hostprobe::net::RESOLV_CONF;
 
-/// The first `nameserver` of the text of a resolver file, at port 53.
+/// The first `nameserver` of the text of a resolver file that has an
+/// address, at port 53 (the parser of `pod_hostprobe::net::resolv`). The
+/// zone of a link-local IPv6 address (`fe80::1%eth0`) becomes the scope of
+/// the address: the index of the interface, or the number of the zone.
+/// A zone that names no interface gives scope 0.
 pub fn first_nameserver(text: &str) -> Option<SocketAddr> {
-    text.lines().find_map(|line| {
-        let mut words = line.split_whitespace();
-        if words.next()? != "nameserver" {
-            return None;
-        }
-        // A link-local IPv6 address can name its interface (`fe80::1%eth0`).
-        let ip = words.next()?.split('%').next()?;
-        ip.parse::<IpAddr>().ok().map(|ip| SocketAddr::new(ip, 53))
+    let first = pod_hostprobe::net::resolv(text)
+        .nameservers
+        .into_iter()
+        .next()?;
+    Some(match (first.ip, first.zone) {
+        (IpAddr::V6(ip), Some(zone)) => SocketAddr::V6(SocketAddrV6::new(ip, 53, 0, scope(&zone))),
+        (ip, _) => SocketAddr::new(ip, 53),
     })
+}
+
+/// The scope of a zone: its number, else the index of the interface of
+/// that name, else 0.
+fn scope(zone: &str) -> u32 {
+    if let Ok(n) = zone.parse() {
+        return n;
+    }
+    let Ok(name) = std::ffi::CString::new(zone) else {
+        return 0;
+    };
+    // SAFETY: `name` is a C string that lives through the call.
+    unsafe { libc::if_nametoindex(name.as_ptr()) }
 }
 
 /// The carrier of this install: it presents the key of `me`, a listener
@@ -152,19 +168,27 @@ pub fn probe() -> Probe<Dns> {
 mod tests {
     use super::*;
 
+    /// T-811: the first nameserver with an address, at port 53; the zone
+    /// of a link-local address is its scope.
     #[test]
     fn the_first_nameserver_of_the_resolver_file() {
-        let text = "# a comment\nsearch example\nnameserver fe80::1%eth0\nnameserver 10.0.0.2\n";
-        assert_eq!(
-            first_nameserver(text),
-            Some("[fe80::1]:53".parse().unwrap())
-        );
-        assert_eq!(
-            first_nameserver("nameserver 10.0.0.2\n"),
-            Some("10.0.0.2:53".parse().unwrap())
-        );
-        assert_eq!(first_nameserver("nameserver nope\n"), None);
-        assert_eq!(first_nameserver(""), None);
+        let lo = format!("[fe80::1%{}]:53", scope("lo"));
+        for (text, want) in [
+            (
+                "# a comment\nsearch example\nnameserver fe80::1%7\nnameserver 10.0.0.2\n",
+                Some("[fe80::1%7]:53"),
+            ),
+            ("nameserver fe80::1%lo\n", Some(lo.as_str())),
+            ("nameserver fe80::1%no-such-link\n", Some("[fe80::1]:53")),
+            ("nameserver 10.0.0.2\n", Some("10.0.0.2:53")),
+            ("nameserver nope\nnameserver ::1\n", Some("[::1]:53")),
+            ("; nameserver 10.0.0.9\nnameserver 10.0.0.2%eth0\n", None),
+            ("nameserver nope\n", None),
+            ("", None),
+        ] {
+            let want = want.map(|w| w.parse::<SocketAddr>().unwrap());
+            assert_eq!(first_nameserver(text), want, "{text:?}");
+        }
     }
 
     /// GitHub #945: the line of a dial names the server that got the

@@ -498,6 +498,7 @@ pub fn log_filter(level: &str) -> String {
         "podnet",
         "pod_core",
         "pod_dns",
+        "pod_hostprobe",
         "pod_proxy",
         "pod_tls",
         "pod_services",
