@@ -95,10 +95,11 @@ fn supervise_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> 
     // next step, not the bare errno.
     let started =
         pod_hold::spawn::start(program, &crate::seccomp::calls(args.allow_raw)).map_err(|e| {
-            anyhow::anyhow!(crate::canrun::seccomp_start_line(
-                args.netns_refused.as_deref(),
-                &format!("{e:#}")
-            ))
+            let text = format!("{e:#}");
+            match crate::canrun::seccomp_start_line(args.netns_refused.as_deref(), &text) {
+                Some(line) => anyhow::anyhow!(line),
+                None => anyhow::Error::from(e),
+            }
         })?;
     let (lfd, pid) = (
         std::os::fd::IntoRawFd::into_raw_fd(started.listener),
