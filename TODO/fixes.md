@@ -13223,10 +13223,10 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   condition that the user cannot test.
 - #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:161` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
-- #697. Read: `src/ws.rs:113` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
+- #697. Read: `src/ws.rs:114` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
   `DialError::Connect` with the text only and the stage `Connect` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`,
-  `dial_error`), so the stage is gone when `src/ws.rs:116` reads it. No hop, no hint.
+  `dial_error`), so the stage is gone when `src/ws.rs:117` reads it. No hop, no hint.
 - #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:91`,
   `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:191`): the hop of `src/fetch.rs` is lost.
   `src/relay_reverse/resume.rs:436` and `:449` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
@@ -24178,13 +24178,18 @@ and one line that names the file and its source:
   config the class config (78) and no hop (the fetches, DNS over HTTPS, the WARP API, the quick-tunnel API).
   `bench` keeps the class config of its first error. `exit::code_of` gives 78 to `pod_tls::Error::Roots` and
   `Bundle` in a chain (the paths that pass the error up with `?`: the edge, the WARP socket, the agent).
+- The words of `ws::failed` do not name the URL: the lead of `connect` (`remote_lead`) or of `dial_again` (`the
+  remote URL`) names it, so the line holds the URL once (a refusal, a time limit, `Config`, `Roots`, `Upgrade`).
+  `relay_reverse::connect_error` names the node, not the URL, and did not repeat it.
 - Binary (debug, `SSL_CERT_FILE=/nonexistent.pem --no-proxy`): `connect wss://nx.invalid/x --stdio` exits 78 with
-  `podnet: the remote wss://nx.invalid/x: wss://nx.invalid/x: SSL_CERT_FILE /nonexistent.pem: reading the file: No
-  such file or directory`; `bench https://nx.invalid/ --duration 1` exits 78 with `podnet: bench: no request
+  `podnet: the remote wss://nx.invalid/x: SSL_CERT_FILE /nonexistent.pem: reading the file: No such file or
+  directory`; `bench https://nx.invalid/ --duration 1` exits 78 with `podnet: bench: no request
   worked: GET https://nx.invalid/: SSL_CERT_FILE /nonexistent.pem: reading the file: No such file or directory`.
 - Tests: `a_roots_file_that_cannot_be_used_exits_78_in_each_command` (tests/cli/exit_codes.rs, 12 rows): passes
   without `roots_fault`. Control: the measurement of the Premise (4 rows of 12 fail with the call removed and no
-  fix). `roots_that_do_not_load_are_config` (`crates/podnet-core/src/exit.rs`): new.
+  fix). The table test also checks that the line holds the URL of `connect` once.
+  `roots_that_do_not_load_are_config` (`crates/podnet-core/src/exit.rs`) and
+  `the_line_of_a_failed_dial_names_the_url_once` (`src/ws.rs`): new.
   `cargo test -p podnet-core --lib -- exit:: trust::`: 13 passed. `cargo test -p podnet --lib -- ws:: fetch::
   relay_reverse`: 19 passed. `docs/exit-codes.md` says that `bench` gives 78 for a roots file.
 
