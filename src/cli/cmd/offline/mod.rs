@@ -4,7 +4,8 @@
 //! `spool` (store and forward on a directory), `discover` (a signed mDNS
 //! announcement), `bundle` (a signed offline bundle and its delta),
 //! `capture` (one record format and a merge), `pair` (an eight-word single-use
-//! code bound to a key) and `replica` (an append-only log with a merge).
+//! code bound to a key), `replica` (an append-only log with a merge) and
+//! `job` (a queue of jobs that a peer runs, collected by id; T-688).
 //!
 //! The carriers that a session uses without a network are `--carrier
 //! serial:PATH[,BAUD]` and `--carrier hf:PATH[,BPS]` of `podnet link`.
@@ -12,6 +13,7 @@
 mod bundle;
 mod capture;
 mod discover;
+mod job;
 mod pair;
 mod replica;
 mod spool;
@@ -44,6 +46,10 @@ pub(crate) enum OfflineCommand {
     /// An append-only replication log: last-writer-wins for each key with a
     /// vector clock and a stated tie rule.
     Replica(replica::ReplicaArgs),
+    /// A queue of jobs: a program that the link service `jobs` of a peer
+    /// runs one time at the next connection, and its result collected by
+    /// id.
+    Job(job::JobArgs),
 }
 
 pub(crate) fn offline(args: OfflineArgs) -> Result<()> {
@@ -54,6 +60,7 @@ pub(crate) fn offline(args: OfflineArgs) -> Result<()> {
         OfflineCommand::Capture(args) => capture::capture(args),
         OfflineCommand::Pair(args) => pair::pair(args),
         OfflineCommand::Replica(args) => replica::replica(args),
+        OfflineCommand::Job(args) => job::job(args),
     }
 }
 

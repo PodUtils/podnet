@@ -156,6 +156,16 @@ pub(crate) struct CarrierArgs {
     /// sends fewer records with a linger of some milliseconds.
     #[arg(long, value_name = "DURATION", value_parser = linger_of, default_value = "0")]
     pub(crate) link_linger: std::time::Duration,
+    /// The profile of the road of the link: `default` (the present
+    /// timeouts) or `degraded` (1 kbit/s, 5 % loss, an outage of 60 s). The
+    /// profile sets each timeout of the link and of its carrier. It also sets
+    /// the ARQ of the dns and icmp carriers and the beat of a resumable
+    /// session. No value is shorter than
+    /// the time of one record under the profile. podnet does not measure
+    /// the road: give the same profile at both ends. An unknown name exits
+    /// 64.
+    #[arg(long, value_name = "NAME", value_parser = profile_of, default_value = "default")]
+    pub(crate) link_profile: pod_link::Profile,
     /// What the query of the address gives to a carrier of
     /// `podnet::link_keyed`.
     #[arg(skip)]
@@ -182,12 +192,13 @@ impl CarrierArgs {
     }
 
     /// The settings of the link of this command: the default settings of
-    /// `pod-link` with `--link-linger`.
+    /// `pod-link` under `--link-profile`, with `--link-linger`.
     pub(crate) fn link_settings(&self) -> Settings {
         Settings {
             linger: self.link_linger,
             ..Settings::default()
         }
+        .for_profile(&self.link_profile)
     }
 
     pub(crate) fn options(&self) -> Options {
@@ -224,6 +235,18 @@ fn linger_of(text: &str) -> std::result::Result<std::time::Duration, String> {
     Ok(linger)
 }
 
+/// The value of `--link-profile` (T-687): a name of `pod_link::Profile`.
+/// Another name is a usage error (exit 64) that names each profile.
+fn profile_of(text: &str) -> std::result::Result<pod_link::Profile, String> {
+    pod_link::Profile::named(text).ok_or_else(|| {
+        let names: Vec<&str> = pod_link::Profile::ALL.iter().map(|p| p.name).collect();
+        format!(
+            "{text:?} is not a link profile: give {}",
+            names.join(" or ")
+        )
+    })
+}
+
 /// The carriers that carry the key of this install in their handshake:
 /// [`dial_peer`] and [`listen_door`] build them from the key and the allow
 /// list.
@@ -233,7 +256,8 @@ const KEYED: [&str; 3] = ["tcp", "ws", "h2"];
 /// the [`KEYED`] carriers that needs the key of this install.
 pub(super) enum Chosen {
     Plain(Box<dyn Carrier>),
-    Keyed(&'static str),
+    /// A [`KEYED`] carrier, with the profile of its handshake timeout.
+    Keyed(&'static str, pod_link::Profile),
     /// A carrier of `podnet::link_keyed`, with its tune.
     Peer(&'static str, podnet::link_keyed::Tune),
     /// A split session (`--up-carrier`, `--down-carrier`): the names of
@@ -306,7 +330,7 @@ pub(super) fn open_carrier(args: &CarrierArgs) -> Result<Chosen> {
     }
     if let Some(name) = KEYED.iter().find(|n| **n == args.carrier) {
         podnet::build_features::require(name)?;
-        return Ok(Chosen::Keyed(name));
+        return Ok(Chosen::Keyed(name, args.link_profile));
     }
     let keyed = &podnet::link_keyed::NAMES;
     if let Some(name) = keyed.iter().find(|n| **n == args.carrier) {
@@ -345,9 +369,18 @@ pub(super) async fn dial_peer(
             let split = halves.split(me, &allow)?;
             podnet::link_split::dial(&split, me, allow, address, settings).await
         }
-        Chosen::Keyed("ws") => ws::dial(me, allow, address, via, settings).await,
-        Chosen::Keyed("h2") => h2::dial(me, allow, address, via, settings).await,
-        Chosen::Keyed(_) => tcp::dial(me, allow, address, via, settings).await,
+        Chosen::Keyed(name, profile) => {
+            let at = keyed::At {
+                address,
+                via,
+                profile,
+            };
+            match name {
+                "ws" => ws::dial(me, allow, at, settings).await,
+                "h2" => h2::dial(me, allow, at, settings).await,
+                _ => tcp::dial(me, allow, at, settings).await,
+            }
+        }
     }
 }
 
@@ -414,11 +447,11 @@ pub(super) async fn listen_door(
         Chosen::Split(halves) => {
             podnet::link_split::listen(&halves.split(me, allow)?, address).await
         }
-        Chosen::Keyed(name) => {
+        Chosen::Keyed(name, profile) => {
             let door = match name {
-                "ws" => ws::listen(me, allow, address).await,
-                "h2" => h2::listen(me, allow, address).await,
-                _ => tcp::listen(me, allow, address).await,
+                "ws" => ws::listen(me, allow, address, &profile).await,
+                "h2" => h2::listen(me, allow, address, &profile).await,
+                _ => tcp::listen(me, allow, address, &profile).await,
             };
             door.map_err(|err| bind_words(name, err, address))
         }
@@ -691,71 +724,4 @@ fn carriers_with_third_party(options: &Options, json: bool) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(allow_other_uid: bool, ring: Option<usize>) -> CarrierArgs {
-        CarrierArgs {
-            carrier: "unix".into(),
-            up_carrier: None,
-            down_carrier: None,
-            allow_other_uid,
-            ring,
-            seal: false,
-            record: None,
-            dns_server: None,
-            dns_zone: None,
-            s3_endpoint: None,
-            s3_region: None,
-            s3_credentials: None,
-            s3_prune: false,
-            allow_raw: Vec::new(),
-            link_linger: std::time::Duration::ZERO,
-            tune: Default::default(),
-            spec_address: None,
-        }
-    }
-
-    /// T-692: each value of --link-linger, and the settings of the link.
-    #[test]
-    fn the_linger_of_the_link_takes_0_to_1s() {
-        let ms = std::time::Duration::from_millis;
-        let cases: [(&str, Result<std::time::Duration, &str>); 9] = [
-            ("0", Ok(ms(0))),
-            ("0ms", Ok(ms(0))),
-            ("20ms", Ok(ms(20))),
-            ("1s", Ok(ms(1000))),
-            ("1000ms", Ok(ms(1000))),
-            ("1001ms", Err("give 0 to 1s")),
-            ("2s", Err("give 0 to 1s")),
-            ("20", Err("no unit")),
-            ("fast", Err("no unit")),
-        ];
-        for (text, want) in cases {
-            match (linger_of(text), want) {
-                (Ok(got), Ok(want)) => assert_eq!(got, want, "{text}"),
-                (Err(got), Err(want)) => assert!(got.contains(want), "{text}: {got}"),
-                (got, want) => panic!("{text}: {got:?}, not {want:?}"),
-            }
-        }
-        let mut chosen = args(false, None);
-        chosen.link_linger = ms(20);
-        assert_eq!(chosen.link_settings().linger, ms(20));
-        assert_eq!(
-            Settings {
-                linger: std::time::Duration::ZERO,
-                ..chosen.link_settings()
-            },
-            Settings::default()
-        );
-    }
-
-    #[test]
-    fn the_flags_reach_the_options_of_the_carriers() {
-        let default = Options::default();
-        assert!(!args(false, None).options().allow_other_uid);
-        assert!(args(true, None).options().allow_other_uid);
-        assert_eq!(args(false, None).options().ring, default.ring);
-        assert_eq!(args(false, Some(65536)).options().ring, 65536);
-    }
-}
+mod tests;

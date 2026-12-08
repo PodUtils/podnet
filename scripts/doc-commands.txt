@@ -174,6 +174,7 @@ docs/link.md 389fb7017f live-manual needs a TURN server and a password file
 docs/link.md 8fbcd54085 skip needs a site, a certificate and a switch key
 docs/offline.md 12170c120b scenario  the inputs of each line: report.txt, ./site, the base bundle ./old, two captures, secrets.txt and two empty replica logs
 docs/offline.md 72f6f63d66 run  a pairing code, its offer and its use in one directory
+docs/offline.md 8e75dcfce1 skip a template: FINGERPRINT, SENDER and /srv/queue are placeholders; tests/offline_spool.rs runs the same flow
 docs/offline.md d5c8b27329 skip needs serial devices /dev/ttyUSB0 and /dev/ttyUSB1
 docs/offline.md cc47cf87bf skip needs a serial device /dev/ttyUSB0
 docs/quic.md e490396ae4 live-manual WARP and an H3 server for 120 s: more than the time of the step of live.yml

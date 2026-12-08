@@ -28,7 +28,7 @@ podnet forward -L 8080=peer:FINGERPRINT/http      # a local port to a service of
   unix carrier. A UDP carrier (`quic`, `udp`, `dns`) gets the same steps for a port, else a TCP carrier or the unix carrier.
   This is also true for each door of `--resume`. `--service NAME=TARGET` (repeat it,
   16 at most) sets where the streams of the service NAME go; `--to TARGET` is `--service raw=TARGET`. A TARGET is `host:port` or
-  `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
+  `unix:/path`. `--service socks5` (no target) makes this end the server side of SOCKS5 (see "The service `socks5`"). `--service http` (no target) makes this end an HTTP proxy (see "The service `http`"). `--service NAME=exec:/ABS/PATH` runs a program for each stream (see "The service `exec`"). `--service NAME=jobs:/ABS/DIR` runs a queue of jobs (see "The service `exec`"). `--service ss` (no target) makes this end a Shadowsocks server (see "The service `ss`"). `--service trojan` (no target) makes this end a Trojan server (see "The service `trojan`"). A stream for a service that the listener does not have is refused (the opener exits 69). A second
   listener at a live address exits 69. A regular file at the address exits 64 and stays. A stale socket file is replaced.
 * `link dial ADDRESS` connects, proves the key of this install, and checks the key of the listener. Give `--peer FINGERPRINT`
   (repeat it for more than one) or `--allow FILE`: the dialer trusts no listener by default (else exit 64). Then it copies stdin
@@ -212,6 +212,12 @@ podnet link dial ADDRESS --peer FP --service build --status
   status. A stream that ends with no status, or a record of another type (a service that is not `exec-status:`), exits 69.
 * `exec:` does not change: its stream is the bytes of the program, and the dialer exits 0 at the end of the stream.
 
+`--service NAME=jobs:/ABS/DIR` runs a queue of jobs at each stream of the service NAME (T-688). A sender puts each job into
+the queue with `podnet offline job submit`, while no peer is there. A stream to the service runs each job of the queue one time,
+with the rules of `exec:` (no shell, the environment of `--exec-env NAME=VAR` only), 1 MiB of stdout and of stderr at most
+(the rest is counted) and 10 minutes at most. It sends one line for each job that ran (`ID stdout KEPT CUT stderr KEPT CUT
+OUTCOME`), and ends. `podnet offline job collect DIR ID` gives the result. See [offline.md](offline.md), "The queue of jobs".
+
 The file server serves a tree at a peer with `podnet serve DIR --at peer:FP/SERVICE --at-listen ADDRESS` (see `docs/serve.md`, "Serve at a peer"), or, through a running `link connect`, with `podnet serve DIR --ingress peer:FP/SERVICE`.
 
 Proof: `tests/service_exec.rs`. Not proven: `--exec-user` as root (the test runs without privilege and checks the refusal).
@@ -385,6 +391,15 @@ one in code with `podnet::link_group::LinkGroup`.
   goes at once). A full batch (64 KiB) and the end of a stream go at once; a flush does not end the wait. On a slow or lossy
   carrier a linger of some milliseconds sends fewer records: 1,000 writes of 16 bytes 1 ms apart give 1000 ARQ records with
   no linger and 48 with 20ms. A value out of the range exits 64. The wire does not change, so each end can have its own value.
+* `--link-profile NAME` (`link listen`, `link dial`, `link connect`; T-687, GitHub #498): the profile of the road of the link.
+  `default` keeps each present value. `degraded` is a radio or satellite road: 1 kbit/s, 5 % loss, a latency of 300 ms, a
+  jitter of 100 ms, an outage of 60 s and a reconnection budget of 1 h. The profile sets the frame size, the keepalive and the
+  dead time of the link, the window and the retransmission timeouts of the ARQ of the `dns` and `icmp` carriers, the chunk, the
+  ping and the dead time of a session of `--resume`, and the handshake timeout of the carrier (`pod_core::Profile` of PodUtils/podcrates). No timeout is shorter
+  than the time of one record under the profile, and the dead time is longer than the outage: under `degraded` a link lives
+  across an outage of 60 s. A profile never makes a value shorter, and `--resume=WINDOW` keeps its window. podnet does not
+  measure the road: give the same profile at both ends. An unknown name exits 64 with one line that names the profiles.
+  Proof: `the_degraded_profile_carries_an_echo_across_an_outage_of_60_s` in `tests/link_arq.rs`.
 * `--allow-other-uid` (unix carrier) accepts a peer of another uid. Each end checks the uid of the other end with
   `SO_PEERCRED`, so give the flag at both ends. Without it, a peer of another uid exits 69.
 * `--dns-server IP:PORT` and `--dns-zone ZONE` (dns carrier): the server of the queries of a dial, and the zone of a listener. With

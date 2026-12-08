@@ -509,3 +509,109 @@ async fn the_dns_carrier_runs_its_own_arq_under_a_link_at_three_percent_loss() {
         "the shim lost datagrams"
     );
 }
+
+/// A road with the bandwidth of a profile: each datagram waits its time
+/// at the rate before it goes (T-687).
+struct Slow {
+    inner: Shim,
+    profile: pod_link::Profile,
+}
+
+impl Datagrams for Slow {
+    fn mtu(&self) -> usize {
+        self.inner.mtu()
+    }
+
+    fn send<'a>(&'a self, datagram: &'a [u8]) -> DatagramFuture<'a, ()> {
+        let bits = datagram.len() as u64 * 8;
+        let wait = Duration::from_millis(bits * 1000 / self.profile.bandwidth.max(1));
+        Box::pin(async move {
+            tokio::time::sleep(wait).await;
+            self.inner.send(datagram).await
+        })
+    }
+
+    fn recv(&self) -> DatagramFuture<'_, Vec<u8>> {
+        self.inner.recv()
+    }
+}
+
+/// One echo: `data` from the dialer to the listener and back. `None` when
+/// the link ended or the echo did not come back whole in time.
+async fn echo(dialer: &ArqLink, listener: &ArqLink, data: &[u8]) -> Option<Vec<u8>> {
+    let mut up = dialer.link.open().ok()?;
+    let work = async {
+        up.write_all(data).await.ok()?;
+        up.shutdown().await.ok()?;
+        let mut far = listener.link.accept().await.ok()?;
+        let mut got = Vec::new();
+        far.read_to_end(&mut got).await.ok()?;
+        far.write_all(&got).await.ok()?;
+        far.shutdown().await.ok()?;
+        let mut back = Vec::new();
+        up.read_to_end(&mut back).await.ok()?;
+        Some(back)
+    };
+    timeout(LIMIT, work).await.ok().flatten()
+}
+
+/// T-687 (GitHub #498 PROF-1, PROF-2): the link and the ARQ under each
+/// profile, on a road of 1 kbit/s with 5 % loss. An echo goes, the road
+/// carries nothing for 60 s, and a second echo goes. Under `degraded`, each
+/// derived timeout is longer than one record and the link lives across the
+/// outage; under `default`, the link ends in the outage. Each row: the
+/// profile, and whether the second echo comes back.
+#[tokio::test(start_paused = true)]
+async fn the_degraded_profile_carries_an_echo_across_an_outage_of_60_s() {
+    use pod_link::Profile;
+    let road = Faults {
+        loss: 0.05,
+        reorder: 0.0,
+        duplicate: 0.0,
+    };
+    let cut = Faults { loss: 1.0, ..road };
+    let outage = Duration::from_secs(60);
+    for (profile, crosses) in [(Profile::DEGRADED, true), (Profile::DEFAULT, false)] {
+        let name = profile.name;
+        let arq = ArqSettings::default().for_profile(&profile);
+        let s = Settings::default().for_profile(&profile);
+        if crosses {
+            let record = profile.record_time(s.frame_size);
+            assert!(
+                s.keepalive >= record && s.dead_after > outage,
+                "{name}: {s:?}"
+            );
+            assert!(arq.give_up_time() > outage, "{name}: {arq:?}");
+            for base in [Duration::from_secs(10), Duration::from_secs(20)] {
+                let handshake = pod_link::handshake_timeout(&profile, base);
+                assert!(handshake >= profile.record_time(4 << 10), "{name}");
+            }
+        }
+        let (sa, sb) = shims(road, 41);
+        let slow = |inner: &Shim| Slow {
+            inner: inner.clone(),
+            profile: Profile::DEGRADED,
+        };
+        let dialer = link_arq::over(slow(&sa), Role::Dialer, arq, s, Rekey::Above).unwrap();
+        let listener = link_arq::over(slow(&sb), Role::Listener, arq, s, Rekey::Above).unwrap();
+        let data = bytes(256, 42);
+        if crosses {
+            assert_eq!(
+                echo(&dialer, &listener, &data).await,
+                Some(data.clone()),
+                "{name}: the first echo"
+            );
+        }
+        sa.set_faults(cut);
+        sb.set_faults(cut);
+        tokio::time::sleep(outage).await;
+        sa.set_faults(road);
+        sb.set_faults(road);
+        let second = echo(&dialer, &listener, &data).await;
+        assert_eq!(
+            second.as_ref() == Some(&data),
+            crosses,
+            "{name}: the echo after the outage"
+        );
+    }
+}

@@ -313,6 +313,15 @@ pub async fn dial(
     window: Duration,
     link_settings: link::Settings,
 ) -> anyhow::Result<Session> {
+    dial_under(ladder, (window, super::Profile::DEFAULT), link_settings).await
+}
+
+/// [`dial`] with the window and the profile of `under` (T-687).
+pub async fn dial_under(
+    ladder: Arc<Ladder>,
+    under: (Duration, super::Profile),
+    link_settings: link::Settings,
+) -> anyhow::Result<Session> {
     let first = ladder.first().await?;
     let asked = ladder.clone();
     let connect = move |_: &super::Ended| {
@@ -320,10 +329,7 @@ pub async fn dial(
         async move { ladder.next().await }
     };
     let heard = ladder.clone();
-    Session::dial(first, connect, window, link_settings, move |n| {
-        heard.note(n)
-    })
-    .await
+    Session::dial_under(first, connect, under, link_settings, move |n| heard.note(n)).await
 }
 
 /// The listener side of resumable links over many doors: one [`Far`], and
@@ -339,8 +345,13 @@ pub struct Gate {
 impl Gate {
     /// A gate that keeps a lost session for `window`.
     pub fn new(window: Duration, say: Say) -> Arc<Gate> {
+        Gate::under(window, super::Profile::DEFAULT, say)
+    }
+
+    /// [`Gate::new`] under `profile` (T-687).
+    pub fn under(window: Duration, profile: super::Profile, say: Say) -> Arc<Gate> {
         Arc::new(Gate {
-            far: Far::new(window),
+            far: Far::under(window, profile),
             window,
             sessions: Mutex::default(),
             new: AtomicU64::new(0),

@@ -396,3 +396,167 @@ fn take_tells_a_corrupt_spool_from_an_empty_one() {
         }
     }
 }
+
+/// The fingerprint of the install in `dir`, made when there is none.
+fn fingerprint(dir: &Path) -> String {
+    let out = podnet(dir, &["link", "status", "--create", "--json"])
+        .output()
+        .expect("link status");
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a document");
+    doc["identity"]["fingerprint"]
+        .as_str()
+        .expect("a fingerprint")
+        .to_string()
+}
+
+/// A listener that runs until its drop.
+struct Held(std::process::Child);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// One row of the queue: the program and its arguments, the names of its
+/// variables, a part of its stdout, the bytes cut of its stdout, and its
+/// outcome.
+type Row<'a> = (&'a [&'a str], &'a [&'a str], &'a str, u64, &'a str);
+
+/// The queue of jobs of T-688 (GitHub #498 SHELL-1, SHELL-2): each job is
+/// submitted while no peer listens, runs one time when a peer opens a
+/// stream to the link service `jobs`, and is collected by its id. An output
+/// of 1 GiB stops at the limit (1 MiB) and the result keeps the count of
+/// the bytes cut. A second collect of the same id exits 66 with "no such
+/// job".
+#[test]
+fn a_queued_job_runs_at_the_next_connection_and_is_collected_by_id() {
+    use std::io::{BufRead, BufReader};
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let (server, client) = (dir.path().join("server"), dir.path().join("client"));
+    let queue = dir.path().join("queue");
+    let q = queue.to_str().expect("a path");
+    let gib = (1u64 << 30).to_string();
+    let rows: [Row; 4] = [
+        (
+            &["/bin/echo", "a b", "$HOME"],
+            &[],
+            "a b $HOME\n",
+            0,
+            "exited 0",
+        ),
+        (
+            &["/usr/bin/env"],
+            &["JOB_VAR"],
+            "JOB_VAR=of the runner\n",
+            0,
+            "exited 0",
+        ),
+        (
+            &["/usr/bin/head", "-c", &gib, "/dev/zero"],
+            &[],
+            "",
+            (1 << 30) - (1 << 20),
+            "exited 0",
+        ),
+        (&["/usr/bin/env"], &["HOME"], "", 0, "refused"),
+    ];
+    let mut ids = Vec::new();
+    for (argv, env, ..) in rows {
+        let mut args = vec!["offline", "job", "submit", q];
+        for name in env {
+            args.extend(["--env", name]);
+        }
+        args.push("--");
+        args.extend(argv);
+        let out = podnet(&client, &args).output().expect("job submit");
+        assert_eq!(out.status.code(), Some(0), "{argv:?}: {out:?}");
+        ids.push(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    let relative = podnet(&client, &["offline", "job", "submit", q, "--", "env"])
+        .output()
+        .expect("job submit");
+    assert_eq!(relative.status.code(), Some(64), "{relative:?}");
+    let early = podnet(&client, &["offline", "job", "collect", q, &ids[0]])
+        .output()
+        .expect("job collect");
+    assert_eq!(early.status.code(), Some(75), "a queued job: {early:?}");
+
+    // The next connection: the runner runs each job of the queue.
+    let allow = dir.path().join("allow");
+    std::fs::write(&allow, fingerprint(&client)).expect("an allow list");
+    let sock = dir.path().join("l.sock");
+    let service = format!("jobs=jobs:{q}");
+    let mut listen = podnet(
+        &server,
+        &[
+            "link",
+            "listen",
+            sock.to_str().expect("a path"),
+            "--allow",
+            allow.to_str().expect("a path"),
+            "--json",
+            "--service",
+            &service,
+            "--exec-env",
+            "jobs=JOB_VAR",
+        ],
+    );
+    listen
+        .env("JOB_VAR", "of the runner")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut held = Held(listen.spawn().expect("link listen"));
+    let mut ready = String::new();
+    BufReader::new(held.0.stdout.as_mut().expect("a stdout"))
+        .read_line(&mut ready)
+        .expect("the ready line");
+    assert!(ready.contains("jobs:"), "{ready}");
+    let ran = podnet(
+        &client,
+        &[
+            "link",
+            "dial",
+            sock.to_str().expect("a path"),
+            "--peer",
+            &fingerprint(&server),
+            "--service",
+            "jobs",
+        ],
+    )
+    .stdin(Stdio::null())
+    .output()
+    .expect("link dial");
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    let lines = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(lines.lines().count(), rows.len(), "{lines}");
+    drop(held);
+
+    for ((argv, _, stdout, cut, outcome), id) in rows.iter().zip(&ids) {
+        let out = podnet(&client, &["offline", "job", "collect", q, id])
+            .output()
+            .expect("job collect");
+        assert_eq!(out.status.code(), Some(0), "{argv:?}: {out:?}");
+        let summary = String::from_utf8_lossy(&out.stderr);
+        assert!(summary.contains(outcome), "{argv:?}: {summary}");
+        let counted = format!("{cut} cut; stderr");
+        assert!(summary.contains(&counted), "{argv:?}: {summary}");
+        if *cut > 0 {
+            assert_eq!(out.stdout.len(), 1 << 20, "{argv:?}: the limit");
+        } else {
+            let got = String::from_utf8_lossy(&out.stdout);
+            assert!(got.contains(stdout), "{argv:?}: {got}");
+        }
+        let again = podnet(&client, &["offline", "job", "collect", q, id])
+            .output()
+            .expect("job collect");
+        assert_eq!(again.status.code(), Some(66), "{argv:?}: {again:?}");
+        let text = String::from_utf8_lossy(&again.stderr);
+        assert!(text.contains("no such job"), "{text}");
+    }
+    let bad = podnet(&client, &["offline", "job", "collect", q, "7"])
+        .output()
+        .expect("job collect");
+    assert_eq!(bad.status.code(), Some(64), "{bad:?}");
+}

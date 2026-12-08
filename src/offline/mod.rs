@@ -16,7 +16,7 @@
 //!
 //! The stores are the modules of `pod-offline` itself, re-exported here so
 //! that a command and a test name one crate: [`bundle`], [`capture`],
-//! [`discovery`], [`pairing`], [`replication`] and [`spool`]. There is no
+//! [`discovery`], [`jobs`], [`pairing`], [`replication`] and [`spool`]. There is no
 //! second spool, codec or serial port in this tree.
 
 pub mod bridge;
@@ -24,4 +24,4 @@ pub mod hf;
 pub mod mdns;
 pub mod serial;
 
-pub use pod_offline::{bundle, capture, discovery, pairing, replication, spool, Error};
+pub use pod_offline::{bundle, capture, discovery, jobs, pairing, replication, spool, Error};

@@ -10972,6 +10972,14 @@ podnet link listen
         goes at once. The end of a stream sends at once; a flush does not end
         the wait. A slow carrier (`udp`, `dns`, `icmp`, `hf`) sends fewer
         records with a linger of some milliseconds. Default: 0.
+    --link-profile NAME
+        The profile of the road of the link: `default` (the present timeouts)
+        or `degraded` (1 kbit/s, 5 % loss, an outage of 60 s). The profile sets
+        each timeout of the link and of its carrier. It also sets the ARQ of
+        the dns and icmp carriers and the beat of a resumable session. No value
+        is shorter than the time of one record under the profile. podnet does
+        not measure the road: give the same profile at both ends. An unknown
+        name exits 64. Default: default.
     --resume WINDOW
         Run the link over a resumable session. After the loss of the carrier,
         the session waits up to WINDOW for a new carrier. The streams then go
@@ -11021,6 +11029,13 @@ podnet link listen
         --exec-user (root only). A TARGET `exec-status:/ABS/PATH` runs the
         program in the same way. The peer gets its stdout, its stderr and its
         exit status as records (`link dial --status`).
+        A TARGET `jobs:/ABS/DIR` is a queue of jobs (`podnet offline job
+        submit`). A stream to the service runs each job of the queue one time
+        (no shell; the environment of --exec-env only; 1 MiB of stdout and of
+        stderr at most, the rest counted; 10 minutes at most), sends one line
+        for each job that ran (ID stdout KEPT CUT stderr KEPT CUT OUTCOME), and
+        ends. `podnet offline job collect` gives the result. A second stream
+        while the queue runs gets the answer 4.
         The service `ss` takes no target: `--service ss` makes this end a
         Shadowsocks server of the AEAD form (SIP004; the build feature ss). The
         key METHOD:PASSWORD comes from the file in
@@ -11278,6 +11293,14 @@ podnet link dial
         goes at once. The end of a stream sends at once; a flush does not end
         the wait. A slow carrier (`udp`, `dns`, `icmp`, `hf`) sends fewer
         records with a linger of some milliseconds. Default: 0.
+    --link-profile NAME
+        The profile of the road of the link: `default` (the present timeouts)
+        or `degraded` (1 kbit/s, 5 % loss, an outage of 60 s). The profile sets
+        each timeout of the link and of its carrier. It also sets the ARQ of
+        the dns and icmp carriers and the beat of a resumable session. No value
+        is shorter than the time of one record under the profile. podnet does
+        not measure the road: give the same profile at both ends. An unknown
+        name exits 64. Default: default.
     --resume WINDOW
         Run the link over a resumable session. After the loss of the carrier,
         the session waits up to WINDOW for a new carrier. The streams then go
@@ -11557,6 +11580,14 @@ podnet link connect
         goes at once. The end of a stream sends at once; a flush does not end
         the wait. A slow carrier (`udp`, `dns`, `icmp`, `hf`) sends fewer
         records with a linger of some milliseconds. Default: 0.
+    --link-profile NAME
+        The profile of the road of the link: `default` (the present timeouts)
+        or `degraded` (1 kbit/s, 5 % loss, an outage of 60 s). The profile sets
+        each timeout of the link and of its carrier. It also sets the ARQ of
+        the dns and icmp carriers and the beat of a resumable session. No value
+        is shorter than the time of one record under the profile. podnet does
+        not measure the road: give the same profile at both ends. An unknown
+        name exits 64. Default: default.
     --resume WINDOW
         Run the link over a resumable session. After the loss of the carrier,
         the session waits up to WINDOW for a new carrier. The streams then go
@@ -11598,6 +11629,13 @@ podnet link connect
         --exec-user (root only). A TARGET `exec-status:/ABS/PATH` runs the
         program in the same way. The peer gets its stdout, its stderr and its
         exit status as records (`link dial --status`).
+        A TARGET `jobs:/ABS/DIR` is a queue of jobs (`podnet offline job
+        submit`). A stream to the service runs each job of the queue one time
+        (no shell; the environment of --exec-env only; 1 MiB of stdout and of
+        stderr at most, the rest counted; 10 minutes at most), sends one line
+        for each job that ran (ID stdout KEPT CUT stderr KEPT CUT OUTCOME), and
+        ends. `podnet offline job collect` gives the result. A second stream
+        while the queue runs gets the answer 4.
         The service `ss` takes no target: `--service ss` makes this end a
         Shadowsocks server of the AEAD form (SIP004; the build feature ss). The
         key METHOD:PASSWORD comes from the file in
@@ -12333,6 +12371,14 @@ podnet link carriers
         goes at once. The end of a stream sends at once; a flush does not end
         the wait. A slow carrier (`udp`, `dns`, `icmp`, `hf`) sends fewer
         records with a linger of some milliseconds. Default: 0.
+    --link-profile NAME
+        The profile of the road of the link: `default` (the present timeouts)
+        or `degraded` (1 kbit/s, 5 % loss, an outage of 60 s). The profile sets
+        each timeout of the link and of its carrier. It also sets the ARQ of
+        the dns and icmp carriers and the beat of a resumable session. No value
+        is shorter than the time of one record under the profile. podnet does
+        not measure the road: give the same profile at both ends. An unknown
+        name exits 64. Default: default.
     --json
         Print one JSON document: {"carriers": [...]}.
     --third-party
@@ -12424,6 +12470,9 @@ podnet offline
               install, exchanged through a file or a spool
     replica   An append-only replication log: last-writer-wins for each key
               with a vector clock and a stated tie rule
+    job       A queue of jobs: a program that the link service `jobs` of a peer
+              runs one time at the next connection, and its result collected by
+              id
 
   Options:
     --ca-file PATH
@@ -13818,6 +13867,240 @@ podnet offline replica merge
         The key of this install. Default: the state directory.
     --json
         One JSON document: {"records": N, "state": {...}, "conflicts": [...]}.
+    --ca-file PATH
+        A file of TLS roots (PEM). podnet uses only these roots for each
+        connection that it opens as a client. Without it, podnet reads
+        SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
+    --proxy URL
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
+        [user:password@]host[:port]. A proxy on a unix socket:
+        socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
+        stdout of a command, one for each connection (as ProxyCommand of SSH):
+        http+exec:COMMAND or socks5h+exec:COMMAND. Without it, podnet reads
+        HTTPS_PROXY and ALL_PROXY (no +exec: there). NO_PROXY names the targets
+        that do not use a proxy. PODNET_PROXY gives the same value, and keeps a
+        password out of the command line. Percent-encode / ? # @ : in the user
+        and the password. Variable: PODNET_PROXY.
+    --no-proxy
+        Use no proxy, also when HTTPS_PROXY or ALL_PROXY is set.
+    --egress SPEC
+        The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
+        --proxy), relay or relay:URL (as tunnel --transport relay --relay URL).
+        With podnet pod, each --egress is one -x hop of the chain, in its order
+        (also tailscale:/PATH, netbird:[PORT] and unix:/PATH). wg:FILE and a
+        chain (TOP over BELOW) are for podnet forward --network, podnet route
+        and podnet wg serve. With podnet link dial and podnet link connect,
+        each --egress is one element of the chain before the tcp carrier
+        (direct, a proxy, peer:FINGERPRINT/SERVICE). The elements are in order:
+        the last element reaches the carrier address. With podnet wg serve, one
+        --egress is the way of the flows of the peers (each spec of podnet
+        forward --network that carries TCP).
+    --resolve HOST=IP
+        Addresses for names, in place of DNS: HOST=IP[,HOST=IP]. PODNET_RESOLVE
+        adds to it. TLS still checks the name of the certificate.
+    --ech VALUE
+        TLS Encrypted ClientHello (ECH): off (default), auto, on, strict, or a
+        base64 ECHConfigList. PODNET_ECH sets the same value. Variable:
+        PODNET_ECH.
+    --ech-grease
+        Send a GREASE ECH extension in TLS 1.3 ClientHellos when no
+        ECHConfigList applies. PODNET_ECH_GREASE sets the same flag. Variable:
+        PODNET_ECH_GREASE.
+    -q, --quiet
+        Log warnings and errors only.
+    -v, --verbose
+        Log more: -v for debug, -vv for trace. RUST_LOG takes priority.
+    --color COLOR
+        Colours in the log: auto (only on a terminal, and not with NO_COLOR),
+        always or never. Default: auto. Values: auto, always, never.
+    --log-format LOG_FORMAT
+        The form of the log on stderr: text, or json (one object for each
+        line). Default: text. Values: text, json.
+
+  Rules:
+    Give only one of --no-proxy, --proxy.
+
+    Give only one of --quiet, --verbose.
+
+podnet offline job
+  A queue of jobs: a program that the link service `jobs` of a peer runs one
+  time at the next connection, and its result collected by id.
+
+  Usage: podnet offline job COMMAND [OPTIONS]
+
+  Commands:
+    submit   Put a job into a queue: a program with an absolute path, its
+             arguments, the names of its variables and its stdin. Print the id
+             of the job. The link service `jobs` runs it one time, with no
+             shell
+    collect  Give the result of a job by its id: its stdout to stdout, its
+             stderr to stderr, and one line on stderr with the outcome and the
+             bytes that the runner kept and cut. Then remove the job: a second
+             collect of the id exits 66
+
+  Options:
+    --ca-file PATH
+        A file of TLS roots (PEM). podnet uses only these roots for each
+        connection that it opens as a client. Without it, podnet reads
+        SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
+    --proxy URL
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
+        [user:password@]host[:port]. A proxy on a unix socket:
+        socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
+        stdout of a command, one for each connection (as ProxyCommand of SSH):
+        http+exec:COMMAND or socks5h+exec:COMMAND. Without it, podnet reads
+        HTTPS_PROXY and ALL_PROXY (no +exec: there). NO_PROXY names the targets
+        that do not use a proxy. PODNET_PROXY gives the same value, and keeps a
+        password out of the command line. Percent-encode / ? # @ : in the user
+        and the password. Variable: PODNET_PROXY.
+    --no-proxy
+        Use no proxy, also when HTTPS_PROXY or ALL_PROXY is set.
+    --egress SPEC
+        The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
+        --proxy), relay or relay:URL (as tunnel --transport relay --relay URL).
+        With podnet pod, each --egress is one -x hop of the chain, in its order
+        (also tailscale:/PATH, netbird:[PORT] and unix:/PATH). wg:FILE and a
+        chain (TOP over BELOW) are for podnet forward --network, podnet route
+        and podnet wg serve. With podnet link dial and podnet link connect,
+        each --egress is one element of the chain before the tcp carrier
+        (direct, a proxy, peer:FINGERPRINT/SERVICE). The elements are in order:
+        the last element reaches the carrier address. With podnet wg serve, one
+        --egress is the way of the flows of the peers (each spec of podnet
+        forward --network that carries TCP).
+    --resolve HOST=IP
+        Addresses for names, in place of DNS: HOST=IP[,HOST=IP]. PODNET_RESOLVE
+        adds to it. TLS still checks the name of the certificate.
+    --ech VALUE
+        TLS Encrypted ClientHello (ECH): off (default), auto, on, strict, or a
+        base64 ECHConfigList. PODNET_ECH sets the same value. Variable:
+        PODNET_ECH.
+    --ech-grease
+        Send a GREASE ECH extension in TLS 1.3 ClientHellos when no
+        ECHConfigList applies. PODNET_ECH_GREASE sets the same flag. Variable:
+        PODNET_ECH_GREASE.
+    -q, --quiet
+        Log warnings and errors only.
+    -v, --verbose
+        Log more: -v for debug, -vv for trace. RUST_LOG takes priority.
+    --color COLOR
+        Colours in the log: auto (only on a terminal, and not with NO_COLOR),
+        always or never. Default: auto. Values: auto, always, never.
+    --log-format LOG_FORMAT
+        The form of the log on stderr: text, or json (one object for each
+        line). Default: text. Values: text, json.
+
+  Rules:
+    Give only one of --no-proxy, --proxy.
+
+    Give only one of --quiet, --verbose.
+
+podnet offline job submit
+  Put a job into a queue: a program with an absolute path, its arguments, the
+  names of its variables and its stdin. Print the id of the job. The link
+  service `jobs` runs it one time, with no shell.
+
+  Usage: podnet offline job submit [OPTIONS] DIR PROGRAM...
+
+  Arguments:
+    DIR
+        The directory of the queue. It is made when it does not exist.
+    PROGRAM...
+        The program (an absolute path) and its arguments, after `--`.
+
+  Options:
+    --key DIR
+        The key of the sender. Default: the state directory of podnet.
+    --number N
+        The number of the job for this sender. Default: one above the highest
+        number of this sender in the queue. A number in the queue exits 65.
+    --env NAME
+        A variable that the job takes from the allow list of the runner (the
+        exec-env list of the service). Repeat it. A name out of the list
+        refuses the job at the runner.
+    --stdin FILE
+        The stdin of the job from this file (`-`: the stdin of podnet).
+        Default: no stdin.
+    --ca-file PATH
+        A file of TLS roots (PEM). podnet uses only these roots for each
+        connection that it opens as a client. Without it, podnet reads
+        SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
+    --proxy URL
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
+        [user:password@]host[:port]. A proxy on a unix socket:
+        socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
+        stdout of a command, one for each connection (as ProxyCommand of SSH):
+        http+exec:COMMAND or socks5h+exec:COMMAND. Without it, podnet reads
+        HTTPS_PROXY and ALL_PROXY (no +exec: there). NO_PROXY names the targets
+        that do not use a proxy. PODNET_PROXY gives the same value, and keeps a
+        password out of the command line. Percent-encode / ? # @ : in the user
+        and the password. Variable: PODNET_PROXY.
+    --no-proxy
+        Use no proxy, also when HTTPS_PROXY or ALL_PROXY is set.
+    --egress SPEC
+        The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
+        --proxy), relay or relay:URL (as tunnel --transport relay --relay URL).
+        With podnet pod, each --egress is one -x hop of the chain, in its order
+        (also tailscale:/PATH, netbird:[PORT] and unix:/PATH). wg:FILE and a
+        chain (TOP over BELOW) are for podnet forward --network, podnet route
+        and podnet wg serve. With podnet link dial and podnet link connect,
+        each --egress is one element of the chain before the tcp carrier
+        (direct, a proxy, peer:FINGERPRINT/SERVICE). The elements are in order:
+        the last element reaches the carrier address. With podnet wg serve, one
+        --egress is the way of the flows of the peers (each spec of podnet
+        forward --network that carries TCP).
+    --resolve HOST=IP
+        Addresses for names, in place of DNS: HOST=IP[,HOST=IP]. PODNET_RESOLVE
+        adds to it. TLS still checks the name of the certificate.
+    --ech VALUE
+        TLS Encrypted ClientHello (ECH): off (default), auto, on, strict, or a
+        base64 ECHConfigList. PODNET_ECH sets the same value. Variable:
+        PODNET_ECH.
+    --ech-grease
+        Send a GREASE ECH extension in TLS 1.3 ClientHellos when no
+        ECHConfigList applies. PODNET_ECH_GREASE sets the same flag. Variable:
+        PODNET_ECH_GREASE.
+    -q, --quiet
+        Log warnings and errors only.
+    -v, --verbose
+        Log more: -v for debug, -vv for trace. RUST_LOG takes priority.
+    --color COLOR
+        Colours in the log: auto (only on a terminal, and not with NO_COLOR),
+        always or never. Default: auto. Values: auto, always, never.
+    --log-format LOG_FORMAT
+        The form of the log on stderr: text, or json (one object for each
+        line). Default: text. Values: text, json.
+
+  Rules:
+    Give only one of --no-proxy, --proxy.
+
+    Give only one of --quiet, --verbose.
+
+podnet offline job collect
+  Give the result of a job by its id: its stdout to stdout, its stderr to
+  stderr, and one line on stderr with the outcome and the bytes that the runner
+  kept and cut. Then remove the job: a second collect of the id exits 66.
+
+  Usage: podnet offline job collect [OPTIONS] DIR ID
+
+  Arguments:
+    DIR
+        The directory of the queue. It must exist (else exit 66).
+    ID
+        The id that `job submit` printed: NUMBER-SENDER.
+
+  Options:
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -24929,6 +25212,17 @@ failed. 69 is for the command that needs the service, for example
   with `sudo`.
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
+
+## The queue of jobs
+
+`podnet offline job submit` and `podnet offline job collect` (T-688) also
+give 65 and 75. 65 (data-error): the number of the job is in the queue
+already. 75 (temp-fail): the job has no result at this time (it waits in the queue,
+or it runs), or another runner holds the queue; collect it again later.
+66 is an id that the queue does not hold, for example a second collect of
+the same id (`no such job: ID`). 64 is a program that is not an absolute
+path, a bad variable name or an id that is not `NUMBER-SENDER`.
+[offline.md](offline.md), "The queue of jobs", has the full list.
 
 ## The test of the table
 

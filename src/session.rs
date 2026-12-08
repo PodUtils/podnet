@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::anyhow;
+pub use pod_core::Profile;
 use pod_session::client::{self, ClientError, Found, Outcome};
 use pod_session::keep::Keeper;
 use pod_session::record::RefuseCode;
@@ -116,12 +117,27 @@ pub fn parse_window(text: &str) -> anyhow::Result<Duration> {
 /// The bytes between the layer and the link, in each direction.
 const PIPE: usize = 256 * 1024;
 
-/// The settings of the layer for a window of `window`.
+/// The settings of the layer for a window of `window`, under the default
+/// profile.
 pub fn settings(window: Duration) -> Settings {
-    Settings {
+    settings_under(window, &Profile::DEFAULT)
+}
+
+/// The settings of the layer for a window of `window` under `profile`
+/// (T-687, `--link-profile`): the chunk, the ping and the dead time come
+/// from the profile (`pod_session::Settings::for_profile`). The window
+/// stays the window of the caller (`--resume`). Under
+/// [`Profile::DEFAULT`] each value is the value of [`settings`] before the
+/// profile. Both ends select the same profile.
+pub fn settings_under(window: Duration, profile: &Profile) -> Settings {
+    let derived = Settings {
         features: FEATURES,
-        resume_deadline: window,
         ..Settings::default()
+    }
+    .for_profile(profile);
+    Settings {
+        resume_deadline: window,
+        ..derived
     }
 }
 
@@ -228,12 +244,32 @@ impl Session {
         Fut: Future<Output = Next<C>> + Send + 'static,
         N: FnMut(Note) + Send + 'static,
     {
+        let under = (window, Profile::DEFAULT);
+        Session::dial_under(first, connect, under, link_settings_of, note).await
+    }
+
+    /// [`Session::dial`] with the window and the [`Profile`] of `under`
+    /// (T-687): the layer has [`settings_under`].
+    pub async fn dial_under<C, F, Fut, N>(
+        first: C,
+        connect: F,
+        under: (Duration, Profile),
+        link_settings_of: link::Settings,
+        note: N,
+    ) -> anyhow::Result<Session>
+    where
+        C: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+        F: FnMut(&Ended) -> Fut + Send + 'static,
+        Fut: Future<Output = Next<C>> + Send + 'static,
+        N: FnMut(Note) + Send + 'static,
+    {
+        let (window, profile) = under;
         // The dialer needs the layer: a far end with none is
         // `ClientError::NoLayer` (PodUtils/podcrates@T-2055), not a link with
         // no resume (T-701).
         let layer = Settings {
             require_layer: true,
-            ..settings(window)
+            ..settings_under(window, &profile)
         };
         let client = match client::start(first, Ask::New, layer, &mut OsEntropy).await {
             Ok(client) => client,
@@ -313,6 +349,7 @@ impl Drop for SessionEnd {
 pub struct Far {
     keeper: Arc<Keeper<DuplexStream>>,
     window: Duration,
+    profile: Profile,
     lost: Arc<AtomicUsize>,
     notes: Arc<Mutex<Vec<String>>>,
 }
@@ -320,9 +357,16 @@ pub struct Far {
 impl Far {
     /// A far end that keeps a lost session for `window`.
     pub fn new(window: Duration) -> Far {
+        Far::under(window, Profile::DEFAULT)
+    }
+
+    /// [`Far::new`] under `profile` (T-687): each session has
+    /// [`settings_under`].
+    pub fn under(window: Duration, profile: Profile) -> Far {
         Far {
             keeper: Arc::new(Keeper::new(window)),
             window,
+            profile,
             lost: Arc::default(),
             notes: Arc::default(),
         }
@@ -356,7 +400,7 @@ impl Far {
         let accepted = far::accept(
             carrier,
             SessionRole::NODE,
-            settings(self.window),
+            settings_under(self.window, &self.profile),
             &self.keeper.sessions,
             &mut OsEntropy,
         )

@@ -52,6 +52,7 @@ pub(super) fn apply_query(address: &str, carrier: &mut CarrierArgs) -> Result<St
         false => None,
     };
     carrier.tune = podnet::link_keyed::Tune::of_query(&carrier.carrier, &query)?;
+    carrier.tune.profile = carrier.link_profile;
     let names = names_of(carrier);
     if !names.iter().any(|n| n == "dns")
         && (carrier.dns_server.is_some() || carrier.dns_zone.is_some())

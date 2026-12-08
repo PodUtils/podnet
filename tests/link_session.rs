@@ -333,6 +333,27 @@ mod resume {
         );
     }
 
+    /// T-687: the layer under each profile keeps the window of the caller;
+    /// `default` keeps each value, `degraded` pings at one record at least
+    /// and finds a dead link past its outage.
+    #[test]
+    fn the_profile_sets_the_beat_of_the_layer_and_keeps_the_window() {
+        use session::Profile;
+        let window = Duration::from_secs(3 * 3600);
+        for profile in Profile::ALL {
+            let under = session::settings_under(window, &profile);
+            assert_eq!(under.resume_deadline, window, "{}", profile.name);
+            let present = session::settings(window);
+            if profile == Profile::DEFAULT {
+                let beat = |s: &session::Settings| (s.chunk, s.ping_every, s.dead_after);
+                assert_eq!(beat(&under), beat(&present));
+            } else {
+                assert!(under.dead_after > profile.outage, "{}", profile.name);
+                assert!(under.ping_every >= present.ping_every, "{}", profile.name);
+            }
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn resume_inside_the_window_carries_one_mebibyte_with_an_equal_digest() {
         let far = Arc::new(Far::new(RESUME_WINDOW));

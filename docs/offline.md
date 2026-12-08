@@ -21,7 +21,8 @@ podnet offline replica merge ./a.log ./b.log --out merged.log --json
 
 The exit codes are those of `podnet man exit-status`: 64 for a bad flag, a bad address or an `--out` file that exists, 65 for data that does not verify
 or a delta from another base, 66 for a missing file, a missing spool directory or an empty spool, 69 for a carrier or a device that the host cannot
-use, 71 for another failure of the file system, and 77 for a pairing code that was already used. `podnet offline spool
+use, 71 for another failure of the file system, 75 for a job that has no result at this time, and 77 for a pairing code that was
+already used. `podnet offline spool
 check` exits 65 and names each fault at its file and offset, or 0 and prints `ok: no fault`.
 
 ## The spool
@@ -155,6 +156,59 @@ winner=HASH losers=HASH,... winner_key=HEX` for each conflict. The JSON document
 and `conflicts` (key, `winner`, `winner_hash`, `losers`, `loser_hashes`). The hashes are SHA-256 of the value; they are
 what a person compares on the two hosts. The test `two_replicas_diverge_and_converge_with_both_hashes` writes one key on each
 replica, merges in both orders, and reads the same bytes from each order and the two hashes in each conflict.
+
+## The queue of jobs
+
+A job is a program with its arguments, the names of its variables and the bytes of its stdin. A sender puts it into a
+queue while no peer is there. The link service `jobs` of the peer runs each job of the queue one time at the next
+connection, and the sender collects the result by its id. The queue is `pod_offline::jobs` of PodUtils/podcrates.
+
+```sh
+podnet offline job submit ./queue -- /usr/bin/uname -a                    # prints the id: NUMBER-SENDER
+podnet offline job submit ./queue --env LANG --stdin input.txt -- /usr/bin/sort
+podnet link listen ./l.sock --allow allow.txt --service jobs=jobs:/srv/queue --exec-env jobs=LANG
+podnet link dial ./l.sock --peer FINGERPRINT --service jobs < /dev/null   # one line for each job that ran
+podnet offline job collect ./queue 0-SENDER > out.txt                       # stdout to stdout, stderr to stderr
+```
+
+`job submit DIR [--key DIR] [--number N] [--env NAME]... [--stdin FILE] -- PROGRAM [ARG]...` makes `DIR` when it does
+not exist, puts the job into it, and prints the id `NUMBER-SENDER`. `SENDER` is the hex of the key of `--key` (default:
+the state directory of podnet). The number defaults to one above the highest number of this sender in the queue.
+`--stdin FILE` gives the stdin of the job (`-`: the stdin of podnet); without it the job has no stdin. `--env NAME`
+names a variable that the job takes from the allow list of the runner; the sender never gives a value.
+
+The link service `--service NAME=jobs:/ABS/DIR` of `link listen` and `link connect` is the runner. A stream to the
+service takes the queue as its one runner, runs each job of the queue one time, sends one line for each job that ran,
+and ends. A line is `ID stdout KEPT CUT stderr KEPT CUT OUTCOME`. The rules are those of the service `exec`:
+
+* The program is an absolute path, and there is no shell: the arguments go to the program as they are.
+* The environment of the job is empty except the names of `--exec-env NAME=VAR` of the runner. A job that names a
+  variable out of that list does not run; its outcome is `refused`.
+* Each of stdout and stderr keeps 1 MiB at most. The runner reads the rest and counts it, so a job such as `yes` does not
+  fill the disk. The result keeps the count of the bytes cut.
+* A job runs 10 minutes at most; then its outcome is `timeout`.
+* A job runs one time. A runner that stops during a job leaves it with the outcome `interrupted`; it does not run again.
+* A second stream while the queue runs gets the answer 4 (resource limit). A queue directory that does not exist gets
+  the answer 2 (no origin).
+
+`job collect DIR ID` writes the stdout of the job to stdout and its stderr to stderr, then one line on stderr: `job ID:
+OUTCOME; stdout N bytes, N cut; stderr N bytes, N cut`. The outcome is `exited CODE`, `signal N`, `timeout`, `refused
+WHY`, `failed WHY` or `interrupted`. The exit code of the collect is 0 for each outcome. The job leaves the queue only
+after its output is written; a second collect of the same id exits 66 with `no such job: ID`.
+
+The exit codes of `job submit` and `job collect`:
+
+| Code | Cause |
+| --- | --- |
+| 64 | a program that is not an absolute path, a bad variable name, or an id that is not `NUMBER-SENDER` |
+| 65 | a number of this sender that is in the queue already |
+| 66 | a queue directory that does not exist, a `--stdin` file that does not exist, or an id that the queue does not hold |
+| 71 | a write of the output that failed; the job stays in the queue |
+| 75 | a job that has no result at this time (it waits in the queue, or it runs), or a queue that another runner holds; try again later |
+
+The test `a_queued_job_runs_at_the_next_connection_and_is_collected_by_id` submits four jobs with no listener, runs
+them through the service `jobs` of a link, and collects each by its id: an output of 1 GiB stops at 1 MiB with the count
+of the bytes cut, a variable out of the allow list is refused, and a second collect exits 66.
 
 ## The `serial` carrier
 

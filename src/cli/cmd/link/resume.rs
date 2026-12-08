@@ -199,7 +199,8 @@ pub(super) async fn dial(
     };
     let ladder = Ladder::new(rungs(plan, args, me, &allow, via)?, plan.window, say())?;
     let status = ladder.status();
-    let opened = ladder::dial(ladder, plan.window, args.link_settings()).await?;
+    let under = (plan.window, args.link_profile);
+    let opened = ladder::dial_under(ladder, under, args.link_settings()).await?;
     let (link, end) = opened.into_parts();
     match podnet::hello::dial(&link, me, allow).await {
         Ok(peer) => Ok(Dialed {
@@ -300,7 +301,7 @@ pub(super) async fn listen(
             }
         }));
     }
-    let gate = Gate::new(plan.window, say());
+    let gate = Gate::under(plan.window, args.link_profile, say());
     let expiring = gate.clone();
     tasks.push(tokio::spawn(async move {
         loop {

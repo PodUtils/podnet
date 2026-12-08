@@ -3256,7 +3256,7 @@ holding the session." The gate: "tests/link_resume.rs with a gap configurable fr
 4. One table test in `tests/link_session.rs` with the paused clock of tokio: rows of (window, gap, result): 10 minutes
    and 1 hour and 12 hours with a gap of the window less 5 s carry 1 MiB with an equal digest; a gap of the window and
    1 s ends with `ResumeExpired` (exit 69); a window of 9 minutes or of 73 hours exits 64.
-5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:332` about the resume.
+5. Write the flag in `docs/link.md`, and remove the sentence of `docs/link.md:338` about the resume.
 
 ## Prove
 
