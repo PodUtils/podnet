@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**791 entries: 6 open, 4 partial, 15 blocked, 766 done.**
+**791 entries: 0 open, 4 partial, 15 blocked, 772 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 103 | 106 |
-| P2 | 5 | 2 | 6 | 387 | 400 |
-| P3 | 1 | 1 | 7 | 275 | 284 |
-| **All** | 6 | 4 | 15 | 766 | 791 |
+| P2 | 0 | 2 | 6 | 392 | 400 |
+| P3 | 0 | 1 | 7 | 276 | 284 |
+| **All** | 0 | 4 | 15 | 772 | 791 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -823,17 +823,17 @@ M8 Overlays, M9 Later.
 | [T-811](fixes.md) | P3 | S | M3 | chore | done | doctor, link dns, pods: the nameservers of /etc/resolv.conf come from pod_hostprobe::net::resolv |
 | [T-820](fixes.md) | P1 | S | M5 | defect | done | connect, resolve: the line of a failed resolve says "opening the connection" two times |
 | [T-821](fixes.md) | P2 | S | M5 | defect | done | warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type |
-| [T-822](fixes.md) | P2 | S | M5 | defect | open | pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step |
-| [T-823](fixes.md) | P2 | S | M5 | defect | open | pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it |
+| [T-822](fixes.md) | P2 | S | M5 | defect | done | pod: where no user namespace works, the default backend fails with a raw errno and no cause or next step |
+| [T-823](fixes.md) | P2 | S | M5 | defect | done | pod: the start probe dials the upstream proxy although PODNET_POLICY refuses it |
 | [T-824](fixes.md) | P1 | S | M5 | defect | done | stat --serve: SIGTERM and SIGINT end it with exit 143 and 130, and it prints no address |
 | [T-825](fixes.md) | P1 | S | M5 | defect | done | offline discover listen: SIGTERM and SIGINT end it with exit 143 and 130, and the summary is lost |
 | [T-826](fixes.md) | P2 | S | M5 | defect | done | stat: a bad --count, --size or --rate exits 1, not 64 |
-| [T-827](fixes.md) | P2 | S | M5 | defect | open | serve --check: a --acme-directory that is not https:// passes, but the start exits 64 |
-| [T-828](fixes.md) | P2 | S | M5 | defect | open | serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace |
+| [T-827](fixes.md) | P2 | S | M5 | defect | done | serve --check: a --acme-directory that is not https:// passes, but the start exits 64 |
+| [T-828](fixes.md) | P2 | S | M5 | defect | done | serve: docs say --replace takes over a unix socket, but a foreground serve exits 64 with --replace |
 | [T-829](fixes.md) | P2 | M | M5 | defect | done | forward, wg serve, exit, cover: no --detach, and --name of forward means a forward name, so ps, logs and stop cannot manage it |
 | [T-830](fixes.md) | P2 | S | M5 | defect | done | forward: the Address in use line says port 0 gives a free port, but -L 0=HOST:PORT and -L udp:0=... exit 64 |
 | [T-831](fixes.md) | P3 | S | M5 | defect | done | connect: -L tcp://127.0.0.1:0 prints the requested address, not the bound port |
-| [T-832](fixes.md) | P2 | S | M5 | defect | open | send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step |
-| [T-833](fixes.md) | P3 | S | M5 | defect | open | route: the health-threshold error names K and R, not the keys of the file |
+| [T-832](fixes.md) | P2 | S | M5 | defect | done | send: with a proxy that refuses the WebSocket, the error names the same cause three times and gives no next step |
+| [T-833](fixes.md) | P3 | S | M5 | defect | done | route: the health-threshold error names K and R, not the keys of the file |
 | [T-834](fixes.md) | P2 | S | M5 | defect | done | agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 |
 | [T-835](fixes.md) | P2 | S | M5 | defect | done | status: instances use the key `at`, while ps --json and the detach document use url and listen |

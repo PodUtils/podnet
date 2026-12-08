@@ -145,6 +145,19 @@ pub fn open(
     Ok(acme.with_contacts(contacts))
 }
 
+/// Check the directory URL of `--acme-directory` (GitHub #985): exit 64 for
+/// a URL that is not `https://`, with the line of the start ([`open`]).
+/// `--check` and the start call it, so the check and the start agree.
+pub fn check_directory(directory: Option<&str>) -> Result<()> {
+    let Some(directory) = directory else {
+        return Ok(());
+    };
+    pod_acme::url::Url::parse(directory).map_err(|why| {
+        failure(Failed::Directory(format!("{directory}: {why}"))).context("--acme-directory")
+    })?;
+    Ok(())
+}
+
 /// A failure of the crate with its exit code: 64 for a directory URL that
 /// is not `https://`, 71 for a state that cannot be kept or read, 69 for a
 /// CA that refused or did not answer, 124 for an order past its limit. The

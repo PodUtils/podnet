@@ -91,7 +91,16 @@ fn supervise_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> 
     crate::with_single_request(&mut env);
     crate::with_dns_over_tcp(&mut env);
     let program = pod_hold::spawn::Program::with_env(&resolved, &program, env)?;
-    let started = pod_hold::spawn::start(program, &crate::seccomp::calls(args.allow_raw))?;
+    // GitHub #980: a filter that the host refuses gets the cause and the
+    // next step, not the bare errno.
+    let started =
+        pod_hold::spawn::start(program, &crate::seccomp::calls(args.allow_raw)).map_err(|e| {
+            let text = format!("{e:#}");
+            match crate::canrun::seccomp_start_line(args.netns_refused.as_deref(), &text) {
+                Some(line) => anyhow::anyhow!(line),
+                None => anyhow::Error::from(e),
+            }
+        })?;
     let (lfd, pid) = (
         std::os::fd::IntoRawFd::into_raw_fd(started.listener),
         started.pid,

@@ -59,8 +59,17 @@ impl Default for Thresholds {
 }
 
 impl Thresholds {
-    /// Refuse thresholds that break K > R > 1 and R > K/2.
+    /// Refuse thresholds that break K > R > 1 and R > K/2. The line names
+    /// the keys `down_after` (K) and `up_after` (R) with their values.
     pub fn check(&self) -> Result<(), Failure> {
+        self.check_given(true, true)
+    }
+
+    /// [`Thresholds::check`] for the keys of a file: `down_given` and
+    /// `up_given` say whether the file gives `down_after` and `up_after`.
+    /// A value that the file does not give is marked `(the default)`
+    /// (GitHub #991).
+    pub fn check_given(&self, down_given: bool, up_given: bool) -> Result<(), Failure> {
         let (k, r) = (self.down_after, self.up_after);
         if self.rtt_window > MAX_RTT_WINDOW {
             return Err(Failure::new(
@@ -72,10 +81,18 @@ impl Thresholds {
         if k > r && r > 1 && 2 * r > k {
             return Ok(());
         }
+        let shown = |key: &str, value: u32, given: bool| match given {
+            true => format!("{key} {value}"),
+            false => format!("{key} {value} (the default)"),
+        };
         Err(Failure::new(
             Stage::Connect,
             Class::Config,
-            format!("the health thresholds need K > R > 1 and R > K/2 (K {k}, R {r})"),
+            format!(
+                "{} and {} need down_after > up_after > 1 and up_after > down_after / 2",
+                shown("down_after", k, down_given),
+                shown("up_after", r, up_given)
+            ),
         ))
     }
 }

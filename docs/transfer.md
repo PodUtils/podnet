@@ -65,6 +65,12 @@ the list.
   it, which do not share their mailboxes. Then the receiver finds nobody
   (exit 69). Give the two ends the same `--mailbox`, for example the
   second mailbox of the list.
+* A mailbox that answers the WebSocket upgrade with an HTTP status (a
+  proxy or a gateway on the way can answer in its place) exits 69. The
+  error line says the answer once, with the count of the other mailboxes
+  that gave the same answer. The second line gives the step: give a
+  mailbox that the way allows with `--mailbox URL`, or see each way with
+  `podnet doctor`.
 
 The mailbox, SPAKE2 and the sealed phases are the crate `pod-wormhole` of
 PodUtils/podcrates. The AppID is `lothar.com/wormhole/text-or-file-xfer`,

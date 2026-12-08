@@ -147,6 +147,12 @@ pub fn set_permit(permit: Permit) {
     let _ = PERMIT.set(permit);
 }
 
+/// The check of [`set_permit`], if any (GitHub #981: the probe of the
+/// upstream asks it before its dial).
+pub(crate) fn permit() -> Option<Permit> {
+    PERMIT.get().copied()
+}
+
 /// First matching rule wins; otherwise the default `-x` chain. A rule is a
 /// single hop or a refusal; the default is a chain. `target` is `HOST:PORT`
 /// of a TCP connection: the rules of a port (`port:`, `tcp:`) match its port.

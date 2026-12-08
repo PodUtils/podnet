@@ -56,6 +56,10 @@ pub(crate) struct Args {
     pub(crate) early_reply: bool,
     /// `--report FILE` (T-330): the JSON report of the run.
     pub(crate) report: Option<std::path::PathBuf>,
+    /// Why the netns backend cannot run, when `auto` takes the seccomp
+    /// backend in its place (GitHub #980): a failed start of the seccomp
+    /// backend then names both causes.
+    pub(crate) netns_refused: Option<String>,
 }
 
 /// The mode of the learned set (T-158).
@@ -571,6 +575,7 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Args> {
         loopback_rules,
         early_reply,
         report,
+        netns_refused: None,
     })
 }
 

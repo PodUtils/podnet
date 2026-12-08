@@ -14,16 +14,43 @@ fn t() -> Thresholds {
     }
 }
 
+// GitHub #991 (T-833): the line names the keys of the file, and marks a
+// value that the file does not give.
 #[test]
 fn router_health_thresholds_keep_k_above_r_above_half_k() {
     assert!(Thresholds::default().check().is_ok());
-    for (k, r) in [(3, 3), (4, 1), (6, 2), (2, 2)] {
-        let bad = Thresholds {
+    let rule = "need down_after > up_after > 1 and up_after > down_after / 2";
+    for (k, r, given, line) in [
+        (
+            2,
+            3,
+            (true, false),
+            "down_after 2 and up_after 3 (the default)",
+        ),
+        (4, 3, (true, true), ""),
+        (
+            4,
+            1,
+            (false, true),
+            "down_after 4 (the default) and up_after 1",
+        ),
+        (6, 3, (true, true), "down_after 6 and up_after 3"),
+        (5, 2, (true, true), "down_after 5 and up_after 2"),
+        (3, 3, (true, true), "down_after 3 and up_after 3"),
+        (2, 2, (true, true), "down_after 2 and up_after 2"),
+    ] {
+        let t = Thresholds {
             down_after: k,
             up_after: r,
             ..Thresholds::default()
         };
-        assert_eq!(bad.check().unwrap_err().class, Class::Config, "K {k} R {r}");
+        match t.check_given(given.0, given.1) {
+            Ok(()) => assert!(line.is_empty(), "K {k} R {r}"),
+            Err(err) => {
+                assert_eq!(err.class, Class::Config, "K {k} R {r}");
+                assert_eq!(err.text(), format!("{line} {rule}"));
+            }
+        }
     }
 }
 

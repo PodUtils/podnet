@@ -1651,7 +1651,7 @@ give input to the Approach. No code changes.
   first byte: `Tracker` in `crates/podnet-core/src/network/health.rs` holds neither.
 - The input of `minrtt` (airhand; MIT) is the least of a window of passing probe times, not the last one
   (comment: https://github.com/PodUtils/podnet/issues/375#issuecomment-6789133721). `Tracker` keeps the last passing probe in `rtt`
-  (`crates/podnet-core/src/network/health.rs:163-164`), so a probe that shares a loaded member reads long
+  (`crates/podnet-core/src/network/health.rs:180-181`), so a probe that shares a loaded member reads long
   exactly when the member is busy. The input of this policy is `rtt_floor()` (see the Correction of T-097).
   A move of the head needs a margin of `max(5 ms, 10%)` for a dwell of consecutive probe rounds (the donor's
   values; re-derive them for TCP-connect probes). Existing flows never move.
@@ -2557,7 +2557,7 @@ satellite link, a relay plan billed by the gigabyte).
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `docs/router.md` says "The counters of a door start at 0 when it is added and go with
-  it when it is removed" (`docs/router.md:488`); `src/router/door_stats.rs` has counts and bytes, no limit.
+  it when it is removed" (`docs/router.md:491`); `src/router/door_stats.rs` has counts and bytes, no limit.
 
 ## Approach
 

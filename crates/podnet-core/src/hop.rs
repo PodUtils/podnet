@@ -94,6 +94,49 @@ impl std::error::Error for AtHop {
     }
 }
 
+/// An error with its next step (GitHub #990): the error line gives the
+/// step as its second line. The text is the text of the error; the causes
+/// come through `source`.
+#[derive(Debug)]
+pub struct Stepped {
+    step: String,
+    inner: anyhow::Error,
+}
+
+impl fmt::Display for Stepped {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.inner)
+    }
+}
+
+impl std::error::Error for Stepped {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.inner.source()
+    }
+}
+
+/// Give `err` the next step `step`.
+pub fn with_step(step: impl Into<String>, err: anyhow::Error) -> anyhow::Error {
+    anyhow::Error::new(Stepped {
+        step: step.into(),
+        inner: err,
+    })
+}
+
+/// The step of [`with_step`] in the chain of `err`, if any. The error of an
+/// exit class ([`crate::exit::Faulted`]) and of a hop are read inside.
+pub fn step_of(err: &anyhow::Error) -> Option<&str> {
+    err.chain().find_map(|e| {
+        if let Some(stepped) = e.downcast_ref::<Stepped>() {
+            return Some(stepped.step.as_str());
+        }
+        if let Some(faulted) = e.downcast_ref::<crate::exit::Faulted>() {
+            return step_of(faulted.inner());
+        }
+        e.downcast_ref::<AtHop>().and_then(|at| step_of(at.inner()))
+    })
+}
+
 /// Give `err` the hop `hop`. An error that has a hop keeps it.
 pub fn at(hop: Hop, err: anyhow::Error) -> anyhow::Error {
     if of_with(&err, false).is_some() {

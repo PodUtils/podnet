@@ -38,9 +38,10 @@ local listener:
   (`podnet: serve DIR on http://127.0.0.1:PORT/`). With `--json`, the
   `ready` line has `url` and `listen`.
 * A unix socket has mode 0600. A socket that answers is refused (exit
-  69; `--replace` takes it over). A stale socket is removed. A file that
-  is not a socket is refused (exit 64). podnet removes its socket at the
-  end.
+  69; `--detach --replace` takes it over). `--replace` needs `--detach`
+  (exit 64 with no `--detach`; [background.md](background.md)). A stale
+  socket is removed. A file that is not a socket is refused (exit 64).
+  podnet removes its socket at the end.
 * A client can half-close its connection after the request (`nc -N`,
   `printf ... | podnet link dial`). It still gets the answer.
 * An address in use is refused (exit 69).
@@ -150,7 +151,10 @@ podnet git serve --root ./repos --anon-read \
 * `--listen` is `tcp://ADDR:PORT`. `ADDR:PORT` with no `tcp://` exits 64, also
   with `--check`.
 * `--check` checks the form of `--listen`, and its bind in the row `listen 1`
-  after the rows of `--local`. It asks the CA for nothing.
+  after the rows of `--local`. It checks DOMAIN, `--acme-email` and
+  `--acme-directory` with the rules of the start: a value that the start
+  refuses fails the check with the same line and exit 64. It asks the CA
+  for nothing.
 
 | Exit | Cause |
 | --- | --- |
