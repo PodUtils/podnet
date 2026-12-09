@@ -7,19 +7,23 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 - `v0.4.0-beta.25` is out (tag at 6ff1797; hand-off COORD-191 #995).
 - The take of podcrates `v0.91.0` is on `main` (T-137, 47c13d29; T-838 to T-846; hand-off COORD-192 #996). The
-  answered asks #907, #909, #951 to #953, #975, #977 and #994 close through the record. #950 stays open for ask 3.
+  answered asks #907, #909, #951 to #953, #975, #977 and #994 are closed. #950 stays open for its optional asks 3
+  and 4. ci, live, deny and ts-headscale passed on ad9c3b0d.
   The new ask COORD-193 #997 (`chain_of` of a `CarrierError`) keeps `plain` and `exit::tidy` in
-  `link::words::Stepped`. The runs of `ci`, `live` and `deny` on the head prove the take.
+  `link::words::Stepped`.
+- The black-box QA pass of `0.4.0-beta.26` runs on the test machine of #998 (`eph-12090815-e832`; `/opt/qa26`: the
+  `ci` artifact of ad9c3b0d, `README.md`, `docs/`, podlab `v0.91.0`; the clone of the machine is moved to `/root`).
+  Its findings are issues titled `[qa 0.4.0-beta.26] ...`. The full lane of `gate.yml` runs on main.
 - The pins of static-pkgs#32 are moved: zig `0.17.1`, cargo-deny `0.22.2` (dry run 48228013209, `deny` 48254616907).
 - The reserved ports of `live` pass (live 48250115056).
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
-- rcgen stays at 0.14.10 (0.14.11 makes P-384 the default key; `pod_tls::server` takes P-256 only). rustls is
-  0.23.48; `podnet_core::net::ring_provider()` holds the one call of the deprecated ring provider and fixes the
-  order of the groups. Asks in COORD-187 #975.
+- rcgen is 0.14.11 and rustls 0.23.48. Each key of podnet is P-256 by name (`clippy.toml` refuses the two
+  default-key functions of rcgen). TLS takes `pod_tls::crypto::ring_hybrid()` and `ring_classical()`.
 
 ## Next step
 
-1. Read the runs of the head (`ci`, `live`, `ts-headscale`); fix each failure.
+1. Triage each finding of the QA pass into an entry; fix each P1 and P2 finding. Release the machine of #998
+   (`sh scripts/test-machine.sh release PodUtils/podnet#998`) when the pass ends.
 2. The next beta, `v0.4.0-beta.26` (it holds the take of `v0.91.0`): the black-box QA pass and the full lane of
    `gate.yml` first (`docs/maintenance.md`, Release).
 3. Keep COORD-186 #971 (the catalogue of the open issues) current.
