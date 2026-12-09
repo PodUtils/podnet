@@ -44,10 +44,9 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
         .peek_all()
         .into_iter()
         .map(|(key, peek)| {
-            // `minted_at` of `pod-relay` is the relay that minted the token
-            // (`host` or `host:port`), not a time: the key is `minted_by`
-            // (T-773).
-            let mut doc = json!({ "deployment": key, "minted_by": peek.minted_at });
+            // `minted_by`: the relay that minted the token (`host` or
+            // `host:port`), not a time (T-773).
+            let mut doc = json!({ "deployment": key, "minted_by": peek.minted_by });
             add_lifetime(&mut doc, peek.expires_ms, now_ms);
             doc
         })

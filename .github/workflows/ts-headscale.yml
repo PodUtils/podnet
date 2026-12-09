@@ -13,7 +13,7 @@ name: ts-headscale
 #   a login of tailscale ssh with a user of no passwd entry.
 #
 # The programs: scripts/ci/headscale-tests.sh --fetch of PodUtils/podcrates
-# at the commit of the tag v0.90.0 (the tag of Cargo.toml), checked by
+# at the commit of the tag v0.91.0 (the tag of Cargo.toml), checked by
 # SHA-256 before it runs. It puts the release binary of headscale 0.29.7
 # (checked by its SHA-256) and tailscaled and tailscale of Tailscale's image
 # 1.104.7 (pinned to a digest) in a directory. POD_TESTKIT_HEADSCALE=required
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: PodUtils/podcrates
-          ref: 5b8b2fda49e7f9c63bb9a4b3d5e05762ee4c000d
+          ref: f688116c71154f00d832db298d0c1f5c3ef68dba
           path: .podcrates
           sparse-checkout: scripts
           persist-credentials: false

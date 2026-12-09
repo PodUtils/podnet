@@ -10,11 +10,9 @@ use super::{check_tls, set_proxy_tls, ProxyTls};
 
 /// The trust of the tests: a context with the system and compiled-in roots.
 /// No test here needs a certificate that the roots accept: the recorder
-/// below speaks no TLS. The ring provider is deprecated in rustls 0.23.48
-/// (no post-quantum group); no handshake happens here.
-#[allow(deprecated)]
+/// below speaks no TLS: the classical provider of `pod-tls` is enough.
 fn test_tls(_: Option<&Path>) -> ProxyTls {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let words = pod_tls::Words::new("podnet");
     let context = pod_tls::Context::new(provider, pod_tls::Settings::new(words));
     ProxyTls {

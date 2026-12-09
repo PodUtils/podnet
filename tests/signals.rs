@@ -380,10 +380,15 @@ fn cover_args(dir: &Path) -> Vec<String> {
     let site = dir.join("site");
     std::fs::create_dir_all(&site).unwrap();
     std::fs::write(site.join("index.html"), "<html>notes</html>\n").unwrap();
-    let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
-    std::fs::write(dir.join("chain.pem"), cert.cert.pem()).unwrap();
+    // A P-256 key by name: rcgen 0.14.11 makes a P-384 key by default.
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    std::fs::write(dir.join("chain.pem"), cert.pem()).unwrap();
     for (name, text) in [
-        ("key.pem", cert.signing_key.serialize_pem()),
+        ("key.pem", key.serialize_pem()),
         ("switch.hex", "ab".repeat(32)),
     ] {
         std::fs::write(dir.join(name), text).unwrap();

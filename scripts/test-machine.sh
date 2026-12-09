@@ -1,7 +1,7 @@
 #!/bin/sh
-# Ask the operator's fleet for a throwaway test machine, and reach it
-# (docs/session-protocol.md, item 7). The fleet's side: https://eph.ajam.dev/llms.txt
-#
+# Ask the operator's fleet for a throwaway test machine, and reach it.
+# The fleet: https://eph.ajam.dev/llms.txt. The protocol (item 7):
+# https://github.com/PodUtils/podcrates/blob/main/docs/session-protocol.md
 #   sh scripts/test-machine.sh setup
 #   sh scripts/test-machine.sh request [--size s|m|l|xl|6v12g40d] [--kind container|vm]
 #       [--docker auto|yes|no] [--ttl 2h] [--kvm required|not-required]

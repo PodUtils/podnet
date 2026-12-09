@@ -72,7 +72,7 @@ sync_main() {
 }
 
 # The watcher scripts and checksums come from the pinned podcrates revision.
-pin=5b8b2fda49e7f9c63bb9a4b3d5e05762ee4c000d
+pin=f688116c71154f00d832db298d0c1f5c3ef68dba
 watch_sha=9ee2ce5258d3887096aceef6bed2637034246062991d4e8958731f0d2bd4b433
 watch_test_sha=c5caafd2f934127b7409280b3fb3ade037b3fed87ffa025b25b5897c92ece46d
 runs_sha=711cabb447208aba322fea8d106f6410e430b09cc2f4873849407e3c45ee41b7

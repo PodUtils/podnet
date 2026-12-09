@@ -138,10 +138,13 @@ pub fn open(
     contacts: Vec<Contact>,
 ) -> Result<Acme> {
     let events = podnet_core::decisions::report().events;
-    let acme = Acme::new(name, directory, http, places, events).map_err(|failed| match failed {
-        Failed::Directory(_) => failure(failed).context("--acme-directory"),
-        failed => failure(failed),
-    })?;
+    let names = pod_acme::Names::one(name)
+        .map_err(|why| exit::fault(Fault::Usage, anyhow::anyhow!("--acme {name:?}: {why}")))?;
+    let acme =
+        Acme::new(names, directory, http, places, events).map_err(|failed| match failed {
+            Failed::Directory(_) => failure(failed).context("--acme-directory"),
+            failed => failure(failed),
+        })?;
     Ok(acme.with_contacts(contacts))
 }
 

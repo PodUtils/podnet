@@ -107,7 +107,8 @@ pub fn parse_pins(list: &str) -> Result<Vec<(String, IpAddr)>> {
 /// `pod-services` with the JSON form, the family of this host first, by
 /// address and then by name, each step [`STEP_TIMEOUT`], A and AAAA both,
 /// NXDOMAIN asks the next operator, no cache of addresses, the roots of
-/// [`crate::trust`] and podnet's user agent.
+/// [`crate::trust`], podnet's user agent, no hosts file of its own and
+/// the head start [`pod_dns::STAGGER`] before the next operator.
 pub fn settings() -> pod_dns::Settings {
     static SETTINGS: OnceLock<pod_dns::Settings> = OnceLock::new();
     SETTINGS.get_or_init(read_settings).clone()
@@ -130,6 +131,12 @@ fn read_settings() -> pod_dns::Settings {
         memory: false,
         trust,
         user_agent: format!("podnet/{}", env!("CARGO_PKG_VERSION")),
+        // No hosts file: the system resolver reads it. The step of DNS over
+        // HTTPS has no bound of its own: each server has STEP_TIMEOUT. The
+        // next operator starts after the head start of pod-dns.
+        hosts: None,
+        step: None,
+        stagger: pod_dns::STAGGER,
     }
 }
 

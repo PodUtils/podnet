@@ -5,7 +5,7 @@
 #   sh scripts/test-machine-test.sh
 #
 # The stubs run from the functions of test-machine.sh.
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 export TEST_MACHINE_LIB=1

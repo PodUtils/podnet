@@ -1,0 +1,6 @@
+# rcgen 0.14.11 makes a P-384 key by default, and pod_tls::server takes
+# P-256 only. Ask for rcgen::PKCS_ECDSA_P256_SHA256 by name.
+disallowed-methods = [
+    { path = "rcgen::KeyPair::generate", reason = "the default key is P-384: use KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)" },
+    { path = "rcgen::generate_simple_self_signed", reason = "the default key is P-384: make the key with KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)" },
+]

@@ -130,10 +130,10 @@ async fn within<T>(f: impl std::future::Future<Output = anyhow::Result<T>>) -> a
 fn no_preface(err: &anyhow::Error) -> bool {
     use pod_link::FrameError;
     let preface = |e: &(dyn std::error::Error + 'static)| {
-        matches!(e.downcast_ref::<FrameError>(), Some(FrameError::Preface))
+        matches!(e.downcast_ref::<FrameError>(), Some(FrameError::Preface(_)))
             || matches!(
                 e.downcast_ref::<crate::link::Error>(),
-                Some(crate::link::Error::Frame(FrameError::Preface))
+                Some(crate::link::Error::Frame(FrameError::Preface(_)))
             )
     };
     let faulted = err
