@@ -25430,3 +25430,39 @@ cargo test --workspace
 
 - `crates/podnet-core/src/net.rs`: `tls_provider` returns `ring_hybrid()`; no `#[allow(deprecated)]` stays in the workspace. 33 callers take `ring_classical()` (`src/`, `tests/`, `crates/podnet-serve`, `crates/podnet-core/src/trust.rs`). The feature `ring` of `pod-tls` is in the take (T-137).
 - `the_groups_of_the_key_exchange_keep_their_order` passes: X25519MLKEM768, then X25519, P-256, P-384, and the same classical order for `ring_classical`. `cargo test -p podnet-core --lib`: 192 passed. `cargo clippy --workspace --all-targets -- -D warnings`: no warning.
+
+# T-840: relay pair file: take the line of pod-relay for a file that does not parse, and minted_by
+
+**Source:** PodUtils/podnet#951 (COORD-182, the asks of T-772 and T-773), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3057, T-3058): "`pod_relay::pair::read_file` says "it does not parse as a pair" for bad content; a mode fault keeps the line of the mode. Remove your own line. ... `minted_at` ... are now `minted_by`."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`relay_reverse::pairfile::read` changes the words `it is not readable` of `pod-relay` into `does not parse as a pair` (T-772). The status of the relay reads the field `minted_at`, which holds the relay that minted the token (T-773).
+
+## Premise
+
+- Read: `pair::read_file` and the store of `pod-relay` `v0.91.0` say `it does not parse as a pair` and `the pair stored under LABEL does not parse as a pair`. `Peek::minted_by` holds the relay.
+
+## Approach
+
+1. `pairfile::read` keeps the words of the crate; the own change of `is not readable` is gone.
+2. `status` reads `minted_by` (in the take, T-137).
+3. The test of the status reads the words of the store.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- relay_reverse::pairfile status::relay
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/relay_reverse/pairfile.rs`: `not_a_pair` takes the words of the crate after `it `, else `does not parse as a pair`. `a_bad_pair_file_names_its_cause_and_the_step` passes with no change (4 rows, exit 78).
+- `src/status/relay.rs`: `minted_by` comes from `Peek::minted_by` (commit `f2ef7eec`). `the_relay_part_shows_the_time_left_and_no_token` reads `does not parse as a pair` for the bad pair. Control: before this commit, with the tag, the test failed (`not readable` is not in the line). `cargo test -p podnet --lib`: 629 passed.

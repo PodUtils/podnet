@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**796 entries: 1 open, 4 partial, 15 blocked, 776 done.**
+**797 entries: 1 open, 4 partial, 15 blocked, 777 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
 | P2 | 1 | 2 | 6 | 392 | 401 |
-| P3 | 0 | 1 | 7 | 278 | 286 |
-| **All** | 1 | 4 | 15 | 776 | 796 |
+| P3 | 0 | 1 | 7 | 279 | 287 |
+| **All** | 1 | 4 | 15 | 777 | 797 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -841,4 +841,5 @@ M8 Overlays, M9 Later.
 | [T-837](fixes.md) | P1 | S | M5 | defect | done | live: an HTTP 429 of the speed service fails the l4 download check |
 | [T-838](fixes.md) | P3 | S | M5 | chore | done | relay budget: take Settings::session_budget_check of pod-relay; remove the own parser of the size |
 | [T-839](fixes.md) | P3 | S | M5 | chore | done | TLS: take pod_tls::crypto::ring_hybrid and ring_classical; remove net::ring_provider |
+| [T-840](fixes.md) | P3 | S | M5 | chore | done | relay pair file: take the line of pod-relay for a file that does not parse, and minted_by |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |

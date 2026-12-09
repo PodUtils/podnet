@@ -234,7 +234,10 @@ mod tests {
             "the file of mode 0644 is passed over: {text}"
         );
         assert!(
-            pairs[0]["error"].as_str().unwrap().contains("not readable"),
+            pairs[0]["error"]
+                .as_str()
+                .unwrap()
+                .contains("does not parse as a pair"),
             "{text}"
         );
         assert_eq!(

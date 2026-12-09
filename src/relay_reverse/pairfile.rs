@@ -88,11 +88,11 @@ fn read(path: &Path) -> Result<Pair> {
             anyhow::anyhow!("{why} (the file holds tokens: chmod 600 it, or make a new pair)"),
         )
     };
+    // `pod-relay` says "it does not parse as a pair" (v0.91.0, T-3057).
     let not_a_pair = |why: &str| {
-        let why = match why.strip_prefix("it ") {
-            Some("is not readable") | None => "does not parse as a pair",
-            Some(rest) => rest,
-        };
+        let why = why
+            .strip_prefix("it ")
+            .unwrap_or("does not parse as a pair");
         fault(
             Fault::Config,
             anyhow::anyhow!(
