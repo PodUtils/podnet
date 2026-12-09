@@ -5,14 +5,14 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- `v0.4.0-beta.25` is out (tag at 6ff1797; hand-off COORD-191 #995). COORD-185 #967 closes through the record.
-- The take of podcrates `v0.91.0` (T-137; hand-off PodUtils/podcrates#321) runs in a local worktree. It takes the
-  answered asks: #907, #909, #950 (asks 1 and 2), #951, #952, #953, #975, #977, #994. After it lands: write the
-  take as a comment on podcrates#321 through a COORD issue `(to podcrates)`, and close each answered COORD issue
-  through the record (#950 stays open for ask 3).
-- T-836 (the pins of static-pkgs#32): zig `0.17.1` and cargo-deny `0.22.2` are pushed. Each checksum is checked
-  against an own download. The release dry run (each of the eight targets) and `deny.yml` prove it; then set T-836
-  done.
+- `v0.4.0-beta.25` is out (tag at 6ff1797; hand-off COORD-191 #995).
+- The take of podcrates `v0.91.0` is on `main` (T-137, 47c13d29; T-838 to T-846; hand-off COORD-192 #996). The
+  answered asks #907, #909, #951 to #953, #975, #977 and #994 close through the record. #950 stays open for ask 3.
+  The new ask COORD-193 #997 (`chain_of` of a `CarrierError`) keeps `plain` and `exit::tidy` in
+  `link::words::Stepped`. The runs of `ci`, `live` and `deny` on the head prove the take.
+- T-836 (zig `0.17.1`, cargo-deny `0.22.2`): the dry run 48228013209 passed each of the eight targets. `deny` failed
+  on the yanked serde 1.0.229; the take moves serde to 1.0.230. Set T-836 done when `deny` passes on the head.
+- T-847 (the reserved ports of `live`) is pushed; the next `live` run proves it.
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
 - rcgen stays at 0.14.10 (0.14.11 makes P-384 the default key; `pod_tls::server` takes P-256 only). rustls is
   0.23.48; `podnet_core::net::ring_provider()` holds the one call of the deprecated ring provider and fixes the
@@ -20,10 +20,10 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. Land the take of `v0.91.0` (T-137) and its asks; run the checks; push; watch the runs.
-2. Finish T-836 (the dry run and `deny.yml` with the new pins).
-3. Then the next beta, `v0.4.0-beta.26`: the black-box QA pass and the full lane of `gate.yml` first.
-4. Keep COORD-186 #971 (the catalogue of the open issues) current.
+1. Read the runs of the head; set T-836 done when `deny` passes; fix each failure.
+2. The next beta, `v0.4.0-beta.26` (it holds the take of `v0.91.0`): the black-box QA pass and the full lane of
+   `gate.yml` first (`docs/maintenance.md`, Release).
+3. Keep COORD-186 #971 (the catalogue of the open issues) current.
 
 ## Notes for the session host
 
@@ -51,6 +51,5 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Blockers
 
-- podcrates (asks not in `v0.90.0`): COORD-145 #803 (ask 2), COORD-154 #822 (T-684), COORD-179 #908, COORD-180 #909,
-  COORD-181 to COORD-184 (#950 to #953), COORD-187 #975, COORD-189 #977, COORD-190 #994.
+- podcrates (asks not in `v0.91.0`): COORD-145 #803 (ask 2), COORD-154 #822 (T-684), COORD-179 #908, COORD-181 #950 (ask 3), COORD-193 #997.
 - Each other blocked entry names who must act in its `## Blocker`.

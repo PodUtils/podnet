@@ -674,7 +674,7 @@
 973 pull closed
 974 issue closed
 975 issue closed
-976 issue open
+976 issue closed
 977 issue closed
 978 issue closed
 979 issue closed
@@ -694,3 +694,5 @@
 993 issue closed
 994 issue closed
 995 issue open
+996 issue open
+997 issue open

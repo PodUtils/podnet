@@ -651,7 +651,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
 | #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | closed (the machine expired and is released) | none |
 | #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-839) | T-839 |
-| #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
+| #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | closed (superseded by the hand-off of the take of v0.91.0, COORD-192 #996) | none |
 | #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-843) | T-843 |
 | #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | closed (released after the QA pass of 0.4.0-beta.25) | none |
 | #979 | [qa 0.4.0-beta.25] warp proxy, warp register: --egress relay and relay:URL fail with a clap error that names a flag the user did not type | closed: T-821 done (`9726bfce`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-821 |
@@ -671,5 +671,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | closed: T-835 done (`ddf059ca`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-835 |
 | #994 | COORD-190: pod-dns: the reason of a DoH resolver is the chain of its dial, so a line names "opening the connection" two times (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-845) | T-845 |
 | #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #996 | COORD-192: podnet took podcrates v0.91.0; the asks #907, #909, #950 (1, 2), #951 to #953, #975, #977 and #994 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
+| #997 | COORD-193: pod-link: chain_of of a CarrierError gives its I/O cause two times, the second with "(os error N)" (to podcrates) | open (a COORD issue between sessions; an ask of T-846) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.
