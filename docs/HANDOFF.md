@@ -14,7 +14,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
   - The black-box QA pass ran in part (25 minutes, ended by the owner). Its closing comment on #999 names each command
     and lab profile that it did not reach. The findings are open entries: T-848 to T-852 (P2; #999 to #1003). The
     observations of the comment are T-853 to T-855 (P3; not yet verified). The machine of #998 is released.
-  - `gate.yml` 48259746472 (the full lane) ran on 3e9255ee: read its result. A fault of a row is a new entry.
+  - `gate.yml` 48259746472 (the full lane) passed on 3e9255ee. Run it again on the commit of the release.
 - The pins of static-pkgs#32 are moved: zig `0.17.1`, cargo-deny `0.22.2` (T-836, done).
 - The fixed ports of `live` are reserved (T-847, done; live 48250115056).
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
@@ -23,15 +23,14 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. Read `gate.yml` 48259746472; fix each failed row.
-2. Fix T-848 to T-852 (P2), then verify T-853 to T-855.
-3. Request a test machine and run the rest of the QA pass of `0.4.0-beta.26` (start with the commands and labs that
+1. Fix T-848 to T-852 (P2), then verify T-853 to T-855.
+2. Request a test machine and run the rest of the QA pass of `0.4.0-beta.26` (start with the commands and labs that
    the comment on #999 names as not reached). Triage each finding; fix each P1 and P2 finding.
-4. Cut `v0.4.0-beta.26` (`docs/maintenance.md`, Release): the version, the notes (the breaking lines of the take of
+3. Cut `v0.4.0-beta.26` (`docs/maintenance.md`, Release): the version, the notes (the breaking lines of the take of
    `v0.91.0`: the refusal line of `--relay-budget` and `32MB` taken as 32 MiB (T-838); the line of `tunnel --token`
    (T-841); the first bytes in the line of a wrong preface of `link` (T-844)), the gate, the dry run, publish, the
    proofs, then the hand-off COORD issue `(to all)`.
-5. Keep COORD-186 #971 (the catalogue of the open issues) current.
+4. Keep COORD-186 #971 (the catalogue of the open issues) current.
 
 ## Notes for the session host
 
