@@ -26,8 +26,7 @@
 //! * the combinators (T-058): [`Chain`] (an outer network carries an inner
 //!   one), [`Rules`] (a way for each target), [`Race`] (staggered
 //!   attempts) and [`Failover`] (the next way after an error);
-//! * [`Balance`] (T-096): a group of ways with weights and a kill switch;
-//! * [`Worded`] (T-820): a way whose failures give the words of their dial.
+//! * [`Balance`] (T-096): a group of ways with weights and a kill switch.
 
 use std::fmt;
 use std::ops::BitOr;
@@ -43,7 +42,6 @@ pub mod race;
 pub mod rules;
 pub mod split;
 pub mod swap;
-pub mod worded;
 
 pub use balance::{parse_group, Balance, Health, Member, Selection};
 pub use chain::Chain;
@@ -55,7 +53,6 @@ pub use race::Race;
 pub use rules::{matcher, Choice, Matcher, Rule, Rules};
 pub use split::{Split, SplitDatagrams};
 pub use swap::Swap;
-pub use worded::{dial_words, Worded};
 
 pub use pod_core::datagrams::{recv_from, send_to};
 pub use pod_core::{

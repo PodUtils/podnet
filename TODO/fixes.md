@@ -25610,3 +25610,38 @@ cargo test -p podnet --lib -- hello:: link_dns::
 - `src/hello.rs`: `the listener did not start pod-link (it sent 0x5353482d322e302d4f70656e5353485f): it runs --resume, or it is no podnet link; give --resume at both ends, or check the address`, exit 69. `a_far_end_that_does_not_start_pod_link_names_resume` pins the hex of two far ends.
 - `src/link_dns.rs`: `with_step` adds `: no answer came; the server is --dns-server: check that it names the listener ...` to the line of the crate. `a_late_dns_dial_names_the_place_of_the_server_and_the_step` (3 rows): the server once, no `ZONE:53`, another error unchanged.
 - `docs/link.md` gives the line with `0xHEX`; `llms-full.txt` is written again. `cargo test -p podnet --lib`: 629 passed.
+
+# T-845: resolve: take the words of pod-dns for a failed resolver dial; remove network::Worded
+
+**Source:** PodUtils/podnet#994 (COORD-190, the ask of T-820), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3390): "the line of a failed dial of a resolver in `pod-dns` gives the words of its `DialError` once, with no second "opening the connection". Remove `network::Worded`."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podnet_core::network::Worded` (T-820) wraps the way of the DoH queries, so that the reason of each DoH resolver says "opening the connection" once. `pod-dns` now does this.
+
+## Premise
+
+- Read: `pod-dns` `v0.91.0` (T-3390). With the tag and with no `Worded`, the control test `a_doh_way_with_no_words_says_its_lead_two_times` fails: the line has no repeated part.
+
+## Approach
+
+1. Remove `network/worded.rs`, its exports and its use in `resolve::doh_chain`.
+2. Remove the control test of the stopgap. `each_line_of_a_failed_resolve_names_each_part_once` stays and runs with no wrapper.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- resolve::line_tests
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `crates/podnet-core/src/network/worded.rs` is gone; `doh_chain` gives the dial to `pod-dns` as it is.
+- `each_line_of_a_failed_resolve_names_each_part_once` (2 faults, 4 lines each) passes: each part once, each cause kept. `cargo test -p podnet --lib`: 629 passed; `cargo test -p podnet-core --lib`: 192 passed.

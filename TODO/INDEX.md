@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**801 entries: 1 open, 4 partial, 15 blocked, 781 done.**
+**802 entries: 1 open, 4 partial, 15 blocked, 782 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
 | P2 | 1 | 2 | 6 | 392 | 401 |
-| P3 | 0 | 1 | 7 | 283 | 291 |
-| **All** | 1 | 4 | 15 | 781 | 801 |
+| P3 | 0 | 1 | 7 | 284 | 292 |
+| **All** | 1 | 4 | 15 | 782 | 802 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -846,4 +846,5 @@ M8 Overlays, M9 Later.
 | [T-842](fixes.md) | P3 | S | M5 | chore | done | offline spool take: take Spool::receive_counted; offline replica merge: take the lines of Record::decode |
 | [T-843](fixes.md) | P3 | S | M5 | chore | done | ts-headscale: the plant unknown-key proves the refusal of headscale |
 | [T-844](fixes.md) | P3 | S | M5 | chore | done | link: the first bytes of a far end that does not start pod-link; take the dns lines of pod-link; remove link_dns::named |
+| [T-845](fixes.md) | P3 | S | M5 | chore | done | resolve: take the words of pod-dns for a failed resolver dial; remove network::Worded |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |

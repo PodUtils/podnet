@@ -137,17 +137,3 @@ async fn each_line_of_a_failed_resolve_names_each_part_once() {
         }
     }
 }
-
-/// The rule bites: a DoH way with no words of its dial gives the line of
-/// the release gate.
-#[tokio::test]
-async fn a_doh_way_with_no_words_says_its_lead_two_times() {
-    let context = crate::trust::context().clone();
-    let resolver = Resolver::new(settings()).with_doh(context, Arc::new(Down(unreachable)));
-    let (_, line) = lines(resolver).await.remove(0);
-    assert_eq!(
-        repeated(&line).as_deref(),
-        Some("opening the connection"),
-        "{line}"
-    );
-}

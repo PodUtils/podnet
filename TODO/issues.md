@@ -669,7 +669,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #991 | [qa 0.4.0-beta.25] route: the health-threshold error names K and R, not the keys of the file | closed: T-833 done (`4eb55897`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-833 |
 | #992 | [qa 0.4.0-beta.25] agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 | closed: T-834 done (`f8a64658`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-834 |
 | #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | closed: T-835 done (`ddf059ca`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-835 |
-| #994 | COORD-190: pod-dns: the reason of a DoH resolver is the chain of its dial, so a line names "opening the connection" two times (to podcrates) | open (a COORD issue between sessions; an ask of T-820) | none |
+| #994 | COORD-190: pod-dns: the reason of a DoH resolver is the chain of its dial, so a line names "opening the connection" two times (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-845) | T-845 |
 | #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.
