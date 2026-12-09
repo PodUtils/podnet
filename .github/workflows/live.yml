@@ -60,6 +60,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The listeners of the steps use fixed ports from 40000 to 40999 and
+      # from 47000 to 47999, inside the range of the ephemeral ports of the
+      # kernel (32768 to 60999). An outgoing connection of another step can
+      # hold one (live 48228006278: 127.0.0.1:47560 "address already in
+      # use" for Xray). Reserve them for this job; scripts/live-batch2.sh
+      # writes the same list (T-847).
+      - name: Reserve the fixed ports
+        timeout-minutes: 1
+        run: |
+          sudo -n sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999,47000-47999
+          test "$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)" = "40000-40999,47000-47999"
       # The ::add-mask:: commands of scripts/live-run.sh are on its stdout.
       - name: No step drops the masks
         timeout-minutes: 1

@@ -25317,3 +25317,43 @@ sh -n scripts/live-batch2.sh
 - `scripts/live-batch2.sh`: two HTTP 429 replies give the warning `the speed service limits this address` and the step
   continues. A stall, a timeout or another code still fails the step on the second try.
 
+# T-847: live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it
+
+**Source:** live run 48228006278 on 9f5964c1.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The step "A VLESS network through Xray-core" of `live.yml` starts Xray on `127.0.0.1:47560`. In live run 48228006278,
+Xray failed: "listen tcp 127.0.0.1:47560: bind: address already in use". The steps of `live.yml` use fixed ports from
+40000 to 40999 and from 47000 to 47999. These ports are in the range of the ephemeral ports of the kernel (32768 to
+60999): an outgoing connection of another step can hold one. `scripts/live-batch2.sh` reserved only 40010 to 40020.
+
+## Premise
+
+- Read: `.github/workflows/live.yml` (the ports of each step), `scripts/live-batch2.sh` (the reserved ports).
+- Real: yes. A write of `net.ipv4.ip_local_reserved_ports` replaces the list.
+
+## Approach
+
+1. A step at the start of the job reserves 40000-40999 and 47000-47999, and checks the value.
+2. `scripts/live-batch2.sh` writes the same list, so that it does not shrink the list.
+
+## Prove
+
+```sh
+python3 scripts/check-workflows.py
+# the next live run passes the step "Reserve the fixed ports" and the steps of Xray and Wisp
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `.github/workflows/live.yml`: the step "Reserve the fixed ports" sets `net.ipv4.ip_local_reserved_ports` to
+  `40000-40999,47000-47999` and reads it back. `scripts/live-batch2.sh` writes the same list.
+

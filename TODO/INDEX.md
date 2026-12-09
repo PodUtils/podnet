@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**793 entries: 1 open, 4 partial, 15 blocked, 773 done.**
+**794 entries: 1 open, 4 partial, 15 blocked, 774 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 104 | 107 |
+| P1 | 0 | 1 | 2 | 105 | 108 |
 | P2 | 1 | 2 | 6 | 392 | 401 |
 | P3 | 0 | 1 | 7 | 276 | 284 |
-| **All** | 1 | 4 | 15 | 773 | 793 |
+| **All** | 1 | 4 | 15 | 774 | 794 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -839,3 +839,4 @@ M8 Overlays, M9 Later.
 | [T-835](fixes.md) | P2 | S | M5 | defect | done | status: instances use the key `at`, while ps --json and the detach document use url and listen |
 | [T-836](fixes.md) | P2 | S | M5 | chore | open | CI: move the pins of zig and cargo-deny to the versions of static-pkgs (PodUtils/static-pkgs#32) |
 | [T-837](fixes.md) | P1 | S | M5 | defect | done | live: an HTTP 429 of the speed service fails the l4 download check |
+| [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |

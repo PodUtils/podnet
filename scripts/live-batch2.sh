@@ -32,8 +32,9 @@ trap cleanup EXIT
 # The listeners of this script use the fixed ports 40010 to 40017, inside
 # the range of the kernel's ephemeral ports (32768 to 60999): an outgoing
 # connection of another step can hold one (live run 43603465996: port 40014
-# "Address already in use"). Reserve them for this job.
-sudo -n sysctl -q -w net.ipv4.ip_local_reserved_ports=40010-40020 2> /dev/null || true
+# "Address already in use"). Reserve them for this job. The job of
+# live.yml reserves the same list; a write replaces the list (T-847).
+sudo -n sysctl -q -w net.ipv4.ip_local_reserved_ports=40000-40999,47000-47999 2> /dev/null || true
 
 # The last 20 lines of the log FILE, with each device id masked.
 redact() {
