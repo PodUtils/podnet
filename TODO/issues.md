@@ -646,7 +646,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #964 | [gh action] requested: live on `366c665` (the candidate of `v0.4.0-beta.24`) | closed: live 47484530363 passed | none |
 | #965 | [gh action] requested: deny on `366c665` (the candidate of `v0.4.0-beta.24`) | closed: deny 47484530297 passed | none |
 | #966 | [gh action] requested: release.yml dry run, then publish=v0.4.0-beta.24 on `366c665` | closed: dry run 47487952433, publish 47491372868, the release run on the tag 47491400083 and release-proofs 47495040405 passed | T-796 |
-| #967 | COORD-185: podnet v0.4.0-beta.24 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #967 | COORD-185: podnet v0.4.0-beta.24 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.25, COORD-191 #995) | none |
 | #968 | [gh action] requested: issue-sync (not a dry run) on `3185523` | closed: issue-sync 47502096567 passed | none |
 | #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
 | #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | closed (the machine expired and is released) | none |
@@ -670,5 +670,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #992 | [qa 0.4.0-beta.25] agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 | closed: T-834 done (`f8a64658`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-834 |
 | #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | closed: T-835 done (`ddf059ca`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-835 |
 | #994 | COORD-190: pod-dns: the reason of a DoH resolver is the chain of its dial, so a line names "opening the connection" two times (to podcrates) | open (a COORD issue between sessions; an ask of T-820) | none |
+| #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.

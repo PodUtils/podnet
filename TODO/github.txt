@@ -665,7 +665,7 @@
 964 issue closed
 965 issue closed
 966 issue closed
-967 issue open
+967 issue closed
 968 issue closed
 969 pull closed
 970 pull closed
@@ -693,3 +693,4 @@
 992 issue closed
 993 issue closed
 994 issue open
+995 issue open

@@ -6,10 +6,10 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.24` (tag at `366c665`; notes in `docs/releases/`; hand-off in COORD-185 #967). It
-  holds the take of podcrates `v0.89.0` (T-746, hand-off COORD-178 #907), the calls of the asks that it answers, the
-  fixes of the QA pass of `0.4.0-beta.24` (T-759 to T-794, #914 to #949) and the fixes of the release runs (T-795,
-  T-796). Each run goes through a `[gh action] requested` issue (`TODO/issues.md`).
+- Newest release: `v0.4.0-beta.25` (tag at `6ff1797`; notes in `docs/releases/`; hand-off in COORD-191 #995). It
+  holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that it answers, the
+  fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release runs (T-820,
+  T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.90.0` (T-137,
   PodUtils/podcrates#310): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
@@ -44,7 +44,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.25` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.26` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -59,7 +59,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    QA pass of `0.4.0-beta.25` (GitHub #979 to #993): each of its entries is done. Every
    entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence in `live`). Each TLS path gives 78 and the line of the roots file;
    `trust::roots_fault` is removed.
-   After the release of `v0.4.0-beta.25`: T-836 (P2, the pins of zig and cargo-deny; PodUtils/static-pkgs#32). A release dry
+   `v0.4.0-beta.25` is out (COORD-191 #995). Now: T-836 (P2, the pins of zig and cargo-deny; PodUtils/static-pkgs#32). A release dry
    run goes with it.
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
