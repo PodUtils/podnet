@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**803 entries: 0 open, 4 partial, 15 blocked, 784 done.**
+**811 entries: 8 open, 4 partial, 15 blocked, 784 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
-| P2 | 0 | 2 | 6 | 393 | 401 |
-| P3 | 0 | 1 | 7 | 285 | 293 |
-| **All** | 0 | 4 | 15 | 784 | 803 |
+| P2 | 5 | 2 | 6 | 393 | 406 |
+| P3 | 3 | 1 | 7 | 285 | 296 |
+| **All** | 8 | 4 | 15 | 784 | 811 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -849,3 +849,11 @@ M8 Overlays, M9 Later.
 | [T-845](fixes.md) | P3 | S | M5 | chore | done | resolve: take the words of pod-dns for a failed resolver dial; remove network::Worded |
 | [T-846](fixes.md) | P3 | S | M5 | chore | done | link: take the plain lines of pod-link for a refused key and a CarrierError; keep each cause once |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |
+| [T-848](fixes.md) | P2 | S | M5 | defect | open | forward: `--network peer:...` exits 69, not 64, when no link instance runs |
+| [T-849](fixes.md) | P2 | S | M5 | defect | open | pod: `--name-backend` names the seccomp backend when no backend can run |
+| [T-850](fixes.md) | P2 | S | M5 | defect | open | pod doctor: the row `TCP connect (127.0.0.1)` says ok on a host with no loopback |
+| [T-851](fixes.md) | P2 | S | M5 | defect | open | link dial: the error line names the cause two times and gives no step |
+| [T-852](fixes.md) | P2 | S | M5 | defect | open | link listen: a target with `tcp:` gives a wrong line about IPv6 brackets |
+| [T-853](fixes.md) | P3 | S | M5 | defect | open | bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause |
+| [T-854](fixes.md) | P3 | S | M5 | defect | open | tunnel: an unreachable service URL waits 184 s before exit 69 |
+| [T-855](fixes.md) | P3 | S | M5 | defect | open | relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication |

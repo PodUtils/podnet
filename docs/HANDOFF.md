@@ -6,27 +6,32 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 ## In flight
 
 - `v0.4.0-beta.25` is out (tag at 6ff1797; hand-off COORD-191 #995).
-- The take of podcrates `v0.91.0` is on `main` (T-137, 47c13d29; T-838 to T-846; hand-off COORD-192 #996). The
-  answered asks #907, #909, #951 to #953, #975, #977 and #994 are closed. #950 stays open for its optional asks 3
-  and 4. ci, live, deny and ts-headscale passed on ad9c3b0d.
-  The new ask COORD-193 #997 (`chain_of` of a `CarrierError`) keeps `plain` and `exit::tidy` in
+- The take of podcrates `v0.91.0` is on `main` (T-137, 47c13d29; T-838 to T-846; hand-off COORD-192 #996). ci,
+  live, deny and ts-headscale passed on ad9c3b0d. The answered asks are closed. #950 stays open for its optional asks 3
+  and 4. The new ask COORD-193 #997 (`chain_of` of a `CarrierError`) keeps `plain` and `exit::tidy` in
   `link::words::Stepped`.
-- The black-box QA pass of `0.4.0-beta.26` runs on the test machine of #998 (`eph-12090815-e832`; `/opt/qa26`: the
-  `ci` artifact of ad9c3b0d, `README.md`, `docs/`, podlab `v0.91.0`; the clone of the machine is moved to `/root`).
-  Its findings are issues titled `[qa 0.4.0-beta.26] ...`. The full lane of `gate.yml` runs on main.
-- The pins of static-pkgs#32 are moved: zig `0.17.1`, cargo-deny `0.22.2` (dry run 48228013209, `deny` 48254616907).
-- The reserved ports of `live` pass (live 48250115056).
+- The beta `v0.4.0-beta.26` (with the take of `v0.91.0`) is not cut:
+  - The black-box QA pass ran in part (25 minutes, ended by the owner). Its closing comment on #999 names each command
+    and lab profile that it did not reach. The findings are open entries: T-848 to T-852 (P2; #999 to #1003). The
+    observations of the comment are T-853 to T-855 (P3; not yet verified). The machine of #998 is released.
+  - `gate.yml` 48259746472 (the full lane) ran on 3e9255ee: read its result. A fault of a row is a new entry.
+- The pins of static-pkgs#32 are moved: zig `0.17.1`, cargo-deny `0.22.2` (T-836, done).
+- The fixed ports of `live` are reserved (T-847, done; live 48250115056).
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
 - rcgen is 0.14.11 and rustls 0.23.48. Each key of podnet is P-256 by name (`clippy.toml` refuses the two
   default-key functions of rcgen). TLS takes `pod_tls::crypto::ring_hybrid()` and `ring_classical()`.
 
 ## Next step
 
-1. Triage each finding of the QA pass into an entry; fix each P1 and P2 finding. Release the machine of #998
-   (`sh scripts/test-machine.sh release PodUtils/podnet#998`) when the pass ends.
-2. The next beta, `v0.4.0-beta.26` (it holds the take of `v0.91.0`): the black-box QA pass and the full lane of
-   `gate.yml` first (`docs/maintenance.md`, Release).
-3. Keep COORD-186 #971 (the catalogue of the open issues) current.
+1. Read `gate.yml` 48259746472; fix each failed row.
+2. Fix T-848 to T-852 (P2), then verify T-853 to T-855.
+3. Request a test machine and run the rest of the QA pass of `0.4.0-beta.26` (start with the commands and labs that
+   the comment on #999 names as not reached). Triage each finding; fix each P1 and P2 finding.
+4. Cut `v0.4.0-beta.26` (`docs/maintenance.md`, Release): the version, the notes (the breaking lines of the take of
+   `v0.91.0`: the refusal line of `--relay-budget` and `32MB` taken as 32 MiB (T-838); the line of `tunnel --token`
+   (T-841); the first bytes in the line of a wrong preface of `link` (T-844)), the gate, the dry run, publish, the
+   proofs, then the hand-off COORD issue `(to all)`.
+5. Keep COORD-186 #971 (the catalogue of the open issues) current.
 
 ## Notes for the session host
 

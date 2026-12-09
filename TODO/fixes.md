@@ -25698,3 +25698,279 @@ cargo test -p podnet --lib -- link::words
 - `src/link/words.rs`: `Stepped::new` is `tidy(plain(text_of(error)))` and the step. The line of an I/O fault is `the tcp carrier: connect 127.0.0.1:9: Connection refused; STEP` (with the tag and no `tidy` it said `Connection refused: Connection refused`).
 - `the_line_of_a_stepped_fault_says_each_cause_once` (3 rows: an I/O source, a `Failure` source with EACCES, a refused key) and `each_fault_of_a_carrier_gets_its_step` pass. `cargo test -p podnet --lib -- link::words`: 2 passed.
 - The walk of the chain of `pod-core` repeats an I/O source of a `CarrierError` with ` (os error N)`: `plain` stays until the crate fixes it (a new ask to podcrates).
+
+# T-848: forward: `--network peer:...` exits 69, not 64, when no link instance runs
+
+**Source:** PodUtils/podnet#999 (the QA pass of 0.4.0-beta.26, author Llaberry, 2026-12-09).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet forward --network peer:SHA256:AAAA.../http -L 18093=127.0.0.1:22 --run-for 2` with no link instance gives
+"no link instance runs, so there is no link to SHA256:<hidden> (podnet link connect, or set PODNET_LINK_CONTROL)" and
+exits 69. `docs/forward.md:86` says: "`--network peer:...` is refused with exit 64: a peer way takes the form
+`-L LISTEN=peer:FINGERPRINT/SERVICE`." With a link instance, the same command line exits 64 with the correct line. The
+exit code and the advice of one bad command line depend on the state of the host. `--network peer:abc/http` exits 64
+with a line about the form of the fingerprint, not with the line of the promise.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: yes (the issue holds the command, the output and the exit code).
+
+## Approach
+
+1. Refuse `--network peer:...` at the parse of the arguments, before the search for a link: exit 64 with the line of
+   `docs/forward.md:86`, for each value of `peer:`.
+2. One table-driven test: `--network peer:FP/S`, `--network peer:abc/http` and `--network peer:` each exit 64 with the
+   line, with no link instance.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet forward
+```
+
+
+# T-849: pod: `--name-backend` names the seccomp backend when no backend can run
+
+**Source:** PodUtils/podnet#1000 (the QA pass of 0.4.0-beta.26, author Llaberry, 2026-12-09).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In the lab `userns-off`, where seccomp also cannot run (`pod doctor`: seccomp(SECCOMP_RET_USER_NOTIF) fail),
+`podnet pod -x http://127.0.0.1:3129 --name-backend -- curl ...` prints "podnet pod: seccomp backend: socket options and
+addresses are emulated; the netns backend cannot run here. ..." and then "podnet pod: no backend can run here: netns:
+unshare(NEWUSER|NEWNET): Operation not permitted (os error 1); seccomp: seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER); run
+podnet pod doctor to see each probe", and exits 3. The help of `--name-backend` says: "Print one line on stderr that
+names the backend that runs, its limits and the reason of the choice". The first line names a backend that does not
+run. The second line names the call of seccomp, not its error (`pod doctor` shows "Invalid argument (os error 22)").
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: yes (the issue holds the command, the output and the exit code).
+
+## Approach
+
+1. Print the line of `--name-backend` only after the start of the backend succeeds; when no backend can run, print only
+   the line of the failure.
+2. The line of the failure gives the error of the seccomp call (its errno words), not only the name of the call.
+3. A test that pins both lines with a backend that cannot start (a stand-in of the probe).
+
+## Prove
+
+```sh
+cargo test -p podnet-netns backend
+```
+
+
+# T-850: pod doctor: the row `TCP connect (127.0.0.1)` says ok on a host with no loopback
+
+**Source:** PodUtils/podnet#1001 (the QA pass of 0.4.0-beta.26, author Llaberry, 2026-12-09).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In the lab `no-loopback`, `podnet pod doctor` gives "TCP connect (127.0.0.1)  ok  allowed" (`--json`: `{'ok': True,
+'verdict': 'ok', 'detail': 'allowed'}`), exit 0. In the same lab, each TCP connect to 127.0.0.1 fails with "Network is
+unreachable" (ENETUNREACH), and `podnet forward` refuses with "a TCP connect to 127.0.0.1 fails on this host (Network
+unreachable (os error 101))". In the lab `bind-denied`, the row says "fail ... refused". The help says: "doctor measures
+what the host permits".
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: yes (the issue holds the command, the output and the exit code).
+
+## Approach
+
+1. The probe of the row connects to 127.0.0.1 for real (the probe of the host that `forward` uses, of pod-hostprobe
+   where it has one), and ENETUNREACH gives "fail" with the words of the error.
+2. A table-driven test of the verdict of the row for each error of the connect: none, ECONNREFUSED (the port is closed:
+   the host permits the connect), EACCES, EPERM, ENETUNREACH.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns doctor
+```
+
+
+# T-851: link dial: the error line names the cause two times and gives no step
+
+**Source:** PodUtils/podnet#1002 (the QA pass of 0.4.0-beta.26, author Llaberry, 2026-12-09).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`echo x | podnet link dial /home/user/lr/nosuch.sock --peer CTSJNY63-... --service echo` gives "podnet: the unix
+carrier: connect to /home/user/lr/nosuch.sock: No such file or directory: No such file or directory (os error 2)" and
+exits 69. The line names the cause two times and gives no step (for example: start `podnet link listen` at this
+address, or check the path). This is the fault of COORD-193 #997 (`chain_of` of a `CarrierError` gives its I/O cause two
+times); `link::words::Stepped` keeps `plain` and `exit::tidy` for it, but the line of `link dial` does not go through
+them.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: yes (the issue holds the command, the output and the exit code).
+
+## Approach
+
+1. The line of `link dial` goes through `link::words::Stepped` (each cause once) and adds the step for a missing or
+   refused socket of the unix carrier: "start podnet link listen at PATH, or check the path".
+2. A table-driven test of the line for each carrier fault of a dial: no file, a refused connect, a denied path.
+3. When podcrates answers COORD-193 #997, remove the stopgap.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet link
+```
+
+
+# T-852: link listen: a target with `tcp:` gives a wrong line about IPv6 brackets
+
+**Source:** PodUtils/podnet#1003 (the QA pass of 0.4.0-beta.26, author Llaberry, 2026-12-09).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet link listen /home/user/lr/a.sock --allow ... --service echo=exec-status:/bin/cat --service
+web=tcp:127.0.0.1:18088` gives "podnet: --service write the IPv6 address of "tcp:127.0.0.1:18088" in brackets" and exits
+64. The help of `--to` and `docs/link.md:30` say: "A TARGET is `host:port` or `unix:/path`." The exit code is
+correct, but the line is wrong: the target has an IPv4 address and the scheme `tcp:`. The line does not say that a scheme
+is not accepted, does not give the accepted forms, and is not a correct sentence.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: yes (the issue holds the command, the output and the exit code).
+
+## Approach
+
+1. The parse of a TARGET of `--service` and `--to` refuses an unknown scheme with one line that names the value and
+   gives the accepted forms: "--service web: "tcp:127.0.0.1:18088" is not a target: write host:port or unix:/path".
+2. The line about brackets comes only for a host with more than one colon and no scheme.
+3. A table-driven test of the parse: `host:port`, `[::1]:80`, `::1:80`, `unix:/p`, `tcp:h:1`, `udp:h:1`, `h`.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet link
+```
+
+
+# T-853: bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause
+
+**Source:** the closing comment of the QA pass of 0.4.0-beta.26 on PodUtils/podnet#999 (an observation, not an issue).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tester saw that `podnet bench` against a dead proxy (`127.0.0.1:1`) or a refused port sends about 25000 failed
+requests each second, with no pause between the tries. It ends in time, with an exit code of the table.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: not yet verified: an observation of the tester.
+
+## Approach
+
+1. Verify it. If it holds: a run where each request fails stops at the first N failures with one line and exit 69,
+   or waits between failed tries (the retry policy of pod-core); write the rule in `docs/cli.md`.
+
+## Prove
+
+```sh
+podnet bench --proxy socks5://127.0.0.1:1 ... (a run ends with one line, no storm)
+```
+
+
+# T-854: tunnel: an unreachable service URL waits 184 s before exit 69
+
+**Source:** the closing comment of the QA pass of 0.4.0-beta.26 on PodUtils/podnet#999 (an observation, not an issue).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tester saw that `podnet tunnel` with an unreachable service URL (`192.0.2.1`) waits 184 s before it exits 69.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: not yet verified: an observation of the tester.
+
+## Approach
+
+1. Verify it, and find which waits add up to 184 s (the tries of the provisioning, the time limit of each connect).
+   If the sum is not the documented limit of the start, bound it and name the limit in `docs/tunnels.md`.
+
+## Prove
+
+```sh
+timeout 300 podnet tunnel ... (the exit comes within the documented limit)
+```
+
+
+# T-855: relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication
+
+**Source:** the closing comment of the QA pass of 0.4.0-beta.26 on PodUtils/podnet#999 (an observation, not an issue).
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tester saw that a refused relay token exits 78 (config), while the exit table of the help gives 77 for a failed
+authentication.
+
+## Premise
+
+- Read: the help and the topic document of the command; the code of the line.
+- Real: not yet verified: an observation of the tester.
+
+## Approach
+
+1. Verify it. Decide the class: a token that the relay refuses is a failed authentication (77); a token that does not
+   parse is config (78). Map each case, and pin the table in `docs/exit-codes.md`.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet relay
+```
+
