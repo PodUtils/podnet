@@ -64,7 +64,7 @@ mod common {
 
     /// The provider of the stand.
     pub fn ring() -> Arc<rustls::crypto::CryptoProvider> {
-        Arc::new(podnet_core::net::ring_provider())
+        Arc::new(pod_tls::crypto::ring_classical())
     }
 
     /// The roots that trust the CA of the stand.

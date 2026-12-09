@@ -368,32 +368,14 @@ pub async fn bind_tcp(addr: std::net::SocketAddr) -> Result<tokio::net::TcpListe
 }
 
 /// The TLS provider of podnet: ring, with the hybrid group X25519MLKEM768
-/// of `pod-tls` first (`pod_tls::crypto::hybrid_first`, feature `hybrid`;
-/// PodUtils/podcrates@T-2101). The first hello also holds an X25519 share:
-/// a peer that does not know the hybrid group takes X25519 with no retry.
+/// first, then X25519, P-256 and P-384 (`pod_tls::crypto::ring_hybrid`,
+/// feature `ring`; PodUtils/podcrates@T-2101, T-3231). The first hello
+/// also holds an X25519 share: a peer that does not know the hybrid group
+/// takes X25519 with no retry. A caller that needs a classical provider (a
+/// classical probe of `doctor`, the stand-ins of the tests) takes
+/// `pod_tls::crypto::ring_classical`.
 pub fn tls_provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
-    pod_tls::crypto::hybrid_first(ring_provider())
-}
-
-/// The classical ring provider of rustls, with no hybrid group. rustls
-/// 0.23.48 marks it deprecated because it has no post-quantum group:
-/// `tls_provider` adds that group, and the other callers (a classical probe
-/// of `doctor`, the stand-ins of the tests) need the classical provider.
-/// The groups of the key exchange keep one order: X25519, then P-256, then
-/// P-384. rustls 0.23.48 puts P-384 first; that order would make P-384 the
-/// second share of each hello and the group of a peer with no hybrid group.
-#[allow(deprecated)]
-pub fn ring_provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
-    use tokio_rustls::rustls::NamedGroup;
-    let mut provider = tokio_rustls::rustls::crypto::ring::default_provider();
-    let rank = |group: NamedGroup| match group {
-        NamedGroup::X25519 => 0,
-        NamedGroup::secp256r1 => 1,
-        NamedGroup::secp384r1 => 2,
-        _ => 3,
-    };
-    provider.kx_groups.sort_by_key(|group| rank(group.name()));
-    provider
+    pod_tls::crypto::ring_hybrid()
 }
 
 /// Install [`tls_provider`] as the provider of the process, once.
@@ -409,7 +391,7 @@ mod tests {
 
     /// The order of the groups does not follow the rustls release: the
     /// hybrid group, then X25519, P-256 and P-384 (rustls 0.23.48 put P-384
-    /// first).
+    /// first). The classical provider of the tests keeps the same order.
     #[test]
     fn the_groups_of_the_key_exchange_keep_their_order() {
         use tokio_rustls::rustls::NamedGroup;
@@ -421,7 +403,7 @@ mod tests {
             NamedGroup::secp256r1,
             NamedGroup::secp384r1,
         ];
-        assert_eq!(names(super::ring_provider()), classical);
+        assert_eq!(names(pod_tls::crypto::ring_classical()), classical);
         let hybrid = names(super::tls_provider());
         assert_eq!(hybrid[0], NamedGroup::X25519MLKEM768);
         assert_eq!(hybrid[1..], classical);

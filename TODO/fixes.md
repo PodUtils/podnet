@@ -25393,3 +25393,40 @@ cargo test -p podnet --test cli a_bad_relay_budget_exits_64_and_names_its_settin
 
 - `src/ws_relay/budget.rs`: `check(flag, text)` calls `Settings::session_budget_check`; the own parser of the units is gone. A bad value gives one line, for example `--relay-budget takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not "1KiB": a session needs at least 1 MiB`. `32MB` is now 32 MiB, as in the crate; `1g` and `64m` parse.
 - Tests: `a_budget_parses_or_names_the_setting` (19 rows, the words of the crate) and `a_bad_relay_budget_exits_64_and_names_its_setting` (`tests/cli/exit_codes.rs`, 4 rows; the row `32MB` is now `32XB`). `cargo test -p podnet --lib`: 629 passed. `cargo test -p podnet --test cli`: 132 passed.
+
+# T-839: TLS: take pod_tls::crypto::ring_hybrid and ring_classical; remove net::ring_provider
+
+**Source:** PodUtils/podnet#975 (COORD-187), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3231): "`pod_tls::crypto::ring_hybrid()` gives X25519MLKEM768, X25519, P-256, P-384; `ring_classical()` gives X25519, P-256, P-384, in the same order with each rustls version (feature `ring` of `pod-tls`)."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podnet_core::net::ring_provider` calls the ring provider that rustls 0.23.48 marks deprecated, with `#[allow(deprecated)]`, and sorts its groups. `tls_provider` adds the hybrid group to it. The crate `pod-tls` now gives both providers.
+
+## Premise
+
+- Read: `pod_tls::crypto::ring_hybrid` is `hybrid_first(ring_classical())`; `ring_classical` has the order X25519, P-256, P-384 (`v0.91.0`, `crates/pod-tls/src/crypto/ring.rs`). This is the set and the order of `hybrid_first(ring_provider())`.
+
+## Approach
+
+1. `tls_provider` is `pod_tls::crypto::ring_hybrid()`. `ring_provider` and its `#[allow(deprecated)]` are gone.
+2. Each caller of `ring_provider` (the classical probe of `doctor`, the stand-ins and the tests) takes `pod_tls::crypto::ring_classical()`.
+3. The test of the order stays.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib -- net::tests::the_groups_of_the_key_exchange_keep_their_order
+cargo test --workspace
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `crates/podnet-core/src/net.rs`: `tls_provider` returns `ring_hybrid()`; no `#[allow(deprecated)]` stays in the workspace. 33 callers take `ring_classical()` (`src/`, `tests/`, `crates/podnet-serve`, `crates/podnet-core/src/trust.rs`). The feature `ring` of `pod-tls` is in the take (T-137).
+- `the_groups_of_the_key_exchange_keep_their_order` passes: X25519MLKEM768, then X25519, P-256, P-384, and the same classical order for `ring_classical`. `cargo test -p podnet-core --lib`: 192 passed. `cargo clippy --workspace --all-targets -- -D warnings`: no warning.

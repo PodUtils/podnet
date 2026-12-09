@@ -128,7 +128,7 @@ pub fn certificates() -> &'static Certificates {
 
 /// The provider of the TLS of the stand.
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(podnet_core::net::ring_provider())
+    Arc::new(pod_tls::crypto::ring_classical())
 }
 
 fn acceptor() -> TlsAcceptor {

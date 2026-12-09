@@ -64,7 +64,7 @@ async fn raw_session_example(addr: SocketAddr, pinned_spki: Vec<u8>) -> anyhow::
     let identity = Identity::generate()?;
     let way = pod_warp::Way::new(
         podnet::egress::egress(None),
-        std::sync::Arc::new(podnet_core::net::ring_provider()),
+        std::sync::Arc::new(pod_tls::crypto::ring_classical()),
     );
     let door = pod_core::Target::Addr(addr);
     let _session: MasqueSession =

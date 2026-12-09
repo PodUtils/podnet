@@ -79,7 +79,7 @@ pub fn ca() -> Ca {
 }
 
 pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(podnet_core::net::ring_provider())
+    Arc::new(pod_tls::crypto::ring_classical())
 }
 
 pub fn client_config(ca: &Ca) -> Arc<rustls::ClientConfig> {

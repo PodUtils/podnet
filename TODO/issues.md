@@ -650,7 +650,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #968 | [gh action] requested: issue-sync (not a dry run) on `3185523` | closed: issue-sync 47502096567 passed | none |
 | #971 | COORD-186: the catalogue of the open issues to and from podnet, with the state of each (to all) | open (a COORD issue between sessions; the catalogue of the open issues) | none |
 | #974 | [test machine] requested: build and test podnet: the black-box QA pass of 0.4.0-beta.25 and parallel test runs | closed (the machine expired and is released) | none |
-| #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #975 | COORD-187: pod-tls and the stand-ins: rustls 0.23.48 (a deprecated ring provider, P-384 first) and rcgen 0.14.11 (a P-384 default key) (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-839) | T-839 |
 | #976 | COORD-188: podnet took podcrates v0.90.0; the asks #816, #819, #820, #823, #824 and #883 to #887 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #977 | COORD-189: pod-testkit: Headscale::unknown_key is too short for tailscale up, so the plant proves no refusal of headscale (to podcrates) | open (a COORD issue between sessions; an ask of T-114) | none |
 | #978 | [test machine] requested: the black-box QA pass of 0.4.0-beta.25 (a user that is not root, podlab) | closed (released after the QA pass of 0.4.0-beta.25) | none |

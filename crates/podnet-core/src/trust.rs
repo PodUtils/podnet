@@ -199,7 +199,7 @@ mod tests {
     use super::*;
 
     fn config() -> rustls::ClientConfig {
-        let provider = Arc::new(crate::net::ring_provider());
+        let provider = Arc::new(pod_tls::crypto::ring_classical());
         rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .unwrap()

@@ -27,7 +27,7 @@ async fn server() -> (u16, Trust, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         .unwrap()
         .signed_by(&leaf_key, &issuer)
         .unwrap();
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let config = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -139,7 +139,7 @@ async fn doh_queries_share_one_connection() {
         dials: AtomicUsize::new(0),
     });
     let context = Arc::new(Context::new(
-        Arc::new(podnet_core::net::ring_provider()),
+        Arc::new(pod_tls::crypto::ring_classical()),
         pod_tls::Settings::new(Words::new("podnet")),
     ));
     let resolver = Resolver::new(settings).with_doh(context, dial.clone());

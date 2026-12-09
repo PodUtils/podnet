@@ -37,7 +37,7 @@ fn tls(dir: &std::path::Path) -> (std::path::PathBuf, Arc<rustls::ServerConfig>)
         .unwrap();
     let path = dir.join("ca.pem");
     std::fs::write(&path, ca.pem()).unwrap();
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

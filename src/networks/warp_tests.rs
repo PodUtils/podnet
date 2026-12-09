@@ -35,7 +35,7 @@ pub(crate) const TRACE_OFF: &str =
     "fl=1\nh=one.one.one.one\nip=104.28.0.9\ncolo=AMS\nloc=NL\nwarp=off\n";
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(podnet_core::net::ring_provider())
+    Arc::new(pod_tls::crypto::ring_classical())
 }
 
 /// A dial that sends each address of its map to its loopback address, and

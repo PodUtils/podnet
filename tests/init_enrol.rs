@@ -21,7 +21,7 @@ use tokio::net::{TcpListener, TcpStream};
 const CA_NAME: &str = "podnet enrol test CA";
 
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(podnet_core::net::ring_provider())
+    Arc::new(pod_tls::crypto::ring_classical())
 }
 
 /// A CA and a leaf for `127.0.0.1`, made once.

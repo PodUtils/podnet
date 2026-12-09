@@ -43,7 +43,7 @@ fn ca(expired: bool) -> Ca {
 /// Serve HTTPS on a local port: each request gets `403` and a short body.
 /// Gives the port.
 fn serve(ca: &Ca) -> u16 {
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

@@ -38,7 +38,7 @@ fn tls_config() -> Arc<rustls::ServerConfig> {
         .unwrap()
         .signed_by(&leaf_key, &issuer)
         .unwrap();
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()

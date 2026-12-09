@@ -27,7 +27,7 @@ const PASSWORD: &str = "test-password";
 const ALPN: &[u8] = b"h3";
 
 fn crypto() -> Arc<QuicServerConfig> {
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(vec!["localhost".to_string()]).unwrap();
     params

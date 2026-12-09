@@ -25,7 +25,7 @@ type Server = (
 /// sends after it reads the request. Gives its port, the verifier that
 /// trusts it, and the request it read.
 async fn tls_server(answer: &'static [u8]) -> Server {
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);

@@ -247,7 +247,7 @@ async fn mqtt_road_bidirectional_transfer_against_loopback_standin() {
 #[tokio::test]
 async fn syncthing_relay_road_bidirectional_transfer_against_loopback_standin() {
     pod_testkit::need_loopback!();
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let id = |n: u8| Arc::new(Identity::from_seed(&[n; 32]));
     let keys = [1u8, 2].map(|n| KeyName::Key(id(n).public()));
     let relay = SyncthingStandin::start(provider.clone(), keys, "token")

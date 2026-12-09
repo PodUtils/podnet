@@ -330,7 +330,7 @@ mod tests {
         crate::test_host::need_loopback!();
         let (cert, key) = certificate();
         let hybrid = Arc::new(crate::net::tls_provider());
-        let classical = Arc::new(podnet_core::net::ring_provider());
+        let classical = Arc::new(pod_tls::crypto::ring_classical());
         let rows = [
             (hybrid, "X25519MLKEM768 (hybrid)", "hybrid"),
             (classical, "X25519 (classical)", "classical"),

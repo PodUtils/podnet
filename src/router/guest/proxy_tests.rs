@@ -31,7 +31,7 @@ const ORIGIN: &str = "origin.test";
 const LITERAL: &str = "93.184.216.34";
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(podnet_core::net::ring_provider())
+    Arc::new(pod_tls::crypto::ring_classical())
 }
 
 /// The root CA of the test: it signs the leaf of the proxy (`127.0.0.1`),

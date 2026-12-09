@@ -149,7 +149,7 @@ async fn spawn_tls_server(names: &[&str]) -> (SocketAddr, SeenHellos, tempfile::
     let ca_path = dir.path().join("ca.pem");
     std::fs::write(&ca_path, ca_cert.pem()).unwrap();
 
-    let provider = Arc::new(podnet_core::net::ring_provider());
+    let provider = Arc::new(pod_tls::crypto::ring_classical());
     let mut configs: Vec<(String, Arc<rustls::ServerConfig>)> = Vec::new();
     for name in names {
         let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
@@ -204,7 +204,7 @@ fn test_tls_context() -> TlsContext {
     let mut words = Words::new("podnet");
     words.ech_strict = "--ech strict or PODNET_ECH=strict".into();
     TlsContext::new(
-        Arc::new(podnet_core::net::ring_provider()),
+        Arc::new(pod_tls::crypto::ring_classical()),
         Settings::new(words),
     )
 }

@@ -259,7 +259,7 @@ impl Edge {
         udp: Vec<Route>,
         client_auth: bool,
     ) -> Edge {
-        let provider = Arc::new(podnet_core::net::ring_provider());
+        let provider = Arc::new(pod_tls::crypto::ring_classical());
         let shown = Arc::new(Shown {
             keys: Mutex::new(VecDeque::new()),
             hellos: AtomicUsize::new(0),
