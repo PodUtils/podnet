@@ -1496,12 +1496,12 @@ to COORD #455). The Approach is done in the commit below.
 ## Problem
 
 The name `*.trycloudflare.com` is known only after the provision. `--resolve` is one string, set once.
-`PINS` (`src/resolve.rs:41`) and the resolver `SETTINGS` (`:112`) are `OnceLock`s; `set_pins` has no effect
+`PINS` (`src/resolve.rs:41`) and the resolver `SETTINGS` (`:113`) are `OnceLock`s; `set_pins` has no effect
 a second time. A supervisor cannot give a pin to a running start.
 
 ## Premise
 
-- The pins are in `pod_dns::Settings` (`src/resolve.rs:121-127`, `pins: pins()`). A refresh needs a
+- The pins are in `pod_dns::Settings` (`src/resolve.rs:122-128`, `pins: pins()`). A refresh needs a
   settings or pins handle that can change in `pod-dns`.
 
 ## Approach

@@ -1013,6 +1013,8 @@ Done so far:
 
 2026-12-08: v0.90.0 is taken (792d28f; PodUtils/podcrates#310, COORD-174): each `pod-*` dependency names `tag = "v0.90.0"` and `version = "0.90.0"`; `Cargo.lock` and `fuzz/Cargo.lock` name `5b8b2fd`; `rust-version` stays 1.99. `serde_json` moves to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). `issue-sync.yml`, `release.yml`, `scripts/install/SOURCES` and `docs/hosted-sessions.md` name `5b8b2fd`; the files of podcrates that podnet copies have the same SHA-256. Build changes: the readers of a spool call `Spool::existing`, and `store_error` maps `SpoolMissing`, `SpoolNotDirectory` and `SpoolUnreadable` to 66 (#884); `ConnectError::Roots` is 78 and final (#885); each literal `standin::via::Plan` names `mitm` and `names`; `pairfile::file_of` refuses a bad name with `pod_core::names::check_named`. `cargo test --workspace --no-fail-fast`, `sh scripts/agent/check.sh` and `cargo deny --locked check` pass. The other asks of COORD-174 for podnet (#816 ask 3, #819, #820, #823, #824, #883, #886, #887) are the work of their own entries. No hand-off for podnet.
 
+2026-12-09: v0.91.0 is taken (47c13d29; PodUtils/podcrates#321, COORD-178 of podcrates; tag commit `f688116`): each `pod-*` dependency names `tag = "v0.91.0"` and `version = "0.91.0"`; `Cargo.lock` and `fuzz/Cargo.lock` name `f688116`; `pod-relay-core` is a new package; `rust-version` stays 1.99. rcgen moves to 0.14.11 (each key of podnet is P-256 by name; `clippy.toml` refuses the default key), serde to 1.0.230 (the yank of 1.0.229). `pod-tls` takes the feature `ring`. `issue-sync.yml`, `release.yml`, `ts-headscale.yml`, `scripts/install/SOURCES`, `scripts/session-start.sh` and `docs/hosted-sessions.md` name `f688116`; `scripts/test-machine.sh` and `scripts/test-machine-test.sh` are the files of the tag. Build changes: `Acme::new` takes `Names`; `pod_dns::Settings` names `hosts`, `step` and `stagger`; `FrameError::Preface(_)`; `Peek::minted_by`. The asks that the tag answers are T-838 (#907), T-839 (#975), T-840 (#951), T-841 (#952), T-842 (#953), T-843 (#977), T-844 (#950), T-845 (#994) and T-846 (#909). No hand-off for podnet.
+
 # T-161: relay node: renew the pair before it expires (GitHub #358)
 
 **Source:** GitHub #358 (https://github.com/PodUtils/podnet/issues/358); PodUtils/podcrates#35 (cfb), ask A-N-12.
@@ -1219,8 +1221,8 @@ checks (T-097) resolve names on this chain.
 
 ## Premise
 
-- Read in the cargo checkout of podcrates; podnet only consumes it (`src/resolve.rs:111-131`,
-  `names: Names::Last` at `:123`). The fix belongs to `pod-dns` and `pod-proxy`.
+- Read in the cargo checkout of podcrates; podnet only consumes it (`src/resolve.rs:112-132`,
+  `names: Names::Last` at `:124`). The fix belongs to `pod-dns` and `pod-proxy`.
 - A second part is in podnet: no startup note when the egress takes names only. Each resolver then pays
   one failed literal try.
 - Not measured: the 3x cost of the issue.

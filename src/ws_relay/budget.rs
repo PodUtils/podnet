@@ -37,7 +37,7 @@ fn check(flag: &'static str, text: &str) -> Result<u64, String> {
     pod_relay::settings::Settings::session_budget_check(flag, &joined)
 }
 
-/// A size in bytes for the session budget ([`check`]). The line of a
+/// A size in bytes for the session budget (`check`). The line of a
 /// refusal names the flag.
 pub fn parse_budget(text: &str) -> Result<u64, String> {
     check(BUDGET_FLAG, text)

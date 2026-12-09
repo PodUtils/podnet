@@ -2144,7 +2144,7 @@ attempts repeat the same failure for about 30 s.
 
 - `PodUtils/podnet@7fe60e0:src/quicktunnel.rs:258-260` (budget and attempts), `PodUtils/podnet@7fe60e0:src/quicktunnel.rs:292-312` (the arms; `Hop::Dns` goes to
   `ProvisionError::Http(_)` at `:312`).
-- `crate::resolve::answering_step(host)` (`src/resolve.rs:146`) names the step that answers now.
+- `crate::resolve::answering_step(host)` (`src/resolve.rs:153`) names the step that answers now.
 - `src/quicktunnel.rs` is Cloudflare adapter code (pod-cloudflare, T-029/T-052): a fix is allowed.
 - Not measured: the 30 s run of the issue.
 
@@ -17723,7 +17723,7 @@ a dial failure as `pod_derp::dial::tls` gives it; `cargo test -p podnet --lib de
 
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
-**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:279-280` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
+**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:280-281` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -25409,7 +25409,7 @@ cargo test -p podnet --test cli a_bad_relay_budget_exits_64_and_names_its_settin
 
 ## Premise
 
-- Read: `pod_tls::crypto::ring_hybrid` is `hybrid_first(ring_classical())`; `ring_classical` has the order X25519, P-256, P-384 (`v0.91.0`, `crates/pod-tls/src/crypto/ring.rs`). This is the set and the order of `hybrid_first(ring_provider())`.
+- Read: `pod_tls::crypto::ring_hybrid` is `hybrid_first(ring_classical())`; `ring_classical` has the order X25519, P-256, P-384 (`v0.91.0`, `PodUtils/podcrates:crates/pod-tls/src/crypto/ring.rs`). This is the set and the order of `hybrid_first(ring_provider())`.
 
 ## Approach
 
@@ -25433,7 +25433,7 @@ cargo test --workspace
 
 # T-840: relay pair file: take the line of pod-relay for a file that does not parse, and minted_by
 
-**Source:** PodUtils/podnet#951 (COORD-182, the asks of T-772 and T-773), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3057, T-3058): "`pod_relay::pair::read_file` says "it does not parse as a pair" for bad content; a mode fault keeps the line of the mode. Remove your own line. ... `minted_at` ... are now `minted_by`."
+**Source:** PodUtils/podnet#951 (COORD-182, the asks of T-772 and T-773), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3057, PodUtils/podcrates@T-3058): "`pod_relay::pair::read_file` says "it does not parse as a pair" for bad content; a mode fault keeps the line of the mode. Remove your own line. ... `minted_at` ... are now `minted_by`."
 **Category:** chore
 **Milestone:** M5
 **Priority:** P3
@@ -25465,7 +25465,7 @@ cargo test -p podnet --lib -- relay_reverse::pairfile status::relay
 2026-12-09. The commit that holds this entry.
 
 - `src/relay_reverse/pairfile.rs`: `not_a_pair` takes the words of the crate after `it `, else `does not parse as a pair`. `a_bad_pair_file_names_its_cause_and_the_step` passes with no change (4 rows, exit 78).
-- `src/status/relay.rs`: `minted_by` comes from `Peek::minted_by` (commit `f2ef7eec`). `the_relay_part_shows_the_time_left_and_no_token` reads `does not parse as a pair` for the bad pair. Control: before this commit, with the tag, the test failed (`not readable` is not in the line). `cargo test -p podnet --lib`: 629 passed.
+- `src/status/relay.rs`: `minted_by` comes from `Peek::minted_by` (commit `47c13d29`). `the_relay_part_shows_the_time_left_and_no_token` reads `does not parse as a pair` for the bad pair. Control: before this commit, with the tag, the test failed (`not readable` is not in the line). `cargo test -p podnet --lib`: 629 passed.
 
 # T-841: tunnel --token: take the typed TokenError of pod-cloudflare; remove the match of its words
 
@@ -25505,7 +25505,7 @@ cargo test -p podnet --test cli net::a_token_comes_from_a_file
 
 # T-842: offline spool take: take Spool::receive_counted; offline replica merge: take the lines of Record::decode
 
-**Source:** PodUtils/podnet#953 (COORD-184, the asks of T-782 and T-783), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3060, T-3061): "`Spool::receive_counted() -> (Option<Entry>, usize)` tells an empty spool (`(None, 0)`) from a spool with no valid entry (`(None, n)`) ... `Error::Log` of `Record::decode` gives the form of a line and holds no byte of it."
+**Source:** PodUtils/podnet#953 (COORD-184, the asks of T-782 and T-783), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3060, PodUtils/podcrates@T-3061): "`Spool::receive_counted() -> (Option<Entry>, usize)` tells an empty spool (`(None, 0)`) from a spool with no valid entry (`(None, n)`) ... `Error::Log` of `Record::decode` gives the form of a line and holds no byte of it."
 **Category:** chore
 **Milestone:** M5
 **Priority:** P3
@@ -25576,7 +25576,7 @@ cargo test -p podnet --test ts_headscale --no-run
 
 # T-844: link: the first bytes of a far end that does not start pod-link; take the dns lines of pod-link; remove link_dns::named
 
-**Source:** PodUtils/podnet#950 (COORD-181, the asks of T-760 and T-790), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3053, T-3054): "`FrameError::Preface` is `Preface(Vec<u8>)`: it holds the first bytes of the peer ... the lines of `Dns::connect` and `connect_bare` name `ZONE through SERVER:PORT` ... Remove `link_dns::named`."
+**Source:** PodUtils/podnet#950 (COORD-181, the asks of T-760 and T-790), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3053, PodUtils/podcrates@T-3054): "`FrameError::Preface` is `Preface(Vec<u8>)`: it holds the first bytes of the peer ... the lines of `Dns::connect` and `connect_bare` name `ZONE through SERVER:PORT` ... Remove `link_dns::named`."
 **Category:** chore
 **Milestone:** M5
 **Priority:** P3
@@ -25626,7 +25626,7 @@ cargo test -p podnet --lib -- hello:: link_dns::
 
 ## Premise
 
-- Read: `pod-dns` `v0.91.0` (T-3390). With the tag and with no `Worded`, the control test `a_doh_way_with_no_words_says_its_lead_two_times` fails: the line has no repeated part.
+- Read: `pod-dns` `v0.91.0` (PodUtils/podcrates@T-3390). With the tag and with no `Worded`, the control test `a_doh_way_with_no_words_says_its_lead_two_times` fails: the line has no repeated part.
 
 ## Approach
 
@@ -25643,7 +25643,7 @@ cargo test -p podnet --lib -- resolve::line_tests
 
 2026-12-09. The commit that holds this entry.
 
-- `crates/podnet-core/src/network/worded.rs` is gone; `doh_chain` gives the dial to `pod-dns` as it is.
+- The file `worded.rs` of `crates/podnet-core/src/network/` is gone; `doh_chain` gives the dial to `pod-dns` as it is.
 - `each_line_of_a_failed_resolve_names_each_part_once` (2 faults, 4 lines each) passes: each part once, each cause kept. `cargo test -p podnet --lib`: 629 passed; `cargo test -p podnet-core --lib`: 192 passed.
 
 # T-846: link: take the plain lines of pod-link for a refused key and a CarrierError; keep each cause once

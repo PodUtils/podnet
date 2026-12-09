@@ -10,8 +10,8 @@
   holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that it answers, the
   fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release runs (T-820,
   T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.90.0` (T-137,
-  PodUtils/podcrates#310): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.91.0` (T-137,
+  PodUtils/podcrates#321): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
   `pod-cloudflare`, `pod-cover`, `pod-harness`, `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`,
@@ -40,7 +40,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.90.0` is taken; the next tag after `v0.90.0` is the next take.
+   tag `v0.91.0` is taken; the next tag after `v0.91.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
