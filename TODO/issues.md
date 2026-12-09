@@ -588,7 +588,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #906 | [gh action] requested: issue-sync (not a dry run) on `8559dc3` (replaces #905) | closed: issue-sync 47342910636 passed; the open issues on GitHub equal the record | none |
 | #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-838; the hand-off of v0.89.0 was read; catalogue COORD-186 #971) | T-838 |
 | #908 | COORD-179: pod-proxy: a screen for one dial, so that each guest flow has its own policy (T-747, #816 ask 2) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
-| #909 | COORD-180: pod-link: a refused key on quic names the key two times with the Debug text of rustls; CarrierError keeps (os error N) (T-754) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #909 | COORD-180: pod-link: a refused key on quic names the key two times with the Debug text of rustls; CarrierError keeps (os error N) (T-754) (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-846; the walk of the chain still adds the I/O source with (os error N): an ask to podcrates) | T-846 |
 | #910 | [gh action] requested: ci on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: ci 47369701092 passed | T-746 |
 | #911 | [gh action] requested: live on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: live 47369700707 passed | T-746 |
 | #912 | [gh action] requested: deny on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: deny 47369701368 passed | T-746 |

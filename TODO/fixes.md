@@ -25645,3 +25645,41 @@ cargo test -p podnet --lib -- resolve::line_tests
 
 - `crates/podnet-core/src/network/worded.rs` is gone; `doh_chain` gives the dial to `pod-dns` as it is.
 - `each_line_of_a_failed_resolve_names_each_part_once` (2 faults, 4 lines each) passes: each part once, each cause kept. `cargo test -p podnet --lib`: 629 passed; `cargo test -p podnet-core --lib`: 192 passed.
+
+# T-846: link: take the plain lines of pod-link for a refused key and a CarrierError; keep each cause once
+
+**Source:** PodUtils/podnet#909 (COORD-180, the asks of T-754), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3052): "a quic `KeyRefused` has a plain source with no Debug text of rustls, and the line of each `CarrierError` of each carrier drops " (os error N)" (the source keeps the errno). podnet: remove the stopgaps of `words::Stepped` and `plain` for these lines."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`link::words::Stepped::new` drops the source of a refused key (its text held the Debug form of rustls) and calls `pod_core::text::plain` on the line.
+
+## Premise
+
+- Read: the `Display` of `CarrierError` in `pod-link` `v0.91.0` says the source with no ` (os error N)`.
+- Measured on 2026-12-09: `exit::text_of` (the walk of `pod_core::failure::chain_of`) of `CarrierError::io("tcp", "connect 127.0.0.1:9", ECONNREFUSED)` gives `the tcp carrier: connect 127.0.0.1:9: Connection refused: Connection refused (os error 111)`: the walk adds the I/O source again, with the mark. The `Display` alone drops the cause under a `Failure` source (`connecting to 127.0.0.1:7300`, no `Permission denied`).
+
+## Approach
+
+1. Remove the branch of `KeyRefused`: the source of the crate is plain.
+2. Keep `plain` for the walk of the chain, and give the text to `exit::tidy`, which says the repeated cause once.
+3. A test pins the line of three faults.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- link::words
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/link/words.rs`: `Stepped::new` is `tidy(plain(text_of(error)))` and the step. The line of an I/O fault is `the tcp carrier: connect 127.0.0.1:9: Connection refused; STEP` (with the tag and no `tidy` it said `Connection refused: Connection refused`).
+- `the_line_of_a_stepped_fault_says_each_cause_once` (3 rows: an I/O source, a `Failure` source with EACCES, a refused key) and `each_fault_of_a_carrier_gets_its_step` pass. `cargo test -p podnet --lib -- link::words`: 2 passed.
+- The walk of the chain of `pod-core` repeats an I/O source of a `CarrierError` with ` (os error N)`: `plain` stays until the crate fixes it (a new ask to podcrates).

@@ -35,17 +35,15 @@ pub struct Stepped {
 }
 
 impl Stepped {
-    /// The line of `error` and `step`. The source of a refusal of the key
-    /// of this end is not named: on `quic` it is the reason of the close of
-    /// the peer, with the Debug form of the TLS error of the peer.
+    /// The line of `error` and `step`. `pod-link` gives the refusal of the
+    /// key of this end on `quic` a plain source, and its line has no
+    /// ` (os error N)` (podcrates v0.91.0, T-3052). The walk of the chain
+    /// (`text_of`) still adds the words of the I/O source with
+    /// ` (os error N)`: `plain` drops the mark, and `tidy` says the
+    /// repeated cause once.
     pub fn new(error: CarrierError, step: &str) -> Stepped {
-        let line = match error.kind {
-            CarrierErrorKind::KeyRefused => {
-                format!("the {} carrier: {}", error.carrier, error.text())
-            }
-            _ => crate::exit::text_of(&error),
-        };
-        let line = format!("{}; {step}", pod_core::text::plain(&line));
+        let text = pod_core::text::plain(&crate::exit::text_of(&error));
+        let line = format!("{}; {step}", crate::exit::tidy(&text));
         Stepped { line, cause: error }
     }
 
@@ -137,6 +135,36 @@ fn reach(error: &CarrierError, side: Side) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The line of a fault of a carrier says each cause once, with no
+    /// ` (os error N)`; a refused key of `quic` has its plain source.
+    #[test]
+    fn the_line_of_a_stepped_fault_says_each_cause_once() {
+        use std::io::Error;
+        let io = CarrierError::io("tcp", "connect 127.0.0.1:9", Error::from_raw_os_error(111));
+        let failure = CarrierError::with_source(
+            "tcp",
+            CarrierErrorKind::Refused,
+            "connect to 127.0.0.1:7300 through direct",
+            pod_core::Failure::io(
+                pod_core::Stage::Connect,
+                "connecting to 127.0.0.1:7300",
+                Error::from_raw_os_error(libc::EACCES),
+            ),
+        );
+        let key = CarrierError::new("quic", CarrierErrorKind::KeyRefused, "the listener refused");
+        let cases = [
+            (io, "the tcp carrier: connect 127.0.0.1:9: Connection refused; STEP"),
+            (
+                failure,
+                "the tcp carrier: connect to 127.0.0.1:7300 through direct: connecting to 127.0.0.1:7300: Permission denied; STEP",
+            ),
+            (key, "the quic carrier: the listener refused; STEP"),
+        ];
+        for (error, want) in cases {
+            assert_eq!(Stepped::new(error, "STEP").to_string(), want);
+        }
+    }
 
     /// Each kind of fault of a carrier: the step, or none.
     #[test]

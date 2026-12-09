@@ -607,7 +607,7 @@
 906 issue closed
 907 issue closed
 908 issue open
-909 issue open
+909 issue closed
 910 issue closed
 911 issue closed
 912 issue closed

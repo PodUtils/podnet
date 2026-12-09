@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**802 entries: 1 open, 4 partial, 15 blocked, 782 done.**
+**803 entries: 1 open, 4 partial, 15 blocked, 783 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
 | P2 | 1 | 2 | 6 | 392 | 401 |
-| P3 | 0 | 1 | 7 | 284 | 292 |
-| **All** | 1 | 4 | 15 | 782 | 802 |
+| P3 | 0 | 1 | 7 | 285 | 293 |
+| **All** | 1 | 4 | 15 | 783 | 803 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -847,4 +847,5 @@ M8 Overlays, M9 Later.
 | [T-843](fixes.md) | P3 | S | M5 | chore | done | ts-headscale: the plant unknown-key proves the refusal of headscale |
 | [T-844](fixes.md) | P3 | S | M5 | chore | done | link: the first bytes of a far end that does not start pod-link; take the dns lines of pod-link; remove link_dns::named |
 | [T-845](fixes.md) | P3 | S | M5 | chore | done | resolve: take the words of pod-dns for a failed resolver dial; remove network::Worded |
+| [T-846](fixes.md) | P3 | S | M5 | chore | done | link: take the plain lines of pod-link for a refused key and a CarrierError; keep each cause once |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |
