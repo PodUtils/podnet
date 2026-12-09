@@ -631,7 +631,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #949 | [qa 0.4.0-beta.24] docs/background.md: a second start with other arguments exits 64, not 69, and `listen` of link is HOST:PORT, not tcp://HOST:PORT | closed: T-794 done (`8c2111c`, `00a06a2`, the QA pass of the release build of 0.4.0-beta.24, 2026-12-04; the test is in its Done section) | T-794 |
 | #950 | COORD-181: pod-link: the first bytes of a bad preface, the DNS server in the target, a kind for EACCES (T-760, T-790, T-792) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #951 | COORD-182: pod-relay: a pair file that does not parse, and minted_at that holds a host (T-772, T-773) (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-840) | T-840 |
-| #952 | COORD-183: pod-cloudflare: a typed error for a bad tunnel token (T-777) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
+| #952 | COORD-183: pod-cloudflare: a typed error for a bad tunnel token (T-777) (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-841) | T-841 |
 | #953 | COORD-184: pod-offline: an empty spool against a spool with no valid entry, and the form of a record line (T-782, T-783) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #954 | [gh action] requested: ci on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: ci 47447390269 failed in the jobs restricted-host and no-loopback (T-795) | T-795 |
 | #955 | [gh action] requested: live on `07efd7f` (the candidate of `v0.4.0-beta.24`) | closed: live 47447390850 passed | none |

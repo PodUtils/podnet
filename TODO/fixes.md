@@ -25466,3 +25466,39 @@ cargo test -p podnet --lib -- relay_reverse::pairfile status::relay
 
 - `src/relay_reverse/pairfile.rs`: `not_a_pair` takes the words of the crate after `it `, else `does not parse as a pair`. `a_bad_pair_file_names_its_cause_and_the_step` passes with no change (4 rows, exit 78).
 - `src/status/relay.rs`: `minted_by` comes from `Peek::minted_by` (commit `f2ef7eec`). `the_relay_part_shows_the_time_left_and_no_token` reads `does not parse as a pair` for the bad pair. Control: before this commit, with the tag, the test failed (`not readable` is not in the line). `cargo test -p podnet --lib`: 629 passed.
+
+# T-841: tunnel --token: take the typed TokenError of pod-cloudflare; remove the match of its words
+
+**Source:** PodUtils/podnet#952 (COORD-183, the ask of T-777), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3059): "`pod_cloudflare::config::parse_token` fails with class `Config` and a `config::TokenError` cause ...; find it with `pod_cloudflare::fail::find::<TokenError>`; its line holds no byte of the token."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`cli::argv::named_token` (T-777) reads the text of the error of `parse_token` and matches its words (`token is not valid base64`, `the token payload: `) to name the part of the token that is wrong. A change of the words breaks the match.
+
+## Premise
+
+- Read: `pod_cloudflare::config::TokenError` of `v0.91.0`: `NotBase64`, `NotJson`, `MissingField`, `SecretNotBase64`, `TunnelIdNotUuid`. Each text names one part and holds no byte of the token.
+
+## Approach
+
+1. `named_token` finds the `TokenError` with `pod_cloudflare::fail::find` and gives its text after the source and the lead. With no `TokenError`, the text of the error stays.
+2. The tests read the words of the crate.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet -- cli::argv::tests::a_bad_tunnel_token_names_its_source_and_the_step
+cargo test -p podnet --test cli net::a_token_comes_from_a_file
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/cli/argv.rs`: the match of the words is gone. A bad token gives, for example, `--token-file: the value is not the token of a named tunnel: the token is not base64; copy the whole token again from the Cloudflare dashboard (the tunnel, its install command)`, exit 78.
+- `a_bad_tunnel_token_names_its_source_and_the_step` (5 rows) and `net::a_token_comes_from_a_file` (3 sources) read the words of `TokenError`. Control: with the tag and the old match, both failed (the line said `the tunnel token is not valid: ...`). `cargo test -p podnet --bin podnet`: 121 passed; `cargo test -p podnet --test cli`: 132 passed.

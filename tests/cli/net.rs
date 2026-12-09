@@ -216,8 +216,9 @@ fn a_token_comes_from_a_file() {
         let err = stderr(&out);
         // The token of the file was read: it is not a valid token (T-777:
         // the line names the source and the part).
-        let line =
-            format!("{source}: the value is not the token of a named tunnel: it is not base64");
+        let line = format!(
+            "{source}: the value is not the token of a named tunnel: the token is not base64"
+        );
         assert!(err.contains(&line), "{err}");
         assert_eq!(out.status.code(), Some(78), "{err}");
         assert!(!err.contains("bad*token*value"), "{err}");

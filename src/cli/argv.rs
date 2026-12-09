@@ -168,21 +168,16 @@ pub(crate) fn tunnel_token(token: &str) -> Result<podnet::config::Credentials> {
 }
 
 /// [`tunnel_token`] with the source of the token: the line names the
-/// source, the part of the token that is wrong and the step (T-777).
+/// source, the part of the token that is wrong (the typed cause of
+/// `pod-cloudflare`, `TokenError`) and the step (T-777).
 fn named_token(token: &str, source: &str) -> Result<podnet::config::Credentials> {
     use podnet::exit::{fault, Fault};
     podnet::config::parse_token(token).map_err(|e| {
-        let text = podnet::exit::text_of(&e);
-        let why = if text.starts_with("token is not valid base64") {
-            "it is not base64".to_string()
-        } else if text.starts_with("base64") {
-            "its secret (the field s) is not base64".to_string()
-        } else if let Some(rest) = text.strip_prefix("the token payload: ") {
-            format!("its payload is not the JSON of a token: {rest}")
-        } else if text.starts_with("token tunnel id is not a UUID") {
-            "its tunnel id (the field t) is not a UUID".to_string()
-        } else {
-            text
+        // Each text of `TokenError` names one part and holds no byte of the
+        // token (podcrates v0.91.0, T-3059).
+        let why = match pod_cloudflare::fail::find::<podnet::config::TokenError>(&e) {
+            Some(kind) => kind.to_string(),
+            None => podnet::exit::text_of(&e),
         };
         fault(
             Fault::Config,
@@ -388,27 +383,27 @@ mod tests {
             (
                 "abc".into(),
                 "--token",
-                "its payload is not the JSON of a token",
+                "the token is base64, but its content is not JSON",
             ),
             (
                 b64(r#"{"a":"a","t":"x","s":"z"}"#),
                 "TUNNEL_TOKEN",
-                "its secret (the field s) is not base64",
+                "the field \"s\" of the token is not base64",
             ),
             (
                 b64(r#"{"a":"x"}"#),
                 "--token-file",
-                "its payload is not the JSON of a token: missing field `t`",
+                "the token has no string field \"t\"",
             ),
             (
                 b64(r#"{"a":"x","t":"no","s":"c2VjcmV0"}"#),
                 "--token",
-                "its tunnel id (the field t) is not a UUID",
+                "the field \"t\" of the token is not a UUID",
             ),
             (
                 "!!!".into(),
                 "--token",
-                "the value is not the token of a named tunnel",
+                "the value is not the token of a named tunnel: the token is not base64;",
             ),
         ];
         for (token, source, words) in cases {
@@ -422,6 +417,7 @@ mod tests {
                 "{token}: {text}"
             );
             assert!(!text.contains("base64: Invalid"), "{token}: {text}");
+            assert!(!text.contains("is not valid"), "{token}: {text}");
         }
         let good = b64(&format!(r#"{{"a":"x","t":"{uuid}","s":"c2VjcmV0"}}"#));
         assert!(named_token(&good, "--token").is_ok());
