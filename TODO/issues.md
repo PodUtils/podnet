@@ -673,5 +673,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #996 | COORD-192: podnet took podcrates v0.91.0; the asks #907, #909, #950 (1, 2), #951 to #953, #975, #977 and #994 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #997 | COORD-193: pod-link: chain_of of a CarrierError gives its I/O cause two times, the second with "(os error N)" (to podcrates) | open (a COORD issue between sessions; an ask of T-846) | none |
+| #998 | [test machine] requested: the black-box QA pass of 0.4.0-beta.26 (the take of podcrates v0.91.0) | open (a request of a test machine; it closes at the release of the machine) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.
