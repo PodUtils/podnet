@@ -101,14 +101,14 @@ warp register | live:WARP account and probe; live:WARP API through its second ho
 warp status | live:WARP account and probe; live:WARP API through its second host
 warp license | live:WARP API through its second host
 warp rotate | live:WARP API through its second host
-warp delete | live:WARP API through its second host; live:The commands of the second batch; live:Router with WARP, the relay and a failover; live:Remove the WARP device
-warp probe | live:WARP account and probe; live:WARP probe through the WebSocket relay (MASQUE TCP dropped); live:The commands of the second batch
-warp exit | live:The commands of the second batch
-warp export | live:The commands of the second batch
-warp scan | live:The commands of the second batch
-warp forward | live:The commands of the second batch
-warp h3 | live:The commands of the second batch
-warp proxy | live:Exit 69 for an unavailable path; live:WARP proxy; live:The commands of the second batch; lane:errors
+warp delete | live:A planted failure; live:WARP API through its second host; live:The commands of the second batch; live:Router with WARP, the relay and a failover; live:Remove the WARP device
+warp probe | live:A planted failure; live:WARP account and probe; live:WARP probe through the WebSocket relay (MASQUE TCP dropped); live:The commands of the second batch
+warp exit | live:A planted failure; live:The commands of the second batch
+warp export | live:A planted failure; live:The commands of the second batch
+warp scan | live:A planted failure; live:The commands of the second batch
+warp forward | live:A planted failure; live:The commands of the second batch
+warp h3 | live:A planted failure; live:The commands of the second batch
+warp proxy | live:A planted failure; live:Exit 69 for an unavailable path; live:WARP proxy; live:The commands of the second batch; lane:errors
 warp up | live:Exit 69 for an unavailable path; live:warp up with its TCP listener refused; live:warp up, env, exec, --persist and down
 warp down | live:warp up with its TCP listener refused; live:warp up, env, exec, --persist and down
 warp env | live:warp up with its TCP listener refused; live:warp up, env, exec, --persist and down
