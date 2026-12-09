@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**799 entries: 1 open, 4 partial, 15 blocked, 779 done.**
+**800 entries: 1 open, 4 partial, 15 blocked, 780 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
 | P2 | 1 | 2 | 6 | 392 | 401 |
-| P3 | 0 | 1 | 7 | 281 | 289 |
-| **All** | 1 | 4 | 15 | 779 | 799 |
+| P3 | 0 | 1 | 7 | 282 | 290 |
+| **All** | 1 | 4 | 15 | 780 | 800 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -844,4 +844,5 @@ M8 Overlays, M9 Later.
 | [T-840](fixes.md) | P3 | S | M5 | chore | done | relay pair file: take the line of pod-relay for a file that does not parse, and minted_by |
 | [T-841](fixes.md) | P3 | S | M5 | chore | done | tunnel --token: take the typed TokenError of pod-cloudflare; remove the match of its words |
 | [T-842](fixes.md) | P3 | S | M5 | chore | done | offline spool take: take Spool::receive_counted; offline replica merge: take the lines of Record::decode |
+| [T-843](fixes.md) | P3 | S | M5 | chore | done | ts-headscale: the plant unknown-key proves the refusal of headscale |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |

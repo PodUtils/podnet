@@ -29,11 +29,22 @@ pub fn tailnet(tools: &Tools) -> Tailnet {
         "unknown-key" => {
             let hs = Headscale::start(tools)
                 .unwrap_or_else(|why| panic!("headscale did not start: {why}"));
+            // A key of the form of headscale 0.29.7 (pod-testkit v0.91.0,
+            // T-3320): tailscale up parses it, and headscale refuses it.
             let key = hs.unknown_key().unwrap();
-            match hs.join("target", &key, true) {
+            let why = match hs.join("target", &key, true) {
                 Ok(_) => panic!("TS_HS_PLANT=unknown-key: a node joined with an unknown key"),
-                Err(why) => panic!("TS_HS_PLANT=unknown-key: the tailnet did not start: {why}"),
+                Err(why) => why,
+            };
+            let seen = format!("{why}\n{}", hs.log()).to_lowercase();
+            // headscale answers "invalid pre auth key"; its log can say
+            // "not found". Another failure proves no refusal of headscale.
+            let refused =
+                seen.contains("invalid pre auth key") || seen.contains("auth-key not found");
+            if !refused || why.contains("too short") {
+                panic!("TS_HS_PLANT=unknown-key: the join failed before headscale refused the key: {why}");
             }
+            panic!("TS_HS_PLANT=unknown-key: headscale refused the unknown key: {why}")
         }
         other => panic!("TS_HS_PLANT={other}: the plants are: unknown-key"),
     }

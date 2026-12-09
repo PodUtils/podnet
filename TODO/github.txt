@@ -675,7 +675,7 @@
 974 issue closed
 975 issue closed
 976 issue open
-977 issue open
+977 issue closed
 978 issue closed
 979 issue closed
 980 issue closed

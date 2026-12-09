@@ -25539,3 +25539,37 @@ cargo test -p podnet --test offline_spool --test offline_replica
 - `src/cli/cmd/offline/spool.rs`: one read of the spool. Exit 66 with `the spool is empty`, or 65 with `the spool has no entry to take: N entries do not verify` stays (T-782).
 - `src/cli/cmd/offline/replica.rs`: a bad line gives, for example, `PATH line 2: the replication log: field 1 (ACTOR) is missing or is not 64 hex digits; a line is ACTOR STAMP KEY CLOCK VALUE`, exit 65. `docs/offline.md` keeps the full form.
 - `the_record_form_of_the_document_merges_and_a_bad_line_names_it` reads the field and the form once. Control: with the tag, it failed (the old words `a bad actor` are gone). `cargo test -p podnet --test offline_spool --test offline_replica`: 6 and 2 passed.
+
+# T-843: ts-headscale: the plant unknown-key proves the refusal of headscale
+
+**Source:** PodUtils/podnet#977 (COORD-189, an ask of T-114), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3320): "`pod-testkit` `Headscale::unknown_key` gives a key of the form of headscale 0.29.7 (88 bytes); `tailscale up` parses it and headscale refuses it as "auth-key not found"."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The plant `TS_HS_PLANT=unknown-key` of `tests/ts_headscale` fails the run with any error of the join. The old key of `pod-testkit` was too short for `tailscale up`, so the plant proved no refusal of headscale.
+
+## Premise
+
+- Read: `Headscale::unknown_key` of `pod-testkit` `v0.91.0` (`hskey-auth-`, 12 and 64 characters). Its live test reads `invalid pre auth key` or `auth-key not found`.
+
+## Approach
+
+1. The plant reads the error of the join and the log of headscale. It says `headscale refused the unknown key` only for the refusal of headscale, and `the join failed before headscale refused the key` for each other fault. Both fail the run.
+
+## Prove
+
+```sh
+cargo test -p podnet --test ts_headscale --no-run
+# the workflow ts-headscale.yml with plant=unknown-key fails with "headscale refused the unknown key"
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `tests/ts_headscale/common.rs`: the arm `unknown-key` checks the words of the refusal and `too short`. The run of the workflow with the plant is for the main session (it needs headscale and tailscaled); this host has neither. `cargo test --workspace` builds the target.
