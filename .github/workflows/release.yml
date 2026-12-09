@@ -191,8 +191,8 @@ jobs:
             qemu: ppc64le
     env:
       TARGET: ${{ matrix.target }}
-      ZIG_VERSION: 0.16.0
-      ZIG_SHA256: 70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
+      ZIG_VERSION: 0.17.1
+      ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
       # T-537: 0.24.0 and later drop the argument --no-rosegment that newer
       # rustc gives for loongarch64 (rust-cross/cargo-zigbuild#505).
       ZIGBUILD_VERSION: 0.24.1
