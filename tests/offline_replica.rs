@@ -170,10 +170,13 @@ fn the_record_form_of_the_document_merges_and_a_bad_line_names_it() {
 
     // (the second line of the log, the words of the fault)
     let rows = [
-        ("garbage", "a bad actor"),
+        (
+            "garbage",
+            "field 1 (ACTOR) is missing or is not 64 hex digits",
+        ),
         (
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x",
-            "a bad stamp",
+            "field 2 (STAMP) is missing or is not a decimal number",
         ),
     ];
     for (i, (line, why)) in rows.iter().enumerate() {
@@ -184,8 +187,9 @@ fn the_record_form_of_the_document_merges_and_a_bad_line_names_it() {
         let text = String::from_utf8_lossy(&run.stderr);
         assert_eq!(run.status.code(), Some(65), "{text}");
         let place = format!("{} line 2", bad.display());
-        for word in [place.as_str(), why, "ACTOR STAMP KEY CLOCK VALUE"] {
+        for word in [place.as_str(), why, "a line is ACTOR STAMP KEY CLOCK VALUE"] {
             assert!(text.contains(word), "{word:?} in {text}");
         }
+        assert_eq!(text.matches("ACTOR STAMP").count(), 1, "{text}");
     }
 }

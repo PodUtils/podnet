@@ -25502,3 +25502,40 @@ cargo test -p podnet --test cli net::a_token_comes_from_a_file
 
 - `src/cli/argv.rs`: the match of the words is gone. A bad token gives, for example, `--token-file: the value is not the token of a named tunnel: the token is not base64; copy the whole token again from the Cloudflare dashboard (the tunnel, its install command)`, exit 78.
 - `a_bad_tunnel_token_names_its_source_and_the_step` (5 rows) and `net::a_token_comes_from_a_file` (3 sources) read the words of `TokenError`. Control: with the tag and the old match, both failed (the line said `the tunnel token is not valid: ...`). `cargo test -p podnet --bin podnet`: 121 passed; `cargo test -p podnet --test cli`: 132 passed.
+
+# T-842: offline spool take: take Spool::receive_counted; offline replica merge: take the lines of Record::decode
+
+**Source:** PodUtils/podnet#953 (COORD-184, the asks of T-782 and T-783), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3060, T-3061): "`Spool::receive_counted() -> (Option<Entry>, usize)` tells an empty spool (`(None, 0)`) from a spool with no valid entry (`(None, n)`) ... `Error::Log` of `Record::decode` gives the form of a line and holds no byte of it."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`offline spool take` reads the spool a second time (`Spool::check`) to tell an empty spool from a spool with no entry that verifies (T-782). `offline replica merge` adds its own form of a record to the line of a bad record (T-783).
+
+## Premise
+
+- Read: `Spool::receive_counted` of `pod-offline` `v0.91.0` reads the spool once and gives the count of the faults. `Record::decode` names the field and ends with `a line is ACTOR STAMP KEY CLOCK VALUE`.
+
+## Approach
+
+1. `take` calls `receive_counted`; `no_entry` takes the count: 66 for 0, else 65 with the count.
+2. `records_of` gives the words of the crate after the file and the line; the own form `FORM` is gone.
+3. The test of the merge reads the field of the fault.
+
+## Prove
+
+```sh
+cargo test -p podnet --test offline_spool --test offline_replica
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/cli/cmd/offline/spool.rs`: one read of the spool. Exit 66 with `the spool is empty`, or 65 with `the spool has no entry to take: N entries do not verify` stays (T-782).
+- `src/cli/cmd/offline/replica.rs`: a bad line gives, for example, `PATH line 2: the replication log: field 1 (ACTOR) is missing or is not 64 hex digits; a line is ACTOR STAMP KEY CLOCK VALUE`, exit 65. `docs/offline.md` keeps the full form.
+- `the_record_form_of_the_document_merges_and_a_bad_line_names_it` reads the field and the form once. Control: with the tag, it failed (the old words `a bad actor` are gone). `cargo test -p podnet --test offline_spool --test offline_replica`: 6 and 2 passed.

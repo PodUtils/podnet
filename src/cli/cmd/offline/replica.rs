@@ -57,22 +57,18 @@ fn records_of(path: &PathBuf) -> Result<Vec<Record>> {
         if line.is_empty() {
             continue;
         }
+        // The words of `pod-offline` name the field and give the form of a
+        // line, with no byte of the line (v0.91.0, T-3061).
         let record = Record::decode(line).map_err(|e| {
             exit::fault(
                 Fault::DataError,
-                anyhow!("{} line {}: {e}; {FORM}", path.display(), index + 1),
+                anyhow!("{} line {}: {e}", path.display(), index + 1),
             )
         });
         out.push(record?);
     }
     Ok(out)
 }
-
-/// The form of a line of a log (T-783, GitHub #938), for the line of a bad
-/// record. `docs/offline.md` gives an example.
-const FORM: &str =
-    "a record is one line ACTOR STAMP KEY CLOCK VALUE: ACTOR is a key of 64 hex digits, \
-                    STAMP a number, KEY and VALUE are hex, CLOCK is ACTOR:COUNT with commas";
 
 fn merge(args: MergeArgs) -> Result<()> {
     let me = key(&args.key, true)?;

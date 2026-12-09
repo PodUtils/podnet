@@ -148,10 +148,12 @@ fn take(args: TakeArgs) -> Result<()> {
         refuse_existing_out(path, "take")?;
     }
     let spool = pod_offline::spool::Spool::existing(&args.path).map_err(store_error)?;
-    let entry = spool.receive().map_err(store_error)?;
+    // One read of the spool gives the entry and the count of the faults
+    // (`Spool::receive_counted`, podcrates v0.91.0, T-3060).
+    let (entry, faults) = spool.receive_counted().map_err(store_error)?;
     let entry = match entry {
         Some(entry) => entry,
-        None => return Err(no_entry(&spool, &args.path)),
+        None => return Err(no_entry(faults, &args.path)),
     };
     match &args.out {
         // T-613: take writes a new file; the entry stays in the spool, and
@@ -176,13 +178,9 @@ fn take(args: TakeArgs) -> Result<()> {
 }
 
 /// The failure of a take that finds no entry that verifies (T-782, GitHub
-/// #937): exit 65 when the spool holds an entry that does not verify, else
-/// exit 66 for an empty spool.
-fn no_entry(spool: &pod_offline::spool::Spool, dir: &std::path::Path) -> anyhow::Error {
-    let faults = match spool.check() {
-        Ok(faults) => faults.len(),
-        Err(e) => return store_error(e),
-    };
+/// #937): exit 65 when the spool holds `faults` entries that do not
+/// verify, else exit 66 for an empty spool.
+fn no_entry(faults: usize, dir: &std::path::Path) -> anyhow::Error {
     if faults == 0 {
         return exit::fault(Fault::NoInput, anyhow!("the spool is empty"));
     }
