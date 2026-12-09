@@ -16,46 +16,36 @@ pub const BUDGET_VARIABLE: &str = "PODNET_RELAY_SESSION_BUDGET";
 pub const BUDGET_FLAG: &str = "--relay-budget";
 
 /// The smallest budget: `pod-relay` ignores a smaller one.
-pub const MIN_BUDGET: u64 = 1 << 20;
+pub const MIN_BUDGET: u64 = pod_relay::settings::MIN_SESSION_BUDGET;
 
 /// The budget of the flag; 0 when the flag is not given.
 static FLAG: AtomicU64 = AtomicU64::new(0);
 
-/// A size in bytes: digits, then no unit, `B`, `KiB`, `MiB` or `GiB` (in
-/// any case, a space before the unit is allowed). At least [`MIN_BUDGET`].
-pub fn parse_budget(text: &str) -> Result<u64, String> {
+/// A size in bytes under the rule of `pod-relay`
+/// (`Settings::session_budget_check`, podcrates v0.91.0, T-3050): digits,
+/// then no unit, or `k`, `m`, `g` or `t` (powers of 1024, also `KiB`,
+/// `MiB`, `GiB`, `TiB` in any case). At least [`MIN_BUDGET`]. The line of a
+/// refusal names `flag`. A space between the number and the unit is
+/// allowed, as before the parser of the crate.
+fn check(flag: &'static str, text: &str) -> Result<u64, String> {
     let given = text.trim();
     let split = given
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(given.len());
     let (digits, unit) = given.split_at(split);
-    let shape = || {
-        format!("{text:?} is not a size: give bytes, or a number with KiB, MiB or GiB (for example 32MiB)")
-    };
-    let shift = match unit.trim().to_ascii_lowercase().as_str() {
-        "" | "b" => 0,
-        "kib" => 10,
-        "mib" => 20,
-        "gib" => 30,
-        _ => return Err(shape()),
-    };
-    if digits.is_empty() {
-        return Err(shape());
-    }
-    let bytes = digits
-        .parse::<u64>()
-        .ok()
-        .and_then(|n| n.checked_mul(1 << shift))
-        .ok_or_else(|| format!("{text:?} is too large"))?;
-    if bytes < MIN_BUDGET {
-        return Err(format!("{text:?} is less than 1 MiB: give 1MiB or more"));
-    }
-    Ok(bytes)
+    let joined = format!("{digits}{}", unit.trim_start());
+    pod_relay::settings::Settings::session_budget_check(flag, &joined)
+}
+
+/// A size in bytes for the session budget ([`check`]). The line of a
+/// refusal names the flag.
+pub fn parse_budget(text: &str) -> Result<u64, String> {
+    check(BUDGET_FLAG, text)
 }
 
 /// [`parse_budget`] of the flag: the line names the flag.
 pub fn parse_flag(text: &str) -> anyhow::Result<u64> {
-    parse_budget(text).map_err(|why| anyhow::anyhow!("{BUDGET_FLAG}: {why}"))
+    parse_budget(text).map_err(|why| anyhow::anyhow!("{why}"))
 }
 
 /// Use `bytes` as the session budget of the user (the flag). It wins over
@@ -74,9 +64,9 @@ pub fn budget_from_env() -> anyhow::Result<Option<u64>> {
 fn budget_of(value: Option<&str>) -> anyhow::Result<Option<u64>> {
     match value.filter(|v| !v.trim().is_empty()) {
         None => Ok(None),
-        Some(text) => parse_budget(text)
+        Some(text) => check(BUDGET_VARIABLE, text)
             .map(Some)
-            .map_err(|why| anyhow::anyhow!("{BUDGET_VARIABLE}: {why}")),
+            .map_err(|why| anyhow::anyhow!("{why}")),
     }
 }
 
@@ -103,10 +93,12 @@ mod tests {
     use super::*;
 
     /// Each form of the setting: the sizes that parse, and one line that
-    /// names the setting for each class of bad value.
+    /// names the setting for each class of bad value (the words of
+    /// `pod_core::number`).
     #[test]
     fn a_budget_parses_or_names_the_setting() {
         type Want = Result<Option<u64>, &'static str>;
+        const LOW: &str = "a session needs at least 1 MiB";
         let rows: &[(Option<&str>, Want)] = &[
             (None, Ok(None)),
             (Some(""), Ok(None)),
@@ -116,14 +108,15 @@ mod tests {
             (Some(" 32 mib "), Ok(Some(32 << 20))),
             (Some("2048KiB"), Ok(Some(2 << 20))),
             (Some("1GiB"), Ok(Some(1 << 30))),
+            (Some("1g"), Ok(Some(1 << 30))),
+            (Some("64m"), Ok(Some(64 << 20))),
             (Some("5000000B"), Ok(Some(5_000_000))),
-            (Some("1023KiB"), Err("is less than 1 MiB")),
-            (Some("0"), Err("is less than 1 MiB")),
-            (Some("32MB"), Err("is not a size")),
-            (Some("MiB"), Err("is not a size")),
-            (Some("-5MiB"), Err("is not a size")),
-            (Some("1.5MiB"), Err("is not a size")),
-            (Some("lots"), Err("is not a size")),
+            (Some("1023KiB"), Err(LOW)),
+            (Some("0"), Err(LOW)),
+            (Some("MiB"), Err("not \"MiB\"")),
+            (Some("-5MiB"), Err("not \"-5MiB\"")),
+            (Some("1.5MiB"), Err("not \"1.5MiB\"")),
+            (Some("lots"), Err("not \"lots\"")),
             (Some("99999999999999999999"), Err("is too large")),
             (Some("17179869184GiB"), Err("is too large")),
         ];
@@ -132,7 +125,9 @@ mod tests {
             match (want, &got) {
                 (Ok(bytes), Ok(got)) => assert_eq!(got, bytes, "{value:?}"),
                 (Err(words), Err(line)) => {
-                    assert!(line.starts_with(BUDGET_VARIABLE), "{value:?}: {line}");
+                    let head =
+                        format!("{BUDGET_VARIABLE} takes a size in bytes, with k, m, g or t");
+                    assert!(line.starts_with(&head), "{value:?}: {line}");
                     assert!(line.contains(words), "{value:?}: {line}");
                     assert_eq!(line.lines().count(), 1, "{line}");
                 }
@@ -140,6 +135,10 @@ mod tests {
             }
         }
         let flag = parse_flag("1KiB").unwrap_err().to_string();
-        assert!(flag.starts_with("--relay-budget: "), "{flag}");
+        assert!(
+            flag.starts_with("--relay-budget takes a size in bytes"),
+            "{flag}"
+        );
+        assert!(flag.ends_with(LOW), "{flag}");
     }
 }

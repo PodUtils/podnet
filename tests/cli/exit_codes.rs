@@ -512,29 +512,29 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
         (
             &["ports"],
             Some("lots"),
-            "PODNET_RELAY_SESSION_BUDGET: \"lots\" is not a size",
+            "PODNET_RELAY_SESSION_BUDGET takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not \"lots\"",
         ),
         (
             &["status"],
             Some("512KiB"),
-            "PODNET_RELAY_SESSION_BUDGET: \"512KiB\" is less than 1 MiB",
+            "PODNET_RELAY_SESSION_BUDGET takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not \"512KiB\": a session needs at least 1 MiB",
         ),
         (
             &["serve", "--check", "--relay-budget", "1KiB", "."],
             None,
-            "--relay-budget: \"1KiB\" is less than 1 MiB",
+            "--relay-budget takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not \"1KiB\": a session needs at least 1 MiB",
         ),
         (
             &[
                 "tunnel",
                 "--check",
                 "--relay-budget",
-                "32MB",
+                "32XB",
                 "--url",
                 "http://127.0.0.1:9",
             ],
             None,
-            "--relay-budget: \"32MB\" is not a size",
+            "--relay-budget takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not \"32XB\"",
         ),
     ];
     for (args, value, line) in rows {

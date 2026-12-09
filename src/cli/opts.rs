@@ -50,8 +50,8 @@ pub(crate) struct TunnelOpts {
     #[arg(long, value_name = "URL", global = true, env = "PODNET_RELAY", hide_env_values = true, default_value = podnet::ws_relay::default_relay())]
     pub(crate) relay: String,
     /// The most bytes (both directions) of one session through the relay
-    /// before podnet opens a new session: bytes, or a number with KiB, MiB
-    /// or GiB, at least 1MiB. It can only lower the budget of podnet (60
+    /// before podnet opens a new session: bytes, or a number with k, m, g or
+    /// t (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of podnet (60
     /// MiB, or less under the cap that the relay publishes). The variable
     /// PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay
     /// leg of WARP and the HTTP/2 edge leg of a tunnel follow it.

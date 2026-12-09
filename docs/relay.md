@@ -237,8 +237,9 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   no `limits` keeps these values. The HTTP/2 edge leg still counts the
   constants (T-163).
 * `--relay-budget SIZE` or `PODNET_RELAY_SESSION_BUDGET` sets a session
-  budget for the deployment (T-681): bytes, or a number with `KiB`, `MiB` or
-  `GiB`, at least `1MiB`. The flag wins over the variable. The value can only
+  budget for the deployment (T-681): bytes, or a number with `k`, `m`, `g`
+  or `t` (powers of 1024; `KiB`, `MiB`, `GiB` and `TiB` also), at least
+  `1MiB`. The flag wins over the variable. The value can only
   lower the budget: the budget is the smallest of the value, 60 MiB and the
   budget under the cap of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the

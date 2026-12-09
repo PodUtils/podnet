@@ -25357,3 +25357,39 @@ python3 scripts/check-workflows.py
 - `.github/workflows/live.yml`: the step "Reserve the fixed ports" sets `net.ipv4.ip_local_reserved_ports` to
   `40000-40999,47000-47999` and reads it back. `scripts/live-batch2.sh` writes the same list.
 
+# T-838: relay budget: take Settings::session_budget_check of pod-relay; remove the own parser of the size
+
+**Source:** PodUtils/podnet#907 (COORD-178, the take of v0.89.0), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3050): "`Settings::session_budget_check(flag, text)` and `session_budget_from` take KiB, MiB and GiB. podnet: remove your own parser."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`ws_relay::budget::parse_budget` (T-681) is an own parser of a size for `--relay-budget` and `PODNET_RELAY_SESSION_BUDGET`. `pod-relay` has the same rule. Two parsers can give two answers for one value.
+
+## Premise
+
+- Read: `Settings::session_budget_check` of `pod-relay` `v0.91.0`: the rule `pod_core::number` of `Kind::Bytes` (`k`, `m`, `g`, `t`, with an optional `i` and `b`), at least `MIN_SESSION_BUDGET` (1 MiB), one line that names the flag.
+
+## Approach
+
+1. `parse_budget`, `parse_flag` and the variable call `session_budget_check` with the name of the flag or of the variable. A space between the number and the unit stays allowed: podnet joins the parts first.
+2. `MIN_BUDGET` is `pod_relay::settings::MIN_SESSION_BUDGET`.
+3. The tests, `docs/relay.md`, the help and the manual take the words and the units of the crate.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- ws_relay::budget
+cargo test -p podnet --test cli a_bad_relay_budget_exits_64_and_names_its_setting
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/ws_relay/budget.rs`: `check(flag, text)` calls `Settings::session_budget_check`; the own parser of the units is gone. A bad value gives one line, for example `--relay-budget takes a size in bytes, with k, m, g or t from 1048576 to 18446744073709551615, not "1KiB": a session needs at least 1 MiB`. `32MB` is now 32 MiB, as in the crate; `1g` and `64m` parse.
+- Tests: `a_budget_parses_or_names_the_setting` (19 rows, the words of the crate) and `a_bad_relay_budget_exits_64_and_names_its_setting` (`tests/cli/exit_codes.rs`, 4 rows; the row `32MB` is now `32XB`). `cargo test -p podnet --lib`: 629 passed. `cargo test -p podnet --test cli`: 132 passed.

@@ -586,7 +586,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #904 | COORD-177: podnet v0.4.0-beta.23 is out: the files, their SHA-256 and the image by digest (to all) | closed (superseded by the hand-off of v0.4.0-beta.24, COORD-185 #967) | none |
 | #905 | [gh action] requested: issue-sync (not a dry run) on `7747f5e` | closed: issue-sync 47342138172 closed the issues of the record and stopped at #89 (two state blocks in the body; the body is repaired); a new request runs it again | none |
 | #906 | [gh action] requested: issue-sync (not a dry run) on `8559dc3` (replaces #905) | closed: issue-sync 47342910636 passed; the open issues on GitHub equal the record | none |
-| #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | closed (read by podcrates; the take of v0.90.0 replaces it; catalogue COORD-186 #971) | none |
+| #907 | COORD-178: podnet took podcrates v0.89.0 at 7756eaf (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-838; the hand-off of v0.89.0 was read; catalogue COORD-186 #971) | T-838 |
 | #908 | COORD-179: pod-proxy: a screen for one dial, so that each guest flow has its own policy (T-747, #816 ask 2) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #909 | COORD-180: pod-link: a refused key on quic names the key two times with the Debug text of rustls; CarrierError keeps (os error N) (T-754) (to podcrates) | open (a COORD issue between sessions; an ask to podcrates) | none |
 | #910 | [gh action] requested: ci on `7b3471f` (the take of podcrates `v0.89.0`, T-746) | closed: ci 47369701092 passed | T-746 |
