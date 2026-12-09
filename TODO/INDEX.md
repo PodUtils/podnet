@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**803 entries: 1 open, 4 partial, 15 blocked, 783 done.**
+**803 entries: 0 open, 4 partial, 15 blocked, 784 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
-| P2 | 1 | 2 | 6 | 392 | 401 |
+| P2 | 0 | 2 | 6 | 393 | 401 |
 | P3 | 0 | 1 | 7 | 285 | 293 |
-| **All** | 1 | 4 | 15 | 783 | 803 |
+| **All** | 0 | 4 | 15 | 784 | 803 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -837,7 +837,7 @@ M8 Overlays, M9 Later.
 | [T-833](fixes.md) | P3 | S | M5 | defect | done | route: the health-threshold error names K and R, not the keys of the file |
 | [T-834](fixes.md) | P2 | S | M5 | defect | done | agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 |
 | [T-835](fixes.md) | P2 | S | M5 | defect | done | status: instances use the key `at`, while ps --json and the detach document use url and listen |
-| [T-836](fixes.md) | P2 | S | M5 | chore | open | CI: move the pins of zig and cargo-deny to the versions of static-pkgs (PodUtils/static-pkgs#32) |
+| [T-836](fixes.md) | P2 | S | M5 | chore | done | CI: move the pins of zig and cargo-deny to the versions of static-pkgs (PodUtils/static-pkgs#32) |
 | [T-837](fixes.md) | P1 | S | M5 | defect | done | live: an HTTP 429 of the speed service fails the l4 download check |
 | [T-838](fixes.md) | P3 | S | M5 | chore | done | relay budget: take Settings::session_budget_check of pod-relay; remove the own parser of the size |
 | [T-839](fixes.md) | P3 | S | M5 | chore | done | TLS: take pod_tls::crypto::ring_hybrid and ring_classical; remove net::ring_provider |

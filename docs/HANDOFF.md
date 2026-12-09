@@ -10,9 +10,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
   answered asks #907, #909, #951 to #953, #975, #977 and #994 close through the record. #950 stays open for ask 3.
   The new ask COORD-193 #997 (`chain_of` of a `CarrierError`) keeps `plain` and `exit::tidy` in
   `link::words::Stepped`. The runs of `ci`, `live` and `deny` on the head prove the take.
-- T-836 (zig `0.17.1`, cargo-deny `0.22.2`): the dry run 48228013209 passed each of the eight targets. `deny` failed
-  on the yanked serde 1.0.229; the take moves serde to 1.0.230. Set T-836 done when `deny` passes on the head.
-- T-847 (the reserved ports of `live`) is pushed; the next `live` run proves it.
+- The pins of static-pkgs#32 are moved: zig `0.17.1`, cargo-deny `0.22.2` (dry run 48228013209, `deny` 48254616907).
+- The reserved ports of `live` pass (live 48250115056).
 - Dispatch: this session dispatches workflows directly (`gh api .../dispatches`). Probe it again in a new session.
 - rcgen stays at 0.14.10 (0.14.11 makes P-384 the default key; `pod_tls::server` takes P-256 only). rustls is
   0.23.48; `podnet_core::net::ring_provider()` holds the one call of the deprecated ring provider and fixes the
@@ -20,7 +19,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Next step
 
-1. Read the runs of the head; set T-836 done when `deny` passes; fix each failure.
+1. Read the runs of the head (`ci`, `live`, `ts-headscale`); fix each failure.
 2. The next beta, `v0.4.0-beta.26` (it holds the take of `v0.91.0`): the black-box QA pass and the full lane of
    `gate.yml` first (`docs/maintenance.md`, Release).
 3. Keep COORD-186 #971 (the catalogue of the open issues) current.

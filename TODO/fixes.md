@@ -25243,7 +25243,7 @@ pinned keys of `ps --json` in `tests/cli/profile.rs` and `docs/protocol.md`).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -25276,6 +25276,21 @@ The pins of podnet:
 ```sh
 # a release dry run passes each target with the new zig, and deny.yml passes with the new cargo-deny
 ```
+
+## Done
+
+2026-12-09. Commit `9f5964c1` (the pins), and `47c13d29` (serde 1.0.230 in both lock files, in the take of podcrates
+`v0.91.0`).
+
+- `release.yml`: zig `0.17.1` (`ZIG_SHA256` from an own download; it equals the `shasum` of
+  `ziglang.org/download/index.json`). `deny.yml`: cargo-deny `0.22.2` (`DENY_SHA256` from an own download of the musl
+  asset). cargo-zigbuild stays `0.24.1`. `deny.toml` needs no change. No version is kept back, so static-pkgs needs no
+  mirror package of an old version.
+- The release dry run 48228013209 on `9f5964c1` passed each of the eight targets with zig `0.17.1`, and `notes` and
+  `gate / lane`.
+- `deny` 48228006296 on `9f5964c1` failed only on the yanked serde 1.0.229 (`error[yanked]`), not on the new tool.
+  `deny` 48254616907 on `ad9c3b0d` (serde 1.0.230) passed with cargo-deny `0.22.2`.
+
 
 # T-837: live: an HTTP 429 of the speed service fails the l4 download check
 
