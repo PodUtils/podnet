@@ -302,11 +302,11 @@ podnet tunnel
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -580,11 +580,11 @@ podnet tunnel inspect
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -728,11 +728,11 @@ podnet tunnel inspect list
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -880,11 +880,11 @@ podnet tunnel inspect show
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1034,11 +1034,11 @@ podnet tunnel inspect replay
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1181,11 +1181,11 @@ podnet tunnel inspect clear
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1354,11 +1354,11 @@ podnet serve
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1694,11 +1694,11 @@ podnet share
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -1997,11 +1997,11 @@ podnet git serve
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -4804,11 +4804,11 @@ podnet demo
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
     --relay-budget SIZE
         The most bytes (both directions) of one session through the relay
-        before podnet opens a new session: bytes, or a number with KiB, MiB or
-        GiB, at least 1MiB. It can only lower the budget of podnet (60 MiB, or
-        less under the cap that the relay publishes). The variable
-        PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The relay leg
-        of WARP and the HTTP/2 edge leg of a tunnel follow it.
+        before podnet opens a new session: bytes, or a number with k, m, g or t
+        (KiB, MiB, GiB, TiB), at least 1MiB. It can only lower the budget of
+        podnet (60 MiB, or less under the cap that the relay publishes). The
+        variable PODNET_RELAY_SESSION_BUDGET gives it too; the flag wins. The
+        relay leg of WARP and the HTTP/2 edge leg of a tunnel follow it.
     --warp-identity PATH
         Keep the WARP device and MASQUE key here and resume them next run.
         Without it, every run registers a new anonymous device.
@@ -17181,11 +17181,11 @@ ENVIRONMENT
   PODNET_RELAY_SESSION_BUDGET
       The value of --relay-budget when the flag is not given: the most bytes
       (both directions) of one session through the relay before podnet opens a
-      new session. Bytes, or a number with KiB, MiB or GiB, at least 1MiB. It
-      can only lower the budget (60 MiB, or less under the cap that the relay
-      publishes). The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
-      follow it. A value that does not parse, or that is less than 1 MiB, exits
-      64. Used by: tunnel, serve, share, demo, warp.
+      new session. Bytes, or a number with k, m, g or t (KiB, MiB, GiB, TiB),
+      at least 1MiB. It can only lower the budget (60 MiB, or less under the
+      cap that the relay publishes). The MASQUE leg of WARP and the HTTP/2 edge
+      leg of a tunnel follow it. A value that does not parse, or that is less
+      than 1 MiB, exits 64. Used by: tunnel, serve, share, demo, warp.
   PODNET_RELAY_TOKEN
       A token for the relay of --transport relay. It goes only in the
       X-Relay-Token header. Without it, podnet mints a token with POST /v1/mint
@@ -22122,8 +22122,9 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   no `limits` keeps these values. The HTTP/2 edge leg still counts the
   constants (T-163).
 * `--relay-budget SIZE` or `PODNET_RELAY_SESSION_BUDGET` sets a session
-  budget for the deployment (T-681): bytes, or a number with `KiB`, `MiB` or
-  `GiB`, at least `1MiB`. The flag wins over the variable. The value can only
+  budget for the deployment (T-681): bytes, or a number with `k`, `m`, `g`
+  or `t` (powers of 1024; `KiB`, `MiB`, `GiB` and `TiB` also), at least
+  `1MiB`. The flag wins over the variable. The value can only
   lower the budget: the budget is the smallest of the value, 60 MiB and the
   budget under the cap of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the

@@ -25573,3 +25573,40 @@ cargo test -p podnet --test ts_headscale --no-run
 2026-12-09. The commit that holds this entry.
 
 - `tests/ts_headscale/common.rs`: the arm `unknown-key` checks the words of the refusal and `too short`. The run of the workflow with the plant is for the main session (it needs headscale and tailscaled); this host has neither. `cargo test --workspace` builds the target.
+
+# T-844: link: the first bytes of a far end that does not start pod-link; take the dns lines of pod-link; remove link_dns::named
+
+**Source:** PodUtils/podnet#950 (COORD-181, the asks of T-760 and T-790), answered by podcrates `v0.91.0` (PodUtils/podcrates#321, COORD-178 of podcrates; PodUtils/podcrates@T-3053, T-3054): "`FrameError::Preface` is `Preface(Vec<u8>)`: it holds the first bytes of the peer ... the lines of `Dns::connect` and `connect_bare` name `ZONE through SERVER:PORT` ... Remove `link_dns::named`."
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The line of a far end that does not start `pod-link` (T-760) does not say what came. `link_dns::named` (T-790) replaced `ZONE:53` in the text of `pod-link` with the server, by a match of the text.
+
+## Premise
+
+- Read: `pod-link` `v0.91.0`: `FrameError::Preface(seen)` holds at most 16 bytes (`frame::PREFACE_SEEN`); a late handshake of the dns carrier says `the handshake with ZONE through SERVER:PORT took more than ...`.
+
+## Approach
+
+1. `hello::no_preface` gives the bytes that came; the line says `(it sent 0xHEX)`.
+2. `named` becomes `with_step`: no replace of the text; a late handshake gets the place of the server (`--dns-server`, or the first nameserver of `/etc/resolv.conf`) and the step. Exit 124 stays.
+3. The tests and `docs/link.md` take the new lines.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib -- hello:: link_dns::
+```
+
+## Done
+
+2026-12-09. The commit that holds this entry.
+
+- `src/hello.rs`: `the listener did not start pod-link (it sent 0x5353482d322e302d4f70656e5353485f): it runs --resume, or it is no podnet link; give --resume at both ends, or check the address`, exit 69. `a_far_end_that_does_not_start_pod_link_names_resume` pins the hex of two far ends.
+- `src/link_dns.rs`: `with_step` adds `: no answer came; the server is --dns-server: check that it names the listener ...` to the line of the crate. `a_late_dns_dial_names_the_place_of_the_server_and_the_step` (3 rows): the server once, no `ZONE:53`, another error unchanged.
+- `docs/link.md` gives the line with `0xHEX`; `llms-full.txt` is written again. `cargo test -p podnet --lib`: 629 passed.

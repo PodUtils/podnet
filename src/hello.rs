@@ -125,16 +125,20 @@ async fn within<T>(f: impl std::future::Future<Output = anyhow::Result<T>>) -> a
     }
 }
 
-/// True when the far end of the link did not start with the preface of
-/// `pod-link` (`FrameError::Preface`, also in an I/O error of a stream).
-fn no_preface(err: &anyhow::Error) -> bool {
+/// The first bytes of a far end of the link that did not start with the
+/// preface of `pod-link` (`FrameError::Preface`, also in an I/O error of a
+/// stream; at most `pod_link::frame::PREFACE_SEEN` bytes, podcrates
+/// v0.91.0, T-3053). `None` when the preface was not the fault.
+fn no_preface(err: &anyhow::Error) -> Option<Vec<u8>> {
     use pod_link::FrameError;
-    let preface = |e: &(dyn std::error::Error + 'static)| {
-        matches!(e.downcast_ref::<FrameError>(), Some(FrameError::Preface(_)))
-            || matches!(
-                e.downcast_ref::<crate::link::Error>(),
-                Some(crate::link::Error::Frame(FrameError::Preface(_)))
-            )
+    let preface = |e: &(dyn std::error::Error + 'static)| -> Option<Vec<u8>> {
+        if let Some(FrameError::Preface(seen)) = e.downcast_ref::<FrameError>() {
+            return Some(seen.clone());
+        }
+        match e.downcast_ref::<crate::link::Error>() {
+            Some(crate::link::Error::Frame(FrameError::Preface(seen))) => Some(seen.clone()),
+            _ => None,
+        }
     };
     let faulted = err
         .chain()
@@ -142,21 +146,29 @@ fn no_preface(err: &anyhow::Error) -> bool {
         .map(|f| f.inner());
     err.chain()
         .chain(faulted.into_iter().flat_map(|e| e.chain()))
-        .any(|e| {
-            preface(e)
-                || e.downcast_ref::<std::io::Error>()
+        .find_map(|e| {
+            preface(e).or_else(|| {
+                e.downcast_ref::<std::io::Error>()
                     .and_then(|io| io.get_ref())
-                    .is_some_and(|inner| preface(inner))
+                    .and_then(|inner| preface(inner))
+            })
         })
 }
 
 /// The line of a far end that did not start `pod-link` (T-760): a listener
-/// with `--resume` speaks the layer of `pod-session` first. Exit 69.
-fn not_a_link() -> anyhow::Error {
+/// with `--resume` speaks the layer of `pod-session` first. The line gives
+/// the first bytes that came (`seen`), as hex. Exit 69.
+fn not_a_link(seen: &[u8]) -> anyhow::Error {
+    let sent = if seen.is_empty() {
+        String::new()
+    } else {
+        let hex: String = seen.iter().map(|b| format!("{b:02x}")).collect();
+        format!(" (it sent 0x{hex})")
+    };
     exit::fault(
         Fault::Unavailable,
         anyhow!(
-            "the listener did not start pod-link: it runs --resume, or it is no podnet link; give --resume at both ends, or check the address"
+            "the listener did not start pod-link{sent}: it runs --resume, or it is no podnet link; give --resume at both ends, or check the address"
         ),
     )
 }
@@ -167,13 +179,12 @@ fn not_a_link() -> anyhow::Error {
 /// exits 69 with one line (`not_a_link`).
 pub async fn dial(link: &Link, me: &Identity, allow: AllowList) -> anyhow::Result<PublicKey> {
     let proved = dial_hello(link, me, allow).await;
-    proved.map_err(|e| {
-        if no_preface(&e) {
+    proved.map_err(|e| match no_preface(&e) {
+        Some(seen) => {
             tracing::debug!(error = %format!("{e:#}"), "the hello of the dialer failed");
-            not_a_link()
-        } else {
-            e
+            not_a_link(&seen)
         }
+        None => e,
     })
 }
 
@@ -269,9 +280,16 @@ mod tests {
         let me = crate::identity::create(&mine).unwrap();
         let peer = crate::identity::create(&theirs).unwrap();
         let allow = AllowList::of_peers(&[peer.fingerprint()]).unwrap();
+        // The line gives the first bytes, at most 16 (pod-link v0.91.0).
         let cases: [(&[u8], &str); 3] = [
-            (b"podssh-session\x00\x01", "give --resume at both ends"),
-            (b"SSH-2.0-OpenSSH_9.6\r\n", "give --resume at both ends"),
+            (
+                b"podssh-session\x00\x01",
+                "pod-link (it sent 0x706f647373682d73657373696f6e0001): it runs --resume",
+            ),
+            (
+                b"SSH-2.0-OpenSSH_9.6\r\n",
+                "pod-link (it sent 0x5353482d322e302d4f70656e5353485f): it runs --resume",
+            ),
             (b"", "the peer ended the hello"),
         ];
         for (bytes, words) in cases {
