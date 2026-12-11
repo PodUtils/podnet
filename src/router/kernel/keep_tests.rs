@@ -1,6 +1,6 @@
 use super::*;
 use crate::router::kernel::tests::{
-    bridge, can_make_links, rerun_in_namespace, section, wan, INNER,
+    bridge, can_make_links, link_request, rerun_in_namespace, section, wan, INNER,
 };
 use crate::router::kernel::{
     apply, del_route_request, del_rule_request, guard, read_default, read_rules, remove, Rule,
@@ -51,16 +51,36 @@ fn keep_reads_the_deletions_that_touch_the_plan() {
     let mut v6 = del_rule_request(&rule(6000, 254));
     v6[16] = libc::AF_INET6 as u8;
     assert_eq!(changes(&plan, &v6), vec![]);
+    // A WAN device that comes or goes (finding 4); another device is not the plan's.
+    assert_eq!(
+        changes(&plan, &link_request("t119a")),
+        vec![Change::Link("t119a".into())]
+    );
+    assert_eq!(
+        changes(&plan, &del_link_request(7, "t119a")),
+        vec![Change::Link("t119a".into())]
+    );
+    assert_eq!(changes(&plan, &link_request("eth0")), vec![]);
     let words = reason(&[
         Change::Rule(6002),
         Change::Rule(6000),
         Change::Route(200),
+        Change::Link("warp0".into()),
         Change::Lost,
     ]);
     assert_eq!(
         words,
-        "rules 6000 6002 deleted, routes of tables 200 deleted, netlink messages lost"
+        "rules 6000 6002 deleted, routes of tables 200 deleted, the WAN device warp0 changed, netlink messages lost"
     );
+}
+
+/// `RTM_DELLINK` of the device `index` (and its name, as the kernel's
+/// message has it).
+fn del_link_request(index: u32, name: &str) -> Vec<u8> {
+    let mut b = vec![0u8; 16];
+    b[4..8].copy_from_slice(&index.to_ne_bytes());
+    crate::router::kernel::attr(&mut b, 3, format!("{name}\0").as_bytes());
+    crate::router::kernel::message(RTM_DELLINK, crate::router::kernel::NLM_F_ACK, b)
 }
 
 /// The deletions of systemd-networkd at its start, as one batch: each rule
@@ -133,13 +153,34 @@ fn in_namespace() {
             );
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+
+        // Finding 4: the WAN device is made again (a restart of `warp tun`):
+        // the kernel drops the routes of the old one, and the keeper writes
+        // them for the new ifindex. While it is absent, nothing fails.
+        assert_eq!(sock.ack(&del_link_request(ia, "t119a")).unwrap(), 0);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(read_default(100).unwrap(), None, "the kernel dropped it");
+        assert!(!keeper.is_finished(), "an absent device is no fault");
+        let ib = bridge(&sock, "t119a", [192, 0, 2, 2]);
+        assert_ne!(ib, ia, "a new ifindex");
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while read_default(100).unwrap() != Some(vec![(ib, None, 1)])
+            || read_default(200).unwrap() != Some(vec![(ib, None, 1)])
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the routes of the new device did not come"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         keeper.abort();
     });
     remove(&plan).unwrap();
 }
 
-/// GitHub #1005 finding 3, the Prove: the keeper writes the plan again after
-/// a deletion of each rule and route, in `unshare -rn`.
+/// GitHub #1005 findings 3 and 4, the Prove: the keeper writes the plan
+/// again after a deletion of each rule and route, and after the WAN device
+/// is made again, in `unshare -rn`.
 #[test]
 fn route_kernel_keeper_restores_deleted_rules_in_a_namespace() {
     if std::env::var_os(INNER).is_some() {
