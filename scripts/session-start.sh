@@ -166,6 +166,7 @@ git config --local user.email ajamx101@gmail.com
 git config --local commit.gpgsign false
 status=0
 sync_main || status=1
+echo "session-start: native setup; for static development run sh scripts/cloud-setup.sh --dev-tools"
 sh scripts/cloud-setup.sh || status=1
 fetch_watcher watch.py "$watch_sha"
 fetch_watcher ghread.py "$ghread_sha"
