@@ -281,15 +281,16 @@ fn check_kernel_order(section: &podnet::router::kernel::KernelConfig) {
     }
 }
 
-/// The probe of the WANs of the kernel mode (T-120): with a `health`
-/// section, each WAN that fails its probe leaves the aggregate route. With
-/// no `health` section, or no kernel section, it never ends.
+/// The keeper of the kernel mode: it writes the plan again when another
+/// program deletes a rule or a route (GitHub #1005), and, with a `health`
+/// section, probes the WANs (T-120): each WAN that fails its probe leaves
+/// the aggregate route. With no kernel section, it never ends.
 async fn watch_kernel(
     config: &podnet::router::Config,
     plan: Option<&podnet::router::kernel::Plan>,
 ) -> Result<impl std::future::Future<Output = Result<()>>> {
-    use podnet::router::kernel::watch;
-    let start = match (plan, &config.health) {
+    use podnet::router::kernel::{keep, watch};
+    let probe = match (plan, &config.health) {
         (Some(plan), Some(health)) => {
             let target = watch::resolve_target(&health.target)
                 .await
@@ -305,9 +306,10 @@ async fn watch_kernel(
         }
         _ => None,
     };
+    let plan = plan.cloned();
     Ok(async move {
-        match start {
-            Some(probe) => probe.run().await,
+        match plan {
+            Some(plan) => keep::run(plan, probe).await,
             None => std::future::pending().await,
         }
     })
