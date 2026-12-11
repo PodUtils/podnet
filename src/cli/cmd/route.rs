@@ -176,6 +176,7 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         }
         if let Some(kernel) = &config.kernel {
             println!("podnet: route  kernel: {} WANs", kernel.wans.len());
+            check_kernel_order(kernel);
         }
         // T-115: the login state of each tailnet network.
         for row in podnet::networks::tailscale_rows(&config.networks).await {
@@ -224,7 +225,8 @@ fn apply_kernel(config: &podnet::router::Config) -> Result<Option<podnet::router
     let Some(section) = &config.kernel else {
         return Ok(None);
     };
-    let plan = kernel::Plan::new(section).fault(Fault::Config)?;
+    let section = with_priority(section);
+    let plan = kernel::Plan::new(&section).fault(Fault::Config)?;
     kernel::apply(&plan, None).fault(Fault::Unavailable)?;
     println!(
         "podnet: route  kernel  {} WANs, aggregate table {}",
@@ -241,6 +243,42 @@ fn apply_kernel(config: &podnet::router::Config) -> Result<Option<podnet::router
         on(g.rp_filter)
     );
     Ok(Some(plan))
+}
+
+/// The kernel section with its first priority: the file's, else after
+/// Tailscale's rules when Tailscale is on the host (GitHub #1005, ask 2).
+fn with_priority(
+    section: &podnet::router::kernel::KernelConfig,
+) -> podnet::router::kernel::KernelConfig {
+    use podnet::router::kernel::coexist;
+    let mut section = section.clone();
+    if section.priority.is_none() {
+        let ts = coexist::detect();
+        let first = coexist::default_priority(&ts, section.wans.len());
+        if ts.present() {
+            let rules = ts
+                .range()
+                .map(|r| format!(" (rules {r})"))
+                .unwrap_or_default();
+            println!("podnet: route  kernel  Tailscale is on this host{rules}: the kernel rules start at {first}, after Tailscale's");
+        }
+        section.priority = Some(first);
+    }
+    section
+}
+
+/// `route --check`: the first priority of the kernel rules, and a warning
+/// when the rules come before Tailscale's (GitHub #1005, ask 2).
+fn check_kernel_order(section: &podnet::router::kernel::KernelConfig) {
+    use podnet::router::kernel::coexist;
+    let ts = coexist::detect();
+    let first = section
+        .priority
+        .unwrap_or_else(|| coexist::default_priority(&ts, section.wans.len()));
+    println!("podnet: route  kernel: the rules start at {first}");
+    if let Some(warning) = coexist::order_warning(first, &ts) {
+        println!("podnet: route  kernel: warning: {warning}");
+    }
 }
 
 /// The probe of the WANs of the kernel mode (T-120): with a `health`
