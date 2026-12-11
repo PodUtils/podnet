@@ -611,7 +611,7 @@ kernel:
     - name: b
       dev: tun1
   table: 200             # the aggregate table (default 200)
-  priority: 1000         # the priority of the first rule (default 1000)
+  priority: 1000         # the priority of the first rule (default 1000; after Tailscale's rules: see below)
   masquerade: true       # a masquerade on each WAN through nf_tables (default true)
   mss_clamp: true        # clamp the TCP MSS to the route MTU (default true)
   kill_switch: true      # an unreachable default route in the aggregate table (default true)
@@ -637,6 +637,26 @@ The guards are IPv4 only: the rules, the routes, the kill switch and the table o
 IPv4, and the kernel keeps the rules of IPv6 apart. On a host with `net.ipv6.conf.all.forwarding` 1, the IPv6 of the
 clients goes out by the IPv6 routes of the host, past the WANs and the kill switch. The first apply writes a
 warning line then (T-347). Set `net.ipv6.conf.all.forwarding` to 0, or block the IPv6 of the clients.
+
+### Beside Tailscale
+
+tailscaled writes four rules in each family: `5210 fwmark 0x80000/0xff0000 lookup main`, `5230 ... lookup
+default`, `5250 ... unreachable` and `5270 lookup 52`. The packets of tailscaled (DERP, STUN, WireGuard) carry the
+mark, and table 52 holds the routes to the peers of the tailnet. If the kernel rules come first, the rule `lookup
+AGGREGATE` takes these packets: tailscaled's own traffic and each reply to a peer of the tailnet leave by a WAN
+(GitHub #1005).
+
+So when the file has no `priority`, the kernel rules start after Tailscale's rules when Tailscale is on the host:
+after the last rule of Tailscale, at the next thousand (6000 for 5210-5270). Tailscale is on the host when the
+kernel has one of its rules (its mark and mask, or `lookup 52`), or when the socket or the program of tailscaled
+exists, so the start order of tailscaled and the router does not matter. A line names the choice:
+
+```text
+podnet: route  kernel  Tailscale is on this host (rules 5210-5270): the kernel rules start at 6000, after Tailscale's
+```
+
+With no Tailscale, the default stays 1000. `podnet route --config FILE --check` prints the first priority and a
+warning when a given `priority` puts the kernel rules before a rule of Tailscale.
 
 ### The probe of the WANs
 
