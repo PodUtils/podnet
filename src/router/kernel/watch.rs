@@ -64,11 +64,18 @@ impl Watch {
             .collect()
     }
 
-    /// The names of the WANs that the aggregate route holds.
+    /// The names of the WANs that the aggregate route holds (by the mode:
+    /// one WAN in failover).
     pub fn routed(&self) -> Vec<String> {
-        let wans = self.plan.wans.iter().zip(&self.routed);
-        wans.filter(|(_, r)| **r)
-            .map(|(w, _)| w.name.clone())
+        let present: Vec<bool> = self
+            .plan
+            .wans
+            .iter()
+            .map(|w| super::index_of(&w.dev).is_ok())
+            .collect();
+        super::failover::aggregate_wans(self.plan.mode, &self.routed, &present)
+            .into_iter()
+            .map(|i| self.plan.wans[i].name.clone())
             .collect()
     }
 
