@@ -5646,7 +5646,7 @@ exit 78
 
 - `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
   flows (1 to 16, default 1; ...)".
-- `docs/warp.md:510`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+- `docs/warp.md:517`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
 
 **What happened instead**
 
@@ -6299,7 +6299,7 @@ cargo test -p podnet --bin podnet router::life
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -6323,9 +6323,22 @@ of the kernel mode can take them into the WAN that they carry.
 cargo test -p podnet --lib router::kernel
 ```
 
-## Blocker
+## Done
 
-The podcrates session: merge PodUtils/podcrates#343 and cut a tag that holds it.
+2026-12-23, this commit (pull request #1013), on podcrates `v0.96.0` (PodUtils/podcrates@T-4509).
+
+- `warp tun --mark N` and `--bind-dev DEV`: each socket of the carrier gets the fwmark, or the device, before its
+  connect or its first send, the registration included (`src/cli/cmd/warp/tun.rs`, `carrier`). `--mark 0` is a usage
+  error.
+- `kernel.carrier_mark: N`: the plan has the rule `fwmark N lookup main` just before the rule of the aggregate
+  (`src/router/kernel.rs`). 0 and the mark of a WAN are refused. The keeper restores this rule also.
+- The default priority counts the rule of the carrier (`coexist::selectors`).
+- A name that the system resolver looks up takes no mark (`docs/warp.md`).
+- Tests: `the_carrier_mark_and_device_of_warp_tun`, `carrier_mark_rule_comes_before_the_aggregate` and
+  `coexist_default_priority_goes_after_tailscale`.
+- Not run here: `warp tun --mark` with a real WARP session as the one WAN. The author of #1013 measured the fault on
+  a shared machine.
+
 
 # T-909: route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005)
 

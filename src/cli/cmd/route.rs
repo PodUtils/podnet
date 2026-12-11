@@ -655,7 +655,7 @@ fn check_kernel_order(section: &podnet::router::kernel::KernelConfig) {
     let ts = coexist::detect();
     let first = section
         .priority
-        .unwrap_or_else(|| coexist::default_priority(&ts, section.wans.len()));
+        .unwrap_or_else(|| coexist::default_priority(&ts, coexist::selectors(section)));
     println!("podnet: route  kernel: the rules start at {first}");
     if let Some(warning) = coexist::order_warning(first, &ts) {
         println!("podnet: route  kernel: warning: {warning}");

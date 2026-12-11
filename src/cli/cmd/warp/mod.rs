@@ -163,6 +163,12 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
             }
         }
     }
+    // GitHub #1005 ask 1: the carrier's mark and device, before the first
+    // socket of the carrier (the registration included).
+    #[cfg(target_os = "linux")]
+    if let WarpCommand::Tun { mark, bind_dev, .. } = &args.command {
+        tun::carrier(*mark, bind_dev.as_deref())?;
+    }
     // T-523: the listeners of warp proxy and warp forward bind before the
     // registration of a device and before the session.
     let early = front::bind_early(&args).await?;

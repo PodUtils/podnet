@@ -4225,7 +4225,7 @@ mode. Add a privileged CI test that compares `ip route get` before and after.
   (src/warp/route.rs:508-538 at `9c1fc4b`) restores. src/warp/route.rs:618-629 at `9c1fc4b` (`replace_file`) uses
   `std::fs::write`; no code sets the mode. src/warp/route.rs:566-572 at `9c1fc4b` (`resolv_text`) already writes the
   marker line `# podnet warp tun --default-route: DNS through WARP`.
-- The call of `Routes::setup` is in `src/cli/cmd/warp/tun.rs:101`. The name of the instance is
+- The call of `Routes::setup` is in `src/cli/cmd/warp/tun.rs:122`. The name of the instance is
   `TUN_INSTANCE` (`src/warp/up.rs:26`), and `instances::is_alive` answers from the held lock
   (`crates/podnet-core/src/instances.rs:311`). The detached child holds the lock under that name, so the
   liveness test must be a lock on a file of its own.
@@ -13529,7 +13529,7 @@ says "nothing accepts a connection" when the cause is EACCES of the connect.
 - Read: `src/cli/cmd/warp/front.rs:144` prints one line for each listener that did not bind, and `:156` fails with a
   second line that joins the same errors. With one listener, the two lines are equal in cause.
 - Read: `run` of `src/cli/cmd/warp/front.rs:206` takes a `client` that the caller has made
-  (`src/cli/cmd/warp/mod.rs:167`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
+  (`src/cli/cmd/warp/mod.rs:173`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
   before `bind_all` (`src/cli/cmd/warp/front.rs:134`). The comment of issue 97 says that the listeners
   bind before the session; that is true of the session of the proxy, not of the registration.
 - Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:182`) is the one place that gives the class to a

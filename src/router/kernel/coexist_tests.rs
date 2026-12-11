@@ -75,6 +75,16 @@ fn coexist_default_priority_goes_after_tailscale() {
         k.priority = Some(default_priority(&t, wans));
         Plan::new(&k).unwrap();
     }
+    // the rule of the carrier mark takes one place more
+    let mut k = section(
+        (0..763)
+            .map(|i| wan(&format!("w{i}"), &format!("t{i}")))
+            .collect(),
+    );
+    let t = ts(&[31500], false);
+    assert_eq!(with_priority(&k, &t).0.priority, Some(32000));
+    k.carrier_mark = Some(5151);
+    assert_eq!(with_priority(&k, &t).0.priority, Some(DEFAULT_PRIORITY));
     let rules = [
         rule(5270, None, None, 52),
         rule(5210, Some(TAILSCALE_MARK), Some(TAILSCALE_MASK), 254),

@@ -711,7 +711,7 @@
 1010 pull closed
 1011 pull closed
 1012 pull closed
-1013 pull open
+1013 pull closed
 1014 issue open
 1015 issue open
 1016 issue open
@@ -744,5 +744,5 @@
 1043 issue closed
 1044 issue open
 1045 issue open
-1046 pull open
+1046 pull closed
 1047 issue closed

@@ -104,9 +104,9 @@ impl Tailscale {
 /// The first priority of the plan when the file gives none: after the last
 /// rule of Tailscale, at the next thousand; [`AFTER_TAILSCALE`] when
 /// tailscaled is installed but has no rule yet; else [`DEFAULT_PRIORITY`].
-/// `wans` bounds it below the rule `lookup main` (32766).
-pub fn default_priority(ts: &Tailscale, wans: usize) -> u32 {
-    let top = 32766u32.saturating_sub(wans as u32 + 3);
+/// `selectors` ([`selectors`]) bounds it below the rule `lookup main` (32766).
+pub fn default_priority(ts: &Tailscale, selectors: usize) -> u32 {
+    let top = 32766u32.saturating_sub(selectors as u32 + 3);
     let after = match ts.priorities.last() {
         Some(&last) => (last / 1000 + 1) * 1000,
         None if ts.installed => AFTER_TAILSCALE,
@@ -117,6 +117,12 @@ pub fn default_priority(ts: &Tailscale, wans: usize) -> u32 {
     } else {
         DEFAULT_PRIORITY
     }
+}
+
+/// The rules of the plan between its first and its last: one for each WAN,
+/// and the rule of `kernel.carrier_mark`.
+pub fn selectors(section: &KernelConfig) -> usize {
+    section.wans.len() + usize::from(section.carrier_mark.is_some())
 }
 
 /// The warning of `route --check` when the rules of the plan, from
@@ -185,7 +191,7 @@ pub fn with_priority(section: &KernelConfig, ts: &Tailscale) -> (KernelConfig, O
     if section.priority.is_some() {
         return (section, None);
     }
-    let first = default_priority(ts, section.wans.len());
+    let first = default_priority(ts, selectors(&section));
     section.priority = Some(first);
     let rules = ts
         .range()

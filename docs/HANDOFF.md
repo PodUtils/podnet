@@ -14,8 +14,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
   (#1028, the relay Worker: one `state=preferred` verdict for all clients), COORD-196 (#1029, podos: the UML kernel
   patches syscall sites of musl binaries in the page cache).
 
-- The pull requests of the kernel mode (#1009 to #1012, T-876), #1008 (T-877) and #1026 are on `main` for the next
-  beta.
+- The pull requests of the kernel mode (#1009 to #1012, T-876), the carrier mark (#1013, T-908), #1008 (T-877), #1026
+  and #1046 are on `main` for the next beta.
 
 - #1047 (T-911, P2) is fixed on `main` for the next beta: `warp delete` registers no device, and ends when the service
   no longer has the device.
@@ -34,5 +34,5 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## Blockers
 
-T-908 (pull request #1013, the carrier mark) waits for a tag of podcrates that holds PodUtils/podcrates#343. Notes for the session host: lease-1 and lease-2 run podos UML kernels that patch syscall sites of a musl
+None of the code. Notes for the session host: lease-1 and lease-2 run podos UML kernels that patch syscall sites of a musl
 binary in the page cache: run a fresh copy of a musl binary for each process there.

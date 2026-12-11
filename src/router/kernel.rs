@@ -15,6 +15,8 @@
 //!       dev: tun1
 //!   table: 200             # optional: the aggregate table (default 200)
 //!   mode: weighted         # optional: weighted (default) or failover ([`failover`])
+//!   carrier_mark: 51       # optional: `fwmark 51 lookup main` before the aggregate
+//!                          # (the carrier of `warp tun --mark 51`; GitHub #1005)
 //!   priority: 1000         # optional: the first rule priority (default 1000, or
 //!                          # after Tailscale's rules: see [`coexist`])
 //!   masquerade: true       # optional: `oifname WAN masquerade` (default true)
@@ -61,6 +63,11 @@ pub struct KernelConfig {
     /// weighted (default) or failover ([`failover`]).
     #[serde(default)]
     pub mode: Option<failover::Mode>,
+    /// The fwmark of a tunnel's carrier (`warp tun --mark N`): the rule
+    /// `fwmark N lookup main` before the aggregate keeps the carrier out of
+    /// the WANs.
+    #[serde(default)]
+    pub carrier_mark: Option<u32>,
     /// The priority of the first rule (default 1000; `podnet route` puts it
     /// after Tailscale's rules when Tailscale is on the host, [`coexist`]).
     #[serde(default)]
@@ -136,6 +143,8 @@ pub struct Plan {
     pub priority: u32,
     pub guard: Guard,
     pub mode: failover::Mode,
+    /// `fwmark N lookup main` before the aggregate (`kernel.carrier_mark`).
+    pub carrier_mark: Option<u32>,
 }
 
 /// The table `main`.
@@ -156,8 +165,16 @@ impl Plan {
             bail!("kernel.table: {aggregate} is a table of the kernel");
         }
         // u64: on a 32-bit target, a priority near u32::MAX must not wrap.
-        if priority == 0 || u64::from(priority) + n as u64 + 2 >= 32766 {
-            bail!("kernel.priority: give a number from 1 to {}", 32766 - n - 3);
+        // The rules: the suppress rule, one per WAN, the carrier's, the aggregate.
+        let extra = usize::from(config.carrier_mark.is_some());
+        if priority == 0 || u64::from(priority) + (n + extra) as u64 + 2 >= 32766 {
+            bail!(
+                "kernel.priority: give a number from 1 to {}",
+                32766 - n - extra - 3
+            );
+        }
+        if config.carrier_mark == Some(0) {
+            bail!("kernel.carrier_mark: give 1 or more");
         }
         let mut wans = Vec::new();
         for (i, w) in config.wans.iter().enumerate() {
@@ -204,6 +221,12 @@ impl Plan {
                 mark,
             });
         }
+        if let Some(i) = wans
+            .iter()
+            .position(|w| Some(w.mark) == config.carrier_mark)
+        {
+            bail!("kernel.carrier_mark: the mark of kernel.wans[{i}]");
+        }
         for (i, w) in wans.iter().enumerate() {
             if let Some(j) = wans[..i].iter().position(|o| {
                 o.name == w.name || o.table == w.table || o.mark == w.mark || o.dev == w.dev
@@ -224,6 +247,7 @@ impl Plan {
             priority,
             guard,
             mode: config.mode.unwrap_or_default(),
+            carrier_mark: config.carrier_mark,
         })
     }
 
@@ -268,12 +292,25 @@ impl Plan {
                 table: w.table,
             });
         }
+        if let Some(mark) = self.carrier_mark {
+            rules.push(Rule {
+                priority: self.priority + 1 + self.wans.len() as u32,
+                select: Select::Mark(mark),
+                table: MAIN,
+            });
+        }
         rules.push(Rule {
-            priority: self.priority + 1 + self.wans.len() as u32,
+            priority: self.last_priority(),
             select: Select::Any,
             table: self.aggregate,
         });
         rules
+    }
+
+    /// The priority of the last rule of the plan (`lookup AGGREGATE`).
+    pub fn last_priority(&self) -> u32 {
+        let carrier = u32::from(self.carrier_mark.is_some());
+        self.priority + 1 + self.wans.len() as u32 + carrier
     }
 
     /// The default route of each table: the table and its next hops
