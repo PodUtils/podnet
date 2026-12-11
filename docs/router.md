@@ -604,13 +604,14 @@ kernel:
   wans:
     - name: a            # letters, digits, - and _
       dev: tun0          # the interface of the WAN
-      gateway: 10.0.0.1  # optional IPv4 next hop
+      gateway: 10.0.0.1  # optional IPv4 next hop, or auto (the main table's default route by dev)
       weight: 2          # 1 to 256 in the aggregate route (default 1)
       table: 101         # optional (default 100 + position)
       mark: 1            # optional fwmark (default 1 + position)
     - name: b
       dev: tun1
   table: 200             # the aggregate table (default 200)
+  mode: weighted         # weighted (default): each healthy WAN by weight; failover: the first healthy WAN
   priority: 1000         # the priority of the first rule (default 1000; after Tailscale's rules: see below)
   masquerade: true       # a masquerade on each WAN through nf_tables (default true)
   mss_clamp: true        # clamp the TCP MSS to the route MTU (default true)
@@ -682,6 +683,43 @@ running.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
+
+### Failover
+
+`mode: failover` puts one WAN in the aggregate route: the first WAN of the file that takes flows, by the probe of
+the `health` section; when none does, the first WAN whose device exists. The order of the file is the order of
+preference, and there is never a weighted split. The weighted mode with a tunnel and the host's own uplink as WANs
+sends a share of the new flows out with the address of the host (measured with WARP and `eth0`: 8 of 16 flows);
+failover sends them by the tunnel while it is healthy.
+
+A flow keeps the WAN it started on. The table `podnet_router` gets three chains, and conntrack keeps the WAN of
+each flow in its mark: `sticky_save` (postrouting) gives the first packet of a flow with no fwmark the mark of the
+WAN that it leaves by (`oifname DEV meta mark 0 ct state new ct mark set M`); `sticky_in` (prerouting) and
+`sticky_out` (a `route` chain of output) give each later packet of the flow the mark back (`meta mark 0 ct mark M
+meta mark set M`), so the rule `fwmark M lookup T` sends it by its WAN, whatever the aggregate route holds now. A
+packet with a fwmark (tailscaled's, the probe's) is not touched.
+
+`gateway: auto` takes the next hop of a WAN from the default route of the main table by its device (a DHCP lease
+writes it there) at each write of the route. A WAN with `auto` and no such route is left out of the routes, as a
+WAN whose device is absent.
+
+```yaml
+kernel:
+  mode: failover
+  wans:
+    - name: warp
+      dev: warp0
+    - name: uplink
+      dev: eth0
+      gateway: auto
+health:
+  target: 1.1.1.1:443
+  interval: 4
+  timeout: 3
+  down_after: 3
+  up_after: 2
+  cooldown: 5
+```
 
 ### The probe of the WANs
 

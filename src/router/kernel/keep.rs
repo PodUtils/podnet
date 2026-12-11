@@ -25,9 +25,10 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 
+use super::failover::wan_hop;
 use super::watch::Watch;
 use super::{
-    check, describe, guard, ifindex, messages, new_route_request, new_rule_request, read_default,
+    check, describe, guard, messages, new_route_request, new_rule_request, read_default,
     read_rules, u32_of, NextHop, Plan, Socket, AF_INET, FRA_PRIORITY, FRA_TABLE, RTA_TABLE,
     RTM_DELROUTE, RTM_DELRULE,
 };
@@ -149,26 +150,10 @@ pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
     out
 }
 
-/// The next hops of each WAN that `routed` holds and whose device exists
-/// now; each WAN whose device exists when none of those does.
+/// The next hops of the aggregate route now ([`super::failover::aggregate_hops`]:
+/// the WANs that `routed` holds and whose device exists, by the mode).
 pub(super) fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Vec<NextHop> {
-    let present: Vec<(usize, u32)> = plan
-        .wans
-        .iter()
-        .enumerate()
-        .filter_map(|(i, w)| ifindex(&w.dev).ok().map(|x| (i, x)))
-        .collect();
-    let take = |all: bool| -> Vec<NextHop> {
-        present
-            .iter()
-            .filter(|(i, _)| all || routed.get(*i).copied().unwrap_or(true))
-            .map(|&(i, x)| (x, plan.wans[i].gateway, plan.wans[i].weight))
-            .collect()
-    };
-    match take(false) {
-        hops if hops.is_empty() => take(true),
-        hops => hops,
-    }
+    super::failover::aggregate_hops(plan, routed)
 }
 
 /// Write a default route; `ENETDOWN` (a device that is not up yet) is no
@@ -201,9 +186,11 @@ pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
     }
     for w in &plan.wans {
         // A device that is absent now: its table waits for its link message.
-        let Ok(index) = ifindex(&w.dev) else { continue };
-        if read_default(w.table)? != Some(vec![(index, w.gateway, 1)])
-            && write_route(&sock, w.table, &[(index, w.gateway, w.weight)])?
+        let Ok((index, gateway, weight)) = wan_hop(w) else {
+            continue;
+        };
+        if read_default(w.table)? != Some(vec![(index, gateway, 1)])
+            && write_route(&sock, w.table, &[(index, gateway, weight)])?
         {
             done.push(format!("table {}", w.table));
         }
