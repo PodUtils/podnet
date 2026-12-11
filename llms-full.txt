@@ -9277,6 +9277,15 @@ podnet warp tun
         each change is put back at the end.
     --keep-rp-filter
         Keep the rp_filter of the interface. Without it, podnet writes 0.
+    --mark N
+        Give each socket of the carrier (MASQUE over HTTP/2 and HTTP/3, the
+        WireGuard leg, the relay, DNS over HTTPS) the fwmark N, so that a rule
+        `fwmark N lookup main` keeps the carrier out of the TUN when the TUN is
+        a default route (the kernel mode of `podnet route` writes that rule
+        with kernel.carrier_mark). Needs CAP_NET_ADMIN.
+    --bind-dev DEV
+        Bind each socket of the carrier to the device DEV (SO_BINDTODEVICE),
+        for example the uplink eth0. Needs CAP_NET_ADMIN.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -20126,6 +20135,13 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   packets through WARP. It writes 0 to the `rp_filter` of the interface; `--keep-rp-filter` keeps the value. It does not change the routes: add routes for the
   destinations to send through WARP, and keep a route for the MASQUE endpoint
   outside the interface. The command prints examples.
+* `podnet warp tun --mark N` gives each socket of the carrier the fwmark N: the MASQUE connection (HTTP/2 and
+  HTTP/3), the WireGuard leg, the relay and DNS over HTTPS, also after a failover to another front door. A rule
+  `fwmark N lookup main` before a rule that sends all traffic into the TUN keeps the carrier on the host's route,
+  so the tunnel does not loop into itself; the kernel mode of `podnet route` writes it with `kernel.carrier_mark: N`
+  ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
+  (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
+  take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
 
 ## Sessions, relay and the registration API
 
@@ -21680,6 +21696,7 @@ kernel:
       dev: tun1
   table: 200             # the aggregate table (default 200)
   mode: weighted         # weighted (default): each healthy WAN by weight; failover: the first healthy WAN
+  carrier_mark: 51       # optional: `fwmark 51 lookup main` before the aggregate (warp tun --mark 51)
   priority: 1000         # the priority of the first rule (default 1000; after Tailscale's rules: see below)
   masquerade: true       # a masquerade on each WAN through nf_tables (default true)
   mss_clamp: true        # clamp the TCP MSS to the route MTU (default true)
@@ -21706,6 +21723,14 @@ The guards are IPv4 only: the rules, the routes, the kill switch and the table o
 IPv4, and the kernel keeps the rules of IPv6 apart. On a host with `net.ipv6.conf.all.forwarding` 1, the IPv6 of the
 clients goes out by the IPv6 routes of the host, past the WANs and the kill switch. The first apply writes a
 warning line then (T-347). Set `net.ipv6.conf.all.forwarding` to 0, or block the IPv6 of the clients.
+
+### The carrier of a tunnel
+
+A WAN that is a tunnel of this host (`podnet warp tun`) has a carrier: the sockets that carry the tunnel. The rule
+`lookup AGGREGATE` takes them too, so the tunnel loops into itself and dies (measured: the MASQUE session ended 24 s
+after `route` started; each reconnect went into `warp0`). Run the tunnel with `podnet warp tun --mark N` and give
+`carrier_mark: N`: the plan then has `fwmark N lookup main` just before the aggregate rule, and the carrier leaves by
+the host's own route. N must not be the mark of a WAN.
 
 ### Beside Tailscale
 

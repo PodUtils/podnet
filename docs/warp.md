@@ -366,6 +366,13 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   packets through WARP. It writes 0 to the `rp_filter` of the interface; `--keep-rp-filter` keeps the value. It does not change the routes: add routes for the
   destinations to send through WARP, and keep a route for the MASQUE endpoint
   outside the interface. The command prints examples.
+* `podnet warp tun --mark N` gives each socket of the carrier the fwmark N: the MASQUE connection (HTTP/2 and
+  HTTP/3), the WireGuard leg, the relay and DNS over HTTPS, also after a failover to another front door. A rule
+  `fwmark N lookup main` before a rule that sends all traffic into the TUN keeps the carrier on the host's route,
+  so the tunnel does not loop into itself; the kernel mode of `podnet route` writes it with `kernel.carrier_mark: N`
+  ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
+  (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
+  take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
 
 ## Sessions, relay and the registration API
 

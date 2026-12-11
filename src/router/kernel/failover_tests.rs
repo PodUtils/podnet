@@ -76,6 +76,48 @@ fn failover_and_auto_gateway_in_the_file() {
     assert!(format!("{err:#}").contains("gateway"), "{err:#}");
 }
 
+#[test]
+fn carrier_mark_rule_comes_before_the_aggregate() {
+    use crate::router::kernel::{Rule, Select};
+    let text = "kernel:\n  priority: 6000\n  carrier_mark: 51\n  wans:\n    - name: warp\n      dev: warp0\n";
+    let plan = Plan::new(crate::router::parse(text).unwrap().kernel.as_ref().unwrap()).unwrap();
+    assert_eq!(plan.carrier_mark, Some(51));
+    let rules = plan.rules();
+    assert_eq!(
+        rules[2..],
+        [
+            Rule {
+                priority: 6002,
+                select: Select::Mark(51),
+                table: MAIN
+            },
+            Rule {
+                priority: 6003,
+                select: Select::Any,
+                table: 200
+            },
+        ]
+    );
+    assert_eq!(plan.last_priority(), 6003);
+    // the mark of a WAN, and 0, are refused
+    for bad in ["carrier_mark: 1", "carrier_mark: 0"] {
+        let text = format!("kernel:\n  {bad}\n  wans:\n    - name: warp\n      dev: warp0\n");
+        let config = crate::router::parse(&text);
+        let err = match config {
+            Ok(c) => Plan::new(c.kernel.as_ref().unwrap()).unwrap_err(),
+            Err(e) => e,
+        };
+        assert!(
+            format!("{err:#}").contains("carrier_mark"),
+            "{bad}: {err:#}"
+        );
+    }
+    // with no carrier mark, the plan is as before
+    let text = "kernel:\n  priority: 6000\n  wans:\n    - name: warp\n      dev: warp0\n";
+    let plan = Plan::new(crate::router::parse(text).unwrap().kernel.as_ref().unwrap()).unwrap();
+    assert_eq!(plan.last_priority(), 6002);
+}
+
 const SAVE: &[&str] = &[
     "meta",
     "cmp",

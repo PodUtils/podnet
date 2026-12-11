@@ -4225,7 +4225,7 @@ mode. Add a privileged CI test that compares `ip route get` before and after.
   (src/warp/route.rs:508-538 at `9c1fc4b`) restores. src/warp/route.rs:618-629 at `9c1fc4b` (`replace_file`) uses
   `std::fs::write`; no code sets the mode. src/warp/route.rs:566-572 at `9c1fc4b` (`resolv_text`) already writes the
   marker line `# podnet warp tun --default-route: DNS through WARP`.
-- The call of `Routes::setup` is in `src/cli/cmd/warp/tun.rs:101`. The name of the instance is
+- The call of `Routes::setup` is in `src/cli/cmd/warp/tun.rs:122`. The name of the instance is
   `TUN_INSTANCE` (`src/warp/up.rs:26`), and `instances::is_alive` answers from the held lock
   (`crates/podnet-core/src/instances.rs:311`). The detached child holds the lock under that name, so the
   liveness test must be a lock on a file of its own.

@@ -258,3 +258,28 @@ fn the_help_names_each_rule_kind() {
         );
     }
 }
+
+// GitHub #1005 ask 1: the carrier's mark and device of warp tun.
+#[test]
+fn the_carrier_mark_and_device_of_warp_tun() {
+    let parse = |line: &str| Cli::try_parse_from(line.split_whitespace());
+    let cli = parse("podnet warp tun --interface warp0 --mark 51 --bind-dev eth0").unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("warp")
+    };
+    let WarpCommand::Tun { mark, bind_dev, .. } = args.command else {
+        panic!("tun")
+    };
+    assert_eq!((mark, bind_dev.as_deref()), (Some(51), Some("eth0")));
+    // 0 is no mark: a usage error of clap
+    assert!(parse("podnet warp tun --mark 0").is_err());
+    assert!(parse("podnet warp tun --mark x").is_err());
+    let cli = parse("podnet warp tun").unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("warp")
+    };
+    let WarpCommand::Tun { mark, bind_dev, .. } = args.command else {
+        panic!("tun")
+    };
+    assert_eq!((mark, bind_dev), (None, None));
+}

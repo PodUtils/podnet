@@ -11,6 +11,27 @@ use super::{WarpArgs, WarpCommand};
 #[cfg(target_os = "linux")]
 use crate::cli::signals::shutdown_signal;
 
+/// The carrier mark and device of the process (`--mark`, `--bind-dev`;
+/// GitHub #1005 ask 1): each socket of the carrier takes them
+/// (`pod_core::sockmark`). A name of the system resolver (getaddrinfo) does
+/// not: a local stub resolver (127.0.0.53) keeps it on the host.
+#[cfg(target_os = "linux")]
+pub(crate) fn carrier(mark: Option<u32>, dev: Option<&str>) -> Result<()> {
+    if let Some(mark) = mark {
+        pod_core::sockmark::set(mark)
+            .context("--mark")
+            .fault(Fault::Usage)?;
+        println!("podnet: carrier  fwmark {mark} on each socket of the carrier");
+    }
+    if let Some(dev) = dev {
+        pod_core::sockmark::set_device(dev)
+            .context("--bind-dev")
+            .fault(Fault::Usage)?;
+        println!("podnet: carrier  bound to {dev}");
+    }
+    Ok(())
+}
+
 /// `podnet warp tun`.
 pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Result<()> {
     match args.command {
