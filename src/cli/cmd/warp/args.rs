@@ -620,6 +620,18 @@ pub(crate) enum WarpCommand {
         /// Keep the rp_filter of the interface. Without it, podnet writes 0.
         #[arg(long)]
         keep_rp_filter: bool,
+        /// Give each socket of the carrier (MASQUE over HTTP/2 and HTTP/3,
+        /// the WireGuard leg, the relay, DNS over HTTPS) the fwmark N, so
+        /// that a rule `fwmark N lookup main` keeps the carrier out of the
+        /// TUN when the TUN is a default route (the kernel mode of `podnet
+        /// route` writes that rule with kernel.carrier_mark). Needs
+        /// CAP_NET_ADMIN
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        mark: Option<u32>,
+        /// Bind each socket of the carrier to the device DEV (SO_BINDTODEVICE),
+        /// for example the uplink eth0. Needs CAP_NET_ADMIN
+        #[arg(long, value_name = "DEV")]
+        bind_dev: Option<String>,
         #[command(flatten)]
         detach: DetachArgs,
     },

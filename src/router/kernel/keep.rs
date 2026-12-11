@@ -105,7 +105,7 @@ impl Monitor {
 /// The changes of a netlink batch that touch `plan`.
 pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
     let first = plan.priority;
-    let last = plan.priority + 1 + plan.wans.len() as u32;
+    let last = plan.last_priority();
     let tables = plan.tables();
     let mut out = Vec::new();
     for (kind, body) in messages(data) {
@@ -172,7 +172,7 @@ fn write_route(sock: &Socket, table: u32, hops: &[NextHop]) -> Result<bool> {
 pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
     let sock = Socket::open()?;
     let mut done = Vec::new();
-    let last = plan.priority + 1 + plan.wans.len() as u32;
+    let last = plan.last_priority();
     let have: BTreeSet<_> = read_rules(plan.priority, last)?.into_iter().collect();
     for rule in plan.rules() {
         if !have.contains(&rule) {

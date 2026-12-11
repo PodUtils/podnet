@@ -612,6 +612,7 @@ kernel:
       dev: tun1
   table: 200             # the aggregate table (default 200)
   mode: weighted         # weighted (default): each healthy WAN by weight; failover: the first healthy WAN
+  carrier_mark: 51       # optional: `fwmark 51 lookup main` before the aggregate (warp tun --mark 51)
   priority: 1000         # the priority of the first rule (default 1000; after Tailscale's rules: see below)
   masquerade: true       # a masquerade on each WAN through nf_tables (default true)
   mss_clamp: true        # clamp the TCP MSS to the route MTU (default true)
@@ -638,6 +639,14 @@ The guards are IPv4 only: the rules, the routes, the kill switch and the table o
 IPv4, and the kernel keeps the rules of IPv6 apart. On a host with `net.ipv6.conf.all.forwarding` 1, the IPv6 of the
 clients goes out by the IPv6 routes of the host, past the WANs and the kill switch. The first apply writes a
 warning line then (T-347). Set `net.ipv6.conf.all.forwarding` to 0, or block the IPv6 of the clients.
+
+### The carrier of a tunnel
+
+A WAN that is a tunnel of this host (`podnet warp tun`) has a carrier: the sockets that carry the tunnel. The rule
+`lookup AGGREGATE` takes them too, so the tunnel loops into itself and dies (measured: the MASQUE session ended 24 s
+after `route` started; each reconnect went into `warp0`). Run the tunnel with `podnet warp tun --mark N` and give
+`carrier_mark: N`: the plan then has `fwmark N lookup main` just before the aggregate rule, and the carrier leaves by
+the host's own route. N must not be the mark of a WAN.
 
 ### Beside Tailscale
 
