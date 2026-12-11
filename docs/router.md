@@ -674,6 +674,12 @@ s, for a lost message. A line names what it wrote:
 podnet: route  kernel  rules 1000 1001 1002 deleted, routes of tables 100 200 deleted: wrote again rule 1000, rule 1001, rule 1002, table 100, table 200, kill switch
 ```
 
+A WAN device that is made again gets its routes again. `podnet warp tun` restarted makes its TUN again with a new
+ifindex; the kernel deletes the routes of the old device. The router also listens to the link messages: when the
+device of a WAN comes or goes, it reads the kernel again and writes the routes for the new device. While the device
+is absent or down, the WAN is out of the routes, and the kill switch holds the aggregate table; the router keeps
+running.
+
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
 
