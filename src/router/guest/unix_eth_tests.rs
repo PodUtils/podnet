@@ -212,3 +212,11 @@ fn unix_eth_answers_arp_and_opens_a_published_port() {
     assert!(!task.is_finished());
     task.abort();
 }
+
+#[test]
+fn the_default_tcp_buffer_grows_with_the_mtu() {
+    use super::default_tcp_buffer;
+    assert_eq!(default_tcp_buffer(1500), 64 * 1024);
+    assert_eq!(default_tcp_buffer(9000), 144_000);
+    assert_eq!(default_tcp_buffer(65520), 1024 * 1024);
+}

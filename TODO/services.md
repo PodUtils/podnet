@@ -3426,3 +3426,97 @@ both (`--seqpacket`, `-t 127.0.0.1/2022:22`); that guest needs both.
 cargo test --lib router::guest
 ```
 
+
+# T-857: route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame
+
+**Source:** the owner, 2026-12-18: a comment on the pull request of T-856 (an integration run in a cloud container).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After each boot of the guest, the first SSH through `publish` (the loopback of the host to port 22 of the guest)
+answered after 13 s, 31 s and 19 s; with passt, on the same image, after 4 to 8 s. On a `unix-eth:` wire the router
+learns the MAC address of the guest from its frames. A SYN to a guest with no known MAC address became one ARP
+request, and the SYN was lost; the next try came with the backoff of the stack (1, 3, 7, 15 s).
+
+## Premise
+
+- Read: `Frames::frame` (`src/router/guest/veth.rs`) and the writer of the pump (`src/router/guest/pump.rs`).
+- Not measured before the change: the time on a local host.
+
+## Approach
+
+1. A packet to a guest address with no known MAC address waits in a bounded queue of the wire (32 packets, 30 s).
+2. The wire asks ARP at once and each 200 ms while packets wait; the writer of the pump makes a pass each 20 ms.
+3. When the wire knows the MAC address (the ARP reply, or any frame of the guest), the packets that wait go at once.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::unix_eth
+```
+
+# T-858: route: the default TCP buffer of a guest grows with the MTU
+
+**Source:** the owner, 2026-12-18: an issue that the pull request of T-856 opened (the TCP buffer of a guest wire).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The stack of a guest wire has TCP buffers of 64 KiB. At MTU 65520 that is one segment: a Linux guest delays the ACK
+of a lone segment, and a download falls to 2.6 to 5 MB/s. With 1 MiB: 48 to 83 MB/s (T-856).
+
+## Premise
+
+- Read: `StackConfig::tcp_buffer` of `pod-netstack`; the guest key `tcp_buffer` (T-856).
+- Measured: T-856 (MTU 1500, 9000 and 65520 with 64 KiB, 256 KiB and 1 MiB).
+
+## Approach
+
+The default is 16 times the MTU, from 64 KiB to 1 MiB: 64 KiB at MTU 1500 (no change), 144000 at 9000, 1 MiB at 65520.
+The key `tcp_buffer` stays.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::unix_eth
+```
+
+# T-859: route: the frames of a guest wire with one copy less in each direction
+
+**Source:** the owner, 2026-12-18: the tuning of the `unix-eth:` wire after T-856.
+**Category:** chore
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A frame to the guest was a new buffer: the Ethernet header and a copy of the packet. A frame of the guest went through
+`take_frame`, which copied the packet into a new buffer, and then into the buffer of the read.
+
+## Premise
+
+- Read: `PacketFd::send` and `PacketFd::read_now` (`src/router/guest/wire.rs`), `Frames::take`.
+- Measured: the CPU of the router for each GiB, before and after, on one host.
+
+## Approach
+
+1. A frame to the guest goes with `sendmsg` and two parts: the header and the packet. No copy of the packet.
+2. An IPv4 frame of the guest is copied once, into the buffer of the read, with the rules of `take_frame`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+

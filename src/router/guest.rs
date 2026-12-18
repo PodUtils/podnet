@@ -74,6 +74,14 @@ pub const MAX_FLOWS: usize = 2048;
 pub const DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The MTU of a guest wire when the file gives none.
 pub const DEFAULT_MTU: usize = 1500;
+/// The TCP buffers of the stack of a guest when the file gives none: 16
+/// segments of the MTU, from 64 KiB to 1 MiB (T-858). A buffer
+/// of a few segments stops a flow at each delayed ACK of the guest: at MTU
+/// 65520, 64 KiB is one segment.
+pub fn default_tcp_buffer(mtu: usize) -> usize {
+    (16 * mtu).clamp(64 * 1024, 1024 * 1024)
+}
+
 /// The largest MTU of a `unix-eth:` wire (the default MTU of passt and of
 /// UML guests); 9000 for the other wires.
 pub const MAX_MTU_ETH: usize = 65520;
@@ -103,8 +111,9 @@ pub struct GuestConfig {
     #[serde(default)]
     pub mtu: Option<usize>,
     /// The bytes of the send and of the receive buffer of each TCP flow of
-    /// the stack (default 64 KiB). A large MTU wants more: the buffer holds
-    /// few segments, and the guest delays the ACK of a lone segment.
+    /// the stack (default [`default_tcp_buffer`] of the MTU). A large MTU
+    /// wants more: the buffer holds few segments, and the guest delays the
+    /// ACK of a lone segment.
     #[serde(default)]
     pub tcp_buffer: Option<usize>,
     /// The TCP flows of the guest at one time (default 2048).

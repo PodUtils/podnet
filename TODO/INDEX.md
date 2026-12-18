@@ -858,3 +858,6 @@ M8 Overlays, M9 Later.
 | [T-854](fixes.md) | P3 | S | M5 | defect | open | tunnel: an unreachable service URL waits 184 s before exit 69 |
 | [T-855](fixes.md) | P3 | S | M5 | defect | open | relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication |
 | [T-856](services.md) | P2 | M | M6 | feature | partial | route: a unix-eth guest wire (Ethernet frames over SOCK_SEQPACKET) and published ports, for a User-Mode Linux guest |
+| [T-857](services.md) | P2 | S | M6 | defect | open | route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame |
+| [T-858](services.md) | P2 | S | M6 | feature | open | route: the default TCP buffer of a guest grows with the MTU |
+| [T-859](services.md) | P3 | S | M6 | chore | open | route: the frames of a guest wire with one copy less in each direction |
