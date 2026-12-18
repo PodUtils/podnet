@@ -32,6 +32,10 @@ use crate::network::{Class, Connected, Failure, Stage};
 const RELEASED_TTL: Duration = Duration::from_secs(30);
 /// The time that the listener of an idle port stays.
 const PORT_IDLE: Duration = Duration::from_secs(5);
+/// The buffer of each direction of the copy of a flow (T-859). The default
+/// of tokio (8 KiB) makes eight reads and eight messages to the stack for
+/// each segment of 64 KiB.
+pub(super) const COPY_BUFFER: usize = 64 * 1024;
 
 type Dialed = (SynKey, Result<Connected, Failure>);
 
@@ -326,7 +330,14 @@ async fn flow(
             return;
         }
     };
-    match tokio::io::copy_bidirectional(&mut stream, &mut upstream.io).await {
+    match tokio::io::copy_bidirectional_with_sizes(
+        &mut stream,
+        &mut upstream.io,
+        COPY_BUFFER,
+        COPY_BUFFER,
+    )
+    .await
+    {
         // The drop of the stream sends each queued byte, then the FIN.
         Ok(_) => {}
         // The guest reset the flow, or the upstream failed: reset the guest.

@@ -302,6 +302,7 @@ pub async fn serve_on(
         wire: WireSpec::Held(format!("wg:{label}")),
         net: file.net,
         mtu: file.mtu,
+        tcp_buffer: None,
         via: way.dial.label(),
         rules: None,
         dial: way.dial.clone(),
@@ -314,6 +315,7 @@ pub async fn serve_on(
             file.limits,
         ),
         resolve: Default::default(),
+        publish: Vec::new(),
     });
     let (ours, theirs) = seqpacket_pair()?;
     let wire = Arc::new(PacketFd::new(ours)?);
