@@ -3434,7 +3434,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3460,6 +3460,17 @@ request, and the SYN was lost; the next try came with the backoff of the stack (
 cargo test --lib router::guest::unix_eth
 ```
 
+## Done
+
+2026-12-18, commit ebeaa510. `src/router/guest/veth.rs` (`Route`, the queue of held packets, `Frames::resolve`),
+`src/router/guest/wire.rs` (`PacketFd::resolve`), `src/router/guest/pump.rs` (a pass each 20 ms in the writer),
+`docs/router.md`. Tests: `point_to_point_frames_hold_a_packet_until_the_guest_answers` and
+`unix_eth_holds_the_first_syn_until_the_guest_answers_arp` (the held SYN reaches the guest less than 300 ms after its
+ARP reply, before the first retransmission). Measured on one host, the first SSH through `publish` after each boot, the
+time after sshd started: 1.0 to 1.3 s before, 0.3 to 0.6 s after, passt 0.9 to 2.1 s (with a guest network that comes
+up 8 s late: 1.26 to 1.30 s, 0.30 to 0.35 s, 0.98 to 2.12 s). In a cloud container (`setup.sh restart`): 4.0 to 4.6 s
+before, 1.6 to 1.7 s after, passt 2.5 to 7.2 s; after a crash of the kernel: 3.6 to 4.5 s, 1.9 to 3.3 s, 3.7 to 6.8 s.
+
 # T-858: route: the default TCP buffer of a guest grows with the MTU
 
 **Source:** the owner, 2026-12-18: an issue that the pull request of T-856 opened (the TCP buffer of a guest wire).
@@ -3467,7 +3478,7 @@ cargo test --lib router::guest::unix_eth
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3481,7 +3492,8 @@ of a lone segment, and a download falls to 2.6 to 5 MB/s. With 1 MiB: 48 to 83 M
 
 ## Approach
 
-The default is 16 times the MTU, from 64 KiB to 1 MiB: 64 KiB at MTU 1500 (no change), 144000 at 9000, 1 MiB at 65520.
+The default is 16 times the MTU, from 64 KiB to 1 MiB: 64 KiB at MTU 1500 (no change), 144000 at 9000, 1048320 at
+65520.
 The key `tcp_buffer` stays.
 
 ## Prove
@@ -3490,6 +3502,13 @@ The key `tcp_buffer` stays.
 cargo test --lib router::guest::unix_eth
 ```
 
+## Done
+
+2026-12-18, commit 40c2067e. `src/router/guest.rs` (`default_tcp_buffer`), `src/router/guest/pump.rs`,
+`docs/router.md`. Test: `the_default_tcp_buffer_grows_with_the_mtu`. Measured on one host (256 MiB of a local source):
+MTU 65520 with the default (1048320) 920 to 1252 MB/s, with 64 KiB 1.9 to 48.5 MB/s; MTU 9000 with the default (144000)
+164 to 420 MB/s, with 64 KiB 223 to 278 MB/s.
+
 # T-859: route: the frames of a guest wire with one copy less in each direction
 
 **Source:** the owner, 2026-12-18: the tuning of the `unix-eth:` wire after T-856.
@@ -3497,7 +3516,7 @@ cargo test --lib router::guest::unix_eth
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3520,3 +3539,11 @@ A frame to the guest was a new buffer: the Ethernet header and a copy of the pac
 cargo test --lib router::guest
 ```
 
+## Done
+
+2026-12-18, commits ebeaa510 and 5039a1c7. `src/router/guest/wire.rs` (`send_parts`: `sendmsg` with the header
+and the packet apart), `src/router/guest/veth.rs` (one copy of an IPv4 frame of the guest), `src/router/guest/tcp.rs`
+and `publish.rs` (`COPY_BUFFER`, 64 KiB). Measured on one host (4 GiB of a local source through the router): 513 to
+557 MB/s and 3.5 to 3.8 CPU s/GiB before; 683 to 800 MB/s and 2.5 to 3.1 CPU s/GiB with one copy less; 1352 to
+2602 MB/s and 0.70 to 0.79 CPU s/GiB with the buffers of 64 KiB. passt with an SSH forward to the same proxy: 527 to
+606 MB/s.

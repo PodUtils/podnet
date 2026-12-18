@@ -265,7 +265,8 @@ fn the_default_tcp_buffer_grows_with_the_mtu() {
     use super::default_tcp_buffer;
     assert_eq!(default_tcp_buffer(1500), 64 * 1024);
     assert_eq!(default_tcp_buffer(9000), 144_000);
-    assert_eq!(default_tcp_buffer(65520), 1024 * 1024);
+    assert_eq!(default_tcp_buffer(65520), 16 * 65520);
+    assert_eq!(default_tcp_buffer(1 << 20), 1024 * 1024);
 }
 
 /// The first connection to a published port of a guest that has sent no
@@ -306,7 +307,16 @@ fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let guest = guest.expect("the guest connects");
-    let _host = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    // The pump binds the published port when it starts.
+    let mut host = None;
+    for _ in 0..100 {
+        if let Ok(stream) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            host = Some(stream);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _host = host.expect("the published port");
 
     // The guest is not up: it gets ARP requests for its address, and no SYN.
     let start = Instant::now();
@@ -315,7 +325,11 @@ fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
         let Some(frame) = recv(&guest, Duration::from_millis(100)) else {
             continue;
         };
-        assert_eq!(&frame[12..14], &[0x08, 0x06], "only ARP while the MAC is not known");
+        assert_eq!(
+            &frame[12..14],
+            &[0x08, 0x06],
+            "only ARP while the MAC is not known"
+        );
         assert_eq!(&frame[20..22], &[0, 1]);
         assert_eq!(&frame[38..42], &GUEST.octets());
         asks += 1;
@@ -339,7 +353,10 @@ fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
         }
     };
     assert!(answered.elapsed() < Duration::from_millis(300));
-    assert!(start.elapsed() < Duration::from_millis(990), "before a retransmission");
+    assert!(
+        start.elapsed() < Duration::from_millis(990),
+        "before a retransmission"
+    );
     assert_eq!(&syn[0..6], &GUEST_MAC);
     let ip = &syn[14..];
     let ihl = usize::from(ip[0] & 0x0f) * 4;

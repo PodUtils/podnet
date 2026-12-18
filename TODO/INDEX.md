@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**812 entries: 8 open, 5 partial, 15 blocked, 784 done.**
+**815 entries: 8 open, 5 partial, 15 blocked, 787 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 105 | 108 |
-| P2 | 5 | 3 | 6 | 393 | 407 |
-| P3 | 3 | 1 | 7 | 285 | 296 |
-| **All** | 8 | 5 | 15 | 784 | 812 |
+| P2 | 5 | 3 | 6 | 395 | 409 |
+| P3 | 3 | 1 | 7 | 286 | 297 |
+| **All** | 8 | 5 | 15 | 787 | 815 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -858,6 +858,6 @@ M8 Overlays, M9 Later.
 | [T-854](fixes.md) | P3 | S | M5 | defect | open | tunnel: an unreachable service URL waits 184 s before exit 69 |
 | [T-855](fixes.md) | P3 | S | M5 | defect | open | relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication |
 | [T-856](services.md) | P2 | M | M6 | feature | partial | route: a unix-eth guest wire (Ethernet frames over SOCK_SEQPACKET) and published ports, for a User-Mode Linux guest |
-| [T-857](services.md) | P2 | S | M6 | defect | open | route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame |
-| [T-858](services.md) | P2 | S | M6 | feature | open | route: the default TCP buffer of a guest grows with the MTU |
-| [T-859](services.md) | P3 | S | M6 | chore | open | route: the frames of a guest wire with one copy less in each direction |
+| [T-857](services.md) | P2 | S | M6 | defect | done | route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame |
+| [T-858](services.md) | P2 | S | M6 | feature | done | route: the default TCP buffer of a guest grows with the MTU |
+| [T-859](services.md) | P3 | S | M6 | chore | done | route: the frames of a guest wire with one copy less in each direction |

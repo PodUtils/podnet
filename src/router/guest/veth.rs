@@ -264,7 +264,10 @@ impl Frames {
             entry.packets.pop_front();
         }
         entry.packets.push_back((packet.to_vec(), now));
-        if entry.asked.is_some_and(|at| now.saturating_duration_since(at) < ASK_EVERY) {
+        if entry
+            .asked
+            .is_some_and(|at| now.saturating_duration_since(at) < ASK_EVERY)
+        {
             return Route::Held(None);
         }
         entry.asked = Some(now);
@@ -301,7 +304,10 @@ impl Frames {
                 }
                 return false;
             }
-            if entry.asked.is_none_or(|at| now.saturating_duration_since(at) >= ASK_EVERY) {
+            if entry
+                .asked
+                .is_none_or(|at| now.saturating_duration_since(at) >= ASK_EVERY)
+            {
                 entry.asked = Some(now);
                 out.push(arp_request(self.net.gateway(), *ip));
             }
@@ -312,7 +318,12 @@ impl Frames {
 
     /// True when packets wait for the MAC address of a guest.
     pub fn holds(&self) -> bool {
-        self.ask && !self.held.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+        self.ask
+            && !self
+                .held
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
     }
 }
 

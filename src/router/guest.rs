@@ -75,7 +75,7 @@ pub const DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The MTU of a guest wire when the file gives none.
 pub const DEFAULT_MTU: usize = 1500;
 /// The TCP buffers of the stack of a guest when the file gives none: 16
-/// segments of the MTU, from 64 KiB to 1 MiB (T-858). A buffer
+/// segments of the MTU, from 64 KiB to 1 MiB (T-858): 1048320 at MTU 65520. A buffer
 /// of a few segments stops a flow at each delayed ACK of the guest: at MTU
 /// 65520, 64 KiB is one segment.
 pub fn default_tcp_buffer(mtu: usize) -> usize {

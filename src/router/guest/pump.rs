@@ -81,7 +81,9 @@ impl Pump {
             ..StackConfig::default()
         };
         let config = StackConfig {
-            tcp_buffer: guest.tcp_buffer.unwrap_or(super::default_tcp_buffer(guest.mtu)),
+            tcp_buffer: guest
+                .tcp_buffer
+                .unwrap_or(super::default_tcp_buffer(guest.mtu)),
             ..config
         };
         let stack = NetStack::over_link(config);
