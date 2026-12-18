@@ -162,9 +162,14 @@ impl Pump {
             let mut host = host;
             if stream.established().await.is_ok() {
                 let _ = host.set_nodelay(true);
-                if tokio::io::copy_bidirectional(&mut host, &mut stream)
-                    .await
-                    .is_err()
+                if tokio::io::copy_bidirectional_with_sizes(
+                    &mut host,
+                    &mut stream,
+                    super::tcp::COPY_BUFFER,
+                    super::tcp::COPY_BUFFER,
+                )
+                .await
+                .is_err()
                 {
                     stream.abort();
                 }
