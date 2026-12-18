@@ -3379,3 +3379,50 @@ proxy as a RST. `network_spec_the_table_has_one_row_for_each_scheme` (the row an
 `cargo test --lib networks::`: 91 passed; `cargo test --bin podnet`: 105 passed, 1 ignored. fmt, clippy with
 `-D warnings`, `cargo doc` with `-D warnings`, `scripts/check-size.py`, `scripts/check-layers.py` and
 `scripts/doc-commands.py --check`: clean. Not measured: a run of the binary with a real `HTTPS_PROXY`.
+
+# T-856: route: a unix-eth guest wire (Ethernet frames over SOCK_SEQPACKET) and published ports, for a User-Mode Linux guest
+
+**Source:** the owner, 2026-12-18: podnet route as the network of a User-Mode Linux guest of an out-of-tree VM kit, in place of passt.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+The vector driver of User-Mode Linux (`vec0:transport=bess,dst=PATH`) connects to a `SOCK_SEQPACKET` socket and sends
+one Ethernet frame in each message. The `unix:` wire of the router carries one IPv4 packet in each message. The veth wire
+has the translation (T-174, T-248: ARP for the gateway, the MAC table, the strip of the header), but the `unix:` wire does
+not. Also, the host cannot reach a port of a guest: `host_gateway` goes from the guest to the host only. passt gives
+both (`--seqpacket`, `-t 127.0.0.1/2022:22`); that guest needs both.
+
+## Premise
+
+- Read: `src/router/guest/wire.rs` (the `unix:` listener), `src/router/guest/veth.rs` (`Frames`), `pod_hold::netns`
+  (`take_frame`, `frame_for`, `arp_reply`), `pod_netstack::NetStack::connect`, the kit's setup script
+  (passt and the UML command line; the guest is static 192.168.127.2/24, gateway and resolver 192.168.127.1, MTU 65520).
+- Measured (a WSL host and a cloud container with an HTTP proxy only, 2026-12-18): a UML guest (podos Ubuntu image, uml-inproc kernel) boots on
+  the wire with `setup.sh` unchanged (a kit whose `passt` starts `podnet route`). Kernel boot to SSH 3 to 4 s. github
+  with no proxy settings in the guest: 200. 50 MB through the proxy: median 66 MB/s (passt with an SSH forward to the
+  proxy on the same host: 80 MB/s); a release CDN: 14 MB/s for both. SSH through `publish` 127.0.0.1:2022: 0.25 to
+  0.3 s. The default blocks refuse the private, link-local, CGNAT and metadata nets and the proxy by its address.
+- Measured: at MTU 65520 the TCP buffer of 64 KiB holds one segment, the guest delays its ACK, and a download falls to
+  2.6 to 5 MB/s. A buffer of 1 MiB gives 48 to 83 MB/s.
+- Not measured: the engines `smp` and `one`, a fork, a soak of more than 15 minutes, `--add-guest` with the new keys.
+
+## Approach
+
+1. `unix-eth:/PATH`: the listener of `unix:`; each connection gets `Frames::point_to_point`. A read of 0 ends the session.
+2. On a wire with one peer, a packet to a guest address with no MAC address becomes an ARP request, and the ARP reply
+   teaches the MAC address. A Linux guest drops a TCP segment to the broadcast address, so a flood does not work.
+3. `publish: HOST:PORT=A.B.C.D:PORT`: a TCP listener of the host; the router opens each connection into the guest from
+   the gateway with `NetStack::connect`. The packets of the guest for that tuple pass the screen.
+4. MTU to 65520 on `unix-eth:`; the guest key `tcp_buffer`. Next: a default of `tcp_buffer` that grows with the MTU.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+

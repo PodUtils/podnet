@@ -16,7 +16,7 @@ use tokio::time::MissedTickBehavior;
 
 use super::policy::Policy;
 use super::wire::{Listener, Opened, PacketFd, PACKET_MAX};
-use super::{tcp, udp, RouterGuest};
+use super::{publish, tcp, udp, RouterGuest};
 
 /// The addresses of a TCP connection of the guest: (source, source port,
 /// destination, destination port).
@@ -48,6 +48,7 @@ pub struct Pump {
     pub(super) link_out: PacketQueue,
     pub(super) tcp: tcp::State,
     pub(super) udp: udp::State,
+    pub(super) publish: publish::State,
 }
 
 impl Pump {
@@ -76,6 +77,13 @@ impl Pump {
             checksum,
             ..StackConfig::default()
         };
+        let config = match guest.tcp_buffer {
+            Some(tcp_buffer) => StackConfig {
+                tcp_buffer,
+                ..config
+            },
+            None => config,
+        };
         let stack = NetStack::over_link(config);
         Ok(Pump {
             link_in: stack.link_in(),
@@ -83,6 +91,7 @@ impl Pump {
             stack,
             tcp: tcp::State::new(),
             udp: udp::State::new(),
+            publish: publish::State::new(),
             guest,
             policy,
         })
@@ -90,6 +99,7 @@ impl Pump {
 
     /// Serve the wire until it fails.
     pub async fn run(mut self, opened: Opened) -> Result<()> {
+        self.bind_published().await?;
         match opened {
             Opened::Packets(fd) => {
                 self.session(Arc::new(PacketFd::new(fd)?), None).await?;
@@ -101,8 +111,12 @@ impl Pump {
                 self.session(Arc::new(io), None).await?;
                 bail!("the wire {} closed", self.guest.wire)
             }
-            Opened::Listener(fd) => {
-                let listener = Listener::new(fd)?;
+            Opened::Listener(_) | Opened::FrameListener(_) => {
+                let listener = match opened {
+                    Opened::FrameListener(fd) => Listener::frames(fd, self.guest.net)?,
+                    Opened::Listener(fd) => Listener::new(fd)?,
+                    _ => unreachable!(),
+                };
                 let mut io = listener.accept().await?;
                 loop {
                     // A new connection replaces the old one.
@@ -158,6 +172,7 @@ impl Pump {
                 biased;
                 Some(done) = self.tcp.dials.recv() => self.dial_done(done).await,
                 Some(stream) = self.tcp.accepted.recv() => self.accept(stream),
+                Some((host, to)) = self.publish.rx.recv() => self.published(host, to).await,
                 _ = tick.tick() => self.housekeeping(),
                 next = next_guest(listener) => return next.map(Some),
                 // The stack has no wait for room: a full queue stops the
@@ -174,6 +189,10 @@ impl Pump {
     }
 
     async fn packet(&mut self, packet: Vec<u8>) {
+        if self.carries_published(&packet) {
+            self.link_in.push(packet);
+            return;
+        }
         match screen(&self.guest, &self.policy, &packet) {
             Verdict::Drop => self.guest.stats.add(&self.guest.stats.dropped),
             Verdict::Pass => {
@@ -256,7 +275,7 @@ pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
 }
 
 /// A task that stops when this value drops.
-struct Abort(tokio::task::JoinHandle<()>);
+pub(super) struct Abort(pub(super) tokio::task::JoinHandle<()>);
 
 impl Drop for Abort {
     fn drop(&mut self) {

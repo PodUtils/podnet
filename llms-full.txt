@@ -21198,7 +21198,7 @@ or a group, as it does for a door.
 
 ```yaml
 guests:
-  - wire: unix:/run/g.sock    # unix:/PATH, tun:NAME or veth:NAME
+  - wire: unix:/run/g.sock    # unix:/PATH, unix-eth:/PATH, tun:NAME or veth:NAME
     name: b1                  # optional: the name of the guest (the id of a box)
     net: 10.66.0.0/24         # the guest net
     via: egress               # a network or a group of the file
@@ -21219,15 +21219,17 @@ guests:
     default_blocks: true      # optional
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
+    publish:                  # optional: TCP ports of the guest that the host reaches
+      - 127.0.0.1:2022=10.66.0.2:22
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `wire` | `unix:/PATH`: the router listens on a `SOCK_SEQPACKET` socket (mode 0600). Each message is one IPv4 packet. One guest is connected at a time; a new connection replaces the old one. Each guest has its own socket: two guests cannot have the same wire. `tun:NAME`: the router opens the TUN device `NAME`, which must exist or be allowed (`CAP_NET_ADMIN`). The operator sets its address and routes. `veth:NAME`: the router reads the Ethernet frames of the interface `NAME` (needs `CAP_NET_RAW` and `CAP_NET_ADMIN`). See below. |
+| `wire` | `unix:/PATH`: the router listens on a `SOCK_SEQPACKET` socket (mode 0600). Each message is one IPv4 packet. `unix-eth:/PATH`: the same socket, but each message is one Ethernet frame (below). One guest is connected at a time; a new connection replaces the old one. Each guest has its own socket: two guests cannot have the same wire. `tun:NAME`: the router opens the TUN device `NAME`, which must exist or be allowed (`CAP_NET_ADMIN`). The operator sets its address and routes. `veth:NAME`: the router reads the Ethernet frames of the interface `NAME` (needs `CAP_NET_RAW` and `CAP_NET_ADMIN`). See below. |
 | `name` | Optional: 1 to 64 letters, digits, `-` and `_`. `--remove-guest NAME` names the guest with it. Two guests cannot have the same name. |
 | `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
 | `via`, `rules`, `allow_shadowed_rules` | As for a door. |
-| `mtu` | The MTU of the wire. Default 1500. Set it to the MTU of the guest. |
+| `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
 | `egress` | `open` or `restricted`. Default: `restricted` when the guest has `allow_domains` or `allow_cidrs`, else `open`. A restricted guest reaches only the names of `allow_domains` and the nets of `allow_cidrs`; `open` with an allow list is an error. |
 | `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
@@ -21235,6 +21237,7 @@ guests:
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
 | `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
+| `publish` | A list of `HOST:PORT=A.B.C.D:PORT`: the router listens on the TCP address `HOST:PORT` of the host and opens each connection into the guest, to `A.B.C.D:PORT`, from the address of the router (below). |
 | `source_flows`, `source_udp_flows` | The share of one source address of the net (T-345): its TCP flows and its UDP flows at one time. Default: `flows` and `udp_flows`. A new flow over the share is refused and counted (`share_refused`). The log gets one line for each address in each 10 s. |
 
 * The router drops a packet whose source is outside `net`, whose destination is in `net` (except the address of
@@ -21348,6 +21351,37 @@ guests:
   process (`--proxy`, `HTTPS_PROXY`, `ALL_PROXY`).
 * A UDP flow of the guest needs a network that carries UDP. An HTTP or SOCKS5 proxy does not: use TCP in the
   guest (an HTTP/3 client goes back to TCP).
+
+### The unix-eth wire
+
+`unix-eth:/PATH` is a `SOCK_SEQPACKET` socket of Ethernet frames, one frame in each message: the `bess` transport of
+the vector driver of User-Mode Linux (`vec0:transport=bess,dst=/PATH,mac=...,mtu=...`), the peer that passt's
+`--seqpacket` serves. The router listens, the guest connects; a new connection replaces the old one and gets a new
+table of MAC addresses. The frames are those of the veth wire (below): the router answers ARP for its address (the
+first host of `net`), learns the MAC address of the guest from its frames, strips the Ethernet header and its padding,
+and drops each frame that is not IPv4 or ARP for the gateway, its own frames and frames over the MTU. One guest sits at
+the far end: a packet to a guest address whose MAC address the router does not know becomes an ARP request for that
+address, and the reply of the guest teaches its MAC address (the first SYN of a published port can be lost so; the
+stack sends it again). The guest has a static address in `net` with the router as its gateway and its resolver (there
+is no DHCP):
+
+```yaml
+guests:
+  - wire: unix-eth:/run/vm/net.sock
+    net: 192.168.127.0/24       # the guest is 192.168.127.2, the router 192.168.127.1
+    via: proxy
+    mtu: 65520
+    dns: fake
+    publish:
+      - 127.0.0.1:2022=192.168.127.2:22
+```
+
+### Published ports
+
+Each entry of `publish` is a TCP listener of the host. The router opens each connection into the guest from its own
+address and a port of the dynamic range, and copies the bytes both ways. The packets of the guest for that flow pass the
+screen of the wire; each other packet to the address of the router stays dropped. A guest that does not answer ends the
+flow at the timeout of the stack. `--status` shows the entries as `publish`.
 
 ### The veth wire
 
