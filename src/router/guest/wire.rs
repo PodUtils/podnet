@@ -17,7 +17,7 @@ use std::str::FromStr;
 use anyhow::{bail, Context, Result};
 use tokio::io::unix::AsyncFd;
 
-use super::veth::{Frames, Take};
+use super::veth::{Frames, Route, Take};
 
 /// The longest packet that a read takes.
 pub const PACKET_MAX: usize = 65536;
@@ -354,40 +354,79 @@ impl PacketFd {
 
     /// Write one packet. A packet that the peer's queue cannot hold waits for
     /// room. On a `veth:` wire, a packet to a guest address with no MAC
-    /// address goes nowhere.
+    /// address goes nowhere; on a `unix-eth:` wire it waits for the MAC
+    /// address ([`Frames::route`], [`PacketFd::resolve`]). The Ethernet
+    /// header goes as a second part of the same message: the packet is not
+    /// copied.
     pub async fn send(&self, packet: &[u8]) -> io::Result<()> {
-        let framed;
-        let packet = match &self.frames {
-            None => packet,
-            Some(frames) => match frames.frame(packet) {
-                Some(frame) => {
-                    framed = frame;
-                    &framed[..]
-                }
-                None => return Ok(()),
-            },
+        let Some(frames) = &self.frames else {
+            return self.send_parts(&[packet]).await;
         };
+        match frames.route(packet, std::time::Instant::now()) {
+            Route::Header(header) => self.send_parts(&[&header, packet]).await,
+            Route::Held(Some(ask)) => self.send_parts(&[&ask]).await,
+            Route::Held(None) | Route::Drop => Ok(()),
+        }
+    }
+
+    /// Send the frames of the packets that waited for the MAC address of
+    /// their guest, and the ARP requests that are due. Call it each few tens
+    /// of milliseconds.
+    pub async fn resolve(&self) -> io::Result<()> {
+        let Some(frames) = &self.frames else {
+            return Ok(());
+        };
+        if !frames.holds() {
+            return Ok(());
+        }
+        for frame in frames.resolve(std::time::Instant::now()) {
+            self.send_parts(&[&frame]).await?;
+        }
+        Ok(())
+    }
+
+    /// Write `parts` (one or two) as one message: one packet, or one frame
+    /// with its header apart.
+    async fn send_parts(&self, parts: &[&[u8]]) -> io::Result<()> {
         loop {
             let mut ready = self.fd.writable().await?;
-            let fd = self.fd.as_raw_fd();
-            // SAFETY: `packet` is a valid buffer of its length.
-            let n = unsafe {
-                match self.socket {
-                    true => {
-                        libc::send(fd, packet.as_ptr().cast(), packet.len(), libc::MSG_NOSIGNAL)
-                    }
-                    false => libc::write(fd, packet.as_ptr().cast(), packet.len()),
+            match self.write_parts(parts) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => ready.clear_ready(),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// One try of [`PacketFd::send_parts`], with no wait.
+    fn write_parts(&self, parts: &[&[u8]]) -> io::Result<()> {
+        let mut iov = [libc::iovec {
+            iov_base: std::ptr::null_mut(),
+            iov_len: 0,
+        }; 2];
+        let count = parts.len().min(iov.len());
+        for (slot, part) in iov.iter_mut().zip(parts) {
+            slot.iov_base = part.as_ptr() as *mut libc::c_void;
+            slot.iov_len = part.len();
+        }
+        let fd = self.fd.as_raw_fd();
+        // SAFETY: each iovec points to a part that lives for the call; a
+        // zeroed msghdr is valid.
+        let n = unsafe {
+            match self.socket {
+                true => {
+                    let mut msg: libc::msghdr = std::mem::zeroed();
+                    msg.msg_iov = iov.as_mut_ptr();
+                    msg.msg_iovlen = count as _;
+                    libc::sendmsg(fd, &msg, libc::MSG_NOSIGNAL)
                 }
-            };
-            if n >= 0 {
-                return Ok(());
+                false => libc::writev(fd, iov.as_ptr(), count as libc::c_int),
             }
-            let e = io::Error::last_os_error();
-            match e.kind() {
-                io::ErrorKind::WouldBlock => ready.clear_ready(),
-                io::ErrorKind::Interrupted => {}
-                _ => return Err(e),
-            }
+        };
+        match n {
+            0.. => Ok(()),
+            _ => Err(io::Error::last_os_error()),
         }
     }
 }

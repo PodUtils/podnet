@@ -293,9 +293,10 @@ the vector driver of User-Mode Linux (`vec0:transport=bess,dst=/PATH,mac=...,mtu
 table of MAC addresses. The frames are those of the veth wire (below): the router answers ARP for its address (the
 first host of `net`), learns the MAC address of the guest from its frames, strips the Ethernet header and its padding,
 and drops each frame that is not IPv4 or ARP for the gateway, its own frames and frames over the MTU. One guest sits at
-the far end: a packet to a guest address whose MAC address the router does not know becomes an ARP request for that
-address, and the reply of the guest teaches its MAC address (the first SYN of a published port can be lost so; the
-stack sends it again). The guest has a static address in `net` with the router as its gateway and its resolver (there
+the far end: a packet to a guest address whose MAC address the router does not know waits (32 packets, 30 s), and the
+router asks ARP for that address at once and each 200 ms. The reply of the guest (or any frame of it) teaches its MAC
+address, and the packets that wait go at once. So the first SYN of a published port reaches a guest that boots as soon
+as its interface is up. The guest has a static address in `net` with the router as its gateway and its resolver (there
 is no DHCP):
 
 ```yaml

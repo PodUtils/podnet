@@ -25,6 +25,9 @@ pub type SynKey = (Ipv4Addr, u16, Ipv4Addr, u16);
 /// The time between two passes of the housekeeping, and the longest time
 /// that a full queue of the stack stops the read of the wire.
 const TICK: Duration = Duration::from_millis(50);
+/// The time between two passes over the packets that wait for the MAC
+/// address of a guest.
+const RESOLVE_TICK: Duration = Duration::from_millis(20);
 
 /// What the screen decides for one packet of the guest.
 #[derive(Debug, PartialEq, Eq)]
@@ -145,9 +148,16 @@ impl Pump {
         let _writer = Abort({
             let io = io.clone();
             tokio::spawn(async move {
+                // The packets that wait for the MAC address of a guest
+                // (`unix-eth:`) go, or ask ARP again, at each tick.
+                let mut resolve = tokio::time::interval(RESOLVE_TICK);
+                resolve.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 loop {
-                    let packet = out.recv().await;
-                    if io.send(&packet).await.is_err() {
+                    let sent = tokio::select! {
+                        packet = out.recv() => io.send(&packet).await,
+                        _ = resolve.tick() => io.resolve().await,
+                    };
+                    if sent.is_err() {
                         return;
                     }
                 }

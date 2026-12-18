@@ -213,6 +213,53 @@ fn unix_eth_answers_arp_and_opens_a_published_port() {
     task.abort();
 }
 
+/// A packet for a guest with no MAC address waits, the wire asks ARP once
+/// for each `ASK_EVERY`, and the packet goes with the MAC address of the
+/// reply; a packet older than `HELD_TTL` goes nowhere.
+#[test]
+fn point_to_point_frames_hold_a_packet_until_the_guest_answers() {
+    use super::veth::{Route, ASK_EVERY, HELD_TTL};
+    let net = "192.168.127.0/24".parse().unwrap();
+    let frames = Frames::point_to_point(net);
+    let mut packet = vec![0u8; 40];
+    packet[0] = 0x45;
+    packet[2..4].copy_from_slice(&40u16.to_be_bytes());
+    packet[9] = 6;
+    packet[12..16].copy_from_slice(&GATEWAY.octets());
+    packet[16..20].copy_from_slice(&GUEST.octets());
+    let t0 = Instant::now();
+    let Route::Held(Some(ask)) = frames.route(&packet, t0) else {
+        panic!("the first packet asks ARP at once");
+    };
+    assert_eq!(&ask[20..22], &[0, 1]);
+    // A second packet in the same interval waits with no new request.
+    assert_eq!(frames.route(&packet, t0), Route::Held(None));
+    assert!(frames.holds());
+    // The pass after the interval asks again and sends nothing else.
+    let again = frames.resolve(t0 + ASK_EVERY);
+    assert_eq!(again.len(), 1);
+    assert_eq!(&again[0][20..22], &[0, 1]);
+    // The guest answers: both packets go, with its MAC address.
+    assert!(frames.learn_at(GUEST, &GUEST_MAC, t0 + ASK_EVERY));
+    let sent = frames.resolve(t0 + ASK_EVERY * 2);
+    assert_eq!(sent.len(), 2);
+    for frame in &sent {
+        assert_eq!(&frame[0..6], &GUEST_MAC);
+        assert_eq!(&frame[12..14], &[0x08, 0x00]);
+        assert_eq!(&frame[14..], &packet[..]);
+    }
+    assert!(!frames.holds());
+    assert!(matches!(frames.route(&packet, t0), Route::Header(_)));
+
+    // A guest that never answers: its packets go after HELD_TTL.
+    let other = Ipv4Addr::new(192, 168, 127, 3);
+    packet[16..20].copy_from_slice(&other.octets());
+    assert!(matches!(frames.route(&packet, t0), Route::Held(Some(_))));
+    assert!(frames.holds());
+    assert!(frames.resolve(t0 + HELD_TTL).is_empty());
+    assert!(!frames.holds());
+}
+
 #[test]
 fn the_default_tcp_buffer_grows_with_the_mtu() {
     use super::default_tcp_buffer;
@@ -220,3 +267,86 @@ fn the_default_tcp_buffer_grows_with_the_mtu() {
     assert_eq!(default_tcp_buffer(9000), 144_000);
     assert_eq!(default_tcp_buffer(65520), 1024 * 1024);
 }
+
+/// The first connection to a published port of a guest that has sent no
+/// frame (a guest that boots): the wire asks ARP at once and again, holds
+/// the SYN, and sends it as soon as the guest answers, with no wait for the
+/// backoff of the stack (its first retransmission comes after 1 s).
+#[test]
+fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("net.sock");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let extra = format!("    publish:\n      - 127.0.0.1:{port}=192.168.127.2:22\n");
+    let config = parse(&file(&format!("unix-eth:{}", sock.display()), &extra)).unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut ways = std::collections::HashMap::new();
+    ways.insert("a".to_string(), Fake::new("a").way());
+    let router = {
+        let _enter = rt.enter();
+        Router::build(&config, ways).unwrap()
+    };
+    let served = router.guests[0].clone();
+    let opened = served.open(false).unwrap();
+    let task = rt.spawn(Arc::clone(&served).serve(opened));
+    let mut guest = None;
+    for _ in 0..100 {
+        if let Ok(fd) = wire::connect_seqpacket(&sock) {
+            guest = Some(fd);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let guest = guest.expect("the guest connects");
+    let _host = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+
+    // The guest is not up: it gets ARP requests for its address, and no SYN.
+    let start = Instant::now();
+    let mut asks = 0;
+    while start.elapsed() < Duration::from_millis(600) {
+        let Some(frame) = recv(&guest, Duration::from_millis(100)) else {
+            continue;
+        };
+        assert_eq!(&frame[12..14], &[0x08, 0x06], "only ARP while the MAC is not known");
+        assert_eq!(&frame[20..22], &[0, 1]);
+        assert_eq!(&frame[38..42], &GUEST.octets());
+        asks += 1;
+    }
+    assert!(asks >= 2, "the wire asks again: {asks}");
+
+    // The guest comes up and answers: the held SYN arrives at once.
+    let mut reply = GATEWAY_MAC_OF_TEST.to_vec();
+    reply.extend_from_slice(&GUEST_MAC);
+    reply.extend_from_slice(&[0x08, 0x06, 0, 1, 8, 0, 6, 4, 0, 2]);
+    reply.extend_from_slice(&GUEST_MAC);
+    reply.extend_from_slice(&GUEST.octets());
+    reply.extend_from_slice(&GATEWAY_MAC_OF_TEST);
+    reply.extend_from_slice(&GATEWAY.octets());
+    let answered = Instant::now();
+    send(&guest, &reply);
+    let syn = loop {
+        let frame = recv(&guest, Duration::from_millis(300)).expect("the held SYN");
+        if frame[12..14] == [0x08, 0x00] {
+            break frame;
+        }
+    };
+    assert!(answered.elapsed() < Duration::from_millis(300));
+    assert!(start.elapsed() < Duration::from_millis(990), "before a retransmission");
+    assert_eq!(&syn[0..6], &GUEST_MAC);
+    let ip = &syn[14..];
+    let ihl = usize::from(ip[0] & 0x0f) * 4;
+    assert_eq!(u16::from_be_bytes([ip[ihl + 2], ip[ihl + 3]]), 22);
+    assert_eq!(ip[ihl + 13] & 0x12, 0x02, "a SYN");
+    task.abort();
+}
+
+/// The MAC address of the gateway of the wires of podnet.
+const GATEWAY_MAC_OF_TEST: [u8; 6] = pod_hold::netns::GATEWAY_MAC;
