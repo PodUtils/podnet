@@ -15,6 +15,16 @@ use super::args::{WarpArgs, WarpCommand};
 /// when the command is done, and false when it needs a WARP client (`warp
 /// nc` with no running warp up) or is not one of these commands.
 pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
+    // The default 90 s is for WARP alone. With --tor, the first start can
+    // download and extract the Tor Expert Bundle and bootstrap Tor; the
+    // start of Tor caps its own waits at 225 s.
+    let wait = |ready_timeout: u64| {
+        if ready_timeout == 90 && podnet::tor_bridge::selected() {
+            300
+        } else {
+            ready_timeout
+        }
+    };
     let done = match &args.command {
         WarpCommand::Up {
             tun: true,
@@ -22,7 +32,7 @@ pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
             replace,
             ..
         } => {
-            let argv = warp_up_tun_args(args, *ready_timeout, *replace);
+            let argv = warp_up_tun_args(args, wait(*ready_timeout), *replace);
             let doc = podnet::warp::up::start("podnet warp tun --default-route --detach", &argv)?;
             println!("{doc}");
             Ok(())
@@ -43,7 +53,15 @@ pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
                 persist: *persist,
                 env_d: *env_d,
             };
-            warp_up(args, *port, files, *ready_timeout, *replace, *dns, auth)
+            warp_up(
+                args,
+                *port,
+                files,
+                wait(*ready_timeout),
+                *replace,
+                *dns,
+                auth,
+            )
         }
         WarpCommand::Down => {
             let done = podnet::warp::up::down();
@@ -449,6 +467,7 @@ fn warp_global_args(args: &WarpArgs) -> Vec<String> {
         }
     }
     podnet::cloudflare_access::forward_args(&mut argv);
+    podnet::tor_bridge::forward_args(&mut argv);
     argv
 }
 

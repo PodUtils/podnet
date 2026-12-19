@@ -384,6 +384,9 @@ pub(crate) fn variable_checks() -> Result<()> {
 /// Apply --proxy, --no-proxy, --resolve, --ech and --ech-grease.
 pub(crate) fn network_options(cli: &Cli) -> Result<()> {
     use podnet::egress::Proxy;
+    if !cli.tor && (!cli.tor_bridge.is_empty() || cli.tor_dir.is_some()) {
+        bail!("--tor-bridge and --tor-dir need --tor");
+    }
     // T-060: main rewrites each --egress into its old flag before the parse.
     // T-303: link dial and link connect keep the elements of the chain.
     // T-125: wg serve keeps its way.
@@ -427,6 +430,9 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
             podnet::report::hide(&secret);
         }
     }
+    if cli.cloudflare_access.is_some() && cli.tor {
+        bail!("--tor and --cloudflare-access give two ways out; give one");
+    }
     if let Some(host) = &cli.cloudflare_access {
         podnet::cloudflare_access::start(
             host,
@@ -436,6 +442,28 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
             cli.no_proxy,
             cli.ca_file.as_deref(),
         )?;
+    } else if cli.tor {
+        let parent_of_up = matches!(
+            &cli.command,
+            Command::Warp(args) if matches!(args.command, WarpCommand::Up { .. })
+        );
+        if parent_of_up {
+            podnet::tor_bridge::forward_to_child(
+                &cli.tor_bridge,
+                cli.tor_dir.as_deref(),
+                cli.proxy.as_deref(),
+                cli.no_proxy,
+                cli.ca_file.as_deref(),
+            )?;
+        } else {
+            podnet::tor_bridge::start(
+                &cli.tor_bridge,
+                cli.tor_dir.as_deref(),
+                cli.proxy.as_deref(),
+                cli.no_proxy,
+                cli.ca_file.as_deref(),
+            )?;
+        }
     } else if let Some(spec) = &cli.proxy {
         podnet::egress::set_proxy(spec).context("--proxy")?;
     } else if cli.no_proxy {

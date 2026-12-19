@@ -40,11 +40,32 @@ pub fn edge_roots_first_end() -> String {
 }
 
 static CA_FILE: OnceLock<PathBuf> = OnceLock::new();
+static EXTRA_CA: OnceLock<(&'static str, PathBuf)> = OnceLock::new();
 
 /// Use `path` as the only file of roots (`--ca-file`). Call it before the
 /// first connection; a later call has no effect.
 pub fn set_ca_file(path: PathBuf) {
     let _ = CA_FILE.set(path);
+}
+
+/// Use `path` as extra roots that add to the default roots (`--tor` with
+/// `--ca-file` or `SSL_CERT_FILE`). Call it before the first connection; a
+/// later call has no effect.
+pub fn set_ca_file_extra(source: &'static str, path: PathBuf) {
+    let _ = EXTRA_CA.set((source, path));
+}
+
+/// The file of roots that `--tor` adds to the default roots, with its
+/// source. `None` when the process uses the default roots or a replacing
+/// file.
+pub fn extra_ca_file() -> Option<(&'static str, PathBuf)> {
+    EXTRA_CA.get().map(|(source, path)| (*source, path.clone()))
+}
+
+/// The file of custom roots, whether it adds to the default roots (`--tor`)
+/// or replaces them, with its source.
+pub fn ca_bundle_file() -> Option<(&'static str, PathBuf)> {
+    extra_ca_file().or_else(replacing_file)
 }
 
 /// The file that replaces the default roots, with its source: the file of
@@ -67,16 +88,25 @@ static CONTEXT: OnceLock<Arc<Context>> = OnceLock::new();
 /// configurations, on ring.
 pub fn context() -> &'static Arc<Context> {
     CONTEXT.get_or_init(|| {
-        let replacing = replacing_file();
+        let extra = extra_ca_file();
+        let replacing = if extra.is_some() {
+            None
+        } else {
+            replacing_file()
+        };
         let beside = crate::self_exe::this_binary()
             .and_then(|exe| exe.parent().map(|dir| dir.join(BESIDE_BINARY)));
-        let (words, ignored) = words_of(replacing.as_ref(), beside.as_deref());
+        let (mut words, ignored) = words_of(replacing.as_ref(), beside.as_deref());
+        if let Some((source, path)) = &extra {
+            words.replace_roots = format!("--ca-file FILE or {CA_FILE_VARIABLE} without --tor");
+            words.add_roots = Some(format!("{source} ({})", path.display()));
+        }
         if let Some(line) = ignored {
             tracing::warn!(kind = "tls.roots", "{line}");
         }
         let mut settings = Settings::new(words);
         settings.ca_file = replacing.map(|(source, path)| CaFile::new(source, path));
-        settings.extra_bundle = beside;
+        settings.extra_bundle = extra.map(|(_, path)| path).or(beside);
         // PodUtils/podcrates@T-2101: the hybrid group first.
         let provider = Arc::new(crate::net::tls_provider());
         Arc::new(Context::new(provider, settings))
@@ -149,7 +179,11 @@ pub fn ws_trust() -> pod_tls::Trust {
     static TRUST: OnceLock<pod_tls::Trust> = OnceLock::new();
     TRUST
         .get_or_init(|| {
-            let ca_file = replacing_file().map(|(_, path)| path);
+            let ca_file = if EXTRA_CA.get().is_some() {
+                None
+            } else {
+                replacing_file().map(|(_, path)| path)
+            };
             trust_of(context().client_config_with(&[], &[]), ca_file)
         })
         .clone()

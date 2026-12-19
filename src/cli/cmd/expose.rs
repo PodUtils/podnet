@@ -199,6 +199,13 @@ fn merge(outer: crate::cli::Cli, inner: crate::cli::Cli) -> crate::cli::Cli {
         cloudflare_access_client_secret_file: inner
             .cloudflare_access_client_secret_file
             .or(outer.cloudflare_access_client_secret_file),
+        tor: inner.tor || outer.tor,
+        tor_bridge: if inner.tor_bridge.is_empty() {
+            outer.tor_bridge
+        } else {
+            inner.tor_bridge
+        },
+        tor_dir: inner.tor_dir.or(outer.tor_dir),
         egress: if inner.egress.is_empty() {
             outer.egress
         } else {
@@ -303,6 +310,34 @@ mod tests {
         assert_eq!(own.iter().filter(|w| *w == "--address").count(), 1);
         assert!(own.contains(&"10.66.0.9".to_string()));
         assert!(!words("--detach").contains(&"--address".to_string()));
+    }
+
+    /// Outer `--tor` with inner `--tor-bridge` and `--tor-dir` merges into
+    /// one command line (the inner parse has no outer `--tor`).
+    #[test]
+    fn expose_merges_outer_tor_with_inner_bridge_flags() {
+        let argv: Vec<String> = [
+            "podnet",
+            "--tor",
+            "--tor-dir",
+            "/opt/tor",
+            "expose",
+            "3000",
+            "--",
+            "--tor-bridge",
+            "webtunnel [2001:db8::1]:443 5140B63E8D497EA6DAA35F3B54A8F2F69074D742 url=https://a.example/x ver=0.0.5",
+        ]
+        .map(String::from)
+        .to_vec();
+        let cli = Cli::try_parse_from(&argv).unwrap();
+        let (_, cli) = resolve(&argv, cli).unwrap();
+        assert!(cli.tor);
+        assert_eq!(
+            cli.tor_dir.as_deref(),
+            Some(std::path::Path::new("/opt/tor"))
+        );
+        assert_eq!(cli.tor_bridge.len(), 1);
+        assert!(cli.tor_bridge[0].starts_with("webtunnel "));
     }
 
     /// Issue 612: the arguments after `--` reach the detach of main, and

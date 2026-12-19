@@ -196,6 +196,13 @@ fn main() {
             );
             std::process::exit(podnet::exit::USAGE);
         }
+        if cli.tor || !cli.tor_bridge.is_empty() || cli.tor_dir.is_some() {
+            print_error(
+                "podnet: podnet pod does not use --tor; give the proxy to the pod with -x or --egress",
+                podnet::exit::USAGE,
+            );
+            std::process::exit(podnet::exit::USAGE);
+        }
         let pod_args = pod_args_of(&argv, args);
         pod_variables(&pod_args);
         pod_names();
@@ -269,58 +276,6 @@ fn main() {
             None => {}
         }
     }
-    if let Some(path) = &cli.ca_file {
-        podnet::trust::set_ca_file(path.clone());
-        // Issue 173: a roots file that cannot be used exits 78 for each
-        // command (status and doctor too), before any work.
-        if let Err(err) = podnet::trust::context().roots() {
-            // Issue 253: trust::roots names the file already.
-            let err = podnet::exit::fault(podnet::exit::Fault::Config, err.into());
-            print_error(
-                &podnet::report::error_line_in(&err, command.as_deref()),
-                podnet::exit::code_of(&err),
-            );
-            let code = podnet::exit::code_of(&err);
-            podnet::report::send(command.as_deref(), code, Some(&err));
-            std::process::exit(code);
-        }
-    }
-    if let Err(err) = network_options(&cli) {
-        // A flag is a usage error; a variable (PODNET_RESOLVE) has its class.
-        let err = if podnet::exit::code_of(&err) == podnet::exit::FAILURE {
-            podnet::exit::fault(podnet::exit::Fault::Usage, err)
-        } else {
-            err
-        };
-        print_error(
-            &podnet::report::error_line_in(&err, command.as_deref()),
-            podnet::exit::code_of(&err),
-        );
-        let code = podnet::exit::code_of(&err);
-        podnet::report::send(command.as_deref(), code, Some(&err));
-        std::process::exit(code);
-    }
-    // A command that only prints ends at a closed stdout (podnet status |
-    // head) with no panic: the default action of SIGPIPE. The server
-    // commands keep SIGPIPE ignored.
-    if matches!(
-        command.as_deref(),
-        Some(
-            "status"
-                | "ports"
-                | "components"
-                | "qr"
-                | "man"
-                | "completions"
-                | "doctor"
-                | "net doctor"
-                | "net addresses"
-                | "net demo"
-        )
-    ) {
-        // SAFETY: signal() with SIG_DFL, before any thread starts.
-        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
-    }
     let level = if cli.quiet {
         podnet::report::log_filter("warn")
     } else {
@@ -369,6 +324,85 @@ fn main() {
     ) {
         tracing::info!("{line}");
     }
+    // With --tor, a custom CA file adds to the default roots (the roots of
+    // the public WebPKI, which sign the bridge and the WARP API). Without
+    // --tor, it replaces the other roots as before.
+    let mut roots_failure: Option<anyhow::Error> = None;
+    if let Some(path) = &cli.ca_file {
+        if cli.tor {
+            podnet::trust::set_ca_file_extra("--ca-file", path.clone());
+            roots_failure = podnet::tor_bridge::check_ca_file("--ca-file", path).err();
+        } else {
+            podnet::trust::set_ca_file(path.clone());
+        }
+        if roots_failure.is_none() {
+            roots_failure = podnet::trust::context().roots().err().map(Into::into);
+        }
+    } else if cli.tor {
+        if let Some(path) = std::env::var_os("SSL_CERT_FILE")
+            .filter(|value| !value.is_empty())
+            .map(std::path::PathBuf::from)
+        {
+            podnet::trust::set_ca_file_extra("SSL_CERT_FILE", path.clone());
+            roots_failure = podnet::tor_bridge::check_ca_file("SSL_CERT_FILE", &path).err();
+        }
+        if roots_failure.is_none() {
+            roots_failure = podnet::trust::context().roots().err().map(Into::into);
+        }
+    }
+    // Issue 173: a roots file that cannot be used exits 78 for each
+    // command (status and doctor too), before any work.
+    if let Some(err) = roots_failure {
+        // Issue 253: trust::roots names the file already.
+        let err = if podnet::exit::code_of(&err) == podnet::exit::FAILURE {
+            podnet::exit::fault(podnet::exit::Fault::Config, err)
+        } else {
+            err
+        };
+        print_error(
+            &podnet::report::error_line_in(&err, command.as_deref()),
+            podnet::exit::code_of(&err),
+        );
+        let code = podnet::exit::code_of(&err);
+        podnet::report::send(command.as_deref(), code, Some(&err));
+        std::process::exit(code);
+    }
+    if let Err(err) = network_options(&cli) {
+        // A flag is a usage error; a variable (PODNET_RESOLVE) has its class.
+        let err = if podnet::exit::code_of(&err) == podnet::exit::FAILURE {
+            podnet::exit::fault(podnet::exit::Fault::Usage, err)
+        } else {
+            err
+        };
+        print_error(
+            &podnet::report::error_line_in(&err, command.as_deref()),
+            podnet::exit::code_of(&err),
+        );
+        let code = podnet::exit::code_of(&err);
+        podnet::report::send(command.as_deref(), code, Some(&err));
+        std::process::exit(code);
+    }
+    // A command that only prints ends at a closed stdout (podnet status |
+    // head) with no panic: the default action of SIGPIPE. The server
+    // commands keep SIGPIPE ignored.
+    if matches!(
+        command.as_deref(),
+        Some(
+            "status"
+                | "ports"
+                | "components"
+                | "qr"
+                | "man"
+                | "completions"
+                | "doctor"
+                | "net doctor"
+                | "net addresses"
+                | "net demo"
+        )
+    ) {
+        // SAFETY: signal() with SIG_DFL, before any thread starts.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    }
     let serving = cli::start::serving(&argv);
     let result = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -394,6 +428,7 @@ fn main() {
             result
         });
     podnet::detach::unregister();
+    podnet::tor_bridge::shutdown();
     if let Err(err) = result {
         let code = podnet::exit::code_of(&err);
         let line = podnet::report::error_line_in(&err, command.as_deref());

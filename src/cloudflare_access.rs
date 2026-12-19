@@ -235,7 +235,7 @@ fn access_of(client_id: Option<&Path>, client_secret: Option<&Path>) -> Result<A
 /// The dialer and the resolver of the connection to Cloudflare, from the
 /// flags of the process: an explicit proxy, a direct connection, or the proxy
 /// of the environment and the files of tools.
-fn base_way(proxy: Option<&str>, no_proxy: bool) -> Result<(Dialer, Arc<Resolver>)> {
+pub(crate) fn base_way(proxy: Option<&str>, no_proxy: bool) -> Result<(Dialer, Arc<Resolver>)> {
     let choice = if let Some(spec) = proxy {
         // As `--proxy` on the command line: a value with no scheme is a usage
         // error (issue 95), and a secret part is hidden from the report.

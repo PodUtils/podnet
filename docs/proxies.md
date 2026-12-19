@@ -91,11 +91,14 @@ SSL_CERT_FILE=/etc/corp-root.pem podnet tunnel --url http://127.0.0.1:8080
 podnet --ca-file /etc/corp-root.pem warp register
 ```
 
-For WARP behind a proxy that terminates TLS, give the tunnel host too with
-`--cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`). Podnet then carries
-the TLS of WARP end to end in a Cloudflare tunnel with a `socks-proxy` origin.
-[warp.md](warp.md) gives the origin configuration and the flags of the
-service token of Cloudflare Access.
+For WARP behind a proxy that terminates TLS, give `--tor`
+(`PODNET_TOR=1` or `PODNET_TOR=true`). Podnet then carries each connection
+through a managed Tor client whose WebTunnel bridges from Moat (else the
+built-in `meek_lite` bridge) survive the TLS of the proxy, and the TLS of WARP
+stays end to end inside the Tor tunnel. No account and no second host are
+needed. `--cloudflare-access HOST` remains as an optional Cloudflare tunnel
+with a `socks-proxy` origin. [warp.md](warp.md) gives the flags, the
+fallbacks and the origin configuration of `--cloudflare-access`.
 
 `--ca-file` and `SSL_CERT_FILE` replace the other roots. Without them, podnet
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can
@@ -107,6 +110,15 @@ exit 78 and one line that names the file and the cause. A file of
 `SSL_CERT_FILE` that podnet cannot use gives the same line and exit 78 in each
 command that opens a TLS connection. A command that opens none does not read
 the file.
+
+With `--tor`, a file of `--ca-file` or `SSL_CERT_FILE` **adds** the custom CA
+to the default roots instead of replacing them: the bridge, Moat, the Tor
+Expert Bundle and the WARP API have certificates of the public WebPKI, and a
+proxy that terminates TLS has the certificate of the custom CA. Thus a file
+with only the corporate root works with `--tor`. The file must be a regular
+file of at most 16 MiB with usable PEM roots; a file that is missing,
+unreadable, empty or unusable exits 78. `podnet-ca.pem` beside the binary is
+not read with `--tor`.
 
 ## Encrypted ClientHello (ECH)
 

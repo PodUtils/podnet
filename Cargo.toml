@@ -175,6 +175,7 @@ pod-extract = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", 
 # The inflate of a zip of magic-wormhole (`zipfile/deflated`, T-103): the
 # Rust backend, as pod-extract takes it. No C.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+tar = "0.4"
 # The keys and the records of the transit of magic-wormhole (T-103):
 # HKDF-SHA256 and NaCl's SecretBox, the versions of pod-wormhole.
 hkdf = { version = "0.13", default-features = false }

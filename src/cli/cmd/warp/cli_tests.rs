@@ -61,6 +61,54 @@ fn the_front_doors_of_a_scan() {
 }
 
 #[test]
+fn tor_flags_parse_and_conflict() {
+    let cli = Cli::try_parse_from([
+        "podnet",
+        "--tor",
+        "--tor-dir",
+        "/opt/tor",
+        "--tor-bridge",
+        "webtunnel [2001:db8::1]:443 FP url=https://a.example/x ver=0.0.5",
+        "warp",
+        "--no-relay",
+        "exit",
+    ])
+    .unwrap();
+    assert!(cli.tor);
+    assert_eq!(
+        cli.tor_dir.as_deref(),
+        Some(std::path::Path::new("/opt/tor"))
+    );
+    assert_eq!(cli.tor_bridge.len(), 1);
+    assert!(cli.tor_bridge[0].starts_with("webtunnel "));
+    let both = Cli::try_parse_from([
+        "podnet",
+        "--tor",
+        "--cloudflare-access",
+        "name.trycloudflare.com",
+        "warp",
+        "exit",
+    ])
+    .unwrap();
+    assert!(both.tor && both.cloudflare_access.is_some());
+    assert!(crate::cli::opts::network_options(&both).is_err());
+    // An inner parse of `expose` has no outer --tor, so clap takes the
+    // flags and `network_options` refuses them when --tor is absent.
+    let cli = Cli::try_parse_from([
+        "podnet",
+        "--tor-bridge",
+        "meek_lite 192.0.2.20:80 url=https://x front=y",
+        "warp",
+        "exit",
+    ])
+    .unwrap();
+    let err = crate::cli::opts::network_options(&cli).unwrap_err();
+    assert!(format!("{err:#}").contains("need --tor"), "{err:#}");
+    let cli = Cli::try_parse_from(["podnet", "--tor-dir", "/opt/tor", "warp", "exit"]).unwrap();
+    assert!(crate::cli::opts::network_options(&cli).is_err());
+}
+
+#[test]
 fn warp_up_tun_keeps_the_front_door() {
     let cli = Cli::try_parse_from([
         "podnet",

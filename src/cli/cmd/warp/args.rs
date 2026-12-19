@@ -470,7 +470,8 @@ pub(crate) enum WarpCommand {
         /// of that name that podnet did not write is not changed.
         #[arg(long, conflicts_with = "tun")]
         env_d: bool,
-        /// Seconds to wait for WARP to be ready.
+        /// Seconds to wait for WARP to be ready. The default is 90, or 300
+        /// with --tor when the flag is not given.
         #[arg(long, default_value_t = 90)]
         ready_timeout: u64,
         /// With CAP_NET_ADMIN: send the whole host through WARP with warp

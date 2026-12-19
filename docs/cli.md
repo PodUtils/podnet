@@ -10,8 +10,10 @@ is not global: it goes after `warp`.
 
 | Flag | Function |
 | --- | --- |
-| `--ca-file PATH` | The only TLS roots (PEM) for each connection that podnet opens ([proxies.md](proxies.md)). |
+| `--ca-file PATH` | The only TLS roots (PEM) for each connection that podnet opens; with `--tor`, the custom CA adds to the default roots ([proxies.md](proxies.md)). |
 | `--proxy URL`, `--no-proxy` | The proxy of each connection, or none ([proxies.md](proxies.md)). |
+| `--tor`, `--tor-bridge LINE`, `--tor-dir DIR` | Carry each connection through a managed Tor client with no account and no second host ([warp.md](warp.md), "Tor bridge"). |
+| `--cloudflare-access HOST` | An optional Cloudflare tunnel with a `socks-proxy` origin for TLS-terminating proxies ([warp.md](warp.md), "Cloudflare tunnel"). |
 | `--egress SPEC` | The way out, as a network spec ([egress.md](egress.md)). |
 | `--resolve HOST=IP` | Addresses for names in place of DNS ([proxies.md](proxies.md)). |
 | `-q`, `-v`, `-vv` | Warnings and errors only; debug; trace. `RUST_LOG` takes priority. |

@@ -48,10 +48,13 @@ use cmd::warp::{warp, WarpArgs};
 )]
 pub(crate) struct Cli {
     /// A file of TLS roots (PEM). podnet uses only these roots for each
-    /// connection that it opens as a client. Without it, podnet reads SSL_CERT_FILE, else podnet-ca.pem
-    /// beside the binary, the system bundle and the compiled-in roots. A
-    /// file of --ca-file that cannot be used exits 78 before any work; a
-    /// file of SSL_CERT_FILE, in each command that opens a TLS connection.
+    /// connection that it opens as a client, except with --tor: then the
+    /// custom CA adds to the default roots (the public WebPKI roots and the
+    /// system bundle). Without it, podnet reads SSL_CERT_FILE, else
+    /// podnet-ca.pem beside the binary, the system bundle and the
+    /// compiled-in roots. A file of --ca-file that cannot be used exits 78
+    /// before any work; a file of SSL_CERT_FILE, in each command that opens
+    /// a TLS connection.
     #[arg(long, global = true, value_name = "PATH")]
     pub(crate) ca_file: Option<PathBuf>,
     /// The proxy for each connection: http://, https:// (TLS to the proxy,
@@ -117,6 +120,39 @@ pub(crate) struct Cli {
         hide_env_values = true
     )]
     pub(crate) cloudflare_access_client_secret_file: Option<PathBuf>,
+    /// Route each connection through the Tor network, with no account and no
+    /// second host: podnet starts its own Tor client with WebTunnel bridges
+    /// from Moat (else the built-in meek_lite bridge), through the proxy of
+    /// --proxy or the proxy variables. The TLS to the bridge can end at a
+    /// proxy of the host; the TLS of WARP, its pinned key and its client
+    /// certificate stay end to end inside the Tor tunnel. Podnet downloads
+    /// the official Tor Expert Bundle to the state directory when it is
+    /// missing. PODNET_TOR=1 gives the same flag.
+    #[arg(
+        long,
+        global = true,
+        env = "PODNET_TOR",
+        hide_env_values = true,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub(crate) tor: bool,
+    /// A bridge line of --tor, for example a `webtunnel` or `meek_lite`
+    /// line. Repeat it for more lines. Without it, podnet asks Moat through
+    /// the proxy of the host, else it uses the built-in meek_lite bridge.
+    #[arg(long, global = true, value_name = "LINE")]
+    pub(crate) tor_bridge: Vec<String>,
+    /// The directory of an extracted Tor Expert Bundle for --tor, or its
+    /// inner `tor` directory. Without it, podnet uses the cache of the state
+    /// directory (`tor/16.0.4`) and downloads the official bundle when it is
+    /// missing. PODNET_TOR_DIR gives the same value.
+    #[arg(
+        long,
+        global = true,
+        value_name = "DIR",
+        env = "PODNET_TOR_DIR",
+        hide_env_values = true
+    )]
+    pub(crate) tor_dir: Option<PathBuf>,
     /// The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
     /// --proxy), relay or relay:URL (as tunnel --transport relay --relay URL). With
     /// podnet pod, each --egress is one -x hop of the chain, in its order (also

@@ -77,6 +77,7 @@ pub mod carriers;
 pub mod ci;
 pub mod cloudflare;
 pub mod cloudflare_access;
+pub mod tor_bridge;
 pub mod components;
 pub mod config;
 #[cfg(test)]

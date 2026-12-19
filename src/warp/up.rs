@@ -54,14 +54,17 @@ pub fn start(label: &str, argv: &[String]) -> Result<serde_json::Value> {
     use std::io::{BufRead as _, BufReader};
     let exe = std::env::current_exe().context("the path of this binary")?;
     let mut command = std::process::Command::new(&exe);
-    if let Some((name, value)) = crate::cloudflare_access::child_env() {
-        command.env(name, value);
-    }
     // A shell that read the env file of an earlier warp up has proxy
     // variables that point at the listeners of this proxy: the proxy must
-    // not send its own session through them.
+    // not send its own session through them. This goes before the child's
+    // own PODNET_PROXY, which must stay.
     for key in own_proxy_variables(argv, std::env::vars()) {
         command.env_remove(key);
+    }
+    if let Some((name, value)) =
+        crate::cloudflare_access::child_env().or_else(crate::tor_bridge::child_env)
+    {
+        command.env(name, value);
     }
     let mut child = command
         .args(argv)
