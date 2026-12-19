@@ -2221,7 +2221,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:431-433`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:182` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:188` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-185`).
 - Not measured: two real users (a registration is spent).
 
@@ -3248,9 +3248,9 @@ The lead, 2026-11-09: `agent status --json` exits 0. The state, with the result 
 
 ## Premise
 
-- `src/cli/cmd/warp/up.rs:19-29` (the `tun: true` arm matches `..`), `:434-446` (`warp_up_tun_args`), `:238-242` (the
+- `src/cli/cmd/warp/up.rs:29-39` (the `tun: true` arm matches `..`), `:452-464` (`warp_up_tun_args`), `:256-260` (the
   proxy path pushes `--replace`).
-- `src/cli/cmd/warp/args.rs:465-509` (the flags), `:478` (`conflicts_with = "persist"` on `tun`), `:603-618` (`Tun` has
+- `src/cli/cmd/warp/args.rs:465-510` (the flags), `:479` (`conflicts_with = "persist"` on `tun`), `:604-619` (`Tun` has
   `DetachArgs`, so `--replace` exists there, and has no `--dns`).
 - `crates/podnet-core/src/detach.rs:511-518` (the refusal text).
 
@@ -3292,7 +3292,7 @@ then restarts a working tunnel. `agent status` has the same text (`src/agent.rs:
 ## Premise
 
 - src/warp/live/instance.rs:70-76 at `9c1fc4b` (`instance_state` reads `INSTANCE`), :88-105 at `9c1fc4b` (`instance_state_in` takes a name),
-  :131-158 at `9c1fc4b` (the line). `src/warp/up.rs:24-26` (two names), `:529-534` (`down` knows both).
+  :131-158 at `9c1fc4b` (the line). `src/warp/up.rs:24-26` (two names), `:532-537` (`down` knows both).
 - `src/cli/cmd/warp/account.rs:53-100` (the arm `Status` of the account file).
 - `warp tun` has no `Live` and so no `data_path` (the issue notes it; not part of this entry).
 
@@ -3332,7 +3332,7 @@ another type is shown as WARP+.
 
 ## Premise
 
-- src/warp/identity.rs:157-171 at `9c1fc4b`. Users: `src/cli/cmd/warp/account.rs:59`, `:109-112`, `:163-166`. Test: `src/cli/cmd/warp/cli_tests.rs:128-131`.
+- src/warp/identity.rs:157-171 at `9c1fc4b`. Users: `src/cli/cmd/warp/account.rs:59`, `:109-112`, `:163-166`. Test: `src/cli/cmd/warp/cli_tests.rs:176-179`.
 - The issue says the fixture type `limited` is a free type. This is not shown: src/warp/register.rs:627 at `9c1fc4b` is a test of
   the redaction of a licence key, and the test at `main.rs:894` uses `limited` with `premium_data` 10 as WARP+.
   The tree has no list of the types that the service sends. A closed list of paid types could hide a real paid account.
@@ -3352,7 +3352,7 @@ another type is shown as WARP+.
 
 ## Correction
 
-2026-11-09: the measurement of Approach 1 is not possible in this session. No record of the `account_type` values of the live service exists in the tree: `grep -rn account_type docs tests src` finds the report line `docs/reports/aerrand-agent.md:639` (type `free` with `warp_plus` true), the fixtures src/warp/register.rs:627 at `9c1fc4b` and `src/cli/cmd/warp/cli_tests.rs:130` (`limited`, made up), and no list of the paid types. A registration spends a device and needs the live service (`docs/decisions.md`, WARP devices). The code stays as it is. Start condition: one `podnet warp status --json` of a free device and one of a device with a licence, recorded in `docs/reports/`.
+2026-11-09: the measurement of Approach 1 is not possible in this session. No record of the `account_type` values of the live service exists in the tree: `grep -rn account_type docs tests src` finds the report line `docs/reports/aerrand-agent.md:639` (type `free` with `warp_plus` true), the fixtures src/warp/register.rs:627 at `9c1fc4b` and `src/cli/cmd/warp/cli_tests.rs:178` (`limited`, made up), and no list of the paid types. A registration spends a device and needs the live service (`docs/decisions.md`, WARP devices). The code stays as it is. Start condition: one `podnet warp status --json` of a free device and one of a device with a licence, recorded in `docs/reports/`.
 
 ## Done
 
@@ -3381,8 +3381,8 @@ text outside the markers.
 
 ## Premise
 
-- `src/warp/up.rs:551-553` (remove), `:463-470` (write), `:424-430` (`fish_file`), `:434-444` (`fish_block` starts with
-  the shared `BEGIN` marker), `:495-497` and `:554-567` (the model).
+- `src/warp/up.rs:554-556` (remove), `:466-473` (write), `:427-433` (`fish_file`), `:437-447` (`fish_block` starts with
+  the shared `BEGIN` marker), `:498-500` and `:557-570` (the model).
 - `src/warp/up.rs` has 847 lines (allowlist): put the new code in a new small file, or remove lines elsewhere.
 
 ## Approach
@@ -4041,7 +4041,7 @@ above. The check to satisfy is: no other user can connect, at any instant.
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
 - The defaults in `/tmp`: `src/cli/cmd/net/mod.rs:80`, `src/cli/cmd/net/mod.rs:97` and
   `src/cli/cmd/net/mod.rs:177` (and `/tmp/podnet-vnet.switch` at `src/cli/cmd/net/mod.rs:248`).
-- `libc` is a dependency (`Cargo.toml:210`, `crates/podnet-netns/Cargo.toml:24`). No code calls
+- `libc` is a dependency (`Cargo.toml:211`, `crates/podnet-netns/Cargo.toml:24`). No code calls
   `renameat2` yet.
 - T-186 (done, GitHub #385) added `claim_unix_path` and `bind_claimed`. They do not cover the interval.
   GitHub #306 (closed) fixed the inbound directory of `accept.rs` only.
@@ -13023,7 +13023,7 @@ podnet pod doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); 
 True False ['schema', 'capabilities', 'verdicts', 'backend_netns', 'backend_seccomp']
 ```
 
-The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:103`,
+The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:105`,
 "Stamp: each object has `schema` (a positive integer) and `podnet` (the version line of the binary)."; `tests/contracts.rs`
 is said to check each command that runs with no network. The documents of `status`, `ports`, `components`, `doctor`,
 `bench`, `link status`, `net doctor` and `ps` have both keys.
@@ -13848,7 +13848,7 @@ rep= 1
 ```
 
 (`s5.py` sends the SOCKS5 greeting `05 01 00`, then a CONNECT request, and prints the reply.) With HTTP CONNECT the door
-answers 502 for each case. The promise: `docs/proxies.md:122` to `:124`, "any other failure is a general failure (or a
+answers 502 for each case. The promise: `docs/proxies.md:142` to `:144`, "any other failure is a general failure (or a
 host unreachable, when the text says refused or denied) and HTTP 502." A refused target is "Connection refused (os error
 111)": the text says "refused", so the reply should be SOCKS5 `0x04` by this sentence. The door gives `0x01` (general
 failure) for a refused port, for a name that does not resolve and for a network that is unreachable. The client
@@ -13879,7 +13879,7 @@ document or the door is wrong.
    failure `0x01`. The HTTP side keeps 403, 504 and 502. The word search of `socks5_code_for_error` goes away.
    The other choice, which the lead may take: keep the rule of the document (refused gives `0x04`) and read
    `failure.chain()`. Curl and other clients show a different text for `0x05`, so the first choice helps the user more.
-2. `docs/proxies.md:122` to `:124` states the table of the replies. The manual (`podnet man`) gets the same table if it
+2. `docs/proxies.md:142` to `:144` states the table of the replies. The manual (`podnet man`) gets the same table if it
    has the text.
 3. One table-driven test: for each cause (a closed port, a name that does not resolve, an unreachable network, a
    policy refusal, a timeout, an other failure) and each client form (SOCKS5 CONNECT, HTTP CONNECT): the reply code or
@@ -13934,7 +13934,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:186`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:188`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13947,10 +13947,10 @@ the relay leg works gives exit 0.
 
 - Read: `src/cli/cmd/host.rs:421` bails with a plain error when `report.ok()` is false: exit 1.
   `Report::ok` (`src/doctor.rs:313`) is true when any of the legs has the verdict `ok`, the relay leg too. Thus a host
-  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
+  where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:336`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:186` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:228`) and `docs/cli.md:188` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13959,10 +13959,10 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:222` and `docs/cli.md:186` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:228` and `docs/cli.md:188` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
-2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
+2. `podnet doctor --help` (`src/cli/mod.rs:336`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
    `quic+warp`, `http2+relay`): exit 0 when at least one works, the relay leg too.
 3. One table-driven test: for each command that reports "no leg" or "no request" (`doctor`, `doctor --json`, `bench`,
    `tunnel` with no edge), the exit code is a code that the row of the table of `podnet man exit-status --json` names for
@@ -17608,7 +17608,7 @@ cargo test -p podnet --bin podnet cli::help_tests::an_unknown_word_does_not_prom
 
 # T-621: exit: the run does not end when the client closes stdin
 
-**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:189-190`: "The run ends when the client closes stdin."
+**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:209-210`: "The run ends when the client closes stdin."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -17990,7 +17990,7 @@ the owner's refusal as `Class::Permission`; `cargo test -p podnet --lib warp::` 
 
 # T-631: warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four
 
-**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:220-223` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
+**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:385-388` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -18004,7 +18004,7 @@ The help and the document do not name `port:` and `tcp:`, or their form and mean
 ## Premise
 
 - Read: the text of the issue.
-- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:209-229`. The first step of the work is to read it.
+- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:374-394`. The first step of the work is to read it.
 
 ## Approach
 
@@ -18027,7 +18027,7 @@ cargo test --bin podnet cli::cmd::warp::cli_tests::the_help_names_each_rule_kind
 
 # T-632: pod: --log-format json does not apply to the podnet pod: lines
 
-**Source:** GitHub #798 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet --log-format json pod ...` writes each `podnet pod:` line as plain text: the warning about the upstream, the `--name-backend` line, the line of a refused rule and the usage error (`no proxy: give -x PROXY ...`, exit 64). `connect` follows the flag, also for the last error line (one JSON object with `exit_code`). Promise: `podnet --help` `--log-format` and `docs/cli.md:19`: "The log on stderr as text, or as one JSON object for each line."
+**Source:** GitHub #798 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet --log-format json pod ...` writes each `podnet pod:` line as plain text: the warning about the upstream, the `--name-backend` line, the line of a refused rule and the usage error (`no proxy: give -x PROXY ...`, exit 64). `connect` follows the flag, also for the last error line (one JSON object with `exit_code`). Promise: `podnet --help` `--log-format` and `docs/cli.md:21`: "The log on stderr as text, or as one JSON object for each line."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -19966,7 +19966,7 @@ Test: `cargo test --features release --test link_carrier_words a_closed_port_exi
 
 # T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
 
-**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:151`: one line, the cause, the next step.
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:153`: one line, the cause, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20017,7 +20017,7 @@ ok (rows: 5 carriers, another key and a stranger, the dialer and the listener wh
 
 # T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
 
-**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:109`: a command with a local listener puts each listener in `listens`.
+**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:111`: a command with a local listener puts each listener in `listens`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20149,7 +20149,7 @@ and no row; `turns://127.0.0.1:1` gives the row `fail` and not 64): ok.
 
 # T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
 
-**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:151`: one line, the cause, the address once, the next step.
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:153`: one line, the cause, the address once, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20263,7 +20263,7 @@ net_proxy_flags_of_the_switch_need_switch`): ok (3 rows).
 
 # T-726: serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server
 
-**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:119`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
+**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:121`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -24828,7 +24828,7 @@ start. `AcmeOpts::domain` calls it, so `--check` and the start agree. `docs/serv
 
 ## Premise
 
-- Read: `src/main.rs:240` (`--replace needs --detach`), `crates/podnet-core/src/detach/foreground.rs:53` (the 69 line
+- Read: `src/main.rs:247` (`--replace needs --detach`), `crates/podnet-core/src/detach/foreground.rs:53` (the 69 line
   already says `--replace needs --detach` for a name), `docs/serve.md:40`. The 69 line of an answered socket
   (`unix:... is served by another process`) does not name `--detach`.
 - Real: yes, a message and a doc fault; the behaviour (a replace needs a record to stop the old process) is by design.

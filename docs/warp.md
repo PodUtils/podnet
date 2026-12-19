@@ -139,6 +139,257 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   a warning. `--max-connections N` limits the clients; `--dns ADDR`
   answers DNS through WARP.
 
+## TLS-terminating proxy and custom CA
+
+The TLS of WARP has a pinned key and a client certificate of the device. A
+proxy that terminates TLS replaces the certificate of the front door, so the
+direct MASQUE connection fails with a mismatch of the pinned key. A roots
+file of `--ca-file` or `SSL_CERT_FILE` fixes the API and the TLS to the
+proxy, but it does not change the pinned key or the client certificate.
+
+### Cloudflare Workers VPC relay
+
+A Cloudflare Worker with a Workers VPC network binding carries the TLS of
+WARP between the host and the MASQUE front door. The Worker runs on
+Cloudflare; it needs no second host.
+
+1. Podnet opens a WebSocket to
+   `wss://WORKER.workers.dev/connect/162.159.198.2/443` with the header
+   `X-Relay-Token`. The proxy of the host terminates the outer TLS of this
+   WebSocket. `--ca-file` or `SSL_CERT_FILE` trusts the custom CA of the
+   proxy for this hop.
+2. The Worker opens TCP to that front door through the VPC network binding
+   `cf1:network` (`EGRESS.connect()`). The connection does not use the
+   egress of the host.
+3. The TLS of WARP, its pinned key and its client certificate stay end to
+   end between the host and the front door.
+
+The relay needs a Cloudflare account with a Workers plan and a Zero Trust
+organization with the Gateway proxy enabled. Workers VPC is free during its
+open beta on the Free and Paid plans. The Worker uses no Durable Objects,
+KV or other storage. It accepts only the IPv4 MASQUE front doors in
+`162.159.192.0/18` on port 443; it is a WARP relay, not an open proxy.
+
+`contrib/cloudflare-vpc-relay/worker.mjs` is the Worker.
+`contrib/cloudflare-vpc-relay/deploy.py` deploys it through the Cloudflare
+API and enables its `workers.dev` hostname. The API token needs the account
+permissions `Workers Scripts Write` and `Connectivity Directory Admin`.
+The script writes the relay token to a file (mode 0600) and prints neither
+token.
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID=ACCOUNT_ID
+export CLOUDFLARE_API_TOKEN=...
+python3 contrib/cloudflare-vpc-relay/deploy.py deploy podnet-warp-relay \
+  --relay-token-out ~/.config/podnet/cloudflare-warp-relay.token
+export PODNET_RELAY=https://podnet-warp-relay.WORKERS_SUBDOMAIN.workers.dev
+export PODNET_RELAY_TOKEN="$(cat ~/.config/podnet/cloudflare-warp-relay.token)"
+podnet --ca-file /etc/corp-root.pem warp --ephemeral exit
+```
+
+* `PODNET_RELAY_TOKEN` goes only in the `X-Relay-Token` header; no log or
+  error line has it. `PODNET_RELAY` also takes a comma list of Worker URLs;
+  a connection tries the host that last worked first, then the others.
+* A deployed Worker takes the relay token that `--relay-token-out` already
+  has, so a second deploy does not change the token of a client.
+* Delete the Worker with
+  `python3 contrib/cloudflare-vpc-relay/deploy.py delete podnet-warp-relay`.
+* Each WARP session through the relay is one WebSocket request. Messages
+  in the WebSocket do not count as requests; CPU time is charged for each
+  invocation. In a lab run on 2026-12-19 through a TLS-terminating proxy
+  (20 MiB and 100 MiB transfers, Cloudflare Workers Observability), the
+  Worker used about 20 to 23 ms of CPU for each MiB sent to the host and
+  about 8.5 ms for each MiB received from it. On the Workers Paid plan, the
+  included 30 million CPU-ms per month cover about 1.2 TiB of relayed
+  traffic. Each million CPU-ms after that costs $0.02 (about $0.46 per
+  TiB). On the Workers Free plan, the 10 ms CPU limit for each invocation
+  stops an active session.
+* A `podnet` command other than `warp` can also read `PODNET_RELAY`. The
+  Worker refuses targets other than the WARP front doors, so give the
+  relay variables only to `warp` commands, or use the defaults for other
+  commands.
+
+### Tor bridge
+
+`--tor` (`PODNET_TOR=1` or `PODNET_TOR=true`) carries each TCP connection of
+podnet through the Tor network. It needs no account and no second host:
+
+1. Podnet downloads the official Tor Expert Bundle 16.0.4 from
+   `dist.torproject.org` into the state directory (`tor/16.0.4`) when it is
+   missing, checks its pinned SHA-256, and extracts `tor` and `lyrebird`.
+   `--tor-dir DIR` or `PODNET_TOR_DIR=DIR` gives an existing extracted
+   bundle or its inner `tor` directory.
+2. Podnet tries the bridge lines in this order, with one Tor start for each
+   set that it has not tried:
+   * the cached lines of `tor/bridges.json`, when they are 24 hours old or
+     younger (a fresh cache needs no request);
+   * the same cache when it is older, before any request to Moat, so a
+     blocked Moat does not delay a cache that still works;
+   * `webtunnel` lines from the Moat API of the Tor Project through the
+     proxy of the host. The lines go in `tor/bridges.json` only after they
+     bootstrap Tor;
+   * the built-in `meek_lite` bridge of Tor Browser.
+   `--tor-bridge LINE` (repeat it for more lines) gives the bridge lines in
+   place of this order, with no fallback. `webtunnel`, `meek_lite` and the
+   obfs4 family are supported. Each start has 50 s for `Bootstrapped 100%`;
+   all waits of one automatic start share a 225 s budget. `warp up` with
+   `--tor` waits up to 300 s for ready when `--ready-timeout` is not given
+   (the default without `--tor` is 90 s).
+3. Podnet starts `tor` in its own process group with a private torrc: the
+   bridge lines, `lyrebird` as the pluggable transport, the host proxy as
+   `HTTPSProxy` or `Socks5Proxy`, and a Unix socket as `SocksPort` in a
+   private runtime directory (removed at exit, also by a stop signal during
+   the start). The child gets `SSL_CERT_FILE` with the custom CA and the
+   first system bundle, and `LD_LIBRARY_PATH` with the bundle libraries
+   first. Tor sets a parent-death signal, so Tor exits when podnet dies.
+4. When Tor logs `Bootstrapped 100%`, the Unix socket is the way out of
+   podnet. Each connection then speaks SOCKS5 (`socks5h`) to Tor.
+
+The TLS to a bridge can end at the intercepting proxy of the host: WebTunnel
+speaks HTTPS and a WebSocket, and `meek_lite` speaks HTTPS requests. The Tor
+protocol inside them stays end to end to the bridge, and the TLS of WARP,
+its pinned key and its client certificate stay end to end to Cloudflare
+inside the Tor tunnel. Podnet binds no TCP listener for the bridge; its
+only listener is the Unix socket. The pluggable transport `lyrebird` is a
+separate process of Tor and opens loopback TCP listener(s) of its own, so a
+host that forbids every `AF_INET` bind (no loopback) needs this feature to
+be tested there first.
+
+```sh
+export SSL_CERT_FILE=/etc/corp-root.pem
+podnet --tor warp --no-relay probe
+podnet --tor warp --ephemeral --no-relay exit
+podnet --tor warp proxy --listen tcp://127.0.0.1:1080
+podnet --ca-file /etc/corp-root.pem --tor warp --no-relay probe
+```
+
+* With `--tor`, `--ca-file` and `SSL_CERT_FILE` **add** the custom CA to the
+  default roots (the public WebPKI roots and the system bundle) instead of
+  replacing them: the bridge, Moat, the Tor Expert Bundle and the WARP API
+  have public certificates, while a proxy that terminates TLS has the
+  certificate of the custom CA. Thus a file with only the corporate root
+  works. The file must be a regular file of at most 16 MiB with usable PEM
+  roots; a file that is missing, unreadable, empty or unusable exits 78.
+  Without `--tor`, a CA file still replaces the default roots as
+  [proxies.md](proxies.md) says.
+* The upstream proxy comes from `--proxy` or the proxy variables. It must be
+  `http://` (CONNECT, with optional Basic credentials) or `socks5://` /
+  `socks5h://`. A proxy variable with no scheme is `http://`, as for podnet's
+  other connections; `--proxy` needs a scheme. Tor cannot carry TLS to its own
+  proxy, so an `https://` proxy, a Unix socket and a command are configuration
+  errors (exit 78).
+  Credentials with `@ / # ? %`, whitespace, a control character or a colon
+  in the user are refused (exit 78): Tor passes them in `TOR_PT_PROXY`
+  without escaping them.
+* The Tor data directory is `tor/data` in the state directory (mode 0700,
+  owned by this user; a symbolic link or a file is refused). On the test
+  host (8 cores), a start with cached consensus and one WebTunnel bridge
+  bootstrapped in about 2 s and a start with a fresh data directory in about
+  12 s; the first start also downloads and extracts the bundle. When
+  another Tor process holds that directory, podnet starts with a private
+  directory for the process.
+* Moat gives no lines, or a bridge fails: the next fallback of the list
+  above runs. If the host proxy blocks or rewrites the WebTunnel hosts,
+  give a `meek_lite` line with `--tor-bridge`; if it blocks `meek_lite`,
+  give a `webtunnel` line. A custom line alone has no fallback.
+* The fallbacks stay accountless: the Tor Expert Bundle, Moat and its
+  bridges are public services of the Tor Project. No Cloudflare account,
+  Cloudflare login or operator host is needed. Tor is a third-party public
+  network: it carries the bytes, it is slower than direct WARP, and its
+  circuits limit throughput (measured about 1.1 MB/s in the lab on the test
+  host).
+* `podnet warp up` and `warp tun --detach` give the detached process the same
+  `--tor`, `--tor-bridge`, `--tor-dir` and `--ca-file` flags, and an explicit
+  `--proxy` in `PODNET_PROXY`.
+* `--tor` and `--cloudflare-access` give two ways out and cannot be used
+  together (exit 64). `--tor-bridge` and `--tor-dir` need `--tor` (exit 64).
+* The WARP session still needs no `--relay` path: give `--no-relay` so that
+  the WARP client never falls back to the WebSocket relay of another host.
+* TCP only through Tor: UDP is not carried through a proxy, and a `NO_PROXY`
+  rule can still send a matching target directly. Tor adds latency and the
+  speed of its circuits; a start with cached consensus was faster than a
+  fresh data directory on the test host (about 2 s against about 12 s).
+
+### Cloudflare tunnel
+
+`--cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`) carries each
+connection of podnet in a Cloudflare tunnel:
+
+1. Each outbound connection of podnet is one WebSocket stream to
+   `wss://HOST/`, as `cloudflared access tcp --hostname HOST --url URL`.
+2. Podnet checks the TLS to Cloudflare with the roots of `--ca-file`,
+   `SSL_CERT_FILE` or the system bundle. A proxy of the host can terminate
+   that TLS.
+3. Podnet speaks SOCKS5 to the origin `socks-proxy` on that stream. The
+   origin opens the connection to the destination.
+4. The TLS of WARP, its pinned key and its client certificate stay end to
+   end inside the WebSocket stream.
+
+Podnet binds no local port or socket for this bridge, so it works on a host
+that refuses a TCP bind.
+
+The origin is a host with an unrestricted network, and it runs the official
+`cloudflared` with a `socks-proxy` ingress rule:
+
+```yaml
+# cf-socks.yml
+ingress:
+  - service: socks-proxy
+    originRequest:
+      ipRules:
+        - prefix: 0.0.0.0/0
+          allow: true
+        - prefix: "::/0"
+          allow: true
+```
+
+```sh
+cloudflared tunnel --config cf-socks.yml --no-autoupdate --url http://127.0.0.1:9
+# prints https://NAME.trycloudflare.com
+```
+
+The origin may use any standard SOCKS5 server in place of the built-in
+`socks-proxy` service. Set `service: tcp://127.0.0.1:1080` in the ingress
+rule and run a SOCKS5 server on that address. Podnet speaks standard SOCKS5
+to the origin, so this is a fallback when a later `cloudflared` changes or
+removes `socks-proxy`.
+
+On the host that terminates TLS:
+
+```sh
+export SSL_CERT_FILE=/etc/corp-root.pem
+podnet --cloudflare-access NAME.trycloudflare.com warp --no-relay probe
+podnet --cloudflare-access NAME.trycloudflare.com warp --ephemeral --no-relay exit
+podnet --cloudflare-access NAME.trycloudflare.com warp proxy --listen tcp://127.0.0.1:1080
+```
+
+* `--proxy` or the proxy variables carry the TLS to Cloudflare. They do not
+  carry the connection inside the tunnel. `--no-proxy` connects to Cloudflare
+  directly, and a transparent proxy can still terminate that TLS when the
+  roots trust its certificate.
+* `--no-relay` keeps the WARP client from the WebSocket relay of another
+  host when the direct MASQUE path fails.
+* A quick tunnel has no authentication: each client that knows HOST can use
+  the origin `socks-proxy`. Use it for tests. For a named tunnel behind
+  Cloudflare Access, give the two files of a service token:
+  `--cloudflare-access-client-id-file FILE` and
+  `--cloudflare-access-client-secret-file FILE` (one value in each file,
+  mode 0600). The variables `PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE` and
+  `PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE` give the same values.
+* `NO_PROXY` applies to the destinations of the process. Podnet still sends
+  each destination that the list does not name through the tunnel.
+* `--cloudflare-access HOST1,HOST2` gives backup tunnels. Each connection
+  tries the host that last worked first, then the others in the list. A
+  failed host or a Cloudflare Access refusal moves the next connection to
+  the next host.
+* `podnet warp up` and `warp tun --detach` give the detached process the same
+  `--cloudflare-access` flags, the file of `--ca-file`, and an explicit
+  `--proxy` in `PODNET_PROXY`.
+* The origin needs access to the WARP API (`api.cloudflareclient.com`) and
+  to the MASQUE front doors on TCP 443. For the lowest latency, run the
+  origin in the same region as the client and the WARP front door: each
+  stream takes the Cloudflare path of HOST to the origin and back.
+
 ## WARP as a network of the registry
 
 `warp` and `warp:identity=FILE` are specs of the registry of networks ([egress.md](egress.md)): TCP and UDP

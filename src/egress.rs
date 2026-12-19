@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use pod_core::{BoxFuture, Class, Connected, Dial, Failure, Stage, Target};
-use pod_proxy::{Dialer, Environment, Origin, Rules, Settings};
+use pod_proxy::{Dialer, Environment, Origin, ProxyChoice as Choice, Rules, Settings};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
 
@@ -121,7 +121,7 @@ fn has_authority(path: &str) -> bool {
 /// A variable of the environment for the proxy settings. A proxy URL that
 /// [`check_unix_path`] refuses is passed over with a warning that does not
 /// show it.
-fn guarded_var(name: &str) -> Option<std::ffi::OsString> {
+pub(crate) fn guarded_var(name: &str) -> Option<std::ffi::OsString> {
     let value = std::env::var_os(name)?;
     if NO_PROXY_VARIABLES.contains(&name) {
         return Some(value);
@@ -187,22 +187,23 @@ pub fn set_proxy(spec: &str) -> Result<Proxy> {
         None => anyhow::bail!("the value names no proxy"),
     };
     let (dialer, resolver) = dialer_and_resolver(pod_proxy::ProxyChoice::FromEnvironment(env));
+    set_way(ProxyChoice::Via(proxy.clone()), dialer, resolver);
+    Ok(proxy)
+}
+
+/// Install the way of the process before its first connection.
+pub(crate) fn set_way(choice: ProxyChoice, dialer: Dialer, resolver: Arc<pod_dns::Resolver>) {
     let _ = WAY.set(Way {
-        choice: ProxyChoice::Via(proxy.clone()),
+        choice,
         dialer: Arc::new(dialer),
         resolver,
     });
-    Ok(proxy)
 }
 
 /// Connect directly (`--no-proxy`). Call it before the first connection.
 pub fn set_direct() {
     let (dialer, resolver) = dialer_and_resolver(pod_proxy::ProxyChoice::Direct);
-    let _ = WAY.set(Way {
-        choice: ProxyChoice::Direct,
-        dialer: Arc::new(dialer),
-        resolver,
-    });
+    set_way(ProxyChoice::Direct, dialer, resolver);
 }
 
 /// The choice of this process.
@@ -225,7 +226,7 @@ fn dialer(proxy: pod_proxy::ProxyChoice) -> Dialer {
 
 /// [`dialer`] and its resolver: the chain of [`crate::resolve`], whose DoH
 /// queries go through the same proxy with the chain of no DoH.
-fn dialer_and_resolver(proxy: pod_proxy::ProxyChoice) -> (Dialer, Arc<pod_dns::Resolver>) {
+pub(crate) fn dialer_and_resolver(proxy: Choice) -> (Dialer, Arc<pod_dns::Resolver>) {
     let mut settings = Settings::new("podnet", proxy);
     settings.lowat = None;
     let plain = crate::resolve::plain();
@@ -282,7 +283,7 @@ pub async fn dial(
             )
             .await
         }
-        None => open(&way().dialer, host, port, timeout).await,
+        None => crate::cloudflare_access::dial_or_open(host, port, timeout, &way().dialer).await,
     }
 }
 
@@ -321,9 +322,9 @@ pub async fn dial_addrs(addrs: &[SocketAddr], timeout: Duration) -> Result<(usiz
 }
 
 /// [`dial`] with `dialer`, and podnet's words of a failure.
-async fn open(dialer: &Dialer, host: &str, port: u16, timeout: Duration) -> Result<BoxedIo> {
-    let proxy = dialer.proxy_at(host, port).ok().flatten();
-    match dialer.stream(host, port, timeout).await {
+pub(crate) async fn open(d: &Dialer, host: &str, port: u16, timeout: Duration) -> Result<BoxedIo> {
+    let proxy = d.proxy_at(host, port).ok().flatten();
+    match d.stream(host, port, timeout).await {
         Ok((stream, _)) => Ok(Box::new(stream)),
         Err(e) => Err(failed(e, host, port, proxy.as_ref())),
     }
@@ -594,9 +595,9 @@ pub fn refusal(err: &anyhow::Error) -> Option<&Refusal> {
 /// [`crate::fetch`]): [`dial`], through `via` or the choice of the process,
 /// with podnet's words; the error is the cause of the failure.
 pub struct Egress {
-    via: Option<Proxy>,
+    pub(crate) via: Option<Proxy>,
     /// A dialer in place of the way of the process (a test, T-674).
-    own: Option<Arc<Dialer>>,
+    pub(crate) own: Option<Arc<Dialer>>,
 }
 
 /// The datagrams of a way, with the policy of the process in front of each
