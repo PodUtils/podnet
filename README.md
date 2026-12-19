@@ -102,17 +102,18 @@ podnet man                                      # the manual
 | Only TCP 443 out | The QUIC edge leg inside WARP (MASQUE), or the WebSocket relay. |
 | No DNS resolver | DNS over HTTPS by IP address, then a static edge list. |
 | Egress through a proxy only | HTTP `CONNECT`, a proxy over TLS (as a network), SOCKS5, Digest, unix-socket and command proxies, and `NO_PROXY`. |
-| TLS-terminating proxy with a custom CA | `--tor` carries WARP through a managed Tor client (cached WebTunnel bridges, else Moat over the host proxy, else the built-in `meek_lite` bridge); the TLS of WARP stays end to end inside the Tor tunnel, with no account and no second host. `--cloudflare-access HOST` is the optional Cloudflare tunnel with a `socks-proxy` origin (`docs/warp.md`). |
+| TLS-terminating proxy with a custom CA | A Cloudflare Worker with a Workers VPC network binding carries the TLS of WARP end to end through a WebSocket (`PODNET_RELAY`, account only, no second host). `--tor` uses public Tor bridges; `--cloudflare-access HOST` uses a Cloudflare tunnel with a `socks-proxy` origin (`docs/warp.md`). |
 | No root, no TUN, no network namespace | `podnet pod` (seccomp backend), `podnet warp run`. |
 | No `AF_INET` bind | `podnet net` (shim and userspace stack), unix-socket origins. |
 
 A proxy that terminates TLS cannot carry the direct edge connection or the direct MASQUE connection,
 because both need the Cloudflare certificate chain and MASQUE also needs its pinned key and client
-certificate. For WARP, `--tor` carries the MASQUE connection end to end inside a Tor tunnel whose
-WebTunnel or `meek_lite` bridge uses HTTPS, with no account and no second host. `--cloudflare-access`
-optionally puts the connection end to end inside a WebSocket stream of a Cloudflare tunnel (a quick
-tunnel is for tests and development: it has no uptime guarantee, at most 200 requests in flight
-(more get `429`), and no Server-Sent Events
+certificate. For WARP, a Cloudflare Worker with a Workers VPC network binding carries the MASQUE
+connection end to end inside a WebSocket to `workers.dev`, with a Cloudflare account only and no
+second host. `--tor` carries the MASQUE connection end to end inside a Tor tunnel whose WebTunnel
+or `meek_lite` bridge uses HTTPS. `--cloudflare-access` optionally puts the connection end to end
+inside a WebSocket stream of a Cloudflare tunnel (a quick tunnel is for tests and development: it
+has no uptime guarantee, at most 200 requests in flight (more get `429`), and no Server-Sent Events
 ([limits](https://github.com/PodUtils/podnet/blob/main/docs/protocol.md#7-limits-of-quick-tunnels)).
 [docs/target-environment.md](https://github.com/PodUtils/podnet/blob/main/docs/target-environment.md) gives
 the measured hosts. The workflow `.github/workflows/live.yml` runs `podnet demo` with each edge leg on a

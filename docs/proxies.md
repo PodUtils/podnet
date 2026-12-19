@@ -91,14 +91,22 @@ SSL_CERT_FILE=/etc/corp-root.pem podnet tunnel --url http://127.0.0.1:8080
 podnet --ca-file /etc/corp-root.pem warp register
 ```
 
-For WARP behind a proxy that terminates TLS, give `--tor`
-(`PODNET_TOR=1` or `PODNET_TOR=true`). Podnet then carries each connection
-through a managed Tor client whose WebTunnel bridges from Moat (else the
-built-in `meek_lite` bridge) survive the TLS of the proxy, and the TLS of WARP
-stays end to end inside the Tor tunnel. No account and no second host are
-needed. `--cloudflare-access HOST` remains as an optional Cloudflare tunnel
-with a `socks-proxy` origin. [warp.md](warp.md) gives the flags, the
-fallbacks and the origin configuration of `--cloudflare-access`.
+For WARP behind a proxy that terminates TLS, use the Cloudflare Workers VPC
+relay: the TLS of WARP stays end to end inside a WebSocket to a Cloudflare
+Worker, and the Worker reaches the WARP front door through a Workers VPC
+network binding. It needs a Cloudflare account only and no second host;
+`contrib/cloudflare-vpc-relay/` has the Worker and its deploy script, and
+[warp.md](warp.md) gives the steps. `--ca-file` or `SSL_CERT_FILE` trusts the
+custom CA of the proxy for the outer WebSocket of the relay.
+
+`--tor` (`PODNET_TOR=1` or `PODNET_TOR=true`) carries each connection through
+a managed Tor client whose WebTunnel bridges from Moat (else the built-in
+`meek_lite` bridge) survive the TLS of the proxy, and the TLS of WARP stays
+end to end inside the Tor tunnel. No account and no second host are needed;
+Tor is a public third-party network with slower circuits. `--cloudflare-access
+HOST` remains as an optional Cloudflare tunnel with a `socks-proxy` origin.
+[warp.md](warp.md) gives the flags, the fallbacks and the origin configuration
+of `--cloudflare-access`.
 
 `--ca-file` and `SSL_CERT_FILE` replace the other roots. Without them, podnet
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can

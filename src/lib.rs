@@ -77,7 +77,6 @@ pub mod carriers;
 pub mod ci;
 pub mod cloudflare;
 pub mod cloudflare_access;
-pub mod tor_bridge;
 pub mod components;
 pub mod config;
 #[cfg(test)]
@@ -174,6 +173,7 @@ pub mod status;
 #[cfg(test)]
 #[path = "../tests/test_host/mod.rs"]
 mod test_host;
+pub mod tor_bridge;
 pub mod transfer;
 pub mod tunnel;
 pub mod update;

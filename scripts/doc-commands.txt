@@ -153,6 +153,7 @@ docs/warp.md 9f6cad43c6 live a WARP proxy with rules (until Ctrl-C) runs in the 
 docs/warp.md 75459cc646 skip a template: NAME is a placeholder; cloudflared runs on an unrestricted origin host
 docs/warp.md fc7004cc95 skip a template: NAME and /etc/corp-root.pem are placeholders; the origin is a second host
 docs/warp.md 8ac68d140f skip a template: /etc/corp-root.pem is a placeholder; the host terminates TLS and reaches only a proxy
+docs/warp.md 504762e07b skip a template: ACCOUNT_ID, WORKERS_SUBDOMAIN and /etc/corp-root.pem are placeholders; needs a Cloudflare account and the Worker deployed by deploy.py
 docs/development.md fe6648d10b skip a step of the maintainer: it writes src/cli/scenarios.txt in the repository
 docs/development.md 48d6faf780 live-manual a build of the tests from the source tree; measurements of the developer, with numbers for the record
 docs/development.md 188461856a live-manual needs root, the IPv6-only namespace of scripts/v6only/up.sh and podlab; the step "An IPv6-only host" of live.yml runs it

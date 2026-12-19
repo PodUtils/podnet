@@ -147,6 +147,68 @@ direct MASQUE connection fails with a mismatch of the pinned key. A roots
 file of `--ca-file` or `SSL_CERT_FILE` fixes the API and the TLS to the
 proxy, but it does not change the pinned key or the client certificate.
 
+### Cloudflare Workers VPC relay
+
+A Cloudflare Worker with a Workers VPC network binding carries the TLS of
+WARP between the host and the MASQUE front door. The Worker runs on
+Cloudflare; it needs no second host.
+
+1. Podnet opens a WebSocket to
+   `wss://WORKER.workers.dev/connect/162.159.198.2/443` with the header
+   `X-Relay-Token`. The proxy of the host terminates the outer TLS of this
+   WebSocket. `--ca-file` or `SSL_CERT_FILE` trusts the custom CA of the
+   proxy for this hop.
+2. The Worker opens TCP to that front door through the VPC network binding
+   `cf1:network` (`EGRESS.connect()`). The connection does not use the
+   egress of the host.
+3. The TLS of WARP, its pinned key and its client certificate stay end to
+   end between the host and the front door.
+
+The relay needs a Cloudflare account with a Workers plan and a Zero Trust
+organization with the Gateway proxy enabled. Workers VPC is free during its
+open beta on the Free and Paid plans. The Worker uses no Durable Objects,
+KV or other storage. It accepts only the IPv4 MASQUE front doors in
+`162.159.192.0/18` on port 443; it is a WARP relay, not an open proxy.
+
+`contrib/cloudflare-vpc-relay/worker.mjs` is the Worker.
+`contrib/cloudflare-vpc-relay/deploy.py` deploys it through the Cloudflare
+API and enables its `workers.dev` hostname. The API token needs the account
+permissions `Workers Scripts Write` and `Connectivity Directory Admin`.
+The script writes the relay token to a file (mode 0600) and prints neither
+token.
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID=ACCOUNT_ID
+export CLOUDFLARE_API_TOKEN=...
+python3 contrib/cloudflare-vpc-relay/deploy.py deploy podnet-warp-relay \
+  --relay-token-out ~/.config/podnet/cloudflare-warp-relay.token
+export PODNET_RELAY=https://podnet-warp-relay.WORKERS_SUBDOMAIN.workers.dev
+export PODNET_RELAY_TOKEN="$(cat ~/.config/podnet/cloudflare-warp-relay.token)"
+podnet --ca-file /etc/corp-root.pem warp --ephemeral exit
+```
+
+* `PODNET_RELAY_TOKEN` goes only in the `X-Relay-Token` header; no log or
+  error line has it. `PODNET_RELAY` also takes a comma list of Worker URLs;
+  a connection tries the host that last worked first, then the others.
+* A deployed Worker takes the relay token that `--relay-token-out` already
+  has, so a second deploy does not change the token of a client.
+* Delete the Worker with
+  `python3 contrib/cloudflare-vpc-relay/deploy.py delete podnet-warp-relay`.
+* Each WARP session through the relay is one WebSocket request. Messages
+  in the WebSocket do not count as requests; CPU time is charged for each
+  invocation. In a lab run on 2026-12-19 through a TLS-terminating proxy
+  (20 MiB and 100 MiB transfers, Cloudflare Workers Observability), the
+  Worker used about 20 to 23 ms of CPU for each MiB sent to the host and
+  about 8.5 ms for each MiB received from it. On the Workers Paid plan, the
+  included 30 million CPU-ms per month cover about 1.2 TiB of relayed
+  traffic. Each million CPU-ms after that costs $0.02 (about $0.46 per
+  TiB). On the Workers Free plan, the 10 ms CPU limit for each invocation
+  stops an active session.
+* A `podnet` command other than `warp` can also read `PODNET_RELAY`. The
+  Worker refuses targets other than the WARP front doors, so give the
+  relay variables only to `warp` commands, or use the defaults for other
+  commands.
+
 ### Tor bridge
 
 `--tor` (`PODNET_TOR=1` or `PODNET_TOR=true`) carries each TCP connection of
