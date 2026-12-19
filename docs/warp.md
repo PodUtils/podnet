@@ -139,6 +139,92 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   a warning. `--max-connections N` limits the clients; `--dns ADDR`
   answers DNS through WARP.
 
+## TLS-terminating proxy and custom CA
+
+The TLS of WARP has a pinned key and a client certificate of the device. A
+proxy that terminates TLS replaces the certificate of the front door, so the
+direct MASQUE connection fails with a mismatch of the pinned key. A roots
+file of `--ca-file` or `SSL_CERT_FILE` fixes the API and the TLS to the
+proxy, but it does not change the pinned key or the client certificate.
+
+`--cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`) carries each
+connection of podnet in a Cloudflare tunnel:
+
+1. Each outbound connection of podnet is one WebSocket stream to
+   `wss://HOST/`, as `cloudflared access tcp --hostname HOST --url URL`.
+2. Podnet checks the TLS to Cloudflare with the roots of `--ca-file`,
+   `SSL_CERT_FILE` or the system bundle. A proxy of the host can terminate
+   that TLS.
+3. Podnet speaks SOCKS5 to the origin `socks-proxy` on that stream. The
+   origin opens the connection to the destination.
+4. The TLS of WARP, its pinned key and its client certificate stay end to
+   end inside the WebSocket stream.
+
+Podnet binds no local port or socket for this bridge, so it works on a host
+that refuses a TCP bind.
+
+The origin is a host with an unrestricted network, and it runs the official
+`cloudflared` with a `socks-proxy` ingress rule:
+
+```yaml
+# cf-socks.yml
+ingress:
+  - service: socks-proxy
+    originRequest:
+      ipRules:
+        - prefix: 0.0.0.0/0
+          allow: true
+        - prefix: "::/0"
+          allow: true
+```
+
+```sh
+cloudflared tunnel --config cf-socks.yml --no-autoupdate --url http://127.0.0.1:9
+# prints https://NAME.trycloudflare.com
+```
+
+The origin may use any standard SOCKS5 server in place of the built-in
+`socks-proxy` service. Set `service: tcp://127.0.0.1:1080` in the ingress
+rule and run a SOCKS5 server on that address. Podnet speaks standard SOCKS5
+to the origin, so this is a fallback when a later `cloudflared` changes or
+removes `socks-proxy`.
+
+On the host that terminates TLS:
+
+```sh
+export SSL_CERT_FILE=/etc/corp-root.pem
+podnet --cloudflare-access NAME.trycloudflare.com warp --no-relay probe
+podnet --cloudflare-access NAME.trycloudflare.com warp --ephemeral --no-relay exit
+podnet --cloudflare-access NAME.trycloudflare.com warp proxy --listen tcp://127.0.0.1:1080
+```
+
+* `--proxy` or the proxy variables carry the TLS to Cloudflare. They do not
+  carry the connection inside the tunnel. `--no-proxy` connects to Cloudflare
+  directly, and a transparent proxy can still terminate that TLS when the
+  roots trust its certificate.
+* `--no-relay` keeps the WARP client from the WebSocket relay of another
+  host when the direct MASQUE path fails.
+* A quick tunnel has no authentication: each client that knows HOST can use
+  the origin `socks-proxy`. Use it for tests. For a named tunnel behind
+  Cloudflare Access, give the two files of a service token:
+  `--cloudflare-access-client-id-file FILE` and
+  `--cloudflare-access-client-secret-file FILE` (one value in each file,
+  mode 0600). The variables `PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE` and
+  `PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE` give the same values.
+* `NO_PROXY` applies to the destinations of the process. Podnet still sends
+  each destination that the list does not name through the tunnel.
+* `--cloudflare-access HOST1,HOST2` gives backup tunnels. Each connection
+  tries the host that last worked first, then the others in the list. A
+  failed host or a Cloudflare Access refusal moves the next connection to
+  the next host.
+* `podnet warp up` and `warp tun --detach` give the detached process the same
+  `--cloudflare-access` flags, the file of `--ca-file`, and an explicit
+  `--proxy` in `PODNET_PROXY`.
+* The origin needs access to the WARP API (`api.cloudflareclient.com`) and
+  to the MASQUE front doors on TCP 443. For the lowest latency, run the
+  origin in the same region as the client and the WARP front door: each
+  stream takes the Cloudflare path of HOST to the origin and back.
+
 ## WARP as a network of the registry
 
 `warp` and `warp:identity=FILE` are specs of the registry of networks ([egress.md](egress.md)): TCP and UDP

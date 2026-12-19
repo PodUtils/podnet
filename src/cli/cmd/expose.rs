@@ -192,6 +192,13 @@ fn merge(outer: crate::cli::Cli, inner: crate::cli::Cli) -> crate::cli::Cli {
         ca_file: inner.ca_file.or(outer.ca_file),
         proxy: inner.proxy.or(outer.proxy),
         no_proxy: inner.no_proxy || outer.no_proxy,
+        cloudflare_access: inner.cloudflare_access.or(outer.cloudflare_access),
+        cloudflare_access_client_id_file: inner
+            .cloudflare_access_client_id_file
+            .or(outer.cloudflare_access_client_id_file),
+        cloudflare_access_client_secret_file: inner
+            .cloudflare_access_client_secret_file
+            .or(outer.cloudflare_access_client_secret_file),
         egress: if inner.egress.is_empty() {
             outer.egress
         } else {

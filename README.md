@@ -102,11 +102,13 @@ podnet man                                      # the manual
 | Only TCP 443 out | The QUIC edge leg inside WARP (MASQUE), or the WebSocket relay. |
 | No DNS resolver | DNS over HTTPS by IP address, then a static edge list. |
 | Egress through a proxy only | HTTP `CONNECT`, a proxy over TLS (as a network), SOCKS5, Digest, unix-socket and command proxies, and `NO_PROXY`. |
+| TLS-terminating proxy with a custom CA | `--cloudflare-access HOST` carries WARP in a Cloudflare tunnel with a `socks-proxy` origin; the TLS of WARP stays inside the tunnel (`docs/warp.md`). |
 | No root, no TUN, no network namespace | `podnet pod` (seccomp backend), `podnet warp run`. |
 | No `AF_INET` bind | `podnet net` (shim and userspace stack), unix-socket origins. |
 
-One limit stays: a proxy that terminates TLS cannot carry the edge connection or the MASQUE connection,
-because both need the Cloudflare certificate chain. A quick tunnel is for tests and development: it has
+A proxy that terminates TLS cannot carry the direct edge connection or the direct MASQUE connection,
+because both need the Cloudflare certificate chain. For WARP, `--cloudflare-access` puts the connection
+of MASQUE end to end inside a WebSocket stream of Cloudflare Tunnel. A quick tunnel is for tests and development: it has
 no uptime guarantee, at most 200 requests in flight (more get `429`), and no Server-Sent Events
 ([limits](https://github.com/PodUtils/podnet/blob/main/docs/protocol.md#7-limits-of-quick-tunnels)).
 [docs/target-environment.md](https://github.com/PodUtils/podnet/blob/main/docs/target-environment.md) gives

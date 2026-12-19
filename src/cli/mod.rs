@@ -76,6 +76,47 @@ pub(crate) struct Cli {
     /// Use no proxy, also when HTTPS_PROXY or ALL_PROXY is set.
     #[arg(long, global = true)]
     pub(crate) no_proxy: bool,
+    /// Use a Cloudflare tunnel with a socks-proxy origin as the way out:
+    /// HOST is the public host name of the tunnel, for example
+    /// NAME.trycloudflare.com. A comma-separated list gives a primary host
+    /// and backup hosts. podnet opens one WebSocket stream to Cloudflare for
+    /// each connection and speaks SOCKS5 to the origin on it, with no local
+    /// listener. The proxy of --proxy or the proxy variables carries the TLS
+    /// to Cloudflare; the TLS of WARP stays inside the stream. A tunnel
+    /// behind Cloudflare Access needs a service token.
+    /// PODNET_CLOUDFLARE_ACCESS gives the same value.
+    #[arg(
+        long,
+        global = true,
+        value_name = "HOST",
+        env = "PODNET_CLOUDFLARE_ACCESS",
+        hide_env_values = true
+    )]
+    pub(crate) cloudflare_access: Option<String>,
+    /// The file of the Client ID of a service token of Cloudflare Access for
+    /// --cloudflare-access (mode 0600). The variable
+    /// PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE gives the same value. Give
+    /// both files of the service token, or neither.
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        env = "PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE",
+        hide_env_values = true
+    )]
+    pub(crate) cloudflare_access_client_id_file: Option<PathBuf>,
+    /// The file of the Client Secret of a service token of Cloudflare Access
+    /// for --cloudflare-access (mode 0600). The variable
+    /// PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE gives the same value. Give
+    /// both files of the service token, or neither.
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        env = "PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE",
+        hide_env_values = true
+    )]
+    pub(crate) cloudflare_access_client_secret_file: Option<PathBuf>,
     /// The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
     /// --proxy), relay or relay:URL (as tunnel --transport relay --relay URL). With
     /// podnet pod, each --egress is one -x hop of the chain, in its order (also

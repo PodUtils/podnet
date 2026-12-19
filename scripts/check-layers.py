@@ -60,7 +60,7 @@ LAYER = {
     "origin": "serve", "feature": "serve", "transport": "serve",
     "relay": "serve", "ws": "serve", "tar": "serve", "tar_http": "serve",
     "git": "serve", "files": "serve", "road": "serve", "acme": "serve",
-    "cloudflare": "cloudflare", "tunnel": "cloudflare", "edge_h2": "cloudflare",
+    "cloudflare": "cloudflare", "cloudflare_access": "core", "tunnel": "cloudflare", "edge_h2": "cloudflare",
     "edge_discovery": "cloudflare", "quicktunnel": "cloudflare",
     "config": "cloudflare", "proxy": "cloudflare",
     "doctor": "podnet", "doctor_shape": "podnet", "preflight": "podnet", "agent": "podnet", "agent_files": "podnet", "agent_text": "podnet",

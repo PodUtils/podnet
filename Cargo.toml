@@ -218,7 +218,7 @@ pod-devtunnel = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0"
 # `vless`, `shadowsocks` and `wisp`, the clients of a VLESS, a Shadowsocks
 # and a Wisp server (the networks vless://, ss:// and wisp:URL,
 # src/networks/servers.rs).
-pod-egress = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", version = "0.91.0", features = ["via", "wstunnel", "vless", "shadowsocks", "wisp"] }
+pod-egress = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", version = "0.91.0", features = ["via", "wstunnel", "vless", "shadowsocks", "wisp", "cloudflare"] }
 anyhow = "1"
 axum ={ version = "0.8", features = ["multipart"] }
 base64 = "0.23"

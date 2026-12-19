@@ -404,6 +404,12 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
     // T-681: a bad session budget of the relay is a usage error (64) before
     // a command starts, also for a command with no --relay-budget.
     podnet::ws_relay::budget_from_env().fault(Fault::Usage)?;
+    if cli.cloudflare_access.is_none()
+        && (cli.cloudflare_access_client_id_file.is_some()
+            || cli.cloudflare_access_client_secret_file.is_some())
+    {
+        bail!("--cloudflare-access-client-id-file and --cloudflare-access-client-secret-file need --cloudflare-access");
+    }
     if let Some(spec) = &cli.proxy {
         // Issue 95: a value with no scheme (PODNET_PROXY=notaurl) became
         // http://notaurl:8080, and each leg then failed on a name. The
@@ -420,6 +426,17 @@ pub(crate) fn network_options(cli: &Cli) -> Result<()> {
         for secret in Proxy::secret_parts(spec) {
             podnet::report::hide(&secret);
         }
+    }
+    if let Some(host) = &cli.cloudflare_access {
+        podnet::cloudflare_access::start(
+            host,
+            cli.cloudflare_access_client_id_file.as_deref(),
+            cli.cloudflare_access_client_secret_file.as_deref(),
+            cli.proxy.as_deref(),
+            cli.no_proxy,
+            cli.ca_file.as_deref(),
+        )?;
+    } else if let Some(spec) = &cli.proxy {
         podnet::egress::set_proxy(spec).context("--proxy")?;
     } else if cli.no_proxy {
         podnet::egress::set_direct();

@@ -76,6 +76,7 @@ pub mod build_features;
 pub mod carriers;
 pub mod ci;
 pub mod cloudflare;
+pub mod cloudflare_access;
 pub mod components;
 pub mod config;
 #[cfg(test)]

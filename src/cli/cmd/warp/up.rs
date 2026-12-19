@@ -448,6 +448,7 @@ fn warp_global_args(args: &WarpArgs) -> Vec<String> {
             argv.push(value.clone());
         }
     }
+    podnet::cloudflare_access::forward_args(&mut argv);
     argv
 }
 
