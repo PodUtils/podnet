@@ -141,6 +141,7 @@ jobs:
       - name: The man page renders with groff and mandoc
         run: |
           set -eu
+          sh scripts/retry.sh sudo apt-get update -qq
           sh scripts/retry.sh sudo apt-get install -y -qq groff mandoc > /dev/null
           cargo run --locked -q --bin podnet -- man --roff > podnet.1
           groff -man -Tutf8 -ww -z podnet.1 2> groff.log || true
