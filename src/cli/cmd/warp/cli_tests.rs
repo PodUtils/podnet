@@ -258,3 +258,97 @@ fn the_help_names_each_rule_kind() {
         );
     }
 }
+
+#[test]
+fn warp_probe_off_parses_without_clap_panic() {
+    let cli = Cli::try_parse_from(["podnet", "warp", "probe", "--probe", "off"]).unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("not warp")
+    };
+    assert_eq!(args.probe, Some(super::args::ProbeSpec::Off));
+    assert_eq!(args.probe.unwrap().into_option(), None);
+
+    let cli = Cli::try_parse_from(["podnet", "warp", "probe", "--probe", "1.1.1.1:443"]).unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("not warp")
+    };
+    assert_eq!(
+        args.probe.unwrap().into_option().unwrap().target,
+        "1.1.1.1:443".parse().unwrap()
+    );
+}
+
+#[test]
+fn warp_cloudflare_access_and_tor_flags_parse_and_forward() {
+    let cli = Cli::try_parse_from([
+        "podnet",
+        "warp",
+        "--cloudflare-access",
+        "a.trycloudflare.com,b.trycloudflare.com",
+        "--cloudflare-access-client-id-file",
+        "/r/cf-id",
+        "--cloudflare-access-client-secret-file",
+        "/r/cf-secret",
+        "up",
+    ])
+    .unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("not warp")
+    };
+    let argv = warp_up_args(&args, 40100, std::path::Path::new("/r/warp.sock"), 30);
+    let parsed = Cli::try_parse_from(std::iter::once("podnet".to_string()).chain(argv)).unwrap();
+    let Command::Warp(inner) = parsed.command else {
+        panic!("not warp")
+    };
+    assert_eq!(
+        inner.cloudflare_access.as_deref(),
+        Some("a.trycloudflare.com,b.trycloudflare.com")
+    );
+    assert_eq!(
+        inner.cloudflare_access_client_id_file.as_deref(),
+        Some(std::path::Path::new("/r/cf-id"))
+    );
+    assert_eq!(
+        inner.cloudflare_access_client_secret_file.as_deref(),
+        Some(std::path::Path::new("/r/cf-secret"))
+    );
+
+    let cli = Cli::try_parse_from([
+        "podnet",
+        "warp",
+        "--tor",
+        "--tor-bridge",
+        "webtunnel [2001:db8::1]:443 0BAC39417268B96B9F514EF763FA6FBA1A788956 url=https://b.test/p",
+        "probe",
+    ])
+    .unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("not warp")
+    };
+    assert!(args.tor);
+    assert_eq!(args.tor_bridge.len(), 1);
+
+    let cli =
+        Cli::try_parse_from(["podnet", "warp", "--tor", "--tor-transport", "meek", "up"]).unwrap();
+    let Command::Warp(args) = cli.command else {
+        panic!("not warp")
+    };
+    let argv = warp_up_args(&args, 40100, std::path::Path::new("/r/warp.sock"), 30);
+    let parsed = Cli::try_parse_from(std::iter::once("podnet".to_string()).chain(argv)).unwrap();
+    let Command::Warp(inner) = parsed.command else {
+        panic!("not warp")
+    };
+    assert!(inner.tor);
+    assert_eq!(inner.tor_transport.as_deref(), Some("meek"));
+
+    // --cloudflare-access and --tor are mutually exclusive.
+    assert!(Cli::try_parse_from([
+        "podnet",
+        "warp",
+        "--cloudflare-access",
+        "a.trycloudflare.com",
+        "--tor",
+        "probe",
+    ])
+    .is_err());
+}

@@ -111,10 +111,9 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   SECONDS}` (and `"sni"` with `--team-sni`), never the token. `warp
   register` and `warp status` print the line `team DOMAIN`; `warp status
   --json` has the key `team` (`null` for a consumer device).
-* The MASQUE TLS name of a team device is `zt-masque.DOMAIN`, or the name
-  of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni` has
-  priority. The name `zt-masque.DOMAIN` comes from the issue; no capture of
-  a team session measured it.
+* The MASQUE TLS name of a team device is `zt-masque.cloudflareclient.com`,
+  or the name of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni`
+  has priority.
 * Usage errors (exit 64): `--team-token` with `--team-token-file` (also
   through their variables), a team token with `--ephemeral` or with
   `PODNET_STATE_DIR=none` and no `--identity` (a team device is kept), and
@@ -138,6 +137,77 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   A listener on an address that is not loopback, with no credentials, gets
   a warning. `--max-connections N` limits the clients; `--dns ADDR`
   answers DNS through WARP.
+
+## TLS-terminating proxy and custom CA
+
+The TLS of WARP has a pinned key and a client certificate of the device. A
+proxy that terminates TLS replaces the certificate of the front door, so the
+direct MASQUE connection fails with a mismatch of the pinned key. A roots
+file of `--ca-file` or `SSL_CERT_FILE` fixes the API and outer HTTPS/WebSocket
+legs, but it cannot restore the stripped mTLS client certificate or SPKI pin.
+
+### Cloudflare tunnel carrier (`--cloudflare-access`)
+
+`podnet warp --cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`) carries
+WARP inside one WebSocket stream per connection to `wss://HOST/` (zero local
+port binds), speaking pipelined SOCKS5 to a `cloudflared` origin (`socks-proxy`
+or a standard SOCKS5 server on `service: tcp://127.0.0.1:1080` as a fallback).
+The outer TLS to Cloudflare uses `--ca-file` / `SSL_CERT_FILE` and `--proxy` /
+`HTTPS_PROXY`, while WARP mTLS and SPKI pinning stay end to end inside the
+WebSocket stream.
+
+```yaml
+# cf-socks.yml on an unrestricted origin running cloudflared
+ingress:
+  - service: socks-proxy
+    originRequest:
+      ipRules:
+        - prefix: 0.0.0.0/0
+          allow: true
+        - prefix: "::/0"
+          allow: true
+```
+
+```sh
+podnet --ca-file /etc/corp-root.pem warp --cloudflare-access NAME.trycloudflare.com probe
+podnet warp --cloudflare-access a.example.com,b.example.com up
+```
+
+* Give a comma-separated list (`HOST1,HOST2`) for failover; each dial tries
+  the last host that worked first.
+* For a named tunnel behind Cloudflare Access, pass both service token files
+  (mode 0600): `--cloudflare-access-client-id-file FILE` and
+  `--cloudflare-access-client-secret-file FILE`
+  (`PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE` /
+  `PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE`).
+* In `podnet route`, the same carrier is available as the network spec
+  `cfaccess://HOST[,HOST...]`.
+
+### In-process Tor carrier (`--tor`, optional `--features tor`)
+
+For an accountless single-host escape hatch without a second server, rebuild
+podnet with `--features tor` (`cargo build --features tor`; off by default and
+out of release binaries) and pass `podnet warp --tor` (`PODNET_TOR=1`):
+
+```sh
+podnet --ca-file /etc/corp-root.pem warp --tor probe
+podnet --ca-file /etc/corp-root.pem warp --tor --tor-transport meek probe
+podnet warp --tor --tor-bridge 'webtunnel [2001:db8::1]:443 FINGERPRINT url=https://bridge.example/path' exit
+```
+
+* Uses pure-Rust in-process Arti (`pod-tor`) with in-process `webtunnel` and
+  `meek_lite` transports over in-memory pipes: zero external binaries and zero
+  loopback binds (`restricted-host` safe).
+* Honors `--ca-file` / `SSL_CERT_FILE` and `--proxy` / `HTTPS_PROXY` on the
+  outer bridge TLS leg while keeping WARP mTLS + SPKI pinning end to end.
+* `--tor-transport MODE` (`PODNET_TOR_TRANSPORT`): `auto` (default),
+  `webtunnel`, or `meek`. In `auto` mode without `--tor-bridge`
+  (`PODNET_TOR_BRIDGES`), podnet fetches fresh `webtunnel` bridges from Tor
+  Moat (skipping any `cert=` pin and caching them in the state directory with
+  stale-cache fallback) and automatically falls back to the verified unfronted
+  CDN77 `meek_lite` bridge (pure HTTPS `POST`, passing 6/6 L7 MITM proxies
+  including WS-stripping Squid 6.13 default `ssl_bump`) if Moat or WebTunnel
+  fails.
 
 ## WARP as a network of the registry
 
@@ -381,6 +451,17 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   `https://tcp.ssh.relay.ajam.dev`, see [tunnels.md](tunnels.md), "Edge protocol and transport"). The
   client certificate and the pinned key stay end to end. The path that
   worked goes first at the next session. `--no-relay` turns this off.
+* **Relay per-session byte cap & Split-HTTP (`#1022`):** `pod-relay` adopts
+  the `max_session_bytes` published in `/relays.json` for both the default
+  deployment (`tcp.ssh.relay.ajam.dev`) and user-owned relays (falling back to
+  the 60 MiB renewal budget only when a relay publishes no higher cap), lifting
+  the 60 MiB flow limit for large transfers. When an L7 TLS-MITM proxy strips
+  `Upgrade: websocket` (such as Squid 6.13 default `ssl_bump` returning
+  `HTTP 426`), `pod-relay` automatically falls back to the Split-HTTP
+  transport (`/s/<sid>`), or uses it immediately when `--relay split+https://...`
+  or `?transport=split` is given. After a direct TLS middlebox failure where
+  the relay succeeds (`#1023`), subsequent sessions persist the middlebox state
+  in `warp-leg.json` and skip direct probes within the leg TTL.
   `--masque-endpoint ENDPOINT` (`IP:PORT`, `[IPv6]:PORT`, `HOST:PORT`, or `https://HOST[:PORT]`) and `--masque-sni NAME`
   replace the front door and its TLS name. With no IPv4 default route, the IPv6 door of the device record goes
   first and no IPv4 socket attempt occurs (see [quic.md](quic.md)). `podnet tunnel` takes `--masque-endpoint` too. `warp scan` prints the

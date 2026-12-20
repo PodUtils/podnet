@@ -434,7 +434,7 @@ fn tls(link: &Link) -> Result<Arc<rustls::ClientConfig>> {
     let roots = Arc::new(rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     });
-    pod_quic::connect::tls(provider, roots, &[ALPN.as_bytes()]).map_err(|e| anyhow!(e))
+    pod_quic::connect::tls(provider, roots, &[ALPN.as_bytes()], None).map_err(|e| anyhow!(e))
 }
 
 #[derive(Debug)]

@@ -59,7 +59,7 @@ impl UpgradeRefused {
 fn refused_upgrade(err: &(dyn std::error::Error + 'static)) -> Option<(u16, String)> {
     let mut next = Some(err);
     while let Some(e) = next {
-        if let Some(pod_ws::ConnectError::Refused { status, body }) =
+        if let Some(pod_ws::ConnectError::Refused { status, body, .. }) =
             e.downcast_ref::<pod_ws::ConnectError>()
         {
             return Some((*status, body.clone()));
@@ -105,6 +105,7 @@ mod tests {
         let refused = pod_ws::ConnectError::Refused {
             status,
             body: body.into(),
+            relay: false,
         };
         let words = match body {
             "" => format!("{url} refused the upgrade: HTTP {status}"),

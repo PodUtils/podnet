@@ -109,7 +109,7 @@ async fn serve(mut socket: TcpStream, target: SocketAddr) {
 /// and the token [`TOKEN`].
 fn relay_of(urls: &[String], cache: Cache) -> Relay {
     let list = urls.join(",");
-    let (hosts, plain) = parse(&list).unwrap();
+    let (hosts, plain, _) = parse(&list).unwrap();
     assert!(plain);
     Relay {
         list: LiveList::fixed(RelayList {
@@ -117,7 +117,7 @@ fn relay_of(urls: &[String], cache: Cache) -> Relay {
             explicit: true,
         }),
         plain,
-        ctx: context_in(cache).with_settings(settings(Some(TOKEN.into()))),
+        ctx: context_in(cache).with_settings(settings(Some(TOKEN.into()), false)),
     }
 }
 
@@ -264,22 +264,29 @@ async fn a_pool_with_limits_sets_the_budget() {
     assert!(!budget.spent());
 }
 
-/// A relay that publishes no limits, or larger ones, keeps the constants
-/// (T-163).
+/// A relay that publishes no limits keeps the 60 MiB constant (T-163);
+/// one that publishes a larger `max_session_bytes` adopts the higher cap.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pool_with_no_limits_keeps_the_constants() {
     crate::test_host::need_loopback!();
-    for limits in [
-        None,
+    let dir = tempfile::tempdir().unwrap();
+    let (mut io, budget) = budget_after_a_session(cache_with_limits(dir.path(), None)).await;
+    write_bytes(&mut io, SESSION_BYTES - 1).await;
+    assert!(!budget.spent(), "None: the constant is 60 MiB");
+    write_bytes(&mut io, 1).await;
+    assert!(budget.spent(), "None: spent at the constant");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut io, budget) = budget_after_a_session(cache_with_limits(
+        dir.path(),
         Some(r#"{"max_session_bytes":1073741824,"max_session_ms":86400000}"#),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let (mut io, budget) = budget_after_a_session(cache_with_limits(dir.path(), limits)).await;
-        write_bytes(&mut io, SESSION_BYTES - 1).await;
-        assert!(!budget.spent(), "{limits:?}: the constant is 60 MiB");
-        write_bytes(&mut io, 1).await;
-        assert!(budget.spent(), "{limits:?}: spent at the constant");
-    }
+    ))
+    .await;
+    write_bytes(&mut io, SESSION_BYTES).await;
+    assert!(
+        !budget.spent(),
+        "advertised 1 GiB cap lifts the 60 MiB budget"
+    );
 }
 
 /// The age of the budget follows `max_session_ms`: 30 min under it, and the
@@ -477,7 +484,7 @@ async fn the_budget_of_the_user_only_lowers_the_budget() {
         let user = user.transpose().unwrap();
         let ctx = context_in(Cache::none()).with_settings(Settings {
             session_budget: user,
-            ..settings(None)
+            ..settings(None, false)
         });
         ctx.set_in_use(Limits {
             max_session_bytes: *cap,

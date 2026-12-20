@@ -91,6 +91,15 @@ SSL_CERT_FILE=/etc/corp-root.pem podnet tunnel --url http://127.0.0.1:8080
 podnet --ca-file /etc/corp-root.pem warp register
 ```
 
+For WARP behind a proxy that terminates TLS (which breaks WARP's mTLS client
+certificate and pinned key even with `--ca-file`), carry WARP over
+`podnet warp --cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`, using a
+Cloudflare tunnel with a `socks-proxy` or TCP SOCKS5 origin) or over
+in-process Tor with `podnet warp --tor` (requires `--features tor`;
+auto-fetches Moat `webtunnel` bridges and falls back to verified unfronted
+CDN77 `meek_lite` over pure HTTPS `POST`, passing 6/6 L7 MITM proxies). See
+[warp.md](warp.md), "TLS-terminating proxy and custom CA".
+
 `--ca-file` and `SSL_CERT_FILE` replace the other roots. Without them, podnet
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can
 read (for example `/etc/ssl/certs/ca-certificates.crt`), and the Mozilla

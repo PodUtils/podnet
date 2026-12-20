@@ -43,6 +43,7 @@ pub mod hints;
 pub mod identity;
 pub mod ip;
 pub mod l4;
+mod leg;
 pub mod live;
 pub mod masque;
 pub mod nc;
@@ -208,22 +209,30 @@ fn relay_leg(relay: &Arc<crate::ws_relay::Relay>) -> pod_warp::Relay {
 /// The API of WARP through `proxy`, or the egress of the process. A bad
 /// [`register::API_VARIABLE`] is a configuration error (exit 78).
 pub(crate) fn api(proxy: Option<&Proxy>) -> Result<pod_warp::Api> {
+    api_with_carrier(proxy, None)
+}
+
+fn api_with_carrier(
+    proxy: Option<&Proxy>,
+    carrier: Option<&Arc<dyn Dial>>,
+) -> Result<pod_warp::Api> {
     let bases = register::api_bases(std::env::var(register::API_VARIABLE).ok().as_deref())
         .map_err(|e| crate::exit::fault(crate::exit::Fault::Config, e))?;
-    Ok(api_client(proxy).with_bases(bases))
+    Ok(api_client(proxy, carrier).with_bases(bases))
 }
 
-/// The API of WARP through `proxy` at the bases of the variable, or at the
-/// default bases when the variable is bad: a constructor that reads the
-/// variable reports it first ([`api`]).
-fn api_or_default(proxy: Option<&Proxy>) -> pod_warp::Api {
-    api(proxy).unwrap_or_else(|_| api_client(proxy))
+/// The API of WARP through `carrier` or `proxy` at the bases of the variable,
+/// or at the default bases when the variable is bad.
+fn api_or_default(proxy: Option<&Proxy>, carrier: Option<&Arc<dyn Dial>>) -> pod_warp::Api {
+    api_with_carrier(proxy, carrier).unwrap_or_else(|_| api_client(proxy, carrier))
 }
 
-/// The API of WARP at the default bases, through `proxy`.
-fn api_client(proxy: Option<&Proxy>) -> pod_warp::Api {
-    let dial = crate::egress::egress(proxy.cloned());
-    let client = pod_proxy::Client::new(crate::trust::context().clone(), dial)
+/// The API of WARP at the default bases, through `carrier` or `proxy`.
+fn api_client(proxy: Option<&Proxy>, carrier: Option<&Arc<dyn Dial>>) -> pod_warp::Api {
+    let dial = carrier
+        .cloned()
+        .unwrap_or_else(|| crate::egress::egress(proxy.cloned()));
+    let client = pod_proxy::Client::new(register::api_tls_context(carrier.is_some()), dial)
         .with_user_agent(format!("podnet/{}", env!("CARGO_PKG_VERSION")))
         .with_records(crate::egress::resolver());
     pod_warp::Api::new(client)
@@ -232,30 +241,9 @@ fn api_client(proxy: Option<&Proxy>) -> pod_warp::Api {
 /// The MTU of the stack of a carried device (issues 154 and 155).
 pub const CARRY_MTU: usize = pod_warp::CARRY_MTU;
 
-/// The door file of an identity file: `warp.json` gives `warp-door.json`.
-fn door_file_of(identity: &Path) -> PathBuf {
-    let stem = identity
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "warp".into());
-    identity.with_file_name(format!("{stem}-door.json"))
-}
-
-/// The leg file of an identity file: `warp.json` gives `warp-leg.json`.
-fn leg_file_of(identity: &Path) -> PathBuf {
-    let stem = identity
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "warp".into());
-    identity.with_file_name(format!("{stem}-leg.json"))
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
+#[cfg(test)]
+use leg::door_file_of;
+use leg::{leg_file_of, unix_now};
 
 /// How podnet reaches the MASQUE front door (issue 76).
 #[derive(Clone, Debug, Default)]
@@ -290,6 +278,10 @@ pub struct WarpClient {
     /// The record `team` of the identity file (T-003): a device of a Zero
     /// Trust team.
     team: Option<team::Record>,
+    /// An explicit outer carrier dial (`--cloudflare-access` or `--tor`).
+    /// When set, MASQUE and API connections dial through it and do not fall
+    /// back to the default WebSocket relay.
+    carrier: Option<Arc<dyn Dial>>,
 }
 
 impl WarpClient {
@@ -300,19 +292,36 @@ impl WarpClient {
 
     /// Register through a specific proxy, or directly when `proxy` is `None`.
     pub async fn register_with(proxy: Option<Proxy>) -> Result<Self> {
-        api(proxy.as_ref())?;
-        let settings = Self::settings_of(proxy.as_ref(), &MasqueOptions::default(), None, None);
+        Self::register_with_carrier(proxy, None).await
+    }
+
+    /// Register through an optional outer carrier (`--cloudflare-access` or
+    /// `--tor`) or `proxy`.
+    pub async fn register_with_carrier(
+        proxy: Option<Proxy>,
+        carrier: Option<Arc<dyn Dial>>,
+    ) -> Result<Self> {
+        api_with_carrier(proxy.as_ref(), carrier.as_ref())?;
+        let settings = Self::settings_of(
+            proxy.as_ref(),
+            &MasqueOptions::default(),
+            None,
+            None,
+            carrier.as_ref(),
+        );
         let warp = pod_warp::Warp::register(settings)
             .await
             .warped()
             .context("registering a WARP device")?;
-        Ok(Self::of(warp, proxy, None))
+        let mut client = Self::of(warp, proxy, None);
+        client.carrier = carrier;
+        Ok(client)
     }
 
     /// Build a client from an already-enrolled device and identity, for callers
     /// that persist them.
     pub fn from_parts(device: Device, identity: Identity) -> Self {
-        let settings = Self::settings_of(None, &MasqueOptions::default(), None, None);
+        let settings = Self::settings_of(None, &MasqueOptions::default(), None, None, None);
         Self::of(
             pod_warp::Warp::from_parts(settings, device, identity),
             None,
@@ -330,6 +339,7 @@ impl WarpClient {
             leg_file,
             foreign: false,
             team: None,
+            carrier: None,
         }
     }
 
@@ -339,17 +349,22 @@ impl WarpClient {
         masque: &MasqueOptions,
         wireguard: Option<&wg::Peer>,
         carry: Option<&wg::Peer>,
+        carrier: Option<&Arc<dyn Dial>>,
     ) -> pod_warp::Settings {
-        let dial: Arc<dyn Dial> = Arc::new(MasqueDial(crate::egress::egress(proxy.cloned())));
+        let base_dial = carrier
+            .cloned()
+            .unwrap_or_else(|| crate::egress::egress(proxy.cloned()));
+        let dial: Arc<dyn Dial> = Arc::new(MasqueDial(base_dial));
         let mut way = pod_warp::Way::new(dial, provider());
         way.sni = masque.sni.clone();
         way.h3 = masque.h3;
         if masque.h3 || wireguard.is_some() {
             way.udp = Some(Arc::new(pod_warp::SystemUdp));
         }
-        let mut settings = pod_warp::Settings::new(api_or_default(proxy), way);
-        // Issue 157: HTTP/3 has no relay (the relay carries TCP).
-        if !masque.no_relay && !masque.h3 && wireguard.is_none() {
+        let mut settings = pod_warp::Settings::new(api_or_default(proxy, carrier), way);
+        // Issue 157: HTTP/3 has no relay; an explicit outer carrier replaces
+        // the default WebSocket relay fallback.
+        if carrier.is_none() && !masque.no_relay && !masque.h3 && wireguard.is_none() {
             settings.relay = masque_relay().as_ref().map(relay_leg);
         }
         settings.wireguard = wireguard.cloned();
@@ -357,9 +372,9 @@ impl WarpClient {
         if let Some(door) = masque::door_of(masque.endpoint, masque.target) {
             settings.door = door;
         }
-        // A proxy (flag or environment) reaches both families; a loopback
-        // front door needs no default route.
-        let via_proxy = h3::via_proxy(proxy, &settings.door);
+        // A proxy or outer carrier reaches both families; a loopback front
+        // door needs no default route.
+        let via_proxy = carrier.is_some() || h3::via_proxy(proxy, &settings.door);
         let loopback_door = matches!(
             &settings.door,
             pod_warp::Door::Pinned(Target::Addr(addr)) if addr.ip().is_loopback()
@@ -386,22 +401,16 @@ impl WarpClient {
             &masque,
             self.wireguard.as_ref(),
             self.carry.as_ref(),
+            self.carrier.as_ref(),
         );
         let won = self.warp.won_door();
-        let relay_first = match (&settings.relay, &self.leg_file) {
-            (Some(relay), Some(path)) => std::fs::read_to_string(path)
-                .map(|text| pod_warp::leg::relay_first_from(&text, unix_now(), &relay.name))
-                .unwrap_or(false),
-            _ => false,
-        };
-        if relay_first {
-            tracing::debug!("the last run used the relay; it goes first");
-        }
+        let leg_state = leg::load_leg_state(self.leg_file.as_deref(), settings.relay.as_ref());
         let device = self.warp.device().clone();
         let identity = self.warp.identity().clone();
         let warp = pod_warp::Warp::from_parts(settings, device, identity)
             .with_won_door(won)
-            .with_relay_first(relay_first);
+            .with_relay_first(leg_state.relay_first)
+            .with_direct_stopped_for(leg_state.direct_stopped_remaining);
         Self { warp, ..self }
     }
 
@@ -433,6 +442,13 @@ impl WarpClient {
         self.rebuild()
     }
 
+    /// Carry the MASQUE and API connections over an explicit outer carrier
+    /// (`--cloudflare-access` or `--tor`), disabling default relay fallback.
+    pub fn with_carrier(mut self, carrier: Option<Arc<dyn Dial>>) -> Self {
+        self.carrier = carrier;
+        self.rebuild()
+    }
+
     /// The L4 door of `warp proxy --l4` (issue 140): `Warp::l4` of
     /// `pod-warp` (the front door of the device or `--masque-endpoint`, the
     /// client certificate and the pinned key) with the TLS name `sni`, the
@@ -440,7 +456,13 @@ impl WarpClient {
     pub fn l4(&self, sni: &str) -> Result<l4::L4> {
         let mut masque = self.masque.clone();
         masque.h3 = true;
-        let settings = Self::settings_of(self.proxy.as_ref(), &masque, None, None);
+        let settings = Self::settings_of(
+            self.proxy.as_ref(),
+            &masque,
+            None,
+            None,
+            self.carrier.as_ref(),
+        );
         let warp =
             pod_warp::Warp::from_parts(settings, self.device().clone(), self.identity().clone());
         let mut door = warp.l4().warped()?.with_sni(sni).with_names(l4::names()?);
@@ -477,7 +499,7 @@ impl WarpClient {
             .warped()
             .map_err(|e| foreign::hint(e, path))?;
         api(None)?;
-        let settings = Self::settings_of(None, &MasqueOptions::default(), None, None);
+        let settings = Self::settings_of(None, &MasqueOptions::default(), None, None, None);
         let mut client = Self::of(
             pod_warp::Warp::from_stored(settings, stored),
             None,
@@ -492,10 +514,8 @@ impl WarpClient {
     /// (issue 126) of the identity file `path`.
     fn with_files(mut self, path: &Path) -> Result<Self> {
         self.leg_file = Some(leg_file_of(path));
-        if let Ok(text) = std::fs::read_to_string(door_file_of(path)) {
-            let doors = self.warp.device().masque_endpoints();
-            let door = pod_warp::door::door_from(&text, unix_now(), &doors);
-            self.warp = self.warp.with_won_door(door);
+        if let Some(door) = leg::load_door(path, &self.warp) {
+            self.warp = self.warp.with_won_door(Some(door));
         }
         Ok(self.rebuild())
     }
@@ -506,14 +526,33 @@ impl WarpClient {
     /// first remote call (T-241). A file that cannot be read, or that other
     /// users can read, is an error: podnet does not write over it.
     pub async fn register_or_load(path: &Path) -> Result<Self> {
-        Self::register_or_load_as(path, None).await
+        Self::register_or_load_as(path, None, None).await
+    }
+
+    /// [`WarpClient::register_or_load`] with an optional outer carrier
+    /// (`--cloudflare-access` or `--tor`).
+    pub async fn register_or_load_with_carrier(
+        path: &Path,
+        carrier: Option<Arc<dyn Dial>>,
+    ) -> Result<Self> {
+        Self::register_or_load_as(path, None, carrier).await
     }
 
     /// [`WarpClient::register_or_load`]; a new device goes with the token
-    /// of a team (T-003).
-    async fn register_or_load_as(path: &Path, team: Option<&team::Token>) -> Result<Self> {
-        api(None)?;
-        let mut settings = Self::settings_of(None, &MasqueOptions::default(), None, None);
+    /// of a team (T-003) and an optional outer carrier.
+    async fn register_or_load_as(
+        path: &Path,
+        team: Option<&team::Token>,
+        carrier: Option<Arc<dyn Dial>>,
+    ) -> Result<Self> {
+        api_with_carrier(None, carrier.as_ref())?;
+        let mut settings = Self::settings_of(
+            None,
+            &MasqueOptions::default(),
+            None,
+            None,
+            carrier.as_ref(),
+        );
         if let Some(token) = team {
             settings.api = settings.api.clone().with_team(token.secret());
         }
@@ -523,6 +562,7 @@ impl WarpClient {
             .map_err(|e| foreign::hint(e, path))?;
         foreign::warn(path);
         let mut client = Self::of(warp, None, None);
+        client.carrier = carrier;
         client.foreign = foreign::owner(path).is_some();
         client.team = team::load(path);
         client.with_files(path)
@@ -598,39 +638,9 @@ impl WarpClient {
     }
 
     /// Keep the door that carried data (issue 133) and the leg that changed
-    /// (issue 126). A failure to write is not an error.
+    /// (issue 126, #1023). A failure to write is not an error.
     fn keep_files(&self) {
-        let Some(leg_path) = self.leg_file.as_ref().filter(|_| !self.foreign) else {
-            return;
-        };
-        let now = unix_now();
-        if let Some(door) = self.warp.won_door() {
-            let path = leg_path.with_file_name(
-                leg_path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().replace("-leg.json", "-door.json"))
-                    .unwrap_or_else(|| "warp-door.json".into()),
-            );
-            let old = std::fs::read_to_string(&path).ok();
-            if old
-                .and_then(|t| pod_warp::door::door_from(&t, now, &[door]))
-                .is_none()
-            {
-                let text = pod_warp::door::door_text(door, now);
-                if let Err(err) = write_private(&path, text.as_bytes()) {
-                    tracing::debug!(error = %err, path = %path.display(), "the door file is not written");
-                }
-            }
-        }
-        if let (Some(leg), Some(relay)) = (
-            self.warp.take_leg_change(),
-            self.warp.settings().relay.as_ref(),
-        ) {
-            let text = pod_warp::leg::leg_text(leg, now, &relay.name);
-            if let Err(err) = write_private(leg_path, text.as_bytes()) {
-                tracing::debug!(error = %err, path = %leg_path.display(), "the leg file is not written");
-            }
-        }
+        leg::keep_files(&self.warp, self.leg_file.as_deref(), self.foreign);
     }
 
     /// The address of the front door of the last session: the override of

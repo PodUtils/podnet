@@ -325,7 +325,7 @@ fn build_tls_config(auth: &MasqueTlsAuth) -> Result<Arc<rustls::ClientConfig>, M
                     MasqueError::enrolment(format!("invalid CA certificate DER: {e}"))
                 })?;
             }
-            pod_quic::connect::tls(provider, Arc::new(roots), &[h3::ALPN])
+            pod_quic::connect::tls(provider, Arc::new(roots), &[h3::ALPN], None)
                 .map_err(|e| MasqueError::enrolment(format!("TLS CA configuration: {}", e.chain())))
         }
         MasqueTlsAuth::SystemRoots => {

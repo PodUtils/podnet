@@ -6029,7 +6029,7 @@ podnet warp
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6037,6 +6037,36 @@ podnet warp
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6121,6 +6151,12 @@ podnet warp
   Rules:
     Give only one of --ephemeral, --identity.
 
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -6141,8 +6177,8 @@ podnet warp register
         Read the team token from this file (this user's, mode 0600). Variable:
         PODNET_WARP_TEAM_TOKEN_FILE.
     --team-sni NAME
-        The MASQUE TLS name of the team device in place of zt-masque.DOMAIN
-        (DOMAIN: the host of the iss of the token). The identity file keeps it;
+        The MASQUE TLS name of the team device in place of
+        zt-masque.cloudflareclient.com. The identity file keeps it;
         --masque-sni has priority. Variable: PODNET_WARP_TEAM_SNI.
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
@@ -6194,7 +6230,7 @@ podnet warp register
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6202,6 +6238,36 @@ podnet warp register
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6285,6 +6351,12 @@ podnet warp register
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -6348,7 +6420,7 @@ podnet warp status
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6356,6 +6428,36 @@ podnet warp status
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6439,6 +6541,12 @@ podnet warp status
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -6509,7 +6617,7 @@ podnet warp license
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6517,6 +6625,36 @@ podnet warp license
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6600,6 +6738,12 @@ podnet warp license
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -6661,7 +6805,7 @@ podnet warp rotate
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6669,6 +6813,36 @@ podnet warp rotate
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6752,6 +6926,12 @@ podnet warp rotate
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -6813,7 +6993,7 @@ podnet warp delete
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6821,6 +7001,36 @@ podnet warp delete
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -6904,6 +7114,12 @@ podnet warp delete
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -6968,7 +7184,7 @@ podnet warp probe
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -6976,6 +7192,36 @@ podnet warp probe
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -7059,6 +7305,12 @@ podnet warp probe
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -7127,7 +7379,7 @@ podnet warp exit
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -7135,6 +7387,36 @@ podnet warp exit
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -7218,6 +7500,12 @@ podnet warp exit
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -7307,7 +7595,7 @@ podnet warp export
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -7315,6 +7603,36 @@ podnet warp export
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -7405,6 +7723,12 @@ podnet warp export
 
     Give only one of --ephemeral, --identity.
 
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -7475,7 +7799,7 @@ podnet warp scan
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -7483,6 +7807,36 @@ podnet warp scan
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -7566,6 +7920,12 @@ podnet warp scan
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -7669,7 +8029,7 @@ podnet warp forward
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -7677,6 +8037,36 @@ podnet warp forward
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -7760,6 +8150,12 @@ podnet warp forward
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -7907,7 +8303,7 @@ podnet warp proxy
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -7915,6 +8311,36 @@ podnet warp proxy
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8002,6 +8428,12 @@ podnet warp proxy
     Give only one of --l4, --listen-identity.
 
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -8107,7 +8539,7 @@ podnet warp up
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8115,6 +8547,36 @@ podnet warp up
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8209,6 +8671,12 @@ podnet warp up
 
     Give only one of --ephemeral, --identity.
 
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -8274,7 +8742,7 @@ podnet warp down
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8282,6 +8750,36 @@ podnet warp down
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8365,6 +8863,12 @@ podnet warp down
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -8433,7 +8937,7 @@ podnet warp env
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8441,6 +8945,36 @@ podnet warp env
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8524,6 +9058,12 @@ podnet warp env
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -8637,7 +9177,7 @@ podnet warp exec
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8645,6 +9185,36 @@ podnet warp exec
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8739,6 +9309,12 @@ podnet warp exec
 
     Give only one of --ephemeral, --identity.
 
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -8811,7 +9387,7 @@ podnet warp shell
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8819,6 +9395,36 @@ podnet warp shell
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -8902,6 +9508,12 @@ podnet warp shell
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -8987,7 +9599,7 @@ podnet warp nc
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -8995,6 +9607,36 @@ podnet warp nc
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -9083,6 +9725,12 @@ podnet warp nc
 
     Give only one of --ephemeral, --identity.
 
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -9159,7 +9807,7 @@ podnet warp ssh-config
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -9167,6 +9815,36 @@ podnet warp ssh-config
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -9256,6 +9934,12 @@ podnet warp ssh-config
     Give only one of --check, --remove.
 
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -9354,7 +10038,7 @@ podnet warp tun
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -9362,6 +10046,36 @@ podnet warp tun
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -9445,6 +10159,12 @@ podnet warp tun
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -9517,7 +10237,7 @@ podnet warp h3
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -9525,6 +10245,36 @@ podnet warp h3
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -9608,6 +10358,12 @@ podnet warp h3
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -9689,7 +10445,7 @@ podnet warp run
         Close each MASQUE session on purpose at this age, and open a new one (a
         new egress address). The TCP flows of the old session end. Default:
         off. Variable: PODNET_WARP_SESSION_MAX_AGE.
-    --probe IP:PORT|off
+    --probe SPEC
         The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443).
         After 3 failed connects (one each 30 s), a new session takes the new
         flows (warp tun: a SYN).
@@ -9697,6 +10453,36 @@ podnet warp run
         Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
         MASQUE path fails. Without it, podnet tries the relay: the TLS to the
         front door stays end to end in the WebSocket.
+    --cloudflare-access HOST
+        Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+        origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+        local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+        and SPKI pinning stay end to end inside the stream. Variable:
+        PODNET_CLOUDFLARE_ACCESS.
+    --cloudflare-access-client-id-file PATH
+        Cloudflare Access service token Client ID file for --cloudflare-access
+        (mode 0600). Give both token files or neither. Variable:
+        PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE.
+    --cloudflare-access-client-secret-file PATH
+        Cloudflare Access service token Client Secret file for
+        --cloudflare-access (mode 0600). Give both token files or neither.
+        Variable: PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE.
+    --tor
+        Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+        using WebTunnel or meek_lite bridges with zero external binaries and
+        zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+        bridges from Tor Moat and caches them in the state directory. Variable:
+        PODNET_TOR.
+    --tor-bridge LINE
+        A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+        40-hex RSA fingerprint, or a plain bridge). Also read from
+        PODNET_TOR_BRIDGES (one bridge per line). Variable: PODNET_TOR_BRIDGES.
+    --tor-transport MODE
+        The pluggable transport strategy for --tor when no --tor-bridge is
+        given: auto (default: Moat WebTunnel with fallback to built-in
+        unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+        proxies that strip WebSocket upgrades). Values: auto, webtunnel, meek.
+        Variable: PODNET_TOR_TRANSPORT.
     --masque-endpoint ENDPOINT
         The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in
         place of the one of the device.
@@ -9780,6 +10566,12 @@ podnet warp run
 
   Rules:
     Give only one of --ephemeral, --identity.
+
+    Give only one of --cloudflare-access, --tor.
+
+    Give only one of --cloudflare-access, --tor-bridge.
+
+    Give only one of --cloudflare-access, --tor-transport.
 
     Give only one of --no-proxy, --proxy.
 
@@ -17182,10 +17974,11 @@ ENVIRONMENT
       The value of --relay-budget when the flag is not given: the most bytes
       (both directions) of one session through the relay before podnet opens a
       new session. Bytes, or a number with k, m, g or t (KiB, MiB, GiB, TiB),
-      at least 1MiB. It can only lower the budget (60 MiB, or less under the
-      cap that the relay publishes). The MASQUE leg of WARP and the HTTP/2 edge
-      leg of a tunnel follow it. A value that does not parse, or that is less
-      than 1 MiB, exits 64. Used by: tunnel, serve, share, demo, warp.
+      at least 1MiB. It can only lower the budget below the cap that the relay
+      publishes (or the 60 MiB fallback when unadvertised). The MASQUE leg of
+      WARP and the HTTP/2 edge leg of a tunnel follow it. A value that does not
+      parse, or that is less than 1 MiB, exits 64. Used by: tunnel, serve,
+      share, demo, warp.
   PODNET_RELAY_TOKEN
       A token for the relay of --transport relay. It goes only in the
       X-Relay-Token header. Without it, podnet mints a token with POST /v1/mint
@@ -17426,9 +18219,23 @@ ENVIRONMENT
       The file must be of this user with the mode 0600 (else exit 71; missing:
       exit 66). A malformed or expired token exits 78 before any request. The
       two token forms together, or a token with --ephemeral, are a usage error
-      (exit 64). The MASQUE TLS name is zt-masque.DOMAIN (the host of the iss
-      of the token), or the value of --team-sni; --masque-sni has priority.
-      With a saved device, they have no effect. Used by: warp register.
+      (exit 64). The MASQUE TLS name is zt-masque.cloudflareclient.com, or the
+      value of --team-sni; --masque-sni has priority. With a saved device, they
+      have no effect. Used by: warp register.
+  PODNET_CLOUDFLARE_ACCESS, PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE,
+  PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE
+      The public host name (or comma-separated failover list) of a Cloudflare
+      tunnel with a socks-proxy or TCP SOCKS5 origin. The two optional files
+      hold a Cloudflare Access service token (mode 0600; give both or neither).
+      Each stream opens wss://HOST/ with zero local port binds. Outer TLS
+      honors --ca-file and --proxy while WARP mTLS and SPKI pinning stay end to
+      end. Used by: warp, route (cfaccess://).
+  PODNET_TOR, PODNET_TOR_BRIDGES, PODNET_TOR_TRANSPORT
+      Enable in-process Tor (Arti, requires Cargo feature tor) for podnet warp.
+      PODNET_TOR_BRIDGES gives newline-separated webtunnel or meek_lite bridge
+      lines with 40-hex RSA fingerprints. PODNET_TOR_TRANSPORT selects auto
+      (default: Moat WebTunnel then built-in unfronted meek_lite), webtunnel,
+      or meek. Used by: warp.
   PODNET_WARP_FRAGMENT, PODNET_WARP_FRAGMENT_SIZE
       The value of --fragment-client-hello (off, record or sni) and
       --fragment-size (N or MIN-MAX, 16 to 4096 bytes; default 64-160): the TLS
@@ -19871,10 +20678,9 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   SECONDS}` (and `"sni"` with `--team-sni`), never the token. `warp
   register` and `warp status` print the line `team DOMAIN`; `warp status
   --json` has the key `team` (`null` for a consumer device).
-* The MASQUE TLS name of a team device is `zt-masque.DOMAIN`, or the name
-  of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni` has
-  priority. The name `zt-masque.DOMAIN` comes from the issue; no capture of
-  a team session measured it.
+* The MASQUE TLS name of a team device is `zt-masque.cloudflareclient.com`,
+  or the name of `--team-sni NAME` (`PODNET_WARP_TEAM_SNI`). `--masque-sni`
+  has priority.
 * Usage errors (exit 64): `--team-token` with `--team-token-file` (also
   through their variables), a team token with `--ephemeral` or with
   `PODNET_STATE_DIR=none` and no `--identity` (a team device is kept), and
@@ -19898,6 +20704,77 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   A listener on an address that is not loopback, with no credentials, gets
   a warning. `--max-connections N` limits the clients; `--dns ADDR`
   answers DNS through WARP.
+
+## TLS-terminating proxy and custom CA
+
+The TLS of WARP has a pinned key and a client certificate of the device. A
+proxy that terminates TLS replaces the certificate of the front door, so the
+direct MASQUE connection fails with a mismatch of the pinned key. A roots
+file of `--ca-file` or `SSL_CERT_FILE` fixes the API and outer HTTPS/WebSocket
+legs, but it cannot restore the stripped mTLS client certificate or SPKI pin.
+
+### Cloudflare tunnel carrier (`--cloudflare-access`)
+
+`podnet warp --cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`) carries
+WARP inside one WebSocket stream per connection to `wss://HOST/` (zero local
+port binds), speaking pipelined SOCKS5 to a `cloudflared` origin (`socks-proxy`
+or a standard SOCKS5 server on `service: tcp://127.0.0.1:1080` as a fallback).
+The outer TLS to Cloudflare uses `--ca-file` / `SSL_CERT_FILE` and `--proxy` /
+`HTTPS_PROXY`, while WARP mTLS and SPKI pinning stay end to end inside the
+WebSocket stream.
+
+```yaml
+# cf-socks.yml on an unrestricted origin running cloudflared
+ingress:
+  - service: socks-proxy
+    originRequest:
+      ipRules:
+        - prefix: 0.0.0.0/0
+          allow: true
+        - prefix: "::/0"
+          allow: true
+```
+
+```sh
+podnet --ca-file /etc/corp-root.pem warp --cloudflare-access NAME.trycloudflare.com probe
+podnet warp --cloudflare-access a.example.com,b.example.com up
+```
+
+* Give a comma-separated list (`HOST1,HOST2`) for failover; each dial tries
+  the last host that worked first.
+* For a named tunnel behind Cloudflare Access, pass both service token files
+  (mode 0600): `--cloudflare-access-client-id-file FILE` and
+  `--cloudflare-access-client-secret-file FILE`
+  (`PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE` /
+  `PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE`).
+* In `podnet route`, the same carrier is available as the network spec
+  `cfaccess://HOST[,HOST...]`.
+
+### In-process Tor carrier (`--tor`, optional `--features tor`)
+
+For an accountless single-host escape hatch without a second server, rebuild
+podnet with `--features tor` (`cargo build --features tor`; off by default and
+out of release binaries) and pass `podnet warp --tor` (`PODNET_TOR=1`):
+
+```sh
+podnet --ca-file /etc/corp-root.pem warp --tor probe
+podnet --ca-file /etc/corp-root.pem warp --tor --tor-transport meek probe
+podnet warp --tor --tor-bridge 'webtunnel [2001:db8::1]:443 FINGERPRINT url=https://bridge.example/path' exit
+```
+
+* Uses pure-Rust in-process Arti (`pod-tor`) with in-process `webtunnel` and
+  `meek_lite` transports over in-memory pipes: zero external binaries and zero
+  loopback binds (`restricted-host` safe).
+* Honors `--ca-file` / `SSL_CERT_FILE` and `--proxy` / `HTTPS_PROXY` on the
+  outer bridge TLS leg while keeping WARP mTLS + SPKI pinning end to end.
+* `--tor-transport MODE` (`PODNET_TOR_TRANSPORT`): `auto` (default),
+  `webtunnel`, or `meek`. In `auto` mode without `--tor-bridge`
+  (`PODNET_TOR_BRIDGES`), podnet fetches fresh `webtunnel` bridges from Tor
+  Moat (skipping any `cert=` pin and caching them in the state directory with
+  stale-cache fallback) and automatically falls back to the verified unfronted
+  CDN77 `meek_lite` bridge (pure HTTPS `POST`, passing 6/6 L7 MITM proxies
+  including WS-stripping Squid 6.13 default `ssl_bump`) if Moat or WebTunnel
+  fails.
 
 ## WARP as a network of the registry
 
@@ -20141,6 +21018,17 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   `https://tcp.ssh.relay.ajam.dev`, see [tunnels.md](tunnels.md), "Edge protocol and transport"). The
   client certificate and the pinned key stay end to end. The path that
   worked goes first at the next session. `--no-relay` turns this off.
+* **Relay per-session byte cap & Split-HTTP (`#1022`):** `pod-relay` adopts
+  the `max_session_bytes` published in `/relays.json` for both the default
+  deployment (`tcp.ssh.relay.ajam.dev`) and user-owned relays (falling back to
+  the 60 MiB renewal budget only when a relay publishes no higher cap), lifting
+  the 60 MiB flow limit for large transfers. When an L7 TLS-MITM proxy strips
+  `Upgrade: websocket` (such as Squid 6.13 default `ssl_bump` returning
+  `HTTP 426`), `pod-relay` automatically falls back to the Split-HTTP
+  transport (`/s/<sid>`), or uses it immediately when `--relay split+https://...`
+  or `?transport=split` is given. After a direct TLS middlebox failure where
+  the relay succeeds (`#1023`), subsequent sessions persist the middlebox state
+  in `warp-leg.json` and skip direct probes within the leg TTL.
   `--masque-endpoint ENDPOINT` (`IP:PORT`, `[IPv6]:PORT`, `HOST:PORT`, or `https://HOST[:PORT]`) and `--masque-sni NAME`
   replace the front door and its TLS name. With no IPv4 default route, the IPv6 door of the device record goes
   first and no IPv4 socket attempt occurs (see [quic.md](quic.md)). `podnet tunnel` takes `--masque-endpoint` too. `warp scan` prints the
@@ -21140,7 +22028,7 @@ doors:
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.
 * `networks` maps a name to a network spec (see [egress.md](egress.md)): `direct`, a proxy URL, `relay`,
   `tailscale:/PATH`, `netbird:[PORT]`, `wg:FILE`, `turn://HOST[:PORT]` (UDP, and TCP over RFC 6062; the account of each network in its own variables,
-  [networks.md](networks.md)), `unix:/PATH` or a chain
+  [networks.md](networks.md)), `cfaccess://HOST[,HOST...]`, `unix:/PATH` or a chain
   `TOP over BELOW` (`wg:/etc/wg0.conf over warp`). A `tailscale:/PATH` network is a member of a group
   and the `via` of a door, as each other network. When `tailscaled` is not `Running` at the start, the
   router prints one warning and goes on: each dial through that network fails until the daemon is logged
@@ -21546,12 +22434,19 @@ session: the resumable layer (`pod-session`) is a later step.
 
 ### WARP as a member
 
-`warp` and `warp:identity=FILE` are networks of the registry ([egress.md](egress.md)). A `networks:` entry
-`w: warp` gives TCP and UDP through a WARP session. A name is resolved inside the tunnel. The session is
-`pod-warp` `Live`: a session that the edge ends is replaced, and a dial waits for the new one (20 s at most).
-When the MASQUE front door refuses the session, the new session goes through the relay of `PODNET_RELAY` (else the
-default relay), as `podnet warp` does: the member stays `up`. Set `PODNET_RELAY` to an address that refuses for a router
-whose WARP member must go `down` when its front door refuses, and give a relay member its URL (`relay:URL`).
+`warp`, `warp:identity=FILE`, `warp:tor=auto|webtunnel|meek`, and `warp:cfaccess=HOST[,HOST...]` (comma-combinable
+with `identity=FILE`) are networks of the registry ([egress.md](egress.md)). A `networks:` entry `w: warp` gives TCP
+and UDP through a WARP session. A name is resolved inside the tunnel. The session is `pod-warp` `Live`: a session that
+the edge ends is replaced, and a dial waits for the new one (20 s at most). When the MASQUE front door refuses the
+session (or a TLS middlebox terminates it), the new session goes through the relay of `PODNET_RELAY` (else the default
+relay `tcp.ssh.relay.ajam.dev`), as `podnet warp` does: the member stays `up`, adopts the higher `max_session_bytes`
+published in `/relays.json`, and falls back automatically to the Split-HTTP transport (`/s/<sid>`) when a proxy strips
+WebSocket upgrades (or immediately with `split+https://...` / `?transport=split`). For zero-relay or custom-origin
+routing, `warp:tor=auto|webtunnel|meek` (requires `--features tor`; reads per-network `PODNET_TOR_BRIDGES_<NAME>` else
+`PODNET_TOR_BRIDGES`, never global `PODNET_TOR`) and `warp:cfaccess=HOST[,HOST...]` (reads per-network
+`PODNET_CLOUDFLARE_ACCESS_CLIENT_{ID,SECRET}_FILE_<NAME>` else the unsuffixed variables) carry both WARP API calls and
+the MASQUE session over that outer carrier. Set `PODNET_RELAY` to an address that refuses for a router whose WARP
+member must go `down` when its front door refuses, and give a relay member its URL (`relay:URL`).
 
 The device is kept in the identity file: `FILE`, else `warp.json` in `state_dir/NETWORK`, else the default
 file of `podnet warp` ([warp.md](warp.md)). A file that is new is registered, and the registration is logged
@@ -22518,6 +23413,15 @@ proxy that inspects TLS, give the root of the proxy:
 SSL_CERT_FILE=/etc/corp-root.pem podnet tunnel --url http://127.0.0.1:8080
 podnet --ca-file /etc/corp-root.pem warp register
 ```
+
+For WARP behind a proxy that terminates TLS (which breaks WARP's mTLS client
+certificate and pinned key even with `--ca-file`), carry WARP over
+`podnet warp --cloudflare-access HOST` (`PODNET_CLOUDFLARE_ACCESS`, using a
+Cloudflare tunnel with a `socks-proxy` or TCP SOCKS5 origin) or over
+in-process Tor with `podnet warp --tor` (requires `--features tor`;
+auto-fetches Moat `webtunnel` bridges and falls back to verified unfronted
+CDN77 `meek_lite` over pure HTTPS `POST`, passing 6/6 L7 MITM proxies). See
+[warp.md](warp.md), "TLS-terminating proxy and custom CA".
 
 `--ca-file` and `SSL_CERT_FILE` replace the other roots. Without them, podnet
 trusts `podnet-ca.pem` beside the binary, the first system bundle that it can

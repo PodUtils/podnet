@@ -371,10 +371,12 @@ mod tests {
             ConnectError::Refused {
                 status: 401,
                 body: String::new(),
+                relay: false,
             },
             ConnectError::Refused {
                 status: 403,
                 body: String::new(),
+                relay: false,
             },
             ConnectError::Timeout {
                 step: "the upgrade",

@@ -2094,8 +2094,8 @@ has `--masque-endpoint`; `tunnel` has none.
 
 - `warp_targets` builds the client with no `with_masque` (`PodUtils/podnet@7fe60e0:src/tunnel.rs:827-838`). Neither
   `TunnelOpts` (`src/cli/opts.rs:21-117`) nor `TunnelArgs` has the flag. `with_masque` exists
-  (src/warp/mod.rs:264 at `9c1fc4b`); `warp` uses it (`src/cli/cmd/warp/client.rs:67-74`).
-- `open_on` (src/warp/mod.rs:762-791 at `9c1fc4b`) uses `endpoint_order` (`:103-124`): the record order, IPv4 first.
+  (src/warp/mod.rs:264 at `9c1fc4b`); `warp` uses it (`src/cli/cmd/warp/client.rs:121-128`).
+- `open_on` (src/warp/mod.rs:762-791 at `9c1fc4b`) uses `endpoint_order` (`:157-178`): the record order, IPv4 first.
   `has_default_route(true)` (v6) only decides whether the IPv6 door is included.
 - The log lines of the issue are from beta.6 on one host. The silent-drop timing is read, not measured.
 
@@ -2220,9 +2220,9 @@ device that a service user saved. A second device spends a registration (`docs/d
 ## Premise
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
-  `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:431-433`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:182` lists `PODNET_FOREIGN_HOME`.
-- `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:119-185`).
+  `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:440-442`) refuses and does not write over the file.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:184` lists `PODNET_FOREIGN_HOME`.
+- `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:173-242`).
 - Not measured: two real users (a registration is spent).
 
 ## Approach
@@ -2354,7 +2354,7 @@ The test asserts `parse("http://127.0.0.1").unwrap().port == 80` (or the ruled n
 
 ## Problem
 
-`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:202-213`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:130-186`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
+`podnet doctor` builds the relay row with `Relay::from_env(None)` and keeps it only when the URL starts with `https://` (`src/doctor.rs:202-213`). The user cannot pass the relay on the command line, and a loopback relay (`http://127.0.0.1:PORT`, allowed by `src/ws_relay.rs:137-207`) gives no row. `bug-report --doctor` has the same table. `--transport relay` is not seen either.
 
 ## Premise
 
@@ -3248,9 +3248,9 @@ The lead, 2026-11-09: `agent status --json` exits 0. The state, with the result 
 
 ## Premise
 
-- `src/cli/cmd/warp/up.rs:19-29` (the `tun: true` arm matches `..`), `:434-446` (`warp_up_tun_args`), `:238-242` (the
+- `src/cli/cmd/warp/up.rs:19-29` (the `tun: true` arm matches `..`), `:457-469` (`warp_up_tun_args`), `:238-242` (the
   proxy path pushes `--replace`).
-- `src/cli/cmd/warp/args.rs:465-509` (the flags), `:478` (`conflicts_with = "persist"` on `tun`), `:603-618` (`Tun` has
+- `src/cli/cmd/warp/args.rs:555-599` (the flags), `:568` (`conflicts_with = "persist"` on `tun`), `:693-708` (`Tun` has
   `DetachArgs`, so `--replace` exists there, and has no `--dns`).
 - `crates/podnet-core/src/detach.rs:511-518` (the refusal text).
 
@@ -3413,13 +3413,13 @@ A shell probe with `HOME=$(mktemp -d)`: put a user file at the fish path, run `p
 
 ## Problem
 
-`docs/warp.md:144-149` says: "UDP (SOCKS5 UDP ASSOCIATE) is not served, and the rules do not apply." The code applies
+`docs/warp.md:214-219` says: "UDP (SOCKS5 UDP ASSOCIATE) is not served, and the rules do not apply." The code applies
 `-r`, `--rules-file` and `--rule-default` to `--l4`. The `--help` text says so.
 
 ## Premise
 
-- `docs/warp.md:139-149`. src/warp/proxy.rs:507-527 at `9c1fc4b` (the dial closure: `rules::current()`, `decide_static`, three actions).
-- `src/cli/cmd/warp/args.rs:409-413` (help). src/warp/rules.rs:304-309 at `9c1fc4b`, tests :316-331 at `9c1fc4b`.
+- `docs/warp.md:138-219`. src/warp/proxy.rs:507-527 at `9c1fc4b` (the dial closure: `rules::current()`, `decide_static`, three actions).
+- `src/cli/cmd/warp/args.rs:499-503` (help). src/warp/rules.rs:304-309 at `9c1fc4b`, tests :316-331 at `9c1fc4b`.
 - `TODO/deferred.md:93` (T-002) says the rules apply from commit db6dbe6.
 - No other file says that the rules do not apply: `grep -rn "rules do not apply" README.md docs` finds none.
 
@@ -4327,15 +4327,15 @@ create call makes the next run send `PATCH` for the same device id and no second
 - This is a defect of the WARP code (`src/warp/`). That code waits for `pod-warp` (T-050), and it takes
   fixes. The record needs a `state` field in `warp.json`: a format change. Breaking changes are allowed
   (beta).
-- `src/warp/mod.rs:431-433` (`register_or_load`): `check_file_writable` at `src/warp/mod.rs:459`, the
-  registration at `:470`, the save at `:471`, with no lock between. A stored device that is not enrolled
-  for MASQUE counts as "register again", not as "resume" (`src/warp/mod.rs:456-464`).
+- `src/warp/mod.rs:440-442` (`register_or_load`): `check_file_writable` at `src/warp/mod.rs:481`, the
+  registration at `:492`, the save at `:493`, with no lock between. A stored device that is not enrolled
+  for MASQUE counts as "register again", not as "resume" (`src/warp/mod.rs:478-486`).
 - src/warp/mod.rs:202-241 at `9c1fc4b` (`register_with`): `create_device`, then `enrol_masque`; the token stays in
   memory.
-- The call sites with no lock: `src/cli/cmd/warp/client.rs:202`, `PodUtils/podnet@7fe60e0:src/tunnel.rs:828` (only with
+- The call sites with no lock: `src/cli/cmd/warp/client.rs:261`, `PodUtils/podnet@7fe60e0:src/tunnel.rs:828` (only with
   `--warp-identity PATH`; without it `tunnel` registers a new device on each run and saves nothing),
   `src/cli/cmd/warp/front.rs:331`, and the WireGuard `load_or_register` (`src/warp/export.rs:75`; the
-  callers `src/cli/cmd/warp/client.rs:38` and `src/cli/cmd/warp/client.rs:57`).
+  callers `src/cli/cmd/warp/client.rs:92` and `src/cli/cmd/warp/client.rs:111`).
 - src/warp/register.rs:67-95 at `9c1fc4b` (`send_api_to`): a status of 500 or more, or a transport error, goes to the
   next API host for each request, the registration POST included (src/warp/register.rs:77 at `9c1fc4b`).
 - `instances::lock` and `try_lock` exist in `crates/podnet-core/src/instances.rs`; `delete_device` exists
@@ -13529,7 +13529,7 @@ says "nothing accepts a connection" when the cause is EACCES of the connect.
 - Read: `src/cli/cmd/warp/front.rs:144` prints one line for each listener that did not bind, and `:156` fails with a
   second line that joins the same errors. With one listener, the two lines are equal in cause.
 - Read: `run` of `src/cli/cmd/warp/front.rs:206` takes a `client` that the caller has made
-  (`src/cli/cmd/warp/mod.rs:156`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
+  (`src/cli/cmd/warp/mod.rs:157`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
   before `bind_all` (`src/cli/cmd/warp/front.rs:134`). The comment of issue 97 says that the listeners
   bind before the session; that is true of the session of the proxy, not of the registration.
 - Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:182`) is the one place that gives the class to a
@@ -13848,7 +13848,7 @@ rep= 1
 ```
 
 (`s5.py` sends the SOCKS5 greeting `05 01 00`, then a CONNECT request, and prints the reply.) With HTTP CONNECT the door
-answers 502 for each case. The promise: `docs/proxies.md:122` to `:124`, "any other failure is a general failure (or a
+answers 502 for each case. The promise: `docs/proxies.md:131` to `:133`, "any other failure is a general failure (or a
 host unreachable, when the text says refused or denied) and HTTP 502." A refused target is "Connection refused (os error
 111)": the text says "refused", so the reply should be SOCKS5 `0x04` by this sentence. The door gives `0x01` (general
 failure) for a refused port, for a name that does not resolve and for a network that is unreachable. The client
@@ -13879,7 +13879,7 @@ document or the door is wrong.
    failure `0x01`. The HTTP side keeps 403, 504 and 502. The word search of `socks5_code_for_error` goes away.
    The other choice, which the lead may take: keep the rule of the document (refused gives `0x04`) and read
    `failure.chain()`. Curl and other clients show a different text for `0x05`, so the first choice helps the user more.
-2. `docs/proxies.md:122` to `:124` states the table of the replies. The manual (`podnet man`) gets the same table if it
+2. `docs/proxies.md:131` to `:133` states the table of the replies. The manual (`podnet man`) gets the same table if it
    has the text.
 3. One table-driven test: for each cause (a closed port, a name that does not resolve, an unreachable network, a
    policy refusal, a timeout, an other failure) and each client form (SOCKS5 CONNECT, HTTP CONNECT): the reply code or
@@ -13950,7 +13950,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:222`) and `docs/cli.md:186` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:224`) and `docs/cli.md:186` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13959,7 +13959,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:222` and `docs/cli.md:186` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:224` and `docs/cli.md:186` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
@@ -17608,7 +17608,7 @@ cargo test -p podnet --bin podnet cli::help_tests::an_unknown_word_does_not_prom
 
 # T-621: exit: the run does not end when the client closes stdin
 
-**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:189-190`: "The run ends when the client closes stdin."
+**Source:** GitHub #787 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet exit --stdio --no-proxy`: the client sends SOCKS5 CONNECT to 127.0.0.1:18999 (a server that accepts and never writes or closes), reads the reply, and closes stdin. The process still runs after 90 s, with nothing on stderr. With a target that closes, the run ends at once with exit 0. Promise: `podnet exit --help` and `docs/proxies.md:198-199`: "The run ends when the client closes stdin."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -17990,7 +17990,7 @@ the owner's refusal as `Class::Permission`; `cargo test -p podnet --lib warp::` 
 
 # T-631: warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four
 
-**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:220-223` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
+**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:290-293` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -18004,7 +18004,7 @@ The help and the document do not name `port:` and `tcp:`, or their form and mean
 ## Premise
 
 - Read: the text of the issue.
-- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:209-229`. The first step of the work is to read it.
+- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:279-299`. The first step of the work is to read it.
 
 ## Approach
 
@@ -18929,7 +18929,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:504` promise 64; `docs/router.md:69` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:511` promise 64; `docs/router.md:69` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18950,7 +18950,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:504` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:511` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove

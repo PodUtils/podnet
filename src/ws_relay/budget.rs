@@ -141,4 +141,32 @@ mod tests {
         );
         assert!(flag.ends_with(LOW), "{flag}");
     }
+
+    /// Issue #1022: a user-owned relay (non-default deployment) that publishes
+    /// `max_session_bytes: u64::MAX` (`UNLIMITED`) lifts the 60 MiB cap via
+    /// `Limits::own`, while the default deployment keeps the 60 MiB cap.
+    #[test]
+    fn own_relay_with_unlimited_cap_lifts_sixty_mib_limit() {
+        use pod_relay::pool::Limits;
+        use pod_relay::relay::byte_budget_under;
+
+        let own_limits = Limits {
+            max_session_bytes: Some(u64::MAX),
+            own: true,
+            ..Limits::default()
+        };
+        assert_eq!(byte_budget_under(None, &own_limits), u64::MAX);
+
+        // Default deployment (`own: false`) keeps the 60 MiB cap even if a
+        // larger `max_session_bytes` is advertised.
+        let default_limits = Limits {
+            max_session_bytes: Some(u64::MAX),
+            own: false,
+            ..Limits::default()
+        };
+        assert_eq!(
+            byte_budget_under(None, &default_limits),
+            crate::ws_relay::SESSION_BYTES
+        );
+    }
 }

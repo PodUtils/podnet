@@ -414,7 +414,7 @@ fn tls(link: &Link) -> Result<Arc<rustls::ClientConfig>> {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     });
     let refs: Vec<&[u8]> = link.alpn.iter().map(|a| a.as_slice()).collect();
-    pod_quic::connect::tls(provider, roots, &refs).map_err(|e| anyhow!(e))
+    pod_quic::connect::tls(provider, roots, &refs, None).map_err(|e| anyhow!(e))
 }
 
 /// A verifier of the certificate of the road that accepts any certificate:

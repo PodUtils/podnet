@@ -16,6 +16,32 @@ pub(crate) fn non_empty_key(value: &str) -> std::result::Result<String, String> 
     Ok(key.to_string())
 }
 
+/// The parsed value of `--probe`: either `off` or a target `IP:PORT`.
+/// Using a concrete enum avoids clap 4's `Option<Option<T>>` type mismatch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProbeSpec {
+    Off,
+    Target(podnet::warp::live::Probe),
+}
+
+impl ProbeSpec {
+    pub(crate) fn into_option(self) -> Option<podnet::warp::live::Probe> {
+        match self {
+            ProbeSpec::Off => None,
+            ProbeSpec::Target(probe) => Some(probe),
+        }
+    }
+}
+
+fn parse_probe_spec(spec: &str) -> std::result::Result<ProbeSpec, String> {
+    podnet::warp::live::parse_probe(spec)
+        .map(|p| match p {
+            Some(probe) => ProbeSpec::Target(probe),
+            None => ProbeSpec::Off,
+        })
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Args, Debug)]
 #[command(subcommand_required = true, arg_required_else_help = false)]
 pub(crate) struct WarpArgs {
@@ -138,13 +164,77 @@ pub(crate) struct WarpArgs {
     pub(crate) session_max_age: Option<u64>,
     /// The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443). After 3
     /// failed connects (one each 30 s), a new session takes the new flows (warp tun: a SYN).
-    #[arg(long, value_name = "IP:PORT|off", global = true, value_parser = podnet::warp::live::parse_probe)]
-    pub(crate) probe: Option<Option<podnet::warp::live::Probe>>,
+    #[arg(long, value_name = "SPEC", global = true, value_parser = parse_probe_spec)]
+    pub(crate) probe: Option<ProbeSpec>,
     /// Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
     /// MASQUE path fails. Without it, podnet tries the relay: the TLS to the
     /// front door stays end to end in the WebSocket.
     #[arg(long, global = true)]
     pub(crate) no_relay: bool,
+    /// Carry WARP through a Cloudflare tunnel with a socks-proxy or TCP SOCKS5
+    /// origin: HOST (or HOST1,HOST2 for failover). Opens wss://HOST/ with no
+    /// local port bind; outer TLS honors --ca-file and --proxy while WARP mTLS
+    /// and SPKI pinning stay end to end inside the stream.
+    #[arg(
+        long,
+        value_name = "HOST",
+        global = true,
+        env = "PODNET_CLOUDFLARE_ACCESS",
+        hide_env_values = true,
+        conflicts_with_all = ["tor", "tor_bridge", "tor_transport"]
+    )]
+    pub(crate) cloudflare_access: Option<String>,
+    /// Cloudflare Access service token Client ID file for --cloudflare-access
+    /// (mode 0600). Give both token files or neither.
+    #[arg(
+        long,
+        value_name = "PATH",
+        global = true,
+        env = "PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE",
+        hide_env_values = true
+    )]
+    pub(crate) cloudflare_access_client_id_file: Option<PathBuf>,
+    /// Cloudflare Access service token Client Secret file for
+    /// --cloudflare-access (mode 0600). Give both token files or neither.
+    #[arg(
+        long,
+        value_name = "PATH",
+        global = true,
+        env = "PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE",
+        hide_env_values = true
+    )]
+    pub(crate) cloudflare_access_client_secret_file: Option<PathBuf>,
+    /// Carry WARP through in-process Tor (Arti, requires Cargo feature tor)
+    /// using WebTunnel or meek_lite bridges with zero external binaries and
+    /// zero loopback binds. Without --tor-bridge, fetches fresh WebTunnel
+    /// bridges from Tor Moat and caches them in the state directory.
+    #[arg(long, global = true, env = "PODNET_TOR", hide_env_values = true)]
+    pub(crate) tor: bool,
+    /// A Tor bridge line for --tor (repeatable; webtunnel or meek_lite with a
+    /// 40-hex RSA fingerprint, or a plain bridge). Also read from
+    /// PODNET_TOR_BRIDGES (one bridge per line).
+    #[arg(
+        long,
+        value_name = "LINE",
+        global = true,
+        env = "PODNET_TOR_BRIDGES",
+        hide_env_values = true,
+        value_delimiter = '\n'
+    )]
+    pub(crate) tor_bridge: Vec<String>,
+    /// The pluggable transport strategy for --tor when no --tor-bridge is
+    /// given: auto (default: Moat WebTunnel with fallback to built-in
+    /// unfronted meek_lite), webtunnel, or meek (pure HTTPS POST, passes
+    /// proxies that strip WebSocket upgrades).
+    #[arg(
+        long,
+        value_name = "MODE",
+        global = true,
+        env = "PODNET_TOR_TRANSPORT",
+        hide_env_values = true,
+        value_parser = ["auto", "webtunnel", "meek"]
+    )]
+    pub(crate) tor_transport: Option<String>,
     /// The MASQUE front door (IP:PORT, HOST:PORT, or https://HOST[:PORT]) in place of the one of the device.
     #[arg(long, value_name = "ENDPOINT", global = true)]
     pub(crate) masque_endpoint: Option<podnet::warp::masque::MasqueEndpoint>,
@@ -235,8 +325,8 @@ pub(crate) struct TeamArgs {
     )]
     pub(crate) team_token_file: Option<PathBuf>,
     /// The MASQUE TLS name of the team device in place of
-    /// zt-masque.DOMAIN (DOMAIN: the host of the iss of the token). The
-    /// identity file keeps it; --masque-sni has priority.
+    /// zt-masque.cloudflareclient.com. The identity file keeps it;
+    /// --masque-sni has priority.
     #[arg(
         long,
         value_name = "NAME",

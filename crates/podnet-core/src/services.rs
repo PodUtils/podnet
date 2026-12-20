@@ -183,6 +183,7 @@ pub mod warp {
 pub fn forward_relays() -> Vec<forward::Relay<'static>> {
     pod_services::all()
         .iter()
+        .copied()
         .filter_map(forward::Relay::of)
         .collect()
 }

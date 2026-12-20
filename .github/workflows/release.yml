@@ -319,12 +319,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # T-540 (PodUtils/podcrates@T-1118): the writer of release-index.json of
-      # PodUtils/podcrates (scripts/release-index.py of the tag v0.91.0), at a
+      # PodUtils/podcrates (scripts/release-index.py of the tag v0.94.0), at a
       # pinned commit, and checked by its SHA-256 before it runs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: PodUtils/podcrates
-          ref: f688116c71154f00d832db298d0c1f5c3ef68dba
+          ref: 261102f788c1da2358ecde34c91bfe24c754ff7a
           path: .podcrates
           sparse-checkout: scripts
           persist-credentials: false

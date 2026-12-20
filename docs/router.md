@@ -72,7 +72,7 @@ doors:
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.
 * `networks` maps a name to a network spec (see [egress.md](egress.md)): `direct`, a proxy URL, `relay`,
   `tailscale:/PATH`, `netbird:[PORT]`, `wg:FILE`, `turn://HOST[:PORT]` (UDP, and TCP over RFC 6062; the account of each network in its own variables,
-  [networks.md](networks.md)), `unix:/PATH` or a chain
+  [networks.md](networks.md)), `cfaccess://HOST[,HOST...]`, `unix:/PATH` or a chain
   `TOP over BELOW` (`wg:/etc/wg0.conf over warp`). A `tailscale:/PATH` network is a member of a group
   and the `via` of a door, as each other network. When `tailscaled` is not `Running` at the start, the
   router prints one warning and goes on: each dial through that network fails until the daemon is logged
@@ -478,12 +478,19 @@ session: the resumable layer (`pod-session`) is a later step.
 
 ### WARP as a member
 
-`warp` and `warp:identity=FILE` are networks of the registry ([egress.md](egress.md)). A `networks:` entry
-`w: warp` gives TCP and UDP through a WARP session. A name is resolved inside the tunnel. The session is
-`pod-warp` `Live`: a session that the edge ends is replaced, and a dial waits for the new one (20 s at most).
-When the MASQUE front door refuses the session, the new session goes through the relay of `PODNET_RELAY` (else the
-default relay), as `podnet warp` does: the member stays `up`. Set `PODNET_RELAY` to an address that refuses for a router
-whose WARP member must go `down` when its front door refuses, and give a relay member its URL (`relay:URL`).
+`warp`, `warp:identity=FILE`, `warp:tor=auto|webtunnel|meek`, and `warp:cfaccess=HOST[,HOST...]` (comma-combinable
+with `identity=FILE`) are networks of the registry ([egress.md](egress.md)). A `networks:` entry `w: warp` gives TCP
+and UDP through a WARP session. A name is resolved inside the tunnel. The session is `pod-warp` `Live`: a session that
+the edge ends is replaced, and a dial waits for the new one (20 s at most). When the MASQUE front door refuses the
+session (or a TLS middlebox terminates it), the new session goes through the relay of `PODNET_RELAY` (else the default
+relay `tcp.ssh.relay.ajam.dev`), as `podnet warp` does: the member stays `up`, adopts the higher `max_session_bytes`
+published in `/relays.json`, and falls back automatically to the Split-HTTP transport (`/s/<sid>`) when a proxy strips
+WebSocket upgrades (or immediately with `split+https://...` / `?transport=split`). For zero-relay or custom-origin
+routing, `warp:tor=auto|webtunnel|meek` (requires `--features tor`; reads per-network `PODNET_TOR_BRIDGES_<NAME>` else
+`PODNET_TOR_BRIDGES`, never global `PODNET_TOR`) and `warp:cfaccess=HOST[,HOST...]` (reads per-network
+`PODNET_CLOUDFLARE_ACCESS_CLIENT_{ID,SECRET}_FILE_<NAME>` else the unsuffixed variables) carry both WARP API calls and
+the MASQUE session over that outer carrier. Set `PODNET_RELAY` to an address that refuses for a router whose WARP
+member must go `down` when its front door refuses, and give a relay member its URL (`relay:URL`).
 
 The device is kept in the identity file: `FILE`, else `warp.json` in `state_dir/NETWORK`, else the default
 file of `podnet warp` ([warp.md](warp.md)). A file that is new is registered, and the registration is logged

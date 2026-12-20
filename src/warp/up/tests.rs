@@ -121,12 +121,25 @@ fn the_block_is_valid_sh() {
         String::from_utf8_lossy(&out.stderr)
     );
     // An interactive sh runs the block: nothing exists, so no exec.
-    let out = std::process::Command::new("sh")
-        .arg("-i")
+    // Issue #1024: detach from any controlling terminal so `sh -i` does not
+    // stop on SIGTTIN/SIGTTOU when tests run attached to a TTY.
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg("-i")
         .arg("-c")
         .arg(format!("{block}\necho still-here"))
-        .output()
-        .unwrap();
+        .stdin(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        // SAFETY: `setsid` is async-signal-safe between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                let _ = libc::setsid();
+                Ok(())
+            });
+        }
+    }
+    let out = cmd.output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).contains("still-here"));
 }
 

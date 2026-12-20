@@ -431,6 +431,7 @@ async fn node<H: Handler>(
             Fault::Config,
             format!("the node {name} cannot connect to the relay: {why}"),
         ),
+        Exit::NoReverseRoad(why) => (Fault::Config, format!("the node {name}: {why}")),
     };
     (Err(fault(class, anyhow::anyhow!(why))), pair)
 }
@@ -572,7 +573,7 @@ pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
             Fault::Config,
             anyhow::anyhow!("the relay refused the connect token for {name} ({status})"),
         ),
-        ConnectError::Refused { status, body } => fault(
+        ConnectError::Refused { status, body, .. } => fault(
             Fault::Unavailable,
             anyhow::anyhow!(
                 "the relay refused the session to {name}: HTTP {status}: {}",
@@ -693,6 +694,7 @@ mod tests {
         let refused = |status, body: &str| ConnectError::Refused {
             status,
             body: body.into(),
+            relay: false,
         };
         let err = connect_error("n1", refused(403, ""));
         assert_eq!(crate::exit::code_of(&err), 69, "{err:#}");

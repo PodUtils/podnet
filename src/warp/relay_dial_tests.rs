@@ -19,8 +19,13 @@ async fn stand_in() -> u16 {
                     }
                 }
                 let page = "pod-lab stand-in";
+                let status = if seen.starts_with(b"POST ") {
+                    "405 Method Not Allowed"
+                } else {
+                    "200 OK"
+                };
                 let answer = format!(
-                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{page}",
                     page.len()
                 );
                 let _ = socket.write_all(answer.as_bytes()).await;

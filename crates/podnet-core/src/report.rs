@@ -530,6 +530,7 @@ pub fn log_filter(level: &str) -> String {
         "pod_derp",
         "pod_acme",
         "pod_egress",
+        "pod_tor",
     ]
     .map(|target| format!("{target}={level}"))
     .join(",")

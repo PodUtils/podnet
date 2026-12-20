@@ -261,7 +261,7 @@ impl World {
             probe: None,
             ..pod_warp::LiveSettings::default()
         };
-        WarpNetwork::with_source(Spec { identity: None }, self.source.clone(), live)
+        WarpNetwork::with_source(Spec::default(), self.source.clone(), live)
     }
 }
 
@@ -275,7 +275,7 @@ impl World {
                 probe: None,
                 ..pod_warp::LiveSettings::default()
             };
-            WarpNetwork::with_source(Spec { identity: None }, source.clone(), live)
+            WarpNetwork::with_source(Spec::default(), source.clone(), live)
         })
     }
 }
@@ -596,4 +596,97 @@ async fn front_door_over_the_warp_network() {
     assert_eq!(&buf[10..n], b"udp through warp");
     drop(control);
     link.close().await;
+}
+
+#[test]
+fn warp_spec_parses_tor_and_cfaccess_carriers() {
+    use super::warp::{cfaccess_files_for, parse, tor_bridges_for, Carrier};
+    use crate::networks::tor::Transport;
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    let tor = parse("warp:tor=auto").unwrap();
+    assert_eq!(tor.carrier, Some(Carrier::Tor(Transport::Auto)));
+    assert_eq!(tor.label(), "warp:tor=auto");
+
+    let meek = parse("warp:identity=/tmp/w.json,tor=meek").unwrap();
+    assert_eq!(meek.identity, Some(PathBuf::from("/tmp/w.json")));
+    assert_eq!(meek.carrier, Some(Carrier::Tor(Transport::Meek)));
+    assert_eq!(meek.label(), "warp:identity=/tmp/w.json,tor=meek");
+
+    let cf = parse("warp:cfaccess=a.example,b.example").unwrap();
+    assert_eq!(
+        cf.carrier,
+        Some(Carrier::CfAccess(vec![
+            "a.example".into(),
+            "b.example".into()
+        ]))
+    );
+    assert_eq!(cf.label(), "warp:cfaccess=a.example,b.example");
+
+    let cf_id = parse("warp:cfaccess=a.example,b.example,identity=/tmp/c.json").unwrap();
+    assert_eq!(cf_id.identity, Some(PathBuf::from("/tmp/c.json")));
+    assert_eq!(
+        cf_id.label(),
+        "warp:identity=/tmp/c.json,cfaccess=a.example,b.example"
+    );
+
+    for bad in [
+        "warp:",
+        "warp:tor=",
+        "warp:tor=bogus",
+        "warp:cfaccess=",
+        "warp:tor=meek,cfaccess=a.example",
+        "warp:identity=/a,identity=/b",
+    ] {
+        assert_eq!(parse(bad).unwrap_err().class, Class::Usage, "{bad}");
+    }
+
+    let env: HashMap<&str, &str> = [
+        ("PODNET_TOR_BRIDGES", "bridge-global"),
+        ("PODNET_TOR_BRIDGES_BACKUP_1", "bridge-a, bridge-b"),
+        ("PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE", "/etc/global-id"),
+        (
+            "PODNET_CLOUDFLARE_ACCESS_CLIENT_ID_FILE_CORP",
+            "/etc/corp-id",
+        ),
+        (
+            "PODNET_CLOUDFLARE_ACCESS_CLIENT_SECRET_FILE_CORP",
+            "/etc/corp-secret",
+        ),
+    ]
+    .into_iter()
+    .collect();
+    let get = |k: &str| env.get(k).map(|v| (*v).to_string());
+    assert_eq!(
+        tor_bridges_for(&get, Some("backup-1")),
+        vec!["bridge-a".to_string(), "bridge-b".to_string()]
+    );
+    assert_eq!(
+        tor_bridges_for(&get, Some("other")),
+        vec!["bridge-global".to_string()]
+    );
+    assert_eq!(
+        cfaccess_files_for(&get, Some("corp")),
+        (
+            Some(PathBuf::from("/etc/corp-id")),
+            Some(PathBuf::from("/etc/corp-secret")),
+        )
+    );
+    assert_eq!(
+        cfaccess_files_for(&get, Some("other")),
+        (Some(PathBuf::from("/etc/global-id")), None)
+    );
+}
+
+#[cfg(not(feature = "tor"))]
+#[tokio::test]
+async fn warp_tor_without_feature_returns_config_failure() {
+    let spec = super::warp::parse("warp:tor=meek").unwrap();
+    let net = WarpNetwork::new(spec);
+    let err = net.up(&Ctx::default()).await.unwrap_err();
+    let failure = err
+        .downcast_ref::<crate::network::Failure>()
+        .expect("Failure");
+    assert_eq!(failure.class, Class::Config);
 }
