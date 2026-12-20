@@ -14952,7 +14952,7 @@ podnet names temp paths with `std::process::id()` alone. A pod, a container and 
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
 of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
 `src/cli/cmd/link/mod.rs:612`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
-`src/router/guest/wire.rs:196`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
+`src/router/guest/wire.rs:219`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
 
@@ -18929,7 +18929,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:468` promise 64; `docs/router.md:69` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:504` promise 64; `docs/router.md:69` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18950,7 +18950,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:468` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:504` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove

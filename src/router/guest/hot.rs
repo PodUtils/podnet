@@ -263,7 +263,7 @@ impl Router {
             .find(&key)
             .and_then(|id| self.live.guests.drop_id(id))
             .ok_or_else(|| Answer::new(404, format!("{shown}: no guest has this wire or name")))?;
-        if let WireSpec::Unix(path) = &guest.wire {
+        if let WireSpec::Unix(path) | WireSpec::UnixEth(path) = &guest.wire {
             use std::os::unix::fs::FileTypeExt as _;
             if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
                 let _ = std::fs::remove_file(path);

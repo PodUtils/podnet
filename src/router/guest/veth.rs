@@ -23,14 +23,14 @@
 //! The wire takes frames up to [`PACKET_MAX`], and the stack does not check
 //! the checksums of the guest.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use pod_hold::netns::{frame_for, take_frame, Frame, ETH_HEADER};
+use pod_hold::netns::{take_frame, Frame, ETH_HEADER, GATEWAY_MAC};
 
 use super::wire::PACKET_MAX;
 use super::GuestNet;
@@ -43,6 +43,34 @@ pub const MACS_MAX: usize = 4096;
 pub const MAC_IDLE: Duration = Duration::from_secs(60);
 /// The longest frame that a read takes.
 pub const FRAME_MAX: usize = PACKET_MAX + ETH_HEADER;
+/// On a wire with one peer: the packets that wait for the MAC address of
+/// one guest address. At the limit the oldest goes.
+pub const HELD_MAX: usize = 32;
+/// The time that a packet waits for the MAC address of its guest.
+pub const HELD_TTL: Duration = Duration::from_secs(30);
+/// The time between two ARP requests for a guest address that packets wait
+/// for.
+pub const ASK_EVERY: Duration = Duration::from_millis(200);
+/// The guest addresses that packets wait for at one time.
+const HELD_ADDRESSES: usize = 16;
+
+/// Where one packet of the stack goes ([`Frames::route`]).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Send it after this Ethernet header.
+    Header([u8; ETH_HEADER]),
+    /// It waits for the MAC address of its guest; send this ARP request now,
+    /// if any.
+    Held(Option<Vec<u8>>),
+    /// It goes nowhere.
+    Drop,
+}
+
+/// The packets that wait for the MAC address of one guest address.
+struct Held {
+    packets: VecDeque<(Vec<u8>, Instant)>,
+    asked: Option<Instant>,
+}
 
 /// What one frame of the guest gives.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,6 +92,17 @@ pub struct Frames {
     macs: Mutex<HashMap<Ipv4Addr, ([u8; 6], Instant)>>,
     /// The buffer of a read: one reader at a time.
     pub(super) frame: Mutex<Vec<u8>>,
+    /// A wire with one peer (`unix-eth:`): a packet to a guest address with
+    /// no MAC address waits ([`HELD_MAX`], [`HELD_TTL`]), and the router asks
+    /// ARP for that address at once and each [`ASK_EVERY`]. The ARP reply of
+    /// the guest (or any frame of it) teaches its MAC address, and the
+    /// packets that wait go at the next [`Frames::resolve`]. So the first SYN
+    /// of a flow to the guest (`publish`) reaches the guest as soon as its
+    /// interface is up, with no wait for the backoff of the stack. (A Linux
+    /// guest drops a TCP segment that came to the broadcast address, so a
+    /// flood does not work.)
+    ask: bool,
+    held: Mutex<HashMap<Ipv4Addr, Held>>,
 }
 
 impl Frames {
@@ -72,6 +111,16 @@ impl Frames {
             net,
             macs: Mutex::new(HashMap::new()),
             frame: Mutex::new(vec![0; FRAME_MAX]),
+            ask: false,
+            held: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The frames of a wire with one peer (`unix-eth:`).
+    pub fn point_to_point(net: GuestNet) -> Frames {
+        Frames {
+            ask: true,
+            ..Frames::new(net)
         }
     }
 
@@ -121,6 +170,32 @@ impl Frames {
 
     /// Take one frame of the guest. An IP packet goes into `out`.
     pub fn take(&self, frame: &[u8], out: &mut [u8]) -> Take {
+        if self.ask {
+            if let Some((ip, mac)) = arp_answer(frame, self.net.gateway()) {
+                self.learn_at(ip, &mac, Instant::now());
+                return Take::Drop;
+            }
+        }
+        // The common frame, an IPv4 packet to the gateway, with one copy
+        // (the rules of `take_frame`, which the other frames take).
+        if frame.len() >= ETH_HEADER + 20
+            && frame.len() <= PACKET_MAX + ETH_HEADER
+            && frame[12..14] == ETH_P_IP.to_be_bytes()
+            && frame[ETH_HEADER] >> 4 == 4
+            && frame[6..12] != GATEWAY_MAC
+            && (frame[0..6] == GATEWAY_MAC || frame[0..6] == [0xff; 6])
+        {
+            let total = usize::from(u16::from_be_bytes([frame[16], frame[17]]));
+            if total < 20 || total > frame.len() - ETH_HEADER || total > out.len() {
+                return Take::Drop;
+            }
+            let src = Ipv4Addr::new(frame[26], frame[27], frame[28], frame[29]);
+            if !self.learn_at(src, &frame[6..12], Instant::now()) {
+                return Take::Drop;
+            }
+            out[..total].copy_from_slice(&frame[ETH_HEADER..ETH_HEADER + total]);
+            return Take::Packet(total);
+        }
         match take_frame(frame, self.net.gateway(), PACKET_MAX) {
             Frame::Ip(packet) => {
                 if packet[0] >> 4 == 4 && packet.len() >= 20 {
@@ -148,17 +223,152 @@ impl Frames {
     }
 
     /// The frame of one IPv4 packet of the stack; `None` when the wire does
-    /// not know the MAC address of its destination.
+    /// not know the MAC address of its destination. On a wire with one peer
+    /// that frame is the ARP request for it, and the packet waits.
     pub fn frame(&self, packet: &[u8]) -> Option<Vec<u8>> {
+        match self.route(packet, Instant::now()) {
+            Route::Header(header) => {
+                let mut frame = Vec::with_capacity(ETH_HEADER + packet.len());
+                frame.extend_from_slice(&header);
+                frame.extend_from_slice(packet);
+                Some(frame)
+            }
+            Route::Held(ask) => ask,
+            Route::Drop => None,
+        }
+    }
+
+    /// Where one IPv4 packet of the stack goes at `now`: the Ethernet header
+    /// to send it with, or (on a wire with one peer) the queue of its guest
+    /// until the wire knows the MAC address.
+    pub fn route(&self, packet: &[u8], now: Instant) -> Route {
         if packet.len() < 20 || packet[0] >> 4 != 4 {
-            return None;
+            return Route::Drop;
         }
         let dst = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
-        let mac = self.mac_of(dst)?;
-        let mut frame = frame_for(packet)?;
-        frame[0..6].copy_from_slice(&mac);
-        Some(frame)
+        if let Some(mac) = self.mac_of(dst) {
+            return Route::Header(header(mac));
+        }
+        if !self.ask || !self.net.contains(dst) || dst == self.net.gateway() {
+            return Route::Drop;
+        }
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        if !held.contains_key(&dst) && held.len() >= HELD_ADDRESSES {
+            return Route::Drop;
+        }
+        let entry = held.entry(dst).or_insert_with(|| Held {
+            packets: VecDeque::new(),
+            asked: None,
+        });
+        if entry.packets.len() >= HELD_MAX {
+            entry.packets.pop_front();
+        }
+        entry.packets.push_back((packet.to_vec(), now));
+        if entry
+            .asked
+            .is_some_and(|at| now.saturating_duration_since(at) < ASK_EVERY)
+        {
+            return Route::Held(None);
+        }
+        entry.asked = Some(now);
+        Route::Held(Some(arp_request(self.net.gateway(), dst)))
     }
+
+    /// The frames to send at `now` for the packets that wait: each packet
+    /// whose guest the wire knows now, and an ARP request for each other
+    /// guest address each [`ASK_EVERY`]. A packet older than [`HELD_TTL`]
+    /// goes.
+    pub fn resolve(&self, now: Instant) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        if !self.ask {
+            return out;
+        }
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        if held.is_empty() {
+            return out;
+        }
+        held.retain(|ip, entry| {
+            entry
+                .packets
+                .retain(|(_, at)| now.saturating_duration_since(*at) < HELD_TTL);
+            if entry.packets.is_empty() {
+                return false;
+            }
+            if let Some(mac) = self.mac_of(*ip) {
+                let header = header(mac);
+                for (packet, _) in entry.packets.drain(..) {
+                    let mut frame = Vec::with_capacity(ETH_HEADER + packet.len());
+                    frame.extend_from_slice(&header);
+                    frame.extend_from_slice(&packet);
+                    out.push(frame);
+                }
+                return false;
+            }
+            if entry
+                .asked
+                .is_none_or(|at| now.saturating_duration_since(at) >= ASK_EVERY)
+            {
+                entry.asked = Some(now);
+                out.push(arp_request(self.net.gateway(), *ip));
+            }
+            true
+        });
+        out
+    }
+
+    /// True when packets wait for the MAC address of a guest.
+    pub fn holds(&self) -> bool {
+        self.ask
+            && !self
+                .held
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+    }
+}
+
+/// The Ethernet header of an IPv4 frame from the gateway to `mac`.
+fn header(mac: [u8; 6]) -> [u8; ETH_HEADER] {
+    let mut out = [0u8; ETH_HEADER];
+    out[0..6].copy_from_slice(&mac);
+    out[6..12].copy_from_slice(&GATEWAY_MAC);
+    out[12..14].copy_from_slice(&ETH_P_IP.to_be_bytes());
+    out
+}
+
+const ETH_P_ARP: u16 = 0x0806;
+const ETH_P_IP: u16 = 0x0800;
+
+/// The ARP request of the gateway for `ip` (a frame to each host).
+pub fn arp_request(gateway: Ipv4Addr, ip: Ipv4Addr) -> Vec<u8> {
+    let mut out = Vec::with_capacity(60);
+    out.extend_from_slice(&[0xff; 6]);
+    out.extend_from_slice(&GATEWAY_MAC);
+    out.extend_from_slice(&ETH_P_ARP.to_be_bytes());
+    out.extend_from_slice(&[0, 1, 8, 0, 6, 4, 0, 1]);
+    out.extend_from_slice(&GATEWAY_MAC);
+    out.extend_from_slice(&gateway.octets());
+    out.extend_from_slice(&[0; 6]);
+    out.extend_from_slice(&ip.octets());
+    out.resize(60, 0);
+    out
+}
+
+/// The sender of an ARP reply to the gateway: its address and its MAC
+/// address.
+fn arp_answer(frame: &[u8], gateway: Ipv4Addr) -> Option<(Ipv4Addr, [u8; 6])> {
+    if frame.len() < ETH_HEADER + 28
+        || frame[0..6] != GATEWAY_MAC
+        || frame[12..14] != ETH_P_ARP.to_be_bytes()
+    {
+        return None;
+    }
+    let arp = &frame[ETH_HEADER..];
+    if arp[0..8] != [0, 1, 8, 0, 6, 4, 0, 2] || arp[24..28] != gateway.octets() {
+        return None;
+    }
+    let mac: [u8; 6] = arp[8..14].try_into().ok()?;
+    Some((Ipv4Addr::new(arp[14], arp[15], arp[16], arp[17]), mac))
 }
 
 fn last_os(what: &str) -> io::Error {

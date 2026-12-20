@@ -36,6 +36,7 @@ use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
 pub mod guard;
 pub mod hot;
 pub mod policy;
+pub mod publish;
 pub mod pump;
 pub mod share;
 pub mod tcp;
@@ -58,6 +59,8 @@ mod tests;
 #[cfg(test)]
 mod udp_tests;
 #[cfg(test)]
+mod unix_eth_tests;
+#[cfg(test)]
 mod veth_tests;
 
 pub use share::{FlowLimits, Groups, Shares};
@@ -71,6 +74,17 @@ pub const MAX_FLOWS: usize = 2048;
 pub const DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The MTU of a guest wire when the file gives none.
 pub const DEFAULT_MTU: usize = 1500;
+/// The TCP buffers of the stack of a guest when the file gives none: 16
+/// segments of the MTU, from 64 KiB to 1 MiB (T-858): 1048320 at MTU 65520. A buffer
+/// of a few segments stops a flow at each delayed ACK of the guest: at MTU
+/// 65520, 64 KiB is one segment.
+pub fn default_tcp_buffer(mtu: usize) -> usize {
+    (16 * mtu).clamp(64 * 1024, 1024 * 1024)
+}
+
+/// The largest MTU of a `unix-eth:` wire (the default MTU of passt and of
+/// UML guests); 9000 for the other wires.
+pub const MAX_MTU_ETH: usize = 65520;
 
 /// One `guests` entry of the file.
 #[derive(Debug, Deserialize)]
@@ -96,6 +110,12 @@ pub struct GuestConfig {
     /// The MTU of the wire (576 to 9000; default 1500).
     #[serde(default)]
     pub mtu: Option<usize>,
+    /// The bytes of the send and of the receive buffer of each TCP flow of
+    /// the stack (default [`default_tcp_buffer`] of the MTU). A large MTU
+    /// wants more: the buffer holds few segments, and the guest delays the
+    /// ACK of a lone segment.
+    #[serde(default)]
+    pub tcp_buffer: Option<usize>,
     /// The TCP flows of the guest at one time (default 2048).
     #[serde(default)]
     pub flows: Option<usize>,
@@ -130,6 +150,10 @@ pub struct GuestConfig {
     /// The pinholes to unix sockets of the host: `NAME:PORT=unix:/PATH`.
     #[serde(default)]
     pub host_gateway: Vec<String>,
+    /// The TCP ports of the guest that the host reaches:
+    /// `HOST:PORT=A.B.C.D:PORT` ([`publish`]).
+    #[serde(default)]
+    pub publish: Vec<String>,
 }
 
 impl GuestConfig {
@@ -154,8 +178,18 @@ impl GuestConfig {
                 bail!("{what}.name: {name:?}: 1 to 64 letters, digits, - and _");
             }
         }
-        if !(576..=9000).contains(&self.mtu.unwrap_or(DEFAULT_MTU)) {
-            bail!("{what}.mtu: give 576 to 9000");
+        let max = match wire {
+            WireSpec::UnixEth(_) => MAX_MTU_ETH,
+            _ => 9000,
+        };
+        if !(576..=max).contains(&self.mtu.unwrap_or(DEFAULT_MTU)) {
+            bail!("{what}.mtu: give 576 to {max}");
+        }
+        publish::parse(what, &self.publish, net)?;
+        if let Some(n) = self.tcp_buffer {
+            if !(16 * 1024..=16 * 1024 * 1024).contains(&n) {
+                bail!("{what}.tcp_buffer: give 16384 to 16777216");
+            }
         }
         policy::Keys::parse(what, self)?;
         Ok((wire, net))
@@ -415,6 +449,8 @@ pub struct RouterGuest {
     pub wire: WireSpec,
     pub net: GuestNet,
     pub mtu: usize,
+    /// The TCP buffers of the stack, when the file gives them.
+    pub tcp_buffer: Option<usize>,
     /// The network or the group of `via`.
     pub via: String,
     /// The rules file, if any.
@@ -429,6 +465,8 @@ pub struct RouterGuest {
     /// The resolver of a name whose network resolves on this host (T-654):
     /// the chain of the process, unless a test sets another.
     pub resolve: std::sync::OnceLock<Arc<dyn pod_core::Resolve>>,
+    /// The ports of the guest that the host reaches ([`publish`]).
+    pub publish: Vec<publish::Publish>,
 }
 
 impl RouterGuest {
@@ -441,6 +479,7 @@ impl RouterGuest {
     ) -> Result<RouterGuest> {
         let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
+        let published = publish::parse(what, &config.publish, net)?;
         let limits = FlowLimits::with(
             config.flows,
             config.udp_flows,
@@ -478,6 +517,7 @@ impl RouterGuest {
             wire,
             net,
             mtu,
+            tcp_buffer: config.tcp_buffer,
             via: config.via.clone(),
             rules,
             dial,
@@ -485,6 +525,7 @@ impl RouterGuest {
             stats: Arc::new(GuestStats::default()),
             shares: Shares::new(Arc::new(share::BySource), limits),
             resolve: std::sync::OnceLock::new(),
+            publish: published,
         })
     }
 
@@ -533,6 +574,11 @@ impl RouterGuest {
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
             "via": self.label(),
+            "publish": self
+                .publish
+                .iter()
+                .map(|p| format!("{}={}", p.listen, p.to))
+                .collect::<Vec<_>>(),
             "flows": {
                 "tcp": limits.tcp,
                 "udp": limits.udp,

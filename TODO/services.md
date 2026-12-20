@@ -3379,3 +3379,171 @@ proxy as a RST. `network_spec_the_table_has_one_row_for_each_scheme` (the row an
 `cargo test --lib networks::`: 91 passed; `cargo test --bin podnet`: 105 passed, 1 ignored. fmt, clippy with
 `-D warnings`, `cargo doc` with `-D warnings`, `scripts/check-size.py`, `scripts/check-layers.py` and
 `scripts/doc-commands.py --check`: clean. Not measured: a run of the binary with a real `HTTPS_PROXY`.
+
+# T-856: route: a unix-eth guest wire (Ethernet frames over SOCK_SEQPACKET) and published ports, for a User-Mode Linux guest
+
+**Source:** the owner, 2026-12-18: podnet route as the network of a User-Mode Linux guest of an out-of-tree VM kit, in place of passt.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+The vector driver of User-Mode Linux (`vec0:transport=bess,dst=PATH`) connects to a `SOCK_SEQPACKET` socket and sends
+one Ethernet frame in each message. The `unix:` wire of the router carries one IPv4 packet in each message. The veth wire
+has the translation (T-174, T-248: ARP for the gateway, the MAC table, the strip of the header), but the `unix:` wire does
+not. Also, the host cannot reach a port of a guest: `host_gateway` goes from the guest to the host only. passt gives
+both (`--seqpacket`, `-t 127.0.0.1/2022:22`); that guest needs both.
+
+## Premise
+
+- Read: `src/router/guest/wire.rs` (the `unix:` listener), `src/router/guest/veth.rs` (`Frames`), `pod_hold::netns`
+  (`take_frame`, `frame_for`, `arp_reply`), `pod_netstack::NetStack::connect`, the kit's setup script
+  (passt and the UML command line; the guest is static 192.168.127.2/24, gateway and resolver 192.168.127.1, MTU 65520).
+- Measured (a WSL host and a cloud container with an HTTP proxy only, 2026-12-18): a UML guest (podos Ubuntu image, uml-inproc kernel) boots on
+  the wire with `setup.sh` unchanged (a kit whose `passt` starts `podnet route`). Kernel boot to SSH 3 to 4 s. github
+  with no proxy settings in the guest: 200. 50 MB through the proxy: median 66 MB/s (passt with an SSH forward to the
+  proxy on the same host: 80 MB/s); a release CDN: 14 MB/s for both. SSH through `publish` 127.0.0.1:2022: 0.25 to
+  0.3 s. The default blocks refuse the private, link-local, CGNAT and metadata nets and the proxy by its address.
+- Measured: at MTU 65520 the TCP buffer of 64 KiB holds one segment, the guest delays its ACK, and a download falls to
+  2.6 to 5 MB/s. A buffer of 1 MiB gives 48 to 83 MB/s.
+- Not measured: the engines `smp` and `one`, a fork, a soak of more than 15 minutes, `--add-guest` with the new keys.
+
+## Approach
+
+1. `unix-eth:/PATH`: the listener of `unix:`; each connection gets `Frames::point_to_point`. A read of 0 ends the session.
+2. On a wire with one peer, a packet to a guest address with no MAC address becomes an ARP request, and the ARP reply
+   teaches the MAC address. A Linux guest drops a TCP segment to the broadcast address, so a flood does not work.
+3. `publish: HOST:PORT=A.B.C.D:PORT`: a TCP listener of the host; the router opens each connection into the guest from
+   the gateway with `NetStack::connect`. The packets of the guest for that tuple pass the screen.
+4. MTU to 65520 on `unix-eth:`; the guest key `tcp_buffer`. Next: a default of `tcp_buffer` that grows with the MTU.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+
+# T-857: route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame
+
+**Source:** the owner, 2026-12-18: a comment on the pull request of T-856 (an integration run in a cloud container).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+After each boot of the guest, the first SSH through `publish` (the loopback of the host to port 22 of the guest)
+answered after 13 s, 31 s and 19 s; with passt, on the same image, after 4 to 8 s. On a `unix-eth:` wire the router
+learns the MAC address of the guest from its frames. A SYN to a guest with no known MAC address became one ARP
+request, and the SYN was lost; the next try came with the backoff of the stack (1, 3, 7, 15 s).
+
+## Premise
+
+- Read: `Frames::frame` (`src/router/guest/veth.rs`) and the writer of the pump (`src/router/guest/pump.rs`).
+- Not measured before the change: the time on a local host.
+
+## Approach
+
+1. A packet to a guest address with no known MAC address waits in a bounded queue of the wire (32 packets, 30 s).
+2. The wire asks ARP at once and each 200 ms while packets wait; the writer of the pump makes a pass each 20 ms.
+3. When the wire knows the MAC address (the ARP reply, or any frame of the guest), the packets that wait go at once.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::unix_eth
+```
+
+## Done
+
+2026-12-18, commit ebeaa510. `src/router/guest/veth.rs` (`Route`, the queue of held packets, `Frames::resolve`),
+`src/router/guest/wire.rs` (`PacketFd::resolve`), `src/router/guest/pump.rs` (a pass each 20 ms in the writer),
+`docs/router.md`. Tests: `point_to_point_frames_hold_a_packet_until_the_guest_answers` and
+`unix_eth_holds_the_first_syn_until_the_guest_answers_arp` (the held SYN reaches the guest less than 300 ms after its
+ARP reply, before the first retransmission). Measured on one host, the first SSH through `publish` after each boot, the
+time after sshd started: 1.0 to 1.3 s before, 0.3 to 0.6 s after, passt 0.9 to 2.1 s (with a guest network that comes
+up 8 s late: 1.26 to 1.30 s, 0.30 to 0.35 s, 0.98 to 2.12 s). In a cloud container (`setup.sh restart`): 4.0 to 4.6 s
+before, 1.6 to 1.7 s after, passt 2.5 to 7.2 s; after a crash of the kernel: 3.6 to 4.5 s, 1.9 to 3.3 s, 3.7 to 6.8 s.
+
+# T-858: route: the default TCP buffer of a guest grows with the MTU
+
+**Source:** the owner, 2026-12-18: an issue that the pull request of T-856 opened (the TCP buffer of a guest wire).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The stack of a guest wire has TCP buffers of 64 KiB. At MTU 65520 that is one segment: a Linux guest delays the ACK
+of a lone segment, and a download falls to 2.6 to 5 MB/s. With 1 MiB: 48 to 83 MB/s (T-856).
+
+## Premise
+
+- Read: `StackConfig::tcp_buffer` of `pod-netstack`; the guest key `tcp_buffer` (T-856).
+- Measured: T-856 (MTU 1500, 9000 and 65520 with 64 KiB, 256 KiB and 1 MiB).
+
+## Approach
+
+The default is 16 times the MTU, from 64 KiB to 1 MiB: 64 KiB at MTU 1500 (no change), 144000 at 9000, 1048320 at
+65520.
+The key `tcp_buffer` stays.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::unix_eth
+```
+
+## Done
+
+2026-12-18, commit 40c2067e. `src/router/guest.rs` (`default_tcp_buffer`), `src/router/guest/pump.rs`,
+`docs/router.md`. Test: `the_default_tcp_buffer_grows_with_the_mtu`. Measured on one host (256 MiB of a local source):
+MTU 65520 with the default (1048320) 920 to 1252 MB/s, with 64 KiB 1.9 to 48.5 MB/s; MTU 9000 with the default (144000)
+164 to 420 MB/s, with 64 KiB 223 to 278 MB/s.
+
+# T-859: route: the frames of a guest wire with one copy less in each direction
+
+**Source:** the owner, 2026-12-18: the tuning of the `unix-eth:` wire after T-856.
+**Category:** chore
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A frame to the guest was a new buffer: the Ethernet header and a copy of the packet. A frame of the guest went through
+`take_frame`, which copied the packet into a new buffer, and then into the buffer of the read.
+
+## Premise
+
+- Read: `PacketFd::send` and `PacketFd::read_now` (`src/router/guest/wire.rs`), `Frames::take`.
+- Measured: the CPU of the router for each GiB, before and after, on one host.
+
+## Approach
+
+1. A frame to the guest goes with `sendmsg` and two parts: the header and the packet. No copy of the packet.
+2. An IPv4 frame of the guest is copied once, into the buffer of the read, with the rules of `take_frame`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+## Done
+
+2026-12-18, commits ebeaa510 and 5039a1c7. `src/router/guest/wire.rs` (`send_parts`: `sendmsg` with the header
+and the packet apart), `src/router/guest/veth.rs` (one copy of an IPv4 frame of the guest), `src/router/guest/tcp.rs`
+and `publish.rs` (`COPY_BUFFER`, 64 KiB). Measured on one host (4 GiB of a local source through the router): 513 to
+557 MB/s and 3.5 to 3.8 CPU s/GiB before; 683 to 800 MB/s and 2.5 to 3.1 CPU s/GiB with one copy less; 1352 to
+2602 MB/s and 0.70 to 0.79 CPU s/GiB with the buffers of 64 KiB. passt with an SSH forward to the same proxy: 527 to
+606 MB/s.
