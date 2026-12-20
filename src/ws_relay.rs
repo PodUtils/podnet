@@ -24,10 +24,15 @@
 //! * The relay can end a session after 180 s with no payload (a limit of
 //!   the relay, not of podnet). The PING of the HTTP/2
 //!   leg (each 30 s) is payload.
-//! * A session ends at 64 MiB (both directions) or after 12 h. podnet
-//!   connects a replacement before that: at `SESSION_BYTES` or
-//!   `SESSION_AGE` the old connection takes no new stream, and its open
-//!   streams go on until they end.
+//! * A session ends at the byte cap advertised in `/relays.json` (default
+//!   64 MiB fallback when unadvertised, up to 1 GiB or uncapped on relays that
+//!   advertise a higher `max_session_bytes`) or after 12 h. podnet connects a
+//!   replacement before that: at the active byte budget or `SESSION_AGE` the
+//!   old connection takes no new stream, and its open streams go on until they
+//!   end. When a middlebox strips `Upgrade: websocket` (e.g. `HTTP 426`),
+//!   `pod-relay` falls back automatically to the Split-HTTP transport
+//!   (`/s/<sid>`), or immediately when `split+https://` / `?transport=split`
+//!   is given.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
@@ -53,8 +58,9 @@ pub use pod_relay::RelayBudget;
 pub const RELAY_VARIABLE: &str = "PODNET_RELAY";
 /// The environment variable with a token for the relay.
 pub const TOKEN_VARIABLE: &str = "PODNET_RELAY_TOKEN";
-/// The bytes (both directions, TLS included) after which podnet replaces an
-/// edge connection through the relay. The relay ends a session at 64 MiB.
+/// The default bytes (both directions, TLS included) after which podnet
+/// replaces an edge connection through a relay whose pool document does not
+/// advertise a higher `max_session_bytes`.
 pub const SESSION_BYTES: u64 = pod_relay::relay::SESSION_BYTE_BUDGET;
 /// The age after which podnet replaces an edge connection through the relay.
 /// The relay ends a session after 12 h.
@@ -103,7 +109,7 @@ fn context_in(cache: Cache) -> Context {
     )
     .with_records(crate::egress::resolver());
     Context::new(way, cache)
-        .with_settings(settings(None))
+        .with_settings(settings(None, false))
         .with_proxy_of(Arc::new(|host| crate::egress::proxy_for(host, 443)))
 }
 
@@ -111,7 +117,7 @@ fn context_in(cache: Cache) -> Context {
 /// and the session budget of the user ([`session_budget`], T-682). Each
 /// caller of the context reads the budget: the relay leg that podnet meters
 /// and the HTTP/2 edge leg of `pod-cloudflare`.
-fn settings(token: Option<String>) -> Settings {
+fn settings(token: Option<String>, prefer_split: bool) -> Settings {
     let names = Names {
         app: "podnet".into(),
         token: TOKEN_VARIABLE.into(),
@@ -121,6 +127,7 @@ fn settings(token: Option<String>) -> Settings {
     Settings {
         token,
         session_budget: session_budget(),
+        prefer_split,
         names,
         ..Settings::default()
     }
@@ -165,8 +172,10 @@ impl std::fmt::Debug for Relay {
     }
 }
 
-/// The hosts of `url` (a comma list), and whether they are plain.
-fn parse(url: &str) -> Result<(Vec<pod_relay::Relay>, bool)> {
+/// The hosts of `url` (a comma list), whether they are plain, and whether any
+/// host requested Split-HTTP (`split+https://`, `split+http://`, or
+/// `?transport=split`).
+fn parse(url: &str) -> Result<(Vec<pod_relay::Relay>, bool, bool)> {
     let items: Vec<&str> = url
         .split(',')
         .map(str::trim)
@@ -175,13 +184,25 @@ fn parse(url: &str) -> Result<(Vec<pod_relay::Relay>, bool)> {
     let Some(first) = items.first() else {
         bail!("the relay URL is empty; for example {}", default_relay());
     };
-    let plain_of = |item: &str| item.starts_with("http://") || item.starts_with("ws://");
+    let plain_of = |item: &str| {
+        let bare = item.strip_prefix("split+").unwrap_or(item);
+        bare.starts_with("http://") || bare.starts_with("ws://")
+    };
     let plain = plain_of(first);
     if items.iter().any(|item| plain_of(item) != plain) {
         bail!("the relay list {url:?} has http:// and https:// hosts: give one scheme");
     }
-    let hosts = pod_relay::relay::parse_relay_list(url).map_err(|e| anyhow::anyhow!(e))?;
-    Ok((hosts, plain))
+    let mut hosts: Vec<pod_relay::Relay> = Vec::new();
+    let mut prefer_split = false;
+    for item in items {
+        let (relay, split) = pod_relay::split_http::parse_relay_with_transport(item)
+            .map_err(|e| anyhow::anyhow!(e))?;
+        prefer_split |= split;
+        if !hosts.contains(&relay) {
+            hosts.push(relay);
+        }
+    }
+    Ok((hosts, plain, prefer_split))
 }
 
 /// The URL of `relay`: an IPv6 address in brackets, and the port when it is
@@ -196,28 +217,45 @@ fn url_of(relay: &pod_relay::Relay, plain: bool) -> String {
     }
 }
 
-/// The context of the process, with `token` when one is given.
-fn context_with(token: Option<String>) -> Context {
-    match token.filter(|t| !t.trim().is_empty()) {
-        Some(token) => context().clone().with_settings(settings(Some(token))),
-        None => context().clone(),
+/// The context of the process, cloned with `token` and/or `prefer_split`
+/// without mutating the global [`context`].
+fn context_with(token: Option<String>, prefer_split: bool) -> Context {
+    let token = token.filter(|t| !t.trim().is_empty());
+    if token.is_some() || prefer_split {
+        context()
+            .clone()
+            .with_settings(settings(token, prefer_split))
+    } else {
+        context().clone()
+    }
+}
+
+fn with_prefer_split(ctx: Context, prefer_split: bool) -> Context {
+    if prefer_split && !ctx.settings.prefer_split {
+        let mut s = (*ctx.settings).clone();
+        s.prefer_split = true;
+        ctx.with_settings(s)
+    } else {
+        ctx
     }
 }
 
 impl Relay {
-    /// A relay at `url` (`https://host[:port]`, `wss://` is the same; a
-    /// comma list of hosts). Plain `http://` or `ws://` is taken only for a
-    /// loopback host (tests). `token` is used as it is; with no token,
-    /// podnet mints one. The default relay takes the alternates of its pool.
+    /// A relay at `url` (`https://host[:port]`, `wss://`, `split+https://`,
+    /// or `?transport=split`; a comma list of hosts). Plain `http://`, `ws://`,
+    /// or `split+http://` is taken only for a loopback host (tests). `token`
+    /// is used as it is; with no token, podnet mints one. The default relay
+    /// takes the alternates of its pool.
     pub fn new(url: &str, token: Option<String>) -> Result<Self> {
-        Self::new_in(url, context_with(token))
+        Self::new_in(url, context_with(token, false))
     }
 
     /// [`Relay::new`] with the relay client `ctx`. The default relay reads
     /// its pool from the cache of `ctx` at each connect, when the pool file
     /// changed (T-680).
     fn new_in(url: &str, ctx: Context) -> Result<Self> {
-        let (hosts, plain) = parse(url)?;
+        let (hosts, plain, prefer_split) = parse(url)?;
+        let ctx = with_prefer_split(ctx, prefer_split);
         let default = pod_relay::Relay {
             host: pod_relay::default_relay_host().to_string(),
             port: 443,
@@ -236,7 +274,7 @@ impl Relay {
     /// The relay of `url` with only its own host (no alternates): for the
     /// reverse mode and for tests.
     pub fn single(url: &str, token: Option<String>) -> Result<Self> {
-        let (hosts, plain) = parse(url)?;
+        let (hosts, plain, prefer_split) = parse(url)?;
         if hosts.len() != 1 {
             bail!("the relay URL {url:?} names more than one host");
         }
@@ -246,7 +284,7 @@ impl Relay {
                 explicit: true,
             }),
             plain,
-            ctx: context_with(token),
+            ctx: context_with(token, prefer_split),
         })
     }
 
@@ -338,9 +376,9 @@ impl Relay {
         let limit = timeout.max(pod_relay::open::CONNECT_TIMEOUT);
         let open = async {
             if self.plain {
-                pod_relay::open_on_loopback(&request, &mut notes).await
+                pod_relay::split_http::open_stream_on_loopback(&request, &mut notes).await
             } else {
-                pod_relay::open(&request, &mut notes).await
+                pod_relay::split_http::open_stream(&request, &mut notes).await
             }
         };
         let opened = tokio::time::timeout(limit, open)
@@ -354,7 +392,7 @@ impl Relay {
             .map_err(|failure| {
                 anyhow::anyhow!("the relay {url}: {}", said_once(&failure.lines(&shown)))
             })?;
-        Ok(Box::new(pod_relay::stream::of(opened.session)))
+        Ok(Box::new(opened.io))
     }
 }
 
@@ -425,5 +463,21 @@ mod tests {
         let relay = Relay::new(default_relay(), Some("ephm1.secret".into())).unwrap();
         assert!(!format!("{relay:?}").contains("secret"));
         assert!(!relay.url().contains("secret"));
+    }
+
+    #[test]
+    fn split_transport_is_isolated_to_the_relay_context() {
+        let split = Relay::new("split+https://relay.example:8443", None).unwrap();
+        assert_eq!(split.url(), "https://relay.example:8443");
+        assert!(split.ctx().settings.prefer_split);
+        let query = Relay::new("https://relay.example?transport=split", None).unwrap();
+        assert!(query.ctx().settings.prefer_split);
+        let plain = Relay::new("split+http://127.0.0.1:9", None).unwrap();
+        assert!(plain.plain);
+        assert!(plain.ctx().settings.prefer_split);
+        let ws = Relay::new("https://relay.example", None).unwrap();
+        assert!(!ws.ctx().settings.prefer_split);
+        assert!(!context().settings.prefer_split);
+        assert!(Relay::new("https://relay.example?foo=bar", None).is_err());
     }
 }

@@ -29,6 +29,11 @@ ignore = [
   # crates of podcrates v0.87.0. No 4.x release has the fix. podnet sets no curve25519_dalek_backend and no
   # target-cpu, so the AVX-512 backend is off. The 5.x copy is 5.1.0, with the fix (T-638).
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 has no fixed 4.x release; the AVX-512 backend is off in each build of podnet, and the 5.x copy is fixed" },
+  # 2026-12-20: SQLite before 3.54.0 via arti's tor-dirmgr / libsqlite3-sys under the optional feature `tor`
+  # (pod-tor). Arti opens only the database of the caller's own cache directory, which fs-mistrust restricts.
+  { id = "RUSTSEC-2026-0459", reason = "no arti release takes the fixed libsqlite3-sys; only under optional feature tor (pod-tor)" },
+  # 2026-12-20: paste is an unmaintained build-time proc-macro pulled in by arti's fs-mistrust under optional feature `tor`.
+  { id = "RUSTSEC-2024-0436", reason = "unmaintained build-time proc-macro, only through arti's fs-mistrust under optional feature tor (pod-tor)" },
 ]
 
 [licenses]
@@ -37,16 +42,23 @@ confidence-threshold = 0.93
 # The same list as about.toml. LGPL and GPL are not allowed: the release
 # binaries are static. An entry that no crate uses now (BSD-2-Clause, #245)
 # stays allowed for a later dependency; cargo deny only warns.
+# Includes the four licenses pulled in by Arti under optional feature `tor`
+# (`pod-tor`, matching PodUtils/podcrates/deny.toml): BSL-1.0 (xxhash-rust),
+# CC0-1.0 (notify), MPL-2.0 (option-ext), Unlicense (async_executors).
 allow = [
   "0BSD",
   "Apache-2.0",
   "BSD-2-Clause",
   "BSD-3-Clause",
+  "BSL-1.0",
   "bzip2-1.0.6",
+  "CC0-1.0",
   "CDLA-Permissive-2.0",
   "ISC",
   "MIT",
+  "MPL-2.0",
   "Unicode-3.0",
+  "Unlicense",
   "Zlib",
 ]
 

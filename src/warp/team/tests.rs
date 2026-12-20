@@ -158,7 +158,7 @@ fn the_record_keeps_the_domain_and_names_the_masque_name() {
         text.contains(r#""device""#) && !text.contains("sni"),
         "{text}"
     );
-    assert_eq!(record.masque_sni(), "zt-masque.t.example.com");
+    assert_eq!(record.masque_sni(), "zt-masque.cloudflareclient.com");
     let named = Record {
         sni: Some("door.example.com".into()),
         ..record

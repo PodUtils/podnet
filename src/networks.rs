@@ -33,6 +33,7 @@ use crate::network::{
 use crate::ws_relay::Relay;
 
 pub mod chain;
+pub mod cloudflare_access;
 mod devtunnel;
 mod netbird;
 mod peer;
@@ -42,7 +43,9 @@ pub use netbird::{greeting as netbird_greeting, port_from_env as netbird_port};
 pub use servers::{
     SHADOWSOCKS_KEY, SHADOWSOCKS_KEY_FILE, VLESS_ID, VLESS_ID_FILE, WISP_LOGIN, WISP_LOGIN_FILE,
 };
+mod rows;
 mod tailscale;
+pub mod tor;
 mod turn;
 mod turn_socket;
 mod via;
@@ -59,132 +62,8 @@ pub mod wg_serve;
 mod wstunnel;
 pub use tailscale::{rows as tailscale_rows, state as tailscale_state};
 
-/// One row of the registry: a scheme, its forms and what it gives.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Row {
-    /// The scheme of [`Network::scheme`].
-    pub scheme: &'static str,
-    /// The forms of a spec of this scheme.
-    pub forms: &'static [&'static str],
-    /// What the network is, in one line.
-    pub about: &'static str,
-    /// What the network gives.
-    pub caps: Caps,
-}
-
-const ROWS: [Row; 17] = [
-    Row {
-        scheme: "direct",
-        forms: &["direct"],
-        about: "TCP and UDP from this host, with no proxy",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-    Row {
-        scheme: "process",
-        forms: &["process"],
-        about: "the way of the process: the proxy of --proxy, of the variables or of a tool file, else direct",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-    Row {
-        scheme: "proxy",
-        forms: &[
-            "http://[USER:PASS@]HOST[:PORT]",
-            "socks5://[USER:PASS@]HOST[:PORT]",
-            "socks5h://[USER:PASS@]HOST[:PORT]",
-            "SCHEME+unix:/PATH",
-            "SCHEME://unix:/PATH",
-            "SCHEME+exec:COMMAND",
-            "unix:/PATH",
-            "HOST:PORT",
-        ],
-        about: "TCP through an HTTP CONNECT or a SOCKS5 proxy",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "relay",
-        forms: &["relay", "relay:URL", "relay:HOST"],
-        about: "TCP to an IPv4 address through the WebSocket relay",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "tailscale",
-        forms: &["tailscale:/PATH/tailscaled.sock"],
-        about: "TCP into a tailnet through the LocalAPI of tailscaled",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "netbird",
-        forms: &["netbird", "netbird:[PORT]"],
-        about: "TCP to a peer address through the SOCKS5 listener of NetBird netstack mode",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "wg",
-        forms: &["wg:FILE"],
-        about: "TCP and UDP through a WireGuard peer of a wg-quick file, on a userspace stack",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-    Row {
-        scheme: "turn",
-        forms: &["turn://HOST[:PORT]", "turns://HOST[:PORT]"],
-        about: "UDP through an allocation on a TURN server (RFC 8656) and TCP through a TCP allocation (RFC 6062), over UDP (turn) or over TLS on TCP (turns)",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-    Row {
-        scheme: "devtunnel",
-        forms: &["devtunnel://NAME", "devtunnel://ID.CLUSTER"],
-        about: "TCP to a port of the host of a Microsoft Dev Tunnels tunnel, through the relay (WebSocket and SSH); the target is 127.0.0.1:PORT of the tunnel host",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "https",
-        forms: &["https://[USER@]HOST[:PORT]"],
-        about: "TCP through a forward proxy over TLS, by CONNECT on HTTP/2 or HTTP/1.1; the credentials come from PODNET_HTTPS_PROXY_AUTH_FILE",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "wstunnel",
-        forms: &["wstunnel:wss://HOST[:PORT]", "wstunnel:ws://HOST[:PORT]", "wstunnel:HOST[:PORT]"],
-        about: "TCP through a wstunnel server (erebe/wstunnel 9.1 to 11); the secret comes from PODNET_WSTUNNEL_SECRET_FILE",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "vless",
-        forms: &["vless://HOST:PORT?type=ws|xhttp&security=tls|none&sni=&host=&path=&mode="],
-        about: "TCP through a VLESS server (Xray-core, sing-box) over a WebSocket or XHTTP; the ID comes from PODNET_VLESS_ID_FILE",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "shadowsocks",
-        forms: &["ss://HOST:PORT"],
-        about: "TCP through a Shadowsocks server (the AEAD form or Shadowsocks 2022); the key (METHOD:PASSWORD or an access key of Outline) comes from PODNET_SHADOWSOCKS_KEY_FILE",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "wisp",
-        forms: &["wisp:wss://HOST[:PORT]/PATH", "wisp:ws://HOST[:PORT]/PATH", "wisp+wss://HOST[:PORT]/PATH"],
-        about: "TCP streams over one WebSocket to a Wisp server (versions 1 and 2); a password comes from PODNET_WISP_LOGIN_FILE",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "warp",
-        forms: &["warp", "warp:identity=FILE"],
-        about: "TCP and UDP through a WARP session (MASQUE), with names resolved inside the tunnel; the device is kept in the identity file, else in warp.json of the state directory of the network",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-    Row {
-        scheme: "peer",
-        forms: &["peer:FINGERPRINT/SERVICE"],
-        about: "one stream to a service of a peer, over a link that a running podnet link instance holds (a peer way: it meets a peer, it dials no destination)",
-        caps: Caps::EGRESS_TCP,
-    },
-    Row {
-        scheme: "chain",
-        forms: &["SPEC over SPEC"],
-        about: "a network over the way of the network below it (wg:FILE over warp: the UDP of WireGuard through a WARP session); the top layer comes first, and it gives what the top layer gives",
-        caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
-    },
-];
+pub use rows::Row;
+use rows::ROWS;
 
 /// The networks of this build, in the order of their parse.
 pub fn networks() -> &'static [Row] {
@@ -216,6 +95,8 @@ enum Kind {
     Devtunnel(devtunnel::Spec),
     /// A forward proxy over TLS (T-126).
     Via(via::Spec),
+    /// A Cloudflare tunnel with a socks-proxy or TCP SOCKS5 origin.
+    CfAccess(cloudflare_access::Spec),
     /// A wstunnel server (T-126).
     Wstunnel(wstunnel::Spec),
     /// A VLESS, a Shadowsocks or a Wisp server (T-127).
@@ -313,6 +194,9 @@ fn kind(spec: &str) -> Result<Kind, Failure> {
     if via::is_via(spec) {
         return via::parse(spec).map(Kind::Via);
     }
+    if cloudflare_access::is_cfaccess(spec) {
+        return cloudflare_access::parse(spec).map(Kind::CfAccess);
+    }
     if wstunnel::is_wstunnel(spec) {
         return wstunnel::parse(spec).map(Kind::Wstunnel);
     }
@@ -405,6 +289,7 @@ impl SpecNetwork {
             Kind::Turn(spec) => spec.label(),
             Kind::Devtunnel(spec) => spec.label(),
             Kind::Via(spec) => spec.label(),
+            Kind::CfAccess(spec) => spec.label(),
             Kind::Wstunnel(spec) => spec.label(),
             Kind::Server(spec) => spec.label(),
             Kind::Warp(spec) => spec.label(),
@@ -534,6 +419,7 @@ impl SpecNetwork {
             | Kind::Turn(_)
             | Kind::Devtunnel(_)
             | Kind::Via(_)
+            | Kind::CfAccess(_)
             | Kind::Wstunnel(_)
             | Kind::Server(_)
             | Kind::Warp(_)
@@ -570,6 +456,7 @@ impl Network for SpecNetwork {
             Kind::Turn(_) => "turn",
             Kind::Devtunnel(_) => "devtunnel",
             Kind::Via(_) => "https",
+            Kind::CfAccess(_) => "cfaccess",
             Kind::Wstunnel(_) => "wstunnel",
             Kind::Server(ref spec) => spec.scheme(),
             Kind::Warp(_) => "warp",
@@ -625,6 +512,14 @@ impl Network for SpecNetwork {
             if let Kind::Via(spec) = &self.kind {
                 let settings = via::settings(&get, ctx.name.as_deref())?;
                 return Ok(via::up(spec, settings, ctx.below.as_ref()).await?);
+            }
+            if let Kind::CfAccess(spec) = &self.kind {
+                return Ok(cloudflare_access::up(
+                    spec,
+                    &get,
+                    ctx.name.as_deref(),
+                    ctx.below.as_ref(),
+                )?);
             }
             if let Kind::Wstunnel(spec) = &self.kind {
                 let settings = wstunnel::settings(&get, ctx.name.as_deref())?;
@@ -720,6 +615,7 @@ impl Network for SpecNetwork {
                 target: spec.target(),
                 tls: true,
             }],
+            Kind::CfAccess(spec) => spec.checks(),
             Kind::Wstunnel(spec) => vec![Check {
                 name: "wstunnel".into(),
                 target: spec.target(),

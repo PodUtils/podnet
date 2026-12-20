@@ -9,15 +9,69 @@ use podnet::exit::{Fault, ResultExt};
 
 use super::args::WarpArgs;
 
+/// Check carrier flag combinations before any network work (exit 64).
+pub(crate) fn validate_carrier_args(args: &WarpArgs) -> Result<()> {
+    if args.cloudflare_access.is_none()
+        && (args.cloudflare_access_client_id_file.is_some()
+            || args.cloudflare_access_client_secret_file.is_some())
+    {
+        return Err(podnet::exit::fault(
+            Fault::Usage,
+            anyhow::anyhow!(
+                "--cloudflare-access-client-id-file and --cloudflare-access-client-secret-file need --cloudflare-access"
+            ),
+        ));
+    }
+    if !args.tor && !args.tor_bridge.is_empty() {
+        return Err(podnet::exit::fault(
+            Fault::Usage,
+            anyhow::anyhow!("--tor-bridge needs --tor"),
+        ));
+    }
+    if !args.tor && args.tor_transport.is_some() {
+        return Err(podnet::exit::fault(
+            Fault::Usage,
+            anyhow::anyhow!("--tor-transport needs --tor"),
+        ));
+    }
+    Ok(())
+}
+
+/// Build the outer carrier dial for `--cloudflare-access` or `--tor`, if set.
+pub(crate) async fn warp_carrier(
+    args: &WarpArgs,
+) -> Result<Option<std::sync::Arc<dyn pod_core::Dial>>> {
+    validate_carrier_args(args)?;
+    if let Some(host) = &args.cloudflare_access {
+        let dial = podnet::networks::cloudflare_access::dialer(
+            host,
+            args.cloudflare_access_client_id_file.as_deref(),
+            args.cloudflare_access_client_secret_file.as_deref(),
+        )?;
+        return Ok(Some(dial));
+    }
+    if args.tor {
+        let transport = match args.tor_transport.as_deref() {
+            Some(mode) => podnet::networks::tor::Transport::parse(mode)?,
+            None => podnet::networks::tor::Transport::Auto,
+        };
+        let dial = podnet::networks::tor::dialer(&args.tor_bridge, transport).await?;
+        return Ok(Some(dial));
+    }
+    Ok(None)
+}
+
 pub(crate) async fn warp_client(
     args: &WarpArgs,
 ) -> Result<(podnet::warp::WarpClient, Option<PathBuf>)> {
-    let (client, path) = warp_client_inner(args).await?;
+    let carrier = warp_carrier(args).await?;
+    let (client, path) = warp_client_inner(args, carrier.clone()).await?;
     let peer = wireguard_peer(args).await?;
     let carry = carry_peer(args).await?;
     Ok((
         client
             .with_masque(masque_options(args))
+            .with_carrier(carrier)
             .with_wireguard(peer)
             .with_carry(carry),
         path,
@@ -172,12 +226,15 @@ pub(crate) fn team_flags(args: &WarpArgs) -> Result<Option<podnet::warp::team::F
 
 pub(crate) async fn warp_client_inner(
     args: &WarpArgs,
+    carrier: Option<std::sync::Arc<dyn pod_core::Dial>>,
 ) -> Result<(podnet::warp::WarpClient, Option<PathBuf>)> {
     use podnet::warp::WarpClient;
     let team = team_flags(args)?;
     if args.ephemeral {
         return Ok((
-            WarpClient::register().await.fault(Fault::Unavailable)?,
+            WarpClient::register_with_carrier(None, carrier)
+                .await
+                .fault(Fault::Unavailable)?,
             None,
         ));
     }
@@ -196,14 +253,16 @@ pub(crate) async fn warp_client_inner(
             None => {
                 eprintln!("podnet: PODNET_STATE_DIR=none: the WARP device is not saved");
                 return Ok((
-                    WarpClient::register().await.fault(Fault::Unavailable)?,
+                    WarpClient::register_with_carrier(None, carrier)
+                        .await
+                        .fault(Fault::Unavailable)?,
                     None,
                 ));
             }
         },
     };
     Ok((
-        WarpClient::register_or_load_in_team(&path, team.as_ref())
+        WarpClient::register_or_load_in_team_with_carrier(&path, team.as_ref(), carrier)
             .await
             .map_err(unavailable_unless_classed)?,
         Some(path),

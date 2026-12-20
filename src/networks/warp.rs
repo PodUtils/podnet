@@ -1,5 +1,6 @@
-//! WARP as a network: `warp` and `warp:identity=FILE` (T-097, T-099, T-180,
-//! T-061).
+//! WARP as a network: `warp`, `warp:identity=FILE`,
+//! `warp:tor=auto|webtunnel|meek`, and `warp:cfaccess=HOST[,HOST...]` (T-097,
+//! T-099, T-180, T-061).
 //!
 //! The network registers a WARP device (or loads the one of its identity
 //! file), opens a MASQUE session, and gives a way out for TCP and UDP. The
@@ -26,6 +27,7 @@ use std::time::Duration;
 use pod_warp::live::{Connect, Live, LiveSettings, WAIT_FOR_NEW};
 use tokio::time::Instant;
 
+use super::secret::{self, Get};
 use crate::network::{
     failed, BoxFuture, Caps, Class, Connected, Ctx, Datagrams, Dial, EgressCheck, Failure, Link,
     Network, ProbeResult, Stage, Target, Way,
@@ -33,11 +35,23 @@ use crate::network::{
 use crate::warp::exit::Exit;
 use crate::warp::WarpStack;
 
-/// What a spec `warp` or `warp:identity=FILE` names.
+/// Optional outer carrier configured in a `warp:` network spec.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Carrier {
+    /// Pure-Rust Tor (`pod-tor`) carrier (`warp:tor=auto|webtunnel|meek`).
+    Tor(super::tor::Transport),
+    /// Cloudflare Access tunnel carrier (`warp:cfaccess=HOST[,HOST...]`).
+    CfAccess(Vec<String>),
+}
+
+/// What a spec `warp`, `warp:identity=FILE`, `warp:tor=MODE`, or
+/// `warp:cfaccess=HOST[,HOST...]` names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spec {
     /// The identity file of the spec, if any.
     pub identity: Option<PathBuf>,
+    /// Optional outer carrier for API registration and MASQUE dial.
+    pub carrier: Option<Carrier>,
 }
 
 /// True for the forms of this network.
@@ -45,30 +59,148 @@ pub fn is_warp(spec: &str) -> bool {
     spec == "warp" || spec.starts_with("warp:")
 }
 
-/// Parse `warp` or `warp:identity=FILE`.
+/// Parse `warp`, `warp:identity=FILE`, `warp:tor=auto|webtunnel|meek`, or
+/// `warp:cfaccess=HOST[,HOST...]` (comma-combinable with `identity=FILE`).
 pub fn parse(spec: &str) -> Result<Spec, Failure> {
     let usage = |why: &str| Failure::new(Stage::Connect, Class::Usage, format!("{spec}: {why}"));
     if spec == "warp" {
-        return Ok(Spec { identity: None });
+        return Ok(Spec::default());
     }
     let rest = spec.strip_prefix("warp:").unwrap_or_default();
-    match rest.strip_prefix("identity=") {
-        Some("") => Err(usage("give the path of the identity file")),
-        Some(path) => Ok(Spec {
-            identity: Some(PathBuf::from(path)),
-        }),
-        None => Err(usage("the forms are warp and warp:identity=FILE")),
+    if rest.is_empty() {
+        return Err(usage(
+            "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
+        ));
     }
+    let mut pairs: Vec<(&str, String)> = Vec::new();
+    for part in rest.split(',') {
+        if let Some((k, v)) = part.split_once('=') {
+            pairs.push((k, v.to_string()));
+        } else if let Some((last_k, last_v)) = pairs.last_mut() {
+            if *last_k == "cfaccess" && !part.trim().is_empty() {
+                last_v.push(',');
+                last_v.push_str(part);
+                continue;
+            }
+            return Err(usage(
+                "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
+            ));
+        } else {
+            return Err(usage(
+                "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
+            ));
+        }
+    }
+    let mut out = Spec::default();
+    for (key, value) in pairs {
+        match key {
+            "identity" => {
+                if value.is_empty() {
+                    return Err(usage("give the path of the identity file"));
+                }
+                if out.identity.is_some() {
+                    return Err(usage("identity= is given more than once"));
+                }
+                out.identity = Some(PathBuf::from(value));
+            }
+            "tor" => {
+                if value.is_empty() {
+                    return Err(usage("give auto, webtunnel or meek for tor="));
+                }
+                if out.carrier.is_some() {
+                    return Err(usage("give at most one of tor= or cfaccess="));
+                }
+                let transport = super::tor::Transport::parse(&value)
+                    .map_err(|_| usage("tor= takes auto, webtunnel or meek"))?;
+                out.carrier = Some(Carrier::Tor(transport));
+            }
+            "cfaccess" => {
+                if value.is_empty() {
+                    return Err(usage("give one or more tunnel hosts for cfaccess="));
+                }
+                if out.carrier.is_some() {
+                    return Err(usage("give at most one of tor= or cfaccess="));
+                }
+                let hosts =
+                    super::cloudflare_access::parse_hosts(&value).map_err(|why| usage(&why))?;
+                out.carrier = Some(Carrier::CfAccess(hosts));
+            }
+            _ => {
+                return Err(usage(
+                    "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
+                ));
+            }
+        }
+    }
+    Ok(out)
 }
 
 impl Spec {
     /// The spec as text.
     pub fn label(&self) -> String {
-        match &self.identity {
-            Some(path) => format!("warp:identity={}", path.display()),
-            None => "warp".into(),
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(path) = &self.identity {
+            parts.push(format!("identity={}", path.display()));
+        }
+        match &self.carrier {
+            Some(Carrier::Tor(transport)) => parts.push(format!("tor={}", transport.as_str())),
+            Some(Carrier::CfAccess(hosts)) => parts.push(format!("cfaccess={}", hosts.join(","))),
+            None => {}
+        }
+        if parts.is_empty() {
+            "warp".into()
+        } else {
+            format!("warp:{}", parts.join(","))
         }
     }
+}
+
+/// Per-network environment inputs for a `warp:tor=` carrier: reads
+/// `PODNET_TOR_BRIDGES_<NAME>` (when set) else `PODNET_TOR_BRIDGES`, matching
+/// `secret::suffix_of`. Never reads bare `PODNET_TOR` so multi-network configs
+/// cannot hijack plain `warp` entries.
+pub(super) fn tor_bridges_for(get: Get<'_>, name: Option<&str>) -> Vec<String> {
+    let vars = [super::tor::BRIDGES_VARIABLE];
+    let suffix = secret::suffix_of(name, get, &vars);
+    let var = format!("{}{suffix}", super::tor::BRIDGES_VARIABLE);
+    get(&var)
+        .map(|raw| {
+            raw.split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Per-network environment inputs for a `warp:cfaccess=` carrier: reads
+/// `PODNET_CLOUDFLARE_ACCESS_CLIENT_{ID,SECRET}_FILE_<NAME>` (when either is
+/// set) else the unsuffixed variables, matching `cloudflare_access::up`.
+pub(super) fn cfaccess_files_for(
+    get: Get<'_>,
+    name: Option<&str>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    let vars = [
+        super::cloudflare_access::CLIENT_ID_FILE_VARIABLE,
+        super::cloudflare_access::CLIENT_SECRET_FILE_VARIABLE,
+    ];
+    let suffix = secret::suffix_of(name, get, &vars);
+    let id_var = format!(
+        "{}{suffix}",
+        super::cloudflare_access::CLIENT_ID_FILE_VARIABLE
+    );
+    let secret_var = format!(
+        "{}{suffix}",
+        super::cloudflare_access::CLIENT_SECRET_FILE_VARIABLE
+    );
+    let id_file = get(&id_var)
+        .filter(|v| !v.trim().is_empty())
+        .map(PathBuf::from);
+    let secret_file = get(&secret_var)
+        .filter(|v| !v.trim().is_empty())
+        .map(PathBuf::from);
+    (id_file, secret_file)
 }
 
 /// A WARP device that is ready to open sessions.
@@ -87,13 +219,58 @@ pub trait Source: Send + Sync {
     /// holds none. With no path, a device that is not kept.
     fn open<'a>(&'a self, path: Option<&'a Path>)
         -> BoxFuture<'a, anyhow::Result<Box<dyn Device>>>;
+    /// [`Source::open`] with the router network name, for per-network carrier
+    /// environment variables.
+    fn open_for<'a>(
+        &'a self,
+        path: Option<&'a Path>,
+        _name: Option<&'a str>,
+    ) -> BoxFuture<'a, anyhow::Result<Box<dyn Device>>> {
+        self.open(path)
+    }
     /// The exit of the session `net` (the trace of 1.1.1.1).
     fn trace<'a>(&'a self, net: &'a dyn Dial) -> BoxFuture<'a, Result<Exit, Failure>>;
 }
 
 /// The source of the binary: `WarpClient` and the trace with the TLS client
 /// of podnet.
-struct Production;
+struct Production {
+    spec: Spec,
+}
+
+impl Production {
+    async fn build_carrier(&self, name: Option<&str>) -> anyhow::Result<Option<Arc<dyn Dial>>> {
+        let get = |var: &str| std::env::var(var).ok();
+        match &self.spec.carrier {
+            None => Ok(None),
+            Some(Carrier::Tor(transport)) => {
+                if !super::tor::ENABLED {
+                    return Err(Failure::new(
+                        Stage::Connect,
+                        Class::Config,
+                        format!(
+                            "{}: warp:tor= is not included in this build; rebuild podnet with --features tor",
+                            self.spec.label()
+                        ),
+                    )
+                    .into());
+                }
+                let bridges = tor_bridges_for(&get, name);
+                let dial = super::tor::dialer(&bridges, *transport).await?;
+                Ok(Some(dial))
+            }
+            Some(Carrier::CfAccess(hosts)) => {
+                let (id_file, secret_file) = cfaccess_files_for(&get, name);
+                let dial = super::cloudflare_access::dialer(
+                    &hosts.join(","),
+                    id_file.as_deref(),
+                    secret_file.as_deref(),
+                )?;
+                Ok(Some(dial))
+            }
+        }
+    }
+}
 
 impl Device for crate::warp::WarpClient {
     fn connect(&self) -> BoxFuture<'_, anyhow::Result<WarpStack>> {
@@ -114,10 +291,21 @@ impl Source for Production {
         &'a self,
         path: Option<&'a Path>,
     ) -> BoxFuture<'a, anyhow::Result<Box<dyn Device>>> {
+        self.open_for(path, None)
+    }
+
+    fn open_for<'a>(
+        &'a self,
+        path: Option<&'a Path>,
+        name: Option<&'a str>,
+    ) -> BoxFuture<'a, anyhow::Result<Box<dyn Device>>> {
         Box::pin(async move {
+            let carrier = self.build_carrier(name).await?;
             let client = match path {
-                Some(path) => crate::warp::WarpClient::register_or_load(path).await?,
-                None => crate::warp::WarpClient::register().await?,
+                Some(path) => {
+                    crate::warp::WarpClient::register_or_load_with_carrier(path, carrier).await?
+                }
+                None => crate::warp::WarpClient::register_with_carrier(None, carrier).await?,
             };
             Ok(Box::new(client) as Box<dyn Device>)
         })
@@ -144,11 +332,8 @@ impl WarpNetwork {
     pub fn new(spec: Spec) -> WarpNetwork {
         let mut live = crate::warp::live::settings();
         live.probe = None;
-        WarpNetwork {
-            spec,
-            source: Arc::new(Production),
-            live,
-        }
+        let source = Arc::new(Production { spec: spec.clone() });
+        WarpNetwork { spec, source, live }
     }
 
     /// The network over another source and other settings of the sessions
@@ -306,9 +491,23 @@ impl Network for WarpNetwork {
     fn up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             self.refuse_below(ctx)?;
+            if matches!(self.spec.carrier, Some(Carrier::Tor(_))) && !super::tor::ENABLED {
+                return Err(Failure::new(
+                    Stage::Connect,
+                    Class::Config,
+                    format!(
+                        "{}: warp:tor= is not included in this build; rebuild podnet with --features tor",
+                        self.spec.label()
+                    ),
+                )
+                .into());
+            }
             let path = self.identity(ctx)?;
             let fresh = path.as_deref().is_some_and(|p| !p.exists());
-            let device = self.source.open(path.as_deref()).await?;
+            let device = self
+                .source
+                .open_for(path.as_deref(), ctx.name.as_deref())
+                .await?;
             if let (true, Some(path)) = (fresh, &path) {
                 eprintln!(
                     "podnet: {}: registered a WARP device, kept in {}",
@@ -325,10 +524,24 @@ impl Network for WarpNetwork {
     fn rotate<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             self.refuse_below(ctx)?;
+            if matches!(self.spec.carrier, Some(Carrier::Tor(_))) && !super::tor::ENABLED {
+                return Err(Failure::new(
+                    Stage::Connect,
+                    Class::Config,
+                    format!(
+                        "{}: warp:tor= is not included in this build; rebuild podnet with --features tor",
+                        self.spec.label()
+                    ),
+                )
+                .into());
+            }
             let Some(path) = self.identity(ctx)? else {
                 return self.up(ctx).await;
             };
-            let mut device = self.source.open(Some(&path)).await?;
+            let mut device = self
+                .source
+                .open_for(Some(&path), ctx.name.as_deref())
+                .await?;
             device.rotate_key().await?;
             device.save(&path)?;
             eprintln!(

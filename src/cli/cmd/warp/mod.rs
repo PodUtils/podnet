@@ -42,8 +42,9 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         podnet::warp::live::set_max_age(Some(Duration::from_secs(secs)));
     }
     if let Some(probe) = args.probe {
-        podnet::warp::live::set_probe(probe);
+        podnet::warp::live::set_probe(probe.into_option());
     }
+    client::validate_carrier_args(&args)?;
     // Issue 145: the resolvers of the tunnel.
     let resolvers = podnet::warp::proxy::parse_resolvers(&args.resolver).fault(Fault::Usage)?;
     podnet::warp::proxy::set_resolvers(resolvers);

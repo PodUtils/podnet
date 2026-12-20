@@ -150,6 +150,8 @@ docs/virtual-network.md bc9442650d run  builds the shim with two unix forwards
 docs/warp.md 9bdd958621 skip a reference list: <KEY> is a placeholder; register and delete change the install
 docs/warp.md b3b151199f live-manual needs a team token of a Zero Trust organization (team.jwt); door.example.com is a placeholder
 docs/warp.md 9f6cad43c6 live a WARP proxy with rules (until Ctrl-C) runs in the background; the set-up writes ~/.config/podnet/rules
+docs/warp.md 9c96caec6e live-manual needs a Cloudflare tunnel origin host (NAME.trycloudflare.com) and a custom CA file
+docs/warp.md 26202b78e4 live-manual needs a build with --features tor and a live Tor bridge or Moat access
 docs/development.md fe6648d10b skip a step of the maintainer: it writes src/cli/scenarios.txt in the repository
 docs/development.md 48d6faf780 live-manual a build of the tests from the source tree; measurements of the developer, with numbers for the record
 docs/development.md 188461856a live-manual needs root, the IPv6-only namespace of scripts/v6only/up.sh and podlab; the step "An IPv6-only host" of live.yml runs it

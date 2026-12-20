@@ -430,7 +430,30 @@ fn warp_global_args(args: &WarpArgs) -> Vec<String> {
         argv.push(secs.to_string());
     }
     if let Some(probe) = args.probe {
-        argv.push(podnet::warp::live::probe_arg(probe));
+        argv.push(podnet::warp::live::probe_arg(probe.into_option()));
+    }
+    if let Some(host) = &args.cloudflare_access {
+        argv.push("--cloudflare-access".into());
+        argv.push(host.clone());
+    }
+    if let Some(path) = &args.cloudflare_access_client_id_file {
+        argv.push("--cloudflare-access-client-id-file".into());
+        argv.push(path.display().to_string());
+    }
+    if let Some(path) = &args.cloudflare_access_client_secret_file {
+        argv.push("--cloudflare-access-client-secret-file".into());
+        argv.push(path.display().to_string());
+    }
+    if args.tor {
+        argv.push("--tor".into());
+    }
+    for bridge in &args.tor_bridge {
+        argv.push("--tor-bridge".into());
+        argv.push(bridge.clone());
+    }
+    if let Some(mode) = &args.tor_transport {
+        argv.push("--tor-transport".into());
+        argv.push(mode.clone());
     }
     for (flag, value) in [
         ("--device-name", &args.device_name),

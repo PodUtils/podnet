@@ -25,8 +25,10 @@ pub const TOKEN_FILE_VARIABLE: &str = "PODNET_WARP_TEAM_TOKEN_FILE";
 pub const SNI_VARIABLE: &str = "PODNET_WARP_TEAM_SNI";
 /// The largest token that podnet reads (a file or a value).
 pub const MAX_TOKEN: usize = 16 * 1024;
-/// The label of the MASQUE TLS name of a team: `zt-masque.DOMAIN`.
+/// The label of the MASQUE TLS name of a team.
 pub const SNI_LABEL: &str = "zt-masque";
+/// The default MASQUE TLS name of a Zero Trust team device.
+pub const DEFAULT_SNI: &str = "zt-masque.cloudflareclient.com";
 
 /// Where the token comes from.
 #[derive(Clone)]
@@ -50,7 +52,7 @@ impl std::fmt::Debug for Source {
 #[derive(Clone, Debug)]
 pub struct Flags {
     pub source: Source,
-    /// `--team-sni`: the MASQUE TLS name in place of `zt-masque.DOMAIN`.
+    /// `--team-sni`: the MASQUE TLS name in place of `zt-masque.cloudflareclient.com`.
     pub sni: Option<String>,
 }
 
@@ -216,11 +218,9 @@ pub struct Record {
 
 impl Record {
     /// The MASQUE TLS name of the team: `--team-sni`, else
-    /// `zt-masque.DOMAIN`.
+    /// `zt-masque.cloudflareclient.com`.
     pub fn masque_sni(&self) -> String {
-        self.sni
-            .clone()
-            .unwrap_or_else(|| format!("{SNI_LABEL}.{}", self.domain))
+        self.sni.clone().unwrap_or_else(|| DEFAULT_SNI.to_string())
     }
 }
 
@@ -294,16 +294,25 @@ impl super::WarpClient {
     /// reads no token. A malformed or expired token exits 78 before any
     /// call of the API.
     pub async fn register_or_load_in_team(path: &Path, flags: Option<&Flags>) -> Result<Self> {
+        Self::register_or_load_in_team_with_carrier(path, flags, None).await
+    }
+
+    /// [`Self::register_or_load_in_team`] with an optional outer carrier dial.
+    pub async fn register_or_load_in_team_with_carrier(
+        path: &Path,
+        flags: Option<&Flags>,
+        carrier: Option<std::sync::Arc<dyn pod_core::Dial>>,
+    ) -> Result<Self> {
         let Some(flags) = flags else {
-            return Self::register_or_load(path).await;
+            return Self::register_or_load_as(path, None, carrier).await;
         };
         let was = before(path);
         if was == Before::Other {
             tracing::debug!(path = %path.display(), "the identity file holds a device: the team token has no effect");
-            return Self::register_or_load(path).await;
+            return Self::register_or_load_as(path, None, carrier).await;
         }
         let token = Token::parse(&read(&flags.source)?, now())?;
-        let mut client = Self::register_or_load_as(path, Some(&token))
+        let mut client = Self::register_or_load_as(path, Some(&token), carrier)
             .await
             .with_context(|| format!("registering a device of the team {}", token.domain))?;
         let record = Record {

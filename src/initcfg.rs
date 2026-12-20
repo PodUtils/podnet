@@ -11,7 +11,7 @@
 //! leaves no partial state and the destination is either absent or whole.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -509,6 +509,9 @@ async fn build(tmp: &Path, config: &NodeConfig, registrar: &Registrar) -> anyhow
         .create_new(true)
         .mode(0o644)
         .open(tmp.join(ALLOW_FILE))?;
+    // Issue #1024: set 0644 explicitly so a restrictive umask (e.g. 0077)
+    // does not silently tighten the allow list mode.
+    file.set_permissions(std::fs::Permissions::from_mode(0o644))?;
     file.write_all(allow.as_bytes())?;
     file.sync_all()?;
 
