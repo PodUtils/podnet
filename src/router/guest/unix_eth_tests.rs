@@ -133,6 +133,7 @@ fn send(fd: &std::os::fd::OwnedFd, frame: &[u8]) {
 /// its address and port, from the gateway.
 #[test]
 fn unix_eth_answers_arp_and_opens_a_published_port() {
+    crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("net.sock");
     let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -275,6 +276,7 @@ fn the_default_tcp_buffer_grows_with_the_mtu() {
 /// backoff of the stack (its first retransmission comes after 1 s).
 #[test]
 fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
+    crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("net.sock");
     let port = std::net::TcpListener::bind("127.0.0.1:0")
