@@ -115,6 +115,17 @@ impl Member {
         Arc::new(MeteredDatagrams::new(socket, self.meter.clone()))
     }
 
+    /// The socket of a UDP flow through this member, counted for it, and
+    /// the addresses of `target` that the member resolved (none with no
+    /// target).
+    async fn open_udp(&self, target: Option<&Target>) -> Result<Opened, Failure> {
+        let (socket, addrs) = match target {
+            Some(target) => self.way.dial.datagrams_to(target).await?,
+            None => (self.way.dial.datagrams().await?, Vec::new()),
+        };
+        Ok((self.metered(socket), addrs))
+    }
+
     /// `io` with its bytes counted for this member: a connection that the
     /// member carries outside of a pick (a half of a split session, T-611).
     pub fn metered_io(&self, io: super::BoxedIo) -> super::BoxedIo {
@@ -439,9 +450,45 @@ impl Balance {
     /// [`Balance::pick`] with the time `now` (the tests give it).
     pub fn pick_at(&self, now: Instant) -> Selection<'_> {
         let snaps: Vec<Snapshot> = self.members.iter().map(|m| m.snapshot(now)).collect();
+        self.pick_of(snaps, self.pin_now())
+    }
+
+    /// The index of the pinned member, read once for one decision;
+    /// `NO_PIN` for none.
+    fn pin_now(&self) -> usize {
+        self.pinned.load(Ordering::Relaxed)
+    }
+
+    /// The pick of a UDP flow: the rule of [`Balance::pick_at`], with the
+    /// members that carry no UDP ([`Dial::carries_udp`]) taken out of the
+    /// members that the rule would choose. A pin keeps its own rule: the
+    /// pinned member takes the flow when it takes flows and carries UDP, else
+    /// the flow is refused; no other member takes its place. With no pin,
+    /// `protect` keeps out each member that is not `Up` while a member is
+    /// `Up`, from one read of the health of each member. The flow never
+    /// leaves the group.
+    pub fn pick_datagrams_at(&self, now: Instant) -> Selection<'_> {
+        self.pick_datagrams_with(now, self.pin_now())
+    }
+
+    /// [`Balance::pick_datagrams_at`] with the pin `pinned` that the caller
+    /// read once: the masks and the choice use the same pin.
+    fn pick_datagrams_with(&self, now: Instant, pinned: usize) -> Selection<'_> {
+        let mut snaps: Vec<Snapshot> = self.members.iter().map(|m| m.snapshot(now)).collect();
+        let any_up = snaps.iter().any(|s| s.health == Health::Up);
+        let protect = self.policy == Policy::Protect && any_up && pinned >= snaps.len();
+        for (snap, m) in snaps.iter_mut().zip(&self.members) {
+            if !m.way.dial.carries_udp() || (protect && snap.health != Health::Up) {
+                snap.health = Health::Down;
+            }
+        }
+        self.pick_of(snaps, pinned)
+    }
+
+    /// The pick of the policy over `snaps`, the pin `pinned` first.
+    fn pick_of(&self, snaps: Vec<Snapshot>, pinned: usize) -> Selection<'_> {
         let head = *self.head.lock().unwrap_or_else(|e| e.into_inner());
         let turn = self.turn.fetch_add(1, Ordering::Relaxed);
-        let pinned = self.pinned.load(Ordering::Relaxed);
         let chosen = if let Some(s) = snaps.get(pinned) {
             s.health.takes_flows().then_some(pinned)
         } else if snaps.iter().any(|s| s.health.takes_flows()) {
@@ -481,28 +528,79 @@ impl Balance {
     }
 
     /// The split socket, or `None` when the group falls back to one member
-    /// (a member of the split does not take flows). The fallback keeps the
-    /// pick of the group, so it never leaves the members that take flows.
-    async fn split_datagrams(&self) -> Result<Option<Arc<dyn Datagrams>>, Failure> {
-        let Some(split) = self.split.filter(|_| self.pinned().is_none()) else {
+    /// (a member of the split does not take flows) or `pinned` (the pin that
+    /// the caller read) names a member. The fallback keeps the pick of the
+    /// group, so it never leaves the members that take flows. The member
+    /// `up` resolves `target`, when the caller gives one.
+    async fn split_datagrams(
+        &self,
+        pinned: usize,
+        target: Option<&Target>,
+    ) -> Result<Option<Opened>, Failure> {
+        let Some(split) = self.split.filter(|_| pinned >= self.members.len()) else {
             return Ok(None);
         };
         let (up, down) = (&self.members[split.up], &self.members[split.down]);
-        if !(up.health().takes_flows() && down.health().takes_flows()) {
+        // A leg that carries no UDP: the split fails closed (it is no
+        // fallback).
+        if let Some(m) = [up, down].into_iter().find(|m| !m.way.dial.carries_udp()) {
+            let text = format!(
+                "the split of the group {} needs UDP on both members: {} carries no UDP",
+                self.name, m.name
+            );
+            return Err(Failure::new(Stage::Connect, Class::Unsupported, text));
+        }
+        if !(self.eligible(up) && self.eligible(down)) {
             self.split_fallbacks.fetch_add(1, Ordering::Relaxed);
             return Ok(None);
         }
-        let sender = up.metered(up.way.dial.datagrams().await?);
+        let (sender, addrs) = up.open_udp(target).await?;
         up.flows.fetch_add(1, Ordering::Relaxed);
-        let Ok(receiver) = down.way.dial.datagrams().await else {
-            // The member `down` has no datagrams: the socket keeps `up`.
-            self.split_fallbacks.fetch_add(1, Ordering::Relaxed);
-            return Ok(Some(sender));
+        let receiver = match down.way.dial.datagrams().await {
+            Ok(receiver) => receiver,
+            // The member `down` has no datagrams for now: the socket keeps
+            // `up` (the documented fallback of the split).
+            Err(e) if temporary(e.class) => {
+                self.split_fallbacks.fetch_add(1, Ordering::Relaxed);
+                return Ok(Some((sender, addrs)));
+            }
+            // Each other failure ends the socket, and the sender closes: a
+            // way that carries no UDP (`Unsupported`, also one that learns
+            // it at the open: a replaced network, a group pinned to such a
+            // member), a refusal of a policy, or a fault of the settings.
+            Err(e) => return Err(e),
         };
         let receiver = down.metered(receiver);
         down.flows.fetch_add(1, Ordering::Relaxed);
         self.split_sockets.fetch_add(1, Ordering::Relaxed);
-        Ok(Some(Arc::new(SplitDatagrams::new(sender, receiver))))
+        Ok(Some((
+            Arc::new(SplitDatagrams::new(sender, receiver)),
+            addrs,
+        )))
+    }
+
+    /// The socket of one UDP flow (to `target`, when the caller gives one):
+    /// one read of the pin for the whole open (the split, the masks, the
+    /// choice and the refusal).
+    async fn open_udp(&self, target: Option<&Target>) -> Result<Opened, Failure> {
+        let pinned = self.pin_now();
+        if let Some(opened) = self.split_datagrams(pinned, target).await? {
+            return Ok(opened);
+        }
+        match self.pick_datagrams_with(Instant::now(), pinned) {
+            Selection::One(member) => member.open_udp(target).await,
+            Selection::None => Err(self.udp_refusal(pinned)),
+        }
+    }
+
+    /// Whether `member` takes a new flow: under `protect`, a member that is
+    /// not `Up` takes none while another member is `Up`.
+    fn eligible(&self, member: &Member) -> bool {
+        let health = member.health();
+        if self.policy == Policy::Protect && self.members.iter().any(|m| m.health() == Health::Up) {
+            return health == Health::Up;
+        }
+        health.takes_flows()
     }
 
     fn refusal(&self, what: &str) -> Failure {
@@ -515,6 +613,53 @@ impl Balance {
             ),
         )
     }
+
+    /// The refusal of a UDP flow: no member carries UDP (a lack of the
+    /// service), or no member that carries it takes the flow now (the kill
+    /// switch: the health of the members, for now, so `TempFail` and not a
+    /// refusal of a policy).
+    fn udp_refusal(&self, pinned: usize) -> Failure {
+        if !self.carries_udp_with(pinned) {
+            let text = match self.members.get(pinned).map(|m| &m.name) {
+                Some(m) => format!(
+                    "the group {} is pinned to {m}, which carries no UDP",
+                    self.name
+                ),
+                None => format!("the group {} has no member that carries UDP", self.name),
+            };
+            return Failure::new(Stage::Connect, Class::Unsupported, text);
+        }
+        Failure::new(
+            Stage::Connect,
+            Class::TempFail,
+            format!(
+                "the group {} has no healthy member that carries UDP: a datagram socket is refused (the kill switch; no direct way)",
+                self.name
+            ),
+        )
+    }
+}
+
+impl Balance {
+    /// [`Dial::carries_udp`] with the pin `pinned`: the pinned member
+    /// carries UDP; with no pin, each member of the split carries it, else
+    /// one member or more carries it.
+    fn carries_udp_with(&self, pinned: usize) -> bool {
+        let carries = |i: usize| self.members[i].way.dial.carries_udp();
+        if pinned < self.members.len() {
+            return carries(pinned);
+        }
+        match self.split {
+            Some(split) => carries(split.up) && carries(split.down),
+            None => (0..self.members.len()).any(carries),
+        }
+    }
+}
+
+/// True for the class of a UDP open that can work later: the way is down,
+/// busy or slow for now ([`Dial::datagrams`]).
+fn temporary(class: Class) -> bool {
+    matches!(class, Class::Unavailable | Class::TempFail | Class::Timeout)
 }
 
 fn usage(text: String) -> Failure {
@@ -560,20 +705,29 @@ impl Dial for Balance {
         self.members.iter().any(|m| m.way.dial.names_inside())
     }
 
-    /// The datagrams of one member of the pick: each datagram of the socket
-    /// keeps that member.
+    /// True when the group can carry UDP: its pinned member carries it;
+    /// with no pin, each member of its split carries it, else one member or
+    /// more carries it.
+    fn carries_udp(&self) -> bool {
+        self.carries_udp_with(self.pin_now())
+    }
+
+    /// The datagrams of one member of the pick of a UDP flow
+    /// ([`Balance::pick_datagrams_at`]): each datagram of the socket keeps
+    /// that member.
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move {
-            if let Some(socket) = self.split_datagrams().await? {
-                return Ok(socket);
-            }
-            match self.pick() {
-                Selection::One(member) => Ok(member.metered(member.way.dial.datagrams().await?)),
-                Selection::None => Err(self.refusal("a datagram socket")),
-            }
-        })
+        Box::pin(async move { Ok(self.open_udp(None).await?.0) })
+    }
+
+    /// The flow to `target` takes one member of the pick, as
+    /// [`Balance::datagrams`]; that member resolves a name.
+    fn datagrams_to<'a>(&'a self, target: &'a Target) -> BoxFuture<'a, Result<Opened, Failure>> {
+        Box::pin(self.open_udp(Some(target)))
     }
 }
+
+/// A UDP socket, and the addresses of its target (none with no target).
+type Opened = (Arc<dyn Datagrams>, Vec<std::net::SocketAddr>);
 
 /// One group of `--group NAME=a*2,b*1`: the name, and each member with its
 /// weight (1 when the member has no `*N`).
@@ -625,3 +779,5 @@ pub fn parse_group(spec: &str) -> Result<(String, Vec<(String, u32)>), Failure> 
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod udp_tests;

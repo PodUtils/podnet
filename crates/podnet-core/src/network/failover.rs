@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tokio::time::Instant;
 
-use super::race::{admit, first, first_datagrams, labels};
+use super::race::{admit, first, first_datagrams, first_datagrams_to, labels};
 use super::{BoxFuture, Connected, Datagrams, Dial, Failure, Target, Way};
 use crate::race::Failover as Mode;
 
@@ -55,9 +55,22 @@ impl Dial for Failover {
         self.ways.iter().any(|w| w.dial.names_inside())
     }
 
+    /// True when one way or more can carry UDP.
+    fn carries_udp(&self) -> bool {
+        self.ways.iter().any(|w| w.dial.carries_udp())
+    }
+
     /// The datagrams of the first way that gives them.
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(first_datagrams(&self.ways))
+    }
+
+    /// The flow to `target` through the first way that gives it.
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(first_datagrams_to(&self.ways, Some(target)))
     }
 }
 

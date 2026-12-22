@@ -7,8 +7,10 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
+use futures::FutureExt as _;
 use serde_json::Value;
-use tokio::task::AbortHandle;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 use super::policy::{GuestNets, Keys, Policy};
 use super::{GuestConfig, Opened, RouterGuest, WireSpec};
@@ -44,7 +46,7 @@ struct Entry {
     guest: Arc<RouterGuest>,
     spec: Spec,
     /// The task of the pump; `None` until the wire is open.
-    task: Option<AbortHandle>,
+    task: Option<JoinHandle<()>>,
 }
 
 /// The guests of a router: the guests of the file, and the guests that
@@ -55,6 +57,8 @@ pub struct Guests {
     next: Mutex<u64>,
     /// The net of each guest: a flow of a guest to one of them is refused.
     nets: Arc<GuestNets>,
+    /// Woken at each change of a guest ([`crate::router::live::Live::changed`]).
+    pub(in crate::router) changed: Arc<tokio::sync::Notify>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -70,6 +74,7 @@ impl Guests {
             *next
         };
         self.nets.add(id, guest.net);
+        guest.life.set_changed(self.changed.clone());
         lock(&self.list).push(Entry {
             id,
             guest,
@@ -79,7 +84,7 @@ impl Guests {
         id
     }
 
-    fn started(&self, id: u64, task: AbortHandle) {
+    fn started(&self, id: u64, task: JoinHandle<()>) {
         match lock(&self.list).iter_mut().find(|e| e.id == id) {
             Some(entry) => entry.task = Some(task),
             // The guest went while its wire opened.
@@ -87,16 +92,41 @@ impl Guests {
         }
     }
 
-    /// Remove the entry `id` and stop its pump.
-    fn drop_id(&self, id: u64) -> Option<Arc<RouterGuest>> {
+    /// Remove the entry `id` and stop its pump; the task, to join.
+    fn drop_id(&self, id: u64) -> Option<(Arc<RouterGuest>, Option<JoinHandle<()>>)> {
         let mut list = lock(&self.list);
         let at = list.iter().position(|e| e.id == id)?;
         let entry = list.remove(at);
         self.nets.remove(id);
-        if let Some(task) = entry.task {
+        if let Some(task) = &entry.task {
             task.abort();
         }
-        Some(entry.guest)
+        Some((entry.guest, entry.task))
+    }
+
+    /// The listeners of the guests now: each unix wire and each bound
+    /// published listener.
+    pub(in crate::router) fn listeners(&self) -> usize {
+        lock(&self.list)
+            .iter()
+            .map(|e| {
+                let wire = matches!(e.guest.wire, WireSpec::Unix(_) | WireSpec::UnixEth(_));
+                usize::from(wire && e.task.is_some()) + e.guest.life.bound()
+            })
+            .sum()
+    }
+
+    /// Each guest now.
+    pub(in crate::router) fn all(&self) -> Vec<Arc<RouterGuest>> {
+        lock(&self.list).iter().map(|e| e.guest.clone()).collect()
+    }
+
+    /// Stop the pump of each guest; the tasks.
+    pub(in crate::router) fn halt(&self) -> Vec<JoinHandle<()>> {
+        lock(&self.list)
+            .iter_mut()
+            .filter_map(|e| e.task.take())
+            .collect()
     }
 
     /// The id of the guest with the wire or the name `key`.
@@ -146,6 +176,10 @@ impl Guests {
     }
 }
 
+/// The wire of a guest, and the receiver that gets `()` when its pump
+/// serves.
+pub type Served = (String, oneshot::Receiver<()>);
+
 /// The guest that `remove-guest` names.
 enum Key {
     Wire(WireSpec),
@@ -157,18 +191,29 @@ impl Router {
     /// wire that does not open is the error of the call. A pump of the file
     /// that stops ends the router. Print a line for each guest.
     pub fn open_guests(&self, replace: bool) -> Result<()> {
+        self.open_guests_at(replace).map(|_| ()).map_err(|(_, e)| e)
+    }
+
+    /// [`Router::open_guests`]; an error comes with the wire of its guest.
+    /// For each guest, a receiver that gets `()` when its pump serves: its
+    /// published listeners and its wire are in the reactor.
+    pub fn open_guests_at(&self, replace: bool) -> Result<Vec<Served>, (String, anyhow::Error)> {
         let guests: Vec<(u64, Arc<RouterGuest>, Spec)> = lock(&self.live.guests.list)
             .iter()
             .map(|e| (e.id, e.guest.clone(), e.spec.clone()))
             .collect();
+        let mut acks = Vec::new();
         for (id, guest, spec) in guests {
             let opened = guest
                 .open(replace)
-                .map_err(|e| crate::net::bind_fault_of(crate::net::Listener::Other, e))?;
+                .map_err(|e| crate::net::bind_fault_of(crate::net::Listener::Other, e))
+                .map_err(|e| (guest.wire.to_string(), e))?;
             println!("podnet: route  {}", line(&guest, &spec));
-            self.serve_guest(id, guest, spec.policy, opened, true);
+            let (tx, rx) = oneshot::channel();
+            acks.push((guest.wire.to_string(), rx));
+            self.serve_guest(id, guest, spec.policy, opened, true, Some(tx));
         }
-        Ok(())
+        Ok(acks)
     }
 
     /// Serve `guest` on the wire `opened` as a task of the entry `id`. When
@@ -181,21 +226,31 @@ impl Router {
         policy: Arc<Policy>,
         opened: Opened,
         file: bool,
+        ack: Option<oneshot::Sender<()>>,
     ) {
         let live = self.live.clone();
         let wire = guest.wire.to_string();
         let task = tokio::spawn(async move {
-            let Err(e) = guest.serve_with(opened, policy).await else {
-                return;
+            let serve = guest.clone().serve_acked(opened, policy, ack);
+            // A panic of the pump is a failure of the guest too.
+            let text = match std::panic::AssertUnwindSafe(serve).catch_unwind().await {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => format!("{e:#}"),
+                Err(_) => "the pump panicked".to_string(),
             };
             if file {
-                live.fail(format!("the guest {wire}: {e:#}"));
+                live.fail(format!("the guest {wire}: {text}"));
             } else {
-                eprintln!("podnet: route  guest {wire} stopped: {e:#}");
-                live.guests.drop_id(id);
+                eprintln!("podnet: route  guest {wire} stopped: {text}");
+                // The guest goes, and the socket file of its wire with it.
+                if live.guests.drop_id(id).is_some() {
+                    if let WireSpec::Unix(path) | WireSpec::UnixEth(path) = &guest.wire {
+                        crate::router::life::remove_socket_file(path);
+                    }
+                }
             }
         });
-        self.live.guests.started(id, task.abort_handle());
+        self.live.guests.started(id, task);
     }
 
     /// Add a guest: the keys of a guest of the file. Its wire opens at once.
@@ -225,13 +280,39 @@ impl Router {
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         let spec = Spec::new("guest", &config, &self.live.guests)
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
+        // The published listeners first, then the wire (P2): a port that
+        // another process holds refuses the guest.
+        let bound = super::life::bind_all(&guest.publish).map_err(|(entry, e)| {
+            Answer::new(502, format!("publish {}: {e}", super::life::shown(&entry)))
+        })?;
+        guest.life.hand(bound);
+        let path = match &guest.wire {
+            WireSpec::Unix(p) | WireSpec::UnixEth(p) => Some(p.clone()),
+            _ => None,
+        };
         let opened = guest
             .open(false)
             .map_err(|e| Answer::new(502, format!("{e:#}")))?;
         eprintln!("podnet: route  add-{}", line(&guest, &spec));
         let policy = spec.policy.clone();
         let id = self.live.guests.insert(guest.clone(), spec);
-        self.serve_guest(id, guest, policy, opened, false);
+        let (tx, rx) = oneshot::channel();
+        self.serve_guest(id, guest.clone(), policy, opened, false, Some(tx));
+        // The answer comes when the pump serves.
+        let served = tokio::time::timeout(std::time::Duration::from_secs(5), rx).await;
+        if !matches!(served, Ok(Ok(()))) {
+            if let Some((_, Some(task))) = self.live.guests.drop_id(id) {
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), task).await;
+            }
+            // The socket file that this call made goes.
+            if let Some(path) = &path {
+                crate::router::life::remove_socket_file(path);
+            }
+            return Err(Answer::new(
+                502,
+                format!("{}: the pump did not start", guest.wire),
+            ));
+        }
         Ok(())
     }
 
@@ -257,17 +338,22 @@ impl Router {
             Key::Wire(wire) => wire.to_string(),
             Key::Name(name) => name.clone(),
         };
-        let guest = self
+        let (guest, task) = self
             .live
             .guests
             .find(&key)
             .and_then(|id| self.live.guests.drop_id(id))
             .ok_or_else(|| Answer::new(404, format!("{shown}: no guest has this wire or name")))?;
+        // The pump and its listeners end before the socket file goes.
+        if let Some(task) = task {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), task).await;
+        }
+        guest
+            .life
+            .quiet(tokio::time::Instant::now() + std::time::Duration::from_secs(2))
+            .await;
         if let WireSpec::Unix(path) | WireSpec::UnixEth(path) = &guest.wire {
-            use std::os::unix::fs::FileTypeExt as _;
-            if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
-                let _ = std::fs::remove_file(path);
-            }
+            crate::router::life::remove_socket_file(path);
         }
         eprintln!(
             "podnet: route  remove-guest {}  tcp_dialed {}",

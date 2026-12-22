@@ -40,6 +40,10 @@ use cli::opts::{detach_of, network_options, replaces_a_socket};
 use cli::signals::install_signals;
 use cli::{async_main, Cli, Command};
 
+/// The most time of the end of the process: the stop of the samples of the
+/// data path and the shutdown of the runtime together (T-869).
+const STOP_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn main() {
     // T-651: the limit of `doctor --quick` counts from the launch.
     podnet::doctor::mark_launch();
@@ -381,6 +385,11 @@ fn main() {
                 // start of a server command.
                 cli::start::guard(serving, async_main(cli)).await
             });
+            // T-869: an orderly end confirms the data path sample of each
+            // healthy WARP session (none: no wait); a crash or a kill does
+            // not. It and the shutdown of the runtime share one deadline.
+            let deadline = std::time::Instant::now() + STOP_BUDGET;
+            podnet::ws_relay::confirm_at_stop_within(deadline);
             // T-592: a read of stdin blocks a thread of the runtime until
             // the input ends, and a drop of the runtime waits for each such
             // thread. The command is done: wait at most one second. T-651:
@@ -390,7 +399,9 @@ fn main() {
                 Some("doctor") => std::time::Duration::ZERO,
                 _ => std::time::Duration::from_secs(1),
             };
-            runtime.shutdown_timeout(wait);
+            runtime.shutdown_timeout(
+                wait.min(deadline.saturating_duration_since(std::time::Instant::now())),
+            );
             result
         });
     podnet::detach::unregister();

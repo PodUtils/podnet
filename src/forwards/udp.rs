@@ -80,6 +80,16 @@ pub(super) async fn serve_udp_with(
     target: Target,
     flows: Flows,
 ) -> Result<()> {
+    // The end of the listener (also an abort) ends each flow: a flow holds
+    // the socket, and its queue closes when its sender goes.
+    struct Close(Arc<Mutex<HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>>>);
+    impl Drop for Close {
+        fn drop(&mut self) {
+            let open = std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()));
+            drop(open);
+        }
+    }
+    let _close = Close(flows.open.clone());
     let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
         let (n, client) = socket

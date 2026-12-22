@@ -265,7 +265,6 @@ fn run_args(args: Args, report: &report::Report) -> i32 {
     // T-153: opt in only. `auto` never takes it: the flow table of the netns
     // backend stays the default.
     let netns_kernel = |args: Args, reason: &str| {
-        name_the_backend(name_backend, BackendKind::NetnsKernel, reason, true);
         // GitHub #713: it works only where the netns backend works.
         if let Err(no) = canrun::netns_probe() {
             bail!("{}", no.line("netns-kernel"));
@@ -277,16 +276,29 @@ fn run_args(args: Args, report: &report::Report) -> i32 {
                 probe.detail
             );
         }
+        name_the_backend(name_backend, BackendKind::NetnsKernel, reason, true);
         report.backend(BackendKind::NetnsKernel, reason);
         kernel::run(args)
     };
     let seccomp = |args: Args, reason: &str, netns_runs: bool| {
-        name_the_backend(name_backend, BackendKind::Seccomp, reason, netns_runs);
+        // T-849 (#1000): verify the seccomp filter and memory read probes
+        // before printing --name-backend, and include the seccomp errno.
+        let notif = doctor::probe_seccomp_notif();
+        if !notif.ok {
+            let detail = format!(
+                "seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER): {}",
+                notif.detail
+            );
+            let line = canrun::seccomp_start_line(args.netns_refused.as_deref(), &detail)
+                .unwrap_or(detail);
+            bail!("{line}");
+        }
         // T-231: with no read of the memory of the program, the pod sees no
         // address and refuses each connect: refuse the run at its start.
         seccomp_can_hold(&doctor::probe_mem_read(), || {
             netns_runs && canrun::netns_probe().is_ok()
         })?;
+        name_the_backend(name_backend, BackendKind::Seccomp, reason, netns_runs);
         report.backend(BackendKind::Seccomp, reason);
         run_seccomp(args)
     };

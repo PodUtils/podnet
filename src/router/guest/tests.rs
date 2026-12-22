@@ -130,8 +130,26 @@ async fn guest_wire_screen_drops_what_the_router_does_not_route() {
         screen(guest, &packet(17, me, [169, 254, 169, 254], 0, 0)),
         Verdict::Drop
     );
+    // A SYN to the router goes on: the policy answers a closed port with a
+    // RST (E16 C1). An ACK to the router and ICMP other than to the router
+    // stay dropped; ICMP to the router is answered there.
+    assert!(matches!(
+        screen(guest, &packet(6, me, [10, 66, 0, 1], 0x02, 0)),
+        Verdict::Syn(_)
+    ));
+    assert_eq!(
+        screen(guest, &packet(6, me, [10, 66, 0, 1], 0x10, 0)),
+        Verdict::Drop
+    );
+    assert_eq!(
+        screen(guest, &packet(1, me, [10, 66, 0, 1], 0, 0)),
+        Verdict::Echo
+    );
+    assert_eq!(
+        screen(guest, &packet(1, me, [10, 66, 0, 1], 0, 185)),
+        Verdict::Drop
+    );
     for dst in [
-        [10, 66, 0, 1],
         [10, 66, 0, 9],
         [224, 0, 0, 1],
         [255, 255, 255, 255],
@@ -356,5 +374,93 @@ fn guest_wire_tun_opens_or_the_host_refuses_it() {
             assert!(n < 0, "an idle TUN has no packet");
         }
         Err(e) => eprintln!("skipped: the host refuses a TUN device ({e})"),
+    }
+}
+
+/// E16 C2: a TCP buffer of the file under 4 segments of the MTU is raised to
+/// 4 segments, with one warning; the stack and the status use the same
+/// value. The default and a larger value stay, and a value out of the range
+/// still fails.
+#[test]
+fn tcp_buffer_boundaries() {
+    for (mtu, requested, want) in [
+        (65520, Some(65536), 262080),
+        (65520, Some(262080), 262080),
+        (65520, Some(1048576), 1048576),
+        (65520, None, 1048320),
+        (1500, Some(65536), 65536),
+        (1500, Some(16384), 16384),
+        (1500, None, 65536),
+        (9000, Some(16384), 36000),
+    ] {
+        assert_eq!(
+            effective_tcp_buffer(mtu, requested),
+            want,
+            "{mtu} {requested:?}"
+        );
+    }
+    let file = |mtu: usize, buffer: &str| {
+        text(
+            "unix-eth:/x",
+            "10.66.0.0/24",
+            "a",
+            &format!("    mtu: {mtu}\n{buffer}"),
+        )
+    };
+    let mut ways = std::collections::HashMap::new();
+    ways.insert("a".to_string(), Fake::new("A").way());
+    for (mtu, buffer, want, warns) in [
+        (65520, "    tcp_buffer: 65536\n", 262080, true),
+        (65520, "    tcp_buffer: 262080\n", 262080, false),
+        (65520, "    tcp_buffer: 1048576\n", 1048576, false),
+        (65520, "", 1048320, false),
+        (1500, "    tcp_buffer: 65536\n", 65536, false),
+    ] {
+        let config = crate::router::parse(&file(mtu, buffer)).unwrap();
+        let lines = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let sink = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || Sink(sink.clone()))
+            .with_ansi(false)
+            .finish();
+        let guest = tracing::subscriber::with_default(subscriber, || {
+            RouterGuest::build("guests[0]", &config.guests[0], &ways).unwrap()
+        });
+        // The pump gives the stack `tcp_buffer`, or the default of the MTU.
+        let stack = guest.tcp_buffer.unwrap_or(default_tcp_buffer(mtu));
+        assert_eq!(stack, want, "{buffer}");
+        assert_eq!(guest.status()["tcp_buffer"], want, "{buffer}");
+        let log = String::from_utf8(lines.lock().unwrap().clone()).unwrap();
+        let line = "guests[0].tcp_buffer: 65536 bytes is less than 4 segments of the MTU 65520; the guest uses 262080 bytes";
+        assert_eq!(log.contains(line), warns, "{buffer}: {log}");
+        assert_eq!(
+            log.matches("tcp_buffer").count(),
+            usize::from(warns),
+            "{log}"
+        );
+    }
+    for bad in ["    tcp_buffer: 16383\n", "    tcp_buffer: 16777217\n"] {
+        let err = format!(
+            "{:#}",
+            crate::router::parse(&file(65520, bad)).expect_err(bad)
+        );
+        assert!(
+            err.contains("guests[0].tcp_buffer: give 16384 to 16777216"),
+            "{err}"
+        );
+    }
+}
+
+/// A writer of log lines into a buffer of the test.
+struct Sink(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Sink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }

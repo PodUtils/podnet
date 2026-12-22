@@ -35,6 +35,8 @@ use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
 
 pub mod guard;
 pub mod hot;
+pub mod icmp;
+pub mod life;
 pub mod policy;
 pub mod publish;
 pub mod pump;
@@ -45,15 +47,21 @@ pub mod veth;
 pub mod wire;
 
 #[cfg(test)]
+mod fake_udp_tests;
+#[cfg(test)]
 mod guard_tests;
 #[cfg(test)]
 mod hot_tests;
+#[cfg(test)]
+mod icmp_tests;
 #[cfg(test)]
 mod kit;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
 mod proxy_tests;
+#[cfg(test)]
+mod publish_udp_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -80,6 +88,19 @@ pub const DEFAULT_MTU: usize = 1500;
 /// 65520, 64 KiB is one segment.
 pub fn default_tcp_buffer(mtu: usize) -> usize {
     (16 * mtu).clamp(64 * 1024, 1024 * 1024)
+}
+
+/// The fewest segments of the MTU that a TCP buffer of the stack holds. A
+/// buffer of one segment stops a flow at each delayed ACK of the guest.
+pub const TCP_BUFFER_SEGMENTS: usize = 4;
+
+/// The TCP buffer that the stack of a guest uses: `requested`, raised to
+/// [`TCP_BUFFER_SEGMENTS`] segments of the MTU, else [`default_tcp_buffer`].
+pub fn effective_tcp_buffer(mtu: usize, requested: Option<usize>) -> usize {
+    match requested {
+        Some(bytes) => bytes.max(TCP_BUFFER_SEGMENTS * mtu),
+        None => default_tcp_buffer(mtu),
+    }
 }
 
 /// The largest MTU of a `unix-eth:` wire (the default MTU of passt and of
@@ -150,8 +171,8 @@ pub struct GuestConfig {
     /// The pinholes to unix sockets of the host: `NAME:PORT=unix:/PATH`.
     #[serde(default)]
     pub host_gateway: Vec<String>,
-    /// The TCP ports of the guest that the host reaches:
-    /// `HOST:PORT=A.B.C.D:PORT` ([`publish`]).
+    /// The TCP or UDP ports of the guest that the host reaches:
+    /// `[tcp:|udp:]HOST:PORT=A.B.C.D:PORT` ([`publish`]).
     #[serde(default)]
     pub publish: Vec<String>,
 }
@@ -305,11 +326,13 @@ pub struct GuestStats {
     pub stack_udp_rx_dropped: AtomicU64,
     pub stack_udp_tx_dropped: AtomicU64,
     pub stack_udp_oversize: AtomicU64,
+    /// Datagrams to a published UDP port while no peer was on the wire.
+    pub publish_udp_no_peer: AtomicU64,
 }
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 16] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 17] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -406,6 +429,12 @@ pub const COUNTERS: [(&str, &str, &str, &str); 16] = [
         "counter",
         "Datagrams over what the stack carries (a refused send, or fragments it cannot join).",
     ),
+    (
+        "publish_udp_no_peer",
+        "podnet_route_guest_publish_udp_no_peer_total",
+        "counter",
+        "Datagrams to a published UDP port that no peer of the wire could take.",
+    ),
 ];
 
 impl GuestStats {
@@ -426,6 +455,7 @@ impl GuestStats {
             "stack_udp_rx_dropped" => &self.stack_udp_rx_dropped,
             "stack_udp_tx_dropped" => &self.stack_udp_tx_dropped,
             "stack_udp_oversize" => &self.stack_udp_oversize,
+            "publish_udp_no_peer" => &self.publish_udp_no_peer,
             _ => &self.dropped,
         }
     }
@@ -449,7 +479,9 @@ pub struct RouterGuest {
     pub wire: WireSpec,
     pub net: GuestNet,
     pub mtu: usize,
-    /// The TCP buffers of the stack, when the file gives them.
+    /// The TCP buffers of the stack when the file gives them, raised to
+    /// [`TCP_BUFFER_SEGMENTS`] segments ([`effective_tcp_buffer`]); `None`
+    /// gives [`default_tcp_buffer`].
     pub tcp_buffer: Option<usize>,
     /// The network or the group of `via`.
     pub via: String,
@@ -467,6 +499,12 @@ pub struct RouterGuest {
     pub resolve: std::sync::OnceLock<Arc<dyn pod_core::Resolve>>,
     /// The ports of the guest that the host reaches ([`publish`]).
     pub publish: Vec<publish::Publish>,
+    /// The peer of the wire and the published listeners ([`life`]).
+    pub life: life::GuestLife,
+    /// The time that the open of the socket of a UDP flow can take
+    /// ([`RouterGuest::open_limit`]); unset: [`DIAL_TIMEOUT`]. A test sets a
+    /// shorter one.
+    pub open_limit: std::sync::OnceLock<Duration>,
 }
 
 impl RouterGuest {
@@ -513,11 +551,18 @@ impl RouterGuest {
             Some(rules) => rules.clone(),
             None => default.dial.clone(),
         };
+        let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
+        if let Some(requested) = config.tcp_buffer.filter(|n| *n < tcp_buffer) {
+            tracing::warn!(
+                kind = "route.guest",
+                "{what}.tcp_buffer: {requested} bytes is less than {TCP_BUFFER_SEGMENTS} segments of the MTU {mtu}; the guest uses {tcp_buffer} bytes"
+            );
+        }
         Ok(RouterGuest {
             wire,
             net,
             mtu,
-            tcp_buffer: config.tcp_buffer,
+            tcp_buffer: config.tcp_buffer.map(|_| tcp_buffer),
             via: config.via.clone(),
             rules,
             dial,
@@ -526,6 +571,8 @@ impl RouterGuest {
             shares: Shares::new(Arc::new(share::BySource), limits),
             resolve: std::sync::OnceLock::new(),
             publish: published,
+            life: Default::default(),
+            open_limit: std::sync::OnceLock::new(),
         })
     }
 
@@ -540,6 +587,19 @@ impl RouterGuest {
     /// effect after the first flow.
     pub fn set_resolver(&self, resolve: Arc<dyn pod_core::Resolve>) {
         let _ = self.resolve.set(resolve);
+    }
+
+    /// The time that the open of the socket of a UDP flow can take, with the
+    /// lookup of a name: [`DIAL_TIMEOUT`], as a TCP dial.
+    pub fn open_limit(&self) -> Duration {
+        self.open_limit.get().copied().unwrap_or(DIAL_TIMEOUT)
+    }
+
+    /// Use `limit` in place of [`DIAL_TIMEOUT`] for the opens of UDP flows
+    /// (a test). It has no effect after the first flow.
+    #[cfg(test)]
+    pub fn set_open_limit(&self, limit: Duration) {
+        let _ = self.open_limit.set(limit);
     }
 
     /// The way for the datagrams of `target`: the rule that matches, else
@@ -570,15 +630,19 @@ impl RouterGuest {
     /// The status document of the guest.
     pub fn status(&self) -> serde_json::Value {
         let limits = self.shares.limits();
-        serde_json::json!({
+        let mut status = serde_json::json!({
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
             "via": self.label(),
             "publish": self
                 .publish
                 .iter()
-                .map(|p| format!("{}={}", p.listen, p.to))
+                .map(|p| match p.proto {
+                    publish::Proto::Tcp => format!("{}={}", p.listen, p.to),
+                    publish::Proto::Udp => format!("udp:{}={}", p.listen, p.to),
+                })
                 .collect::<Vec<_>>(),
+            "tcp_buffer": effective_tcp_buffer(self.mtu, self.tcp_buffer),
             "flows": {
                 "tcp": limits.tcp,
                 "udp": limits.udp,
@@ -586,7 +650,11 @@ impl RouterGuest {
                 "udp_share": limits.udp_share,
             },
             "counters": self.stats.json(),
-        })
+        });
+        for (key, value) in self.life.json() {
+            status[key] = value;
+        }
+        status
     }
 
     /// Open the wire.
@@ -608,5 +676,17 @@ impl RouterGuest {
         policy: Arc<policy::Policy>,
     ) -> Result<()> {
         pump::Pump::new(self, policy)?.run(opened).await
+    }
+
+    /// [`RouterGuest::serve_with`]; `ack` gets `()` when the pump serves:
+    /// its published listeners and its wire are in the reactor. An error
+    /// before that drops `ack`.
+    pub async fn serve_acked(
+        self: Arc<Self>,
+        opened: Opened,
+        policy: Arc<policy::Policy>,
+        ack: Option<tokio::sync::oneshot::Sender<()>>,
+    ) -> Result<()> {
+        pump::Pump::new(self, policy)?.run_acked(opened, ack).await
     }
 }

@@ -139,13 +139,14 @@ impl Datagrams for Loop {
 
 /// A fake way. A TCP dial waits for the gate, then gives a stream whose far
 /// end writes `LABEL|` and echoes each byte it reads. The datagrams are one
-/// [`Loop`].
+/// [`Loop`]; with `udp_hangs`, the open of the datagrams never ends.
 pub struct Fake {
     pub label: &'static str,
     pub fails: bool,
     pub gate: Option<Arc<Notify>>,
     pub dialed: Mutex<Vec<String>>,
     pub udp: Arc<Loop>,
+    pub udp_hangs: bool,
 }
 
 impl Fake {
@@ -156,6 +157,7 @@ impl Fake {
             gate: None,
             dialed: Mutex::new(Vec::new()),
             udp: Loop::new(true),
+            udp_hangs: false,
         })
     }
 
@@ -166,6 +168,15 @@ impl Fake {
             gate,
             dialed: Mutex::new(Vec::new()),
             udp: Loop::new(true),
+            udp_hangs: false,
+        })
+    }
+
+    /// A fake way whose open of the datagrams never ends.
+    pub fn hanging_udp(label: &'static str) -> Arc<Fake> {
+        Arc::new(Fake {
+            udp_hangs: true,
+            ..Arc::into_inner(Fake::new(label)).unwrap()
         })
     }
 
@@ -222,7 +233,12 @@ impl Dial for Fake {
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move { Ok(self.udp.clone() as Arc<dyn Datagrams>) })
+        Box::pin(async move {
+            if self.udp_hangs {
+                std::future::pending::<()>().await;
+            }
+            Ok(self.udp.clone() as Arc<dyn Datagrams>)
+        })
     }
 }
 

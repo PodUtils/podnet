@@ -8,9 +8,11 @@
 //! groups:              # NAME: MEMBER*WEIGHT, ... (T-096)
 //!   egress: home*2, proxy*1
 //! policies:           # optional: NAME: POLICY of a group (T-178)
-//!   egress: minrtt     # weighted (default), rr, minrtt, leastload, protect
+//!   egress: minrtt     # weighted, rr, minrtt, leastload, protect (the default of 2 members or more)
 //! splits:             # optional: NAME: up=MEMBER down=MEMBER of a group (T-179)
 //!   egress: up=home down=proxy  # UDP; tcp=FINGERPRINT@UP|DOWN adds TCP (T-611)
+//! probe: auto          # optional: auto (default) or off; with no health section,
+//!                      # auto probes each group of two members or more (T-866)
 //! health:              # the probe of the members of each group (T-097)
 //!   target: 1.1.1.1:443
 //!   interval: 10
@@ -50,12 +52,14 @@ use podnet_vnet::routes::RulesFile;
 use serde::Deserialize;
 use tokio::time::Instant;
 
+mod auto;
 pub mod change;
 pub mod control;
 pub mod door_limit;
 pub mod door_stats;
 pub mod guest;
 pub mod kernel;
+pub mod life;
 pub mod live;
 pub mod metrics;
 mod probe;
@@ -92,6 +96,11 @@ pub struct Config {
     pub resolvers: BTreeMap<String, String>,
     #[serde(default)]
     pub health: Option<Health>,
+    /// `auto` (the default) or `off`: with no `health` section, `auto`
+    /// probes the members of a group of two destination members or more
+    /// (T-866); `off` probes nothing.
+    #[serde(default)]
+    pub probe: Option<String>,
     /// `unix:/PATH`: the control socket (mode 0600) of `route --status`.
     #[serde(default)]
     pub control: Option<String>,
@@ -333,6 +342,11 @@ pub fn parse(text: &str) -> Result<Config> {
     guest::check_file(&config.guests, |via| {
         config.networks.contains_key(via) || config.groups.contains_key(via)
     })?;
+    if let Some(probe) = &config.probe {
+        if probe != "auto" && probe != "off" {
+            bail!("probe: {probe:?} is not auto or off");
+        }
+    }
     if let Some(health) = &config.health {
         health
             .target
@@ -461,6 +475,8 @@ pub struct Router {
     /// The guest wires (T-248).
     pub guests: Vec<Arc<guest::RouterGuest>>,
     pub health: Option<(Target, Thresholds)>,
+    /// The groups that the probe covers: all with a `health` section (None).
+    pub probed: Option<std::collections::HashSet<String>>,
     /// The egress checks of the networks (`health.egress`, T-097).
     pub egress: HashMap<String, (Target, IpAddr)>,
     /// The write side of the control socket (T-180).
@@ -533,23 +549,22 @@ impl Router {
         let mut ways = HashMap::new();
         let mut links = HashMap::new();
         for (name, spec) in &config.networks {
+            let at = || life::fail::NetworkAt(name.clone());
             let network =
-                connect(spec).map_err(|e| anyhow::anyhow!("networks.{name}: {}", e.text()))?;
+                connect(spec).map_err(|e| anyhow::anyhow!("{}", e.text()).context(at()))?;
             // The context that a renew gives: the name of the network (its
             // settings with the suffix of the name: TURN, the roads of
             // T-126) and its directory `state_dir/NAME` (its identity, so
             // that a restart of the router registers no new WARP device,
             // T-636).
             let ctx = control::ctx_in(config.state_dir.as_deref(), name)
-                .map_err(|e| anyhow::anyhow!("networks.{name}: state_dir: {e}"))?;
-            let link = network
-                .up(&ctx)
-                .await
-                .with_context(|| format!("networks.{name}"))?;
+                .map_err(|e| anyhow::anyhow!("state_dir: {e}").context(at()))?;
+            let link = network.up(&ctx).await.context(at())?;
             let way = link
                 .way
                 .clone()
-                .with_context(|| format!("networks.{name}: the network gives no way out"))?;
+                .context("the network gives no way out")
+                .context(at())?;
             ways.insert(name.clone(), way);
             links.insert(name.clone(), link);
         }
@@ -624,11 +639,7 @@ impl Router {
                 })?;
                 built.push(Member::new(&member, way.clone(), weight));
             }
-            let policy = config
-                .policies
-                .get(name)
-                .and_then(|p| Policy::parse(p))
-                .unwrap_or_default();
+            let policy = auto::policy(config, name, &built);
             // A group of links (`peer:FINGERPRINT/SERVICE`, T-288) takes the
             // limits of the link group and is a peer way.
             let peers = built
@@ -677,14 +688,13 @@ impl Router {
                 guest::RouterGuest::build(&format!("guests[{i}]"), g, &ways).map(Arc::new)
             })
             .collect::<Result<Vec<_>>>()?;
-        let health = match &config.health {
-            Some(h) => Some((
-                h.target
-                    .parse()
-                    .map_err(|_| anyhow::anyhow!("health.target"))?,
-                h.thresholds()?,
-            )),
-            None => None,
+        let (health, probed) = match &config.health {
+            Some(h) => {
+                let target = h.target.parse();
+                let target = target.map_err(|_| anyhow::anyhow!("health.target"))?;
+                (Some((target, h.thresholds()?)), None)
+            }
+            None => auto::health(config, &groups),
         };
         let egress = match &config.health {
             Some(h) => h.egress_checks(config)?,
@@ -707,6 +717,7 @@ impl Router {
             doors,
             guests,
             health,
+            probed,
             egress,
             control,
             live,
@@ -754,24 +765,10 @@ impl Router {
             .find(|(_, w)| Arc::as_ptr(&w.dial) as *const () == at)
             .map_or_else(|| way.label(), |(name, _)| name.clone())
     }
-
-    /// The ready document: each door and the status of each group.
-    pub fn status(&self) -> serde_json::Value {
-        serde_json::json!({
-            "doors": self.live.doors_json(),
-            "groups": self.groups.iter().map(|(name, g)| {
-                let mut status = g.status();
-                if let Some((_, tcp)) = self.tcp_splits.iter().find(|(n, _)| n == name) {
-                    tcp.merge(&mut status["split"]);
-                }
-                status
-            }).collect::<Vec<_>>(),
-            "guests": self.live.guests.json(),
-            "interval": self.control.interval().map(|d| d.as_secs()),
-        })
-    }
 }
 
+#[cfg(test)]
+mod auto_tests;
 #[cfg(test)]
 mod health_tests;
 #[cfg(test)]

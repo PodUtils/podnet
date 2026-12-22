@@ -112,6 +112,9 @@ fn io_of(error: &CarrierError) -> Option<&std::io::Error> {
     None
 }
 
+/// The step for a socket path of the unix carrier with no listener (T-851).
+const UNIX_STEP: &str = "start podnet link listen at this address, or check the path";
+
 /// The step for an ICMP error of the peer, or for a socket that the host
 /// refused, from the I/O error of the chain of `error`.
 fn reach(error: &CarrierError, side: Side) -> Option<&'static str> {
@@ -122,6 +125,11 @@ fn reach(error: &CarrierError, side: Side) -> Option<&'static str> {
         return Some(DENIED_STEP);
     }
     match io.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            if side == Side::Dial && error.carrier == "unix" =>
+        {
+            Some(UNIX_STEP)
+        }
         std::io::ErrorKind::ConnectionRefused => Some(
             "no listener answers at the port: check the address and the port, and that podnet link listen runs there",
         ),
@@ -192,7 +200,22 @@ mod tests {
             let addr = "127.0.0.1:81".parse().unwrap();
             CarrierError::bind("quic", addr, Error::from(ErrorKind::PermissionDenied))
         };
-        let cases: [(CarrierError, Side, Option<&str>); 12] = [
+        let unix =
+            |kind: ErrorKind| CarrierError::io("unix", "connect /run/x.sock", Error::from(kind));
+        let cases: [(CarrierError, Side, Option<&str>); 15] = [
+            // T-851 (GitHub #1002): a missing or refused socket of the unix
+            // carrier gives the step of `link listen`.
+            (
+                unix(ErrorKind::NotFound),
+                Side::Dial,
+                Some("start podnet link listen at this address"),
+            ),
+            (
+                unix(ErrorKind::ConnectionRefused),
+                Side::Dial,
+                Some("start podnet link listen at this address"),
+            ),
+            (unix(ErrorKind::NotFound), Side::Accept, None),
             // GitHub #947: the host refused the socket of a dial (EACCES,
             // EPERM), under a failure of a crate or as the direct source.
             (

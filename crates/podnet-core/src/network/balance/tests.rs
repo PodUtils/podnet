@@ -61,8 +61,10 @@ async fn router_group_splits_by_weight_and_fails_closed() {
             .starts_with("the group egress has no healthy member"),
         "{err}"
     );
+    // The kill switch of UDP is the health of the members, for now: no
+    // refusal of a policy, so a composite way does not stop at it (E19).
     let err = balance.datagrams().await.expect_err("no UDP either");
-    assert_eq!(err.class, Class::Policy);
+    assert_eq!(err.class, Class::TempFail);
     assert_eq!(seen(&log).len(), dialed, "no way was dialed");
     assert_eq!(balance.refused(), 2);
     assert_eq!(balance.label(), "group egress(a*2, b*1)");

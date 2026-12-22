@@ -37,6 +37,7 @@ pub(crate) struct Serving {
 /// `ENDS_ALONE` of `argv.rs`): no start guard.
 const ONE_TASK: &[&str] = &[
     "--check",
+    "--check-bind",
     "--hash-password",
     "--add-user",
     "--replace-user",

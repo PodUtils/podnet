@@ -51,6 +51,55 @@ failed. 69 is for the command that needs the service, for example
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 
+## The start of `podnet route`
+
+A start of `podnet route --config FILE` that fails gives one line on stderr
+and one exit code. The line has this form:
+
+```text
+podnet: route start failed: stage=STAGE resource=RESOURCE reason=REASON exit=CODE: TEXT
+```
+
+STAGE names the step of the start. RESOURCE names the file, the path, the
+address or the network (one word, with no secret). REASON is a word of the
+table. TEXT is the cause, with no secret: the mask of podnet hides each
+user part of a URL and the query of a URL, and the line names a network
+spec with a user part, a query or a tailnet socket as `<spec>`. The line has
+no newline in it, and no other line follows it.
+A detached parent (`--detach`) exits with the code of its child.
+
+| Stage | Exit | Reasons | Cause |
+| --- | --- | --- | --- |
+| config | 78 | invalid, unsupported | the file, a key, a spec, or a feature that this build does not hold |
+| wire | 69, 64 | in-use, refused, not-a-socket | a socket at the path that answers a connect (69), a pump that did not start (69), a file of another kind at the path (64) |
+| control | 69, 64 | in-use, refused, not-a-socket | a socket at the path that answers a connect (69), a file of another kind at the path (64) |
+| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a file of another kind at the path (64) |
+| publish | 69 | in-use, refused | a published listener that cannot bind |
+| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69) |
+| kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |
+| ready | 78, 69, 75 | invalid, unwritable, deadline | a ready file at the config file, in the run or a state directory, at the path of another endpoint, or a path that is not a regular file of this user with one name (78); a directory of the ready file that cannot be read (a permission or an I/O fault), a ready file that cannot be written, a door or a pump that failed before the commit point (no ready file is renamed), or a process with no whole identity (69); a write of the ready file that has not passed the commit point at `--start-timeout`, or a start that is not done at the deadline and 2 s more (the watchdog) (75, reason `deadline`) |
+| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit |
+
+The order of the steps is: config, ready (the checks of the path),
+publish, network, door, wire, control, kernel, ready (the commit). A
+failure at a step undoes each step before it: the tasks stop and the
+listeners close ([route-lifecycle.md](route-lifecycle.md)). The socket files
+stay, as with v0.4.0-beta.27. A stop signal before the commit ends the start
+with exit 0 and no line.
+
+Changes from v0.4.0-beta.27:
+
+- A network that does not come up exits 69. Before, it exited with the
+  class of its failure (64, 68, 75 or 77, or 1 with no class). A network
+  that the file or the build cannot give stays 78.
+- A published listener that cannot bind exits 69 before the ready signals.
+  Before, the router became ready, then ended with exit 1.
+- 124 stays the code of `--run-for` and of the `--ready-timeout` of
+  `--detach`; 75 is the code of `--start-timeout`.
+
+`--check` keeps its lines and its codes (0, 78). `--check-bind` exits 69
+when an endpoint is busy.
+
 ## The queue of jobs
 
 `podnet offline job submit` and `podnet offline job collect` (T-688) also

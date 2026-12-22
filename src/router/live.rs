@@ -5,12 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
+use futures::FutureExt as _;
 use podnet_netns::listen::ProxyListen;
 use podnet_vnet::door::Door;
-use tokio::task::AbortHandle;
+use tokio::task::JoinHandle;
 
 use super::door_stats::DoorStats;
 use super::{Router, RouterDoor};
@@ -28,7 +30,40 @@ pub struct Entry {
     /// The rules file of the door, if any.
     pub rules: Option<PathBuf>,
     pub stats: Arc<DoorStats>,
-    tasks: Vec<AbortHandle>,
+    pub(super) tasks: Vec<JoinHandle<()>>,
+    /// The UDP socket of its DNS door: its flows hold it too.
+    pub(super) dns: Option<std::sync::Weak<tokio::net::UdpSocket>>,
+}
+
+/// The phase of the verbs that change the router: refused while it starts
+/// and while it stops (`podnet route`), allowed in between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Starting,
+    Open,
+    Closing,
+}
+
+#[derive(Debug)]
+struct Gate {
+    phase: Phase,
+    /// The verbs that run now.
+    inflight: usize,
+}
+
+/// One verb that runs: it ends when this value drops.
+pub struct Ticket(Arc<GateCell>);
+
+struct GateCell {
+    gate: Mutex<Gate>,
+    wake: tokio::sync::Notify,
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        lock(&self.0.gate).inflight -= 1;
+        self.0.wake.notify_waiters();
+    }
 }
 
 /// The first failure of a door of the file: it ends the router.
@@ -36,6 +71,66 @@ pub struct Entry {
 struct Failed {
     wake: tokio::sync::Notify,
     text: Mutex<Option<String>>,
+}
+
+/// The commit point of a start: one state, changed only from
+/// [`Commit::PENDING`] by one compare-and-swap. `COMMITTED`: the start
+/// passed it, and the router is ready. `ABANDONED`: the start fails, and no
+/// ready file is renamed.
+#[derive(Default)]
+pub struct Commit(AtomicU8, AtomicU8);
+
+/// The cause that abandoned a start: the first one (the one that made the
+/// swap to ABANDONED).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// A stop request.
+    Stop,
+    /// The deadline of `--start-timeout`.
+    Deadline,
+    /// A door or a pump of the file failed.
+    Task,
+    /// A fault of the start itself (the writer of the ready file, a drop).
+    Fault,
+}
+
+impl Cause {
+    const ALL: [Cause; 4] = [Cause::Stop, Cause::Deadline, Cause::Task, Cause::Fault];
+}
+
+impl Commit {
+    pub const PENDING: u8 = 0;
+    pub const COMMITTED: u8 = 1;
+    pub const ABANDONED: u8 = 2;
+
+    pub fn state(&self) -> u8 {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    fn leave_pending(&self, to: u8) -> bool {
+        self.0
+            .compare_exchange(Self::PENDING, to, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    /// PENDING to ABANDONED with `cause`: the winner of the swap records
+    /// its cause, so the first cause stays.
+    fn abandon(&self, cause: Cause) -> bool {
+        let won = self.leave_pending(Self::ABANDONED);
+        if won {
+            let n = Cause::ALL.iter().position(|c| *c == cause).unwrap_or(3) as u8 + 1;
+            self.1.store(n, Ordering::SeqCst);
+        }
+        won
+    }
+
+    /// The cause that abandoned the start, if any.
+    pub fn cause(&self) -> Option<Cause> {
+        match self.1.load(Ordering::SeqCst) {
+            0 => None,
+            n => Cause::ALL.get(usize::from(n) - 1).copied(),
+        }
+    }
 }
 
 /// The registry of a router.
@@ -51,6 +146,8 @@ pub struct Live {
     /// The guest wires that run (T-633).
     pub(super) guests: super::guest::hot::Guests,
     failed: Arc<Failed>,
+    gate: Arc<GateCell>,
+    commit: Commit,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -67,6 +164,14 @@ impl Live {
             gone: Default::default(),
             guests: Default::default(),
             failed: Default::default(),
+            commit: Commit::default(),
+            gate: Arc::new(GateCell {
+                gate: Mutex::new(Gate {
+                    phase: Phase::Open,
+                    inflight: 0,
+                }),
+                wake: Default::default(),
+            }),
         };
         for d in doors {
             live.insert(d);
@@ -89,15 +194,139 @@ impl Live {
             rules: d.rules_path.clone(),
             stats: d.stats.clone(),
             tasks: Vec::new(),
+            dns: None,
         });
         id
     }
 
+    /// Set the phase of the verbs that change the router.
+    pub fn set_phase(&self, phase: Phase) {
+        lock(&self.gate.gate).phase = phase;
+        self.gate.wake.notify_waiters();
+    }
+
+    /// A verb that changes the router may run now: its ticket, or the
+    /// answer 503 while the router starts or stops.
+    pub(super) fn enter(&self) -> Result<Ticket, super::control::Answer> {
+        let mut gate = lock(&self.gate.gate);
+        match gate.phase {
+            Phase::Open => {
+                gate.inflight += 1;
+                Ok(Ticket(self.gate.clone()))
+            }
+            Phase::Starting => Err(super::control::Answer::new(
+                503,
+                "the router is not ready yet".into(),
+            )),
+            Phase::Closing => Err(super::control::Answer::new(503, "the router stops".into())),
+        }
+    }
+
+    /// Wait until no verb runs, at most until `until`. True when none runs.
+    pub async fn drained(&self, until: tokio::time::Instant) -> bool {
+        loop {
+            let wait = self.gate.wake.notified();
+            if lock(&self.gate.gate).inflight == 0 {
+                return true;
+            }
+            if tokio::time::timeout_at(until, wait).await.is_err() {
+                return lock(&self.gate.gate).inflight == 0;
+            }
+        }
+    }
+
+    /// The first failure of a door or a guest of the file, if any.
+    pub fn failure(&self) -> Option<String> {
+        lock(&self.failed.text).clone()
+    }
+
+    /// The commit point: PENDING to COMMITTED, only while no task reported
+    /// a failure and `go` (the stop request, the deadline) agrees, in one
+    /// turn of the lock of the failures: each abandon takes the same lock.
+    /// Else PENDING to ABANDONED. True when the start passed it.
+    pub fn try_commit(&self, go: impl FnOnce() -> Option<Cause>) -> bool {
+        let failed = lock(&self.failed.text);
+        if failed.is_some() {
+            self.commit.abandon(Cause::Task);
+            return false;
+        }
+        if let Some(cause) = go() {
+            self.commit.abandon(cause);
+            return false;
+        }
+        self.commit.leave_pending(Commit::COMMITTED)
+    }
+
+    /// PENDING to ABANDONED (a stop, a deadline, a failure of the start),
+    /// under the lock of the failures. False when the start passed its
+    /// commit point first.
+    pub fn abandon(&self, cause: Cause) -> bool {
+        let _turn = lock(&self.failed.text);
+        self.commit.abandon(cause)
+    }
+
+    /// The first cause that abandoned the start, if any.
+    pub fn abandon_cause(&self) -> Option<Cause> {
+        self.commit.cause()
+    }
+
+    /// The state of the commit point ([`Commit`]).
+    pub fn commit_state(&self) -> u8 {
+        self.commit.state()
+    }
+
+    /// Wake the waiter of a failure again: the start took the wake of a
+    /// failure that came after the commit point, and the router that runs
+    /// must see it.
+    pub fn rewake(&self) {
+        if lock(&self.failed.text).is_some() {
+            self.failed.wake.notify_one();
+        }
+    }
+
+    /// The listeners of each door now: the door and its DNS door (UDP and
+    /// TCP).
+    pub(super) fn door_listeners(&self) -> usize {
+        lock(&self.doors)
+            .iter()
+            .map(|e| 1 + 2 * usize::from(e.dns.is_some()))
+            .sum()
+    }
+
+    /// Woken at each change of the router: a peer, a verb of the control
+    /// socket.
+    pub fn changed(&self) -> Arc<tokio::sync::Notify> {
+        self.guests.changed.clone()
+    }
+
+    /// Stop each door and each guest: the tasks that serve them, to join,
+    /// and the DNS sockets that their flows can still hold.
+    pub(super) fn halt(&self) -> Halted {
+        let doors = std::mem::take(&mut *lock(&self.doors));
+        let mut halted = Halted::default();
+        for e in doors {
+            halted.dns.extend(e.dns);
+            halted.tasks.extend(e.tasks);
+        }
+        halted.tasks.extend(self.guests.halt());
+        for task in &halted.tasks {
+            task.abort();
+        }
+        halted
+    }
+
     /// The door `id` listens on `listen` and runs `tasks`.
-    pub(super) fn opened(&self, id: u64, listen: String, tasks: Vec<AbortHandle>) {
+    pub(super) fn opened(
+        &self,
+        id: u64,
+        listen: String,
+        tasks: Vec<JoinHandle<()>>,
+        dns: Option<std::sync::Weak<tokio::net::UdpSocket>>,
+    ) {
         if let Some(e) = lock(&self.doors).iter_mut().find(|e| e.id == id) {
             e.listen = listen;
             e.tasks = tasks;
+            e.dns = dns;
         }
     }
 
@@ -116,14 +345,14 @@ impl Live {
         lock(&self.doors).iter().any(|e| e.listen == listen)
     }
 
-    pub(super) fn drop_id(&self, id: u64) {
+    pub(super) fn drop_id(&self, id: u64) -> Option<Entry> {
         let mut doors = lock(&self.doors);
-        if let Some(at) = doors.iter().position(|e| e.id == id) {
-            let entry = doors.remove(at);
-            for task in &entry.tasks {
-                task.abort();
-            }
+        let at = doors.iter().position(|e| e.id == id)?;
+        let entry = doors.remove(at);
+        for task in &entry.tasks {
+            task.abort();
         }
+        Some(entry)
     }
 
     /// The doors with their counters, for the status document.
@@ -188,7 +417,14 @@ impl Live {
 
     /// End the router with `text`: a door or a guest of the file stopped.
     pub(super) fn fail(&self, text: String) {
-        *lock(&self.failed.text) = Some(text);
+        {
+            let mut failed = lock(&self.failed.text);
+            // The first failure stays.
+            failed.get_or_insert(text);
+            // Before the commit point, the failure ends the start; after
+            // it, the failure ends the router that runs.
+            self.commit.abandon(Cause::Task);
+        }
         self.failed.wake.notify_one();
     }
 
@@ -199,22 +435,63 @@ impl Live {
         id: u64,
         file: bool,
         serve: impl std::future::Future<Output = Result<()>> + Send + 'static,
-    ) -> AbortHandle {
+    ) -> JoinHandle<()> {
         let live = self.clone();
         tokio::spawn(async move {
-            let Err(e) = serve.await else { return };
+            // A panic of the task is a failure of the door too.
+            let text = match std::panic::AssertUnwindSafe(serve).catch_unwind().await {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => format!("{e:#}"),
+                Err(_) => "the task of the door panicked".to_string(),
+            };
             if file {
-                live.fail(format!("{e:#}"));
+                live.fail(text);
             } else {
-                eprintln!("podnet: route  door stopped: {e:#}");
-                live.drop_id(id);
+                eprintln!("podnet: route  door stopped: {text}");
+                // The door goes from the registry, and its socket file
+                // with it.
+                if let Some(entry) = live.drop_id(id) {
+                    if let Some(path) = entry.listen.strip_prefix("unix:") {
+                        super::life::remove_socket_file(std::path::Path::new(path));
+                    }
+                }
             }
         })
-        .abort_handle()
+    }
+}
+
+/// What [`Live::halt`] stopped.
+#[derive(Default)]
+pub(super) struct Halted {
+    pub(super) tasks: Vec<JoinHandle<()>>,
+    pub(super) dns: Vec<std::sync::Weak<tokio::net::UdpSocket>>,
+}
+
+impl Halted {
+    /// Wait for each task and each DNS socket to end, at most until
+    /// `until`. True when each one ended.
+    pub(super) async fn join(self, until: tokio::time::Instant) -> bool {
+        let mut all = true;
+        for task in self.tasks {
+            all &= tokio::time::timeout_at(until, task).await.is_ok();
+        }
+        for socket in self.dns {
+            while socket.strong_count() > 0 {
+                if tokio::time::Instant::now() >= until {
+                    all = false;
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        all
     }
 }
 
 pub(super) type Serving = std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>>;
+
+/// The UDP and the TCP listener of a DNS door.
+pub(super) type DnsListeners = (Arc<tokio::net::UdpSocket>, tokio::net::TcpListener);
 
 /// Bind `listen` and give back what serves it: the bound address and the
 /// future of the accept loop.
@@ -254,25 +531,56 @@ impl Router {
     /// serve each door, and its DNS door, on tasks. A bind error is the error
     /// of the call. Print a line for each door.
     pub async fn open_doors(&self, replace: bool) -> Result<()> {
+        self.open_doors_at(replace).await.map_err(|(_, e)| e)
+    }
+
+    /// [`Router::open_doors`]; a bind error comes with the address of its
+    /// door.
+    pub async fn open_doors_at(&self, replace: bool) -> Result<(), (String, anyhow::Error)> {
         let ids: Vec<u64> = {
             let doors = lock(&self.live.doors);
             doors.iter().map(|e| e.id).collect()
         };
         for (d, id) in self.doors.iter().zip(ids) {
-            let (bound, serve) = bind(&d.listen, d.door.clone(), replace).await?;
+            let (bound, serve) = bind(&d.listen, d.door.clone(), replace)
+                .await
+                .map_err(|e| (d.listen.to_string(), e))?;
+            // The DNS door binds before the door serves (P2).
+            let dns = self
+                .bind_dns(d)
+                .await
+                .map_err(|e| (d.listen.to_string(), e))?;
             println!("podnet: route  door {bound}  via {}", d.label);
             let mut tasks = vec![self.live.spawn(id, true, serve)];
-            tasks.extend(self.start_dns(id, true, d));
-            self.live.opened(id, bound.to_string(), tasks);
+            let weak = dns.as_ref().map(|(udp, _)| Arc::downgrade(udp));
+            tasks.extend(self.start_dns(id, true, d, dns));
+            self.live.opened(id, bound.to_string(), tasks, weak);
         }
         Ok(())
     }
 
-    /// Serve the DNS door of `d`, if it has one.
-    pub(super) fn start_dns(&self, id: u64, file: bool, d: &RouterDoor) -> Option<AbortHandle> {
+    /// Bind the UDP and the TCP listener of the DNS door of `d`, if it has
+    /// one.
+    pub(super) async fn bind_dns(&self, d: &RouterDoor) -> Result<Option<DnsListeners>> {
+        match &d.dns {
+            Some((addr, _)) => Ok(Some(crate::forwards::bind_dns(*addr).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Serve the DNS door of `d` on the listeners that [`Router::bind_dns`]
+    /// gave.
+    pub(super) fn start_dns(
+        &self,
+        id: u64,
+        file: bool,
+        d: &RouterDoor,
+        listeners: Option<DnsListeners>,
+    ) -> Option<JoinHandle<()>> {
         let (addr, upstream): &(std::net::SocketAddr, Target) = d.dns.as_ref()?;
+        let (udp, tcp) = listeners?;
         println!("podnet: route  dns {addr}  via {}  to {upstream}", d.label);
-        let serve = crate::forwards::serve_dns(*addr, d.dial.clone(), upstream.clone());
+        let serve = crate::forwards::serve_dns_on(udp, tcp, d.dial.clone(), upstream.clone(), None);
         Some(self.live.spawn(id, file, serve))
     }
 

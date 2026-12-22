@@ -71,18 +71,31 @@ impl Dial for ExitDial {
         self.tcp.dial(target, deadline)
     }
 
+    fn carries_udp(&self) -> bool {
+        self.udp.as_ref().is_some_and(|udp| udp.carries_udp())
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        match &self.udp {
+            Some(udp) => udp.datagrams_to(target),
+            None => Box::pin(async move { Err(no_udp()) }),
+        }
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         match &self.udp {
             Some(udp) => udp.datagrams(),
-            None => Box::pin(async move {
-                Err(Failure::new(
-                    Stage::Connect,
-                    pod_core::Class::Unavailable,
-                    "the way out of this process carries no UDP",
-                ))
-            }),
+            None => Box::pin(async move { Err(no_udp()) }),
         }
     }
+}
+
+fn no_udp() -> Failure {
+    let text = "the way out of this process carries no UDP";
+    Failure::new(Stage::Connect, pod_core::Class::Unsupported, text)
 }
 
 /// The refusal of `UDP ASSOCIATE` (command 3) on a stream.

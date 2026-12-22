@@ -53,6 +53,9 @@ fn publish_entries_are_checked() {
         "127.0.0.1:2022=192.168.127.2:0",
         "127.0.0.1:2022",
         "2022=192.168.127.2:22",
+        // A UDP listener needs an address and a port of the host.
+        "udp:0.0.0.0:41641=192.168.127.2:41641",
+        "udp:127.0.0.1:0=192.168.127.2:41641",
     ] {
         let text = file(
             "unix-eth:/tmp/x.sock",
@@ -100,7 +103,7 @@ fn point_to_point_frames_ask_for_an_unknown_guest() {
     assert!(frames.frame(&packet).is_none());
 }
 
-fn recv(fd: &std::os::fd::OwnedFd, within: Duration) -> Option<Vec<u8>> {
+pub(super) fn recv(fd: &std::os::fd::OwnedFd, within: Duration) -> Option<Vec<u8>> {
     let end = Instant::now() + within;
     let mut buf = vec![0u8; 70000];
     while Instant::now() < end {
@@ -121,7 +124,7 @@ fn recv(fd: &std::os::fd::OwnedFd, within: Duration) -> Option<Vec<u8>> {
     None
 }
 
-fn send(fd: &std::os::fd::OwnedFd, frame: &[u8]) {
+pub(super) fn send(fd: &std::os::fd::OwnedFd, frame: &[u8]) {
     // SAFETY: `frame` is a valid buffer of its length.
     let n = unsafe { libc::send(fd.as_raw_fd(), frame.as_ptr().cast(), frame.len(), 0) };
     assert_eq!(n, frame.len() as isize);

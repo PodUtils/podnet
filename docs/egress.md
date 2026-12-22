@@ -48,7 +48,8 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 * `vless://`, `ss://` and `wisp:` open their own streams through a VLESS, a Shadowsocks or a Wisp server. Use them as
   `wstunnel:`. `--egress` gives one line that names the network and `--network`.
 * `warp` and `warp:identity=FILE` are networks of the registry: TCP and UDP through a WARP session, with names
-  resolved inside the tunnel ([router.md](router.md), "WARP as a member"). Use them with
+  resolved inside the tunnel ([router.md](router.md), "WARP as a member"). `warp:lanes=N` sets the number of parallel
+  sessions of the device that carry new TCP flows (1 to 16, default 1; [warp.md](warp.md), `--lanes`). Use them with
   `podnet forward --network warp` or in a `networks:` entry of a router file. `--egress warp` gives one line
   that says that WARP is not a proxy of the process: use `podnet warp proxy` ([warp.md](warp.md)) or
   `tunnel --transport warp` for that.

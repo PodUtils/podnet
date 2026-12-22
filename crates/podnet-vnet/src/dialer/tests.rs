@@ -181,7 +181,8 @@ async fn dialer_upstream_chain_sends_the_name_to_a_socks5_hop() {
     ping(&mut conn).await;
     assert_eq!(*seen.lock().unwrap(), ["svc.example:443"]);
     let err = chain.datagrams().await.expect_err("TCP only");
-    assert_eq!(err.class, Class::Unavailable);
+    // A way with no UDP is a lasting refusal (Unsupported), not a temporary one.
+    assert_eq!(err.class, Class::Unsupported);
 }
 
 #[test]

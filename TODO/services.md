@@ -2184,7 +2184,7 @@ its identity, force a reconnect or change the probe interval without a restart, 
 
 - T-095 keeps one state directory for each identity. `warp rotate` and `--session-max-age` exist for one session.
 - `STATS` is global (`src/warp/proxy.rs:119`). The loopback and credential gate is at
-  `src/warp/proxy.rs:402-407`; the PIN gate is `crates/podnet-serve/src/gate.rs`.
+  `src/warp/proxy.rs:466-471`; the PIN gate is `crates/podnet-serve/src/gate.rs`.
 - The WARP service limits new devices for each address (T-101 Premise; `docs/decisions.md`).
 
 ## Approach
@@ -3547,3 +3547,1329 @@ and `publish.rs` (`COPY_BUFFER`, 64 KiB). Measured on one host (4 GiB of a local
 557 MB/s and 3.5 to 3.8 CPU s/GiB before; 683 to 800 MB/s and 2.5 to 3.1 CPU s/GiB with one copy less; 1352 to
 2602 MB/s and 0.70 to 0.79 CPU s/GiB with the buffers of 64 KiB. passt with an SSH forward to the same proxy: 527 to
 606 MB/s.
+
+# T-860: route: the speed of a guest through `unix-eth:` and `warp`, against beta.27 and the host (GitHub #1006)
+
+**Source:** the owner, 2026-12-21 (ToolKit #153, #154: Layer 1 at 2.5 to 5.5 MB/s through WARP, 23 to 27 MB/s through
+the proxy of the host); GitHub #1006.
+**Category:** measurement
+**Milestone:** M6
+**Priority:** P1
+**Effort:** L
+**Status:** done
+
+## Problem
+
+ToolKit runs a User-Mode Linux guest whose network is `podnet route` over a `unix-eth:` wire. Through `warp`, a guest
+download of 53 MB went at 4.18 MB/s and the TTFB of `https://pypi.org/simple/pip/` was 869 ms. Through the proxy of
+the host, 27.39 MB/s and 69 ms. No run compared the same binary, origin and time on this path.
+
+## Premise
+
+- The hosts of the measurement are containers behind a TLS-intercepting proxy: direct MASQUE fails, and the relay
+  carries each session (WebSocket, or Split-HTTP).
+- The harness boots the pinned guest kit with ToolKit's `podnet.py` as its `passt`.
+
+## Approach
+
+1. Interleave blocks of the host control (`native`), the guest through `route` and `warp` with beta.27, the same
+   with the candidate, and the guest through `route` and `process`, on two hosts.
+2. Measure one and four flows in each direction, TTFB, CPU and RSS of the router, and the relay of each session.
+3. Measure each change of the data path alone before it becomes a default.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`. The numbers are in `docs/releases/v0.4.0-beta.28.md` ("Speed"); the
+runs are in `.rescue-podnet/harness/` (`GATES-R7.md`, `STALL.md`).
+
+- Harness: the pinned guest kit of ToolKit (a UML guest on `unix-eth:`, `route` to `warp` through the relay), on
+  lease-3 (DFW) and lease-4 (LAX). Each block runs the cells in turn, in alternate order.
+- beta.27 at the start: the guest through `warp` at 0.20 to 0.25 of the host on a far relay host, through `process`
+  at 0.94. The findings went to T-862 (names in the tunnel), T-869 (the relay host), T-861 (lanes, the check of an
+  idle session) and T-868 (a second peer of a wire).
+- Each change alone: the DNS cache (A/B r1: the connect phase 669 ms to 118 to 132 ms, throughput 0.95 to 1.06 of
+  beta.27); two lanes against one (r4, lease-3: UL4 +26 %, DL4 +7 %, DL1 0 %: the default stays 1); the 30 s check of
+  one lane (0 closes by the front door in 3 h on each lease; beta.27: 18); the relay order (lease gates G1 of r7a).
+- The final A/B of r7pre, 10 blocks on each lease, 0 failed trials. Ratio to the host with no WARP, DL1, DL4, UL1,
+  UL4: lease-3 0.52, 0.39, 1.04, 0.99 (beta.27: 0.49, 0.41, 0.87, 0.93; the host `warp proxy` with no guest: 0.46,
+  0.30, 0.89, 0.94); lease-4 0.77, 0.40, 0.94, 0.64 (beta.27 on the far host: 0.23, 0.25, 0.24, 0.18). Time to the
+  first byte, median: 119 ms against 201 ms (lease-3), 152 ms against 1367 ms (lease-4). Router CPU for each GiB on
+  lease-3: 25.7 s (beta.27: 28.1 s); RSS 35 MiB, peak 51 MiB (beta.27: 26 MiB, peak 41 MiB).
+- `route` to `process`: 0 stalls in 249 downloads; 0.95 and 1.00 of the host.
+- Host parity (each cell at 1.00 or more) is not met: only UL1 on lease-3 reaches it. On lease-3 the `warp proxy` of
+  the host with no guest has the same limit: the relayed WARP session. The owner releases with this gap
+  (`docs/decisions.md`, 2026-12-22).
+- `cargo test -p podnet --lib router::`: 167 passed (lease-2).
+- Not measured on a lease: `near_first` of PodUtils/podcrates@T-4504 (a fix after the A/B; unit tests only).
+
+# T-861: warp: a pool of parallel MASQUE sessions of one device for the TCP flows of `warp proxy` and of a `warp` network
+
+**Source:** the owner, 2026-12-21 (multi-WAN aggregation as a default); T-860.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+One MASQUE session carries each flow of a `warp` network. When the relay limits one session, four flows go no faster
+than one.
+
+## Premise
+
+- Measured with `warp proxy` on two hosts: four downloads at 12.92 MiB/s with one session and 32.35 MiB/s with four
+  sessions on one host, 13.89 and 17.35 MiB/s on the other; one download did not get faster.
+- All sessions of a pool use one device: one identity, one relay budget each.
+
+## Approach
+
+1. `src/warp/pool.rs`: N lanes, each a `Live` session; a new flow goes to the open lane with the fewest flows and
+   the lowest dial time; a lane that fails a dial cools down for 5 s, and the dial goes again on one other lane.
+2. Lane 0 opens before the pool returns; the other lanes open in the background.
+3. `--lanes N`, `PODNET_WARP_LANES` and `warp:lanes=N` set N (1 to 16); a carrier (Tor, `--carry`) takes one lane.
+4. The default N comes from T-860.
+
+## Prove
+
+```sh
+cargo test --lib warp::pool
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+- `src/warp/pool.rs`, `src/warp/pool_life.rs`, `src/warp/pool_setup.rs`: N lanes of one device, 1 to 16, default 1.
+  A new TCP flow goes to a `Ready` lane with the fewest flows. Each session takes flows only after its exit check
+  passes (`PODNET_WARP_EXIT_CHECK=off` removes the check). Each lane, also a single one, gets a check of its data path
+  every 30 s; two counted misses close a lane, and a new session takes its place. One extra handshake for each device
+  runs at a time. A failed dial goes again once on another lane. A UDP association stays on its lane and generation.
+- `--lanes N`, `PODNET_WARP_LANES` and `warp:lanes=N` set N (the spec first, then the flag, then the variable); a
+  carrier takes one lane. A bad value of the variable exits 78.
+- The default stays 1 (T-860): two lanes against one on lease-3 gave UL4 +26 %, DL4 +7 %, DL1 0 %, UL1 +8 %.
+- Tests: `src/warp/pool_tests.rs` (`one_lane_gets_the_periodic_check`, `the_warm_up_keeps_the_cap_and_the_backoff`,
+  `a_udp_flow_to_a_name_resolves_on_its_lane`), `src/warp/pool_admit_tests.rs`
+  (`only_a_positive_trace_admits_a_session`, `a_hanging_udp_open_is_bounded`).
+- Results on lease-2: `cargo test -p podnet --lib warp::pool`: 24 passed;
+  `cargo test -p podnet --lib -- warp:: networks::`: 218 passed; `cargo test -p podnet --bin podnet -- warp`: 20
+  passed.
+- Leases: an idle router, 30 min (r4, lease-4): 2 closes by the front door with one lane (before the check of one
+  lane), 0 with two and four lanes, 3 with beta.27. With the check of one lane (r6): 0 in 3 h on each lease.
+
+# T-862: take podcrates v0.95.0: MASQUE sends on partial credit, DNS over UDP with a cache inside WARP
+
+**Source:** T-860 (the time before the SYN of a guest flow; a stall of a batch larger than the window).
+**Category:** chore
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each name of a guest flow through `warp` costs a DNS question over a new TCP connection inside the tunnel, A and
+then AAAA. An HTTP/2 batch waits for credit for the whole batch.
+
+## Premise
+
+- podcrates v0.95.0 gives `pod_warp::dns::DnsCache`, `NetSettings::dns_cache` and the partial-credit send.
+
+## Approach
+
+1. Move each `pod-*` pin to `v0.95.0`, with `Cargo.lock` and `fuzz/Cargo.lock`.
+2. Give each WARP client one DNS cache for its lanes (`src/warp/ip.rs`).
+
+## Prove
+
+```sh
+cargo test --lib warp
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`. podcrates `v0.95.0` (PodUtils/podcrates@T-4503).
+
+- Each `pod-*` pin of `Cargo.toml` is `v0.95.0`, with `Cargo.lock` and `fuzz/Cargo.lock`.
+- `src/warp/ip.rs`: the settings of each WARP client give its lanes one `pod_warp::dns::DnsCache`
+  (`NetSettings::dns_cache`). The process has no cache of its own.
+- Results on lease-1 (the tree of podcrates by a `[patch]` of the lease): `cargo test -p podnet --lib warp::`: 118
+  passed; `cargo test -p podnet --lib networks::warp`: 10 passed; `cargo test -p podnet --test warp_stand_in`: 16
+  passed. the `ci` run of the commit of the tag `v0.4.0-beta.28` builds with the tag.
+- Leases (T-860): the connect phase of a new HTTPS request of the guest through WARP takes 12 ms against 99 ms of
+  beta.27 (lease-3), and 118 to 132 ms against 669 ms on a far relay host (A/B r1).
+
+# T-863: route: published UDP ports of a guest (GitHub #1021)
+
+**Source:** GitHub #1021 (ToolKit: tailscaled in the guest on UDP 41641).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+`publish` carries TCP only. A guest service on UDP (tailscaled on 41641) gets no datagram from the host.
+
+## Premise
+
+- Read: `src/router/guest/publish.rs`, `src/router/guest/pump.rs`.
+
+## Approach
+
+1. `udp:HOST:PORT=A.B.C.D:PORT` in `publish`: a UDP socket on the host, one flow of the stack for each client and
+   target, 120 s idle, at most 256 flows.
+2. An answer of the guest goes back from the published port to its client.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::publish
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+- `src/router/guest/publish.rs`: `udp:HOST:PORT=A.B.C.D:PORT` in `publish` of a guest. The host side needs an
+  address and a port (no `0.0.0.0`, no port 0). One flow of the stack for each client and target, 120 s idle, at
+  most 256 flows. The answer of the guest goes back from the published port to its client. The screen refuses a UDP
+  fragment of a published flow. A change of the peer drains the queue of the kernel; the end of a mapping never
+  removes a newer mapping with the same key. The counter `publish_udp_no_peer` counts the datagrams to a published
+  UDP port while no peer is on the wire.
+- Tests: `published_udp_answers_come_back_from_the_listener_of_the_client` (`src/router/guest/publish_udp_tests.rs`),
+  `publish_entries_are_checked` (its UDP rows).
+- Results: `cargo test -p podnet --lib router::`: 167 passed (lease-2). The whole workspace on lease-1: 199 test
+  binaries, 0 failed.
+- For ToolKit: `udp:127.0.0.1:41641=192.168.127.2:41641` in place of the passt option `-u 41641`
+  (`docs/releases/v0.4.0-beta.28.md`).
+
+# T-864: route: `--check` exits 0 with `warp:tor=` when the build has no `tor` feature
+
+**Source:** ToolKit PODNET1 (Layer 2: `route --check` exit 0, the start exit 78).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podnet route --check` with a network `warp:tor=auto` exits 0 on a binary with no `tor` feature; the start of the
+same file exits 78.
+
+## Premise
+
+- Read: `src/networks.rs` (`kind`), `src/networks/warp.rs`.
+
+## Approach
+
+1. The parse of a `warp:tor=` spec refuses it with `Class::Config` (exit 78) when `tor::ENABLED` is false.
+
+## Prove
+
+```sh
+cargo test --lib networks
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+- `src/networks.rs`: in a build with no `tor` feature, the parse of a `warp:tor=` spec fails with `Class::Config`
+  (exit 78). The line ends with `warp:tor= is not included in this build; rebuild podnet with --features tor`.
+  `route --check` and the start refuse the file alike.
+- Test: `warp_over_tor_needs_the_tor_feature_at_the_parse` (`src/networks/tests.rs`: `warp:tor=auto`,
+  `warp:tor=webtunnel`, `warp:identity=/x.json,tor=meek`). The row `warp:tor=auto` of
+  `each_start_failure_gives_one_line` (`tests/route_life.rs`): exit 78, `stage=config`.
+- Results: `cargo test -p podnet --lib -- warp:: networks::`: 218 passed (lease-2). The whole workspace on lease-1:
+  199 test binaries, 0 failed.
+- Control: before the fix, the parse takes `warp:tor=auto` in a build with no `tor` feature: `route --check` exits 0
+  (ToolKit PODNET1, Layer 2), so the test fails with `warp:tor=auto parsed with no tor feature`.
+
+# T-865: route: the probes of the members of a group run at the same time
+
+**Source:** T-860 (the time until a failed member stops getting flows).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The router probes the members of a group one after the other: a member that does not answer delays the probes of
+the others.
+
+## Premise
+
+- Read: `src/router/probe.rs`.
+
+## Approach
+
+1. Probe each member at the same time, and keep the results in the order of the members.
+
+## Prove
+
+`src/router/probe.rs` has no test module of its own: the tests of `router::health_tests` and `router::renew_tests`
+run `probe_round`.
+
+```sh
+cargo test -p podnet --lib router::
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+- `src/router/probe.rs`: one round puts the checks of each group under one limit of the router, `PROBES_AT_ONCE` (8)
+  at the same time. Each result stays with its member. Each check has one deadline for its connect and its egress
+  check. The renewals run after each group has its results (review E14).
+- Results: `cargo test -p podnet --lib router::`: 167 passed (lease-2). The whole workspace on lease-1: 199 test
+  binaries, 0 failed.
+- Not measured: the time of a round with a member that does not answer. One probe for a check that two groups share
+  is T-891.
+
+# T-866: route: balance and fail over between the eligible members of a group by default (GitHub #1005)
+
+**Source:** the owner, 2026-12-21 (multi-WAN aggregation, load balancing and failover as the default); GitHub
+#1005, pull requests #1009 to #1013.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** done
+
+## Problem
+
+A group spreads flows by weight, and a member in cooldown still gets flows. The kernel mode of `route` has no
+failover between WANs on `main`.
+
+## Premise
+
+- Read: `crates/podnet-core/src/network/balance.rs`, `crates/podnet-core/src/network/policy.rs`, `src/router/probe.rs`; the branches `ra-p2` to `ra-p5` and
+  `ra-p1` (recon: #1009 to #1012 merge on `main` with no conflict; #1013 needs podcrates #343).
+- A member of another policy (`process` beside `warp`) changes the exit address: it is not eligible by default.
+
+## Approach
+
+1. A new flow goes to a healthy eligible member only; a failed member gets no new flow until a probe passes.
+2. One member can be pinned (`POST /route/select`).
+3. Land #1009 to #1013 in the order of the stack.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+- `src/router/auto.rs`: a group of two distinct destination members or more with no policy takes `protect`. With no
+  `health` section, the router probes only such groups: a TCP connect to `cloudflare.com:443` each second (800 ms
+  limit, down after 3 misses, up after 2 passes, cooldown 2 s). `probe: off` stops it.
+  `crates/podnet-core/src/network/balance.rs`: under `protect`, a member that is not `up` gets no new flow and no
+  split datagram while another member is `up`. `POST /route/select` pins one member.
+- Tests: `a_group_of_two_members_balances_and_probes_by_default` (`src/router/auto_tests.rs`),
+  `route_control_pin_holds_one_member_and_fails_closed`, `udp_group_exhaustion_stays_in_policy`.
+- Results: `cargo test -p podnet --lib router::`: 167 passed (lease-2). The whole workspace on lease-1: 199 test
+  binaries, 0 failed.
+- Step 3 (the pull requests #1009 to #1013) is T-876. The gaps of review E14 are T-891.
+
+# T-867: networks: a WireGuard datagram longer than 2048 bytes is cut
+
+**Source:** found while reading `src/networks/wg.rs`, 2026-12-21.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The receive buffer of a `wg:` network is 2048 bytes. With an MTU above 2016, a datagram of the peer is longer than
+the buffer, and the read cuts it.
+
+## Premise
+
+- Read: `src/networks/wg.rs` (`tasks`, `vec![0u8; 2048]`).
+
+## Approach
+
+1. Size the buffer from the MTU of the configuration, plus the WireGuard overhead.
+
+## Prove
+
+```sh
+cargo test --lib networks::wg
+```
+
+# T-868: route: a second peer of a `unix-eth:` wire takes the wire of the guest with no line in the log
+
+**Source:** the harness of T-860, 2026-12-21 (lease-3: a probe connected to `run/net.sock` and closed).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+A new connection to the socket of a `unix-eth:` wire replaces the connection of the guest (`docs/router.md`, "Guest
+wires"). A probe that connects and closes cuts the guest off: User-Mode Linux gets EPIPE and does not connect again,
+and the router writes no line.
+
+## Premise
+
+- Read: `src/router/guest/wire.rs`, `src/router/guest/pump.rs`.
+
+## Approach
+
+1. Write one line at the level `warn` when a new peer replaces the peer of a wire, with the label of the guest.
+2. State: in this commit, the router writes one line at the level `info` with the wire (`src/router/guest/life.rs`,
+   `replace`): `the guest left the wire: a new peer took it; the old peer is cut` (T-870 changed the level and the
+   words). The status counts each change of the peer (`peer`, `peer_changes`, `last_peer_change`; test
+   `the_peer_of_a_wire_is_in_the_status`). Open: a test that reads the line.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::unix_eth
+```
+
+# T-869: warp: a reopen of a WARP session stays on a far relay host
+
+**Source:** the harness of T-860, 2026-12-21 (lease-3, DFW).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** done
+
+## Problem
+
+After the front door ends an idle WARP session of `route`, the reopen lands on the middleware `mw-lax-1` (opens of
+382 to 698 ms against 301 to 317 ms of the near host, first packet 121 to 197 ms against 18 ms) and stays there: a guest
+download goes at 0.21 to 0.25 of the host, against 0.74 on the near host. The pool puts its preferred middlewares first,
+and the record of the opens keeps a proven host first. The log names the pool URL only, never the host.
+
+## Premise
+
+- Read: `pod-relay` `rank_list::placed_now`, `failures::order`, `open::open_on`; podnet `src/ws_relay.rs`.
+- Measured with the same binary: 9.11 MB/s (near host) against 2.58 to 2.74 MB/s (far host) for one download.
+
+## Approach
+
+1. `pod-relay`: `Settings::adaptive_order` (off by default) puts a healthy host first after each other order. podnet
+   turns it on, and logs the host and the transport of each session that opens.
+2. By the data path: a session of the pool that passes its exit check records the time of its first in-tunnel answer
+   for the host and the proxy egress (`paths` of `relay-rank.json`). The host goes first when that time is 3 times
+   and 40 ms below the one of the first host (24 h). The sample counts after its session ends with no failure; a dead
+   data path takes it back. No sample without a proxy, off Unix or off port 443 (PodUtils/podcrates@T-4504).
+3. Else by the opens: 1.5 times and 100 ms faster than the first host in the last 2 h.
+4. The pool also checks a single lane every 30 s (`warp::pool_life`), so an idle session does not close at the front
+   door.
+5. Open: the lease proof on lease-3 and lease-4 (a restart more than 2 h after the last open, then a guest transfer),
+   the round trip with a v0.4.0-beta.27 binary on one state directory, and the commit.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib ws_relay
+cargo test -p podnet --lib warp::
+```
+
+The tests of the order in `pod-relay` are the Prove of PodUtils/podcrates@T-4504.
+
+On lease-3 and lease-4: a router with one lane stays on the near host for 3 h or more, and a router that starts again
+opens on the near host first.
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`. podcrates `v0.95.0` (PodUtils/podcrates@T-4504).
+
+- podnet turns on `Settings::adaptive_order` and `Context::with_fixed_proxy(Some(443))`, and logs the host and the
+  transport of each relay session that opens. `src/ws_relay/observe.rs` keeps the note of the stream of each session.
+  `src/ws_relay/sample.rs` and `src/ws_relay/writer.rs` (one writer thread for the process) credit a sample when the
+  pool admits a lane, confirm it when a lane check passes 60 s or more after the first answer or at an orderly stop,
+  and withdraw it when the pool condemns the lane or a probe finds its path dead. The 30 s check of one lane keeps an
+  idle session open at the front door (`src/warp/pool_life.rs`). The guarantee of a sample: `docs/decisions.md`,
+  2026-12-22.
+- Tests: `a_long_lived_healthy_session_confirms_without_a_reconnect`,
+  `an_orderly_stop_confirms_a_healthy_session_and_a_kill_does_not`, `interleaved_lanes_credit_the_winning_stream`,
+  `the_stop_is_bounded` (`src/ws_relay/observe_tests.rs`); `one_lane_gets_the_periodic_check`,
+  `a_failed_lane_check_makes_only_that_lane_suspect`, `a_dead_probe_withdraws_the_sample_of_its_lane`
+  (`src/warp/pool_tests.rs`); in `pod-relay`, `restart_uses_local_path_over_worker_preference` and
+  `restart_with_a_near_path_alone_dials_it_first`.
+- Results on lease-1: `cargo test -p podnet --lib ws_relay`: 28 passed (three runs);
+  `cargo test -p podnet --lib warp::`: 118 passed; `cargo test -p podnet --test warp_stand_in`: 16 passed.
+- Leases: a restart 125 min (lease-3) and 134 min (lease-4) after the last open dialed the near host first and only,
+  with the note "its data path is faster"; then a guest download: 9.15 MB/s (lease-3), 10.42 and 9.86 MB/s (lease-4).
+  beta.27 and this build in turn on one state directory: each start passed; beta.27 drops `paths` only. With one lane
+  and no reconnect, a sample confirmed 67 s (lease-3) and 108 s (lease-4) after the open. In the A/B of 10 blocks on
+  lease-4, the router used the near host in each block: 3.5 (DL1), 1.6 (DL4), 3.6 (UL1) and 3.9 (UL4) times the speed
+  of beta.27, which stayed on `mw-lax-1`. An idle router with one lane had 0 closes by the front door in 3 h on each
+  lease (beta.27: 18).
+- Control: after the same restart on lease-4, beta.27 dialed `mw-lax-1` first (first packet 185 ms; one download at
+  1.26 MB/s). A copy of the cache with no `paths` dialed `mw-lax-1` first on both leases. Before `near_first`, a
+  router with near samples only opened its four sessions on `mw-lax-1`.
+
+# T-870: route: the life of a router for a program that starts it (ready file, exit codes)
+
+**Source:** ToolKit PODNET1 report (rows 4, 7, 8, 12, 20; `.rescue-podnet/C-toolkit-report.md`), review E16.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** L
+**Status:** done
+
+## Problem
+
+A program that starts `podnet route` in place of passt (ToolKit) cannot see when the router is ready, which process
+owns the wire and the published ports, or why a start failed. The published listeners bind after the ready point, a
+second router on the same wire learns of the first one only after WARP is up, and a stop leaves the socket files.
+
+## Premise
+
+- Read: `src/cli/cmd/route.rs`, `src/router.rs`, `src/router/guest/pump.rs`, `src/router/guest/publish.rs`,
+  `crates/podnet-core/src/net.rs`, `src/cli/signals.rs`; `.rescue-podnet/H-recon-lifecycle.md`.
+
+## Approach
+
+1. One start-failure line for each stage, with a documented exit code (64, 69, 75 or 78).
+2. The published listeners bind before the ready point, all or none.
+3. `--ready-file PATH`: an atomic private JSON record (identity of the process, guests, listeners, networks), written
+   again at each change, removed at a clean stop while it is the own file.
+4. `--start-timeout SECONDS` (from the end of the check of the file, exit 75), `--check-bind`, `READY=1` and
+   `STOPPING=1` on `NOTIFY_SOCKET`.
+5. Status keys for the peer of each wire, the published listeners and the networks.
+6. The sockets behave as in v0.4.0-beta.27. The owner lock and the takeover of a stale socket are T-883.
+7. Open: the merge of the change into the tree, the lease run of the merged tree, the run of ToolKit against it.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::
+cargo test -p podnet --test route_life
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`. `docs/route-lifecycle.md`; the calls of 2026-12-22 on the lifecycle
+with no owner locks and on the ready file and the watchdog (`docs/decisions.md`).
+
+- A start that fails writes one line, `podnet: route start failed: stage=... resource=... reason=... exit=...: ...`,
+  with no secret (`src/router/life/fail.rs`). Exit 0 (a clean stop, also a stop signal during the start), 64, 69, 75
+  or 78. The published listeners bind before the ready point, all or none.
+- `--ready-file PATH`: a private JSON record, written by rename at one commit point and again at each change, removed
+  at a clean stop while it is the own file. A ready file is valid only while its `pid` lives with the same `boot_id`
+  and `start_ticks`.
+- `--start-timeout SECONDS` (exit 75), with a watchdog thread that ends the process at the deadline + 2 s (75) or 2 s
+  after a stop signal (0). `--check-bind` reads `/proc/net/unix` and connects to no socket. `READY=1` and
+  `STOPPING=1` on `NOTIFY_SOCKET`.
+- Status keys `pid`, `podnet`, `networks`, and for each guest `peer`, `peer_changes`, `last_peer_change` and
+  `publish_listeners`; the counter `publish_udp_no_peer`. The sockets behave as in beta.27.
+- Tests: `each_start_failure_gives_one_line`, `the_toolkit_files_of_beta27_run`,
+  `the_notify_socket_gets_ready_and_stopping` (`tests/route_life.rs`); `the_start_deadline_ends_a_stalled_start`,
+  `the_checks_leave_a_running_router_alone`, `the_identity_names_the_process_that_runs`,
+  `versions_hand_over_on_the_same_paths`, `the_watchdog_ends_a_stuck_start`, `a_stop_during_a_stuck_start_exits_0`
+  (`tests/route_life_more.rs`); `a_busy_published_port_fails_before_the_wire`, `the_peer_of_a_wire_is_in_the_status`,
+  `readers_see_only_whole_private_documents`, `a_name_with_two_spaces_keeps_its_bytes`, `the_check_never_connects`,
+  `a_writer_that_does_not_start_keeps_the_first_cause`, `each_e46_row_leaves_no_secret` (`src/router/life/`).
+- Results on lease-2 (the tree of review E46): `cargo test -p podnet --lib router::life`: 47 passed (two runs);
+  `cargo test -p podnet --lib router::`: 167 passed; `cargo test -p podnet --test route_life_more` with a beta.27
+  binary (`PODNET_STOCK_BIN`): 8 passed; `cargo test -p podnet --test exit_contract`: 11 passed;
+  `cargo test -p podnet --test egress_policy`: 5 passed; `cargo test -p podnet-core --lib report`: 12 passed; fmt and
+  clippy with `-D warnings`: clean. The whole workspace on lease-1 (main with the rounds to review E44): 194 test
+  binaries pass; `error_words` fails on the proxy of that host; `pod_seccomp_dgram` and
+  `the_stop_frees_each_resource_at_once` fail under load and pass alone (3 of 3);
+  `network_spec_tailscale_is_a_hop_of_the_pod_and_refused_by_a_process_command` failed on the hidden socket path of
+  the new label, and the test now names the hop.
+- Lease gate R7-G2 (r7pre, lease-3 and lease-4, the `out` file of ToolKit, `.rescue-podnet/harness/GATES-R7.md`):
+  PASS. The ready file is 0600 and `exe_sha256` matches; a second router fails with 69 in 271 ms; SIGTERM exits 0 and
+  removes the ready file; `--start-timeout 1` on a network that does not come up exits 75; beta.27 and this build
+  take over the leftovers of each other.
+- The fixes of the last review (E48) of the watchdog, `--check-bind` and the redaction come with this commit; CI run
+  the `ci` run of the commit of the tag `v0.4.0-beta.28` runs their tests. What that review leaves is T-888, T-889 and T-890. The owner locks are T-883.
+- The final lease smoke (R7-G2 on the final binary) is in the notes of the commit of the `ci` run of the commit of the tag `v0.4.0-beta.28`.
+
+# T-871: route: the guest wire answers as a host does (RST, ICMP, echo) and UDP goes to a member that carries it (GitHub #1004)
+
+**Source:** ToolKit PODNET1 report (rows 10, 14, 18); GitHub #1004 (stage 1); review E16.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+A SYN to a closed port of the gateway gets no answer. UDP that no member can carry (a `process` proxy) is dropped for
+5 s with no error, so QUIC waits. A group can give a UDP flow to a member that carries no UDP. An explicit `tcp_buffer`
+below the MTU makes TCP slow. A ping to the gateway gets no answer.
+
+## Premise
+
+- Read: `src/router/guest/pump.rs`, `src/router/guest/udp.rs`, `src/router/guest/policy.rs`,
+  `crates/podnet-core/src/network/balance.rs`, `src/router/guest.rs`; `.rescue-podnet/H-recon-router.md`.
+
+## Approach
+
+1. A SYN to a port of the router with no pinhole gets a RST.
+2. A group gives UDP only to a member that carries UDP (`Dial::carries_udp`, PodUtils/podcrates@T-4506). A way with no
+   UDP fails as unsupported (exit 80); a split needs UDP on both members.
+3. A refused UDP flow gets an ICMP unreachable (code 3 or 13) at its first datagram, within a budget of each guest
+   (`pod_hold::icmp`, PodUtils/podcrates@T-4507).
+4. An explicit `tcp_buffer` below 4 times the MTU goes up to 4 times the MTU, with one warning.
+5. ICMP echo to the gateway gets a reply.
+6. A new peer of a wire gets a new UDP state. Output isolation from the old peer is T-881.
+7. The receive storage of a UDP flow is T-882.
+8. State: steps 1 to 6 are in this commit. Tests: `closed_gateway_syn_resets_locally`, `gateway_exception_is_narrow`,
+   `gateway_echo_is_local`, `udp_refusal_reaches_guest`, `udp_refusal_reaches_a_linux_guest`,
+   `icmp_budget_is_per_guest` (`src/router/guest/icmp_tests.rs`), `tcp_buffer_boundaries`, `only_warp_carries_udp`,
+   `udp_group_exhaustion_stays_in_policy`; `cargo test -p podnet --lib router::`: 167 passed (lease-2). Lease gates G4
+   of r7a and R7-G4 of r7pre: RST in 0 to 2 ms, ICMP 3/3 at once for UDP on `out`, 3 of 3 pings of the gateway. Open:
+   the transfer of 256 MiB at MTU 65520 with `tcp_buffer: 65536` against `262080` on a lease (the bytes, the speed,
+   the peak RSS), and the time of the TCP fallback of the ToolKit QUIC client behind a proxy.
+
+## Prove
+
+```sh
+cargo test --lib router::
+```
+
+# T-872: route: IPv6, TTL and PMTU on guest wires, and IPv6 and ICMP in kernel mode (GitHub #1004)
+
+**Source:** GitHub #1004.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The guest wire is IPv4 only. The router sends no ICMP time exceeded and no "fragmentation needed". Kernel mode has no
+IPv6 rules, kill switch or masquerade.
+
+## Premise
+
+- Read: GitHub #1004; `src/router/guest/pump.rs`, `src/router/guest/veth.rs`; `.rescue-podnet/H-recon-router.md` §4.
+
+## Approach
+
+1. TTL and PMTU errors that follow the selected way (review E16, C8).
+2. IPv6 on the wire: a `net6` key, NDP and a policy for both families.
+3. Kernel mode: drop forwarded IPv6 first (fail closed), then rules for both families.
+
+## Prove
+
+```sh
+cargo test --lib router::
+```
+
+# T-873: route: a guest name that resolves to a blocked address at the far end (GitHub #1020)
+
+**Source:** GitHub #1020; review E16 (C5).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A network that resolves names at its far end (`process`) gets the name from the guest. The policy checks the name
+rules only; it does not check the address that the far end uses.
+
+## Premise
+
+- Read: `src/router/guest/guard.rs`, `src/router/guest/policy.rs`. A check that resolves the name on the host cannot close this:
+  the host can get a public address while the far end connects to a blocked one (review E16).
+
+## Approach
+
+1. A mode that checks the address the far end actually uses (a numeric CONNECT after the check), with a test that
+   stubs a public host answer and a loopback far answer.
+
+## Prove
+
+```sh
+cargo test --lib router::
+```
+
+# T-874: route: answers of fake DNS for TXT, MX and SRV, with an explicit authority
+
+**Source:** ToolKit PODNET1 report (row 9); review E16 (C6).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+With `dns: fake`, the router answers A with a fake address and each other type with an empty answer. A guest program
+that needs TXT, MX or SRV gets no data.
+
+## Premise
+
+- Read: `crates/podnet-netns/src/fakedns.rs`, `src/router/guest/udp.rs`. A forward of each question is a new egress channel
+  (review E16).
+
+## Approach
+
+1. A forward only for an exact name, class, type, resolver and member that the configuration permits; no traffic to
+   a resolver that the guest selects; SERVFAIL when the path is down.
+
+## Prove
+
+```sh
+cargo test --lib router::
+```
+
+# T-875: route: a `unix-stream:` guest wire with a length before each frame (QEMU)
+
+**Source:** ToolKit PODNET1 report (row 17); review E16 (C7).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+QEMU `-netdev stream` and passt frame each Ethernet frame with a 4-byte big-endian length on a stream socket. The
+router has only the `unix-eth:` (SOCK_SEQPACKET) wire, so a QEMU guest needs passt.
+
+## Premise
+
+- Read: `src/router/guest/wire.rs`. Do this after a run with a real QEMU (review E16).
+
+## Approach
+
+1. A bounded decoder for each peer and one ordered writer for data and ARP that keeps its offset across short writes.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-876: route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover, carrier mark (GitHub #1005)
+
+**Source:** GitHub #1005; pull requests #1009 to #1013.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The kernel mode of `route` must keep the carriers of the WANs and tailscaled off the aggregate path, survive changes of
+other programs, and fail over between WANs.
+
+## Premise
+
+- Read: pull requests #1009 to #1013 (one stack, in that order); `.rescue-podnet/H-recon-prs.md`.
+
+## Approach
+
+1. Take #1009, #1010, #1011 and #1012 in order, one commit each, with the caveats of #1012 in the documents.
+2. #1013 waits for a podcrates tag with podcrates#343; take its source only.
+
+## Prove
+
+```sh
+cargo test --lib router::kernel
+```
+
+# T-877: native development setup: the static profile and a refusal of incomplete tools (GitHub #1007)
+
+**Source:** GitHub #1007; pull request #1008.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The native setup does not check that the tools it was asked for are there, and does not show the static profile.
+
+## Premise
+
+- Read: pull request #1008.
+
+## Approach
+
+1. Take #1008 (the check of the requested tools); the rest of #1007 stays open.
+
+## Prove
+
+```sh
+python3 -m unittest discover scripts
+```
+
+# T-878: doctor: probe the Noise and relay protocols of Tailscale (GitHub #1016)
+
+**Source:** GitHub #1016.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podnet doctor` checks TCP and TLS reachability of Tailscale only, not that the Noise and relay protocols work.
+
+## Premise
+
+- Read: GitHub #1016.
+
+## Approach
+
+1. A probe of the control Noise handshake and of a DERP relay greeting.
+
+## Prove
+
+```sh
+cargo test --lib doctor
+```
+
+# T-879: Tailscale control transport: one managed relay CONNECT door with a scoped proxy environment (GitHub #1015)
+
+**Source:** GitHub #1015.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A stock tailscaled behind a restricted host needs a control path; ToolKit runs its own control relay for it.
+
+## Premise
+
+- Read: GitHub #1015. Under `via: warp` a stock tailscaled joins with no relay (ToolKit PODNET1).
+
+## Approach
+
+1. One CONNECT door of the relay for the control host, with a proxy environment only for tailscaled.
+
+## Prove
+
+```sh
+cargo test --lib
+```
+
+# T-880: net ts-shims: helpers for a minimal rootless session with no compiler (GitHub #1014)
+
+**Source:** GitHub #1014.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The ts-shims need a compiler on the host for the server-only user helpers.
+
+## Premise
+
+- Read: GitHub #1014.
+
+## Approach
+
+1. Ship the helpers prebuilt in the static binary.
+
+## Prove
+
+```sh
+cargo test --lib
+```
+
+# T-881: route: UDP output of an old peer of a guest wire can reach the new peer
+
+**Source:** the reviews of the work of `v0.4.0-beta.28` (2026-12-22).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The stack of a wire is shared. After a new peer takes the wire, a UDP reply of the old peer that is already in the
+stack can reach the new peer. A gate of the writer drops it for 5 s, but not a later fragment, and not after the new
+peer opens a flow of the same address pair. A second change of the peer replaces the set of the gate.
+
+## Premise
+
+- Read: `src/router/guest/pump.rs`, `src/router/guest/udp.rs`, `docs/router.md`.
+- v0.4.0-beta.27 keeps each flow across a change of the peer.
+- Not measured: how often a reply arrives after the change.
+
+## Approach
+
+1. Keep the identity of the peer through the output of the stack and through fragmentation, or discard all old UDP
+   output before the writer of the new peer starts.
+2. A test with a late UDP reply on a used address pair, and with a fragment.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::
+```
+
+# T-882: route: measure the receive storage of each UDP flow of a guest
+
+**Source:** the reviews of the work of `v0.4.0-beta.28` (2026-12-22).
+**Category:** measurement
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each UDP flow holds a receive buffer of 64 KiB. The cost in memory with many flows is not measured.
+
+## Premise
+
+- Read: `src/router/guest/udp.rs`.
+- Not measured: the resident memory and the CPU for each 100 MiB.
+
+## Approach
+
+1. Measure the current build and a build with a shared or lazy buffer, in pairs: resident memory, CPU for each
+   100 MiB, and delivery of each datagram up to 65507 bytes.
+2. Change the buffer only when the measurement shows a gain with no loss of delivery.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::guest::udp
+```
+
+# T-883: route: owner locks of the paths and a safe takeover of a stale socket
+
+**Source:** the reviews of the work of `v0.4.0-beta.28` (2026-12-22).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A start connects to a socket path to see if it is live. A second router of `v0.4.0-beta.27` can take a live wire:
+a wire does not answer as a stream. Socket files stay after a stop. No lock names the owner of a wire, of a control
+socket or of a state directory.
+
+## Premise
+
+- Read: `src/router/guest/wire.rs`, `crates/podnet-core/src/net.rs`.
+- Measured on lease-2: a second `v0.4.0-beta.27` router removed and bound the wire of the first one.
+- Two designs failed their reviews: a lock file with the identity of the socket, and removal by the inode.
+
+## Approach
+
+1. Design the ownership again: the lock, the proof that a socket is stale, and the removal, with no window between
+   the check and the change.
+2. Look in podcrates first; ask for the host helper there.
+3. A second router fails at once and names the owner. A wire of a live router is never removed.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::
+```
+
+# T-884: route: a group source MAC passes the address binding of an Ethernet guest wire
+
+**Source:** the reviews of the work of `v0.4.0-beta.28` (2026-12-22).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On a `veth:` or `unix-eth:` wire, a frame with a group source MAC passes the check that binds each address to one
+MAC. A frame to the MAC of the gateway takes that result with no check of the IP address.
+
+## Premise
+
+- Read: `src/router/guest/veth.rs` (`learn_at`), `src/router/guest/pump.rs`.
+- Found by review. No test reproduces it.
+
+## Approach
+
+1. Drop a frame with a group source MAC.
+2. A table test of the source MAC and IP cases on a raw wire.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::guest::veth
+```
+
+# T-885: route: the echo reply checks its size late, and an all-zero reply has a wrong checksum
+
+**Source:** the reviews of the work of `v0.4.0-beta.28` (2026-12-22).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+An echo request over the MTU is checked, copied and then dropped, and it keeps its budget token. A reply with an
+identifier, a sequence and data of zero gets the checksum 0 where it needs `0xffff`.
+
+## Premise
+
+- Read: `src/router/guest/icmp.rs`; `PodUtils/podcrates:crates/pod-hold/src/icmp.rs`.
+- Found by review. No test reproduces it.
+
+## Approach
+
+1. Compute the size of the reply from the header before the payload is read.
+2. Fix the checksum of the all-zero reply in `pod-hold`, with a test.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::guest::icmp
+```
+
+# T-886: warp: the fixes of pull request #1025 (GitHub #1022, #1023, #1024)
+
+**Source:** GitHub #1022, #1023, #1024; pull request #1025.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+A TCP flow that was open at the byte cap of the WebSocket relay was cut (#1022). Behind a TLS-terminating middlebox,
+each new WARP session tried the direct path again and read the device record again (#1023). `cargo test` stopped on a
+terminal, and a test of `initcfg` failed under umask 0077 (#1024).
+
+## Premise
+
+- Read: pull request #1025.
+
+## Approach
+
+1. Take podcrates v0.94.0 (Split-HTTP, the renewal of a relay session at the byte cap).
+2. Skip the direct leg after a middlebox refused it, for the life of the process.
+3. Give the tests no terminal and a fixed umask.
+
+## Prove
+
+```sh
+cargo test --lib warp::
+```
+
+## Done
+
+2026-12-20, commit 71b92aaa (pull request #1025, merged as 2d4e73c3), in v0.4.0-beta.27. Tests:
+`middlebox_leg_state_persists_direct_stopped_ttl` (#1023), `own_relay_with_unlimited_cap_lifts_sixty_mib_limit` (#1022).
+
+# T-887: route: UDP to a name of fake DNS goes through a network that carries UDP
+
+**Source:** the lease gate G4 of candidate r7a, 2026-12-22 (`.rescue-podnet/harness/GATES-R7A.md`).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+With `dns: fake`, a guest name resolves to a fake address. A TCP flow to that address goes to the member with the
+name, and the member resolves it at its far end. A UDP datagram to a fake address goes nowhere, also on a `warp`
+member that carries UDP: QUIC and STUN to a name do not work (beta.27: silent drop; now: ICMP unreachable code 13 at
+once). UDP to an address literal works over WARP.
+
+## Premise
+
+- Read: `src/router/guest/udp.rs`, `src/router/guest/icmp.rs`, `crates/podnet-netns/src/fakedns.rs`, the UDP open of
+  `crates/podnet-core/src/network/balance.rs`, the in-tunnel resolver of `pod-warp` (`lookup_cached`).
+
+## Approach
+
+1. A UDP flow to a fake address opens on the member that the name selects, with the name: the member resolves it
+   (WARP: the in-tunnel resolver with its cache) and sends to the address.
+2. A member that carries no UDP keeps the ICMP unreachable of T-871.
+3. The policy checks the name and the address, as for TCP.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+## Done
+
+2026-12-22, this commit; the `ci` run of the commit of the tag `v0.4.0-beta.28`. podcrates `v0.95.0`: `Dial::datagrams_to` (PodUtils/podcrates@T-4506)
+and `WarpNet::datagrams_to`.
+
+- With `dns: fake`, a UDP flow of a guest to a fake address goes out as its name. `Policy::udp` gives the name after
+  the checks of TCP, the rules choose the way by the name, and the way resolves it: `warp` with `lookup_cached` in the
+  tunnel, a way that resolves on this host with the resolver chain of the router. The router checks each address,
+  also the IPv4 address inside an IPv6 address (IPv4-mapped, IPv4-compatible, `64:ff9b::/96`, each layout of
+  `64:ff9b:1::/48`, 6to4). The flow sends to the first address that passes. Each answer comes from the fake address.
+- A way with no UDP gives ICMP code 3 before a lookup; a refused name or address gives code 13. `race` and
+  `failover` give a name for UDP to one way only. A UDP send that waits 5 s ends its flow, and the open of a flow has
+  the dial limit.
+- Tests: `a_fake_address_goes_out_as_its_name`, `a_refused_name_gets_its_icmp_code`
+  (`src/router/guest/fake_udp_tests.rs`); `guest_policy_checks_the_ipv4_inside_a_resolved_address`,
+  `guest_wire_udp_a_stalled_way_frees_its_flow`, `guest_guard_asks_no_resolver_for_a_way_with_no_udp`;
+  `a_udp_flow_to_a_name_resolves_on_its_lane` (`src/warp/pool_tests.rs`); `a_name_for_udp_goes_to_one_way_only`
+  (`crates/podnet-core/src/network/race.rs`); in `pod-warp`, `a_session_carries_udp_to_a_name`.
+- Results on lease-2: `cargo test -p podnet --lib router::`: 125 passed (two runs);
+  `cargo test -p podnet-core --lib network::`: 69 passed; `cargo test -p podnet --lib egress::`: 11 passed;
+  `cargo test -p podnet --lib warp::pool`: 24 passed; clippy with `-D warnings`: clean. After the merge into main,
+  on lease-1: `cargo test -p podnet --lib router::`: 161 passed.
+- Lease gate R7-G4 (r7pre, `.rescue-podnet/harness/GATES-R7.md`): a STUN request to a name over `warp` gets its answer
+  in 29 ms (lease-3) and 39 ms (lease-4), as fast as to the address. beta.27 drops it, and r7a answers ICMP 3/13. On
+  `out`, each UDP flow gets ICMP 3/3 at once.
+- The flow does not try the next address when the first one gives no answer.
+
+# T-888: route: `--check-bind` does not see a listener in another network namespace
+
+**Source:** the last review of the life of `route` (T-870), 2026-12-22.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`--check-bind` looks for a live socket at each unix path of the file (a wire, a door, the control socket) in
+`/proc/net/unix`. That list holds only the sockets of the network namespace of the check. A router in another network
+namespace that listens at the same path is not in the list: the check says `free`, and the start then fails with 69
+(`in-use`). `docs/route-lifecycle.md` says so.
+
+## Premise
+
+- Read: `src/router/life/check.rs`, `docs/route-lifecycle.md` (`--check-bind`). The call of 2026-12-22 on the ready
+  file and the watchdog (`docs/decisions.md`): `--check-bind` reads `/proc/net/unix` and connects to no socket.
+  A connect to a wire takes the wire of the guest (T-868).
+- Not measured: how often a program runs `route` and its check in two network namespaces. Not read: whether the
+  name of a socket in the list of another namespace is the same path for this process (a mount namespace can differ).
+
+## Approach
+
+1. Find the other network namespaces that this user can read (`/proc/PID/ns/net` of the processes of this user).
+   Read `/proc/PID/net/unix` one time for each namespace, with the same rules for the name and for the staging
+   directory.
+2. A namespace that the check cannot read leaves a doubt: the line of the endpoint says so.
+3. Connect to no socket.
+4. A test with a listener in a network namespace of `unshare -rn`; it skips where the host refuses the namespace.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::life::check
+```
+
+# T-889: route: the watchdog writes no line when stderr is a regular file
+
+**Source:** the last review of the life of `route` (T-870), 2026-12-22.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+At the deadline of `--start-timeout` + 2 s, the watchdog ends a stuck start with exit 75 and the start-failure line.
+It writes the line only when stderr is a pipe, a socket or a terminal. When stderr is a regular file (the log file of
+the program that starts the router), the exit is 75 with no line: the log does not name the stage that was stuck.
+
+## Premise
+
+- Read: `src/router/life/watchdog.rs` (the arm checks stderr with `fstat` and `isatty`; the exit sets `O_NONBLOCK`,
+  does one `write` and calls `_exit`), `docs/route-lifecycle.md`.
+- The call of 2026-12-22 on the ready file and the watchdog (`docs/decisions.md`): the exit path writes one line
+  that was made at the start and does no other work. `O_NONBLOCK` has no effect on a regular file: a write to a file
+  on a remote or a stalled file system can wait.
+- Not measured: how often a program gives a regular file as stderr of `route`.
+
+## Approach
+
+1. At the arm, when stderr is a regular file, start a second thread that waits on a pipe and then writes the line
+   that the arm made.
+2. At the exit, the watchdog wakes that thread, waits for it for at most 100 ms, then calls `_exit`: a write that
+   waits does not hold the exit.
+3. The exit path takes no lock and allocates nothing. Record the change of the call of 2026-12-22 ("does no other
+   work") in `docs/decisions.md`.
+4. A row of `the_watchdog_ends_a_stuck_start` with stderr as a regular file: the line is in the file, and the exit is
+   75 within the bound.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_life_more
+```
+
+# T-890: route: the start-failure line hides secrets by rules for known kinds of text
+
+**Source:** the last review of the life of `route` (T-870), 2026-12-22.
+**Category:** chore
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The start-failure line of `route` (`src/router/life/fail.rs`, `clean`) and the mask of the report
+(`crates/podnet-core/src/report.rs`, `crates/podnet-core/src/report/spans.rs`) find a secret by rules for kinds of
+text, not by the type of a value. A secret of a kind that no rule covers goes into the line. The rules cover these
+kinds:
+
+- each value that the process gives to the mask, and the value of a proxy variable (`HTTPS_PROXY`, `HTTP_PROXY`,
+  `ALL_PROXY`, also in lower case) that has a user part;
+- the user part of a URL (`user:pass@`), and the query and the fragment of a URL (after `?` or `#`);
+- the value of an `Authorization:` or a `Proxy-Authorization:` header after its scheme word;
+- the word after `Bearer`, and the word after `Basic` when it is a base64 word of 4 characters or more;
+- each word of 32 hexadecimal characters or more;
+- the value of `KEY=VALUE` and of `KEY: VALUE` (also in quotes) when the key ends with `token`, `key`, `secret`,
+  `password`, `passwd`, `pass`, `auth`, `sig`, `signature` or `credential`;
+- each network spec of the file and its part after the scheme (not a pure scheme word such as `direct` or `warp`; a
+  part of 1 to 3 bytes only as a whole token).
+
+Then each control character becomes a space, and the text stops at 400 bytes.
+
+## Premise
+
+- Read: `src/router/life/fail.rs` (`clean`, `hide`, `secret_pair_spans`, `SECRET_KEYS`, `whole_token`),
+  `crates/podnet-core/src/report.rs` (`mask`, `hidden_values`), `crates/podnet-core/src/report/spans.rs`
+  (`mask_spans`).
+- Tests: `each_e46_row_leaves_no_secret` (`src/router/life/fail.rs`), `each_place_of_the_mask_is_a_span`
+  (`crates/podnet-core/src/report/spans.rs`).
+- Not measured: the kinds of secret in the errors of each kind of network and of the crates of podcrates.
+
+## Approach
+
+1. Keep the list of the kinds in the module doc of `src/router/life/fail.rs`.
+2. A new kind of secret (a new form of a spec, a new flag or variable that holds a secret, a new form of a header or
+   of a query) gets its rule and a row of the table test of `src/router/life/fail.rs` in the same change.
+3. Where a cause holds a value of a known secret type, give the line the class of the cause in place of its text.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::life::fail
+cargo test -p podnet-core --lib report
+```
+
+# T-891: route: the shared probe, a confirmed Down, the end of published UDP mappings and the failover gate (review E14)
+
+**Source:** review E14 of the defaults of the groups (T-866) and of the published UDP ports (T-863), 2026-12-21.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Review E14 left these gaps after T-866 and T-863:
+
+1. Two groups that check the same way, target and egress each run their own check: the router shares no check.
+2. In the auto probe, silent misses (timeouts) of a member beside a member that passes do not take it `Down`: the
+   health tracker needs a clean failure for that change, and a miss with no passing member can count toward a later
+   change. `protect` stops new flows to the member at its first miss.
+3. The end of a UDP mapping of `publish` (a stop, an idle end) does not wait for its listener and its worker. A start
+   right after can find the old host socket still bound. A datagram that comes at the idle end can go with no drop
+   count.
+4. `route --check` does not show the probe that the router runs (the target, the interval, the source of the default).
+5. The failover gate of a `unix-eth:` guest has not run: on two leases, a hard close and a silent drop of a member give
+   a verified answer within 5 s in 10 of 10 trials, and the healthy TCP and UDP flows stay.
+
+## Premise
+
+- Read: `.rescue-podnet/astra/E14-review-pn-router.md` (rows 3 and 5, and the release tests), `src/router/probe.rs`,
+  `src/router/auto.rs`, `crates/podnet-core/src/network/health.rs`, `src/router/guest/publish.rs`.
+- The design of the auto probe is review E9: a silent `Down` only with a member that passes in the same rounds, and no
+  renewal of each member when the shared target fails for all.
+- Not measured: the time to `Down` of a silent member; how often a restart finds a bound host socket.
+
+## Approach
+
+1. Key each check by its way, target and egress; run one check for each key in a round, and give its result to each
+   group.
+2. In the auto mode, count toward `Down` only the timeouts in a row that a passing member confirms in the same round.
+   Keep the guard of an outage that each member sees. Two assertions apart: the first miss moves new flows; the third
+   confirmed miss gives `Down`.
+3. Give the end of a UDP mapping a point that the router waits for (the listener and the worker end). At the idle end,
+   each datagram goes out or counts as dropped.
+4. `route --check` prints the probe that the router runs.
+5. Run the failover gate on two leases.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::
+cargo test -p podnet-core --lib network::
+```
+
+# T-892: route: a stop signal before the watchdog takes it, with a runtime that stalls and no start deadline
+
+**Source:** the last review of the life of `route` (T-870), 2026-12-22.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`route` installs the signal action of the watchdog after tokio takes SIGTERM, SIGINT and SIGHUP. A stop signal that
+tokio takes before that action exists reaches the watchdog only through a task of tokio. When the runtime then stalls
+and the start has no `--start-timeout`, the watchdog has no bound: the start can wait with no end.
+
+## Premise
+
+- Read: `src/router/life/watchdog.rs` (`install`, `arm`, the task that records a stop), `src/cli/signals.rs`,
+  `src/cli/cmd/route.rs`, `docs/route-lifecycle.md`.
+- The window is the time between the stream of tokio and the install of the action, at the start of `route`. Two faults
+  must come together: a signal in that window and a runtime that stalls. With `--start-timeout`, the bound holds.
+
+## Approach
+
+1. Install the action of the watchdog in the same call that makes the streams of tokio, so that no window stays; or
+   read a pending signal from the stream of tokio on the watchdog thread with no task.
+2. A test that sends SIGTERM between the two installs (a test hook), stalls the runtime and checks the exit 0 by the
+   bound.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_life_more
+```

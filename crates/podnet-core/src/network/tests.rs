@@ -56,7 +56,7 @@ async fn a_fake_dialer_carries_bytes_and_gives_no_udp() {
     assert_eq!(&back, b"ping");
     assert!(!dial.names_inside());
     let err = dial.datagrams().await.expect_err("no UDP");
-    assert_eq!((err.stage, err.class), (Stage::Connect, Class::Unavailable));
+    assert_eq!((err.stage, err.class), (Stage::Connect, Class::Unsupported));
     assert!(err.to_string().contains("fake carries no UDP"), "{err}");
 }
 

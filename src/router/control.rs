@@ -85,6 +85,9 @@ pub struct ControlState {
     specs: Mutex<BTreeMap<String, String>>,
     state_dir: Option<PathBuf>,
     links: tokio::sync::Mutex<HashMap<String, Link>>,
+    /// The state that the link of each network gave at its start (the
+    /// login state of a tailnet daemon), for the status document.
+    observed: Mutex<HashMap<String, String>>,
     busy: tokio::sync::Mutex<()>,
     last_rotate: Mutex<HashMap<String, Instant>>,
     last_renew: Mutex<HashMap<String, Instant>>,
@@ -115,6 +118,7 @@ impl ControlState {
             specs: Mutex::new(specs.clone()),
             state_dir,
             links: Default::default(),
+            observed: Default::default(),
             busy: Default::default(),
             last_rotate: Default::default(),
             last_renew: Default::default(),
@@ -143,7 +147,23 @@ impl ControlState {
     pub(super) async fn add_network(&self, name: &str, spec: &str, swap: Arc<Swap>, link: Link) {
         lock(&self.swaps).insert(name.to_string(), swap);
         lock(&self.specs).insert(name.to_string(), spec.to_string());
+        self.observe(name, &link);
         self.links.lock().await.insert(name.to_string(), link);
+    }
+
+    /// Keep the state that `link` of the network `name` gives, if any.
+    fn observe(&self, name: &str, link: &Link) {
+        let mut observed = lock(&self.observed);
+        match link.status["state"].as_str() {
+            Some(state) => observed.insert(name.to_string(), state.to_string()),
+            None => observed.remove(name),
+        };
+    }
+
+    /// The state that the link of each network gave at its start (`state`
+    /// of the link status: the login state of a tailnet daemon).
+    pub fn observed(&self) -> HashMap<String, String> {
+        lock(&self.observed).clone()
     }
 
     /// Remove the network `name`; its link ends after the drain time, so
@@ -154,6 +174,7 @@ impl ControlState {
         lock(&self.last_rotate).remove(name);
         lock(&self.last_renew).remove(name);
         lock(&self.kinds).remove(name);
+        lock(&self.observed).remove(name);
         let old = self.links.lock().await.remove(name);
         if let Some(old) = old {
             let drain = *lock(&self.drain);
@@ -164,8 +185,19 @@ impl ControlState {
         }
     }
 
+    /// The name and the spec of each network now.
+    pub fn specs(&self) -> Vec<(String, String)> {
+        lock(&self.specs)
+            .iter()
+            .map(|(n, s)| (n.clone(), s.clone()))
+            .collect()
+    }
+
     /// Keep the links that `Router::up` brought up.
     pub async fn keep(&self, links: HashMap<String, Link>) {
+        for (name, link) in &links {
+            self.observe(name, link);
+        }
         *self.links.lock().await = links;
     }
 
@@ -295,6 +327,7 @@ impl ControlState {
             ));
         };
         swap.replace(way.dial);
+        self.observe(name, &link);
         let old = self.links.lock().await.insert(name.to_string(), link);
         let what = if rotate { "rotate" } else { "reconnect" };
         eprintln!("podnet: route  {what} {name}");
@@ -478,6 +511,9 @@ impl Router {
         }
         let body: Value = serde_json::from_slice(body)
             .map_err(|e| Answer::new(400, format!("the body is not JSON: {e}")))?;
+        // A verb that changes the router runs only between the commit of
+        // its start and its stop; its stop waits for it (E21).
+        let _ticket = self.live.enter()?;
         match route {
             "/route/select" => {
                 let group = string_of(&body, "group")?;
@@ -524,6 +560,8 @@ impl Router {
                 self.control.set_interval(seconds)?;
             }
         }
+        // The ready file follows each change.
+        self.live.changed().notify_one();
         Ok(self.status())
     }
 }

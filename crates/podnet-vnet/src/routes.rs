@@ -182,8 +182,19 @@ impl Dial for RulesFile {
         true
     }
 
+    fn carries_udp(&self) -> bool {
+        self.rules().carries_udp()
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(async move { self.rules().datagrams().await })
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move { self.rules().datagrams_to(target).await })
     }
 }
 

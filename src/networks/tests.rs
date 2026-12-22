@@ -342,3 +342,26 @@ async fn network_spec_netbird_doctor_greeting_answers_or_names_the_fault() {
     let why = netbird_greeting(free).await.unwrap_err();
     assert!(why.contains("does not accept"), "{why}");
 }
+
+/// T-864: a `warp:tor=` network in a build with no `tor` feature is a
+/// configuration fault at the parse (exit 78), so `route --check` refuses
+/// the file as the start does; with the feature, the spec parses.
+#[test]
+fn warp_over_tor_needs_the_tor_feature_at_the_parse() {
+    for spec in [
+        "warp:tor=auto",
+        "warp:tor=webtunnel",
+        "warp:identity=/x.json,tor=meek",
+    ] {
+        let enabled = std::hint::black_box(tor::ENABLED);
+        match parse(spec) {
+            Ok(_) => assert!(enabled, "{spec} parsed with no tor feature"),
+            Err(e) => {
+                assert!(!enabled, "{spec}: {e}");
+                assert_eq!(e.class, Class::Config, "{spec}");
+                assert!(e.text().contains("--features tor"), "{}", e.text());
+            }
+        }
+    }
+    assert!(parse("warp").is_ok(), "no carrier needs no feature");
+}

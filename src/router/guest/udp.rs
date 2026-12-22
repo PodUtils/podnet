@@ -11,30 +11,51 @@
 //!   flow.
 //! * A flow is a guest address, a destination address and a socket from
 //!   [`crate::network::Dial::datagrams`] of the way that the rules choose. A
-//!   flow takes one member of a group and never moves.
+//!   flow takes one member of a group and never moves. With `dns: fake`, a
+//!   flow to a fake address goes out as its name: the way resolves it
+//!   ([`crate::network::Dial::datagrams_to`]; WARP with its resolver in the
+//!   tunnel), the flow sends to the first address that the policy lets go,
+//!   and each answer comes back from the fake address (T-887).
 //! * A flow has a queue of [`QUEUE`] datagrams. A datagram for a full queue is
 //!   dropped and counted (`udp_queue_dropped`).
 //! * A datagram to the guest over `UdpSocket::max_datagram` is dropped and
 //!   counted (`udp_oversize`). With the feature `ipv4-fragmentation` of
 //!   `pod-netstack` (`Cargo.toml`) the limit is 65507 bytes.
-//! * A flow ends after [`IDLE`] with no datagram. A flow whose way fails or
-//!   refuses keeps its place for [`FAIL_HOLD`] and drops (and counts) its
-//!   datagrams.
+//! * A flow ends after [`IDLE`] with no datagram, and when its way takes no
+//!   datagram in [`SEND_LIMIT`] (the datagram is counted in `dropped`). A
+//!   flow whose way fails or refuses keeps its place for [`FAIL_HOLD`] and
+//!   drops (and counts) its datagrams. A flow that the policy or a rule
+//!   refuses, or whose way carries no UDP, is refused at its first
+//!   datagram, with an ICMP error ([`super::icmp`]).
+//! * One [`State`] holds the UDP work of one peer of the wire: its ports,
+//!   its flows, its pool of places in the share, the channels of the
+//!   admitted first datagrams of its ports, and the
+//!   channel of the ends of its opens. A new peer gets a new state; the old
+//!   one drops, and its drop aborts each port, open, send and task of
+//!   answers (each is owned by a handle that aborts it), and its places die
+//!   with its pool. A reply that the old peer left in the stack is dropped
+//!   at the writer ([`Gate`]).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pod_netstack::UdpSocket;
 use tokio::sync::mpsc;
 
+use super::guard::Guard;
+use super::icmp::{decide, Refusal};
 use super::policy::Policy;
-use super::pump::Pump;
-use super::share::{Held, Kind};
+use super::pump::{Abort, Pump};
+use super::share::{BySource, Held, Kind, Shares};
 use super::RouterGuest;
-use crate::network::{recv_from, send_to, Datagrams, Failure, Target};
+use crate::network::{recv_from, send_to, Class, Datagrams, Failure, Stage, Target};
+
+mod gate;
+
+pub use gate::Gate;
 
 /// The datagrams that wait for the socket of one flow.
 pub const QUEUE: usize = 32;
@@ -49,9 +70,57 @@ pub const MAX_PORTS: usize = 256;
 pub const IDLE: Duration = Duration::from_secs(60);
 /// The time that a flow with a failed way drops its datagrams.
 pub const FAIL_HOLD: Duration = Duration::from_secs(5);
+/// The time that one send of a flow can take. A way that takes no datagram
+/// in that time ends the flow: its socket and its place go back.
+pub const SEND_LIMIT: Duration = Duration::from_secs(5);
 
 type Key = (SocketAddr, SocketAddr);
-type Flows = Arc<Mutex<HashMap<Key, mpsc::Sender<Vec<u8>>>>>;
+type Flows = Arc<Mutex<FlowTable>>;
+
+/// The flows of one peer. `open` is false from the drop of its state: no
+/// port registers a flow after it.
+struct FlowTable {
+    open: bool,
+    map: HashMap<Key, Flow>,
+}
+
+/// One flow in the table: the queue of its datagrams, and its task (the
+/// open, the sends, and, through an [`Abort`] guard, the task of its
+/// answers).
+struct Flow {
+    queue: mpsc::Sender<Vec<u8>>,
+    task: tokio::task::AbortHandle,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The first datagram of a new flow with its admission id: the pump gives
+/// it to the task of its port beside the stack, so that the id goes with
+/// the datagram that it names ([`State::admitted`]).
+pub struct First {
+    pub from: SocketAddr,
+    pub to: SocketAddr,
+    pub data: Vec<u8>,
+    pub admission: u64,
+}
+
+/// The first datagrams that wait for the task of one port.
+const FIRST_QUEUE: usize = 64;
+
+/// The end of the open of the socket of a new flow: the refusal, if the
+/// router refuses the flow ([`super::icmp`] sends its error).
+pub struct Done {
+    pub key: Key,
+    /// The admission of the first datagram of the flow; 0 for none. The
+    /// pump matches its quote by it.
+    pub admission: u64,
+    pub refused: Option<(Refusal, Failure)>,
+}
+
+/// The ends of opens that wait for the pump; one more is dropped (no error).
+const DONE_QUEUE: usize = 256;
 
 /// A datagram for the guest.
 struct Reply {
@@ -62,14 +131,31 @@ struct Reply {
 
 struct Port {
     task: tokio::task::JoinHandle<()>,
+    /// The first datagrams of new flows, with their admission ids.
+    firsts: mpsc::Sender<First>,
     /// The time of the last datagram, in ms since `epoch`.
     last: Arc<AtomicU64>,
 }
 
+/// The UDP work of one peer of the wire.
 pub struct State {
     ports: HashMap<u16, Port>,
     flows: Flows,
     epoch: Instant,
+    done_tx: mpsc::Sender<Done>,
+    pub(super) done: mpsc::Receiver<Done>,
+    /// The places of the flows in the share of their source: a pool of this
+    /// peer alone (made at the first port).
+    pool: Option<Arc<Shares>>,
+    /// False from the drop of this state: no task of it gives a datagram to
+    /// the stack after that.
+    live: Arc<AtomicBool>,
+    /// The check of the writer for replies of an old peer.
+    gate: Arc<Gate>,
+    /// The port tasks of the old peer, aborted: a port binds again only
+    /// after the old task of that port ended (its socket of the stack holds
+    /// the port until then).
+    previous: HashMap<u16, tokio::task::JoinHandle<()>>,
 }
 
 impl Default for State {
@@ -80,22 +166,95 @@ impl Default for State {
 
 impl State {
     pub fn new() -> State {
+        let (done_tx, done) = mpsc::channel(DONE_QUEUE);
         State {
             ports: HashMap::new(),
-            flows: Arc::new(Mutex::new(HashMap::new())),
+            flows: Arc::new(Mutex::new(FlowTable {
+                open: true,
+                map: HashMap::new(),
+            })),
             epoch: Instant::now(),
+            done_tx,
+            done,
+            pool: None,
+            live: Arc::new(AtomicBool::new(true)),
+            gate: Arc::new(Gate::default()),
+            previous: HashMap::new(),
         }
+    }
+
+    /// The state of a new peer after this one: all new, except the gate of
+    /// the writer, which now drops the replies of the flows of this state.
+    /// The aborted port tasks of this state go to the new one, so that a
+    /// port of the new peer binds after the old task of that port ended:
+    /// its own ports, and each older port task that still runs.
+    pub(super) fn successor(&mut self) -> State {
+        let keys: Vec<Key> = lock(&self.flows).map.keys().copied().collect();
+        self.gate.stale(keys);
+        self.live.store(false, Ordering::Relaxed);
+        let mut previous: HashMap<u16, tokio::task::JoinHandle<()>> = self
+            .previous
+            .drain()
+            .filter(|(_, task)| !task.is_finished())
+            .collect();
+        for (number, port) in self.ports.drain() {
+            port.task.abort();
+            previous.insert(number, port.task);
+        }
+        let mut next = State::new();
+        next.gate = self.gate.clone();
+        next.previous = previous;
+        next
+    }
+
+    /// The gate of the writer ([`Gate::passes`]).
+    pub(super) fn gate(&self) -> Arc<Gate> {
+        self.gate.clone()
     }
 
     fn now_ms(&self) -> u64 {
         self.epoch.elapsed().as_millis() as u64
     }
+
+    /// Give the admitted first datagram of a new flow to the task of its
+    /// port, with its id. False when the port has no task or no room: the
+    /// caller sends the datagram through the stack with no id.
+    pub(super) fn admitted(&mut self, port: u16, first: First) -> Result<(), First> {
+        match self.ports.get(&port) {
+            Some(open) => open.firsts.try_send(first).map_err(|e| match e {
+                mpsc::error::TrySendError::Full(first)
+                | mpsc::error::TrySendError::Closed(first) => first,
+            }),
+            None => Err(first),
+        }
+    }
+
+    /// True when the flow of `guest` to `dst` is open.
+    pub(super) fn has_flow(&self, guest: SocketAddr, dst: SocketAddr) -> bool {
+        lock(&self.flows).map.contains_key(&(guest, dst))
+    }
 }
 
 impl Drop for State {
+    /// The end of the UDP work of a peer, at once: no task of it gives a
+    /// datagram to the stack, no port registers a flow, and each port, open,
+    /// send and task of answers is aborted at its next wait. The places of
+    /// the flows go with the pool of this state.
     fn drop(&mut self) {
+        self.live.store(false, Ordering::Relaxed);
+        let flows: Vec<Flow> = {
+            let mut table = lock(&self.flows);
+            table.open = false;
+            table.map.drain().map(|(_, flow)| flow).collect()
+        };
+        for flow in &flows {
+            flow.task.abort();
+        }
         for port in self.ports.values() {
             port.task.abort();
+        }
+        for task in self.previous.values() {
+            task.abort();
         }
     }
 }
@@ -113,6 +272,11 @@ impl Pump {
             stats.add(&stats.udp_refused);
             return false;
         }
+        // The old peer's task of this port was aborted: its end frees the
+        // port (and sends what its socket queued, which the writer drops).
+        if let Some(old) = self.udp.previous.remove(&port) {
+            let _ = old.await;
+        }
         let socket = match self.stack.bind_udp_any(port).await {
             Ok(socket) => socket,
             Err(e) => {
@@ -121,7 +285,14 @@ impl Pump {
                 return false;
             }
         };
+        let limits = self.guest.shares.limits();
+        let pool = self
+            .udp
+            .pool
+            .get_or_insert_with(|| Shares::new(Arc::new(BySource), limits))
+            .clone();
         let (replies, inbox) = mpsc::channel(REPLY_QUEUE);
+        let (firsts, first_rx) = mpsc::channel(FIRST_QUEUE);
         let last = Arc::new(AtomicU64::new(self.udp.now_ms()));
         let ctx = Ctx {
             guest: self.guest.clone(),
@@ -129,9 +300,13 @@ impl Pump {
             flows: self.udp.flows.clone(),
             replies: replies.clone(),
             epoch: self.udp.epoch,
+            done: self.udp.done_tx.clone(),
+            pool,
+            live: self.udp.live.clone(),
+            gate: self.udp.gate.clone(),
         };
-        let task = tokio::spawn(port_task(socket, inbox, ctx, last.clone()));
-        self.udp.ports.insert(port, Port { task, last });
+        let task = tokio::spawn(port_task(socket, inbox, first_rx, ctx, last.clone()));
+        self.udp.ports.insert(port, Port { task, firsts, last });
         true
     }
 
@@ -142,12 +317,11 @@ impl Pump {
             return;
         }
         let now = self.udp.now_ms();
-        let used: std::collections::HashSet<u16> = self
-            .udp
-            .flows
-            .lock()
-            .map(|flows| flows.keys().map(|(_, dst)| dst.port()).collect())
-            .unwrap_or_default();
+        let used: std::collections::HashSet<u16> = lock(&self.udp.flows)
+            .map
+            .keys()
+            .map(|(_, dst)| dst.port())
+            .collect();
         self.udp.ports.retain(|port, open| {
             let idle =
                 now.saturating_sub(open.last.load(Ordering::Relaxed)) >= IDLE.as_millis() as u64;
@@ -168,30 +342,51 @@ struct Ctx {
     flows: Flows,
     replies: mpsc::Sender<Reply>,
     epoch: Instant,
+    done: mpsc::Sender<Done>,
+    pool: Arc<Shares>,
+    live: Arc<AtomicBool>,
+    gate: Arc<Gate>,
 }
 
 impl Ctx {
     fn now_ms(&self) -> u64 {
         self.epoch.elapsed().as_millis() as u64
     }
+
+    fn live(&self) -> bool {
+        self.live.load(Ordering::Relaxed)
+    }
 }
 
 /// Read the socket of `port` at once, and send the replies of its flows.
+/// An admitted first datagram ([`First`]) comes first: the pump gave it
+/// before any later datagram of its flow reached the stack.
 async fn port_task(
     mut socket: UdpSocket,
     mut inbox: mpsc::Receiver<Reply>,
+    mut firsts: mpsc::Receiver<First>,
     ctx: Ctx,
     last: Arc<AtomicU64>,
 ) {
     let mut buf = vec![0u8; 65536];
     loop {
         tokio::select! {
+            biased;
+            Some(first) = firsts.recv() => {
+                last.store(ctx.now_ms(), Ordering::Relaxed);
+                deliver(&ctx, first.from, first.to, first.data, first.admission);
+            }
             got = socket.recv_from_to(&mut buf) => {
                 let Ok((n, from, to)) = got else { return };
                 last.store(ctx.now_ms(), Ordering::Relaxed);
-                deliver(&ctx, from, to, buf[..n].to_vec());
+                deliver(&ctx, from, to, buf[..n].to_vec(), 0);
             }
             Some(reply) = inbox.recv() => {
+                // The peer of this state left: nothing more goes to the
+                // stack.
+                if !ctx.live() {
+                    return;
+                }
                 last.store(ctx.now_ms(), Ordering::Relaxed);
                 let stats = &ctx.guest.stats;
                 if reply.data.len() > socket.max_datagram(reply.guest.ip()) {
@@ -208,8 +403,9 @@ async fn port_task(
 }
 
 /// Give a datagram of the guest to its flow. The flow is made when it is
-/// new. This function never waits.
-fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>) {
+/// new; it takes `admission` (0 for none) only when this datagram makes
+/// it. This function never waits.
+fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>, admission: u64) {
     let stats = &ctx.guest.stats;
     // The fake-IP DNS takes each datagram to port 53 (T-634): the answer
     // comes from the address that the guest asked.
@@ -218,6 +414,7 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>) {
             stats.add(&stats.dropped);
             return;
         };
+        ctx.gate.answered((from, to));
         let reply = Reply {
             data: answer,
             guest: from,
@@ -229,9 +426,14 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>) {
         return;
     }
     let key = (from, to);
-    let mut flows = ctx.flows.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(queue) = flows.get(&key) {
-        match queue.try_send(data) {
+    let mut table = lock(&ctx.flows);
+    // The peer of this port left: no new flow, no datagram.
+    if !table.open {
+        return;
+    }
+    let flows = &mut table.map;
+    if let Some(flow) = flows.get(&key) {
+        match flow.queue.try_send(data) {
             Ok(()) => return,
             Err(mpsc::error::TrySendError::Full(_)) => {
                 stats.add(&stats.udp_queue_dropped);
@@ -240,83 +442,163 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>) {
             // The flow ended: make it again below.
             Err(mpsc::error::TrySendError::Closed(returned)) => {
                 flows.remove(&key);
-                return deliver_new(ctx, &mut flows, key, returned);
+                return deliver_new(ctx, flows, key, returned, admission);
             }
         }
     }
-    deliver_new(ctx, &mut flows, key, data);
+    deliver_new(ctx, flows, key, data, admission);
 }
 
-fn deliver_new(
-    ctx: &Ctx,
-    flows: &mut HashMap<Key, mpsc::Sender<Vec<u8>>>,
-    key: Key,
-    data: Vec<u8>,
-) {
+fn deliver_new(ctx: &Ctx, flows: &mut HashMap<Key, Flow>, key: Key, data: Vec<u8>, admission: u64) {
     let stats = &ctx.guest.stats;
+    // A flow that is not made ends its admission: the pump drops the quote
+    // of that admission (and of no other one).
+    let not_made = || {
+        let _ = ctx.done.try_send(Done {
+            key,
+            admission,
+            refused: None,
+        });
+    };
     if flows.len() >= ctx.guest.shares.limits().udp {
         stats.add(&stats.udp_refused);
-        return;
+        return not_made();
     }
     let IpAddr::V4(src) = key.0.ip() else {
         stats.add(&stats.dropped);
-        return;
+        return not_made();
     };
     // One source group cannot take the flows of the others (T-345).
-    let Some(place) = ctx.guest.shares.take(src, Kind::Udp, stats) else {
-        return;
+    let Some(place) = ctx.pool.take(src, Kind::Udp, stats) else {
+        return not_made();
     };
+    // Replies of this flow are of this peer.
+    ctx.gate.renewed(&key);
     let (queue, inbox) = mpsc::channel(QUEUE);
     let _ = queue.try_send(data);
-    flows.insert(key, queue);
-    stats.add(&stats.udp_flows);
-    tokio::spawn(flow(ctx.clone(), key, inbox, place));
+    let task = tokio::spawn(flow(ctx.clone(), key, admission, inbox, place)).abort_handle();
+    flows.insert(key, Flow { queue, task });
 }
 
-/// The way and the socket of a flow to `dst`: the policy first (T-634).
+/// The socket of a flow to `dst`, and the address that its datagrams go
+/// to: the policy first (T-634), with the decision of the pump
+/// ([`decide`]), asked again. A fake address goes out as its name
+/// (T-887): the way resolves it
+/// ([`crate::network::Dial::datagrams_to`]; a way that resolves on this
+/// host does it under the [`Guard`] of the flow, as for TCP), the policy
+/// checks each address that the way gives, and the flow takes the first
+/// one. The open of an address and of a name has the same limit
+/// ([`bounded`]). A refusal of a policy by the way ([`Class::Policy`]) is a
+/// refusal too; each other failure is for now.
 async fn open(
     guest: &RouterGuest,
-    policy: &Policy,
+    policy: &Arc<Policy>,
     dst: SocketAddr,
-) -> Result<Arc<dyn Datagrams>, Failure> {
-    let target = match dst {
-        SocketAddr::V4(v4) => policy.udp(*v4.ip(), v4.port()).inspect_err(|_| {
-            guest.stats.add(&guest.stats.policy_refused);
-        })?,
-        SocketAddr::V6(_) => Target::Addr(dst),
+) -> Result<(Arc<dyn Datagrams>, SocketAddr), (Failure, Option<Refusal>)> {
+    let (way, target) = decide(guest, policy, dst).map_err(|(e, refusal)| (e, Some(refusal)))?;
+    let limit = guest.open_limit();
+    let Target::Name { host, .. } = &target else {
+        let socket = bounded(&target, limit, way.dial.datagrams()).await?;
+        return Ok((socket, dst));
     };
-    guest.way_for(&target)?.dial.datagrams().await
+    let guard = Guard {
+        policy: policy.clone(),
+        resolve: guest.resolver(),
+    };
+    let work = guard.clone().scope(way.dial.datagrams_to(&target));
+    let (socket, addrs) = bounded(&target, limit, work).await?;
+    match guard.checked(host, addrs).map_err(refused)?.first() {
+        Some(far) => Ok((socket, *far)),
+        None => {
+            let text = format!("{target}: {} gave no address", way.label());
+            Err((Failure::new(Stage::Dns, Class::NotFound, text), None))
+        }
+    }
+}
+
+/// `work` (the open of the socket of a flow to `target`) within `limit`
+/// ([`RouterGuest::open_limit`]). A refusal keeps its ICMP error
+/// ([`refused`]); the end of the time is a failure for now: no error, and
+/// the flow keeps its place for [`FAIL_HOLD`].
+async fn bounded<T>(
+    target: &Target,
+    limit: Duration,
+    work: impl std::future::Future<Output = Result<T, Failure>>,
+) -> Result<T, (Failure, Option<Refusal>)> {
+    match tokio::time::timeout(limit, work).await {
+        Ok(opened) => opened.map_err(refused),
+        Err(_) => {
+            let text = format!("{target}: the open took more than {limit:?}");
+            Err((Failure::new(Stage::Connect, Class::Timeout, text), None))
+        }
+    }
+}
+
+/// The ICMP error of a failed open: a refusal of a policy, or a way that
+/// carries no UDP; none for a failure for now.
+fn refused(e: Failure) -> (Failure, Option<Refusal>) {
+    let refusal = match e.class {
+        Class::Policy => Some(Refusal::Policy),
+        Class::Unsupported => Some(Refusal::NoUdp),
+        _ => None,
+    };
+    (e, refusal)
 }
 
 /// One flow: send its datagrams out, and bring the answers of `dst` back.
-async fn flow(ctx: Ctx, key: Key, mut inbox: mpsc::Receiver<Vec<u8>>, place: Held) {
+/// The drop of the state of its peer aborts it at its next wait (an open,
+/// a send, a receive), and its [`Abort`] guard aborts the task of its
+/// answers; its place goes with the pool of that state.
+async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<u8>>, place: Held) {
     let (guest, dst) = key;
     let stats = ctx.guest.stats.clone();
-    match open(&ctx.guest, &ctx.policy, dst).await {
-        Err(e) => {
+    let opened = open(&ctx.guest, &ctx.policy, dst).await;
+    let refused = match &opened {
+        Err((e, Some(refusal))) => Some((*refusal, Failure::new(e.stage, e.class, e.text()))),
+        _ => None,
+    };
+    let _ = ctx.done.try_send(Done {
+        key,
+        admission,
+        refused,
+    });
+    match opened {
+        Err((e, _)) => {
             tracing::debug!("UDP flow {guest} to {dst}: {e}");
             let end = tokio::time::Instant::now() + FAIL_HOLD;
             while let Ok(Some(_)) = tokio::time::timeout_at(end, inbox.recv()).await {
                 stats.add(&stats.udp_refused);
             }
         }
-        Ok(socket) => {
+        Ok((socket, far)) => {
+            // A flow counts when its socket opens: a refused flow is none.
+            stats.add(&stats.udp_flows);
             let last = Arc::new(AtomicU64::new(ctx.now_ms()));
-            let down = tokio::spawn(answers(
+            let _down = Abort(tokio::spawn(answers(
                 ctx.clone(),
                 socket.clone(),
-                guest,
-                dst,
+                (guest, dst),
+                far,
                 last.clone(),
-            ));
+            )));
             loop {
                 match tokio::time::timeout(IDLE, inbox.recv()).await {
+                    Ok(Some(_)) if !ctx.live() => break,
                     Ok(Some(data)) => {
                         last.store(ctx.now_ms(), Ordering::Relaxed);
-                        // egress-exempt: `way_for` approved this destination before `open`
-                        match send_to(&*socket, &data, dst).await {
-                            Ok(()) => stats.add(&stats.udp_up),
-                            Err(e) => tracing::debug!("UDP flow {guest} to {dst}: {e}"),
+                        // egress-exempt: `decide` approved this destination before
+                        // `open`, and `open` checked the address of a name
+                        let send = send_to(&*socket, &data, far);
+                        match tokio::time::timeout(SEND_LIMIT, send).await {
+                            Ok(Ok(())) => stats.add(&stats.udp_up),
+                            Ok(Err(e)) => tracing::debug!("UDP flow {guest} to {dst}: {e}"),
+                            Err(_) => {
+                                stats.add(&stats.dropped);
+                                tracing::debug!(
+                                    "UDP flow {guest} to {dst}: no send in {SEND_LIMIT:?}; the flow ends"
+                                );
+                                break;
+                            }
                         }
                     }
                     Ok(None) => break,
@@ -328,30 +610,43 @@ async fn flow(ctx: Ctx, key: Key, mut inbox: mpsc::Receiver<Vec<u8>>, place: Hel
                     }
                 }
             }
-            down.abort();
         }
     }
-    if let Ok(mut flows) = ctx.flows.lock() {
-        flows.remove(&key);
+    // Only the entry of this task: a newer flow of the same addresses stays.
+    {
+        let mut table = lock(&ctx.flows);
+        let mine = tokio::task::try_id();
+        if table
+            .map
+            .get(&key)
+            .is_some_and(|f| Some(f.task.id()) == mine)
+        {
+            table.map.remove(&key);
+        }
     }
     drop(place);
 }
 
-/// The datagrams that come back from `dst`, for the guest. An answer from
-/// another address is dropped.
+/// The datagrams that come back from `far`, for the guest of the flow
+/// `(guest, dst)`: each comes from `dst`, the address that the guest sent
+/// to (the fake address of a name). An answer from another address is
+/// dropped.
 async fn answers(
     ctx: Ctx,
     socket: Arc<dyn Datagrams>,
-    guest: SocketAddr,
-    dst: SocketAddr,
+    (guest, dst): Key,
+    far: SocketAddr,
     last: Arc<AtomicU64>,
 ) {
     let stats = ctx.guest.stats.clone();
     let mut buf = vec![0u8; 65536];
     while let Ok((n, from)) = recv_from(&*socket, &mut buf).await {
-        if from != dst {
+        if from != far {
             stats.add(&stats.dropped);
             continue;
+        }
+        if !ctx.live() {
+            return;
         }
         last.store(ctx.now_ms(), Ordering::Relaxed);
         let reply = Reply {

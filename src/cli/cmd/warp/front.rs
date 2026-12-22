@@ -314,17 +314,17 @@ pub(crate) async fn run(
                 }
                 return Ok(());
             }
-            let live = Arc::new(client)
-                .connect_live()
+            let pool = Arc::new(client)
+                .connect_pool_default()
                 .await
                 .fault(Fault::Unavailable)?;
-            podnet::warp::proxy::health_log(live.clone());
+            podnet::warp::proxy::health_log_pool(pool.clone());
             if let Some(socket) = dns_socket {
-                podnet::warp::proxy::serve_dns(live.clone(), socket);
+                podnet::warp::proxy::serve_dns_pool(pool.clone(), socket);
             }
             let mut proxies: Vec<_> = bound
                 .into_iter()
-                .map(|b| podnet::warp::proxy::run(live.clone(), b))
+                .map(|b| podnet::warp::proxy::run_pool(pool.clone(), b))
                 .collect();
             let mut identities = Vec::new();
             for (b, identity) in extra {
@@ -334,10 +334,10 @@ pub(crate) async fn run(
                     .with_masque(masque.clone());
                 let device = other.device().id.clone();
                 let other = Arc::new(other)
-                    .connect_live()
+                    .connect_pool_default()
                     .await
                     .fault(Fault::Unavailable)?;
-                let proxy = podnet::warp::proxy::run(other, b);
+                let proxy = podnet::warp::proxy::run_pool(other, b);
                 identities.push(serde_json::json!({
                     "listen": listen_doc(&proxy.listen)["listen"],
                     "identity": identity.display().to_string(),

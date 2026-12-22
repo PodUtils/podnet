@@ -1,10 +1,9 @@
 //! `podnet route` (T-100): the router of a config file (`podnet::router`).
 
-use std::sync::Arc;
-
-use anyhow::{Context, Result};
+use anyhow::{Context as _, Result};
 use clap::Args;
 use podnet::exit::{Fault, ResultExt};
+use podnet::router::life::fail::{reason, Stage, StartFailure};
 use podnet_netns::listen::ProxyListen;
 
 use crate::cli::opts::DetachArgs;
@@ -99,6 +98,30 @@ pub(crate) struct RouteArgs {
     /// tailscaled (one read of its socket).
     #[arg(long)]
     pub(crate) check: bool,
+    /// The checks of --check, then a trial of each endpoint with no start:
+    /// bind each published listener, each TCP door and each DNS door
+    /// together, read each unix path with no connect, and release each one.
+    /// Each doubt is busy: a unix path is free only when no file is there.
+    /// Exit 0 when each is free now, 69 with each busy endpoint. It starts
+    /// no network and writes no file
+    #[arg(long, conflicts_with_all = ["status", "control", "to", "export"])]
+    pub(crate) check_bind: bool,
+    /// Write the ready document to FILE when the router is ready (mode
+    /// 0600, one rename): its pid and its start, the digest of the program,
+    /// each guest with its peer and its bound listeners, each network. The
+    /// router writes it again at each change, and removes it at a clean
+    /// stop while it is the file that the router wrote. The start fails
+    /// with exit 78 for a path that is not a regular file of this user with
+    /// one name. It also fails with exit 78 for the config file and for a
+    /// path in the run or state directory. A file that cannot be written
+    /// fails the start with exit 69
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["status", "control", "check", "export"])]
+    pub(crate) ready_file: Option<std::path::PathBuf>,
+    /// The longest time of the start, from the end of the check of the file
+    /// to the ready signals: a start not done then undoes each step and
+    /// exits 75, with the step that waited. Default: no limit
+    #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..=86400))]
+    pub(crate) start_timeout: Option<u64>,
     /// Print the kernel section of the file in another form, and run
     /// nothing. mwan-json: the JSON file of the mwan director (wans and
     /// clients). Exit 78 when the file has no kernel section
@@ -121,6 +144,7 @@ pub(crate) struct RouteArgs {
 
 /// Run the router until a signal or --run-for.
 pub(crate) async fn route(args: RouteArgs) -> Result<()> {
+    std::sync::LazyLock::force(&START);
     if let Some(control) = &args.status {
         return print_status(control, args.json, args.metrics).await;
     }
@@ -137,9 +161,47 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     let Some(path) = &args.config else {
         return Err(anyhow::anyhow!("give --config FILE")).fault(Fault::Usage);
     };
+    // A start gives one line for each failure (P3); the checks keep
+    // their lines.
+    let starting = !(args.check || args.check_bind || args.export.is_some() || args.to.is_some());
+    // The specs of the file, to hide in a line, also when the file does not
+    // load (E21 finding 9). A file that is not YAML gives no spec: its line
+    // gives only the place of the fault, not the text of the parser (E28
+    // finding 9).
+    // The file is read once (a FIFO or a file that changes gives one text):
+    // the specs to hide and the config come from the same bytes.
+    let text = std::fs::read_to_string(path).with_context(|| path.display().to_string());
+    let raw_specs = match &text {
+        Ok(text) => raw_specs(text),
+        Err(_) => Some(Vec::new()),
+    };
+    let config_fault = |e: anyhow::Error| -> anyhow::Error {
+        let text = format!("{e:#}");
+        let detail = match &raw_specs {
+            Some(_) => text.clone(),
+            None => yaml_fault(&text),
+        };
+        match starting {
+            true => StartFailure::new(
+                Stage::Config,
+                format!("file:{}", path.display()),
+                match text.contains("not included in this build") {
+                    true => reason::UNSUPPORTED,
+                    false => reason::INVALID,
+                },
+                podnet::exit::CONFIG,
+                &detail,
+                raw_specs.as_deref().unwrap_or_default(),
+            )
+            .into_error(),
+            false => podnet::exit::fault(Fault::Config, e),
+        }
+    };
     // GitHub #747: a file that cannot be read or used is a configuration
     // fault (78), as in each command with --config.
-    let config = podnet::router::load(path).fault(Fault::Config)?;
+    let config = text
+        .and_then(|text| podnet::router::parse(&text).with_context(|| path.display().to_string()))
+        .map_err(config_fault)?;
     if args.export.is_some() {
         let Some(section) = &config.kernel else {
             return Err(anyhow::anyhow!(
@@ -154,13 +216,20 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     }
     // GitHub #832, #833: build the router of the file with no dial, before
     // --check answers and before the start. A spec, a group, a door or a
-    // guest that the start refuses is a configuration fault (78), with its
-    // key.
-    let dry = podnet::router::Router::plan(&config).fault(Fault::Config)?;
+    // guest that the start refuses (also a feature that this build does not
+    // hold) is a configuration fault (78), with its key.
+    let hidden: Vec<String> = config.networks.values().cloned().collect();
+    let dry = podnet::router::Router::plan(&config).map_err(|e| match starting {
+        true => config_fault(anyhow::anyhow!(podnet::router::life::fail::clean(
+            &format!("{e:#}"),
+            &hidden
+        ))),
+        false => config_fault(e),
+    })?;
     if let Some(to) = &args.to {
         return check_target(&dry, to, args.door);
     }
-    if args.check {
+    if args.check || args.check_bind {
         println!(
             "podnet: route  {}: {} networks, {} groups, {} doors",
             path.display(),
@@ -181,98 +250,134 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         for row in podnet::networks::tailscale_rows(&config.networks).await {
             println!("podnet: route  tailnet {row}");
         }
+        if args.check_bind {
+            return check_bind(&config, args.ready_file.as_deref(), path);
+        }
         return Ok(());
     }
     drop(dry);
-    let router = Arc::new(podnet::router::Router::up(&config).await?);
-    let mut servers = tokio::task::JoinSet::new();
-    router.open_doors(args.detach.replace).await?;
-    router.open_guests(args.detach.replace)?;
-    if let Some(control) = &config.control {
-        let Ok(ProxyListen::Unix(path)) = ProxyListen::parse(control) else {
-            return Err(anyhow::anyhow!("control: give unix:/PATH")).fault(Fault::Usage);
-        };
-        podnet::net::claim_socket_path(&path, args.detach.replace)?;
-        let listener = podnet_netns::listen::bind_private(&path)
-            .with_context(|| format!("control unix:{}", path.display()))
-            .map_err(podnet::net::bind_fault_unix(&path))?;
-        println!("podnet: route  control unix:{}", path.display());
-        servers.spawn(router.clone().serve_control(listener));
-    }
-    let kernel = apply_kernel(&config)?;
-    let watch = watch_kernel(&config, kernel.as_ref()).await?;
-    podnet::detach::ready(with_listens(router.status()));
-    let probing = router.clone();
-    let ended = tokio::select! {
-        _ = sleep_or_signal(args.run_for) => Ok(()),
-        _ = probing.probe_forever() => Ok(()),
-        failed = watch => failed.context("kernel probe"),
-        Some(ended) = servers.join_next() => ended.context("a server stopped")?,
-        failed = router.door_failure() => Err(failed),
+    // P8: the binary reads the variable; the router gets the address.
+    let notify = std::env::var("NOTIFY_SOCKET")
+        .ok()
+        .and_then(|v| podnet::router::life::notify::Notify::parse(&v));
+    // P4: the deadline of --start-timeout starts here, after the file is
+    // read and checked (E28 finding 6); the stop request of the signals
+    // covers the whole start.
+    let start_timeout = args.start_timeout.map(std::time::Duration::from_secs);
+    // A test hook: the writer of the ready file waits this long after the
+    // commit point, before its rename (a write that does not end).
+    let stall = std::env::var("PODNET_TEST_READY_STALL_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok());
+    // tokio takes the stop signals first; then the stop action of the
+    // watchdog joins them (signal-hook-registry runs both), so the default
+    // action of a signal is never the watchdog's alone (E50).
+    let cancel = crate::cli::signals::stop_request();
+    podnet::router::life::watchdog::install(crate::cli::signals::takes_hangup());
+    let opts = podnet::router::life::start::Options {
+        config: Some(path.clone()),
+        replace: args.detach.replace,
+        ready_file: args.ready_file.clone(),
+        start_timeout,
+        deadline: None,
+        cancel: Some(cancel),
+        started: podnet::trust::unix_secs(*START),
+        notify,
+        watchdog: true,
+        after_commit: stall.map(|ms| {
+            std::sync::Arc::new(move |_: &podnet::router::Router| {
+                std::thread::sleep(std::time::Duration::from_millis(ms))
+            }) as std::sync::Arc<dyn Fn(&podnet::router::Router) + Send + Sync>
+        }),
+        ..Default::default()
     };
-    if let Some(plan) = kernel {
-        if let Err(e) = podnet::router::kernel::remove(&plan) {
-            eprintln!("podnet: route  kernel: {e:#}");
-        }
-    }
+    let started =
+        podnet::router::life::start::start(&config, opts, podnet::router::control::registry())
+            .await;
+    let mut running = match started {
+        Ok(running) => running,
+        // A stop signal before the commit: a clean stop.
+        Err(f) if f.reason == reason::STOPPED => return Ok(()),
+        Err(f) => return Err(f.into_error()),
+    };
+    let ended = running.wait(sleep_or_signal(args.run_for)).await;
+    running.stop().await;
     ended
 }
 
-/// Write the kernel mode of the file (T-119), if it has one.
-fn apply_kernel(config: &podnet::router::Config) -> Result<Option<podnet::router::kernel::Plan>> {
-    use podnet::router::kernel;
-    let Some(section) = &config.kernel else {
-        return Ok(None);
-    };
-    let plan = kernel::Plan::new(section).fault(Fault::Config)?;
-    kernel::apply(&plan, None).fault(Fault::Unavailable)?;
-    println!(
-        "podnet: route  kernel  {} WANs, aggregate table {}",
-        plan.wans.len(),
-        plan.aggregate
-    );
-    let g = plan.guard;
-    let on = |b: bool| if b { "on" } else { "off" };
-    println!(
-        "podnet: route  kernel  masquerade {}, mss clamp {}, kill switch {}, rp_filter 0 {}",
-        on(g.masquerade),
-        on(g.mss_clamp),
-        on(g.kill_switch),
-        on(g.rp_filter)
-    );
-    Ok(Some(plan))
+/// The time of the start of the command.
+static START: std::sync::LazyLock<std::time::SystemTime> =
+    std::sync::LazyLock::new(std::time::SystemTime::now);
+
+/// The network specs of the text of the file, read as YAML with no check:
+/// the words to hide in the line of a file that does not load. `None` for
+/// a text that is not YAML: it can hold a secret at any place.
+fn raw_specs(text: &str) -> Option<Vec<String>> {
+    let doc = podnet_core::yaml::parse(text).ok()?;
+    Some(
+        doc["networks"]
+            .as_object()
+            .map(|m| {
+                m.values()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    )
 }
 
-/// The probe of the WANs of the kernel mode (T-120): with a `health`
-/// section, each WAN that fails its probe leaves the aggregate route. With
-/// no `health` section, or no kernel section, it never ends.
-async fn watch_kernel(
-    config: &podnet::router::Config,
-    plan: Option<&podnet::router::kernel::Plan>,
-) -> Result<impl std::future::Future<Output = Result<()>>> {
-    use podnet::router::kernel::watch;
-    let start = match (plan, &config.health) {
-        (Some(plan), Some(health)) => {
-            let target = watch::resolve_target(&health.target)
-                .await
-                .fault(Fault::Config)?;
-            let thresholds = health.thresholds().fault(Fault::Config)?;
-            let probe =
-                watch::Watch::new(plan.clone(), target, thresholds).fault(Fault::Unavailable)?;
-            println!(
-                "podnet: route  kernel  probe {target} through each WAN, each {} s",
-                thresholds.interval.as_secs()
-            );
-            Some(probe)
-        }
-        _ => None,
+/// The text of a file that is not YAML: only the place of the fault
+/// (`line N column M`), never a part of the file.
+fn yaml_fault(text: &str) -> String {
+    let number_after = |word: &str| -> Option<String> {
+        let at = text.find(word)? + word.len();
+        let digits: String = text[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        (!digits.is_empty()).then_some(digits)
     };
-    Ok(async move {
-        match start {
-            Some(probe) => probe.run().await,
-            None => std::future::pending().await,
+    match (number_after("line "), number_after("column ")) {
+        (Some(l), Some(c)) => format!("the file is not valid YAML (line {l} column {c})"),
+        (Some(l), None) => format!("the file is not valid YAML (line {l})"),
+        _ => "the file is not valid YAML".to_string(),
+    }
+}
+
+/// `route --check-bind` (P9): one line for each endpoint; exit 69 when
+/// one is busy.
+fn check_bind(
+    config: &podnet::router::Config,
+    ready: Option<&std::path::Path>,
+    file: &std::path::Path,
+) -> Result<()> {
+    let rows = podnet::router::life::check::check_bind(config, ready, Some(file));
+    let mut busy = 0;
+    for row in &rows {
+        match &row.busy {
+            None => println!(
+                "podnet: route  check-bind {} {}: free",
+                row.stage.word(),
+                row.endpoint
+            ),
+            Some(why) => {
+                busy += 1;
+                println!(
+                    "podnet: route  check-bind {} {}: busy: {why}",
+                    row.stage.word(),
+                    row.endpoint
+                );
+            }
         }
-    })
+    }
+    match busy {
+        0 => Ok(()),
+        n => Err(anyhow::anyhow!(
+            "--check-bind: {n} of {} endpoints are busy",
+            rows.len()
+        ))
+        .fault(Fault::Unavailable),
+    }
 }
 
 /// `route --check --to HOST:PORT` (T-177): the choice of each door, with the
@@ -528,39 +633,5 @@ fn split_text(split: &serde_json::Value) -> String {
             split["fallbacks"]
         ),
         _ => "off".to_string(),
-    }
-}
-
-/// The status document with `listen` (the first door) and `listens` (each
-/// door), as the other detached commands give them (GitHub #641).
-fn with_listens(mut doc: serde_json::Value) -> serde_json::Value {
-    let listens: Vec<serde_json::Value> = doc["doors"]
-        .as_array()
-        .map(|doors| doors.iter().map(|d| d["listen"].clone()).collect())
-        .unwrap_or_default();
-    if let Some(object) = doc.as_object_mut() {
-        let first = listens.first().cloned().unwrap_or_default();
-        object.insert("listen".into(), first);
-        object.insert("listens".into(), listens.into());
-    }
-    doc
-}
-
-#[cfg(test)]
-mod tests {
-    // GitHub #641: the ready document of route gives listen and listens.
-    #[test]
-    fn the_ready_document_names_the_doors() {
-        let doc = super::with_listens(serde_json::json!({
-            "doors": [{"listen": "tcp://127.0.0.1:1090"}, {"listen": "unix:/tmp/d.sock"}],
-        }));
-        assert_eq!(doc["listen"], "tcp://127.0.0.1:1090");
-        assert_eq!(
-            doc["listens"],
-            serde_json::json!(["tcp://127.0.0.1:1090", "unix:/tmp/d.sock"])
-        );
-        let none = super::with_listens(serde_json::json!({"doors": []}));
-        assert!(none["listen"].is_null());
-        assert_eq!(none["listens"], serde_json::json!([]));
     }
 }

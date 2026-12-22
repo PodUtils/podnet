@@ -29,6 +29,10 @@ pub fn destination_of(command: &str) -> Option<&'static str> {
 /// COMMAND`): a step names only a flag or an argument of that command.
 pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
     let mut line = format!("podnet: {}", clean(&mask(&chain_text(err))));
+    // P3: the failure of a route start is one line, with no hint after it.
+    if crate::exit::is_whole(err) {
+        return line;
+    }
     if let Some(stop) = crate::policy::refusal_in(err) {
         // GitHub #727: a refusal of the policy comes before any connect.
         line.push_str(&format!("\npodnet: {}", stop.hint()));

@@ -31,6 +31,13 @@ use client::warp_client;
 pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
     // Issue 111: a bad PODNET_WARP_TCP_BURST fails before any network wait.
     podnet::warp::check_tcp_burst()?;
+    podnet::warp::check_tcp_buffer()?;
+    // E13 finding 8: `--lanes` goes first; the variable is checked only
+    // when no flag gives the count (exit 78 on a bad value).
+    if let Some(lanes) = args.lanes {
+        podnet::warp::ip::set_lanes(lanes);
+    }
+    podnet::warp::check_lanes()?;
     // Issue 134: the congestion controller of the stack.
     if let Some(cc) = &args.cc {
         podnet::warp::ip::set_cc(podnet::warp::ip::parse_cc(cc)?);

@@ -167,8 +167,39 @@ impl Dial for Resolving {
         true
     }
 
+    fn carries_udp(&self) -> bool {
+        self.inner.carries_udp()
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         self.inner.datagrams()
+    }
+
+    /// A UDP flow to a name: the name resolves through the upstream, and
+    /// each address goes through the guard of a guest flow, as for TCP; a
+    /// network whose far end resolves names gets the name. The socket opens
+    /// before the lookup (`guard::socket_first`): a way with no UDP sends
+    /// no query.
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move {
+            let Target::Name { host, port } = target else {
+                return self.inner.datagrams_to(target).await;
+            };
+            if self.inner.names_inside() {
+                return self.inner.datagrams_to(target).await;
+            }
+            let socket = super::guest::guard::socket_first(&*self.inner).await?;
+            let ips = self.lookup(host, Instant::now() + QUERY_LIMIT).await?;
+            let ips = super::guest::guard::check_far(host, *port, ips)?;
+            let addrs: Vec<std::net::SocketAddr> = ips
+                .into_iter()
+                .map(|ip| std::net::SocketAddr::new(ip, *port))
+                .collect();
+            Ok((socket, addrs))
+        })
     }
 }
 

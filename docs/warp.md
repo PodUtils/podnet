@@ -220,6 +220,15 @@ else (in a router with `state_dir`) in `state_dir/NETWORK/warp.json`, else in th
 others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WARP_TCP_BURST` and
 `PODNET_WARP_NO_CHECK`.
 
+A name of a flow of a `warp` network is resolved inside the tunnel, at Cloudflare's resolver (`1.1.1.1`, `1.0.0.1`
+and the IPv6 resolvers, the families of the device only). The A and the AAAA question go at the same time, each over
+UDP first with a random ID, and over TCP when UDP gives no usable answer in 1.2 s (at most half of the time that is
+left) or a truncated answer. Each resolver has its share of the time of the lookup (5 s). The answers stay in a cache
+of the device for their TTL, at most 300 s; an answer with no address of a family stays for the negative TTL of its SOA
+record. The cache answers a lookup only when it knows each family of the device. Two devices, or two networks of a
+router, do not share a cache. A UDP flow of a router guest to a name (`dns: fake`) uses the same lookup and cache, and
+goes to the first address that the policy of the guest lets go ([router.md](router.md)).
+
 ## Transports and carriers
 
 * `--fragment-client-hello [off|record|sni]` (default `off`; a flag of `podnet warp`, before or after the subcommand; `PODNET_WARP_FRAGMENT`):
@@ -468,6 +477,21 @@ others). It reads the variables `PODNET_WARP_API`, `PODNET_WARP_CC`, `PODNET_WAR
   first door that answers as a command: `podnet warp up --masque-endpoint IP:PORT`. The flag is an option of each
   subcommand of `podnet warp` (for example `warp proxy`, `warp run`, `warp tun`, `warp probe`, `warp status`), not of `podnet warp`
   alone.
+* `--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry): the number of parallel
+  MASQUE sessions of the device that carry new TCP flows, 1 to 16 (default 1). The first session opens before the
+  command serves; the others open in the background. A new flow goes to the session with the fewest flows. A flow stays
+  on its session: one flow does not get faster. Each session takes its own relay budget. A carrier (`warp:tor=`,
+  `--carry`) takes one session. Each session gets a check of its data path every 30 s (one DNS answer through the
+  session; also with one session). The check keeps an idle session open at the front door of the relay. A failed check
+  counts only when another session passes its check at that time, or when the session is suspect after a failure of
+  the session itself. Two counted failures close the session, and a new session takes its place.
+  `PODNET_WARP_NO_CHECK` stops these checks.
+* Each new session, the first included, takes flows only when the trace of `1.1.1.1` through it says `warp=on` or
+  `warp=plus` (8 s). `warp=off`, no `warp=` field, a failed trace and no answer close the session; podnet tries again.
+  `PODNET_WARP_EXIT_CHECK=off` removes this check, for a host where the trace cannot pass the exit: the session then
+  takes flows with no proof of its exit, and podnet writes a warning. `PODNET_WARP_NO_CHECK` does not remove it.
+* `PODNET_WARP_TCP_BUFFER` (64K to 16M): the send and the receive buffer of each TCP connection of the userspace
+  stack, for a measurement. The default is 512 KiB.
 * `--resolver SPEC` (repeatable; `PODNET_WARP_RESOLVERS`): the resolver of the DNS inside the tunnel, in
   place of `1.1.1.1:53`. `SPEC` is `IP[:PORT]` (UDP) or `tls://IP[:PORT][#NAME]` (DNS over TLS, port 853;
   the certificate must have `NAME`, or the IP address). The first resolver that answers wins.

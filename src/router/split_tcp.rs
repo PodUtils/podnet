@@ -436,6 +436,17 @@ impl Dial for TcpSplit {
         })
     }
 
+    fn carries_udp(&self) -> bool {
+        self.group.carries_udp()
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        self.group.datagrams_to(target)
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         self.group.datagrams()
     }
@@ -471,10 +482,25 @@ impl Dial for Half {
         })
     }
 
+    fn carries_udp(&self) -> bool {
+        self.group.members()[self.index].way.dial.carries_udp()
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(async move {
             let member = &self.group.members()[self.index];
             Ok(member.metered(member.way.dial.datagrams().await?))
+        })
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move {
+            let member = &self.group.members()[self.index];
+            let (socket, addrs) = member.way.dial.datagrams_to(target).await?;
+            Ok((member.metered(socket), addrs))
         })
     }
 }

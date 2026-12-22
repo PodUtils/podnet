@@ -40,6 +40,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use pod_relay::cache::Cache;
+use pod_relay::rank_path::PathNote;
 use pod_relay::relay::{LiveList, RelayList};
 use pod_relay::{Context, Names, Settings};
 
@@ -51,6 +52,10 @@ pub use budget::{
 };
 
 mod budget;
+pub(crate) mod observe;
+pub(crate) mod sample;
+pub(crate) mod writer;
+pub use sample::confirm_at_stop_within;
 
 pub use crate::services::default_relay;
 pub use pod_relay::RelayBudget;
@@ -108,9 +113,13 @@ fn context_in(cache: Cache) -> Context {
         format!("podnet/{}", env!("CARGO_PKG_VERSION")),
     )
     .with_records(crate::egress::resolver());
+    // The choice of proxy is read once for the process (`egress::way`), the
+    // dial takes it, and `proxy_of` gives it for port 443: an open proves
+    // the egress of a relay on port 443 (T-869).
     Context::new(way, cache)
         .with_settings(settings(None, false))
         .with_proxy_of(Arc::new(|host| crate::egress::proxy_for(host, 443)))
+        .with_fixed_proxy(Some(443))
 }
 
 /// podnet's settings of the relay client: the token that the user gave,
@@ -128,6 +137,9 @@ fn settings(token: Option<String>, prefer_split: bool) -> Settings {
         token,
         session_budget: session_budget(),
         prefer_split,
+        // A host of the pool whose recent opens are much faster goes before
+        // a proven or a preferred host that is slow from here (T-869).
+        adaptive_order: true,
         names,
         ..Settings::default()
     }
@@ -354,6 +366,18 @@ impl Relay {
     /// (`pod-relay`). The open takes at most `timeout`, and not less than
     /// the time of one step of `pod-relay` (a mint, an upgrade).
     pub async fn connect(&self, target: SocketAddr, timeout: Duration) -> Result<BoxedIo> {
+        self.connect_noted(target, timeout).await.map(|(io, _)| io)
+    }
+
+    /// [`Relay::connect`], and the note of the stream for the order of the
+    /// relay hosts by the data path (T-869): the host and the egress that
+    /// the connection took, as `pod-relay` proved it; none for no proxy or
+    /// an egress that changed during the open.
+    pub(crate) async fn connect_noted(
+        &self,
+        target: SocketAddr,
+        timeout: Duration,
+    ) -> Result<(BoxedIo, Option<PathNote>)> {
         if target.is_ipv6() {
             bail!("the relay has no IPv6 egress; {target} is IPv6");
         }
@@ -392,7 +416,16 @@ impl Relay {
             .map_err(|failure| {
                 anyhow::anyhow!("the relay {url}: {}", said_once(&failure.lines(&shown)))
             })?;
-        Ok(Box::new(opened.io))
+        // The pool URL does not name the host that carries the session.
+        tracing::info!(
+            relay = %url,
+            host = %pod_relay::token::relay_name(&opened.relay),
+            transport = ?opened.transport,
+            "the relay session opened"
+        );
+        let name = pod_relay::token::relay_name(&opened.relay);
+        let note = PathNote::of_open(&self.ctx.cache, &name, opened.egress.as_deref());
+        Ok((Box::new(opened.io), note))
     }
 }
 

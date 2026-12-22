@@ -249,4 +249,9 @@ impl Dial for Labeled {
     fn names_inside(&self) -> bool {
         self.inner.names_inside()
     }
+
+    /// A road carries TCP alone.
+    fn carries_udp(&self) -> bool {
+        false
+    }
 }

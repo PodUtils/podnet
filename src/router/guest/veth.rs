@@ -176,6 +176,13 @@ impl Frames {
                 return Take::Drop;
             }
         }
+        // An IPv4 packet to a broadcast or multicast MAC address is dropped:
+        // the router routes no broadcast, and it answers no such packet (no
+        // RST, no ICMP; RFC 1122, 3.2.2).
+        if frame.len() >= ETH_HEADER && frame[12..14] == ETH_P_IP.to_be_bytes() && frame[0] & 1 == 1
+        {
+            return Take::Drop;
+        }
         // The common frame, an IPv4 packet to the gateway, with one copy
         // (the rules of `take_frame`, which the other frames take).
         if frame.len() >= ETH_HEADER + 20
@@ -183,7 +190,7 @@ impl Frames {
             && frame[12..14] == ETH_P_IP.to_be_bytes()
             && frame[ETH_HEADER] >> 4 == 4
             && frame[6..12] != GATEWAY_MAC
-            && (frame[0..6] == GATEWAY_MAC || frame[0..6] == [0xff; 6])
+            && frame[0..6] == GATEWAY_MAC
         {
             let total = usize::from(u16::from_be_bytes([frame[16], frame[17]]));
             if total < 20 || total > frame.len() - ETH_HEADER || total > out.len() {

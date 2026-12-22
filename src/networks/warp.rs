@@ -21,18 +21,19 @@
 //! the session must say that WARP is on.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use pod_warp::live::{Connect, Live, LiveSettings, WAIT_FOR_NEW};
+use pod_warp::live::LiveSettings;
 use tokio::time::Instant;
 
 use super::secret::{self, Get};
 use crate::network::{
-    failed, BoxFuture, Caps, Class, Connected, Ctx, Datagrams, Dial, EgressCheck, Failure, Link,
-    Network, ProbeResult, Stage, Target, Way,
+    failed, BoxFuture, Caps, Class, Ctx, Dial, EgressCheck, Failure, Link, Network, ProbeResult,
+    Stage, Way,
 };
 use crate::warp::exit::Exit;
+use crate::warp::pool::{OneLane, PoolSettings};
 use crate::warp::WarpStack;
 
 /// Optional outer carrier configured in a `warp:` network spec.
@@ -44,14 +45,16 @@ pub enum Carrier {
     CfAccess(Vec<String>),
 }
 
-/// What a spec `warp`, `warp:identity=FILE`, `warp:tor=MODE`, or
-/// `warp:cfaccess=HOST[,HOST...]` names.
+/// What a spec `warp`, `warp:identity=FILE`, `warp:lanes=N`,
+/// `warp:tor=MODE`, or `warp:cfaccess=HOST[,HOST...]` names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spec {
     /// The identity file of the spec, if any.
     pub identity: Option<PathBuf>,
     /// Optional outer carrier for API registration and MASQUE dial.
     pub carrier: Option<Carrier>,
+    /// Explicit parallel lane count (`1`..=`16`); `None` uses the default.
+    pub lanes: Option<usize>,
 }
 
 /// True for the forms of this network.
@@ -114,6 +117,13 @@ pub fn parse(spec: &str) -> Result<Spec, Failure> {
                     .map_err(|_| usage("tor= takes auto, webtunnel or meek"))?;
                 out.carrier = Some(Carrier::Tor(transport));
             }
+            "lanes" => {
+                if out.lanes.is_some() {
+                    return Err(usage("lanes= is given more than once"));
+                }
+                let n = crate::warp::pool::parse_lanes(&value).map_err(|why| usage(&why))?;
+                out.lanes = Some(n);
+            }
             "cfaccess" => {
                 if value.is_empty() {
                     return Err(usage("give one or more tunnel hosts for cfaccess="));
@@ -146,6 +156,9 @@ impl Spec {
             Some(Carrier::Tor(transport)) => parts.push(format!("tor={}", transport.as_str())),
             Some(Carrier::CfAccess(hosts)) => parts.push(format!("cfaccess={}", hosts.join(","))),
             None => {}
+        }
+        if let Some(lanes) = self.lanes {
+            parts.push(format!("lanes={lanes}"));
         }
         if parts.is_empty() {
             "warp".into()
@@ -337,7 +350,8 @@ impl WarpNetwork {
     }
 
     /// The network over another source and other settings of the sessions
-    /// (the tests).
+    /// (the tests). The lane count comes from the same rules as in
+    /// [`WarpNetwork::new`].
     #[cfg(test)]
     pub fn with_source(spec: Spec, source: Arc<dyn Source>, live: LiveSettings) -> WarpNetwork {
         WarpNetwork { spec, source, live }
@@ -397,44 +411,38 @@ impl WarpNetwork {
     async fn link(&self, mut device: Box<dyn Device>, path: Option<&Path>) -> anyhow::Result<Link> {
         let first = self.first(&mut device, path).await?;
         let device: Arc<dyn Device> = Arc::from(device);
-        let last = Arc::new(Mutex::new(None::<(Class, String)>));
-        let connect: Connect<WarpStack> = {
-            let last = last.clone();
+        let lanes = lanes_of(&self.spec)?;
+        let mut settings = PoolSettings::new(lanes, self.live.clone());
+        // The pools of one identity file share one permit of extra handshakes.
+        settings.device = path.map(|p| format!("identity:{}", p.display()));
+        if crate::warp::pool::exit_check_on()? {
+            let source = self.source.clone();
+            settings.verify = Some(crate::warp::pool::exit_check(move |stack| {
+                let source = source.clone();
+                async move { source.trace(&*stack).await }
+            }));
+        }
+        // Each failure keeps its class (`Refused` for the TLS alert
+        // `access_denied`): the pool keeps it for the generation of its lane.
+        let pool = crate::warp::WarpPool::open(first, settings, move |_lane| {
+            let device = device.clone();
             Box::new(move || {
-                let (device, last) = (device.clone(), last.clone());
-                Box::pin(async move {
-                    match device.connect().await {
-                        Ok(net) => {
-                            *lock(&last) = None;
-                            Ok(net)
-                        }
-                        Err(err) => {
-                            let failure = failure_of(&err);
-                            *lock(&last) = Some((failure.class, failure.chain()));
-                            Err(failure)
-                        }
-                    }
-                })
+                let device = device.clone();
+                Box::pin(async move { device.connect().await.map_err(|err| failure_of(&err)) })
             })
-        };
-        let live = Live::start(first, connect, &self.live);
-        let dial = Arc::new(LiveDial {
-            live: live.clone(),
-            last,
-        });
+        })
+        .await?;
+        let dial = Arc::new(pool.clone());
         let status = serde_json::json!({
             "scheme": "warp",
             "spec": self.spec.label(),
             "identity": path.map(|p| p.display().to_string()),
+            "lanes": pool.target_lanes(),
         });
-        let ends = live.clone();
+        let ends = pool;
         let close: crate::network::Close = Box::new(move || {
             Box::pin(async move {
-                let current = ends.get_within(Duration::ZERO).await;
-                drop(ends);
-                if let Ok(net) = current {
-                    net.close("the link of the network ends");
-                }
+                ends.close("the link of the network ends").await;
             })
         });
         Ok(Link::new(Some(Way::destination(dial)))
@@ -443,8 +451,16 @@ impl WarpNetwork {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+/// The lane count of `spec`: Tor keeps one lane unless the spec gives a
+/// count; another carrier keeps one lane unless the spec, `--lanes` or the
+/// variable gives one. A bad count is a `Config` failure.
+pub(crate) fn lanes_of(spec: &Spec) -> Result<usize, Failure> {
+    let one = match &spec.carrier {
+        Some(Carrier::Tor(_)) => OneLane::Always,
+        Some(Carrier::CfAccess(_)) => OneLane::UnlessSet,
+        None => OneLane::No,
+    };
+    crate::warp::pool::lanes_for(spec.lanes, one)
 }
 
 /// The failure in the chain of `err`, else `Unavailable` at the WARP stage.
@@ -491,6 +507,7 @@ impl Network for WarpNetwork {
     fn up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             self.refuse_below(ctx)?;
+            crate::warp::ip::check_stack()?;
             if matches!(self.spec.carrier, Some(Carrier::Tor(_))) && !super::tor::ENABLED {
                 return Err(Failure::new(
                     Stage::Connect,
@@ -524,6 +541,7 @@ impl Network for WarpNetwork {
     fn rotate<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             self.refuse_below(ctx)?;
+            crate::warp::ip::check_stack()?;
             if matches!(self.spec.carrier, Some(Carrier::Tor(_))) && !super::tor::ENABLED {
                 return Err(Failure::new(
                     Stage::Connect,
@@ -575,74 +593,5 @@ impl Network for WarpNetwork {
                 }
             })
         }))
-    }
-}
-
-/// The way of a WARP link: the session of now, which `Live` replaces when it
-/// closes.
-struct LiveDial {
-    live: Arc<Live<WarpStack>>,
-    /// The class and the text of the last failure to open a session.
-    last: Arc<Mutex<Option<(Class, String)>>>,
-}
-
-impl LiveDial {
-    /// The session of now. While none is open, the failure of the last try
-    /// to open one, when the edge refused the credential (the probe reads
-    /// it as `AuthExpired`).
-    async fn session(&self, deadline: Instant) -> Result<Arc<WarpStack>, Failure> {
-        let limit = deadline
-            .saturating_duration_since(Instant::now())
-            .min(WAIT_FOR_NEW);
-        match self.live.get_within(limit).await {
-            Ok(net) => Ok(net),
-            Err(err) => match lock(&self.last).clone() {
-                Some((class, text)) if matches!(class, Class::Refused | Class::Revoked) => {
-                    Err(Failure::new(Stage::Warp, class, text))
-                }
-                _ => Err(err),
-            },
-        }
-    }
-}
-
-impl Dial for LiveDial {
-    fn label(&self) -> String {
-        "WARP".into()
-    }
-
-    fn dial<'a>(
-        &'a self,
-        target: &'a Target,
-        deadline: Instant,
-    ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(async move { self.session(deadline).await?.dial(target, deadline).await })
-    }
-
-    fn dial_addrs<'a>(
-        &'a self,
-        host: &'a str,
-        addrs: &'a [std::net::SocketAddr],
-        deadline: Instant,
-    ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(async move {
-            self.session(deadline)
-                .await?
-                .dial_addrs(host, addrs, deadline)
-                .await
-        })
-    }
-
-    fn names_inside(&self) -> bool {
-        true
-    }
-
-    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move {
-            self.session(Instant::now() + WAIT_FOR_NEW)
-                .await?
-                .datagrams()
-                .await
-        })
     }
 }

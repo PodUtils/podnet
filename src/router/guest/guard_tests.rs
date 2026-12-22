@@ -3,15 +3,17 @@
 //! the guest; a network whose far end resolves names gets the name.
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use podnet_netns::dns;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use super::guard::{resolves, Guard, Resolves};
+use super::guard::{resolves, wrap, Guard, Resolves};
 use super::kit::*;
 use super::policy::{GuestNets, Keys, Policy};
+use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target};
+use crate::router::resolving::Resolving;
 
 /// Where each form of a network resolves a name.
 #[test]
@@ -155,4 +157,132 @@ async fn guest_guard_on_the_wire_dials_only_a_checked_address() {
     }
     let stats = rig.stats();
     assert_eq!(stats.tcp_refused.load(Ordering::Relaxed), refused);
+}
+
+/// A way for UDP: it says that it carries none (`NoUdp`), it learns that
+/// at the open (`Learns`), or it carries it (`Udp`). It counts its TCP
+/// dials: the lookup of [`Resolving`] goes to its upstream through it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    NoUdp,
+    Learns,
+    Udp,
+}
+
+struct UdpWay {
+    kind: Kind,
+    udp: Arc<Loop>,
+    dials: AtomicUsize,
+}
+
+impl Dial for UdpWay {
+    fn label(&self) -> String {
+        "way".into()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        _: &'a Target,
+        _: tokio::time::Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        self.dials.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async move {
+            Err(Failure::new(
+                Stage::Connect,
+                Class::Unavailable,
+                "no answer",
+            ))
+        })
+    }
+
+    fn carries_udp(&self) -> bool {
+        self.kind != Kind::NoUdp
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        Box::pin(async move {
+            match self.kind {
+                Kind::Udp => Ok(self.udp.clone() as Arc<dyn Datagrams>),
+                _ => Err(Failure::new(
+                    Stage::Connect,
+                    Class::Unsupported,
+                    "way carries no UDP",
+                )),
+            }
+        })
+    }
+}
+
+/// The resolver of the router, with a count of its lookups.
+struct Asked {
+    names: Arc<Names>,
+    count: AtomicUsize,
+}
+
+impl pod_core::Resolve for Asked {
+    fn label(&self) -> String {
+        "asked".into()
+    }
+
+    fn resolve_from<'a>(
+        &'a self,
+        host: &'a str,
+        port: u16,
+        deadline: tokio::time::Instant,
+        after: Option<pod_core::Source>,
+    ) -> BoxFuture<'a, Result<pod_core::Found, Failure>> {
+        self.count.fetch_add(1, Ordering::Relaxed);
+        self.names.resolve_from(host, port, deadline, after)
+    }
+}
+
+/// E38 #3: a UDP flow to a name through a way that carries no UDP (it says
+/// so, or it learns it at the open) fails with `Unsupported` (ICMP code 3)
+/// before a lookup: behind the guard of a network that resolves on this
+/// host, no resolver of the router gets the name; behind the resolver of a
+/// member (`resolvers`), no query goes to its upstream. A way with UDP gets
+/// its lookup.
+#[tokio::test]
+async fn guest_guard_asks_no_resolver_for_a_way_with_no_udp() {
+    let name = Target::new("public.test", 443);
+    for wrapper in ["guard", "resolving"] {
+        for kind in [Kind::NoUdp, Kind::Learns, Kind::Udp] {
+            let inner = Arc::new(UdpWay {
+                kind,
+                udp: Loop::new(true),
+                dials: AtomicUsize::new(0),
+            });
+            let way: Arc<dyn Dial> = match wrapper {
+                "guard" => wrap("direct", inner.clone()),
+                _ => Arc::new(Resolving::new(
+                    inner.clone(),
+                    "192.0.2.53:53".parse().unwrap(),
+                )),
+            };
+            let asked = Arc::new(Asked {
+                names: names(),
+                count: AtomicUsize::new(0),
+            });
+            let mut guard = guard("");
+            guard.resolve = asked.clone();
+            let got = guard.scope(way.datagrams_to(&name)).await;
+            let lookups = asked.count.load(Ordering::Relaxed) + inner.dials.load(Ordering::Relaxed);
+            let what = format!("{wrapper}, {kind:?}");
+            match (kind, got) {
+                (Kind::Udp, Ok((_, addrs))) if wrapper == "guard" => {
+                    assert_eq!(addrs, [at("93.184.216.34", 443)], "{what}");
+                    assert_eq!(lookups, 1, "{what}");
+                }
+                (Kind::Udp, Err(e)) if wrapper == "resolving" => {
+                    assert_ne!(e.class, Class::Unsupported, "{what}: {e}");
+                    assert!(lookups >= 1, "{what}: no query to the upstream");
+                }
+                (_, Err(e)) => {
+                    assert_eq!(e.class, Class::Unsupported, "{what}: {e}");
+                    assert_eq!(lookups, 0, "{what}: a lookup");
+                }
+                (_, Ok(_)) => panic!("{what}: a socket"),
+            }
+        }
+    }
 }

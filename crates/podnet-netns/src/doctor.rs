@@ -395,7 +395,8 @@ pub(crate) fn probe_mem_write() -> Probe {
 }
 
 pub(crate) fn doctor(json: bool) -> i32 {
-    let tcp = crate::canrun::tcp_connect_refused();
+    // One connect gives the verdict of the backend and the one of the row.
+    let (tcp, tcp_doctor) = crate::canrun::tcp_connect_verdicts();
     let probes = [
         probe_unshare(libc::CLONE_NEWNET),
         probe_unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET),
@@ -407,8 +408,8 @@ pub(crate) fn doctor(json: bool) -> i32 {
         crate::nfprobe::probe_netfilter(),
         probe_mem_read(),
         probe_veth(),
-        // T-382: a refused TCP connect holds in each namespace.
-        crate::canrun::tcp_row(&tcp),
+        // T-382, T-850: loopback connect probe (also fails on ENETUNREACH).
+        crate::canrun::tcp_row(&tcp_doctor),
         // GitHub #749: the parent writes the id maps of a user namespace.
         crate::canrun::probe_id_maps(),
     ];

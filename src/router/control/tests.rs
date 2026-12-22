@@ -364,7 +364,11 @@ async fn route_control_select_and_interval() {
         assert_eq!(err.code, code, "{method} {route}: {err:?}");
     }
     let plain = Router::plan(
-        &parse(&FILE.replace("health:\n  target: 192.0.2.1:443\n  interval: 5\n", "")).unwrap(),
+        &parse(&FILE.replace(
+            "health:\n  target: 192.0.2.1:443\n  interval: 5\n",
+            "probe: off\n",
+        ))
+        .unwrap(),
     )
     .unwrap();
     let err = plain
@@ -479,8 +483,13 @@ async fn router_health_probes_and_renews_a_warp_member() {
     *world.trace.lock().unwrap() = crate::networks::warp_tests::TRACE_OFF;
     router.probe_round().await;
     assert_eq!(health("w").0, "down", "WARP is off: the wrong egress");
-    // The renew made a new session on the same device.
-    assert_eq!(world.edge.tunnels(), tunnels + 1);
+    // The renew made new sessions on the same device: each one also traces
+    // WARP off, so the pool admits none of them (T-861) and tries again.
+    assert!(
+        world.edge.tunnels() > tunnels,
+        "{} tunnels",
+        world.edge.tunnels()
+    );
     assert_eq!(world.api.devices(), 1);
     assert_eq!(world.api.asked("POST"), posts);
     *world.trace.lock().unwrap() = crate::networks::warp_tests::TRACE_OK;

@@ -71,7 +71,21 @@ impl Router {
         }
         let id = self.live.insert(&door);
         let opened = super::live::bind(&door.listen, door.door.clone(), false).await;
-        let (bound, serve) = match opened {
+        let opened = match opened {
+            // The DNS door binds before the door serves (P2). If it fails,
+            // the socket file that this call made goes.
+            Ok(opened) => match self.bind_dns(&door).await {
+                Ok(dns) => Ok((opened, dns)),
+                Err(e) => {
+                    if let ProxyListen::Unix(path) = &door.listen {
+                        super::life::remove_socket_file(path);
+                    }
+                    Err(e)
+                }
+            },
+            Err(e) => Err(e),
+        };
+        let ((bound, serve), dns) = match opened {
             Ok(opened) => opened,
             Err(e) => {
                 self.live.drop_id(id);
@@ -79,8 +93,9 @@ impl Router {
             }
         };
         let mut tasks = vec![self.live.spawn(id, false, serve)];
-        tasks.extend(self.start_dns(id, false, &door));
-        self.live.opened(id, bound.to_string(), tasks);
+        let weak = dns.as_ref().map(|(udp, _)| Arc::downgrade(udp));
+        tasks.extend(self.start_dns(id, false, &door, dns));
+        self.live.opened(id, bound.to_string(), tasks, weak);
         eprintln!("podnet: route  add-door {bound}  via {}", door.label);
         Ok(())
     }
@@ -91,15 +106,19 @@ impl Router {
             .map_err(|e| Answer::new(400, format!("listen: {e}")))?
             .to_string();
         let _one = self.live.ops.lock().await;
-        let entry = self
+        let mut entry = self
             .live
             .take(&parsed)
             .ok_or_else(|| Answer::new(404, format!("{parsed}: no door listens here")))?;
+        // The tasks end before the socket file goes.
+        let halted = super::live::Halted {
+            tasks: std::mem::take(&mut entry.tasks),
+            dns: entry.dns.take().into_iter().collect(),
+        };
+        let until = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+        halted.join(until).await;
         if let Ok(ProxyListen::Unix(path)) = ProxyListen::parse(&parsed) {
-            use std::os::unix::fs::FileTypeExt as _;
-            if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_socket()) {
-                let _ = std::fs::remove_file(&path);
-            }
+            super::life::remove_socket_file(&path);
         }
         eprintln!(
             "podnet: route  remove-door {parsed}  flows {}  bytes {}",
@@ -124,6 +143,8 @@ impl Router {
                 format!("{name}: a network or a group has this name"),
             ));
         }
+        // A network that keeps a state (WARP) writes it under the lock
+        // of its own state file (`warp.json.lock`, see `route-lifecycle.md`).
         let network = self
             .control
             .connect(spec)

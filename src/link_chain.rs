@@ -439,6 +439,11 @@ impl Dial for Over {
         format!("{} over {}", self.label, self.below.label())
     }
 
+    /// A proxy hop carries TCP alone.
+    fn carries_udp(&self) -> bool {
+        false
+    }
+
     fn dial<'a>(
         &'a self,
         target: &'a Target,

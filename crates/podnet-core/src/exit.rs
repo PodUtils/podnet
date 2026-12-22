@@ -148,6 +148,8 @@ pub fn contract_table() -> String {
 pub struct Faulted {
     pub fault: Fault,
     inner: anyhow::Error,
+    /// The text is the whole line of the failure ([`fault_whole`]).
+    whole: bool,
 }
 
 /// The text is the outermost message of the error; the causes come through
@@ -173,7 +175,28 @@ impl Faulted {
 
 /// Give `err` the class `fault`.
 pub fn fault(fault: Fault, err: anyhow::Error) -> anyhow::Error {
-    anyhow::Error::new(Faulted { fault, inner: err })
+    anyhow::Error::new(Faulted {
+        fault,
+        inner: err,
+        whole: false,
+    })
+}
+
+/// [`fault`] for an error whose text is the whole line of the failure: the
+/// line of `main` adds no hint line after it (the start of `podnet
+/// route`).
+pub fn fault_whole(fault: Fault, err: anyhow::Error) -> anyhow::Error {
+    anyhow::Error::new(Faulted {
+        fault,
+        inner: err,
+        whole: true,
+    })
+}
+
+/// Whether the line of `err` is whole ([`fault_whole`]).
+pub fn is_whole(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|e| e.downcast_ref::<Faulted>().is_some_and(|f| f.whole))
 }
 
 /// Extension for `Result`: `.fault(Fault::Config)`.

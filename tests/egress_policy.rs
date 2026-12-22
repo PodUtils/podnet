@@ -5,8 +5,9 @@
 //! destination makes none. The second is a scan of the source tree: every
 //! construct that dials a destination (`TcpStream::connect`,
 //! `egress::dial_addrs`, `TcpSocket::new_*`, `UdpSocket::connect`) must be
-//! preceded by `policy::permit`, and a local bind or a reply may instead
-//! carry `egress-exempt:` with its reason. A self-written exemption does
+//! preceded by `policy::permit`, and a local bind, a reply, or a datagram
+//! into a guest through the userspace stack of the router (no socket of the
+//! host) may instead carry `egress-exempt:` with its reason. A self-written exemption does
 //! not excuse a dial, so the scan cannot be silenced the way the old one
 //! was.
 

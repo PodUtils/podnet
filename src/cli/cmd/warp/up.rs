@@ -429,6 +429,10 @@ fn warp_global_args(args: &WarpArgs) -> Vec<String> {
         argv.push("--session-max-age".into());
         argv.push(secs.to_string());
     }
+    if let Some(lanes) = args.lanes {
+        argv.push("--lanes".into());
+        argv.push(lanes.to_string());
+    }
     if let Some(probe) = args.probe {
         argv.push(podnet::warp::live::probe_arg(probe.into_option()));
     }

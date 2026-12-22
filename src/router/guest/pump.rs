@@ -16,7 +16,7 @@ use tokio::time::MissedTickBehavior;
 
 use super::policy::Policy;
 use super::wire::{Listener, Opened, PacketFd, PACKET_MAX};
-use super::{publish, tcp, udp, RouterGuest};
+use super::{icmp, publish, tcp, udp, RouterGuest};
 
 /// The addresses of a TCP connection of the guest: (source, source port,
 /// destination, destination port).
@@ -38,6 +38,8 @@ pub enum Verdict {
     Syn(SynKey),
     /// A UDP datagram, or its first fragment, for this port.
     Udp(u16),
+    /// An ICMP packet to the gateway: the router answers an echo request.
+    Echo,
     /// Drop the packet.
     Drop,
 }
@@ -52,6 +54,7 @@ pub struct Pump {
     pub(super) tcp: tcp::State,
     pub(super) udp: udp::State,
     pub(super) publish: publish::State,
+    pub(super) icmp: icmp::State,
 }
 
 impl Pump {
@@ -94,22 +97,46 @@ impl Pump {
             tcp: tcp::State::new(),
             udp: udp::State::new(),
             publish: publish::State::new(),
+            icmp: icmp::State::default(),
             guest,
             policy,
         })
     }
 
     /// Serve the wire until it fails.
-    pub async fn run(mut self, opened: Opened) -> Result<()> {
+    pub async fn run(self, opened: Opened) -> Result<()> {
+        self.run_acked(opened, None).await
+    }
+
+    /// [`Pump::run`]; `ack` gets `()` when the published listeners and the
+    /// wire are in the reactor (P1: the router is ready only then).
+    pub async fn run_acked(
+        mut self,
+        opened: Opened,
+        mut ack: Option<tokio::sync::oneshot::Sender<()>>,
+    ) -> Result<()> {
+        let mut served = move || {
+            if let Some(ack) = ack.take() {
+                let _ = ack.send(());
+            }
+        };
+        // The listeners close with the pump.
+        let _closing = Closing(self.guest.clone());
         self.bind_published().await?;
+        let wire = self.guest.wire.to_string();
         match opened {
             Opened::Packets(fd) => {
-                self.session(Arc::new(PacketFd::new(fd)?), None).await?;
+                let io = PacketFd::new(fd)?;
+                served();
+                self.guest.life.attach();
+                self.session(Arc::new(io), None).await?;
                 bail!("the wire {} closed", self.guest.wire)
             }
             Opened::Frames(fd) => {
                 let frames = super::veth::Frames::new(self.guest.net);
                 let io = PacketFd::with_frames(fd, frames)?;
+                served();
+                self.guest.life.attach();
                 self.session(Arc::new(io), None).await?;
                 bail!("the wire {} closed", self.guest.wire)
             }
@@ -119,16 +146,30 @@ impl Pump {
                     Opened::Listener(fd) => Listener::new(fd)?,
                     _ => unreachable!(),
                 };
+                #[cfg(test)]
+                test_hook(&self.guest.wire).await?;
+                served();
                 let mut io = listener.accept().await?;
+                self.guest.life.attach();
                 loop {
-                    // A new connection replaces the old one.
+                    // A new connection replaces the old one (T-868); the
+                    // published flows of the old peer end.
                     io = match self.session(Arc::new(io), Some(&listener)).await {
-                        Ok(Some(next)) => next,
+                        Ok(Some(next)) => {
+                            self.depart();
+                            self.guest.life.replace(&wire);
+                            next
+                        }
                         other => {
-                            if let Err(e) = other {
-                                tracing::debug!(wire = %self.guest.wire, "the guest left: {e}");
-                            }
-                            listener.accept().await?
+                            let why = match other {
+                                Err(e) => e.to_string(),
+                                _ => "it closed the connection".to_string(),
+                            };
+                            self.depart();
+                            self.guest.life.detach(&wire, &why);
+                            let next = listener.accept().await?;
+                            self.guest.life.attach();
+                            next
                         }
                     };
                 }
@@ -143,8 +184,11 @@ impl Pump {
         io: Arc<PacketFd>,
         listener: Option<&Listener>,
     ) -> std::io::Result<Option<PacketFd>> {
+        self.new_peer();
         self.link_out.clear();
         let out = self.link_out.clone();
+        let gate = self.udp.gate();
+        let departed = self.publish.departed.clone();
         // The writer stops with the session, also when `remove-guest`
         // drops the pump at an await (T-633).
         let _writer = Abort({
@@ -156,7 +200,12 @@ impl Pump {
                 resolve.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 loop {
                     let sent = tokio::select! {
-                        packet = out.recv() => io.send(&packet).await,
+                        // A packet of a flow of a peer that left goes nowhere; the gate
+                        // drops a UDP reply of an old peer after a change of peer.
+                        packet = out.recv() => match !publish::of_departed(&departed, &packet) && gate.passes(&packet) {
+                            true => io.send(&packet).await,
+                            false => Ok(()),
+                        },
                         _ = resolve.tick() => io.resolve().await,
                     };
                     if sent.is_err() {
@@ -181,8 +230,16 @@ impl Pump {
                 biased;
                 Some(done) = self.tcp.dials.recv() => self.dial_done(done).await,
                 Some(stream) = self.tcp.accepted.recv() => self.accept(stream),
-                Some((host, to)) = self.publish.rx.recv() => self.published(host, to).await,
+                Some((host, to, gen)) = self.publish.rx.recv() => {
+                    // A connection that an older peer session took closes.
+                    if gen == self.publish.generation() {
+                        self.published(host, to).await;
+                    }
+                }
+                Some(pkt) = self.publish.udp_rx.recv() => self.published_udp(pkt).await,
+                Some(done) = self.udp.done.recv() => self.udp_done(done),
                 _ = tick.tick() => self.housekeeping(),
+                // A new peer takes the wire: the old peer is cut (T-868).
                 next = next_guest(listener) => return next.map(Some),
                 // The stack has no wait for room: a full queue stops the
                 // read, and the guest or the kernel holds the packets.
@@ -208,11 +265,8 @@ impl Pump {
                 self.link_in.push(packet);
             }
             Verdict::Syn(key) => self.syn(key, packet),
-            Verdict::Udp(port) => {
-                if self.ensure_udp(port).await {
-                    self.link_in.push(packet);
-                }
-            }
+            Verdict::Udp(port) => self.deliver_udp(packet, port).await,
+            Verdict::Echo => self.echo(&packet),
         }
     }
 
@@ -242,9 +296,11 @@ impl Pump {
 /// on. The source must be in the net of the guest, and the destination must
 /// be a unicast address outside it: the router does not route a flow back
 /// into the net of the guest. The exceptions are the address of the router
-/// at a port of the policy (the fake-IP DNS, a pinhole). A TCP SYN to the
-/// loopback or the link-local nets goes on, so that the policy refuses it
-/// with a RST at once (T-634); each other packet to them is dropped.
+/// at a port of the policy (the fake-IP DNS, a pinhole), each TCP SYN to the
+/// router (the policy refuses a closed port with a RST), and ICMP to the
+/// router (it answers an echo request). A TCP SYN to the loopback or the
+/// link-local nets goes on, so that the policy refuses it with a RST at once
+/// (T-634); each other packet to them is dropped.
 pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
     if packet.len() < 20 || packet[0] >> 4 != 4 {
         return Verdict::Drop;
@@ -264,7 +320,20 @@ pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
         false => 0,
     };
     let to_router = dst == guest.net.gateway() && policy.at_gateway(packet[9], port);
-    if !guest.net.contains(src) || (guest.net.contains(dst) && !to_router) || !routable {
+    // A guest with no policy keys (`Policy::none`) has no gateway to guard:
+    // its SYN to the router stays dropped.
+    let to_gateway = dst == guest.net.gateway()
+        && match packet[9] {
+            6 => {
+                dst == policy.gateway()
+                    && icmp::answers(&guest.net, src)
+                    && pod_hold::packet::parse_tcp_syn(packet).is_some()
+            }
+            1 => offset == 0,
+            _ => false,
+        };
+    let inside = guest.net.contains(dst) && !to_router && !to_gateway;
+    if !guest.net.contains(src) || inside || !routable {
         return Verdict::Drop;
     }
     match packet[9] {
@@ -273,6 +342,7 @@ pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
             None if local => Verdict::Drop,
             None => Verdict::Pass,
         },
+        1 if to_gateway => Verdict::Echo,
         _ if local => Verdict::Drop,
         17 if offset == 0 && total >= ihl + 8 => {
             Verdict::Udp(u16::from_be_bytes([packet[ihl + 2], packet[ihl + 3]]))
@@ -280,6 +350,31 @@ pub fn screen(guest: &RouterGuest, policy: &Policy, packet: &[u8]) -> Verdict {
         // A later fragment of a datagram: the stack joins it.
         17 if offset != 0 => Verdict::Pass,
         _ => Verdict::Drop,
+    }
+}
+
+/// The faults of the tests, by the name of the socket of a wire: a panic,
+/// an error before the pump serves, a slow start.
+#[cfg(test)]
+async fn test_hook(wire: &super::WireSpec) -> Result<()> {
+    let (super::WireSpec::Unix(p) | super::WireSpec::UnixEth(p)) = wire else {
+        return Ok(());
+    };
+    match p.file_name().and_then(|n| n.to_str()) {
+        Some("panic.sock") => panic!("a test panic of the pump"),
+        Some("fail.sock") => bail!("a test failure before the pump serves"),
+        Some("slow.sock") => tokio::time::sleep(Duration::from_millis(700)).await,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// At the end of the pump, each published listener is closed.
+struct Closing(Arc<RouterGuest>);
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0.life.closed();
     }
 }
 

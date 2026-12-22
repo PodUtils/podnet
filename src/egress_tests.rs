@@ -1,5 +1,7 @@
 //! The tests of `egress.rs`.
 
+use pod_proxy::Environment;
+
 use super::*;
 
 /// podnet's words of a refusal: the status and the reason, and a SOCKS5
@@ -274,5 +276,102 @@ pub(super) fn check_connect_refused_names_the_target() {
             );
             assert_eq!(hop::of(&err), Some(Hop::Proxy), "{cmd} ({status}): {line}");
         }
+    }
+}
+
+/// E19 #3: the way of the process carries UDP only when its settings send
+/// each destination direct (no proxy variable, no tool's file). A proxy, a
+/// proxy with `NO_PROXY` exemptions, a proxy for `http://` alone, a SOCKS
+/// proxy and a variable that cannot be used give no UDP, and no socket of
+/// the system opens. The dialer of the way decides (the same as a dial).
+#[tokio::test]
+async fn process_udp_needs_settings_that_send_each_destination_direct() {
+    type Row = (&'static [(&'static str, &'static str)], bool, &'static str);
+    let rows: &[Row] = &[
+        (&[], true, "no proxy at all"),
+        (
+            &[("HTTPS_PROXY", "http://127.0.0.1:3128")],
+            false,
+            "a proxy",
+        ),
+        (
+            &[("HTTPS_PROXY", "http://127.0.0.1:3128"), ("NO_PROXY", "*")],
+            false,
+            "a proxy with exemptions",
+        ),
+        (
+            &[("HTTP_PROXY", "http://127.0.0.1:3128")],
+            false,
+            "a proxy for http:// alone",
+        ),
+        (
+            &[("ALL_PROXY", "socks5h://127.0.0.1:1080")],
+            false,
+            "a SOCKS proxy",
+        ),
+        (
+            &[("HTTPS_PROXY", "ftp://proxy.invalid:21")],
+            false,
+            "a variable that cannot be used",
+        ),
+    ];
+    for (vars, carries, what) in rows {
+        let vars: std::collections::HashMap<String, String> = vars
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let get = move |name: &str| vars.get(name).map(std::ffi::OsString::from);
+        let tls = crate::trust::context().clone();
+        let dial = process_with(&get, tls, crate::trust::ws_trust());
+        assert_eq!(dial.carries_udp(), *carries, "{what}");
+        match dial.datagrams().await {
+            Ok(_) => assert!(*carries, "{what}: a socket opened"),
+            Err(e) => {
+                assert!(!*carries, "{what}: {e}");
+                assert_eq!(e.class, Class::Unsupported, "{what}");
+                assert!(
+                    e.text().contains("carry no UDP") || e.text().contains("carries no UDP"),
+                    "{what}: {e}"
+                );
+            }
+        }
+    }
+    let proxy = Proxy::parse_trusted("http://127.0.0.1:3128").unwrap();
+    assert!(!egress(Some(proxy)).carries_udp());
+}
+
+/// E25 #1: a proxy variable that the process refuses (a Unix form with a
+/// host) is passed over, but the settings keep it as a proxy that cannot be
+/// used, by the name of the variable and with no value: the way of the
+/// process carries no UDP and opens no socket. The read is the one of the
+/// process (`vars::read`), with the variables of the test.
+#[tokio::test]
+async fn a_refused_proxy_variable_still_means_no_udp() {
+    let spec = "socks5+unix://proxy.host/run/proxy.sock";
+    let rows: [(&str, &[(&str, &str)]); 2] = [
+        ("HTTPS_PROXY", &[("HTTPS_PROXY", spec)]),
+        ("ALL_PROXY", &[("ALL_PROXY", spec), ("NO_PROXY", "*")]),
+    ];
+    for (name, row) in rows {
+        let vars: std::collections::HashMap<String, String> = row
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let get = move |var: &str| vars.get(var).map(std::ffi::OsString::from);
+        let env = super::vars::read(&get);
+        assert!(env.proxy.is_none(), "{name}: the refused value is no proxy");
+        let kept = env
+            .skipped
+            .iter()
+            .find(|s| s.origin == Origin::Variable(name.to_string()))
+            .expect("the refusal is kept");
+        assert!(!kept.value.contains("proxy.host"), "{name}: {}", kept.value);
+        let tls = crate::trust::context().clone();
+        let dial = process_with(&get, tls, crate::trust::ws_trust());
+        assert!(!dial.carries_udp(), "{name}");
+        let Err(e) = dial.datagrams().await else {
+            panic!("{name}: a system UDP socket opened");
+        };
+        assert_eq!(e.class, Class::Unsupported, "{name}: {e}");
     }
 }

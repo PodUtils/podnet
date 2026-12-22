@@ -180,6 +180,12 @@ impl Dial for Rules {
         true
     }
 
+    /// The answer of the default way; true with no default, so that
+    /// [`Dial::datagrams`] gives the refusal of the rules.
+    fn carries_udp(&self) -> bool {
+        self.default.as_ref().is_none_or(|w| w.dial.carries_udp())
+    }
+
     /// The datagrams of the default way. A datagram socket has no target
     /// when it opens, so the rules do not choose its way.
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
@@ -191,6 +197,20 @@ impl Dial for Rules {
                     Class::Policy,
                     "the default of the rules refuses UDP",
                 )),
+            }
+        })
+    }
+
+    /// The flow to `target` through the way that the rules choose for its
+    /// datagrams; a rule that rejects it is a refusal of a policy.
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move {
+            match self.choose_datagram(target) {
+                Choice::Way { way, .. } => way.dial.datagrams_to(target).await,
+                Choice::Refuse { rule } => Err(refusal(target, rule)),
             }
         })
     }

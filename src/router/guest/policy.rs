@@ -2,10 +2,11 @@
 //! each new flow of the guest before a dial:
 //!
 //! 1. A fake address (198.18.0.0/15, the fake-IP DNS of the pods,
-//!    `podnet_netns::fakedns`) goes to its name. An address of the pool
-//!    that this guest did not get from its DNS is refused: a guest cannot
-//!    use the fake addresses of another guest.
-//! 2. A name of `host_gateway` goes to its unix socket at its port only.
+//!    `podnet_netns::fakedns`) goes to its name, for TCP and for UDP. An
+//!    address of the pool that this guest did not get from its DNS is
+//!    refused: a guest cannot use the fake addresses of another guest.
+//! 2. A name of `host_gateway` goes to its unix socket at its port only,
+//!    for TCP only.
 //! 3. The default blocks (the fixed denies of `pod_core::deny::DenyList`,
 //!    with its nets of IPv6 that carry an IPv4 address: each IPv4-mapped
 //!    address and the NAT64 nets) and the nets of the guests of the router
@@ -13,8 +14,8 @@
 //! 4. With `egress: restricted`, a name goes on when `allow_domains` has it,
 //!    and an address when `allow_cidrs` has it. Each other flow is refused.
 //!
-//! A refused TCP flow gets a RST at once; a refused UDP flow drops its
-//! datagrams. The DNS of the guest (each UDP datagram to port 53, with
+//! A refused TCP flow gets a RST at once; a refused UDP flow gets an ICMP
+//! error ([`super::icmp`]). The DNS of the guest (each UDP datagram to port 53, with
 //! `dns: fake`) gets a fake address for a name that the policy lets go,
 //! and NXDOMAIN for another name.
 
@@ -54,6 +55,44 @@ pub fn block_rule(ip: IpAddr) -> Option<String> {
     denies().check_ip(ip).map(str::to_string)
 }
 
+/// The IPv4 addresses that the IPv6 address `ip` can carry:
+/// IPv4-mapped (`::ffff:0:0/96`), IPv4-compatible, NAT64 `64:ff9b::/96`
+/// and 6to4 (`2002::/16`), each with its one layout. A translator of the
+/// local-use net `64:ff9b:1::/48` (RFC 8215) can use each prefix length of
+/// RFC 6052 in it (48, 56, 64 or 96 bits), so an address of that net gives
+/// the IPv4 address of each of these layouts. None for an IPv4 address and
+/// for each other IPv6 address.
+pub fn embedded_v4(ip: IpAddr) -> Vec<Ipv4Addr> {
+    let IpAddr::V6(v6) = ip else {
+        return Vec::new();
+    };
+    if let Some(v4) = v6.to_ipv4_mapped() {
+        return vec![v4];
+    }
+    let bits = u128::from(v6);
+    // The `len` bits of the address from the bit `at` (0: the first bit).
+    let take = |at: u32, len: u32| ((bits >> (128 - at - len)) & ((1u128 << len) - 1)) as u32;
+    let compatible = bits >> 32 == 0 && bits > 1;
+    if compatible || bits >> 32 == 0x0064_ff9b_0000_0000_0000_0000 {
+        return vec![Ipv4Addr::from(take(96, 32))];
+    }
+    if bits >> 80 == 0x0064_ff9b_0001 {
+        // RFC 6052, section 2.2: the bits 64 to 71 (`u`) carry no address.
+        return [
+            (take(48, 16) << 16) | take(72, 16),
+            (take(56, 8) << 24) | take(72, 24),
+            take(72, 32),
+            take(96, 32),
+        ]
+        .map(Ipv4Addr::from)
+        .to_vec();
+    }
+    if bits >> 112 == 0x2002 {
+        return vec![Ipv4Addr::from(take(16, 32))];
+    }
+    Vec::new()
+}
+
 /// The nets of the guests of a router (T-633): a flow of a guest to the
 /// net of a guest is refused, also to a net of another wire.
 #[derive(Default)]
@@ -70,6 +109,15 @@ impl GuestNets {
 
     fn holds(&self, ip: Ipv4Addr) -> bool {
         self.lock().iter().any(|(_, net)| net.contains(ip))
+    }
+
+    /// True when `ip` is the network address or the broadcast address of
+    /// the net of a guest: a directed broadcast gets no ICMP error.
+    pub fn edge(&self, ip: Ipv4Addr) -> bool {
+        self.lock().iter().any(|(_, net)| {
+            let host = u32::from(ip) & !net.mask();
+            net.contains(ip) && (host == 0 || host == !net.mask())
+        })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(u64, GuestNet)>> {
@@ -138,6 +186,14 @@ impl Keys {
             Some("off") => false,
             Some(other) => bail!("{what}.dns: {other:?}: give fake or off"),
         };
+        // The fake addresses must not hold an address of the net (the
+        // gateway first): the router owns that address.
+        if let Ok(net) = config.net.parse::<GuestNet>() {
+            let pool = Ipv4Addr::new(198, 18, 0, 0);
+            if dns && (net.contains(pool) || fakedns::in_pool(net.network)) {
+                bail!("{what}.net: {} holds addresses of the fake-IP DNS (198.18.0.0/15): give another net, or dns: off", config.net);
+            }
+        }
         let mut domains = Vec::new();
         for (i, text) in config.allow_domains.iter().enumerate() {
             let bad = |e: String| anyhow::anyhow!("{what}.allow_domains[{i}]: {e}");
@@ -256,6 +312,18 @@ impl Policy {
         self.keys.text.clone()
     }
 
+    /// The address of the router in the net of the guest; the unspecified
+    /// address with no policy keys ([`Policy::none`]).
+    pub fn gateway(&self) -> Ipv4Addr {
+        self.gateway
+    }
+
+    /// True when `ip` is the network address or the broadcast address of
+    /// the net of a guest of the router ([`GuestNets::edge`]).
+    pub fn net_edge(&self, ip: Ipv4Addr) -> bool {
+        self.nets.edge(ip)
+    }
+
     /// True when the DNS of the guest is the fake-IP DNS.
     pub fn fake_dns(&self) -> bool {
         self.fake.is_some()
@@ -272,28 +340,33 @@ impl Policy {
     }
 
     /// The way of a TCP flow of the guest to `ip`:`port`, or the refusal.
+    /// The address of the router comes first: it is never a fake address.
     pub fn tcp(&self, ip: Ipv4Addr, port: u16) -> Result<Pass, Failure> {
-        if let Some(name) = self.fake_name(ip, port)? {
-            return self.name(name, port);
-        }
         if ip == self.gateway {
             return match self.keys.pinholes.iter().find(|p| p.port == port) {
                 Some(p) => Ok(Pass::Pinhole(p.path.clone())),
                 None => Err(refuse(&format!("{ip}:{port}"), "guest:gateway")),
             };
         }
+        if let Some(name) = self.fake_name(ip, port)? {
+            return self.name(name, port);
+        }
         self.address(ip, port).map(Pass::Out)
     }
 
     /// The target of a UDP flow of the guest to `ip`:`port`, or the
-    /// refusal. A datagram carries an address, so a fake address is refused.
+    /// refusal. A fake address goes out as its name, with the checks of a
+    /// TCP flow (T-887); a pinhole is a stream, and takes no datagram.
     pub fn udp(&self, ip: Ipv4Addr, port: u16) -> Result<Target, Failure> {
         let target = format!("udp {ip}:{port}");
-        if self.fake.is_some() && fakedns::in_pool(ip) {
-            return Err(refuse(&target, "guest:fake-ip-udp"));
-        }
         if ip == self.gateway {
             return Err(refuse(&target, "guest:gateway"));
+        }
+        if let Some(name) = self.fake_name(ip, port)? {
+            return match self.name(name, port)? {
+                Pass::Out(target) => Ok(target),
+                Pass::Pinhole(_) => Err(refuse(&target, "guest:gateway")),
+            };
         }
         self.address(ip, port)
     }
@@ -368,20 +441,34 @@ impl Policy {
     /// The check of an address that the router resolved for the name `host`
     /// of a guest flow (T-654): the nets of the guests and the default
     /// blocks, as for an IP literal of the guest. `allow_cidrs` does not
-    /// apply: the name passed `allow_domains`.
+    /// apply: the name passed `allow_domains`. An IPv6 address that can
+    /// carry an IPv4 address ([`embedded_v4`]) gets each check of each such
+    /// IPv4 address: the nets of the guests first, then the blocks. One
+    /// IPv4 address that fails refuses the address.
     pub fn resolved(&self, host: &str, addr: SocketAddr) -> Result<(), Failure> {
         let shown = format!("{host}:{} at {}", addr.port(), addr.ip());
-        if let IpAddr::V4(v4) = addr.ip() {
-            if self.nets.holds(v4) {
-                return Err(refuse(&shown, "guest:guest-net"));
+        let inner = embedded_v4(addr.ip());
+        let plain = match addr.ip() {
+            IpAddr::V4(v4) => Some(v4),
+            IpAddr::V6(_) => None,
+        };
+        if inner
+            .iter()
+            .copied()
+            .chain(plain)
+            .any(|v4| self.nets.holds(v4))
+        {
+            return Err(refuse(&shown, "guest:guest-net"));
+        }
+        for ip in inner.into_iter().map(IpAddr::V4).chain([addr.ip()]) {
+            match block_rule(ip) {
+                Some(rule) if self.keys.blocks || ALWAYS.contains(&rule.as_str()) => {
+                    return Err(refuse(&shown, &rule));
+                }
+                _ => {}
             }
         }
-        match block_rule(addr.ip()) {
-            Some(rule) if self.keys.blocks || ALWAYS.contains(&rule.as_str()) => {
-                Err(refuse(&shown, &rule))
-            }
-            _ => Ok(()),
-        }
+        Ok(())
     }
 
     fn address(&self, ip: Ipv4Addr, port: u16) -> Result<Target, Failure> {

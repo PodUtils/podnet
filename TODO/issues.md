@@ -674,10 +674,23 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #996 | COORD-192: podnet took podcrates v0.91.0; the asks #907, #909, #950 (1, 2), #951 to #953, #975, #977 and #994 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #997 | COORD-193: pod-link: chain_of of a CarrierError gives its I/O cause two times, the second with "(os error N)" (to podcrates) | open (a COORD issue between sessions; an ask of T-846) | none |
 | #998 | [test machine] requested: the black-box QA pass of 0.4.0-beta.26 (the take of podcrates v0.91.0) | closed (the machine is released) | none |
-| #999 | [qa 0.4.0-beta.26] forward: --network peer:... exits 69 (not 64) when no link instance runs | open (a finding of the QA pass of 0.4.0-beta.26) (and T-853, T-854, T-855: the observations of its closing comment) | T-848, T-853, T-854, T-855 |
+| #999 | [qa 0.4.0-beta.26] forward: --network peer:... exits 69 (not 64) when no link instance runs | open (a finding of the QA pass of 0.4.0-beta.26: T-848 done in this commit; T-853, T-854 and T-855, the observations of its closing comment, are open) | T-848, T-853, T-854, T-855 |
 | #1000 | [qa 0.4.0-beta.26] pod: --name-backend names the seccomp backend when no backend can run | open (a finding of the QA pass of 0.4.0-beta.26) | T-849 |
-| #1001 | [qa 0.4.0-beta.26] pod doctor: reports the loopback TCP connect as ok on a host with no loopback | open (a finding of the QA pass of 0.4.0-beta.26) | T-850 |
-| #1002 | [qa 0.4.0-beta.26] link dial: the error line names the cause two times and gives no step | open (a finding of the QA pass of 0.4.0-beta.26) | T-851 |
+| #1001 | [qa 0.4.0-beta.26] pod doctor: reports the loopback TCP connect as ok on a host with no loopback | closed: T-850 done (this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28; the test is in its Done section) | T-850 |
+| #1002 | [qa 0.4.0-beta.26] link dial: the error line names the cause two times and gives no step | closed: T-851 done (this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28; the test is in its Done section) | T-851 |
 | #1003 | [qa 0.4.0-beta.26] link listen: a target with tcp: gives a wrong line about IPv6 brackets | open (a finding of the QA pass of 0.4.0-beta.26) | T-852 |
+| #1004 | route: IPv6 and ICMP on guest wires and in kernel mode | open (stage 1 in T-871; the rest in T-872) | T-871, T-872 |
+| #1005 | route kernel mode as the in-instance router of a shared machine | open (pull requests #1009 to #1013) | T-866, T-876 |
+| #1006 | Publish a WARP throughput matrix per release | closed (T-860 done, this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28: the guest wire part; the speed table is in the notes of the release) | T-860 |
+| #1007 | Native development setup: expose the static profile and reject incomplete dev-tool provisioning | open (pull request #1008) | T-877 |
+| #1014 | net ts-shims: allow compiler-free server-only user helpers for minimal rootless sessions | open | T-880 |
+| #1015 | Tailscale control transport: one managed relay CONNECT door with scoped proxy environment | open | T-879 |
+| #1016 | doctor: probe Tailscale Noise and relay protocol readiness | open | T-878 |
+| #1019 | route: the default tcp_buffer of a guest wire does not grow with the MTU | closed (T-858 done, `40c2067e`, v0.4.0-beta.27: 16 times the MTU; T-871 adds a floor for an explicit value) | T-858 |
+| #1020 | route: a guest name that resolves to a blocked address is not checked when the network resolves names at its far end | open | T-873 |
+| #1021 | route: publish carries TCP only; a guest's tailscaled wants inbound UDP | closed (T-863 done, this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28: `udp:HOST:PORT=A.B.C.D:PORT` in `publish`) | T-863 |
+| #1022 | warp over the WebSocket relay: a TCP flow that is open at the byte cap of the relay is cut | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
+| #1023 | warp behind a TLS-terminating middlebox: each new session tries the direct path again | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
+| #1024 | tests: cargo test stops on a terminal, and an initcfg test fails under umask 0077 | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972 and #973 (Dependabot) are closed; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1017, #1018 and #1025 are closed; #1008 to #1013 and #1026 are open; they are pull requests.

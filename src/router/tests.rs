@@ -244,7 +244,7 @@ async fn router_status_json_keys_over_the_control_socket() {
     let group = &status["groups"][0];
     assert_eq!(group["group"], "egress");
     assert_eq!(group["refused"], 0);
-    assert_eq!(group["policy"], "weighted");
+    assert_eq!(group["policy"], "protect");
     assert_eq!(group["head"], serde_json::Value::Null);
     for member in group["members"].as_array().unwrap() {
         let mut keys: Vec<&str> = member
@@ -299,12 +299,12 @@ fn route_door_dns_reaches_the_router() {
         .is_none());
 }
 
-/// T-178: the key `policies` names the policy of a group; a file with no
-/// key (the old form) keeps the weighted pick. The status shows it.
+/// T-178: the key `policies` names the policy of a group; a group of two
+/// members with no key takes `protect` (T-866). The status shows it.
 #[test]
 fn route_config_policy_reaches_the_group_and_the_status() {
     let old = Router::plan(&parse(GOOD).unwrap()).unwrap();
-    assert_eq!(old.groups[0].1.policy(), Policy::Weighted);
+    assert_eq!(old.groups[0].1.policy(), Policy::Protect);
     let text = GOOD.replace("health:", "policies:\n  egress: rr\nhealth:");
     let config = parse(&text).unwrap();
     assert_eq!(config.groups["egress"], "home*2, other*1");

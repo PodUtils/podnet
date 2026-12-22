@@ -97,7 +97,7 @@ async fn group_split_falls_back_to_one_member_and_keeps_the_kill_switch() {
     assert_eq!(g.status()["split"]["sockets"], 0);
     g.set_health(0, Health::Down);
     let err = g.datagrams().await.expect_err("the kill switch");
-    assert_eq!(err.class, Class::Policy);
+    assert_eq!(err.class, Class::TempFail);
 }
 
 /// T-179: a `down` member with no datagrams leaves the socket on `up`.
@@ -118,6 +118,107 @@ async fn group_split_keeps_up_when_down_has_no_datagrams() {
     send_to(&*socket, b"x", dest()).await.unwrap();
     assert_eq!(a.sent.lock().unwrap().len(), 1);
     assert_eq!(g.status()["split"]["fallbacks"], 1);
+}
+
+/// A way that answers each UDP open with one class of failure, and says
+/// whether it carries UDP.
+struct Fails {
+    label: &'static str,
+    carries: bool,
+    class: Class,
+}
+
+impl Dial for Fails {
+    fn label(&self) -> String {
+        self.label.to_string()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        _target: &'a Target,
+        _deadline: tokio::time::Instant,
+    ) -> super::super::BoxFuture<'a, Result<super::super::Connected, super::super::Failure>> {
+        Box::pin(async move { Err(self.failure()) })
+    }
+
+    fn carries_udp(&self) -> bool {
+        self.carries
+    }
+
+    fn datagrams<'a>(
+        &'a self,
+    ) -> super::super::BoxFuture<'a, Result<Arc<dyn super::super::Datagrams>, super::super::Failure>>
+    {
+        Box::pin(async move { Err(self.failure()) })
+    }
+}
+
+impl Fails {
+    fn failure(&self) -> super::super::Failure {
+        let text = format!("{} fails", self.label);
+        super::super::Failure::new(super::super::Stage::Connect, self.class, text)
+    }
+}
+
+/// E27 #3: a `down` member that is a failover of a way with TCP alone and
+/// a way whose UDP fails with `Config`: no way failed for now, so the
+/// failover gives a class that lasts (`Unsupported`), and the split refuses
+/// with no socket. The same failover with a way that fails for now
+/// (`Unavailable`) gives `Unavailable`, and the socket keeps `up` (the
+/// control beside it: `group_split_keeps_up_when_down_has_no_datagrams`).
+#[tokio::test]
+async fn group_split_keeps_up_only_when_down_fails_for_now() {
+    let tcp_only = || {
+        Way::destination(Arc::new(Fails {
+            label: "tcp-only",
+            carries: false,
+            class: Class::Unsupported,
+        }))
+    };
+    for (class, kept) in [(Class::Config, false), (Class::Unavailable, true)] {
+        let down = super::super::Failover::new(vec![
+            tcp_only(),
+            Way::destination(Arc::new(Fails {
+                label: "broken",
+                carries: true,
+                class,
+            })),
+        ])
+        .unwrap();
+        let a = Arc::new(Pipe::default());
+        let g = Balance::new(
+            "g",
+            vec![
+                Member::new("a", way("a", Some(a.clone())), 1),
+                Member::new("b", Way::destination(Arc::new(down)), 1),
+            ],
+        )
+        .unwrap()
+        .with_split("a", "b")
+        .unwrap();
+        match g.datagrams().await {
+            Ok(socket) => {
+                assert!(kept, "{class:?}: the socket kept up");
+                send_to(&*socket, b"x", dest()).await.unwrap();
+                assert_eq!(a.sent.lock().unwrap().len(), 1);
+                assert_eq!(g.status()["split"]["fallbacks"], 1);
+            }
+            Err(err) => {
+                assert!(!kept, "{class:?}: {err}");
+                assert_eq!(err.class, Class::Unsupported, "{err}");
+                assert_eq!(g.status()["split"]["fallbacks"], 0);
+                assert!(a.sent.lock().unwrap().is_empty());
+            }
+        }
+    }
+    assert_eq!(
+        super::super::race::datagrams_class(&[Class::Config, Class::Usage]),
+        Class::Config
+    );
+    assert_eq!(
+        super::super::race::datagrams_class(&[Class::Unsupported, Class::TempFail]),
+        Class::Unavailable
+    );
 }
 
 /// T-179: TCP keeps one member, also with a split. The option refuses a

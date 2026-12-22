@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use pod_core::{BoxFuture, Class, Connected, Dial, Failure, Stage, Target};
-use pod_proxy::{Dialer, Environment, Origin, Rules, Settings};
+use pod_proxy::{Dialer, Origin, Rules, Settings};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
 
@@ -118,23 +118,6 @@ fn has_authority(path: &str) -> bool {
     path.contains('@') || (path.starts_with("//") && !path.starts_with("///"))
 }
 
-/// A variable of the environment for the proxy settings. A proxy URL that
-/// [`check_unix_path`] refuses is passed over with a warning that does not
-/// show it.
-fn guarded_var(name: &str) -> Option<std::ffi::OsString> {
-    let value = std::env::var_os(name)?;
-    if NO_PROXY_VARIABLES.contains(&name) {
-        return Some(value);
-    }
-    match check_unix_path(&value.to_string_lossy()) {
-        Ok(()) => Some(value),
-        Err(e) => {
-            tracing::warn!("{name} is passed over: {e:#}");
-            None
-        }
-    }
-}
-
 /// How podnet reaches the network, as `podnet status` names it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ProxyChoice {
@@ -162,8 +145,7 @@ fn way() -> &'static Way {
     WAY.get_or_init(|| {
         // `pod-proxy` (v0.45.0, their entry 612) refuses the Unix path of a
         // tool's file with `//HOST` or `@`: its warning names no path.
-        let env = Environment::read_with(&guarded_var, rules())
-            .or_detected(&guarded_var, &pod_proxy::detect::read_file);
+        let env = vars::read(&|name| std::env::var_os(name));
         let (dialer, resolver) = dialer_and_resolver(pod_proxy::ProxyChoice::FromEnvironment(env));
         Way {
             choice: ProxyChoice::FromEnvironment,
@@ -179,8 +161,8 @@ fn way() -> &'static Way {
 /// be used.
 pub fn set_proxy(spec: &str) -> Result<Proxy> {
     check_unix_path(spec)?;
-    let env = Environment::read_with(&guarded_var, rules())
-        .with_proxy(spec, Origin::User("--proxy".into()));
+    let env =
+        vars::read(&|name| std::env::var_os(name)).with_proxy(spec, Origin::User("--proxy".into()));
     let proxy = match env.proxy.as_ref().map(|given| &given.value) {
         Some(Ok(proxy)) => proxy.clone(),
         Some(Err(why)) => anyhow::bail!("{why}"),
@@ -670,7 +652,7 @@ pub(crate) fn process_with(
     tls: Arc<pod_tls::Context>,
     trust: pod_tls::Trust,
 ) -> Arc<dyn Dial> {
-    let env = Environment::read_with(get, rules());
+    let env = vars::read(get);
     let mut settings = Settings::new("podnet", pod_proxy::ProxyChoice::FromEnvironment(env));
     settings.lowat = None;
     let dialer = Dialer::new(settings, crate::resolve::plain()).with_proxy_tls(tls, trust);
@@ -731,18 +713,16 @@ impl Dial for Egress {
         }
     }
 
+    /// True when the settings in effect send UDP direct ([`Egress::udp_refusal`]).
+    fn carries_udp(&self) -> bool {
+        self.udp_refusal().is_none()
+    }
+
     /// GitHub #746: the way of the process carries UDP when it has no proxy
     /// (an IPv4 socket of the system, as the dialer `Direct`); a proxy
     /// carries no UDP, and the refusal names it.
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn pod_core::Datagrams>, Failure>> {
-        let proxy = match &self.via {
-            Some(proxy) => Some(proxy.label()),
-            None => match choice() {
-                ProxyChoice::Direct => None,
-                _ => proxy_for("udp.invalid", 53).map(|p| p.label()),
-            },
-        };
-        match proxy {
+        match self.udp_refusal() {
             None => Box::pin(async move {
                 let any = std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0));
                 let socket = crate::network::SystemDatagrams::bind(any)
@@ -753,13 +733,9 @@ impl Dial for Egress {
                 Ok(Arc::new(CheckedDatagrams::new(Arc::new(socket)))
                     as Arc<dyn pod_core::Datagrams>)
             }),
-            Some(proxy) => Box::pin(async move {
-                Err(Failure::new(
-                    Stage::Connect,
-                    Class::Unavailable,
-                    format!("the proxy {proxy} carries no UDP"),
-                ))
-            }),
+            Some(text) => {
+                Box::pin(async move { Err(Failure::new(Stage::Connect, Class::Unsupported, text)) })
+            }
         }
     }
 }
@@ -784,6 +760,9 @@ pub(crate) fn parse_status(head: &[u8]) -> Result<u16> {
     let (status, _) = pod_proxy::http::parse_status_line(&line).map_err(anyhow::Error::msg)?;
     Ok(status)
 }
+
+mod udp;
+mod vars;
 
 #[cfg(test)]
 #[path = "egress_tests.rs"]

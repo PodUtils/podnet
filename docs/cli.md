@@ -183,6 +183,20 @@ podnet serve --check --dir ./site --spa
 podnet tunnel --check --json --config config.yml | jq -e .ok
 ```
 
+`route --check-bind` checks the file as `route --check` does, then tries
+each endpoint of the file with no start: it binds each published listener,
+each TCP door and each DNS door at the same time and releases them, and it
+reads each unix path with no connect. Each doubt is busy: a unix path is free
+only when no file is there. Exit 69 when an endpoint is busy.
+`route --ready-file FILE` writes the ready document of the router to FILE
+(mode 0600, one rename) when it is ready, and `route --start-timeout
+SECONDS` ends a start that is not done in time with exit 75. When
+`NOTIFY_SOCKET` is set (a systemd service of `Type=notify`), `podnet route`
+sends `READY=1` after its ready file and `STOPPING=1` at its clean stop. A
+start of `podnet route` that fails gives one line with the stage, the
+resource, the reason and the code ([exit-codes.md](exit-codes.md), "The
+start of `podnet route`"; [router.md](router.md), "Start, ready and stop").
+
 The exit codes follow sysexits.h. `podnet man exit-status` gives the full list, and
 [exit-codes.md](exit-codes.md) gives the codes that a script must tell apart. The codes of `podnet link` are
 in [link.md](link.md). `podnet doctor` and `podnet bench` give 1 (not 69) when no leg can work or no request

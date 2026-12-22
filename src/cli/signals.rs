@@ -32,6 +32,12 @@ pub(crate) fn stop_request() -> tokio::sync::watch::Receiver<bool> {
     STOP.get().expect("installed").clone()
 }
 
+/// Whether the command takes SIGHUP as a stop: not in a detached instance,
+/// and not when the parent ignored it (`nohup`).
+pub(crate) fn takes_hangup() -> bool {
+    !podnet::detach::is_child() && !signal_ignored(libc::SIGHUP)
+}
+
 /// Whether the action of `signal` is SIG_IGN (`nohup` gives it for SIGHUP).
 fn signal_ignored(signal: libc::c_int) -> bool {
     // SAFETY: sigaction() with no new action only reads the old action.
@@ -58,7 +64,7 @@ pub(crate) fn install_signals() {
             (SignalKind::interrupt(), libc::SIGINT, "SIGINT"),
             (SignalKind::terminate(), libc::SIGTERM, "SIGTERM"),
         ];
-        if !podnet::detach::is_child() && !signal_ignored(libc::SIGHUP) {
+        if takes_hangup() {
             kinds.push((SignalKind::hangup(), libc::SIGHUP, "SIGHUP"));
         }
         let tx = std::sync::Arc::new(tx);

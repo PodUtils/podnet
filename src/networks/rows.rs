@@ -125,8 +125,14 @@ pub(super) const ROWS: [Row; 18] = [
     },
     Row {
         scheme: "warp",
-        forms: &["warp", "warp:identity=FILE", "warp:tor=MODE", "warp:cfaccess=HOST"],
-        about: "TCP and UDP through a WARP session (MASQUE), with names resolved inside the tunnel; the device is kept in the identity file, else in warp.json of the state directory of the network",
+        forms: &[
+            "warp",
+            "warp:identity=FILE",
+            "warp:lanes=N",
+            "warp:tor=MODE",
+            "warp:cfaccess=HOST",
+        ],
+        about: "TCP and UDP through a multi-lane WARP pool (MASQUE), with names resolved inside the tunnel; the device is kept in the identity file, else in warp.json of the state directory of the network",
         caps: Caps::EGRESS_TCP.with(Caps::EGRESS_UDP),
     },
     Row {

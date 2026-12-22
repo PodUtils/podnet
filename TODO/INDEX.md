@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**815 entries: 8 open, 5 partial, 15 blocked, 787 done.**
+**848 entries: 25 open, 7 partial, 15 blocked, 801 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 105 | 108 |
-| P2 | 5 | 3 | 6 | 395 | 409 |
-| P3 | 3 | 1 | 7 | 286 | 297 |
-| **All** | 8 | 5 | 15 | 787 | 815 |
+| P1 | 0 | 1 | 2 | 108 | 111 |
+| P2 | 7 | 4 | 6 | 405 | 422 |
+| P3 | 18 | 2 | 7 | 287 | 314 |
+| **All** | 25 | 7 | 15 | 801 | 848 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -849,10 +849,10 @@ M8 Overlays, M9 Later.
 | [T-845](fixes.md) | P3 | S | M5 | chore | done | resolve: take the words of pod-dns for a failed resolver dial; remove network::Worded |
 | [T-846](fixes.md) | P3 | S | M5 | chore | done | link: take the plain lines of pod-link for a refused key and a CarrierError; keep each cause once |
 | [T-847](fixes.md) | P1 | S | M5 | defect | done | live: a fixed port of a step is in the range of the ephemeral ports, so another socket can hold it |
-| [T-848](fixes.md) | P2 | S | M5 | defect | open | forward: `--network peer:...` exits 69, not 64, when no link instance runs |
+| [T-848](fixes.md) | P2 | S | M5 | defect | done | forward: `--network peer:...` exits 69, not 64, when no link instance runs |
 | [T-849](fixes.md) | P2 | S | M5 | defect | open | pod: `--name-backend` names the seccomp backend when no backend can run |
-| [T-850](fixes.md) | P2 | S | M5 | defect | open | pod doctor: the row `TCP connect (127.0.0.1)` says ok on a host with no loopback |
-| [T-851](fixes.md) | P2 | S | M5 | defect | open | link dial: the error line names the cause two times and gives no step |
+| [T-850](fixes.md) | P2 | S | M5 | defect | done | pod doctor: the row `TCP connect (127.0.0.1)` says ok on a host with no loopback |
+| [T-851](fixes.md) | P2 | S | M5 | defect | done | link dial: the error line names the cause two times and gives no step |
 | [T-852](fixes.md) | P2 | S | M5 | defect | open | link listen: a target with `tcp:` gives a wrong line about IPv6 brackets |
 | [T-853](fixes.md) | P3 | S | M5 | defect | open | bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause |
 | [T-854](fixes.md) | P3 | S | M5 | defect | open | tunnel: an unreachable service URL waits 184 s before exit 69 |
@@ -861,3 +861,36 @@ M8 Overlays, M9 Later.
 | [T-857](services.md) | P2 | S | M6 | defect | done | route: the first SYN of a published port waits for the backoff of the stack while the guest has sent no frame |
 | [T-858](services.md) | P2 | S | M6 | feature | done | route: the default TCP buffer of a guest grows with the MTU |
 | [T-859](services.md) | P3 | S | M6 | chore | done | route: the frames of a guest wire with one copy less in each direction |
+| [T-860](services.md) | P1 | L | M6 | measurement | done | route: the speed of a guest through `unix-eth:` and `warp`, against beta.27 and the host (GitHub #1006) |
+| [T-861](services.md) | P2 | M | M6 | feature | done | warp: a pool of parallel MASQUE sessions of one device for the TCP flows of `warp proxy` and of a `warp` network |
+| [T-862](services.md) | P2 | S | M6 | chore | done | take podcrates v0.95.0: MASQUE sends on partial credit, DNS over UDP with a cache inside WARP |
+| [T-863](services.md) | P2 | M | M6 | feature | done | route: published UDP ports of a guest (GitHub #1021) |
+| [T-864](services.md) | P2 | S | M6 | defect | done | route: `--check` exits 0 with `warp:tor=` when the build has no `tor` feature |
+| [T-865](services.md) | P3 | S | M6 | feature | done | route: the probes of the members of a group run at the same time |
+| [T-866](services.md) | P2 | L | M6 | feature | done | route: balance and fail over between the eligible members of a group by default (GitHub #1005) |
+| [T-867](services.md) | P3 | S | M6 | defect | open | networks: a WireGuard datagram longer than 2048 bytes is cut |
+| [T-868](services.md) | P3 | S | M6 | defect | partial | route: a second peer of a `unix-eth:` wire takes the wire of the guest with no line in the log |
+| [T-869](services.md) | P1 | M | M6 | defect | done | warp: a reopen of a WARP session stays on a far relay host |
+| [T-870](services.md) | P1 | L | M6 | feature | done | route: the life of a router for a program that starts it (ready file, exit codes) |
+| [T-871](services.md) | P2 | M | M6 | feature | partial | route: the guest wire answers as a host does (RST, ICMP, echo) and UDP goes to a member that carries it (GitHub #1004) |
+| [T-872](services.md) | P3 | L | M6 | feature | open | route: IPv6, TTL and PMTU on guest wires, and IPv6 and ICMP in kernel mode (GitHub #1004) |
+| [T-873](services.md) | P2 | M | M6 | defect | open | route: a guest name that resolves to a blocked address at the far end (GitHub #1020) |
+| [T-874](services.md) | P3 | M | M6 | feature | open | route: answers of fake DNS for TXT, MX and SRV, with an explicit authority |
+| [T-875](services.md) | P3 | M | M6 | feature | open | route: a `unix-stream:` guest wire with a length before each frame (QEMU) |
+| [T-876](services.md) | P2 | L | M6 | feature | open | route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover, carrier mark (GitHub #1005) |
+| [T-877](services.md) | P3 | S | M6 | feature | open | native development setup: the static profile and a refusal of incomplete tools (GitHub #1007) |
+| [T-878](services.md) | P3 | M | M6 | feature | open | doctor: probe the Noise and relay protocols of Tailscale (GitHub #1016) |
+| [T-879](services.md) | P3 | M | M6 | feature | open | Tailscale control transport: one managed relay CONNECT door with a scoped proxy environment (GitHub #1015) |
+| [T-880](services.md) | P3 | S | M6 | feature | open | net ts-shims: helpers for a minimal rootless session with no compiler (GitHub #1014) |
+| [T-881](services.md) | P2 | M | M6 | defect | open | route: UDP output of an old peer of a guest wire can reach the new peer |
+| [T-882](services.md) | P3 | S | M6 | measurement | open | route: measure the receive storage of each UDP flow of a guest |
+| [T-883](services.md) | P2 | L | M6 | feature | open | route: owner locks of the paths and a safe takeover of a stale socket |
+| [T-884](services.md) | P2 | S | M6 | defect | open | route: a group source MAC passes the address binding of an Ethernet guest wire |
+| [T-885](services.md) | P3 | S | M6 | defect | open | route: the echo reply checks its size late, and an all-zero reply has a wrong checksum |
+| [T-886](services.md) | P2 | M | M6 | defect | done | warp: the fixes of pull request #1025 (GitHub #1022, #1023, #1024) |
+| [T-887](services.md) | P2 | M | M6 | feature | done | route: UDP to a name of fake DNS goes through a network that carries UDP |
+| [T-888](services.md) | P3 | S | M6 | defect | open | route: `--check-bind` does not see a listener in another network namespace |
+| [T-889](services.md) | P3 | S | M6 | defect | open | route: the watchdog writes no line when stderr is a regular file |
+| [T-890](services.md) | P3 | S | M6 | chore | open | route: the start-failure line hides secrets by rules for known kinds of text |
+| [T-891](services.md) | P3 | M | M6 | defect | open | route: the shared probe, a confirmed Down, the end of published UDP mappings and the failover gate (review E14) |
+| [T-892](services.md) | P3 | S | M6 | defect | open | route: a stop signal before the watchdog takes it, with a runtime that stalls and no start deadline |

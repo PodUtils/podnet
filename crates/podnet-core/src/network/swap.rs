@@ -7,7 +7,7 @@ use std::sync::{Arc, RwLock};
 
 use tokio::time::Instant;
 
-use super::{BoxFuture, Connected, Datagrams, Dial, Failure, Target};
+use super::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target};
 
 /// A dialer that forwards to a dialer that can be replaced.
 pub struct Swap {
@@ -52,9 +52,37 @@ impl Dial for Swap {
         self.current().names_inside()
     }
 
+    fn carries_udp(&self) -> bool {
+        self.current().carries_udp()
+    }
+
+    /// The datagrams of the dialer now. Its capability and its open come
+    /// from the same dialer: one that carries no UDP fails with
+    /// `Unsupported` (no fallback), and no socket opens.
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         let inner = self.current();
-        Box::pin(async move { inner.datagrams().await })
+        Box::pin(async move {
+            if !inner.carries_udp() {
+                let text = format!("{} carries no UDP", inner.label());
+                return Err(Failure::new(Stage::Connect, Class::Unsupported, text));
+            }
+            inner.datagrams().await
+        })
+    }
+
+    /// The flow to `target` through the dialer now, with the same check.
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        let inner = self.current();
+        Box::pin(async move {
+            if !inner.carries_udp() {
+                let text = format!("{} carries no UDP", inner.label());
+                return Err(Failure::new(Stage::Connect, Class::Unsupported, text));
+            }
+            inner.datagrams_to(target).await
+        })
     }
 }
 

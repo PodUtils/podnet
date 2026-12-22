@@ -126,6 +126,17 @@ impl Counting {
     }
 }
 
+impl Counting {
+    /// `inner` with its bytes and its open counted for the door.
+    fn counted(&self, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
+        Arc::new(CountedDatagrams {
+            inner,
+            stats: self.stats.clone(),
+            _open: self.stats.start(),
+        })
+    }
+}
+
 impl Dial for Counting {
     fn label(&self) -> String {
         self.inner.label()
@@ -166,15 +177,26 @@ impl Dial for Counting {
         self.inner.names_inside()
     }
 
+    fn carries_udp(&self) -> bool {
+        self.inner.carries_udp()
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(async move {
             self.refuse_at_quota()?;
             let inner = self.inner.datagrams().await?;
-            Ok(Arc::new(CountedDatagrams {
-                inner,
-                stats: self.stats.clone(),
-                _open: self.stats.start(),
-            }) as Arc<dyn Datagrams>)
+            Ok(self.counted(inner))
+        })
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move {
+            self.refuse_at_quota()?;
+            let (inner, addrs) = self.inner.datagrams_to(target).await?;
+            Ok((self.counted(inner), addrs))
         })
     }
 }

@@ -48,6 +48,7 @@ pub mod live;
 pub mod masque;
 pub mod nc;
 pub mod pod;
+pub mod pool;
 pub mod proxy;
 pub mod quic;
 pub mod register;
@@ -63,8 +64,9 @@ pub mod up;
 pub mod wg;
 
 pub use identity::Identity;
-pub use ip::{check_cc, check_tcp_burst, WarpStack};
+pub use ip::{check_cc, check_lanes, check_tcp_buffer, check_tcp_burst, WarpStack};
 pub use live::{Closable, Live};
+pub use pool::WarpPool;
 pub use register::Device;
 pub use session::{MasqueRx, MasqueSession, MasqueTx};
 
@@ -192,18 +194,6 @@ fn masque_relay() -> Option<Arc<crate::ws_relay::Relay>> {
             }
         })
         .clone()
-}
-
-/// The relay leg of `pod-warp` over `relay`, with the budget of a relay
-/// session (the owner ruling of 2026-11-04).
-fn relay_leg(relay: &Arc<crate::ws_relay::Relay>) -> pod_warp::Relay {
-    let mut leg = pod_warp::Relay::new(Arc::new(relay_dial::RelayDial(relay.clone())), relay.url());
-    leg.meter = Some(Arc::new(|io| {
-        let (io, budget) = crate::ws_relay::meter(Box::new(io));
-        let renew: pod_warp::net::Renew = Arc::new(move || budget.spent());
-        (Box::new(io) as pod_core::BoxedIo, renew)
-    }));
-    leg
 }
 
 /// The API of WARP through `proxy`, or the egress of the process. A bad
@@ -365,7 +355,7 @@ impl WarpClient {
         // Issue 157: HTTP/3 has no relay; an explicit outer carrier replaces
         // the default WebSocket relay fallback.
         if carrier.is_none() && !masque.no_relay && !masque.h3 && wireguard.is_none() {
-            settings.relay = masque_relay().as_ref().map(relay_leg);
+            settings.relay = masque_relay().as_ref().map(relay_dial::relay_leg);
         }
         settings.wireguard = wireguard.cloned();
         settings.carry = carry.cloned();
@@ -632,7 +622,7 @@ impl WarpClient {
     /// Open the MASQUE session and start the userspace stack on top of it
     /// (with `--carry`, the stack of the carried device).
     pub async fn connect(&self) -> Result<WarpStack> {
-        let net = self.warp.connect().await.warped()?;
+        let net = relay_dial::connect(&self.warp).await.warped()?;
         self.keep_files();
         Ok(net)
     }
@@ -674,12 +664,59 @@ impl WarpClient {
         let connect: pod_warp::live::Connect<WarpStack> = Box::new(move || {
             let client = client.clone();
             Box::pin(async move {
-                let net = client.warp.connect().await?;
+                let net = relay_dial::connect(&client.warp).await?;
                 client.keep_files();
                 Ok(net)
             })
         });
         Ok(live::start(first, connect))
+    }
+
+    /// Open a multi-lane [`WarpPool`] with `lanes` parallel sessions
+    /// (`1..=16`). Each session, the first included, must show WARP `on` or
+    /// `plus` in its trace (`pool::exit_check`) before it takes flows.
+    pub async fn connect_pool(self: Arc<Self>, lanes: usize) -> Result<WarpPool> {
+        let first = self.connect().await?;
+        let client = self.clone();
+        let mut settings = pool::PoolSettings::new(lanes, live::settings());
+        // Only the first pool of the process writes the record of the
+        // instance (`publish_own`); the pools of one device share one
+        // permit of extra handshakes.
+        settings.publish_instance = true;
+        settings.device = Some(format!("device:{}", self.device().id));
+        let checked = pool::exit_check_on().map_err(|f| {
+            crate::exit::fault(crate::exit::Fault::Config, anyhow::anyhow!(f.chain()))
+        })?;
+        settings.verify = checked.then(pool::trace_check);
+        WarpPool::open(first, settings, move |_lane| {
+            let client = client.clone();
+            Box::new(move || {
+                let client = client.clone();
+                // The failure keeps its class: the pool gives a refused or a
+                // revoked credential of a repair to the client of the proxy.
+                Box::pin(async move {
+                    let net = relay_dial::connect(&client.warp).await?;
+                    client.keep_files();
+                    Ok(net)
+                })
+            })
+        })
+        .await
+        .warped()
+    }
+
+    /// Open a [`WarpPool`] using the configured lane count (1 for WireGuard,
+    /// carry, or explicit carriers unless `--lanes` / `PODNET_WARP_LANES` is set).
+    pub async fn connect_pool_default(self: Arc<Self>) -> Result<WarpPool> {
+        let carried = self.wireguard.is_some() || self.carry.is_some() || self.carrier.is_some();
+        let one = match carried {
+            true => pool::OneLane::UnlessSet,
+            false => pool::OneLane::No,
+        };
+        let lanes = pool::lanes_for(None, one).map_err(|f| {
+            crate::exit::fault(crate::exit::Fault::Config, anyhow::anyhow!(f.chain()))
+        })?;
+        self.connect_pool(lanes).await
     }
 
     /// Measure each of `candidates` and the front doors of the device

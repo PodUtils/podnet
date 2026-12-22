@@ -251,6 +251,10 @@ fn over(live: Arc<super::Live<WarpStack>>) -> Arc<Proxy> {
     with_values(Proxy::new(live as Arc<dyn Tunnel>, direct()))
 }
 
+fn over_pool(pool: super::WarpPool) -> Arc<Proxy> {
+    with_values(Proxy::new(Arc::new(pool) as Arc<dyn Tunnel>, direct()))
+}
+
 /// Accept clients on `bound` with `proxy`.
 fn serve_on(proxy: Arc<Proxy>, bound: Bound) -> WarpProxy {
     let listen = bound.listen().clone();
@@ -268,6 +272,11 @@ pub fn run(live: Arc<super::Live<WarpStack>>, bound: Bound) -> WarpProxy {
     serve_on(over(live), bound)
 }
 
+/// Accept proxy clients on `bound` and balance them across `pool`.
+pub fn run_pool(pool: super::WarpPool, bound: Bound) -> WarpProxy {
+    serve_on(over_pool(pool), bound)
+}
+
 /// Accept proxy clients on `bound` and connect each one with its own
 /// HTTP/3 CONNECT through the L4 door (issue 140): `Proxy::over_l4` of
 /// `pod-warp`. UDP is not served.
@@ -280,10 +289,65 @@ pub async fn serve(live: Arc<super::Live<WarpStack>>, listen: ProxyListen) -> Re
     Ok(run(live, bind(&listen).await?))
 }
 
+/// [`bind`] and [`run_pool`] for one listener.
+pub async fn serve_pool(pool: super::WarpPool, listen: ProxyListen) -> Result<WarpProxy> {
+    Ok(run_pool(pool, bind(&listen).await?))
+}
+
 /// The DNS forwarder of `warp proxy --dns`: each query goes to the
 /// resolvers of the tunnel of the session of `live`.
 pub fn serve_dns(live: Arc<super::Live<WarpStack>>, socket: tokio::net::UdpSocket) {
     over(live).serve_dns(socket);
+}
+
+/// [`serve_dns`] backed by a multi-lane [`super::WarpPool`].
+pub fn serve_dns_pool(pool: super::WarpPool, socket: tokio::net::UdpSocket) {
+    over_pool(pool).serve_dns(socket);
+}
+
+/// [`health_log`] backed by a multi-lane [`super::WarpPool`]: the ready
+/// lanes, the state of each lane and the reconnects. The log does not keep
+/// the pool open, and it stops when the pool closes or ends.
+pub fn health_log_pool(pool: super::WarpPool) {
+    tokio::spawn(health_loop(pool.downgrade(), HEALTH_EVERY));
+}
+
+/// The loop of [`health_log_pool`]: one line each `every`, until the pool
+/// closes or ends.
+pub(crate) async fn health_loop<T: super::pool::LaneStack>(
+    weak: super::pool::WeakPool<T>,
+    every: Duration,
+) {
+    let tunnel = Arc::new(weak.clone()) as Arc<dyn Tunnel>;
+    let proxy = with_values(Proxy::new(tunnel, direct()));
+    let mut tick = tokio::time::interval(every);
+    tick.tick().await;
+    loop {
+        tick.tick().await;
+        let Some(pool) = weak.upgrade() else { return };
+        if pool.is_closed() {
+            return;
+        }
+        let health = proxy.health();
+        let link = super::ip::link_stats();
+        info!(
+            clients = health.clients,
+            since_start = health.since_start,
+            refused = health.refused,
+            dns_dropped = health.dns_dropped,
+            lanes_ready = pool.ready_lanes(),
+            lanes_target = pool.target_lanes(),
+            lanes = ?pool.states(),
+            reconnects = pool.reconnects(),
+            tunnel = health.tunnel,
+            direct = health.direct,
+            rejected = health.rejected,
+            tx_dropped = link.tx_dropped,
+            tx_held = link.tx_held,
+            decisions = %crate::decisions::summary(),
+            "WARP proxy health"
+        );
+    }
 }
 
 /// Log one line about the health of the proxy each [`HEALTH_EVERY`]

@@ -507,3 +507,45 @@ async fn the_budget_of_the_user_only_lowers_the_budget() {
         assert!(budget.spent(), "{setting:?} under {cap:?}: spent");
     }
 }
+
+/// The note of a relay stream (T-869) needs an egress that the open
+/// proved. podnet gives its word for port 443 (its choice of proxy, read
+/// once); the stand-in relays are on the loopback on another port: no
+/// note, with no proxy, and with a proxy, which also ends the word. (The
+/// rule: `pod-relay`, `proven_egress`; the chain from a note to the file:
+/// `observe` tests.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_stream_carries_no_note_that_its_open_did_not_prove() {
+    let echo = echo_server().await;
+    let port = stand_in("127.0.0.1", echo, Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("http://127.0.0.1:{port}");
+    let direct = relay_of(
+        std::slice::from_ref(&url),
+        Cache::in_dirs(vec![dir.path().into()]),
+    );
+    let (_, none) = direct
+        .connect_noted(echo, Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(none.is_none(), "no proxy: no note");
+    let mut proxied = relay_of(&[url], Cache::in_dirs(vec![dir.path().into()]));
+    assert_eq!(
+        proxied.ctx.fixed_port(),
+        Some(443),
+        "podnet reads its proxy once"
+    );
+    let proxy_of: pod_relay::context::ProxyOf =
+        Arc::new(|_: &str| pod_proxy::Proxy::parse("http://192.0.2.8:3128").ok());
+    proxied.ctx = proxied.ctx.clone().with_proxy_of(proxy_of);
+    assert_eq!(
+        proxied.ctx.fixed_port(),
+        None,
+        "a new selector ends the word"
+    );
+    let (_, note) = proxied
+        .connect_noted(echo, Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(note.is_none(), "a relay on another port than 443");
+}

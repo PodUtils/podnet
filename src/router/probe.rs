@@ -2,10 +2,14 @@
 //! of each group, the egress check, and the renewal of a member that asks
 //! for it.
 
+use futures::StreamExt as _;
 use tokio::time::Instant;
 
 use super::Router;
-use crate::network::{probe, probe_egress};
+use crate::network::{probe, probe_egress, ProbeResult};
+
+/// The most probes of the router at the same time.
+pub const PROBES_AT_ONCE: usize = 8;
 
 impl Router {
     /// Probe each member of each group, each interval, until the end.
@@ -19,50 +23,82 @@ impl Router {
         }
     }
 
-    /// One round: probe each member of each group. The control of a group
+    /// One round: probe each member of each group that the probe covers
+    /// (each group with a `health` section; the groups of the auto probe
+    /// with none). The checks of all groups share at most
+    /// [`PROBES_AT_ONCE`] at the same time, and one check (the connect and
+    /// the egress check) has one limit, `timeout`. The control of a group
     /// passes when one member or more reached the target: a failure of each
     /// member is an outage of the host. A member with an egress check
-    /// (`health.egress`) also asks the echo endpoint for its address.
+    /// (`health.egress`) also asks the echo endpoint for its address. The
+    /// renewals come after each group took its results.
     pub async fn probe_round(&self) {
         let Some((target, thresholds)) = self.health.clone() else {
             return;
         };
-        for (_, group) in &self.groups {
-            let mut results = Vec::new();
-            for member in group.members() {
+        let covered = |name: &String| self.probed.as_ref().is_none_or(|set| set.contains(name));
+        let jobs: Vec<(usize, usize)> = (self.groups.iter().enumerate())
+            .filter(|(_, (name, _))| covered(name))
+            .flat_map(|(g, (_, group))| (0..group.members().len()).map(move |m| (g, m)))
+            .collect();
+        let checks = jobs.into_iter().map(|(g, m)| {
+            let member = &self.groups[g].1.members()[m];
+            let target = target.clone();
+            let egress = self.egress.get(&member.name).cloned();
+            let check = self
+                .control
+                .network_of(&member.name)
+                .and_then(|n| n.egress_check());
+            async move {
+                let start = Instant::now();
                 let mut result = probe(&member.way, &target, thresholds.timeout).await;
-                if matches!(result, crate::network::ProbeResult::Ok(_)) {
+                if matches!(result, ProbeResult::Ok(_)) && (egress.is_some() || check.is_some()) {
                     // The check of the operator goes first; else the check
-                    // of the network itself (a WARP member: its exit trace).
-                    if let Some((echo, expect)) = self.egress.get(&member.name) {
-                        result = probe_egress(&member.way, echo, *expect, thresholds.timeout).await;
-                    } else if let Some(check) = self
-                        .control
-                        .network_of(&member.name)
-                        .and_then(|n| n.egress_check())
-                    {
-                        result = check(member.way.clone(), thresholds.timeout).await;
-                    }
+                    // of the network itself (a WARP member: its exit trace),
+                    // in the time that the connect left.
+                    let left = thresholds.timeout.saturating_sub(start.elapsed());
+                    result = if left.is_zero() {
+                        ProbeResult::ConnectFailed { clean: false }
+                    } else if let Some((echo, expect)) = egress {
+                        probe_egress(&member.way, &echo, expect, left).await
+                    } else if let Some(check) = check {
+                        check(member.way.clone(), left).await
+                    } else {
+                        result
+                    };
                 }
-                results.push(result);
+                ((g, m), result)
             }
-            let control = results
+        });
+        let results: Vec<((usize, usize), ProbeResult)> = futures::stream::iter(checks)
+            .buffer_unordered(PROBES_AT_ONCE)
+            .collect()
+            .await;
+        let now = Instant::now();
+        let mut renew = Vec::new();
+        for (g, (_, group)) in self.groups.iter().enumerate() {
+            let mut mine: Vec<(usize, ProbeResult)> = results
                 .iter()
-                .any(|r| matches!(r, crate::network::ProbeResult::Ok(_)));
-            let now = Instant::now();
-            let mut renew = Vec::new();
-            for (i, result) in results.into_iter().enumerate() {
+                .filter(|((rg, _), _)| *rg == g)
+                .map(|((_, m), r)| (*m, *r))
+                .collect();
+            if mine.is_empty() {
+                continue;
+            }
+            mine.sort_by_key(|(m, _)| *m);
+            let control = mine.iter().any(|(_, r)| matches!(r, ProbeResult::Ok(_)));
+            for (m, result) in mine {
                 if group
-                    .observe(i, result, control, now, &thresholds)
+                    .observe(m, result, control, now, &thresholds)
                     .is_some_and(|step| step.renew)
                 {
-                    renew.push(group.members()[i].name.clone());
+                    renew.push(group.members()[m].name.clone());
                 }
             }
             group.end_round();
-            for name in renew {
-                self.renew_member(&name).await;
-            }
+        }
+        for name in renew {
+            self.renew_member(&name).await;
         }
     }
 

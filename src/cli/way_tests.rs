@@ -182,7 +182,10 @@ fn network_spec_tailscale_is_a_hop_of_the_pod_and_refused_by_a_process_command()
     );
     let refused = rewrite(&words(&["podnet", "--egress", spec, "status"])).unwrap_err();
     assert!(refused.contains("a hop of podnet pod"), "{refused}");
-    assert!(refused.contains(spec), "{refused}");
+    // The label of the network hides the path of the socket (it can name
+    // the tailnet).
+    assert!(refused.contains("tailscale:<socket>"), "{refused}");
+    assert!(!refused.contains("/run/tailscale"), "{refused}");
 }
 
 /// T-117: a WireGuard network is not a hop of the pod and not a flag of a

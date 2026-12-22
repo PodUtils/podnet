@@ -12,6 +12,8 @@ The router needs no root, no TUN device and no namespace, except the kernel mode
 podnet route --config router.yml                        # run in the foreground
 podnet route --config router.yml --detach --name edge   # run in the background
 podnet route --config router.yml --check                # read the file and bring up nothing
+podnet route --config router.yml --check-bind           # also try each endpoint; start nothing
+podnet route --config router.yml --ready-file /run/r/ready.json --start-timeout 70
 podnet route --config router.yml --check --to example.com:443   # a dry run for one target
 podnet route --status unix:/run/r.ctl                   # the state of a running router
 podnet route --status unix:/run/r.ctl --json
@@ -42,6 +44,7 @@ policies:                 # optional, NAME: POLICY of a group
   egress: minrtt
 splits:                   # optional, NAME: up=MEMBER down=MEMBER [tcp=FINGERPRINT@UP|DOWN] of a group
   egress: up=home down=proxy
+probe: auto               # optional: auto (the default) or off; see "Groups, health and policies"
 health:                   # the probe of the members of each group
   target: 1.1.1.1:443
   interval: 10
@@ -151,8 +154,9 @@ guests:
     default_blocks: true      # optional
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
-    publish:                  # optional: TCP ports of the guest that the host reaches
+    publish:                  # optional: TCP and UDP ports of the guest that the host reaches
       - 127.0.0.1:2022=10.66.0.2:22
+      - udp:127.0.0.1:41641=10.66.0.2:41641
 ```
 
 | Key | Meaning |
@@ -162,7 +166,7 @@ guests:
 | `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
 | `via`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
-| `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (64 KiB at MTU 1500, 144000 at 9000, 1048320 at 65520). A buffer of few segments stops a flow at each delayed ACK of the guest. |
+| `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (64 KiB at MTU 1500, 144000 at 9000, 1048320 at 65520). A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262080 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
 | `egress` | `open` or `restricted`. Default: `restricted` when the guest has `allow_domains` or `allow_cidrs`, else `open`. A restricted guest reaches only the names of `allow_domains` and the nets of `allow_cidrs`; `open` with an allow list is an error. |
 | `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
@@ -170,28 +174,81 @@ guests:
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
 | `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
-| `publish` | A list of `HOST:PORT=A.B.C.D:PORT`: the router listens on the TCP address `HOST:PORT` of the host and opens each connection into the guest, to `A.B.C.D:PORT`, from the address of the router (below). |
+| `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
 | `source_flows`, `source_udp_flows` | The share of one source address of the net (T-345): its TCP flows and its UDP flows at one time. Default: `flows` and `udp_flows`. A new flow over the share is refused and counted (`share_refused`). The log gets one line for each address in each 10 s. |
 
 * The router drops a packet whose source is outside `net`, whose destination is in `net` (except the address of
   the router at a port of the policy: the fake-IP DNS, a pinhole), a multicast or broadcast address, or whose
-  protocol is not TCP or UDP. IPv6 is dropped. A TCP SYN to a loopback or a link-local address gets a RST at once
-  (the policy refuses it); each other packet to these addresses is dropped.
+  protocol is not TCP, UDP or ICMP. IPv6 is dropped. A frame of a `veth:` or `unix-eth:` wire to a broadcast or
+  multicast MAC address that carries IPv4 is dropped. A TCP SYN to a loopback or a link-local address, or to a port
+  of the router with no pinhole from a host of `net`, gets a RST at once (the policy refuses it); each other packet
+  to these addresses is dropped. A guest with no policy keys (`podnet wg serve`) keeps the drop of a SYN to the
+  router. The address of the router comes before the fake-IP DNS: with `dns: fake`, a `net` that holds addresses
+  of `198.18.0.0/15` exits 78.
+* A `unix:` or `tun:` wire carries IP packets: the router trusts each source address of `net` that the guest sends.
+  A `veth:` or `unix-eth:` wire also binds each address to one MAC address.
+* ICMP: the router answers an echo request to its own address (`ping` of the gateway) with a correct checksum, and
+  sends nothing out. The reply has the size of the request, and none goes over the MTU of the wire. An echo request
+  to another address, or one with a wrong checksum, is dropped. Each guest has a budget of 32 replies, and 16 more
+  in each second; a request that gets no reply takes none. A ping of the gateway proves the wire, not a network.
 * TCP: the router holds the first SYN of a flow and dials the target (30 s limit) before the handshake. A dial
   that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at once. A copy of
   the SYN waits. At `flows` a new SYN is dropped, and the guest sends it again.
 * UDP: each flow (guest address and target) has one socket from `Dial::datagrams` of the way that the rules
   choose, and takes one member of a group. A flow has a queue of 32 datagrams; a datagram for a full queue is
-  dropped and counted. A flow ends after 60 s with no datagram. At most `udp_flows` flows and 256 ports. IPv4
+  dropped and counted. A flow ends after 60 s with no datagram, and when its way takes no datagram in 5 s (the
+  datagram counts in `dropped`): its socket and its place go back. At most `udp_flows` flows and 256 ports. IPv4
   fragmentation (the feature `ipv4-fragmentation` of `pod-netstack`) carries a datagram over the MTU, up to
   65507 bytes.
+* UDP that the router refuses: the flow gets an ICMP error from the address of the router, so a connected socket of
+  the guest fails at once. The error is port unreachable (code 3, `ECONNREFUSED`) when the way of the flow carries
+  no UDP (a proxy, a group with no member that carries UDP, a group pinned to such a member, or a split whose member
+  carries no UDP), and administratively prohibited (code 13, `EHOSTUNREACH`) when the policy, a rule or a way inside
+  a group refuses it. The router decides on the first datagram; the task that opens the socket decides again, and
+  its refusal gets the error with the quote of that first datagram while the same peer holds the wire. The error
+  quotes the IPv4 header of the datagram and its first 8 bytes; it is one packet with ID 0 and DF set. The flow keeps
+  its place for 5 s: its next datagrams are dropped and counted (`udp_refused`) with no error. The router holds at
+  most 1024 refused flows; a refusal that it cannot hold gets no error. Each guest has a budget of 32 errors, and 16
+  more in each second. No error goes to a source that is not a host of `net`, or for a datagram to a multicast or
+  broadcast address, the network or broadcast address of the net of a guest, a fragment, ICMP, a header with a wrong
+  checksum, or a UDP length that does not fit. The router does not read the UDP checksum (an offload of the guest
+  can leave it). A way that fails for now (a group with no healthy member) is no refusal: the flow keeps its place
+  for 5 s and drops its datagrams with no error. A new peer of the wire starts with no held flow and no UDP flow:
+  the UDP work of the old peer ends at once (each open, send and flow of it is cancelled, and nothing of it goes
+  out), and the new peer gets a new pool of UDP places and is served at once. The stack of the wire is shared:
+  a UDP reply of the old peer that is already in it can still reach the new peer for a short time. For 5 s the router
+  drops such a reply to an address pair of an old flow, but not a later fragment of it, and not after the new peer opens
+  a flow of the same pair. The late result of an open of the old peer gives no error to the new
+  one.
+  `udp_flows` counts the flows whose socket opened. A QUIC client of
+  the guest can go back to TCP at once; the time of a given client is not measured here.
+* A group gives a UDP flow only to a member that carries UDP, among the members that its policy would choose
+  (`protect`: the members that are `up`, when one is). A pin keeps its rule: the pinned member takes the flow when
+  it takes flows and carries UDP, else the flow is refused; no other member takes its place. A split needs UDP on
+  both members: a member with no UDP fails the flow closed, also when it learns that only at the open (a replaced network, a
+  group pinned to such a member); only a failure for now of the down member keeps the up member alone. A refusal of a policy by a member, a way of a
+  `failover` or a race, or a member of a split ends the flow: no other way is tried. `process` carries UDP only when
+  its settings send each destination direct (`--no-proxy`, or no proxy variable and no tool's file); a proxy, also
+  one with `NO_PROXY` exemptions, or a proxy variable that podnet passes over, gives no UDP. A proxy network (`http://`, `socks5h://`) carries no UDP. The flow
+  never leaves the group.
 * With `dns: off`, the guest resolves names itself (a flow to its resolver is a UDP or TCP flow), so a `domain:`
   rule does not match a flow of the guest. Use `cidr:` rules. With `dns: fake`, a flow to a fake address goes out
   as its name: the `domain:` rules match it, and the network resolves it.
+* UDP to a fake address (T-887): the flow opens on the member that the rules choose for the name, with the name
+  (`Dial::datagrams_to`). The member resolves the name, and the flow sends each datagram to the first address that
+  the policy lets go: `warp` asks its resolver in the tunnel (with its cache), a network with `resolvers` asks its
+  far resolver, and a network that resolves on this host (below) uses the resolver chain of podnet. The router checks
+  each address of the answer as for TCP, also the answer of the tunnel of `warp`. The flow keeps that address until
+  it ends; each answer comes back from the fake address. A name that the policy refuses, or an address that it
+  refuses, gets code 13. A way that carries no UDP, or that resolves no name for UDP (`wg:FILE` with no `DNS`
+  line), gets code 3; the socket opens before the lookup, so such a way sends the name to no resolver. A name that
+  the member cannot resolve gets no error: the flow keeps its place for 5 s. A `race` or a `failover` gives the name
+  to the first way that carries UDP only: when that way fails, the flow fails, and no other way gets the name.
 * `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
   `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
+  `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.
 * `--check` prints a line for each guest.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
@@ -199,14 +256,13 @@ guests:
 ### The policy of a guest
 
 The router checks each new TCP flow and each new UDP flow of a guest (T-634), before the rules and the dial. A flow
-that the policy refuses gets a RST at once (TCP), or its datagrams are dropped (UDP), and `policy_refused` counts
+that the policy refuses gets a RST at once (TCP), or an ICMP error and its datagrams are dropped (UDP), and `policy_refused` counts
 it. The checks, in this order:
 
 1. A fake address (`198.18.0.0/15`, with `dns: fake`) goes to its name. An address of that net that this guest did
    not get from its DNS is refused (`guest:fake-ip`): each guest has its own table, so a guest cannot use the fake
-   addresses of another guest. A UDP datagram carries an address, so UDP to a fake address is refused
-   (`guest:fake-ip-udp`); an HTTP/3 client goes back to TCP.
-2. A name and a port of `host_gateway` go to its unix socket.
+   addresses of another guest. A UDP flow to a fake address goes to its name too, with the same checks (T-887).
+2. A name and a port of `host_gateway` go to its unix socket. A UDP flow to it is refused (`guest:gateway`).
 3. The default blocks of an address: the fixed denies of `pod_core::deny::DenyList` (PodUtils/podcrates), with its
    nets of IPv6 that carry an IPv4 address. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
    cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
@@ -236,6 +292,10 @@ A name goes to the network of the flow (T-654):
   target goes direct or through a `socks5://` proxy): the router resolves the name with the resolver chain of podnet
   (the pins of `--resolve` apply) and checks each address as an IP literal of the guest: the nets of the guests
   (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback and the link-local nets).
+  An IPv6 address that carries an IPv4 address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96` and
+  `64:ff9b:1::/48`, 6to4) gets each check of that IPv4 address too. An address of `64:ff9b:1::/48` gives the IPv4
+  address of each layout of RFC 6052 (a prefix of 48, 56, 64 and 96 bits), and one that a check refuses refuses the
+  address, so a public address in that net can be refused by error.
   `allow_cidrs` does not apply: the name passed `allow_domains`. The router dials the addresses that pass, IPv4
   first, as IP literals; the TLS of the guest is end to end, so its SNI and its `Host` keep the name. A name with no
   address that passes gets a RST, and the log has one warning with each address and its rule
@@ -312,10 +372,26 @@ guests:
 
 ### Published ports
 
-Each entry of `publish` is a TCP listener of the host. The router opens each connection into the guest from its own
-address and a port of the dynamic range, and copies the bytes both ways. The packets of the guest for that flow pass the
-screen of the wire; each other packet to the address of the router stays dropped. A guest that does not answer ends the
-flow at the timeout of the stack. `--status` shows the entries as `publish`.
+Each entry of `publish` is a TCP or a UDP listener of the host. The start binds each listener of each guest before
+the router is ready; a listener that cannot bind fails the start (exit 69, stage `publish`) before any network comes
+up, and each listener bound before it closes. The listeners stay open while peers of the wire come and go.
+
+With no peer on the wire, a TCP connection to a published port waits in the listen queue of the kernel. When a peer
+comes, the router takes each connection that waits at once and opens its flow into the guest, from its own address and
+a port of the dynamic range, and copies the bytes both ways. The packets of the guest for that flow pass the screen of
+the wire; each other packet to the address of the router stays dropped. A guest that does not answer ends the flow at
+the timeout of the stack. A datagram to a published UDP port with no peer is dropped and counted
+(`publish_udp_no_peer`). When a peer leaves or a new peer takes the wire, the published TCP flows of the old peer end,
+and no byte of them goes to the new peer. `--status` shows the entries as `publish` (a UDP entry has the prefix
+`udp:`), and each listener as `publish_listeners`: `proto`, `listen` (the address that it has) and `bound`.
+
+A UDP entry (`udp:HOST:PORT=A.B.C.D:PORT`) has one mapping for each listener, client address and guest address: a UDP
+socket of the stack of the guest at a port that the stack takes. The datagrams of the client go into the guest from
+that port. The datagrams of the guest address to that port go back to the client from the listener that the client
+used. A datagram from another address or port of the guest goes nowhere. A mapping ends after 120 s with no datagram.
+A guest has at most 256 mappings and 4 MiB of datagrams that wait; the router drops a datagram over a limit. A datagram
+of the guest must fit in one packet of the wire: the screen drops IP fragments. Publish a UDP port on the loopback
+(`127.0.0.1`) unless the clients are on another host: each client of the listener can send datagrams to the guest.
 
 ### The veth wire
 
@@ -337,7 +413,19 @@ segments. The wire takes these frames. The router does not change the offloads o
 ## Groups, health and policies
 
 The probe connects to `health.target` through each member of each group, each `interval` seconds
-(default 10).
+(default 10). At most 8 probes of a group run at the same time.
+
+A group of two members or more that are not links has these defaults:
+
+* With no `policies` entry, the policy of the group is `protect`: a member that misses a probe gets no new flow
+  while another member is `up`. One member, or a group of links, keeps `weighted`.
+* With no `health` section, the router probes each member of such a group with the auto values: a TCP connect to
+  `cloudflare.com:443` each second, 800 ms for each probe, `down_after` 3, `up_after` 2, a cooldown of 2 s and a
+  window of 8. `probe: off` stops the auto probe. With a `health` section, the router uses its values.
+* A pin (`--select GROUP=MEMBER`) takes each new flow, as before.
+
+A change of health changes the member of new flows only. An open TCP flow and a UDP flow keep their member; a flow
+whose member goes down ends, and the application opens it again.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -405,11 +493,11 @@ A policy chooses the member of a new flow:
 
 | Policy | Choice |
 | --- | --- |
-| `weighted` (default) | A random pick by weight. |
+| `weighted` | A random pick by weight. The default of a group of one member and of a group of links. |
 | `rr` | The members that take flows, in turn. The weights do not count. |
 | `minrtt` | The head: the member with the least round-trip floor. The head changes only when another member is better by a margin (the larger of 5 ms and 10 percent) for 3 probe rounds. |
 | `leastload` | The least busy member (by the bytes and the open flows, with a decay). |
-| `protect` | A weighted pick among the members that are `up`. A member in `cooldown` or `probation` gets no flow while a member is `up`. |
+| `protect` | A weighted pick among the members that are `up`. A member in `cooldown` or `probation` gets no flow while a member is `up`. The default of a group of two members or more that are not links. With a split, the UDP datagrams of a split that has a member that is not `up` take the pick (a fallback) while a member is `up`. |
 
 `splits` sends the UDP datagrams of a group out through one member and receives them on another:
 `NAME: up=MEMBER down=MEMBER`. It is off by default. The words are split by a space or a comma. The byte meter
@@ -511,7 +599,7 @@ datagrams use `Dial::datagrams` of the session. `podnet forward --network warp` 
 exit code does not change. It builds the router of the file with no dial: it parses each network spec with the
 parser of the start, and it reads each group, door, rules file and guest. It exits 0 when the file is valid, and
 78 with the key that is wrong (`networks.a: bogus://x: ...`). The start of the same file exits 78 with the same
-line.
+text in its line of a start failure (stage `config`).
 
 `--check --to HOST:PORT` adds a dry run for one target. It prints, for each door (`--door INDEX` selects
 one, counted from 0), the rule, the network or the group, the member and its health, and it dials
@@ -530,7 +618,14 @@ flows, the bytes, the pinned member and the head. `--json` prints the document. 
 answers. `--status` cannot be used with `--config`.
 
 `route --config FILE --detach` prints the detached document (JSON, with or without `--json`): the state of each
-door, with `listen` and `listens`. `--json` with `--config` and no `--detach` exits 64.
+door, with `listen` and `listens`, and `identity` (`pid`, `boot_id`, `start_ticks`, `exe_sha256`, `started`), as in
+the ready file. `--json` with `--config` and no `--detach` exits 64.
+
+The document of `--status --json` has `pid`, `podnet` (the version line), `networks` (each network: `name`, `kind`,
+`health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)
+and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
+`publish` stays a list of strings. The router logs one line at info for each peer that leaves the wire (`the guest
+left the wire: ...`).
 
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
 `open` (the flows that have not ended) and `bytes` (TCP and UDP, both directions, counted at the door). The
@@ -594,7 +689,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--select GROUP=auto` | Gives the choice back to the policy. |
 | `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. |
 | `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. |
-| `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The file needs a `health` section. |
+| `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The router needs a probe: a `health` section, or the auto probe of a group. |
 | `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
@@ -631,7 +726,7 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 
 A write answers with the status document of the new state. An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
-unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no `health` section; a door that
+unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
 listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest or a group uses),
 429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
 not bind, or the wire of the guest did not open; the router stays as it was) or 505 (a request that is
@@ -700,6 +795,12 @@ The kernel mode probes IPv4 only. A host name in `health.target` is resolved one
 `podnet route --config FILE --export mwan-json` prints the WANs of the kernel section in the JSON form
 of the mwan director (`wans` and `clients`) and runs nothing. It exits 78 when the file has no kernel
 section.
+
+## Start, ready and stop
+
+The start runs in a fixed order, binds each listener before its ready signals, and undoes each step at a failure;
+the clean stop joins each task before it removes the ready file. A socket path follows the rule of v0.4.0-beta.27. [route-lifecycle.md](route-lifecycle.md) gives the rules, the ready file (`--ready-file`),
+`--start-timeout`, `--check-bind` and `NOTIFY_SOCKET`.
 
 ## Background and autostart
 

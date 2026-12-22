@@ -118,6 +118,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
     podnet::forwards::check_listens(&rules).fault(Fault::Usage)?;
     let dial: Arc<dyn Dial> = match &args.network {
         Some(spec) => {
+            refuse_peer_network(spec).fault(Fault::Usage)?;
             let network = podnet::networks::parse(spec)
                 .map_err(|e| anyhow::Error::from(e).context("--network"))
                 .fault(Fault::Usage)?;
@@ -266,8 +267,35 @@ fn bound(addr: std::io::Result<std::net::SocketAddr>, asked: impl std::fmt::Disp
     }
 }
 
+/// `--network peer:...` is refused at the parse, with or with no link
+/// instance (T-848, GitHub #999): a peer way takes no HOST:PORT.
+fn refuse_peer_network(spec: &str) -> Result<()> {
+    if spec.starts_with("peer:") {
+        anyhow::bail!(
+            "--network {spec:?}: a peer way takes no HOST:PORT; give -L LISTEN=peer:FINGERPRINT/SERVICE"
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    /// T-848 (GitHub #999): each value of `--network peer:` is a usage
+    /// fault with one line that gives the form of a peer way; another
+    /// network goes on to its parse.
+    #[test]
+    fn forward_refuses_a_peer_network() {
+        for spec in ["peer:FP/S", "peer:abc/http", "peer:"] {
+            let err = super::refuse_peer_network(spec).unwrap_err().to_string();
+            assert!(
+                err.contains("a peer way takes no HOST:PORT") && err.contains("-L LISTEN=peer:"),
+                "{err}"
+            );
+        }
+        assert!(super::refuse_peer_network("direct").is_ok());
+        assert!(super::refuse_peer_network("socks5h://127.0.0.1:1080").is_ok());
+    }
+
     /// T-502: a refused getsockname(2) gives the address of the command line
     /// and the reason, not an error that ends the command.
     #[test]

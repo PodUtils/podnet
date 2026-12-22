@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 815 entries: 8 open, 5 partial, 15 blocked, 787 done.
+`TODO/INDEX.md` holds 848 entries: 25 open, 7 partial, 15 blocked, 801 done.
 
 ## State
 
@@ -10,8 +10,12 @@
   holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that it answers, the
   fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release runs (T-820,
   T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.91.0` (T-137,
-  PodUtils/podcrates#321): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
+- The work for `v0.4.0-beta.28` is in this commit, with the take of podcrates `v0.95.0` (T-862). The owner allows
+  the release with the gap to host parity (`docs/decisions.md`, 2026-12-22). Done: T-848, T-850, T-851, T-860 to
+  T-866, T-869, T-870 and T-887. Partial: T-868 and T-871. Open from this work: T-849, T-852 to T-855, T-867, T-872
+  to T-885 and T-888 to T-891.
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.95.0` (T-137,
+  T-862): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
   `pod-cloudflare`, `pod-cover`, `pod-harness`, `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`,
@@ -40,7 +44,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.91.0` is taken; the next tag after `v0.91.0` is the next take.
+   tag `v0.95.0` is taken; the next tag after `v0.95.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
@@ -61,9 +65,9 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
    `trust::roots_fault` is removed.
    `v0.4.0-beta.25` is out (COORD-191 #995). The pins of static-pkgs#32 are moved. The next is the beta
    `v0.4.0-beta.26`, with the take of podcrates `v0.91.0`. Its black-box QA pass ran in part (25 minutes; the commands
-   and labs that it did not reach are in its closing comment on GitHub #999): the findings are T-848 to T-852 (P2,
-   GitHub #999 to #1003), and its observations T-853 to T-855 (P3). Fix T-848 to T-852 first, then run the rest of the
-   pass, then the release.
+   and labs that it did not reach are in its closing comment on GitHub #999). Of its findings (P2, GitHub #999 to
+   #1003), three are fixed in this commit; T-849 and T-852 stay, with its observations T-853 to T-855 (P3). Fix
+   T-849 and T-852 first, then run the rest of the pass, then the release.
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.

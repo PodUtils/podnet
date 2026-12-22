@@ -59,6 +59,22 @@ impl Default for Thresholds {
 }
 
 impl Thresholds {
+    /// The probe that `podnet route` runs with no `health` section for a
+    /// group of two members or more: a probe each second, 800 ms each,
+    /// three misses in a row to go down, two passes to come back, and two
+    /// seconds of cooldown. Under `protect`, the first miss stops new
+    /// flows to the member while another member is `Up`.
+    pub fn auto() -> Thresholds {
+        Thresholds {
+            down_after: 3,
+            up_after: 2,
+            cooldown: Duration::from_secs(2),
+            interval: Duration::from_secs(1),
+            timeout: Duration::from_millis(800),
+            rtt_window: 8,
+        }
+    }
+
     /// Refuse thresholds that break K > R > 1 and R > K/2. The line names
     /// the keys `down_after` (K) and `up_after` (R) with their values.
     pub fn check(&self) -> Result<(), Failure> {

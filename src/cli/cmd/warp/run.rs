@@ -49,12 +49,12 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                 "podnet-warp-",
                 ".sock",
             );
-            let live = Arc::new(client)
-                .connect_live()
+            let pool = Arc::new(client)
+                .connect_pool_default()
                 .await
                 .fault(Fault::Unavailable)?;
-            let proxy = podnet::warp::proxy::serve(
-                live,
+            let proxy = podnet::warp::proxy::serve_pool(
+                pool,
                 podnet::vnet::proxy::ProxyListen::Unix(socket.clone()),
             )
             .await?;

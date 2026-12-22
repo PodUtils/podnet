@@ -230,6 +230,50 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   again (after a mint), with no new start (T-680). podnet reads the file only
   when its time of change, its size or its inode changed. A list in `--relay`
   stays as it is.
+* The default relay with no list puts first a host that is faster from this
+  host (T-869). The first measure is the data path: the time from the end of
+  the send of the DNS question of the check of a WARP session to its answer,
+  kept for the host and the proxy of the relay stream that carries that
+  session. A host whose median is at least 3 times and 40 ms faster than
+  the one of the first host goes first. When the first host is on port 443
+  and has no sample, a host whose median is under 40 ms goes first: no host
+  can be 3 times and 40 ms faster than it. When the first host gets a sample,
+  the first rule decides again. Each sample holds 24 hours, for the
+  same proxy. A sample comes only from a session that a pool admitted as a
+  lane (`warp proxy`, `warp run`, the WARP networks of the router), through
+  a relay on port 443 and the proxy that podnet uses for the process. A
+  sample counts once its session proved healthy: a check of the lane passed
+  60 s or more after the first answer, the process stopped in order (a stop
+  signal, the end of `--run-for`) while the lane was healthy, or the session
+  ended with no failure. A kill or a crash leaves it held. The pool takes it
+  back, also when it counts, when the checks of the lane condemn it, and the
+  TCP probe (`--probe`) when it finds the path of that session dead; a stop
+  never confirms such a session. One thread of the process writes the
+  samples, in the order of the events. At most 1024 sessions have a sample
+  at once; a later session gives no sample. When 1024 confirms wait, a new
+  one is dropped (the sample stays held); a withdrawal is never dropped.
+  The guarantee is weaker in two races: a confirm that runs when the
+  session is condemned may commit, and the withdrawal comes after it; a
+  withdrawal at the same time as the stop may miss the last write of the
+  stop. Then the sample of a failed session can count until a later
+  process takes it out or until it is 24 hours old. A failed open still
+  puts its host back at once. The stop of the samples and
+  the shutdown wait at most 2 s together. When the state directory cannot
+  be written, a sample keeps its last state on disk: a held sample stays
+  held, and no reader counts it; a sample that counted before a later
+  failure of its session counts until a later write of the process takes it
+  out. The writer tries again before its next write (at most once each
+  second) and at the stop, also after the end of the session. With 256
+  withdrawals that wait, the process writes and confirms no new sample. A
+  sample that is still not out at the exit counts until it is 24 hours old.
+  No proxy,
+  a check that is off, a resend, a second server, DNS over TLS, a direct
+  session and a session of `warp forward` give no sample. Else a host whose
+  recent opens are 1.5 times and 100 ms faster goes first. A host that
+  failed lately or rests stays last. The samples are in `relay-rank.json` in
+  the state directory: each sample is under a digest of its host and proxy
+  (the other fields of the file name hosts). A podnet before this version
+  reads the file, and drops the samples when it writes it.
 * The budget of a stream through the relay (the edge leg of a tunnel and the
   MASQUE leg of WARP) follows the `limits` of the pool document of the relay
   (`max_session_bytes`, `max_session_ms`): 4 MiB under the byte cap and 30

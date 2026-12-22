@@ -120,6 +120,52 @@ pub struct SpecNetwork {
     kind: Kind,
 }
 
+impl Kind {
+    /// The word of the kind: a fixed list, never a part of the spec.
+    fn word(&self) -> &'static str {
+        match self {
+            Kind::Direct => "direct",
+            Kind::Process => "process",
+            Kind::Proxy(_) => "proxy",
+            Kind::Hop { tailscale: true } => "tailscale",
+            Kind::Hop { tailscale: false } => "hop",
+            Kind::Relay(_) => "relay",
+            Kind::Netbird(_) => "netbird",
+            Kind::Wg(_) => "wg",
+            Kind::Turn(_) => "turn",
+            Kind::Devtunnel(_) => "devtunnel",
+            Kind::Via(_) => "via",
+            Kind::CfAccess(_) => "cfaccess",
+            Kind::Wstunnel(_) => "wstunnel",
+            Kind::Server(_) => "server",
+            Kind::Warp(_) => "warp",
+            Kind::Peer { .. } => "peer",
+            Kind::Chain(_) => "chain",
+        }
+    }
+}
+
+/// Whether the network of `spec` keeps a state in the state directory of
+/// podnet (a WARP device), also as a layer of a chain. The start of
+/// `podnet route` keeps its ready file out of that directory.
+pub fn stateful(spec: &str) -> bool {
+    fn of(kind: &Kind) -> bool {
+        match kind {
+            Kind::Warp(_) => true,
+            Kind::Chain(layers) => layers.iter().any(|l| of(&l.kind)),
+            _ => false,
+        }
+    }
+    kind(spec.trim()).is_ok_and(|k| of(&k))
+}
+
+/// The kind of `spec` as one word of a fixed list (`warp`, `process`,
+/// `proxy`, ...), for a status document: no part of the spec. `other`
+/// for a spec that does not parse.
+pub fn kind_word(spec: &str) -> &'static str {
+    kind(spec.trim()).map_or("other", |k| k.word())
+}
+
 fn usage(text: String) -> Failure {
     Failure::new(Stage::Connect, Class::Usage, text)
 }
@@ -217,7 +263,18 @@ fn kind(spec: &str) -> Result<Kind, Failure> {
         return Ok(Kind::Wg(path));
     }
     if warp::is_warp(spec) {
-        return warp::parse(spec).map(Kind::Warp);
+        let parsed = warp::parse(spec)?;
+        if matches!(parsed.carrier, Some(warp::Carrier::Tor(_))) && !tor::ENABLED {
+            return Err(Failure::new(
+                Stage::Connect,
+                Class::Config,
+                format!(
+                    "{}: warp:tor= is not included in this build; rebuild podnet with --features tor",
+                    parsed.label()
+                ),
+            ));
+        }
+        return Ok(Kind::Warp(parsed));
     }
     // T-349: no user info in the path of a Unix proxy, for a hop of the pod too.
     crate::egress::check_unix_path(spec).map_err(|e| usage(format!("{e:#}")))?;
@@ -294,6 +351,8 @@ impl SpecNetwork {
             Kind::Server(spec) => spec.label(),
             Kind::Warp(spec) => spec.label(),
             Kind::Chain(layers) => chain::label(layers),
+            // The path of the socket can name the tailnet.
+            Kind::Hop { tailscale: true } => "tailscale:<socket>".to_string(),
             _ => redacted(&self.spec),
         }
     }

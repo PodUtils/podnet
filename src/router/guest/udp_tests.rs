@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::kit::*;
-use super::udp::QUEUE;
+use super::udp::{FAIL_HOLD, QUEUE, SEND_LIMIT};
 
 const DST: &str = "93.184.216.34";
 
@@ -39,7 +39,8 @@ async fn guest_wire_udp_routes_by_the_rules() {
         assert_eq!((&buf[..n], from), (&b"query"[..], dst));
         assert_eq!(via.udp.sent(), [(dst, b"query".to_vec())]);
     }
-    // A rule that rejects: no answer, and the datagram is counted.
+    // A rule that rejects: no answer, and the datagram is counted. The
+    // router refuses the flow at its first datagram (E16 C3): no flow.
     socket
         .send_to(b"query", at("198.51.100.7", 5353))
         .await
@@ -48,7 +49,7 @@ async fn guest_wire_udp_routes_by_the_rules() {
     let none = tokio::time::timeout(Duration::from_millis(300), socket.recv_from(&mut buf)).await;
     assert!(none.is_err(), "a rejected target got an answer");
     let stats = rig.stats();
-    assert_eq!(stats.udp_flows.load(Ordering::Relaxed), 3);
+    assert_eq!(stats.udp_flows.load(Ordering::Relaxed), 2);
     assert_eq!(stats.udp_up.load(Ordering::Relaxed), 2);
     assert_eq!(stats.udp_down.load(Ordering::Relaxed), 2);
     // The flow of the guest and a target keeps its way and its socket.
@@ -56,7 +57,7 @@ async fn guest_wire_udp_routes_by_the_rules() {
     within(5, "answer", socket.recv_from(&mut buf))
         .await
         .unwrap();
-    assert_eq!(stats.udp_flows.load(Ordering::Relaxed), 3);
+    assert_eq!(stats.udp_flows.load(Ordering::Relaxed), 2);
 }
 
 /// The Prove of T-248: a flow whose way is slow has a queue of `QUEUE`
@@ -109,6 +110,63 @@ async fn guest_wire_udp_has_a_bounded_queue() {
         "way {} + router {dropped} + stack {in_stack}",
         got.len()
     );
+}
+
+/// E38 #4, E39 #2: a way that does not end a send in `SEND_LIMIT`, or the
+/// open of the socket of a flow to an address in the open limit of the
+/// guest, frees the flow: its socket and its place in the share of its
+/// source go back (after `FAIL_HOLD` for a failed open, as for each failure
+/// for now), and a new flow of that source opens on another way. While the
+/// stalled flow holds the only place, a second flow is refused. The stalled
+/// datagram never goes out, and it is counted.
+#[tokio::test]
+async fn guest_wire_udp_a_stalled_way_frees_its_flow() {
+    let open_limit = Duration::from_secs(1);
+    // The stall, the time until the place is free, the counter of the
+    // stalled datagram, and the flows that opened.
+    let rows = [
+        ("send", SEND_LIMIT, "dropped", 2),
+        ("open", open_limit + FAIL_HOLD, "udp_refused", 1),
+    ];
+    for (stall, free_after, counter, flows) in rows {
+        let (_dir, text) = rules_file();
+        let text = format!("{text}    source_udp_flows: 1\n");
+        let a = match stall {
+            "send" => Fake::new("A"),
+            _ => Fake::hanging_udp("A"),
+        };
+        let rig = Rig::new(&text, a, Fake::new("B")).await;
+        rig.a.udp.block(stall == "send");
+        rig.router.guests[0].set_open_limit(open_limit);
+        let mut socket = rig.guest.bind_udp(at(GUEST, 40000)).await.unwrap();
+        socket.send_to(b"stalled", at(DST, 5353)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let stats = rig.stats();
+        socket.send_to(b"refused", at(DST, 5354)).await.unwrap();
+        count("share_refused", &stats.share_refused, 1).await;
+        tokio::time::sleep(free_after + Duration::from_secs(1)).await;
+        let json = stats.json();
+        let stalled = (json["dropped"].as_u64(), json["udp_refused"].as_u64());
+        let want = match counter {
+            "dropped" => (Some(1), Some(0)),
+            _ => (Some(0), Some(1)),
+        };
+        assert_eq!(stalled, want, "{stall}: dropped, udp_refused");
+        // The place is free: a flow to a destination of the way `b`.
+        let fresh = at("1.1.1.1", 5355);
+        socket.send_to(b"fresh", fresh).await.unwrap();
+        let mut buf = vec![0u8; 64];
+        let (n, from) = within(5, stall, socket.recv_from(&mut buf)).await.unwrap();
+        assert_eq!((&buf[..n], from), (&b"fresh"[..], fresh), "{stall}");
+        assert!(
+            rig.a.udp.sent().is_empty(),
+            "{stall}: the stalled datagram went out"
+        );
+        assert_eq!(rig.b.udp.sent(), [(fresh, b"fresh".to_vec())], "{stall}");
+        let json = stats.json();
+        assert_eq!(json["share_refused"].as_u64(), Some(1), "{stall}");
+        assert_eq!(json["udp_flows"].as_u64(), Some(flows), "{stall}");
+    }
 }
 
 /// IPv4 fragmentation (the features of `smoltcp` in `Cargo.toml`) carries a

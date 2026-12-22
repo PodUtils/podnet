@@ -1651,7 +1651,7 @@ give input to the Approach. No code changes.
   first byte: `Tracker` in `crates/podnet-core/src/network/health.rs` holds neither.
 - The input of `minrtt` (airhand; MIT) is the least of a window of passing probe times, not the last one
   (comment: https://github.com/PodUtils/podnet/issues/375#issuecomment-6789133721). `Tracker` keeps the last passing probe in `rtt`
-  (`crates/podnet-core/src/network/health.rs:180-181`), so a probe that shares a loaded member reads long
+  (`crates/podnet-core/src/network/health.rs:196-197`), so a probe that shares a loaded member reads long
   exactly when the member is busy. The input of this policy is `rtt_floor()` (see the Correction of T-097).
   A move of the head needs a margin of `max(5 ms, 10%)` for a dwell of consecutive probe rounds (the donor's
   values; re-derive them for TCP-connect probes). Existing flows never move.
@@ -2557,7 +2557,7 @@ satellite link, a relay plan billed by the gigabyte).
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `docs/router.md` says "The counters of a door start at 0 when it is added and go with
-  it when it is removed" (`docs/router.md:534`); `src/router/door_stats.rs` has counts and bytes, no limit.
+  it when it is removed" (`docs/router.md:623`); `src/router/door_stats.rs` has counts and bytes, no limit.
 
 ## Approach
 
@@ -2729,10 +2729,10 @@ alternates re-read takes effect without a restart."
 ## Premise
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
-- `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:202` says
+- `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:214` says
   "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
   `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
-  (`src/warp/mod.rs:187` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
+  (`src/warp/mod.rs:189` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
   (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `spawn_pool_refresh`, after a mint) changes the next run only.
 - The rest of the row exists. `PodUtils/podcrates:crates/pod-relay/src/failures.rs` keeps a record of each host:
   a host that failed is tried last for 10 minutes (`WINDOW`), two short sessions in a row rest a host for 5 minutes
@@ -2794,13 +2794,13 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
 
 - Read on 2026-12-03, podnet `0c9abf32`, podcrates `v0.87.0` (`59a87c9`).
 - The published limits are done (T-163): `RelayBudget::meter_for` puts the budget under the `limits` of
-  `/relays.json` of the relay in use (`src/ws_relay.rs:137`).
+  `/relays.json` of the relay in use (`src/ws_relay.rs:149`).
 - `pod_relay::relay::byte_budget_under(env, limits)` takes the text of a setting of the user and lowers the budget
   to it (1 MiB at least). It never raises the budget over the constant (60 MiB) or over the cap of the relay. podssh
   gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.
 - The second consequence of the issue is not true at this commit: a relay with a smaller published cap gets a
   smaller budget, and a relay with a larger cap works with the constant budget (the session moves earlier).
-- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:201`). The HTTP/2 edge leg is in
+- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:203`). The HTTP/2 edge leg is in
   `pod-cloudflare` (`edge_h2.rs`, `byte_budget(context, None)`): T-682.
 - Not measured: a run on a metered host with a low budget.
 

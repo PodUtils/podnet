@@ -121,14 +121,13 @@ pub fn clean(text: &str) -> String {
     out
 }
 
-/// Hide the credentials in `line`: `user:pass@` of each URL, the value of
-/// each proxy variable that has a user part, each value given to
-/// [`hide`], the value of an `Authorization:` or `Proxy-Authorization:`
-/// header (the scheme word stays), the word after `Bearer`, and each run
-/// of 32 or more hexadecimal characters (issue 267).
-pub fn mask(line: &str) -> String {
-    let mut out = line.to_string();
-    let mut values: Vec<String> = secrets().lock().unwrap().clone();
+mod spans;
+pub use spans::{each_place, mask_spans};
+
+/// Each value that [`mask`] hides whole, longest first: each value given
+/// to [`hide`], and the value of each proxy variable that has a user part.
+pub fn hidden_values() -> Vec<String> {
+    let mut values: Vec<String> = secrets().lock().unwrap_or_else(|e| e.into_inner()).clone();
     for key in [
         "HTTPS_PROXY",
         "https_proxy",
@@ -146,7 +145,17 @@ pub fn mask(line: &str) -> String {
         }
     }
     values.sort_by_key(|v| std::cmp::Reverse(v.len()));
-    for v in values {
+    values
+}
+
+/// Hide the credentials in `line`: `user:pass@` of each URL, the value of
+/// each proxy variable that has a user part, each value given to
+/// [`hide`], the value of an `Authorization:` or `Proxy-Authorization:`
+/// header (the scheme word stays), the word after `Bearer`, and each run
+/// of 32 or more hexadecimal characters (issue 267).
+pub fn mask(line: &str) -> String {
+    let mut out = line.to_string();
+    for v in hidden_values() {
         out = out.replace(&v, "<hidden>");
     }
     // scheme://user:pass@host -> scheme://<hidden>@host

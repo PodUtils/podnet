@@ -81,9 +81,20 @@ impl Guard {
         port: u16,
         deadline: Instant,
     ) -> Result<Connected, Failure> {
-        let addrs = self.resolve.resolve(host, port, deadline).await?;
-        let addrs = self.checked(host, addrs)?;
+        let addrs = self.lookup(host, port, deadline).await?;
         inner.dial_addrs(host, &addrs, deadline).await
+    }
+
+    /// The addresses of `host` that the resolver of the router gives and
+    /// the policy lets go, IPv4 first ([`Guard::checked`]).
+    pub async fn lookup(
+        &self,
+        host: &str,
+        port: u16,
+        deadline: Instant,
+    ) -> Result<Vec<SocketAddr>, Failure> {
+        let addrs = self.resolve.resolve(host, port, deadline).await?;
+        self.checked(host, addrs)
     }
 }
 
@@ -198,9 +209,45 @@ impl Dial for Guarded {
         self.inner.names_inside()
     }
 
+    fn carries_udp(&self) -> bool {
+        self.inner.carries_udp()
+    }
+
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         self.inner.datagrams()
     }
+
+    /// A UDP flow to a name that resolves on this host: the router
+    /// resolves it and checks each address, as for a TCP flow. The socket
+    /// opens first ([`socket_first`]).
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        Box::pin(async move {
+            match (target, Guard::current()) {
+                (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
+                    let socket = socket_first(&*self.inner).await?;
+                    let deadline = Instant::now() + super::DIAL_TIMEOUT;
+                    let addrs = guard.lookup(host, *port, deadline).await?;
+                    Ok((socket, addrs))
+                }
+                _ => self.inner.datagrams_to(target).await,
+            }
+        })
+    }
+}
+
+/// The socket of a UDP flow to a name, before the lookup of the name: a
+/// way that carries no UDP (it says so, or it learns it at the open) fails
+/// with [`Class::Unsupported`] (ICMP code 3), and no resolver gets the
+/// name.
+pub async fn socket_first(inner: &dyn Dial) -> Result<Arc<dyn Datagrams>, Failure> {
+    if !inner.carries_udp() {
+        let text = format!("{} carries no UDP", inner.label());
+        return Err(Failure::new(Stage::Connect, Class::Unsupported, text));
+    }
+    inner.datagrams().await
 }
 
 /// The check of the addresses that `Resolving` got for `host` at the far

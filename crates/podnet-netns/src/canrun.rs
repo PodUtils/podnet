@@ -207,7 +207,56 @@ fn close_all(fds: &[libc::c_int]) {
 /// The probe connects to `127.0.0.1:1` with no wait: a refused port or a
 /// listener both mean that the connect is allowed. Gives the reason.
 pub(crate) fn tcp_connect_refused() -> Option<String> {
-    let refused = |e: &std::io::Error| matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM));
+    let failed = tcp_connect_error();
+    connect_verdict(failed.as_ref(), false)
+}
+
+/// The verdicts of one connect probe: for the backend
+/// ([`tcp_connect_refused`]) and for the row of `pod doctor`, which also
+/// flags `ENETUNREACH` and `EHOSTUNREACH` (T-850, GitHub #1001). One probe
+/// gives both: the two verdicts describe the same connect.
+pub(crate) fn tcp_connect_verdicts() -> (Option<String>, Option<String>) {
+    let failed = tcp_connect_error();
+    (
+        connect_verdict(failed.as_ref(), false),
+        connect_verdict(failed.as_ref(), true),
+    )
+}
+
+/// The verdict of a failed socket (`true`) or connect (`false`).
+fn connect_verdict(
+    failed: Option<&(std::io::Error, bool)>,
+    include_unreach: bool,
+) -> Option<String> {
+    match failed? {
+        (e, true) => matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM))
+            .then(|| format!("a TCP socket is refused: {e}")),
+        (e, false) => tcp_connect_verdict(Some(e), include_unreach),
+    }
+}
+
+pub(crate) fn tcp_connect_verdict(
+    err: Option<&std::io::Error>,
+    include_unreach: bool,
+) -> Option<String> {
+    let e = err?;
+    let blocked = match e.raw_os_error() {
+        Some(libc::EACCES | libc::EPERM) => true,
+        Some(libc::ENETUNREACH | libc::EHOSTUNREACH) if include_unreach => true,
+        _ => false,
+    };
+    blocked.then(|| {
+        if matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM)) {
+            format!("a TCP connect to 127.0.0.1 is refused: {e}")
+        } else {
+            format!("a TCP connect to 127.0.0.1 fails on this host: {e}")
+        }
+    })
+}
+
+/// One connect to `127.0.0.1:1` with no wait: None when it worked or is in
+/// progress, else the error and whether the socket itself failed.
+fn tcp_connect_error() -> Option<(std::io::Error, bool)> {
     let fd = unsafe {
         libc::socket(
             libc::AF_INET,
@@ -216,8 +265,7 @@ pub(crate) fn tcp_connect_refused() -> Option<String> {
         )
     };
     if fd < 0 {
-        let e = std::io::Error::last_os_error();
-        return refused(&e).then(|| format!("a TCP socket is refused: {e}"));
+        return Some((std::io::Error::last_os_error(), true));
     }
     let addr = libc::sockaddr_in {
         sin_family: libc::AF_INET as libc::sa_family_t,
@@ -236,7 +284,7 @@ pub(crate) fn tcp_connect_refused() -> Option<String> {
     };
     let e = std::io::Error::last_os_error();
     unsafe { libc::close(fd) };
-    (rc != 0 && refused(&e)).then(|| format!("a TCP connect to 127.0.0.1 is refused: {e}"))
+    (rc != 0).then_some((e, false))
 }
 
 /// The row of `pod doctor` for [`tcp_connect_refused`].
@@ -251,6 +299,51 @@ pub(crate) fn tcp_row(refused: &Option<String>) -> Probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-850 (GitHub #1001): the verdict of the loopback connect of `pod
+    /// doctor` for each error of the connect. A refused port and a timeout
+    /// mean that the host permits the connect; a host with no loopback
+    /// fails the row of doctor and not the check of a pod start.
+    #[test]
+    fn the_loopback_connect_has_a_verdict_for_each_error() {
+        use std::io::Error;
+        let verdict = |errno: Option<i32>, doctor: bool| {
+            let e = errno.map(Error::from_raw_os_error);
+            tcp_connect_verdict(e.as_ref(), doctor)
+        };
+        assert_eq!(verdict(None, true), None, "the connect worked");
+        for doctor in [false, true] {
+            assert_eq!(
+                verdict(Some(libc::ECONNREFUSED), doctor),
+                None,
+                "a closed port"
+            );
+            assert_eq!(
+                verdict(Some(libc::EINPROGRESS), doctor),
+                None,
+                "a connect in progress"
+            );
+            for errno in [libc::EACCES, libc::EPERM] {
+                let line = verdict(Some(errno), doctor).expect("the host refuses the connect");
+                assert!(
+                    line.starts_with("a TCP connect to 127.0.0.1 is refused: "),
+                    "{line}"
+                );
+            }
+        }
+        for errno in [libc::ENETUNREACH, libc::EHOSTUNREACH] {
+            assert_eq!(
+                verdict(Some(errno), false),
+                None,
+                "a pod start keeps its old verdict"
+            );
+            let line = verdict(Some(errno), true).expect("doctor fails the row");
+            assert!(
+                line.starts_with("a TCP connect to 127.0.0.1 fails on this host: "),
+                "{line}"
+            );
+        }
+    }
 
     fn row(ok: bool) -> Probe {
         Probe {

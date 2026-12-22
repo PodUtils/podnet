@@ -1,0 +1,48 @@
+{
+  "doors": [],
+  "groups": [],
+  "guests": [
+    {
+      "wire": "unix-eth:/RUN/net.sock",
+      "net": "192.168.127.0/24",
+      "via": "direct",
+      "publish": [
+        "127.0.0.1:2022=192.168.127.2:22"
+      ],
+      "flows": {
+        "tcp": 2048,
+        "udp": 512,
+        "tcp_share": 2048,
+        "udp_share": 512
+      },
+      "counters": {
+        "tcp_dialed": 0,
+        "tcp_refused": 0,
+        "tcp_syn_dropped": 0,
+        "tcp_open": 0,
+        "udp_flows": 0,
+        "udp_up": 0,
+        "udp_down": 0,
+        "udp_queue_dropped": 0,
+        "udp_oversize": 0,
+        "udp_refused": 0,
+        "share_refused": 0,
+        "policy_refused": 0,
+        "dropped": 0,
+        "stack_udp_rx_dropped": 0,
+        "stack_udp_tx_dropped": 0,
+        "stack_udp_oversize": 0
+      },
+      "name": "vm",
+      "policy": {
+        "egress": "open",
+        "dns": "fake",
+        "default_blocks": true,
+        "allow_domains": [],
+        "allow_cidrs": [],
+        "host_gateway": []
+      }
+    }
+  ],
+  "interval": null
+}

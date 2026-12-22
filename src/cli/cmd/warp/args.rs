@@ -126,6 +126,17 @@ pub(crate) struct WarpArgs {
         hide_env_values = true
     )]
     pub(crate) cc: Option<String>,
+    /// The number of parallel MASQUE sessions (lanes) of the device that carry
+    /// new TCP flows, 1 to 16 (default 1). The first lane opens at once; the
+    /// other lanes open in the background. With no flag, PODNET_WARP_LANES
+    /// gives the count; a bad value of it is a configuration error (exit 78).
+    #[arg(
+        long,
+        value_name = "N",
+        global = true,
+        value_parser = podnet::warp::pool::parse_lanes
+    )]
+    pub(crate) lanes: Option<usize>,
     /// The shape of the HTTP/3 endpoint of `warp h3`: common (the default),
     /// cubic, newreno, bbr, or NAME-no-control. warp status and doctor
     /// report the shape. A shape that is no shape is a configuration error

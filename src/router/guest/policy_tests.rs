@@ -3,7 +3,7 @@
 //! IP literal, the fake addresses of another guest, and the pinhole of
 //! `host_gateway`.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,6 +53,60 @@ fn rule_of(result: Result<Pass, crate::network::Failure>) -> String {
     text.rsplit_once('(')
         .map(|(_, r)| r.trim_end_matches(')').to_string())
         .unwrap_or(text)
+}
+
+/// E38 #1, E39 #1: an address that the router resolved for a name is
+/// checked as IPv4 also when it is an IPv6 address that carries an IPv4
+/// address (mapped, compatible, NAT64 `64:ff9b::/96`, each layout of the
+/// local-use net `64:ff9b:1::/48`, 6to4). The net of a guest stays refused
+/// with the default blocks and with none.
+#[test]
+fn guest_policy_checks_the_ipv4_inside_a_resolved_address() {
+    let nets: Arc<GuestNets> = Arc::default();
+    nets.add(1, "10.66.0.0/24".parse().unwrap());
+    nets.add(2, "203.0.113.0/24".parse().unwrap());
+    let on = policy("10.66.0.0/24", "", &nets);
+    let off = policy(
+        "10.66.0.0/24",
+        "    default_blocks: false
+",
+        &nets,
+    );
+    let guest = Some("guest:guest-net");
+    let (lo, meta) = (Some("fixed:loopback"), Some("fixed:metadata"));
+    // The address, its rule with the default blocks, and with none.
+    let cases: &[(&str, Option<&str>, Option<&str>)] = &[
+        ("10.66.0.9", guest, guest),
+        ("::ffff:10.66.0.9", guest, guest),
+        ("::a42:9", guest, guest),
+        ("64:ff9b::a42:9", guest, guest),
+        // The local-use net of NAT64: 10.66.0.9 in each layout of RFC 6052
+        // (a prefix of 48, 56, 64 and 96 bits).
+        ("64:ff9b:1:a42:0:900::", guest, guest),
+        ("64:ff9b:1:a:42:9::", guest, guest),
+        ("64:ff9b:1:0:a:4200:900:0", guest, guest),
+        ("64:ff9b:1::a42:9", guest, guest),
+        ("2002:a42:9::1", guest, guest),
+        ("::ffff:203.0.113.9", guest, guest),
+        ("::ffff:127.0.0.1", lo, lo),
+        ("64:ff9b::7f00:1", lo, lo),
+        ("::ffff:169.254.169.254", meta, meta),
+        ("::ffff:10.1.2.3", Some("fixed:private"), None),
+        ("::ffff:93.184.216.34", Some("fixed:mapped"), None),
+        ("64:ff9b::5db8:d822", Some("fixed:nat64"), None),
+        ("93.184.216.34", None, None),
+        ("2606:4700::1111", None, None),
+    ];
+    for (ip, with, without) in cases {
+        let addr = SocketAddr::new(ip.parse().unwrap(), 443);
+        for (policy, want, what) in [(&on, with, "blocks"), (&off, without, "no blocks")] {
+            let got = policy
+                .resolved("n.test", addr)
+                .err()
+                .map(|e| rule_of(Err(e)));
+            assert_eq!(got.as_deref(), *want, "{ip} with {what}");
+        }
+    }
 }
 
 /// The default blocks of GitHub #805, requirement 3: each net of the list,
@@ -245,10 +299,20 @@ fn guest_policy_restricted_names_and_sibling_guests() {
         "guest:guest-net"
     );
     assert!(two.tcp("198.51.100.7".parse().unwrap(), 22).is_ok());
-    assert!(
-        two.udp(sibling, 443).is_err(),
-        "a datagram to a fake address"
-    );
+    // A datagram to a fake address goes out as its name, with the checks
+    // of TCP (T-887); the fake address of another guest is refused.
+    let name = |host: &str, port| Target::Name {
+        host: host.into(),
+        port,
+    };
+    assert_eq!(two.udp(sibling, 443).unwrap(), name("e.example", 443));
+    assert_eq!(one.udp(github, 443).unwrap(), name("api.github.com", 443));
+    for (refused, rule) in [
+        (one.udp(sibling, 443), "guest:fake-ip"),
+        (one.udp(github, 80), "guest:allow_domains"),
+    ] {
+        assert_eq!(rule_of(refused.map(Pass::Out)), rule);
+    }
 }
 
 /// GitHub #805, acceptance criterion 2, on a guest wire: the guest asks the
@@ -309,7 +373,7 @@ async fn guest_policy_on_the_wire_reaches_an_allowed_name_and_refuses_at_once() 
 /// GitHub #805, acceptance criterion 3: with `host_gateway`, the name and
 /// the port of the pinhole (and the address of the router at that port) go
 /// to the unix socket; another port of that name is refused, and another
-/// port of the router is dropped.
+/// port of the router gets a RST (E16 C1).
 #[tokio::test]
 async fn guest_policy_host_gateway_reaches_only_its_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -353,10 +417,9 @@ async fn guest_policy_host_gateway_reaches_only_its_socket() {
         .unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::ConnectionRefused);
     let mut closed = rig.guest.connect(at("10.66.0.1", 22)).await.unwrap();
-    let none = tokio::time::timeout(Duration::from_millis(1500), closed.established()).await;
-    assert!(
-        !matches!(none, Ok(Ok(()))),
-        "the router answered on port 22"
-    );
+    let err = within(5, "a closed port of the router", closed.established())
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::ConnectionRefused);
     assert!(a.dialed().is_empty(), "a flow of the pinhole went out");
 }

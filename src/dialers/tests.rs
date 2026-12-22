@@ -150,7 +150,8 @@ async fn dialer_proxy_sends_the_name_to_a_socks5h_proxy() {
     ping(&mut conn).await;
     assert_eq!(*seen.lock().unwrap(), ["svc.example:443"]);
     let err = dial.datagrams().await.expect_err("TCP only");
-    assert_eq!(err.class, Class::Unavailable);
+    // A way with no UDP is a lasting refusal (Unsupported), not a temporary one.
+    assert_eq!(err.class, Class::Unsupported);
 }
 
 /// A relay on 127.0.0.1 with the protocol of `/connect/IP/PORT`: it opens
@@ -276,5 +277,6 @@ async fn dialer_relay_carries_tcp_to_an_address_and_to_a_name() {
     assert_eq!(err.stage, Stage::Relay);
     assert!(err.to_string().contains("IPv6"), "{err}");
     let err = dial.datagrams().await.expect_err("TCP only");
-    assert_eq!(err.class, Class::Unavailable);
+    // A way with no UDP is a lasting refusal (Unsupported), not a temporary one.
+    assert_eq!(err.class, Class::Unsupported);
 }
