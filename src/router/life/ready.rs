@@ -21,7 +21,7 @@
 //! The identity lets a reader tell this process from a later one with the
 //! same pid: the boot of the host (`boot_id`) and the start time of the
 //! process in clock ticks since the boot (`start_ticks`, field 22 of
-//! `/proc/PID/stat`). [`matches`] checks both, and that the process has
+//! `/proc/PID/stat`). [`matches()`] checks both, and that the process has
 //! not ended (a zombie does not match). A ready file needs each part of the
 //! identity: a host with no `/proc` cannot give one.
 

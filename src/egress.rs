@@ -713,7 +713,7 @@ impl Dial for Egress {
         }
     }
 
-    /// True when the settings in effect send UDP direct ([`Egress::udp_refusal`]).
+    /// True when the settings in effect send UDP direct (`Egress::udp_refusal`).
     fn carries_udp(&self) -> bool {
         self.udp_refusal().is_none()
     }

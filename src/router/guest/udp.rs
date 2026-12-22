@@ -98,7 +98,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// The first datagram of a new flow with its admission id: the pump gives
 /// it to the task of its port beside the stack, so that the id goes with
-/// the datagram that it names ([`State::admitted`]).
+/// the datagram that it names (`State::admitted`).
 pub struct First {
     pub from: SocketAddr,
     pub to: SocketAddr,

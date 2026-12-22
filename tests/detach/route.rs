@@ -158,7 +158,7 @@ fn route_status_metrics_prints_the_rows() {
     std::fs::write(
         &config,
         format!(
-            "networks:\n  home: direct\n  spare: direct\ngroups:\n  egress: home*2, spare*1\ncontrol: unix:{}\ndoors:\n  - listen: unix:{}\n    via: egress\n",
+            "networks:\n  home: direct\n  spare: direct\ngroups:\n  egress: home*2, spare*1\nprobe: off\ncontrol: unix:{}\ndoors:\n  - listen: unix:{}\n    via: egress\n",
             ctl.display(),
             door.display()
         ),

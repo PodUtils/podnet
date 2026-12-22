@@ -211,7 +211,7 @@ static NEXT_FLOW: AtomicU64 = AtomicU64::new(0);
 pub struct UdpDrops {
     /// The budget of queued bytes of the guest was full.
     pub budget: AtomicU64,
-    /// The guest had [`MAX_UDP_FLOWS`] mappings.
+    /// The guest had `MAX_UDP_FLOWS` mappings.
     pub mappings: AtomicU64,
     /// The queue of a mapping was full, or the stack took no socket.
     pub queue: AtomicU64,

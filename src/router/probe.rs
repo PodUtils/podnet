@@ -26,7 +26,7 @@ impl Router {
     /// One round: probe each member of each group that the probe covers
     /// (each group with a `health` section; the groups of the auto probe
     /// with none). The checks of all groups share at most
-    /// [`PROBES_AT_ONCE`] at the same time, and one check (the connect and
+    /// `PROBES_AT_ONCE` at the same time, and one check (the connect and
     /// the egress check) has one limit, `timeout`. The control of a group
     /// passes when one member or more reached the target: a failure of each
     /// member is an outage of the host. A member with an egress check

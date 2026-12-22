@@ -3,7 +3,7 @@
 //! One deadline (`--start-timeout`) and one stop request cover each step up
 //! to the commit point. The deadline starts after the file is read and
 //! checked: the time to read the file is not in it. The commit point
-//! ([`super::commit`]) is one swap of the state of the router: the writer
+//! (`super::commit`) is one swap of the state of the router: the writer
 //! of the ready file makes it after its file is on disk, and renames the
 //! file only when it made it. The ready document of `--detach` and
 //! `--name` and `READY=1` follow the commit only.
@@ -456,7 +456,7 @@ pub(super) fn task_failure(text: &str, hidden: &[String]) -> StartFailure {
 }
 
 impl Made {
-    /// The commit: the commit point ([`super::commit`]) and the rename of
+    /// The commit: the commit point (`super::commit`) and the rename of
     /// the ready file, then the ready document of `--detach` and `--name`,
     /// then `READY=1`. "Ready" means that the start passed the commit point;
     /// a failure of a task after it ends the router that runs.
