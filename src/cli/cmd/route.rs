@@ -352,31 +352,6 @@ fn secret_parts(spec: &str) -> Vec<String> {
     out
 }
 
-#[cfg(test)]
-mod secret_parts_tests {
-    use super::secret_parts;
-
-    /// Each row: a spec and the parts that a line hides; a bad spec with no
-    /// secret keeps its words (T-698).
-    #[test]
-    fn a_spec_hides_its_secrets_and_keeps_its_words() {
-        for (spec, want) in [
-            ("bogus://x", vec![]),
-            ("notaspec", vec![]),
-            ("socks5://user:pw@127.0.0.1:1080", vec!["user:pw"]),
-            (
-                "https://u:p@proxy:3128/?token=abc#frag",
-                vec!["u:p", "token=abc#frag"],
-            ),
-            ("relay:https://h/x?k=v", vec!["k=v"]),
-            ("tailscale:/run/ts.sock", vec!["/run/ts.sock"]),
-            ("warp > socks5://a:b@h:1", vec!["a:b"]),
-        ] {
-            assert_eq!(secret_parts(spec), want, "{spec}");
-        }
-    }
-}
-
 /// The text of a file that is not YAML: only the place of the fault
 /// (`line N column M`), never a part of the file.
 fn yaml_fault(text: &str) -> String {
@@ -684,5 +659,30 @@ fn split_text(split: &serde_json::Value) -> String {
             split["fallbacks"]
         ),
         _ => "off".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod secret_parts_tests {
+    use super::secret_parts;
+
+    /// Each row: a spec and the parts that a line hides; a bad spec with no
+    /// secret keeps its words (T-698).
+    #[test]
+    fn a_spec_hides_its_secrets_and_keeps_its_words() {
+        for (spec, want) in [
+            ("bogus://x", vec![]),
+            ("notaspec", vec![]),
+            ("socks5://user:pw@127.0.0.1:1080", vec!["user:pw"]),
+            (
+                "https://u:p@proxy:3128/?token=abc#frag",
+                vec!["u:p", "token=abc#frag"],
+            ),
+            ("relay:https://h/x?k=v", vec!["k=v"]),
+            ("tailscale:/run/ts.sock", vec!["/run/ts.sock"]),
+            ("warp > socks5://a:b@h:1", vec!["a:b"]),
+        ] {
+            assert_eq!(secret_parts(spec), want, "{spec}");
+        }
     }
 }
