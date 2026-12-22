@@ -286,6 +286,7 @@ pub(super) fn check_connect_refused_names_the_target() {
 /// the system opens. The dialer of the way decides (the same as a dial).
 #[tokio::test]
 async fn process_udp_needs_settings_that_send_each_destination_direct() {
+    crate::test_host::need_loopback!();
     type Row = (&'static [(&'static str, &'static str)], bool, &'static str);
     let rows: &[Row] = &[
         (&[], true, "no proxy at all"),

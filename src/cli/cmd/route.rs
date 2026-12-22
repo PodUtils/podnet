@@ -319,11 +319,62 @@ fn raw_specs(text: &str) -> Option<Vec<String>> {
             .as_object()
             .map(|m| {
                 m.values()
-                    .filter_map(|v| v.as_str().map(String::from))
+                    .filter_map(|v| v.as_str())
+                    .flat_map(secret_parts)
                     .collect()
             })
             .unwrap_or_default(),
     )
+}
+
+/// The parts of a network spec to hide in a line: the user part, the query
+/// and the fragment of each URL in it, and the socket path of `tailscale:`.
+/// The rest of the spec stays, so that a line about a bad spec names it
+/// (T-698). `report::mask` also hides the secret pairs of a line.
+fn secret_parts(spec: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in spec.split(|c: char| c == '>' || c == ',' || c.is_whitespace()) {
+        if let Some(path) = part.strip_prefix("tailscale:") {
+            out.push(path.to_string());
+            continue;
+        }
+        let Some(at) = part.find("://") else { continue };
+        let after = &part[at + 3..];
+        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        if let Some(user) = after[..end].rfind('@') {
+            out.push(after[..user].to_string());
+        }
+        if let Some(query) = after.find(['?', '#']) {
+            out.push(after[query + 1..].to_string());
+        }
+    }
+    out.retain(|s| !s.is_empty());
+    out
+}
+
+#[cfg(test)]
+mod secret_parts_tests {
+    use super::secret_parts;
+
+    /// Each row: a spec and the parts that a line hides; a bad spec with no
+    /// secret keeps its words (T-698).
+    #[test]
+    fn a_spec_hides_its_secrets_and_keeps_its_words() {
+        for (spec, want) in [
+            ("bogus://x", vec![]),
+            ("notaspec", vec![]),
+            ("socks5://user:pw@127.0.0.1:1080", vec!["user:pw"]),
+            (
+                "https://u:p@proxy:3128/?token=abc#frag",
+                vec!["u:p", "token=abc#frag"],
+            ),
+            ("relay:https://h/x?k=v", vec!["k=v"]),
+            ("tailscale:/run/ts.sock", vec!["/run/ts.sock"]),
+            ("warp > socks5://a:b@h:1", vec!["a:b"]),
+        ] {
+            assert_eq!(secret_parts(spec), want, "{spec}");
+        }
+    }
 }
 
 /// The text of a file that is not YAML: only the place of the fault

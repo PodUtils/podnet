@@ -30,6 +30,7 @@ fn file(dir: &Path, wire: &str, publish: &[String]) -> Config {
 /// address that a process holds does not.
 #[test]
 fn free_endpoints_pass_and_stay_free() {
+    crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let port = free_port();
     let config = file(
@@ -59,6 +60,7 @@ fn free_endpoints_pass_and_stay_free() {
 /// Two entries of two guests at one address fail in one check.
 #[test]
 fn duplicate_publishes_fail_in_one_check() {
+    crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let port = free_port();
     let text = format!(
@@ -118,6 +120,7 @@ fn a_stale_control_socket_is_free() {
 /// process holds.
 #[test]
 fn each_doubt_is_busy() {
+    crate::test_host::need_loopback!();
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let wire_of = |rows: &[Row]| {

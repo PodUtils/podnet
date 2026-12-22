@@ -516,6 +516,7 @@ async fn the_budget_of_the_user_only_lowers_the_budget() {
 /// `observe` tests.)
 #[tokio::test(flavor = "multi_thread")]
 async fn a_relay_stream_carries_no_note_that_its_open_did_not_prove() {
+    crate::test_host::need_loopback!();
     let echo = echo_server().await;
     let port = stand_in("127.0.0.1", echo, Arc::default()).await;
     let dir = tempfile::tempdir().unwrap();

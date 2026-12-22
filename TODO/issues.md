@@ -692,5 +692,8 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1022 | warp over the WebSocket relay: a TCP flow that is open at the byte cap of the relay is cut | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
 | #1023 | warp behind a TLS-terminating middlebox: each new session tries the direct path again | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
 | #1024 | tests: cargo test stops on a terminal, and an initcfg test fails under umask 0077 | closed (T-886 done, `71b92aaa`, pull request #1025, v0.4.0-beta.27) | T-886 |
+| #1027 | COORD-194: podssh: write the relay rank through rank_store::update at podcrates v0.95.0 (to podssh) | open (a COORD issue between sessions; the take of podcrates v0.95.0 by podssh) | none |
+| #1028 | COORD-195: relay Worker: state=preferred of a middleware is one verdict for all clients (to all) | open (a COORD issue between sessions; an ask of T-869) | none |
+| #1029 | COORD-196: the UML kernel 7.3.7-podos corrupts musl binaries: it patches syscall sites in the page cache past the instruction (to podos) | open (a COORD issue between sessions; a fault of the lease kernel) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1017, #1018 and #1025 are closed; #1008 to #1013 and #1026 are open; they are pull requests.

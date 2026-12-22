@@ -384,6 +384,7 @@ fn versions_hand_over_on_the_same_paths() {
 /// passes and does not wait for a second writer.
 #[test]
 fn the_config_file_is_read_once() {
+    test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let text =
         std::fs::read_to_string(fixture(dir.path(), "toolkit-out.yml", free_port())).unwrap();
@@ -541,6 +542,7 @@ fn a_stop_during_a_stuck_start_exits_0() {
 /// number past the clock are a usage fault (64, one line), never a panic.
 #[test]
 fn each_start_timeout_out_of_range_is_a_usage_fault() {
+    test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let file = fixture(dir.path(), "toolkit-out.yml", free_port());
     let max = u64::MAX.to_string();
