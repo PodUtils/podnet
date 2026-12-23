@@ -74,9 +74,9 @@ install_dev_tools() {
     case "$(uname -m)" in
         x86_64) musl_target=x86_64-unknown-linux-musl ;;
         aarch64|arm64) musl_target=aarch64-unknown-linux-musl ;;
-        *) musl_target= ;;
+        *) echo "cloud-setup: no host musl target for $(uname -m)" >&2; exit 1 ;;
     esac
-    if [ -n "$musl_target" ] && ! rustup target list --installed | grep -Fxq "$musl_target"; then
+    if ! rustup target list --installed | grep -Fxq "$musl_target"; then
         timeout 300 rustup target add "$musl_target" </dev/null
     fi
     missing=
@@ -105,6 +105,16 @@ install_dev_tools() {
                     --no-install-recommends $missing </dev/null
         fi
     fi
+    if ! rustup target list --installed | grep -Fxq "$musl_target"; then
+        echo "cloud-setup: missing Rust target $musl_target" >&2
+        exit 1
+    fi
+    for tool in musl-gcc groff mandoc shellcheck; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "cloud-setup: --dev-tools requires $tool" >&2
+            exit 1
+        fi
+    done
 }
 
 mkdir -p "$CARGO_HOME"
@@ -123,6 +133,16 @@ if ! rustup which cargo >/dev/null 2>&1 ||
     timeout 600 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
         --component clippy,rustfmt --no-self-update </dev/null
 fi
+if [ "$(rustc -vV | sed -n 's/^release: //p')" != "$RUSTUP_TOOLCHAIN" ]; then
+    echo "cloud-setup: expected rustc $RUSTUP_TOOLCHAIN" >&2
+    exit 1
+fi
+for component in fmt clippy; do
+    if ! cargo "$component" --version >/dev/null; then
+        echo "cloud-setup: missing cargo $component for $RUSTUP_TOOLCHAIN" >&2
+        exit 1
+    fi
+done
 if [ "$dev_tools" = 1 ]; then
     install_dev_tools
 fi
