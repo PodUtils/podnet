@@ -14,7 +14,8 @@
 //!     - name: b
 //!       dev: tun1
 //!   table: 200             # optional: the aggregate table (default 200)
-//!   priority: 1000         # optional: the first rule priority (default 1000)
+//!   priority: 1000         # optional: the first rule priority (default 1000, or
+//!                          # after Tailscale's rules: see [`coexist`])
 //!   masquerade: true       # optional: `oifname WAN masquerade` (default true)
 //!   mss_clamp: true        # optional: clamp the TCP MSS to the route MTU (default true)
 //!   kill_switch: true      # optional: `unreachable default` in the aggregate table (default true)
@@ -41,6 +42,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
+pub mod coexist;
 pub mod guard;
 pub mod watch;
 pub use guard::Guard;
@@ -53,7 +55,8 @@ pub struct KernelConfig {
     /// The aggregate table (default 200).
     #[serde(default)]
     pub table: Option<u32>,
-    /// The priority of the first rule (default 1000).
+    /// The priority of the first rule (default 1000; `podnet route` puts it
+    /// after Tailscale's rules when Tailscale is on the host, [`coexist`]).
     #[serde(default)]
     pub priority: Option<u32>,
     /// A masquerade on each WAN (default true; T-120).

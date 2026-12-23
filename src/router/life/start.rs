@@ -419,7 +419,11 @@ async fn steps(
     let kernel_fail = |e: anyhow::Error| endpoint_failure(Stage::Kernel, "kernel", e, hidden);
     if let Some(section) = &config.kernel {
         use crate::exit::{Fault, ResultExt};
-        let plan = kernel::Plan::new(section)
+        let (section, line) = kernel::coexist::with_priority(section, &kernel::coexist::detect());
+        if let Some(line) = line {
+            println!("podnet: route  kernel  {line}");
+        }
+        let plan = kernel::Plan::new(&section)
             .fault(Fault::Config)
             .map_err(kernel_fail)?;
         // A partial setup goes too: the plan is in the undo first.
