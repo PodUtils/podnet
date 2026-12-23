@@ -10,13 +10,12 @@
   holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that it answers, the
   fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release runs (T-820,
   T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
-- The work for `v0.4.0-beta.28` is in this commit, with the take of podcrates `v0.95.0` (T-862). The owner allows
-  the release with the gap to host parity (`docs/decisions.md`, 2026-12-22). Done: T-848, T-850, T-851, T-860 to
-  T-866, T-869, T-870 and T-887. Partial: T-868 and T-871. Open from this work: T-849, T-852 to T-855, T-867, T-872
-  to T-885 and T-888 to T-891.
-- On `main` for the beta after `v0.4.0-beta.28`: the kernel mode of `route` beside Tailscale (T-876), the checks of the
-  native setup (T-877), the updates of #1026 and #1046, and the carrier mark of `warp tun` and of the kernel mode
-  (T-908). Split from them: T-909 and T-910.
+- `v0.4.0-beta.28` holds the take of podcrates `v0.95.0` (T-862). The owner allows the release with the gap to host
+  parity (`docs/decisions.md`, 2026-12-22). Partial from this work: T-868 and T-871. Open: T-849, T-852 to T-855,
+  T-867, T-872 to T-875, T-878 to T-885 and T-888 to T-892.
+- The work for `v0.4.0-beta.29` is in this commit, with the take of podcrates `v0.96.0`: the kernel mode of `route`
+  beside Tailscale (T-876), the checks of the native setup (T-877), the updates of #1026 and #1046, the carrier mark
+  (T-908), the stop of `warp run` (T-906) and `warp delete` (T-911). Split from them: T-909, T-910 and T-912.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.96.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
