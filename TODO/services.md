@@ -6541,3 +6541,83 @@ leaves the child at the first stop. podnet gives a stop to a launch that it publ
 ```sh
 cargo test --test warp_stand_in run_gives
 ```
+
+# T-913: tunnel, serve, share and demo --json: the event "verified" for a public URL that podnet did not prove
+
+**Source:** the run of `live` on `d9636a21`, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+When this host cannot resolve the name of a new quick tunnel, the tunnel is registered and the URL is not proved.
+`podnet tunnel`, `serve` and `share` with `--json` print `{"event":"verified", ...}` then. `podnet demo
+--exit-on-verify --json` prints the text line `NOT PROVED` between the JSON lines, and a reader of JSON lines stops with
+a parse error. `demo --exit-on-verify` of a named tunnel fetches nothing, as podnet does not know the hostname; it says
+`verified` (`PROOF` in the text). The ready document of `--detach` is correct: `"verified": false` and `"unverified": "resolution"`.
+
+## Premise
+
+- Measured: two attempts of the job `live`. `jq` stops at line 2 of the output of `demo --exit-on-verify --json`.
+- Read: `run_tunnel_then` and `run_share` in `src/cli/cmd/run.rs` print the event before they read
+  `Verified::unverified`. v0.4.0-beta.28 has the same code.
+
+## Approach
+
+1. Print `{"event":"unverified","url":URL,"unverified":CAUSE}` in place of the event `verified` for each of the four
+   commands. The causes are `resolution` and `no-url`. The exit codes stay.
+2. Write it in the help of `--json`, in `docs/cli.md` and in `docs/protocol.md`.
+
+## Prove
+
+```sh
+cargo test --bin podnet an_unproved_url_is_not_verified
+cargo test --test quick_tunnel_standin a_demo_that_fetched_nothing_is_not_verified
+```
+
+## Done
+
+2026-12-23, this commit. `fetched_line` in `src/cli/cmd/run.rs` gives the event for the four commands. The test
+`an_unproved_url_is_not_verified` has one row for a proved URL and one for a URL that is not proved. The test
+`a_demo_that_fetched_nothing_is_not_verified` runs the binary with a named tunnel against the stand-in of the edge.
+
+# T-914: tunnel, serve and share: an error page of the Cloudflare edge counts as a proof of the public URL
+
+**Source:** the review of T-913, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podnet says `verified` for a public URL that gives only error pages of the Cloudflare edge, for example HTTP 502. The
+visitor does not reach the origin. An error page of the edge is not a proof that the tunnel reaches the origin.
+
+## Premise
+
+- Read, not run: `verify_fetch` in
+  `PodUtils/podcrates@v0.96.0:crates/pod-cloudflare/src/tunnel/verify.rs`. With no expected text, it tries the statuses 502 to 504 and 520 to 530 again until the end of its time. Then each status
+  but 530 gives a warning and a `Verified` with no cause.
+- 530 is an error (exit 69) already. The edge gives 530 for a tunnel with no connection (error 1033).
+- `demo` gives an expected text, so an error page is not a proof there.
+- v0.4.0-beta.28 has the same behaviour.
+
+## Approach
+
+1. `serve` and `share` own the origin: check that the answer comes from podnet, for example by a header or a text that
+   only this start knows.
+2. `tunnel` does not own the origin: separate a page of the edge from an answer of the origin by the parts that the edge
+   writes (measure them first). An answer 502 of the origin itself is a proof.
+3. Ask podcrates for the cause in `Verified` by a COORD issue. podnet prints the event `unverified` with that cause
+   (T-913).
+
+## Prove
+
+```sh
+cargo test --test quick_tunnel_standin
+```

@@ -80,8 +80,9 @@ pub(crate) struct TunnelOpts {
     pub(crate) qr: bool,
     /// Print the state of the tunnel as JSON lines on stdout, in place of
     /// the text lines. Each line is one object with the key "event":
-    /// "ready" (url, tunnel_id, locations, and pin for share) or "verified"
-    /// (url).
+    /// "ready" (url, tunnel_id, locations, and pin for share), "verified"
+    /// (url), or "unverified" (url, and the cause) when the fetch of the
+    /// public URL did not prove it.
     #[arg(long, global = true)]
     pub(crate) json: bool,
     /// Stop this many seconds after the start, instead of at Ctrl-C (a start

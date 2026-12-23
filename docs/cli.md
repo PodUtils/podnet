@@ -77,9 +77,16 @@ the edge leg that carries the tunnel: `quic`, `http2`, `quic+warp` or
 field names the resolver step that resolves the public name at that time:
 `system`, `doh` (public DNS resolves it, and the system resolver of this
 host does not: a visitor whose resolver cached NXDOMAIN gets an error for
-some seconds more), `pin` (`--resolve`) or `none`. While the fetch fails, podnet
-logs the first try and each fifth try at INFO, and each try after the tenth
-at WARN.
+some seconds more), `pin` (`--resolve`) or `none`. When the tunnel is
+registered and podnet got no answer through the public URL, a line with
+`"event": "unverified"` comes in its place, with `url` and the cause in
+`unverified`: `resolution` (this host cannot resolve the name, or its proxy
+refuses it) or `no-url` (`demo --exit-on-verify` of a named tunnel: podnet does
+not know its hostname, and `url` is null). The exit code does not change. With
+`PODNET_VERIFY_STRICT=1`, the cause `resolution` is an error (exit 69). It does
+not change `no-url`: a named tunnel has no URL to fetch, and
+`demo --exit-on-verify` still exits 0. While the fetch fails, podnet logs the
+first try and each fifth try at INFO, and each try after the tenth at WARN.
 
 `--json` is not a global flag. A command without JSON output refuses it (exit 64). To know if a command takes
 `--json`, read its flags: `podnet COMMAND --help --json | jq -e '.command.flags[] | select(.long == "json")'`

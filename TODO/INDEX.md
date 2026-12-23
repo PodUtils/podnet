@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**868 entries: 40 open, 7 partial, 15 blocked, 806 done.**
+**870 entries: 41 open, 7 partial, 15 blocked, 807 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 6 | 4 | 6 | 409 | 425 |
-| P3 | 34 | 2 | 7 | 288 | 331 |
-| **All** | 40 | 7 | 15 | 806 | 868 |
+| P2 | 6 | 4 | 6 | 410 | 426 |
+| P3 | 35 | 2 | 7 | 288 | 332 |
+| **All** | 41 | 7 | 15 | 807 | 870 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -914,3 +914,5 @@ M8 Overlays, M9 Later.
 | [T-910](services.md) | P3 | S | M6 | feature | open | native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007) |
 | [T-911](services.md) | P2 | S | M6 | defect | done | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047) |
 | [T-912](services.md) | P3 | S | M6 | defect | open | warp run: a stop while the start of a seccomp pod hangs leaves the child of that start |
+| [T-913](services.md) | P2 | S | M6 | defect | done | tunnel, serve, share and demo --json: the event "verified" for a public URL that podnet did not prove |
+| [T-914](services.md) | P3 | M | M6 | defect | open | tunnel, serve and share: an error page of the Cloudflare edge counts as a proof of the public URL |

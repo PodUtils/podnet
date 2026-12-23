@@ -41,6 +41,57 @@ fn quick_tunnel_standin_prints_json_lines() {
     }
 }
 
+/// T-913: `demo --exit-on-verify` of a named tunnel fetches nothing, as
+/// podnet does not know the hostname. It must not say that the URL is
+/// proved.
+#[test]
+fn a_demo_that_fetched_nothing_is_not_verified() {
+    use base64::Engine as _;
+    test_host::need_loopback!();
+    let base64 = base64::engine::general_purpose::STANDARD;
+    // The edge of the stand-in accepts the tunnels of this list only.
+    let named = pod_cloudflare::standin::api::Issued {
+        id: uuid::Uuid::from_bytes([6; 16]),
+        hostname: "named.test".into(),
+        account_tag: "0123456789abcdef0123456789abcdef".into(),
+        secret: vec![7; 32],
+    };
+    let token = base64.encode(
+        serde_json::json!({
+            "a": named.account_tag,
+            "t": named.id,
+            "s": base64.encode(&named.secret),
+        })
+        .to_string(),
+    );
+    for json in [true, false] {
+        let standin = Standin::start();
+        standin.api.issued.lock().unwrap().push(named.clone());
+        let mut command = standin.podnet(&["demo", "--exit-on-verify", "--protocol", "http2"]);
+        command
+            .args(["--transport", "direct"])
+            .args(json.then_some("--json"))
+            .env("TUNNEL_TOKEN", &token);
+        let output = command.output().expect("podnet demo");
+        let out = String::from_utf8_lossy(&output.stdout).to_string();
+        let err = String::from_utf8_lossy(&output.stderr).to_string();
+        assert_eq!(output.status.code(), Some(0), "{out}{err}");
+        if json {
+            let lines: Vec<serde_json::Value> = out
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}")))
+                .collect();
+            let events: Vec<_> = lines.iter().map(|l| l["event"].as_str()).collect();
+            assert_eq!(events, [Some("ready"), Some("unverified")], "{out}");
+            assert_eq!(lines[1]["unverified"], "no-url", "{out}");
+            assert!(lines[1]["url"].is_null(), "{out}");
+        } else {
+            assert!(out.contains("NOT PROVED"), "{out}");
+            assert!(!out.contains("PROOF"), "{out}");
+        }
+    }
+}
+
 #[test]
 fn quick_tunnel_standin_stops_clean_on_sigterm_after_ready() {
     test_host::need_loopback!();

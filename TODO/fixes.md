@@ -2051,7 +2051,7 @@ Operators of restricted hosts need the flag: the fresh `*.trycloudflare.com` nam
 
 ## Premise
 
-- `src/cli/opts.rs:69-71` declares it (`global = true`); `src/cli/opts.rs:185` sets `config.verify`.
+- `src/cli/opts.rs:69-71` declares it (`global = true`); `src/cli/opts.rs:186` sets `config.verify`.
 - `src/cli/cmd/run.rs:23,69` read `config.verify` and gate `verify_accepting`; `PodUtils/podnet@7fe60e0:src/tunnel.rs:1182`
   runs the fetch. `crates/podnet-core/src/net.rs` takes `no_tls_verify` from the ingress rule. The two flags share no state.
 - `grep -n -e '--no-verify' README.md docs/*.md` finds nothing. `wants_verify` (`PodUtils/podnet@7fe60e0:src/tunnel.rs:1172`) has no caller.
@@ -2093,7 +2093,7 @@ has `--masque-endpoint`; `tunnel` has none.
 ## Premise
 
 - `warp_targets` builds the client with no `with_masque` (`PodUtils/podnet@7fe60e0:src/tunnel.rs:827-838`). Neither
-  `TunnelOpts` (`src/cli/opts.rs:21-117`) nor `TunnelArgs` has the flag. `with_masque` exists
+  `TunnelOpts` (`src/cli/opts.rs:21-118`) nor `TunnelArgs` has the flag. `with_masque` exists
   (src/warp/mod.rs:264 at `9c1fc4b`); `warp` uses it (`src/cli/cmd/warp/client.rs:121-128`).
 - `open_on` (src/warp/mod.rs:762-791 at `9c1fc4b`) uses `endpoint_order` (`:157-178`): the record order, IPv4 first.
   `has_default_route(true)` (v6) only decides whether the IPv6 door is included.
@@ -2104,7 +2104,7 @@ has `--masque-endpoint`; `tunnel` has none.
 1. Fix: in the `endpoint == None` branch, with no IPv4 default route (`has_default_route(false)`) and no
    won door, put the IPv6 door first. Dual-stack keeps the order. Log the family of a failed door.
 2. Flag: `--masque-endpoint IP:PORT` in `TunnelOpts`, through `Config`, to `warp_targets`
-   (as `--warp-identity`, `src/cli/opts.rs:184`, `src/tunnel.rs:157,262`).
+   (as `--warp-identity`, `src/cli/opts.rs:185`, `src/tunnel.rs:157,262`).
 
 ## Decision
 
@@ -2922,7 +2922,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 ## Premise
 
 - `RelayCommand::Connect` has no `DetachArgs`: `src/cli/cmd/relay.rs:66-112`. `RelayCommand::Node` has it: `:61-62`.
-- `detach_of` has no arm for it: `src/cli/opts.rs:333-342`. `connect` has one: `:324`.
+- `detach_of` has no arm for it: `src/cli/opts.rs:334-343`. `connect` has one: `:325`.
 - Both accept loops use `accepted?`: `src/cli/cmd/relay.rs:278`, `:290`. `connect -L` logs and returns:
   `src/cli/cmd/connect.rs:215-218`.
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
@@ -3008,7 +3008,7 @@ to true. Each `serve --dir DIR` of a directory with no `index.html` logs `WARN .
 
 ## Premise
 
-- `grep -rn root_404 src` gives 3 lines: `src/cli/opts.rs:126` (field), `:136` (`root_404: false`),
+- `grep -rn root_404 src` gives 3 lines: `src/cli/opts.rs:127` (field), `:137` (`root_404: false`),
   `src/cli/cmd/run.rs:43` (read).
 - `serve` passes `args.common.show()`: `src/cli/cmd/serve.rs:239`.
 - The warn branch: `PodUtils/podnet@7fe60e0:src/tunnel.rs:1218-1222`. `static_router` gives 404 at `/` with no index: `crates/podnet-serve/src/files/mod.rs:73-138`.
@@ -3047,7 +3047,7 @@ Each JSON document of podnet has the keys `schema` (1) and `podnet` (`status::st
 
 ## Premise
 
-- `src/cli/cmd/run.rs:94-104` (no `stamped`). The only `stamped` call of `run.rs` is `:296` (`announce`).
+- `src/cli/cmd/run.rs:94-104` (no `stamped`). The only `stamped` call of `run.rs` is `:302` (`announce`).
 - `grep -rn "status::stamped" src/cli` gives 8 hits, none in `run_share`.
 - The `verified` line is unstamped in every command (`run.rs:119`, `:166`). It stays as it is.
 
@@ -13023,7 +13023,7 @@ podnet pod doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); 
 True False ['schema', 'capabilities', 'verdicts', 'backend_netns', 'backend_seccomp']
 ```
 
-The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:103`,
+The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:110`,
 "Stamp: each object has `schema` (a positive integer) and `podnet` (the version line of the binary)."; `tests/contracts.rs`
 is said to check each command that runs with no network. The documents of `status`, `ports`, `components`, `doctor`,
 `bench`, `link status`, `net doctor` and `ps` have both keys.
@@ -13934,7 +13934,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:201`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:208`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13950,7 +13950,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:230`) and `docs/cli.md:201` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:230`) and `docs/cli.md:208` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13959,7 +13959,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:230` and `docs/cli.md:201` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:230` and `docs/cli.md:208` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
@@ -14156,7 +14156,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 
 ## Premise
 
-- Read: `src/cli/opts.rs:385` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
+- Read: `src/cli/opts.rs:386` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
   command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:118`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
@@ -19966,7 +19966,7 @@ Test: `cargo test --features release --test link_carrier_words a_closed_port_exi
 
 # T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
 
-**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:151`: one line, the cause, the next step.
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:158`: one line, the cause, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20017,7 +20017,7 @@ ok (rows: 5 carriers, another key and a stranger, the dialer and the listener wh
 
 # T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
 
-**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:109`: a command with a local listener puts each listener in `listens`.
+**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:116`: a command with a local listener puts each listener in `listens`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20149,7 +20149,7 @@ and no row; `turns://127.0.0.1:1` gives the row `fail` and not 64): ok.
 
 # T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
 
-**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:151`: one line, the cause, the address once, the next step.
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:158`: one line, the cause, the address once, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20263,7 +20263,7 @@ net_proxy_flags_of_the_switch_need_switch`): ok (3 rows).
 
 # T-726: serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server
 
-**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:119`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
+**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:126`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -24878,7 +24878,7 @@ registration "with `--name` and no `--detach`" of `docs/background.md:95` to `do
 
 ## Premise
 
-- Read: `src/cli/cmd/forward.rs:15` (`ForwardArgs`: own `--name`, no `TunnelOpts` or `DetachArgs`; `src/cli/opts.rs:208`
+- Read: `src/cli/cmd/forward.rs:15` (`ForwardArgs`: own `--name`, no `TunnelOpts` or `DetachArgs`; `src/cli/opts.rs:209`
   is `DetachArgs`), `src/cli/cmd/serve.rs:53` (`common: TunnelOpts`, flattened).
 - Real: yes, a lost capability for a sandbox user (`forward` is the command that the help names for a limited host).
 - Not measured: `wg serve`, `exit`, `cover` (same pattern; confirm each).

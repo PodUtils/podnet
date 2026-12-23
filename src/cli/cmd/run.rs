@@ -61,7 +61,7 @@ pub(crate) async fn run_tunnel_then(
                     return Err(err.into());
                 }
             };
-            verified(show, url, checked.dns);
+            fetched(show, Some(url), checked.dns, checked.unverified);
             unverified = checked.unverified;
         }
     }
@@ -131,7 +131,7 @@ pub(crate) async fn run_share(
                 return Err(err.into());
             }
         };
-        verified(show, &public, check.dns);
+        fetched(show, Some(&public), check.dns, check.unverified);
         unverified = check.unverified;
     }
     let mut doc = tunnel_doc(&handle, Some(&public), verify, unverified);
@@ -167,12 +167,18 @@ pub(crate) async fn run_demo(
                 return Err(err.into());
             }
         };
-        let url = handle.url().unwrap_or("");
-        if check.is_some_and(|c| c.unverified.is_some()) {
+        // No check: podnet does not know the hostname of a named tunnel, and
+        // fetched nothing (T-913).
+        let (dns, unverified) = check.map_or(("none", Some(NO_URL)), |c| (c.dns, c.unverified));
+        if show.json {
+            fetched(show, handle.url(), dns, unverified);
+        } else if let Some(url) = handle.url().filter(|_| unverified.is_some()) {
             println!("  podnet: NOT PROVED   {url} (this host cannot resolve the name yet)");
-        } else if show.json {
-            let dns = check.map(|c| c.dns).unwrap_or("none");
-            verified(show, url, dns);
+        } else if unverified.is_some() {
+            println!(
+                "  podnet: NOT PROVED   tunnel {} (podnet does not know the hostname of a named tunnel)",
+                handle.tunnel_id()
+            );
         } else {
             println!(
                 "  podnet: PROOF   {} -> HTTP 200 (built-in hello world)",
@@ -316,17 +322,24 @@ pub(crate) fn listen_doc(listen: &podnet::vnet::proxy::ProxyListen) -> serde_jso
     serde_json::json!({ "listen": listen.to_string() })
 }
 
-/// After a fetch of the public URL: one JSON line with --json. `dns` is
-/// the step of the resolver chain that resolves the name (issue 94).
-fn verified(show: Show, url: &str, dns: &str) {
+/// The cause of "unverified" when podnet has no public URL to fetch.
+const NO_URL: &str = "no-url";
+
+/// After the fetch of the public URL: one JSON line with --json.
+fn fetched(show: Show, url: Option<&str>, dns: &str, unverified: Option<&str>) {
     if show.json {
-        println!(
-            "{}",
-            podnet::status::stamped(
-                serde_json::json!({"event": "verified", "url": url, "dns": dns})
-            )
-        );
+        println!("{}", fetched_line(url, dns, unverified));
     }
+}
+
+/// The line of [`fetched`]. `dns` is the step of the resolver chain that
+/// resolves the name (issue 94). A fetch that did not prove the URL gives
+/// "unverified" with the cause, as the ready document does (T-913).
+fn fetched_line(url: Option<&str>, dns: &str, unverified: Option<&str>) -> serde_json::Value {
+    podnet::status::stamped(match unverified {
+        Some(why) => serde_json::json!({"event": "unverified", "url": url, "unverified": why}),
+        None => serde_json::json!({"event": "verified", "url": url, "dns": dns}),
+    })
 }
 
 fn announce(handle: &podnet::TunnelHandle, show: Show) -> Result<()> {
@@ -513,6 +526,19 @@ mod tests {
                 "verified"
             ]
         );
+    }
+
+    /// T-913: only a proved URL gives the event "verified".
+    #[test]
+    fn an_unproved_url_is_not_verified() {
+        for (unverified, event) in [(None, "verified"), (Some("resolution"), "unverified")] {
+            let line = fetched_line(Some("https://x/"), "none", unverified);
+            assert_eq!(line["event"], event);
+            assert_eq!(line["url"], "https://x/");
+            assert_eq!(line["schema"], 1);
+            assert_eq!(line["unverified"].as_str(), unverified);
+            assert_eq!(line["dns"].as_str(), unverified.is_none().then_some("none"));
+        }
     }
 
     #[test]

@@ -7,7 +7,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 - `v0.4.0-beta.29` takes PodUtils/podcrates `v0.96.0` (COORD-187 of podcrates). It has the kernel mode of `route`
   (#1009 to #1012, T-876), the carrier mark (#1013, T-908), #1008 (T-877), #1026, #1046, the stop of `warp run`
-  (#1043, T-906) and `warp delete` (#1047, T-911). Its notes are `docs/releases/v0.4.0-beta.29.md`.
+  (#1043, T-906), `warp delete` (#1047, T-911) and the event `unverified` (T-913). Its notes are
+  `docs/releases/v0.4.0-beta.29.md`.
 - `v0.4.0-beta.28` is out (tag at `a816a8d9`, the hand-off COORD-197, #1045). ToolKit has the migration and the
   recommended settings in Azathothas/ToolKit#164. The findings of its black-box QA pass that are open are T-893 to
   T-905 and T-907.
@@ -24,6 +25,7 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
    gaps of T-891; the guest wire measures of T-871; the peer-change test of T-868.
 3. T-909 (the kernel mode repairs a rule during a probe round) and T-910 (the rest of GitHub #1007).
 4. T-912: a stop during a start of `seccomp` that hangs leaves the program.
+5. T-914: an error page of the Cloudflare edge is not a proof of the public URL.
 
 ## Blockers
 

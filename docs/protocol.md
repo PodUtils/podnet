@@ -618,7 +618,9 @@ version), `url` (string or null), `listen` (null), `listens` (`[]`),
 `tunnel_id` (string), `locations` (array of strings) and `leg` (string). With
 `--forward` it also has `forward` (string or null) and `forward_path`
 (string). [cli.md](cli.md), "JSON documents", gives the rules of each
-document.
+document. After the check of the public URL comes one more line: `event` is
+`verified` (with `url` and `dns`) when podnet got an answer through that URL,
+or `unverified` (with `url` and the cause in `unverified`).
 
 The ready document has the keys of each detached document
 ([background.md](background.md)), `verified` (bool), `tunnel_id`, `locations`
