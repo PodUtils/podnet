@@ -4873,3 +4873,1331 @@ and the start has no `--start-timeout`, the watchdog has no bound: the start can
 ```sh
 cargo test -p podnet --test route_life_more
 ```
+
+
+# T-893: route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 (GitHub #1030)
+
+**Source:** GitHub #1030 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+`r.yml`:
+
+```yaml
+networks:
+  out: direct
+control: unix:/workspace/qa28/w/r9/ctl.sock
+doors:
+  - listen: 127.0.0.1:31081
+    via: out
+    dns: 127.0.0.1:31053
+    dns_upstream: 1.1.1.1:53
+```
+
+```sh
+podnet route --config r.yml --ready-file /workspace/qa28/w/r9/ready.json > o2.txt 2> e2.txt & PID=$!; sleep 1.5
+echo '{"other":1}' > other.json; mv other.json ready.json          # another file comes to the path
+podnet route --control unix:/workspace/qa28/w/r9/ctl.sock --add-network lab=socks5h://127.0.0.1:1090 >/dev/null; echo "add rc=$?"
+sleep 1; kill -TERM $PID; wait $PID; echo "router rc=$?"; cat ready.json; grep -v INFO e2.txt
+```
+
+Output:
+
+```text
+add rc=0
+router rc=0
+{"other":1}
+podnet: route  add-network lab
+podnet: route  route start failed: stage=ready resource=file:/workspace/qa28/w/r9/ready.json reason=invalid exit=78: another file came to the path; podnet does not replace it
+```
+
+**What the documents promise**
+
+- `docs/route-lifecycle.md:87-88`: "When another file came to FILE, that file stays and the router writes no more." (this holds: the other file stays)
+- `docs/exit-codes.md:56-57`: "A start of `podnet route --config FILE` that fails gives one line on stderr and one exit code. The line has this form: `podnet: route start failed: stage=STAGE ... exit=CODE: TEXT`".
+- `docs/route-lifecycle.md:42`: "\"Ready\" means that the start passed the commit point."
+
+**What happened instead**
+
+The router was ready (it had written the ready file, seq 1, and it served `--control`). When the write after the
+`--add-network` change found another file at the path, the router wrote the line of a failed start,
+`route start failed: stage=ready ... exit=78`, and went on running. It then stopped with exit 0 at SIGTERM. The line
+says that a start failed with exit 78, but no start failed and the process did not exit 78. A supervisor or a script
+that reads stderr for `route start failed` takes a running router for a failed one.
+
+**Each time**
+
+Yes: 2 of 2 runs (two directories, two configs: a guest wire and a door).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/life/ready.rs` (the text of the fault), `src/router/life/start.rs`, `src/router/life/fail.rs`.
+
+## Approach
+
+1. A fault of the ready file after the commit point does not use the line of a failed start. Write its own warning
+   line, with no `route start failed` and no `exit=`.
+2. A test replaces the ready file of a ready router, changes a network, and checks stderr, the file that came and the
+   exit code 0.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_life
+```
+
+
+# T-894: route: publish takes the network and the broadcast address of the guest net as a guest address (GitHub #1031)
+
+**Source:** GitHub #1031 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+`r.yml`:
+
+```yaml
+networks:
+  out: direct
+guests:
+  - wire: unix:/workspace/qa28/w/r8/g.sock
+    net: 10.66.0.0/24
+    via: out
+    publish:
+      - udp:127.0.0.1:29053=10.66.0.255:5353
+      - udp:127.0.0.1:29054=10.66.0.0:5353
+```
+
+```text
+$ podnet route --config r.yml --check
+podnet: route  r.yml: 1 networks, 0 groups, 0 doors
+podnet: route  guest 0: wire unix:/workspace/qa28/w/r8/g.sock net 10.66.0.0/24 via out
+exit 0
+```
+
+The same for a TCP entry (`127.0.0.1:28013=10.66.0.255:22`, `127.0.0.1:28012=10.66.0.0:22`) and for the broadcast
+address of a `/30` (`net: 10.66.0.0/30`, `udp:127.0.0.1:28014=10.66.0.3:53`): `--check` exits 0.
+
+The gateway is refused, as expected:
+
+```text
+$ podnet route --config c.yml --check-bind      # publish: 127.0.0.1:28003=10.66.0.1:22
+podnet: c.yml: guests[0].publish[0]: 10.66.0.1 is not a guest address of the net
+exit 78
+```
+
+At run time, with a test guest on the wire (a SOCK_SEQPACKET client that prints each IPv4 packet that it gets), one
+datagram to each listener:
+
+```text
+udp 10.66.0.1:61255 -> 10.66.0.255:5353 len 2
+udp 10.66.0.1:60280 -> 10.66.0.0:5353 len 2
+```
+
+The router sends the datagrams of the host to the broadcast address and to the network address of the guest net.
+
+**What the documents promise**
+
+- `docs/router.md:177` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
+  connection or UDP flow into the guest, to `A.B.C.D:PORT`".
+- `docs/router.md:180-181`: "The router drops a packet whose source is outside `net`, whose destination is in
+  `net` (...), a multicast or broadcast address".
+- `docs/router.md:390-391`: "The datagrams of the guest address to that port go back to the client ... A datagram
+  from another address or port of the guest goes nowhere."
+- The check of the file says of the gateway "is not a guest address of the net".
+
+**What happened instead**
+
+The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
+as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:390-391`), so the
+entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
+The check refuses the gateway with "is not a guest address of the net", but not these two.
+
+**Each time**
+
+Yes, each run (3 configs).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/guest/publish.rs` (the check of a guest address).
+
+## Approach
+
+1. The check of `publish` refuses the network address and the broadcast address of `net` with the line of the gateway
+   ("is not a guest address of the net", exit 78). Keep the two addresses of a `/31` and the one address of a `/32`,
+   if the check takes such a net.
+2. A table-driven test: each of the two addresses for TCP and UDP, with `/24` and `/30`, at `--check` and at
+   `--add-guest`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test router_config
+cargo test -p podnet --bin podnet publish
+```
+
+
+# T-895: man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) (GitHub #1032)
+
+**Source:** GitHub #1032 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** docs
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+A router whose network does not come up in time (a `tailscale:` socket that accepts and never answers):
+
+```text
+$ podnet route --config r.yml --start-timeout 1
+podnet: route start failed: stage=network resource=step:network reason=deadline exit=75: the start was not done in 1 s (--start-timeout); it waited at this step
+exit 75
+```
+
+The same with `--detach --name ts1 --no-restart` (the parent exits 75), and with `--ready-file` (exit 75).
+
+```text
+$ podnet man exit-status | grep -n -i -E "route|start-timeout|ready-file|check-bind"
+(no line; exit 1)
+$ podnet man exit-status | sed -n '/^  75/,/^  77/p'
+  75 (tempfail)
+      The quick-tunnel service refused a provision for now (HTTP 429): the
+      error report (PODNET_ERROR_PROGRAM) has retry_after_s. Also: the edge
+      refused the registration of a tunnel at two starts, and asks for a retry
+      or does not know the new quick tunnel. Also: --detach lost the pipe to
+      the command that started it. Try again later.
+```
+
+**What the documents promise**
+
+- `podnet route --help`, `--start-timeout`: "a start not done then undoes each step and exits 75".
+- `docs/exit-codes.md:81`: "| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended
+  before the commit |", and `docs/exit-codes.md:97-98`: "75 is the code of `--start-timeout`."
+- `docs/exit-codes.md:35`: "`podnet man exit-status` gives the full list."
+- The QA rule: each exit code is one that `podnet man exit-status` documents.
+
+**What happened instead**
+
+`podnet man exit-status` names no case of `podnet route`: its row 75 lists the quick tunnel, the edge and `--detach`,
+not `route --start-timeout` (nor the 75 of the watchdog of the start). The other new codes of a route start
+(`publish`/`door`/`wire` 69, `not-a-socket` 64, `ready` 78) are in `docs/exit-codes.md` only. A user who reads
+`podnet man exit-status` for exit 75 of `podnet route` reads "Try again later" about the quick-tunnel service.
+
+**Each time**
+
+Yes (the text of the manual).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/manual/mod.rs` (the page `exit-status`), `docs/exit-codes.md`.
+
+## Approach
+
+1. Add the cases of `podnet route` to the page `exit-status`: 75 (`--start-timeout` and the watchdog of the start),
+   69 (`publish`, door, wire), 64 (a path that is not a socket) and 78 (the ready file).
+2. A test that the row 75 of the page names `--start-timeout`.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet manual
+```
+
+
+# T-896: route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 (GitHub #1033)
+
+**Source:** GitHub #1033 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+A router with a guest wire, two published ports and a door (`r.yml` in `/workspace/qa28/w/r5`):
+
+```text
+$ podnet route --config r.yml --ready-file /workspace/qa28/w/r5/ready.json --start-timeout 20 --detach --name rt5
+podnet: route  door tcp://127.0.0.1:26080  via direct
+...
+{"doors":[...],"event":"detached","name":"rt5","command":"route",...}
+exit 0
+$ podnet route --config r.yml --ready-file /workspace/qa28/w/r5/ready.json --start-timeout 20 --detach --name rt5
+{"doors":[...],"event":"detached","name":"rt5","command":"route",...}
+exit 0
+$ podnet route --config r.yml --ready-file /workspace/qa28/w/r5/ready.json --start-timeout 20 --detach --name rt5 --json
+podnet: --detach: the instance rt5 runs with other arguments; use --replace, or another --name
+exit 69
+```
+
+**What the help promises**
+
+- `podnet route --help`, `--json`: "With --status or a control flag: print the JSON document. With --detach it changes
+  nothing: the start prints the JSON document".
+- `podnet route --help`, `--name`: "A second start with the same name and the same arguments gives the same instance."
+
+**What happened instead**
+
+`--json`, which the help says changes nothing with `--detach`, makes the instance a different one: the same start with
+`--json` added is refused with exit 69 ("runs with other arguments"). The output of both starts is the same JSON
+document, so the flag changes nothing but the identity of the instance.
+
+**Each time**
+
+Yes.
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `crates/podnet-core/src/detach.rs` (the comparison of the arguments), `src/cli/cmd/route.rs`.
+
+## Approach
+
+1. The identity of a detached instance does not count a flag that changes nothing with `--detach`: `--json` of
+   `route`. Look for the same fault in the other commands that take `--detach`.
+2. A test starts a route with `--detach`, starts it again with `--json`, and gets the same instance with exit 0.
+
+## Prove
+
+```sh
+cargo test -p podnet --test detach
+cargo test -p podnet-core detach
+```
+
+
+# T-897: route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door (GitHub #1034)
+
+**Source:** GitHub #1034 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+`r.yml`:
+
+```yaml
+networks:
+  out: direct
+doors:
+  - listen: 127.0.0.1:32081
+    via: out
+    dns: 127.0.0.1:32053
+    dns_upstream: 1.1.1.1:53
+```
+
+Another process holds the UDP port of the DNS door (`python3`: a UDP socket bound to `127.0.0.1:32053`):
+
+```text
+$ podnet route --config r.yml
+podnet: route start failed: stage=door resource=tcp://127.0.0.1:32081 reason=refused exit=69: --dns 127.0.0.1:32053: Address in use (os error 98); another process has this UDP port; give another port (port 0 gives a free one)
+exit 69
+```
+
+Another process listens on TCP `127.0.0.1:32053` (the TCP part of the DNS door):
+
+```text
+$ podnet route --config r.yml
+podnet: route start failed: stage=door resource=tcp://127.0.0.1:32081 reason=refused exit=69: --dns 127.0.0.1:32053: Address in use (os error 98); another process has this address; give another port (port 0 gives a free one), or a unix socket (unix:PATH) where the command takes one
+exit 69
+```
+
+For the same case (a run of the same file with the ports 31081 and 31053, TCP 31053 busy), `--check-bind` names the
+right endpoint, and the start names the TCP door again (`resource=tcp://127.0.0.1:31081`):
+
+```text
+podnet: route  check-bind door tcp:127.0.0.1:31081: free
+podnet: route  check-bind door dns:127.0.0.1:31053: busy: Address in use (os error 98)
+```
+
+**What the documents promise**
+
+- `docs/exit-codes.md:63-64`: "RESOURCE names the file, the path, the address or the network (one word, with no
+  secret)."
+- `docs/exit-codes.md:76`: "| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP)
+  that cannot bind (69) ...".
+
+**What happened instead**
+
+The busy endpoint is the DNS door `127.0.0.1:32053`, but `resource=` names the TCP door `tcp://127.0.0.1:32081`, which
+was free. A script that reads `resource=` to find the busy address gets the wrong one. The text after the colon also
+names a flag `--dns`, which `podnet route` does not have (the key is `dns` of a door of the file).
+
+**Each time**
+
+Yes: 2 of 2 (UDP busy, TCP busy), and once more with ports 31081/31053.
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/life/start.rs`, `src/router/life/fail.rs`.
+
+## Approach
+
+1. The failure of a DNS door gives the DNS address in `resource=`, not the address of the TCP door.
+2. The text of the cause names the key `dns` of the door, not a flag `--dns` that `route` does not have.
+3. A test holds the UDP port, then the TCP port, of a DNS door and pins the line.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_life
+```
+
+
+# T-898: route: an address in use gives reason=refused at a door, reason=in-use at a published port (GitHub #1035)
+
+**Source:** GitHub #1035 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+Another process listens on the address (a `python3` TCP listener). A door at that address:
+
+```yaml
+networks:
+  out: direct
+doors:
+  - listen: 127.0.0.1:32081
+    via: out
+```
+
+```text
+$ podnet route --config r.yml
+podnet: route start failed: stage=door resource=tcp://127.0.0.1:32081 reason=refused exit=69: door 127.0.0.1:32081: Address in use (os error 98); another process has this address; give another port (port 0 gives a free one), or a unix socket (unix:PATH) where the command takes one
+exit 69
+```
+
+A published port at an address in use (TCP, and UDP):
+
+```text
+$ podnet route --config r.yml          # publish: 127.0.0.1:23022=10.66.0.2:22, the port held by another process
+podnet: route start failed: stage=publish resource=tcp:127.0.0.1:23022 reason=in-use exit=69: publish 127.0.0.1:23022: Address in use (os error 98)
+exit 69
+$ podnet route --config r.yml          # publish: udp:127.0.0.1:23053=10.66.0.2:53, the port held
+podnet: route start failed: stage=publish resource=udp:127.0.0.1:23053 reason=in-use exit=69: publish 127.0.0.1:23053: Address in use (os error 98)
+exit 69
+```
+
+The same for the DNS door of a door (UDP or TCP in use): `reason=refused`.
+
+**What the documents promise**
+
+- `docs/exit-codes.md:63-64`: "REASON is a word of the table."
+- `docs/exit-codes.md:76-77`: door: "in-use, refused, not-a-socket"; publish: "in-use, refused".
+- `docs/route-lifecycle.md:27-28`: a socket that answers is "refused (69, reason `in-use`)": `in-use` is the word
+  of an endpoint that another process holds.
+
+**What happened instead**
+
+The same cause (EADDRINUSE: another process has the address) gives `reason=in-use` at the stage `publish` and
+`reason=refused` at the stage `door`. A script that tells "busy, try another port" (`in-use`) from "the host refuses"
+(`refused`, as the EPERM of a UDP publish in the lab `proxy-only`: `reason=refused ... Operation not permitted`)
+gets the wrong word for each busy door.
+
+**Each time**
+
+Yes (door TCP, DNS door UDP, DNS door TCP: 3 of 3).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/life/start.rs` (the reason of `AddrInUse`), `src/router/life/fail.rs`.
+
+## Approach
+
+1. Each address in use gives `reason=in-use`: a door, a DNS door (UDP and TCP) and a published port. `refused` stays
+   for the other refusals of the host.
+2. A test holds each kind of address and pins the reason.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet router::life
+cargo test -p podnet --test route_life
+```
+
+
+# T-899: relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay (GitHub #1036)
+
+**Source:** GitHub #1036 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+A connect token that the relay does not know (no pair of that name exists):
+
+```text
+$ PODNET_RELAY_CONNECT_TOKEN=qa28-bogus-token podnet relay connect qa28-nosuch-pair < /dev/null
+podnet: the relay refused the connect token for qa28-nosuch-pair (403)
+exit 78
+```
+
+**What the help and the manual promise**
+
+- `podnet --help`, "Exit codes": "77  no-perm  authentication failed or the peer is not in the allow list (link, send,
+  receive, relay, service)" and "78  config  a schema, policy, protocol or suite mismatch (init, rules, status, harness,
+  link)": `relay` is a command of 77, not of 78.
+- `docs/exit-codes.md:14-15`: the same rows; `docs/exit-codes.md:47`: "77: the peer is not in the allow list, or its
+  authentication failed."
+- `podnet man exit-status`, 78: "a variable of the environment such as PODNET_EDGE, or a configuration file given with
+  --config. Also a tunnel token or a credentials file".
+
+**What happened instead**
+
+The relay refused the token (HTTP 403: an authentication that failed), and the command exited 78 (config). The table
+of `podnet --help` gives 77 for a failed authentication of `relay`, and names no 78 for `relay`. A script that retries
+on 78 as "fix the configuration" and stops on 77 as "refused" makes the other choice from the table.
+
+**Each time**
+
+Yes (3 of 3).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/relay_reverse.rs` (the refusal of the connect token), `src/relay_reverse/resume.rs`.
+- T-855 (open) holds the same finding. Close the two entries in one change.
+
+## Approach
+
+1. Do this with T-855: it is the same finding from the pass of `0.4.0-beta.26`.
+2. A token that the relay refuses (403) exits 77. A token that does not parse stays 78.
+3. A test with a relay stand-in that answers 403 pins the exit code, and `docs/exit-codes.md` agrees.
+
+## Prove
+
+```sh
+cargo test -p podnet --test relay_listen
+cargo test -p podnet --bin podnet relay
+```
+
+
+# T-900: relay connect: a missing pair file exits 69 (and a missing --token-file 64), not 66 (GitHub #1037)
+
+**Source:** GitHub #1037 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+No `--token` and no local pair file of that name:
+
+```text
+$ podnet relay connect qa28-nosuch-pair < /dev/null
+podnet: no --token, and the local pair cannot be used: no pair at /workspace/qa28/home/.local/state/podnet/relay/pair-qa28-nosuch-pair.json (podnet relay pair)
+exit 69
+```
+
+The same exit 69 with `--relay wss://nothing.invalid`, `--relay wss://127.0.0.1:1` and `--proxy http://127.0.0.1:1`
+(nothing is dialed).
+
+A token file that is missing:
+
+```text
+$ podnet relay connect qa28-nosuch-pair --token-file /nonexistent/tok < /dev/null
+podnet: reading /nonexistent/tok: No such file or directory (os error 2)
+exit 64
+```
+
+**What the manual promises**
+
+- `podnet man exit-status`, 66 (no-input): "A file that must exist is missing".
+- `podnet man exit-status`, 69 (unavailable): "A service or a network path is not available".
+- `docs/exit-codes.md:40-42`: "66: a file that must exist is absent. The line names the file. 69: the path is
+  disabled by policy, or the service does not answer. The line names the policy or the service".
+
+**What happened instead**
+
+The cause is a missing file (the line names it: `no pair at .../pair-qa28-nosuch-pair.json`), and no service was
+asked, but the exit is 69 (a service or a path not available), not 66 (a file that must exist is missing). A script
+that waits and retries on 69 retries a command that can never work until `podnet relay pair` runs. The missing
+`--token-file` exits 64 (a bad command line), also not 66.
+
+**Each time**
+
+Yes (4 of 4 for the pair file; 1 of 1 for the token file).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/cli/cmd/relay.rs` (the load of the pair and of `--token-file`).
+
+## Approach
+
+1. A pair file that does not exist, and a `--token-file` that does not exist, exit 66, and the line names the file and
+   the step (`podnet relay pair`).
+2. A test for each case pins the exit code and the line.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet relay
+cargo test -p podnet --test exit_contract
+```
+
+
+# T-901: forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N (GitHub #1038)
+
+**Source:** GitHub #1038 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+```text
+$ podnet forward --network warp:bogus -L 127.0.0.1:39001=1.1.1.1:443 --run-for 1
+podnet: --network: warp:bogus: the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST
+exit 64
+$ podnet forward --network warp:relay=off -L 127.0.0.1:39001=1.1.1.1:443 --run-for 1
+podnet: --network: warp:relay=off: the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST
+exit 64
+```
+
+The same list in a router file (`networks: {n: warp:relay=off}`):
+
+```text
+podnet: route start failed: stage=config resource=file:c.yml reason=invalid exit=78: c.yml: networks.n: warp:relay=off: the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST
+exit 78
+```
+
+`warp:lanes=N` is a form that the parser takes (`route --check` of `n: warp:lanes=2` exits 0; `warp:lanes=0` gives
+"lanes 0: give a number from 1 to 16"; `warp:lanes=2,lanes=3` gives "lanes= is given more than once").
+
+**What the documents promise**
+
+- `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
+  flows (1 to 16, default 1; ...)".
+- `docs/warp.md:480`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+
+**What happened instead**
+
+The line that lists "the forms" of a `warp` network spec leaves out `warp:lanes=N`, the form that this version adds.
+A user who mistypes it (for example `warp:lane=2`) reads a list with no lanes, and does not learn how to set them.
+
+**Each time**
+
+Yes.
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/life/check.rs`, `src/router/life/ready.rs`.
+
+## Approach
+
+1. `--check-bind` applies the rule of the start to the ready file: when the process has no whole identity, the ready
+   file is not free, and the line says why.
+2. The start reads the identity before it opens a door or brings up a network.
+3. A test with a stand-in of the identity that gives no answer.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet router::life
+cargo test -p podnet --test route_life
+```
+
+
+# T-902: route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it (GitHub #1039)
+
+**Source:** GitHub #1039 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: the lab `no-proc` of podlab (`podlab run no-proc -- ...`: an empty tmpfs on `/proc`), on a container host
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+`r.yml`:
+
+```yaml
+networks:
+  out: direct
+doors:
+  - listen: unix:/workspace/qa28/w/lab3-no-proc/door.sock
+    via: out
+```
+
+In the lab:
+
+```text
+$ podnet route --config r.yml --check-bind --ready-file /workspace/qa28/w/lab3-no-proc/ready.json
+podnet: route  r.yml: 1 networks, 0 groups, 1 doors
+podnet: route  check-bind door unix:/workspace/qa28/w/lab3-no-proc/door.sock: busy: unknown: /proc/net/unix: No such file or directory (os error 2)
+podnet: route  check-bind ready file:/workspace/qa28/w/lab3-no-proc/ready.json: free
+podnet: --check-bind: 1 of 2 endpoints are busy
+exit 69
+
+$ podnet route --config r.yml --ready-file /workspace/qa28/w/lab3-no-proc/ready.json --run-for 2
+podnet: route  door unix:/workspace/qa28/w/lab3-no-proc/door.sock  via direct
+podnet: route start failed: stage=ready resource=file:/workspace/qa28/w/lab3-no-proc/ready.json reason=unwritable exit=69: the identity of the process is not whole (pid, boot_id, start_ticks, exe_sha256): /proc gives no answer, or the program cannot be read
+exit 69
+
+$ podnet route --config r.yml --run-for 2          # the same start with no --ready-file
+exit 0
+```
+
+**What the documents promise**
+
+- `docs/route-lifecycle.md:170`: (`--check-bind`) "The ready file follows the rules of the start, and its
+  directory must be writable."
+- `docs/route-lifecycle.md:116`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
+- `podnet route --help`, `--check-bind`: "Exit 0 when each is free now, 69 with each busy endpoint."
+
+**What happened instead**
+
+`--check-bind` reports the ready file as `free` on a host where the start then fails for that ready file with 69 (the
+process has no whole identity with no `/proc`). The check of the ready file does not follow the rule of the start
+that `docs/route-lifecycle.md:116` states. (Above, the run exits 69 for the door socket, a doubt.) With a door on a TCP port,
+`--check-bind` exits 0 and the start exits 69:
+
+```text
+$ cat r.yml
+networks:
+  out: direct
+doors:
+  - listen: 127.0.0.1:39180
+    via: out
+$ podnet route --config r.yml --check-bind --ready-file /workspace/qa28/w/lab4-no-proc/ready.json
+podnet: route  r.yml: 1 networks, 0 groups, 1 doors
+podnet: route  check-bind door tcp:127.0.0.1:39180: free
+podnet: route  check-bind ready file:/workspace/qa28/w/lab4-no-proc/ready.json: free
+exit 0
+$ podnet route --config r.yml --ready-file /workspace/qa28/w/lab4-no-proc/ready.json --run-for 2
+podnet: route  door tcp://127.0.0.1:39180  via direct
+podnet: route start failed: stage=ready resource=file:/workspace/qa28/w/lab4-no-proc/ready.json reason=unwritable exit=69: the identity of the process is not whole (pid, boot_id, start_ticks, exe_sha256): /proc gives no answer, or the program cannot be read
+exit 69
+```
+
+The start also binds the door and brings up the network before it finds this fault at the commit, though the
+identity of the process does not depend on any step of the start.
+
+**Each time**
+
+Yes.
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `crates/podnet-netns/src/raw.rs` (the line of the refused unshare), `src/cli/cmd/warp/run.rs`.
+
+## Approach
+
+1. `warp run --backend netns-raw` with no user namespace exits 3 (no-backend). The line names the call and its error,
+   and the step (`--backend seccomp`, `podnet pod doctor`).
+2. Do not print the line about the proxy variables of the pod before this check.
+3. A test with a stand-in of the probe pins the exit code and the line.
+
+## Prove
+
+```sh
+cargo test -p podnet --test warp_routes
+cargo test -p podnet-netns raw
+```
+
+
+# T-903: warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040)
+
+**Source:** GitHub #1040 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: the lab `userns-off` of podlab (`podlab run userns-off -- ...`: unshare and clone with CLONE_NEWUSER fail),
+  on a container host whose way out is an HTTP proxy (`HTTPS_PROXY`)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+```text
+$ podnet warp run --backend netns-raw -- true
+podnet pod: the program does not get HTTPS_PROXY, no_proxy, NO_PROXY, https_proxy, http_proxy, HTTP_PROXY (the pod is its egress; --keep-proxy-env keeps them)
+podnet: the namespace could not be made (unshare refused)
+exit 69
+
+$ podnet warp run --lanes 2 --backend netns-raw -- true
+(the same two lines)
+exit 69
+```
+
+For comparison, in the same lab:
+
+```text
+$ podnet warp run --backend netns -- true
+podnet pod: the netns backend cannot run here (unshare(NEWUSER|NEWNET): Operation not permitted (os error 1)); use --backend seccomp, or run the pod where an unprivileged user namespace works (podnet pod doctor shows each probe)
+exit 3
+```
+
+(`podnet warp run --lanes 2 -- CMD` with `--backend auto` works in this lab: the trace says `warp=on`.)
+
+**What the manual and the help promise**
+
+- `podnet man exit-status`, 3 (no-backend): "podnet pod and podnet warp run: no backend can run on this host, the
+  program is not in PATH (or cannot run), or the setup of the backend failed."
+- `podnet man exit-status`, 69: "no edge leg worked for podnet tunnel, podnet warp or another command that starts a
+  session. Or the quick-tunnel service, the WARP API or the MASQUE endpoint did not answer."
+- `podnet warp run --help`, `--backend`: "netns-raw moves the raw packets of a namespace through WARP".
+
+**What happened instead**
+
+The backend `netns-raw` cannot run on this host (no user namespace), and `warp run` exits 69 (a service that did not
+answer) in place of 3 (no backend can run), which `--backend netns` gives for the same cause. The error line says
+neither what to do (`--backend seccomp`, `podnet pod doctor`) nor which call failed, and a line about the proxy
+variables of the pod comes before it, though no pod runs.
+
+**Each time**
+
+Yes (2 of 2, with and without `--lanes`).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/warp/relay_dial_tests.rs` and the code that it tests (the text of the two addresses of the front door).
+
+## Approach
+
+1. When the two addresses of the front door fail for one cause (the proxy), the error line names the cause one time.
+2. The WARN line of the first address is not a second copy of the cause.
+3. A test with a dead proxy, with and without the relay, pins the one line and the exit 69.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet warp
+cargo test -p podnet --test warp_routes
+```
+
+
+# T-904: warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041)
+
+**Source:** GitHub #1041 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+A dead proxy (`127.0.0.1:1`), with and without the relay:
+
+```text
+$ podnet warp proxy --listen tcp://127.0.0.1:41002 --lanes 3 --proxy http://127.0.0.1:1 --no-relay --run-for 100
+2026-12-22T21:25:31.853932Z  WARN podnet::warp: the front door 162.159.198.2:443 failed (TCP to the MASQUE front door 162.159.198.2:443 through http://127.0.0.1:1 of --proxy: 162.159.198.2:443 through the proxy http://127.0.0.1:1: could not reach the proxy 127.0.0.1:1: Connection refused (os error 111)); [2606:4700:103::2]:443 is tried kind="warp.door"
+podnet: TCP to the MASQUE front door 162.159.198.2:443 through http://127.0.0.1:1 of --proxy: 162.159.198.2:443 through the proxy http://127.0.0.1:1: could not reach the proxy 127.0.0.1:1: Connection refused (os error 111); the other address of the front door failed too: TCP to the MASQUE front door [2606:4700:103::2]:443 through http://127.0.0.1:1 of --proxy: [2606:4700:103::2]:443: could not reach the proxy 127.0.0.1:1: Connection refused (os error 111)
+podnet: the proxy hop failed; check the proxy URL, its user and password, and the allow-list of the proxy; --no-proxy goes around it
+exit 69 (0.1 s)
+
+$ podnet warp proxy --listen tcp://127.0.0.1:41002 --lanes 3 --proxy http://127.0.0.1:1 --run-for 100
+2026-12-22T21:25:31.692247Z  WARN podnet::warp: the front door 162.159.198.2:443 failed (TCP to the MASQUE front door 162.159.198.2:443 through the relay https://tcp.ssh.relay.ajam.dev: tcp.ssh.relay.ajam.dev, mw-lax-1.ssh.relay.ajam.dev, tcp-azure-westus2.ssh.relay.ajam.dev, tcp-ca-central-1.ssh.relay.ajam.dev: could not reach the proxy 127.0.0.1:1: Connection refused (os error 111)); [2606:4700:103::2]:443 is tried kind="warp.door"
+podnet: TCP to the MASQUE front door 162.159.198.2:443 through the relay https://tcp.ssh.relay.ajam.dev: tcp.ssh.relay.ajam.dev, mw-lax-1.ssh.relay.ajam.dev, tcp-azure-westus2.ssh.relay.ajam.dev, tcp-ca-central-1.ssh.relay.ajam.dev: could not reach the proxy 127.0.0.1:1: Connection refused (os error 111); the other address of the front door failed too: TCP to the MASQUE front door [2606:4700:103::2]:443 through the relay https://tcp.ssh.relay.ajam.dev: the relay has no IPv6 egress
+podnet: the proxy hop failed; check the proxy URL, its user and password, and the allow-list of the proxy; --no-proxy goes around it
+exit 69 (0.1 s)
+```
+
+The same with a proxy name that does not resolve (`--proxy http://proxy.invalid:3128 --no-relay`): the cause "the proxy
+host proxy.invalid does not resolve ..." is in the WARN line and twice in the error line. The same error text is the
+TEXT of `podnet route` with a `warp` network (`route start failed: stage=network ... networks.n: TCP to the MASQUE front
+door ... could not reach the proxy 127.0.0.1:1 ...; the other address of the front door failed too: ...`).
+
+**What the QA rule and the documents promise**
+
+- The rule of the black-box pass for each command that dials (`warp proxy` among them): it ends "with one error line
+  that names each cause once and says what to do."
+- `docs/exit-codes.md:41-42`: "69: the path is disabled by policy, or the service does not answer. The line names
+  the policy or the service".
+
+**What happened instead**
+
+The one cause (the proxy `127.0.0.1:1` refuses the connection) is written three times: in a WARN line, and twice in the
+error line (once for each address of the MASQUE front door, IPv4 and IPv6), and the line repeats the proxy URL four
+times. With the relay, the error line lists the four relay hosts, and its second part (`the relay has no IPv6 egress`)
+hides that the cause of both is the dead proxy. The exit code (69) and the time (0.1 s) are right; the line does not
+name each cause once.
+
+**Each time**
+
+Yes (3 of 3: refused, `.invalid` name, with and without the relay).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/networks/warp.rs` (the list of the forms, at more than one place).
+
+## Approach
+
+1. Put the list of the forms in one constant that holds `warp:lanes=N`, and use it at each place.
+2. A test that each error of a warp spec with the list names `warp:lanes=N`.
+
+## Prove
+
+```sh
+cargo test -p podnet --bin podnet networks::warp
+```
+
+
+# T-905: route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042)
+
+**Source:** GitHub #1042 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+A running router (`control: unix:/workspace/qa28/w/ag2/ctl.sock`, one door on `127.0.0.1:40680`); another process
+holds TCP `127.0.0.1:40681` and UDP `127.0.0.1:40682`:
+
+```text
+$ podnet route --control unix:/workspace/qa28/w/ag2/ctl.sock --add-guest '{"wire":"unix:/workspace/qa28/w/ag2/c1.sock","name":"c1","net":"10.69.0.0/24","via":"out","publish":["127.0.0.1:40681=10.69.0.2:22"]}'
+podnet: the control socket answered 502: publish tcp:127.0.0.1:40681: Address in use (os error 98)
+exit 69
+$ podnet route --control unix:/workspace/qa28/w/ag2/ctl.sock --add-guest '{... "publish":["udp:127.0.0.1:40682=10.69.0.2:22"]}'
+podnet: the control socket answered 502: publish udp:127.0.0.1:40682: Address in use (os error 98)
+exit 69
+$ podnet route --control unix:/workspace/qa28/w/ag2/ctl.sock --add-door '{"listen":"tcp://127.0.0.1:40681","via":"out"}'
+podnet: the control socket answered 502: door 127.0.0.1:40681: Address in use (os error 98); another process has this address; ...
+exit 69
+$ touch /workspace/qa28/w/ag2/file.sock
+$ podnet route --control unix:/workspace/qa28/w/ag2/ctl.sock --add-guest '{"wire":"unix:/workspace/qa28/w/ag2/file.sock","name":"c2","net":"10.70.0.0/24","via":"out"}'
+podnet: the control socket answered 502: unix:/workspace/qa28/w/ag2/file.sock exists and is not a socket
+exit 69
+```
+
+For comparison, a 404 of the same router: `--add-guest '{... "via":"nonet"}'` → `answered 404: via: "nonet" is not a
+network or a group`, exit 64.
+
+**What the help and the document promise**
+
+- `podnet route --help`, `--control`: "Exit 69 when no router answers, 64 when it refuses the request, 75 when a rotate
+  came too soon".
+- `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
+  refuses it".
+- `docs/router.md:731-733`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+  did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
+  answers."
+
+**What happened instead**
+
+The router answered and refused the request (502, "the router stays as it was"), and the command exited 69, the code
+that the help and the document give to "no router answers". A script cannot tell a router that is down from a router
+that refused a door or a guest. The help says 64 for a refusal; the document gives no code for a 502.
+
+**Each time**
+
+Yes (4 of 4: TCP publish, UDP publish, door, a wire path that is not a socket).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/control.rs` (the line "the control socket answered").
+
+## Approach
+
+1. A 502 of a router that answers is a refusal: it does not exit 69. Recommended: exit 64, as the help of
+   `--add-door` and `--add-guest` says for a refusal. When the cause is the host (an address in use), pin the chosen
+   code in `docs/router.md` too.
+2. A test: a busy address at `--add-guest` and `--add-door`, and no router at the socket, give different exit codes.
+
+## Prove
+
+```sh
+cargo test -p podnet --test router_control
+```
+
+
+# T-906: warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043)
+
+**Source:** GitHub #1043 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+```sh
+chk() { ps -eo pid,ppid,stat,args | awk '$4=="sleep" && ($5=="37"||$5=="38")'; }
+podnet warp run --lanes 2 -- sleep 37 > o.txt 2> e.txt & PID=$!; sleep 4; echo "during:"; chk
+kill -TERM $PID; wait $PID; echo "rc=$?"; sleep 1; echo "after:"; chk
+podnet warp run --lanes 2 -- sleep 38 > o.txt 2> e.txt & PID=$!; sleep 4; kill -INT $PID; wait $PID; echo "rc=$?"; sleep 1; echo "after:"; chk
+```
+
+Output:
+
+```text
+during:
+ 102327  102293 S    sleep 37
+rc=143
+after:
+ 102327       1 S    sleep 37
+rc=130
+after:
+ 102327       1 S    sleep 37
+ 102399       1 S    sleep 38
+```
+
+The same with no `--lanes` and with each backend (SIGTERM, then `ps` 1 s later):
+
+```text
+--- warp run  (no --lanes) -- sleep 40              rc=143    102887       1 S    sleep 40
+--- warp run --backend netns-raw -- sleep 41        rc=143    102977       1 S    sleep 41
+--- warp run --backend netns -- sleep 46            rc=143    103096  103095 S    sleep 46
+--- warp run --backend seccomp -- sleep 48          rc=143    103174       1 S    sleep 48
+```
+
+For comparison, `podnet pod -- sleep 39` with SIGTERM: exit 143, and no `sleep 39` is left.
+
+**What the documents promise**
+
+- The rule of the black-box pass: "A command that waits: a stop signal (SIGTERM, SIGINT) ends it at once and cleanly."
+- `podnet man exit-status`, 128+N: "a signal that ended a program of podnet pod or podnet warp run: 128 and the number
+  of the signal, as a shell gives."
+- `podnet warp run --help`: "Run a program with all its traffic sent through WARP".
+
+**What happened instead**
+
+A stop signal to `podnet warp run` ends podnet at once with 128+N, but the program that it runs does not get the
+signal and does not end: it goes on as an orphan (parent 1; with `--backend netns`, under a parent that is left too),
+with no WARP session under it. The exit code says that the signal ended the program; the program still runs.
+`podnet pod`, which `warp run` uses, ends its program on the same signal.
+
+**Each time**
+
+Yes (6 of 6: SIGTERM and SIGINT, with and without `--lanes`, each backend: auto, netns-raw, netns, seccomp).
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/cli/cmd/warp/run.rs`.
+
+## Approach
+
+1. A stop signal (SIGTERM, SIGINT) to `warp run` goes to the program of the pod, as `podnet pod` does, and `warp run`
+   waits for its end before it exits with 128 and the number of the signal.
+2. A test for each backend that can run: send the signal, then check that the program is gone.
+
+Two fixes of 2026-12-23 did not pass the review (E53, E54). The next fix must keep these rules:
+
+- The forking path and `podnet pod` do not change. Only the path with no front process (a process with threads,
+  and `netns-raw` of `warp run`) gets a guard.
+- The guard acts on the direct child of the pod only, through a pidfd: no subreaper, no scan of descendants, no
+  `waitpid(-1)`.
+- No stop is lost and none is doubled: a stop before the guard exists, a second stop before the guard thread runs (the
+  first signal goes first), and a terminal SIGINT that the program also got from its process group.
+- A guard that cannot start must not make the stop wait: then podnet keeps the action of beta.27.
+- The fallback with no pidfd must not signal a reused pid: also with `SIGCHLD` ignored, and with no `waitid`.
+- A handler that runs late must not count a stop for a later guard.
+- The exit code is the wait status of the child; the test checks and cleans only the host pid of the program.
+
+## Prove
+
+```sh
+cargo test -p podnet --test pod_signals
+cargo test -p podnet --test warp_routes
+```
+
+
+# T-907: route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044)
+
+**Source:** GitHub #1044 (the black-box QA pass of 0.4.0-beta.28).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+**The host**
+
+- Class: plain host (a container, no KVM, no CAP_NET_ADMIN, HTTP proxy egress)
+- User: `agent` (uid 1000, not root)
+- Kernel: `6.18.64`
+- Binary: `podnet 0.4.0-beta.28 (unknown)`
+
+**The command**
+
+`r.yml`: a published port and a door at the same address, and a UDP published port at the address of the DNS door.
+No other process holds any of these ports.
+
+```yaml
+networks:
+  out: direct
+guests:
+  - wire: unix:/workspace/qa28/w/cb2/g.sock
+    net: 10.66.0.0/24
+    via: out
+    publish:
+      - 127.0.0.1:41700=10.66.0.2:22
+      - udp:127.0.0.1:41753=10.66.0.2:53
+doors:
+  - listen: 127.0.0.1:41700
+    via: out
+    dns: 127.0.0.1:41753
+    dns_upstream: 1.1.1.1:53
+```
+
+```text
+$ podnet route --config r.yml --check
+podnet: route  r.yml: 1 networks, 0 groups, 1 doors
+podnet: route  guest 0: wire unix:/workspace/qa28/w/cb2/g.sock net 10.66.0.0/24 via out
+exit 0
+$ podnet route --config r.yml --check-bind
+...
+podnet: route  check-bind publish tcp:127.0.0.1:41700: free
+podnet: route  check-bind publish udp:127.0.0.1:41753: free
+podnet: route  check-bind door tcp:127.0.0.1:41700: busy: Address in use (os error 98)
+podnet: route  check-bind door dns:127.0.0.1:41753: busy: Address in use (os error 98)
+podnet: route  check-bind wire unix:/workspace/qa28/w/cb2/g.sock: free
+podnet: --check-bind: 2 of 5 endpoints are busy
+exit 69
+$ podnet route --config r.yml --run-for 2
+podnet: route start failed: stage=door resource=tcp://127.0.0.1:41700 reason=refused exit=69: door 127.0.0.1:41700: Address in use (os error 98); another process has this address; give another port (port 0 gives a free one), or a unix socket (unix:PATH) where the command takes one
+exit 69
+```
+
+**What the documents promise**
+
+- `docs/router.md:71-74`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
+  error names the key or the line. The check comes before a network comes up and before a door opens."
+- The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
+- `docs/route-lifecycle.md:161-162` (`--check-bind`): "two entries at one address fail here".
+- `docs/exit-codes.md:65`: "TEXT is the cause".
+
+**What happened instead**
+
+The file holds two endpoints at one address. `--check` passes it (exit 0), though it refuses two `publish` entries at
+one address. The start then fails with a line whose cause is "another process has this address": no other process
+has it; the router's own published listener holds it. A user who looks for the other process (`ss`, `podnet ps`)
+finds none. `--check-bind` reports the clash only as `busy: Address in use`, with no word that the other entry is in
+the same file.
+
+**Each time**
+
+Yes.
+
+## Premise
+
+- Read: the issue, and a text search of the tree for the message or the subject of the issue (2026-12-23). The code
+  was not read in full.
+- Not measured: the finding was not reproduced in this repository (the PC of this session has no cargo).
+- Real: yes by the report (the issue holds the command and the output, and the tester repeated it).
+- Start at: `src/router/life/check.rs`, `src/router/life/targets.rs`.
+
+## Approach
+
+1. `--check` refuses two endpoints of the file at one address (door, DNS door, published port; TCP with TCP, UDP with
+   UDP) with exit 78 and a line that names the two keys. Port 0 is not a clash.
+2. A table-driven test of the pairs.
+
+## Prove
+
+```sh
+cargo test -p podnet --test router_config
+cargo test -p podnet --bin podnet router::life
+```

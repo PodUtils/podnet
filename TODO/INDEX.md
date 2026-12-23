@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**848 entries: 25 open, 7 partial, 15 blocked, 801 done.**
+**863 entries: 40 open, 7 partial, 15 blocked, 801 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 7 | 4 | 6 | 405 | 422 |
-| P3 | 18 | 2 | 7 | 287 | 314 |
-| **All** | 25 | 7 | 15 | 801 | 848 |
+| P2 | 8 | 4 | 6 | 405 | 423 |
+| P3 | 32 | 2 | 7 | 287 | 328 |
+| **All** | 40 | 7 | 15 | 801 | 863 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -894,3 +894,18 @@ M8 Overlays, M9 Later.
 | [T-890](services.md) | P3 | S | M6 | chore | open | route: the start-failure line hides secrets by rules for known kinds of text |
 | [T-891](services.md) | P3 | M | M6 | defect | open | route: the shared probe, a confirmed Down, the end of published UDP mappings and the failover gate (review E14) |
 | [T-892](services.md) | P3 | S | M6 | defect | open | route: a stop signal before the watchdog takes it, with a runtime that stalls and no start deadline |
+| [T-893](services.md) | P3 | S | M6 | defect | open | route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 (GitHub #1030) |
+| [T-894](services.md) | P3 | S | M6 | defect | open | route: publish takes the network and the broadcast address of the guest net as a guest address (GitHub #1031) |
+| [T-895](services.md) | P3 | S | M6 | docs | open | man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) (GitHub #1032) |
+| [T-896](services.md) | P3 | S | M6 | defect | open | route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 (GitHub #1033) |
+| [T-897](services.md) | P3 | S | M6 | defect | open | route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door (GitHub #1034) |
+| [T-898](services.md) | P3 | S | M6 | defect | open | route: an address in use gives reason=refused at a door, reason=in-use at a published port (GitHub #1035) |
+| [T-899](services.md) | P3 | S | M6 | defect | open | relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay (GitHub #1036) |
+| [T-900](services.md) | P3 | S | M6 | defect | open | relay connect: a missing pair file exits 69 (and a missing --token-file 64), not 66 (GitHub #1037) |
+| [T-901](services.md) | P3 | S | M6 | defect | open | forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N (GitHub #1038) |
+| [T-902](services.md) | P3 | S | M6 | defect | open | route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it (GitHub #1039) |
+| [T-903](services.md) | P3 | S | M6 | defect | open | warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040) |
+| [T-904](services.md) | P3 | S | M6 | defect | open | warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041) |
+| [T-905](services.md) | P3 | S | M6 | defect | open | route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042) |
+| [T-906](services.md) | P2 | S | M6 | defect | open | warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043) |
+| [T-907](services.md) | P3 | S | M6 | defect | open | route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044) |

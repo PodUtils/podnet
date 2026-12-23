@@ -695,5 +695,20 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1027 | COORD-194: podssh: write the relay rank through rank_store::update at podcrates v0.95.0 (to podssh) | open (a COORD issue between sessions; the take of podcrates v0.95.0 by podssh) | none |
 | #1028 | COORD-195: relay Worker: state=preferred of a middleware is one verdict for all clients (to all) | open (a COORD issue between sessions; an ask of T-869) | none |
 | #1029 | COORD-196: the UML kernel 7.3.7-podos corrupts musl binaries: it patches syscall sites in the page cache past the instruction (to podos) | open (a COORD issue between sessions; a fault of the lease kernel) | none |
+| #1030 | [qa 0.4.0-beta.28] route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 | open (a finding of the QA pass of 0.4.0-beta.28) | T-893 |
+| #1031 | [qa 0.4.0-beta.28] route: publish takes the network and the broadcast address of the guest net as a guest address | open (a finding of the QA pass of 0.4.0-beta.28) | T-894 |
+| #1032 | [qa 0.4.0-beta.28] man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) | open (a finding of the QA pass of 0.4.0-beta.28) | T-895 |
+| #1033 | [qa 0.4.0-beta.28] route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 | open (a finding of the QA pass of 0.4.0-beta.28) | T-896 |
+| #1034 | [qa 0.4.0-beta.28] route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door | open (a finding of the QA pass of 0.4.0-beta.28) | T-897 |
+| #1035 | [qa 0.4.0-beta.28] route: an address in use gives reason=refused at a door, reason=in-use at a published port | open (a finding of the QA pass of 0.4.0-beta.28) | T-898 |
+| #1036 | [qa 0.4.0-beta.28] relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay | open (a finding of the QA pass of 0.4.0-beta.28) | T-899 |
+| #1037 | [qa 0.4.0-beta.28] relay connect: a missing pair file exits 69 (and a missing --token-file 64), not 66 | open (a finding of the QA pass of 0.4.0-beta.28) | T-900 |
+| #1038 | [qa 0.4.0-beta.28] forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N | open (a finding of the QA pass of 0.4.0-beta.28) | T-901 |
+| #1039 | [qa 0.4.0-beta.28] route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it | open (a finding of the QA pass of 0.4.0-beta.28) | T-902 |
+| #1040 | [qa 0.4.0-beta.28] warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) | open (a finding of the QA pass of 0.4.0-beta.28) | T-903 |
+| #1041 | [qa 0.4.0-beta.28] warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) | open (a finding of the QA pass of 0.4.0-beta.28) | T-904 |
+| #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | open (a finding of the QA pass of 0.4.0-beta.28) | T-905 |
+| #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | open (a finding of the QA pass of 0.4.0-beta.28) | T-906 |
+| #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1017, #1018 and #1025 are closed; #1008 to #1013 and #1026 are open; they are pull requests.
