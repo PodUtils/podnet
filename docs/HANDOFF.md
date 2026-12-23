@@ -5,13 +5,12 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- `v0.4.0-beta.29` takes PodUtils/podcrates `v0.96.0` (COORD-187 of podcrates). It has the kernel mode of `route`
-  (#1009 to #1012, T-876), the carrier mark (#1013, T-908), #1008 (T-877), #1026, #1046, the stop of `warp run`
-  (#1043, T-906), `warp delete` (#1047, T-911) and the event `unverified` (T-913). Its notes are
-  `docs/releases/v0.4.0-beta.29.md`.
-- `v0.4.0-beta.28` is out (tag at `a816a8d9`, the hand-off COORD-197, #1045). ToolKit has the migration and the
-  recommended settings in Azathothas/ToolKit#164. The findings of its black-box QA pass that are open are T-893 to
-  T-905 and T-907.
+- `v0.4.0-beta.29` is out (tag at `9c6b1326`, the hand-off COORD-199, #1074). It takes PodUtils/podcrates `v0.96.0`
+  (COORD-187 of podcrates). It has the kernel mode of `route` (#1009 to #1012, T-876), the carrier mark (#1013,
+  T-908), #1008 (T-877), #1026, #1046, the stop of `warp run` (#1043, T-906), `warp delete` (#1047, T-911) and the
+  event `unverified` (T-913). Its notes are `docs/releases/v0.4.0-beta.29.md`.
+- ToolKit has the migration and the recommended settings of `v0.4.0-beta.28` in Azathothas/ToolKit#164. The findings
+  of its black-box QA pass that are open are T-893 to T-905 and T-907.
 - The P1 and P2 findings of the QA pass of `v0.4.0-beta.29` are done (T-915 to T-920). Its P3 findings are open:
   T-921 to T-939 (#1054 to #1072).
 - Open COORD issues of this cycle: COORD-194 (#1027, podssh: the rank file through `rank_store::update`), COORD-195

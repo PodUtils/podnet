@@ -6,18 +6,18 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.25` (tag at `6ff1797`; notes in `docs/releases/`; hand-off in COORD-191 #995). It
-  holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that it answers, the
-  fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release runs (T-820,
-  T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
+- Newest release: `v0.4.0-beta.29` (tag at `9c6b1326`; notes in `docs/releases/`; hand-off in COORD-199 #1074).
+- `v0.4.0-beta.25` holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that
+  it answers, the fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release
+  runs (T-820, T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
 - `v0.4.0-beta.28` holds the take of podcrates `v0.95.0` (T-862). The owner allows the release with the gap to host
   parity (`docs/decisions.md`, 2026-12-22). Partial from this work: T-868 and T-871. Open: T-849, T-852 to T-855,
   T-867, T-872 to T-875, T-878 to T-885 and T-888 to T-892.
-- The work for `v0.4.0-beta.29` is in this commit, with the take of podcrates `v0.96.0`: the kernel mode of `route`
-  beside Tailscale (T-876), the checks of the native setup (T-877), the updates of #1026 and #1046, the carrier mark
-  (T-908), the stop of `warp run` (T-906), `warp delete` (T-911) and the event `unverified` (T-913). Split from them:
-  T-909, T-910, T-912 and T-914. The QA pass gave T-915 to T-920 (done) and the P3 entries T-921 to T-943 and T-945
-  to T-950 and T-952 (open). T-944 (the mode of a new state directory) and T-951 (the unix path of a link door) are done.
+- `v0.4.0-beta.29` holds the take of podcrates `v0.96.0`: the kernel mode of `route` beside Tailscale (T-876), the
+  checks of the native setup (T-877), the updates of #1026 and #1046, the carrier mark (T-908), the stop of `warp run`
+  (T-906), `warp delete` (T-911) and the event `unverified` (T-913). Split from them: T-909, T-910, T-912 and T-914.
+  The QA pass gave T-915 to T-920 (done) and the P3 entries T-921 to T-943 and T-945 to T-950 and T-952 (open). T-944
+  (the mode of a new state directory) and T-951 (the unix path of a link door) are done.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.96.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,

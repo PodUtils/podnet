@@ -710,7 +710,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | open (a finding of the QA pass of 0.4.0-beta.28) | T-905 |
 | #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | closed (T-906 done, this commit; the test is in its Done section) | T-906 |
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
-| #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | closed (a COORD issue between sessions; replaced by COORD-199, #1074, the hand-off of v0.4.0-beta.29) | none |
 | #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | closed (T-911 done, this commit) | T-911 |
 | #1048 | [qa 0.4.0-beta.29] warp run: --backend netns-raw ignores each -r rule and gives no message; a bad --backend opens a session first | closed (T-915 done, this commit) | T-915 |
 | #1049 | [qa 0.4.0-beta.29] warp up: --no-proxy, --proxy and --egress have no effect | closed (T-916 done, this commit) | T-916 |
@@ -738,5 +738,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1071 | [qa 0.4.0-beta.29] tunnel: a missing --token-file exits 64; the manual gives 66 or 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-938 |
 | #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | open (a finding of the QA pass of 0.4.0-beta.29) | T-939 |
 | #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
+| #1074 | COORD-199: podnet v0.4.0-beta.29 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026 and #1046 (Dependabot) are closed; they are pull requests.

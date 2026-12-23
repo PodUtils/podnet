@@ -743,7 +743,7 @@
 1042 issue open
 1043 issue closed
 1044 issue open
-1045 issue open
+1045 issue closed
 1046 pull closed
 1047 issue closed
 1048 issue closed
@@ -772,3 +772,4 @@
 1071 issue open
 1072 issue open
 1073 issue open
+1074 issue open
