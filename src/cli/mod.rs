@@ -375,6 +375,7 @@ pub(crate) enum Command {
 
 pub(crate) async fn async_main(cli: Cli) -> Result<()> {
     let egress = cli.egress.clone();
+    let network = opts::network_args(&cli, &|name| std::env::var(name).ok());
     match cli.command {
         Command::Tunnel(args) => tunnel(args).await,
         Command::Serve(args) => serve(args).await,
@@ -406,7 +407,7 @@ pub(crate) async fn async_main(cli: Cli) -> Result<()> {
         Command::Qr(args) => cmd::host::qr(args),
         Command::Demo(args) => demo(args).await,
         Command::Net(args) => net(args).await,
-        Command::Warp(args) => warp(*args).await,
+        Command::Warp(args) => warp(*args, &network).await,
         Command::Wg(args) => cmd::wg::wg(args, egress).await,
         Command::Relay(args) => relay(args).await,
         Command::Derp(args) => cmd::derp::derp(args).await,

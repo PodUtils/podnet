@@ -322,6 +322,8 @@ mod delete;
 mod providers;
 #[path = "warp_stand_in/run_stop.rs"]
 mod run_stop;
+#[path = "warp_stand_in/way_out.rs"]
+mod way_out;
 
 mod through_the_edge {
     use std::io::{Read as _, Write as _};
@@ -335,7 +337,7 @@ mod through_the_edge {
     /// The port inside the tunnel that the edge carries to the echo server.
     const ECHO_TCP: u16 = 9007;
 
-    fn free_port() -> u16 {
+    pub(super) fn free_port() -> u16 {
         std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -683,7 +685,7 @@ mod through_the_edge {
     }
 
     /// Stops the `warp up` of the world at the end of the test.
-    struct Down<'a>(&'a World, SocketAddr);
+    pub(super) struct Down<'a>(pub(super) &'a World, pub(super) SocketAddr);
 
     impl Drop for Down<'_> {
         fn drop(&mut self) {

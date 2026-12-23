@@ -27,9 +27,8 @@ kernel mode goes.
 A unix socket path (a wire, a door, the control socket) follows the rule of v0.4.0-beta.27: a socket that answers a
 connect is refused (69, reason `in-use`); a socket that does not answer is stale and goes; a file of another kind
 stays and fails the start (64, reason `not-a-socket`). `--replace` (with `--detach`) also takes a socket that
-answers. A socket file stays after the router ends; the next start removes it. The probe connects to the path: a
-connect to a wire of a router of v0.4.0-beta.27 does not answer as a stream, so a second router can take that path.
-To change a router, stop the old router and wait for its process to end first.
+answers. A socket file stays after the router ends; the next start removes it. The rule is the same for a guest wire,
+which is a socket of packets: the probe does not take the place of the guest. To change a router, stop the old router and wait for its process to end first.
 
 The commit point is one state of the router: pending, then committed or abandoned, with one atomic change under one
 lock. The writer of the ready file writes and syncs its new file. Then, under that lock, it checks that no door and no

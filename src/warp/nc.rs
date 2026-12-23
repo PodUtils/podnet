@@ -13,6 +13,7 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 
 use super::ssh_config::{proxy_command, shell_quote};
+use crate::exit::{Fault, ResultExt as _};
 use crate::net::BoxedIo;
 
 pub use pod_warp::nc::{target, PipeEnd, TCP_IDLE};
@@ -28,7 +29,8 @@ pub async fn via_running(at: &super::find::At, host: &str, port: u16) -> Result<
     let proxy = podnet_netns::Proxy::parse(&format!("socks5://unix:{}", socket.display()))?;
     let upstream = podnet_netns::upstream::connect_upstream_async(&[proxy], &target(host, port))
         .await
-        .with_context(|| format!("{host}:{port} through podnet warp up"))?;
+        .with_context(|| format!("{host}:{port} through podnet warp up"))
+        .fault(Fault::Unavailable)?;
     Ok(Some(Box::new(upstream)))
 }
 
@@ -102,10 +104,13 @@ pub async fn udp_via_running(
         pod_proxy::udp::wrap_name(&[], host, port)?;
     }
     let proxy = podnet_netns::Proxy::parse(&format!("socks5://unix:{}", socket.display()))?;
-    let stream = podnet_netns::upstream::dial_proxy(&proxy).await?;
+    let stream = podnet_netns::upstream::dial_proxy(&proxy)
+        .await
+        .fault(Fault::Unavailable)?;
     let stream = podnet_netns::upstream::socks5_udp_in_stream(stream, &proxy)
         .await
-        .context("a UDP association through podnet warp up")?;
+        .context("a UDP association through podnet warp up")
+        .fault(Fault::Unavailable)?;
     Ok(Some(
         pod_warp::nc::udp_via_stream(stream, host, port).map_err(super::failed)?,
     ))

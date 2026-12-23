@@ -345,7 +345,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   IPv6, with the kernel stack of the namespace and no root. The TUN has the
   WARP addresses and the default routes, and the program gets a
   `resolv.conf` with 1.1.1.1. `--backend auto` takes it when this host can
-  make the namespace (and no `-r` rule is given), else the pod ([pods.md](pods.md)).
+  make the namespace (and no `-r` and no `--inbound-dir` is given), else the pod ([pods.md](pods.md)).
+  It applies no rule and makes no socket directory: `--backend netns-raw` with `-r` or `--inbound-dir` exits 64.
 * `podnet warp run` starts the proxy on a unix socket and runs the program with
   `podnet pod` (`auto` takes the `seccomp` backend first, for UDP). It passes
   `-r` (for example `-r cidr:10.0.0.0/8=direct`), `--keep-proxy-env` and
@@ -444,7 +445,7 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   when the far end closes, or `--idle` seconds (default 5) after the last
   data. `-N` (`--shutdown`) sends the FIN at the end of stdin, then waits for the far end to close, for a
   server that waits for it. `-u` (`--udp`) sends each read of stdin as one datagram to HOST:PORT, and writes
-  each datagram that comes back to stdout. An error of the far end exits 69.
+  each datagram that comes back to stdout. An error of the far end exits 69, also through a running `podnet warp up`.
 * `podnet warp ssh-config --write --host github.com` puts the block in
   `~/.ssh/config` (or `--config FILE`), between two marker lines, before
   the first `Host` or `Match` line. A second `--write` replaces it (for

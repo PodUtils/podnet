@@ -754,14 +754,16 @@ pub(crate) enum WarpCommand {
     /// Run a program with all its traffic sent through WARP. No root and no
     /// TUN device are necessary (podnet-netns).
     Run {
-        /// The backend: auto, netns-raw, netns or seccomp. netns-raw moves the
-        /// raw packets of a namespace through WARP (TCP, UDP, ICMP, IPv6; no
-        /// root). auto takes netns-raw when it works, else seccomp, so that
-        /// UDP goes through WARP too.
+        /// The backend: auto, netns-raw, netns, netns-kernel or seccomp.
+        /// netns-raw moves the raw packets of a namespace through WARP (TCP,
+        /// UDP, ICMP, IPv6; no root). auto takes netns-raw when it works and
+        /// there is no -r and no --inbound-dir, else seccomp, so that UDP
+        /// goes through WARP too.
         #[arg(long, default_value = "auto")]
         backend: String,
         /// A podnet-netns rule, repeatable: domain:NAME=PROXY,
         /// domain:.SUFFIX=PROXY, cidr:NET/LEN=PROXY; PROXY may be direct.
+        /// --backend netns-raw applies no rule: with -r it exits 64.
         #[arg(short = 'r', long = "rule", value_name = "SPEC")]
         rules: Vec<String>,
         /// The program keeps the proxy variables of this shell.

@@ -8,6 +8,45 @@ use podnet::exit::{Fault, ResultExt};
 
 use super::{WarpArgs, WarpCommand};
 
+/// The backends of `podnet warp run`. `netns-kernel` is the name of the
+/// `netns` backend with the kernel stack only.
+const BACKENDS: [&str; 5] = ["auto", "netns-raw", "netns", "netns-kernel", "seccomp"];
+
+/// The backend and the flags of `podnet warp run`, before the first
+/// connection. T-915 (GitHub #1048): `netns-raw` moves raw packets, so it
+/// applies no rule and makes no socket directory. A flag that it cannot
+/// obey is an error: a `reject` rule with no effect lets the program reach
+/// the target.
+pub(crate) fn check(command: &WarpCommand) -> Result<()> {
+    let WarpCommand::Run {
+        backend,
+        rules,
+        inbound_dir,
+        ..
+    } = command
+    else {
+        return Ok(());
+    };
+    let why = if !BACKENDS.contains(&backend.as_str()) {
+        format!(
+            "--backend {backend:?} is not a backend; give one of: {}",
+            BACKENDS.join(", ")
+        )
+    } else if backend == "netns-raw" && !rules.is_empty() {
+        "--backend netns-raw applies no -r rule; use --backend auto, netns or seccomp with -r"
+            .to_string()
+    } else if backend == "netns-raw" && inbound_dir.is_some() {
+        "--backend netns-raw has no --inbound-dir; use --backend auto or seccomp with it"
+            .to_string()
+    } else {
+        return Ok(());
+    };
+    Err(podnet::exit::fault(
+        Fault::Usage,
+        anyhow::anyhow!("warp run: {why}"),
+    ))
+}
+
 /// `podnet warp run`.
 pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Result<()> {
     match args.command {
@@ -20,9 +59,13 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
         } => {
             // netns-raw (issue 79): the TUN of a namespace goes to WARP as
             // raw packets: TCP, UDP, ICMP and IPv6 with no root. auto takes
-            // it when this host can make the namespace.
+            // it when this host can make the namespace, and when no flag
+            // needs the pod with a proxy ([`check`]).
             let raw = backend == "netns-raw"
-                || (backend == "auto" && rules.is_empty() && podnet_netns::raw::available());
+                || (backend == "auto"
+                    && rules.is_empty()
+                    && inbound_dir.is_none()
+                    && podnet_netns::raw::available());
             if raw {
                 let ran = warp_run_raw(&client, &program, keep_proxy_env).await;
                 if ran.is_err() {
@@ -43,11 +86,6 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                     Err(err) => return Err(podnet::exit::fault(Fault::Unavailable, err)),
                 }
             }
-            let backend = if backend == "netns-raw" {
-                "auto".to_string()
-            } else {
-                backend
-            };
             // T-545: a random name; a pid is not unique across PID namespaces.
             let socket = podnet_core::state::temp::random_path(
                 &std::env::temp_dir(),

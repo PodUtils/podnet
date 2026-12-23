@@ -4,6 +4,8 @@ use std::sync::Once;
 
 #[cfg(test)]
 mod bind_tests;
+#[cfg(unix)]
+mod claim;
 pub mod loopback;
 
 use anyhow::{Context, Result};
@@ -24,7 +26,7 @@ pub fn claim_socket_path(path: &std::path::Path, replace: bool) -> Result<()> {
     use std::os::unix::fs::FileTypeExt as _;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_socket() => {
-            if !replace && socket_answers(path) {
+            if !replace && (socket_answers(path) || claim::of_another_type(path)) {
                 return Err(fault(
                     Fault::Unavailable,
                     anyhow::anyhow!(

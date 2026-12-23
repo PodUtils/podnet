@@ -377,3 +377,95 @@ fn the_carrier_mark_and_device_of_warp_tun() {
     };
     assert_eq!((mark, bind_dev), (None, None));
 }
+
+/// T-915: `warp run` refuses a backend that is not one, and a flag that
+/// `netns-raw` cannot obey, before the first connection.
+#[test]
+fn warp_run_refuses_a_flag_that_the_backend_does_not_obey() {
+    let rule = ["-r", "domain:example.test=reject"];
+    let dir = ["--inbound-dir", "/r"];
+    // The backend, the flags, and a part of the error line.
+    let rows: [(&str, &[&str], Option<&str>); 11] = [
+        ("auto", &[], None),
+        ("auto", &rule, None),
+        ("auto", &dir, None),
+        ("netns", &rule, None),
+        ("netns-kernel", &rule, None),
+        ("seccomp", &rule, None),
+        ("seccomp", &dir, None),
+        ("netns-raw", &[], None),
+        ("netns-raw", &rule, Some("applies no -r rule")),
+        ("netns-raw", &dir, Some("has no --inbound-dir")),
+        (
+            "foo",
+            &[],
+            Some("auto, netns-raw, netns, netns-kernel, seccomp"),
+        ),
+    ];
+    for (backend, flags, says) in rows {
+        let argv = [
+            &["podnet", "warp", "run", "--backend", backend][..],
+            flags,
+            &["--", "true"],
+        ]
+        .concat();
+        let Command::Warp(args) = Cli::try_parse_from(argv).unwrap().command else {
+            panic!("not warp")
+        };
+        let got = super::run::check(&args.command);
+        match says {
+            None => assert!(got.is_ok(), "{backend} {flags:?}: {got:?}"),
+            Some(part) => {
+                let err = got.expect_err(backend);
+                assert_eq!(podnet::exit::code_of(&err), podnet::exit::USAGE, "{err:#}");
+                assert!(format!("{err:#}").contains(part), "{err:#}");
+            }
+        }
+    }
+}
+
+/// T-916: each network option of the command line goes to the instance of
+/// `warp up`. A value of a variable does not: the child has the variable.
+#[test]
+fn warp_up_gives_its_instance_the_network_options() {
+    // The flags, the variables, and the options of the instance.
+    type Row<'a> = (&'a [&'a str], &'a [(&'a str, &'a str)], &'a [&'a str]);
+    let none: &[(&str, &str)] = &[];
+    let proxy = "http://127.0.0.1:1";
+    let rows: [Row; 9] = [
+        (&[], none, &[]),
+        (&["--no-proxy"], none, &["--no-proxy"]),
+        (&["--proxy", proxy], none, &["--proxy", proxy]),
+        (&["--proxy", proxy], &[("PODNET_PROXY", proxy)], &[]),
+        (
+            &["--proxy", proxy],
+            &[("PODNET_PROXY", "http://127.0.0.1:2")],
+            &["--proxy", proxy],
+        ),
+        (
+            &["--resolve", "a=192.0.2.1"],
+            none,
+            &["--resolve", "a=192.0.2.1"],
+        ),
+        (&["--ca-file", "/c.pem"], none, &["--ca-file", "/c.pem"]),
+        (&["--ech", "off"], none, &["--ech", "off"]),
+        (&["--ech-grease"], none, &["--ech-grease"]),
+    ];
+    for (flags, vars, want) in rows {
+        let argv = [&["podnet"][..], flags, &["warp", "up"]].concat();
+        let cli = Cli::try_parse_from(argv).unwrap();
+        let env = |name: &str| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string())
+        };
+        let got = crate::cli::opts::network_args(&cli, &env);
+        assert_eq!(got, want, "{flags:?} {vars:?}");
+        let Command::Warp(args) = cli.command else {
+            panic!("not warp")
+        };
+        let up = warp_up_args(&args, 40100, std::path::Path::new("/r/warp.sock"), 30);
+        let child = [vec!["podnet".to_string()], got, up].concat();
+        assert!(Cli::try_parse_from(&child).is_ok(), "{child:?}");
+    }
+}

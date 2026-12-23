@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**870 entries: 41 open, 7 partial, 15 blocked, 807 done.**
+**895 entries: 60 open, 7 partial, 15 blocked, 813 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 6 | 4 | 6 | 410 | 426 |
-| P3 | 35 | 2 | 7 | 288 | 332 |
-| **All** | 41 | 7 | 15 | 807 | 870 |
+| P1 | 0 | 1 | 2 | 110 | 113 |
+| P2 | 6 | 4 | 6 | 414 | 430 |
+| P3 | 54 | 2 | 7 | 288 | 351 |
+| **All** | 60 | 7 | 15 | 813 | 895 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -916,3 +916,28 @@ M8 Overlays, M9 Later.
 | [T-912](services.md) | P3 | S | M6 | defect | open | warp run: a stop while the start of a seccomp pod hangs leaves the child of that start |
 | [T-913](services.md) | P2 | S | M6 | defect | done | tunnel, serve, share and demo --json: the event "verified" for a public URL that podnet did not prove |
 | [T-914](services.md) | P3 | M | M6 | defect | open | tunnel, serve and share: an error page of the Cloudflare edge counts as a proof of the public URL |
+| [T-915](services.md) | P1 | S | M6 | defect | done | warp run: --backend netns-raw ignores each -r rule and gives no message; a bad --backend opens a session first (GitHub #1048) |
+| [T-916](services.md) | P2 | S | M6 | defect | done | warp up: --no-proxy, --proxy and --egress have no effect (GitHub #1049) |
+| [T-917](services.md) | P2 | S | M6 | defect | done | warp nc: a failed connect exits 1, not 69, when warp up runs (GitHub #1050) |
+| [T-918](services.md) | P2 | S | M6 | defect | done | podnet route: a second router takes the guest wire of a router that runs, and the first one stays up with no guest (GitHub #1051) |
+| [T-919](services.md) | P1 | S | M6 | defect | done | podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe (GitHub #1052) |
+| [T-920](services.md) | P2 | S | M6 | defect | done | podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed (GitHub #1053) |
+| [T-921](services.md) | P3 | S | M6 | defect | open | podnet relay node --run-for: a node that never reached the relay exits 0, not 124 (GitHub #1054) |
+| [T-922](services.md) | P3 | S | M6 | defect | open | podnet route --check: an error of a wrong value type names no key and no line (GitHub #1055) |
+| [T-923](services.md) | P3 | S | M6 | defect | open | podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 (GitHub #1056) |
+| [T-924](services.md) | P3 | S | M6 | defect | open | podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times (GitHub #1057) |
+| [T-925](services.md) | P3 | S | M6 | defect | open | route, offline: errors show <hidden> in place of words and ids that are no secret (GitHub #1058) |
+| [T-926](services.md) | P3 | S | M6 | defect | open | podnet forward: a unix listener in a directory that does not exist exits 1 with no next step (GitHub #1059) |
+| [T-927](services.md) | P3 | S | M6 | defect | open | podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 (GitHub #1060) |
+| [T-928](services.md) | P3 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it (GitHub #1061) |
+| [T-929](services.md) | P3 | S | M6 | defect | open | podnet route --help: the texts of --interval and --check-bind do not agree with the program (GitHub #1062) |
+| [T-930](services.md) | P3 | S | M6 | defect | open | podnet route: --metrics with --config and no --status is ignored with no error (GitHub #1063) |
+| [T-931](services.md) | P3 | S | M6 | defect | open | tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration (GitHub #1064) |
+| [T-932](services.md) | P3 | S | M6 | defect | open | warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS (GitHub #1065) |
+| [T-933](services.md) | P3 | S | M6 | defect | open | warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step (GitHub #1066) |
+| [T-934](services.md) | P3 | S | M6 | defect | open | warp tun: a bad --interface name exits 69, not 64 (GitHub #1067) |
+| [T-935](services.md) | P3 | S | M6 | defect | open | warp tun: --bind-dev with a device that does not exist prints "bound to" the device (GitHub #1068) |
+| [T-936](services.md) | P3 | S | M6 | defect | open | offline discover: a bad --to or --bind address exits 1, not 64 (GitHub #1069) |
+| [T-937](services.md) | P3 | S | M6 | defect | open | offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070) |
+| [T-938](services.md) | P3 | S | M6 | defect | open | tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071) |
+| [T-939](services.md) | P3 | S | M6 | defect | open | warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072) |

@@ -169,9 +169,19 @@ fn write_route(sock: &Socket, table: u32, hops: &[NextHop]) -> Result<bool> {
 /// Read the kernel, and write again each rule and route of `plan` that is
 /// not there. `routed`: the WANs of the aggregate route now (the probe's).
 /// The names of what was written; empty when the kernel had each.
+#[cfg(test)]
 pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
-    let sock = Socket::open()?;
     let mut done = Vec::new();
+    restore_into(plan, routed, &mut done)?;
+    Ok(done)
+}
+
+/// [`restore`], with the names in `done`. A route that the kernel refuses
+/// stops no other write (T-919): the first error comes at the end, and the
+/// kill switch is in place.
+fn restore_into(plan: &Plan, routed: &[bool], done: &mut Vec<String>) -> Result<()> {
+    let sock = Socket::open()?;
+    let mut first = Ok(());
     let last = plan.last_priority();
     let have: BTreeSet<_> = read_rules(plan.priority, last)?.into_iter().collect();
     for rule in plan.rules() {
@@ -185,14 +195,17 @@ pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
         }
     }
     for w in &plan.wans {
-        // A device that is absent now: its table waits for its link message.
+        // A device that is absent or down now: its table waits for its link
+        // message.
         let Ok((index, gateway, weight)) = wan_hop(w) else {
             continue;
         };
-        if read_default(w.table)? != Some(vec![(index, gateway, 1)])
-            && write_route(&sock, w.table, &[(index, gateway, weight)])?
-        {
-            done.push(format!("table {}", w.table));
+        if read_default(w.table)? != Some(vec![(index, gateway, 1)]) {
+            match write_route(&sock, w.table, &[(index, gateway, weight)]) {
+                Ok(true) => done.push(format!("table {}", w.table)),
+                Ok(false) => {}
+                Err(e) => first = first.and(Err(e)),
+            }
         }
     }
     let want = aggregate_hops(plan, routed);
@@ -205,17 +218,18 @@ pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
         hops
     };
     let have = read_default(plan.aggregate)?.unwrap_or_default();
-    if !want.is_empty()
-        && norm(want.clone()) != norm(have)
-        && write_route(&sock, plan.aggregate, &want)?
-    {
-        done.push(format!("table {}", plan.aggregate));
+    if !want.is_empty() && norm(want.clone()) != norm(have) {
+        match write_route(&sock, plan.aggregate, &want) {
+            Ok(true) => done.push(format!("table {}", plan.aggregate)),
+            Ok(false) => {}
+            Err(e) => first = first.and(Err(e)),
+        }
     }
     if plan.guard.kill_switch && !guard::read_unreachable(plan.aggregate)? {
         guard::apply_kill_switch(&sock, plan)?;
         done.push("kill switch".to_string());
     }
-    Ok(done)
+    first
 }
 
 /// The words of the changes of a burst, for the log line.
@@ -262,19 +276,24 @@ fn repair(plan: &Plan, watch: Option<&Watch>, why: &str) {
         Some(w) => w.routed_flags().to_vec(),
         None => vec![true; plan.wans.len()],
     };
-    match restore(plan, &routed) {
-        Ok(done) if done.is_empty() => {}
-        Ok(done) => println!(
+    let mut done = Vec::new();
+    let result = restore_into(plan, &routed, &mut done);
+    if !done.is_empty() {
+        println!(
             "podnet: route  kernel  {why}: wrote again {}",
             done.join(", ")
-        ),
-        Err(e) => eprintln!("podnet: route  kernel  {why}: cannot write the plan again: {e:#}"),
+        );
+    }
+    if let Err(e) = result {
+        eprintln!("podnet: route  kernel  {why}: cannot write the plan again: {e:#}");
     }
 }
 
 /// Keep `plan` in the kernel, and run the probe `watch` of the WANs when
-/// the file has a `health` section, until the probe fails. [`super::apply`]
-/// wrote the plan before.
+/// the file has a `health` section. [`super::apply`] wrote the plan before.
+/// It ends only when the messages of the kernel cannot start: an aggregate
+/// route that the kernel refuses gets one line, and the next round writes it
+/// again (T-919). An end would take the rules and the kill switch away.
 pub async fn run(plan: Plan, mut watch: Option<Watch>) -> Result<()> {
     let monitor = Monitor::open()?;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<Change>>();
@@ -294,6 +313,7 @@ pub async fn run(plan: Plan, mut watch: Option<Watch>) -> Result<()> {
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     });
+    let mut said = String::new();
     loop {
         tokio::select! {
             Some(mut changes) = rx.recv() => {
@@ -306,7 +326,14 @@ pub async fn run(plan: Plan, mut watch: Option<Watch>) -> Result<()> {
             _ = verify.tick() => repair(&plan, watch.as_ref(), "check"),
             _ = async { probe.as_mut().expect("guarded").tick().await }, if probe.is_some() => {
                 if let Some(w) = watch.as_mut() {
-                    w.round_and_print(tokio::time::Instant::now()).await?;
+                    let now = match w.round_and_print(tokio::time::Instant::now()).await {
+                        Ok(()) => String::new(),
+                        Err(e) => format!("{e:#}"),
+                    };
+                    if !now.is_empty() && now != said {
+                        eprintln!("podnet: route  kernel  probe: cannot write the aggregate route: {now}");
+                    }
+                    said = now;
                 }
             }
         }

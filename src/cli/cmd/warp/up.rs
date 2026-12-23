@@ -13,8 +13,9 @@ use super::args::{WarpArgs, WarpCommand};
 
 /// The commands that use the running instance of podnet warp up. Gives true
 /// when the command is done, and false when it needs a WARP client (`warp
-/// nc` with no running warp up) or is not one of these commands.
-pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
+/// nc` with no running warp up) or is not one of these commands. `network`
+/// goes to the instance of `warp up` (T-916).
+pub(crate) async fn before_client(args: &WarpArgs, network: &[String]) -> Result<bool> {
     let done = match &args.command {
         WarpCommand::Up {
             tun: true,
@@ -22,7 +23,11 @@ pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
             replace,
             ..
         } => {
-            let argv = warp_up_tun_args(args, *ready_timeout, *replace);
+            let argv = [
+                network.to_vec(),
+                warp_up_tun_args(args, *ready_timeout, *replace),
+            ]
+            .concat();
             let doc = podnet::warp::up::start("podnet warp tun --default-route --detach", &argv)?;
             println!("{doc}");
             Ok(())
@@ -43,7 +48,13 @@ pub(crate) async fn before_client(args: &WarpArgs) -> Result<bool> {
                 persist: *persist,
                 env_d: *env_d,
             };
-            warp_up(args, *port, files, *ready_timeout, *replace, *dns, auth)
+            let start = UpStart {
+                network,
+                port: *port,
+                ready_timeout: *ready_timeout,
+                replace: *replace,
+            };
+            warp_up(args, start, files, *dns, auth)
         }
         WarpCommand::Down => {
             let done = podnet::warp::up::down();
@@ -217,6 +228,15 @@ pub(crate) async fn nc_session(
     Ok(())
 }
 
+/// The start of the instance of `podnet warp up`.
+struct UpStart<'a> {
+    /// The network options of the command line.
+    network: &'a [String],
+    port: u16,
+    ready_timeout: u64,
+    replace: bool,
+}
+
 /// The files of `podnet warp up` other than the env file.
 struct UpFiles {
     /// The blocks of the shell files.
@@ -229,18 +249,23 @@ struct UpFiles {
 /// WARP options of this command line, then write the env file.
 fn warp_up(
     args: &WarpArgs,
-    port: u16,
+    start: UpStart<'_>,
     files: UpFiles,
-    ready_timeout: u64,
-    replace: bool,
     dns: Option<std::net::SocketAddr>,
     auth: Option<(&String, &PathBuf)>,
 ) -> Result<()> {
+    let UpStart {
+        network,
+        port,
+        ready_timeout,
+        replace,
+    } = start;
     let socket = podnet::warp::up::socket_path()?;
     if files.env_d {
         podnet::warp::up::check_env_d().fault(Fault::Config)?;
     }
-    let mut argv = warp_up_args(args, port, &socket, ready_timeout);
+    let mut argv = network.to_vec();
+    argv.extend(warp_up_args(args, port, &socket, ready_timeout));
     // Issue 146: the path of the password goes to the child, not the
     // password.
     if let Some((user, file)) = auth {

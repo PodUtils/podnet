@@ -782,11 +782,8 @@ pub fn read_default(table: u32) -> Result<Option<Vec<NextHop>>> {
     Ok(None)
 }
 
-/// The index of the interface `dev`, for a reader of [`read_default`].
-pub fn index_of(dev: &str) -> Result<u32> {
-    ifindex(dev)
-}
-
+#[cfg(test)]
+mod down_tests;
 #[cfg(test)]
 pub(crate) mod netkit;
 #[cfg(test)]

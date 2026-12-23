@@ -71,7 +71,7 @@ impl Watch {
             .plan
             .wans
             .iter()
-            .map(|w| super::index_of(&w.dev).is_ok())
+            .map(|w| super::failover::wan_hop(w).is_ok())
             .collect();
         super::failover::aggregate_wans(self.plan.mode, &self.routed, &present)
             .into_iter()
@@ -84,11 +84,15 @@ impl Watch {
     /// the route changed.
     pub async fn round(&mut self, now: Instant) -> Result<bool> {
         let timeout = self.thresholds.timeout;
-        let probes = self
-            .plan
-            .wans
-            .iter()
-            .map(|w| probe(w.mark, self.target, timeout));
+        let target = self.target;
+        let probes = self.plan.wans.iter().map(|w| async move {
+            // T-919: with no route in the table of the WAN, the packet
+            // goes on to the aggregate route, and another WAN answers.
+            if super::failover::wan_hop(w).is_err() {
+                return ProbeResult::ConnectFailed { clean: true };
+            }
+            probe(w.mark, target, timeout).await
+        });
         let results = futures::future::join_all(probes).await;
         let control = results.iter().any(|r| matches!(r, ProbeResult::Ok(_)));
         for (tracker, result) in self.trackers.iter_mut().zip(&results) {

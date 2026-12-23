@@ -10552,13 +10552,15 @@ podnet warp run
 
   Options:
     --backend BACKEND
-        The backend: auto, netns-raw, netns or seccomp. netns-raw moves the raw
-        packets of a namespace through WARP (TCP, UDP, ICMP, IPv6; no root).
-        auto takes netns-raw when it works, else seccomp, so that UDP goes
-        through WARP too. Default: auto.
+        The backend: auto, netns-raw, netns, netns-kernel or seccomp. netns-raw
+        moves the raw packets of a namespace through WARP (TCP, UDP, ICMP,
+        IPv6; no root). auto takes netns-raw when it works and there is no -r
+        and no --inbound-dir, else seccomp, so that UDP goes through WARP too.
+        Default: auto.
     -r, --rule SPEC
         A podnet-netns rule, repeatable: domain:NAME=PROXY,
         domain:.SUFFIX=PROXY, cidr:NET/LEN=PROXY; PROXY may be direct.
+        --backend netns-raw applies no rule: with -r it exits 64.
     --keep-proxy-env
         The program keeps the proxy variables of this shell.
     --inbound-dir DIR
@@ -21121,7 +21123,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   IPv6, with the kernel stack of the namespace and no root. The TUN has the
   WARP addresses and the default routes, and the program gets a
   `resolv.conf` with 1.1.1.1. `--backend auto` takes it when this host can
-  make the namespace (and no `-r` rule is given), else the pod ([pods.md](pods.md)).
+  make the namespace (and no `-r` and no `--inbound-dir` is given), else the pod ([pods.md](pods.md)).
+  It applies no rule and makes no socket directory: `--backend netns-raw` with `-r` or `--inbound-dir` exits 64.
 * `podnet warp run` starts the proxy on a unix socket and runs the program with
   `podnet pod` (`auto` takes the `seccomp` backend first, for UDP). It passes
   `-r` (for example `-r cidr:10.0.0.0/8=direct`), `--keep-proxy-env` and
@@ -21220,7 +21223,7 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   when the far end closes, or `--idle` seconds (default 5) after the last
   data. `-N` (`--shutdown`) sends the FIN at the end of stdin, then waits for the far end to close, for a
   server that waits for it. `-u` (`--udp`) sends each read of stdin as one datagram to HOST:PORT, and writes
-  each datagram that comes back to stdout. An error of the far end exits 69.
+  each datagram that comes back to stdout. An error of the far end exits 69, also through a running `podnet warp up`.
 * `podnet warp ssh-config --write --host github.com` puts the block in
   `~/.ssh/config` (or `--config FILE`), between two marker lines, before
   the first `Host` or `Match` line. A second `--write` replaces it (for
@@ -23052,7 +23055,11 @@ A WAN device that is made again gets its routes again. `podnet warp tun` restart
 ifindex; the kernel deletes the routes of the old device. The router also listens to the link messages: when the
 device of a WAN comes or goes, it reads the kernel again and writes the routes for the new device. While the device
 is absent or down, the WAN is out of the routes, and the kill switch holds the aggregate table; the router keeps
-running.
+running. A route that the kernel refuses gets a line, and the router writes the other routes and the kill switch.
+
+A router that ended with no stop (SIGKILL) leaves its rules. The next start takes them over. When the first priority
+changed in the meantime (Tailscale, or `kernel.priority`), the start deletes the rules at the old priority: a full
+block of the rules of its plan, with the same marks and tables. A line names them. A rule of another program stays.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
@@ -23060,7 +23067,7 @@ leaves in the gap before it does goes by the default route of the host.
 ### Failover
 
 `mode: failover` puts one WAN in the aggregate route: the first WAN of the file that takes flows, by the probe of
-the `health` section; when none does, the first WAN whose device exists. The order of the file is the order of
+the `health` section; when none does, the first WAN whose device exists and is up. The order of the file is the order of
 preference, and there is never a weighted split. The weighted mode with a tunnel and the host's own uplink as WANs
 sends a share of the new flows out with the address of the host (measured with WARP and `eth0`: 8 of 16 flows);
 failover sends them by the tunnel while it is healthy.
@@ -23074,14 +23081,14 @@ packet with a fwmark (tailscaled's, the probe's) is not touched.
 
 Know these limits before you use failover:
 
-- A WAN whose device goes away leaves the aggregate route at once, on the link message. The router does not wait
+- A WAN whose device goes away or down leaves the aggregate route at once, on the link message. The router does not wait
   for `down_after` misses. A short restart of the tunnel device (`podnet warp tun` made again) sends the new flows
   by the next WAN, and conntrack keeps these flows on that WAN after the device comes back. When the second WAN must
   never carry the traffic of the clients, do not use failover: use one WAN with the kill switch.
 - A failed probe takes a WAN out after `down_after` misses. One pass puts it back in `probation`, and failover
   gives it the aggregate route again at that pass. The kernel mode does not use the policy `protect` of the groups.
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
-  failover moves only when the device of a WAN goes.
+  failover moves only when the device of a WAN goes away or down.
 - While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
   one `health.timeout`.
 

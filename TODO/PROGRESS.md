@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 870 entries: 41 open, 7 partial, 15 blocked, 807 done.
+`TODO/INDEX.md` holds 895 entries: 60 open, 7 partial, 15 blocked, 813 done.
 
 ## State
 
@@ -16,7 +16,7 @@
 - The work for `v0.4.0-beta.29` is in this commit, with the take of podcrates `v0.96.0`: the kernel mode of `route`
   beside Tailscale (T-876), the checks of the native setup (T-877), the updates of #1026 and #1046, the carrier mark
   (T-908), the stop of `warp run` (T-906), `warp delete` (T-911) and the event `unverified` (T-913). Split from them:
-  T-909, T-910, T-912 and T-914.
+  T-909, T-910, T-912 and T-914. The QA pass gave T-915 to T-920 (done) and the P3 entries T-921 to T-939 (open).
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.96.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,

@@ -135,6 +135,19 @@ async fn a_second_router_fails_on_a_live_endpoint() {
         "{err}"
     );
     assert!(dir.path().join("r.ctl").exists(), "the live socket stays");
+    // T-918: the wire is a socket of packets, not a stream.
+    let wire = text(other.path(), &[free_port()]).replace(
+        &format!("unix-eth:{o}/net.sock"),
+        &format!("unix-eth:{d}/net.sock"),
+    );
+    let Err(err) = start(&parse(&wire).unwrap(), Options::default(), registry()).await else {
+        panic!("a second router took the wire");
+    };
+    assert_eq!(
+        (err.stage, err.code, err.reason),
+        (Stage::Wire, 69, reason::IN_USE),
+        "{err}"
+    );
     assert_eq!(peer_of(), "connected");
     assert_eq!(first.router.status()["guests"][0]["peer_changes"], changes);
     first.stop().await;

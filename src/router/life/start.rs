@@ -657,6 +657,17 @@ fn endpoint_failure(
 fn apply_kernel(plan: &kernel::Plan) -> Result<()> {
     use crate::exit::{Fault, ResultExt};
     kernel::apply(plan, None).fault(Fault::Unavailable)?;
+    match kernel::coexist::remove_left_rules(plan) {
+        Ok(left) if left.is_empty() => {}
+        Ok(left) => println!(
+            "podnet: route  kernel  removed the rules {} of an earlier router that did not stop",
+            left.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        Err(e) => eprintln!("podnet: route  kernel  the rules of an earlier router: {e:#}"),
+    }
     println!(
         "podnet: route  kernel  {} WANs, aggregate table {}",
         plan.wans.len(),

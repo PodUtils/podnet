@@ -712,5 +712,31 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
 | #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | closed (T-911 done, this commit) | T-911 |
+| #1048 | [qa 0.4.0-beta.29] warp run: --backend netns-raw ignores each -r rule and gives no message; a bad --backend opens a session first | closed (T-915 done, this commit) | T-915 |
+| #1049 | [qa 0.4.0-beta.29] warp up: --no-proxy, --proxy and --egress have no effect | closed (T-916 done, this commit) | T-916 |
+| #1050 | [qa 0.4.0-beta.29] warp nc: a failed connect exits 1, not 69, when warp up runs | closed (T-917 done, this commit) | T-917 |
+| #1051 | [qa 0.4.0-beta.29] podnet route: a second router takes the guest wire of a router that runs, and the first one stays up with no guest | closed (T-918 done, this commit) | T-918 |
+| #1052 | [qa 0.4.0-beta.29] podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe | closed (T-919 done, this commit) | T-919 |
+| #1053 | [qa 0.4.0-beta.29] podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed | closed (T-920 done, this commit) | T-920 |
+| #1054 | [qa 0.4.0-beta.29] podnet relay node --run-for: a node that never reached the relay exits 0, not 124 | open (a finding of the QA pass of 0.4.0-beta.29) | T-921 |
+| #1055 | [qa 0.4.0-beta.29] podnet route --check: an error of a wrong value type names no key and no line | open (a finding of the QA pass of 0.4.0-beta.29) | T-922 |
+| #1056 | [qa 0.4.0-beta.29] podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-923 |
+| #1057 | [qa 0.4.0-beta.29] podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times | open (a finding of the QA pass of 0.4.0-beta.29) | T-924 |
+| #1058 | [qa 0.4.0-beta.29] route, offline: errors show <hidden> in place of words and ids that are no secret | open (a finding of the QA pass of 0.4.0-beta.29) | T-925 |
+| #1059 | [qa 0.4.0-beta.29] podnet forward: a unix listener in a directory that does not exist exits 1 with no next step | open (a finding of the QA pass of 0.4.0-beta.29) | T-926 |
+| #1060 | [qa 0.4.0-beta.29] podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 | open (a finding of the QA pass of 0.4.0-beta.29) | T-927 |
+| #1061 | [qa 0.4.0-beta.29] podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it | open (a finding of the QA pass of 0.4.0-beta.29) | T-928 |
+| #1062 | [qa 0.4.0-beta.29] podnet route --help: the texts of --interval and --check-bind do not agree with the program | open (a finding of the QA pass of 0.4.0-beta.29) | T-929 |
+| #1063 | [qa 0.4.0-beta.29] podnet route: --metrics with --config and no --status is ignored with no error | open (a finding of the QA pass of 0.4.0-beta.29) | T-930 |
+| #1064 | [qa 0.4.0-beta.29] tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration | open (a finding of the QA pass of 0.4.0-beta.29) | T-931 |
+| #1065 | [qa 0.4.0-beta.29] warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS | open (a finding of the QA pass of 0.4.0-beta.29) | T-932 |
+| #1066 | [qa 0.4.0-beta.29] warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step | open (a finding of the QA pass of 0.4.0-beta.29) | T-933 |
+| #1067 | [qa 0.4.0-beta.29] warp tun: a bad --interface name exits 69, not 64 | open (a finding of the QA pass of 0.4.0-beta.29) | T-934 |
+| #1068 | [qa 0.4.0-beta.29] warp tun: --bind-dev with a device that does not exist prints "bound to" the device | open (a finding of the QA pass of 0.4.0-beta.29) | T-935 |
+| #1069 | [qa 0.4.0-beta.29] offline discover: a bad --to or --bind address exits 1, not 64 | open (a finding of the QA pass of 0.4.0-beta.29) | T-936 |
+| #1070 | [qa 0.4.0-beta.29] offline job collect: a queued job gives the advice for a service that refuses | open (a finding of the QA pass of 0.4.0-beta.29) | T-937 |
+| #1071 | [qa 0.4.0-beta.29] tunnel: a missing --token-file exits 64; the manual gives 66 or 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-938 |
+| #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | open (a finding of the QA pass of 0.4.0-beta.29) | T-939 |
+| #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026 and #1046 (Dependabot) are closed; they are pull requests.

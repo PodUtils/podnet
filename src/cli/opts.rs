@@ -382,6 +382,35 @@ pub(crate) fn variable_checks() -> Result<()> {
     Ok(())
 }
 
+/// The network options of `cli` for a podnet that this process starts (the
+/// instance of `warp up`, T-916). A value that comes from its variable is
+/// not here: the child has the variable. The start of an instance moves a
+/// proxy with a password out of the arguments.
+pub(crate) fn network_args(cli: &Cli, env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(path) = &cli.ca_file {
+        out.extend(["--ca-file".to_string(), path.display().to_string()]);
+    }
+    for (flag, value, variable) in [
+        ("--proxy", &cli.proxy, Some("PODNET_PROXY")),
+        ("--resolve", &cli.resolve, None),
+        ("--ech", &cli.ech, Some("PODNET_ECH")),
+    ] {
+        if let Some(value) = value {
+            if variable.and_then(env).as_ref() != Some(value) {
+                out.extend([flag.to_string(), value.clone()]);
+            }
+        }
+    }
+    if cli.no_proxy {
+        out.push("--no-proxy".into());
+    }
+    if cli.ech_grease && env("PODNET_ECH_GREASE").is_none() {
+        out.push("--ech-grease".into());
+    }
+    out
+}
+
 /// Apply --proxy, --no-proxy, --resolve, --ech and --ech-grease.
 pub(crate) fn network_options(cli: &Cli) -> Result<()> {
     use podnet::egress::Proxy;

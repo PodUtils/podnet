@@ -28,7 +28,9 @@ use podnet::exit::{Fault, ResultExt};
 pub(crate) use args::{WarpArgs, WarpCommand};
 use client::warp_client;
 
-pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
+/// `podnet warp`. `network` is the network options of the command line
+/// ([`crate::cli::opts::network_args`]), for the instance of `warp up`.
+pub(crate) async fn warp(mut args: WarpArgs, network: &[String]) -> Result<()> {
     // Issue 111: a bad PODNET_WARP_TCP_BURST fails before any network wait.
     podnet::warp::check_tcp_burst()?;
     podnet::warp::check_tcp_buffer()?;
@@ -52,6 +54,7 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         podnet::warp::live::set_probe(probe.into_option());
     }
     client::validate_carrier_args(&args)?;
+    run::check(&args.command)?;
     // Issue 145: the resolvers of the tunnel.
     let resolvers = podnet::warp::proxy::parse_resolvers(&args.resolver).fault(Fault::Usage)?;
     podnet::warp::proxy::set_resolvers(resolvers);
@@ -108,7 +111,7 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         return h3::run(listen, qlog, run_for).await;
     }
     // These commands use the running instance of podnet warp up.
-    if up::before_client(&args).await? {
+    if up::before_client(&args, network).await? {
         return Ok(());
     }
     if export::before_client(&args).await? || front::before_client(&args)? {

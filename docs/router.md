@@ -826,7 +826,11 @@ A WAN device that is made again gets its routes again. `podnet warp tun` restart
 ifindex; the kernel deletes the routes of the old device. The router also listens to the link messages: when the
 device of a WAN comes or goes, it reads the kernel again and writes the routes for the new device. While the device
 is absent or down, the WAN is out of the routes, and the kill switch holds the aggregate table; the router keeps
-running.
+running. A route that the kernel refuses gets a line, and the router writes the other routes and the kill switch.
+
+A router that ended with no stop (SIGKILL) leaves its rules. The next start takes them over. When the first priority
+changed in the meantime (Tailscale, or `kernel.priority`), the start deletes the rules at the old priority: a full
+block of the rules of its plan, with the same marks and tables. A line names them. A rule of another program stays.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
@@ -834,7 +838,7 @@ leaves in the gap before it does goes by the default route of the host.
 ### Failover
 
 `mode: failover` puts one WAN in the aggregate route: the first WAN of the file that takes flows, by the probe of
-the `health` section; when none does, the first WAN whose device exists. The order of the file is the order of
+the `health` section; when none does, the first WAN whose device exists and is up. The order of the file is the order of
 preference, and there is never a weighted split. The weighted mode with a tunnel and the host's own uplink as WANs
 sends a share of the new flows out with the address of the host (measured with WARP and `eth0`: 8 of 16 flows);
 failover sends them by the tunnel while it is healthy.
@@ -848,14 +852,14 @@ packet with a fwmark (tailscaled's, the probe's) is not touched.
 
 Know these limits before you use failover:
 
-- A WAN whose device goes away leaves the aggregate route at once, on the link message. The router does not wait
+- A WAN whose device goes away or down leaves the aggregate route at once, on the link message. The router does not wait
   for `down_after` misses. A short restart of the tunnel device (`podnet warp tun` made again) sends the new flows
   by the next WAN, and conntrack keeps these flows on that WAN after the device comes back. When the second WAN must
   never carry the traffic of the clients, do not use failover: use one WAN with the kill switch.
 - A failed probe takes a WAN out after `down_after` misses. One pass puts it back in `probation`, and failover
   gives it the aggregate route again at that pass. The kernel mode does not use the policy `protect` of the groups.
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
-  failover moves only when the device of a WAN goes.
+  failover moves only when the device of a WAN goes away or down.
 - While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
   one `health.timeout`.
 

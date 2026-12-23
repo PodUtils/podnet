@@ -123,6 +123,13 @@ pub(crate) fn up(dev: &str) {
     ack(&format!("up {dev}"), &message(RTM_NEWLINK, NLM_F_ACK, b));
 }
 
+/// Set `dev` down.
+pub(crate) fn down(dev: &str) {
+    let mut b = link_body(dev);
+    b[12..16].copy_from_slice(&(libc::IFF_UP as u32).to_ne_bytes());
+    ack(&format!("down {dev}"), &message(RTM_NEWLINK, NLM_F_ACK, b));
+}
+
 /// Set the MTU of `dev`.
 pub(crate) fn mtu(dev: &str, mtu: u32) {
     let mut b = link_body(dev);

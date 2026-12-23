@@ -2436,7 +2436,7 @@ Tests drive `handle_connection` over a duplex with tokio paused time: no byte, o
 
 ## Premise
 
-- Five callers use `claim_socket_path` (src/warp/proxy.rs:85 at `9c1fc4b`, `crates/podnet-vnet/src/switch.rs:437`, `crates/podnet-vnet/src/proxy.rs:319`, `src/cli/cmd/connect.rs:257`, `src/cli/cmd/relay.rs:284`). The function is in the root crate (`crates/podnet-core/src/net.rs:22-65`): `podnet-netns` cannot call it.
+- Five callers use `claim_socket_path` (src/warp/proxy.rs:85 at `9c1fc4b`, `crates/podnet-vnet/src/switch.rs:437`, `crates/podnet-vnet/src/proxy.rs:319`, `src/cli/cmd/connect.rs:257`, `src/cli/cmd/relay.rs:284`). The function is in the root crate (`crates/podnet-core/src/net.rs:24-67`): `podnet-netns` cannot call it.
 - Two more listeners do `remove_file` then `bind_private`: `crates/podnet-netns/src/frontdoor.rs:91` and `crates/podnet-netns/src/seccomp/accept.rs:60`.
 - `PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs` has no test of `claim_socket_path` (tests start at `PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:174`).
 - `net_tailscale` opens the LocalAPI socket before the bind (`src/cli/cmd/net/shim.rs:98-104`).
@@ -2927,7 +2927,7 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
   `src/cli/cmd/connect.rs:215-218`.
 - The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
   `SocketFile` is in `src/cli/cmd/connect.rs:226-246` (`pub(crate)`).
-- Message: `crates/podnet-core/src/net.rs:28-34`.
+- Message: `crates/podnet-core/src/net.rs:30-36`.
 - `src/main.rs:177` allows `--replace` without `--detach` only for `Command::Connect`.
 
 ## Approach
@@ -3248,7 +3248,7 @@ The lead, 2026-11-09: `agent status --json` exits 0. The state, with the result 
 
 ## Premise
 
-- `src/cli/cmd/warp/up.rs:19-29` (the `tun: true` arm matches `..`), `:461-473` (`warp_up_tun_args`), `:238-242` (the
+- `src/cli/cmd/warp/up.rs:20-34` (the `tun: true` arm matches `..`), `:486-498` (`warp_up_tun_args`), `:256-266` (the
   proxy path pushes `--replace`).
 - `src/cli/cmd/warp/args.rs:566-610` (the flags), `:579` (`conflicts_with = "persist"` on `tun`), `:704-719` (`Tun` has
   `DetachArgs`, so `--replace` exists there, and has no `--dns`).
@@ -4594,7 +4594,7 @@ prerelease with the 8 binaries, `podnet.1`, `llms.txt`, `llms-full.txt`, `SHA256
 
 Stale or misleading comments and records, found at `76e8b60`:
 
-- `crates/podnet-core/src/net.rs:14-15`: a doc comment ("Install the ring crypto provider once per process...") sits
+- `crates/podnet-core/src/net.rs:16-17`: a doc comment ("Install the ring crypto provider once per process...") sits
   above the doc comment of `claim_socket_path`, so rustdoc merges the two. No item `install_crypto_provider` exists.
 - `src/bug_report.rs` `tail`: the doc says "The last `n` lines of the file". The code reads the whole file with
   `read_to_string`, so one invalid UTF-8 byte prints "(the log ... cannot be read)".
@@ -12721,7 +12721,7 @@ listener or relay disabled by policy, or not answering"; "1 (failure): A failure
 
 ## Premise
 
-- Read: `crates/podnet-core/src/net.rs:182` has `bind_fault`. It gives `Fault::Unavailable` (69) to `AddrInUse`,
+- Read: `crates/podnet-core/src/net.rs:184` has `bind_fault`. It gives `Fault::Unavailable` (69) to `AddrInUse`,
   `PermissionDenied` and `AddrNotAvailable`. `forward`, `net proxy`, `serve`, `route`, `link` and `cover` call it.
 - Read: `src/cli/cmd/connect.rs:109` binds the TCP listener of `-L` and adds only a context (`:110`). It does not
   call `bind_fault`, so the exit code is 1. `unix_listener` (`src/cli/cmd/connect.rs:253`, `:256`) has the same
@@ -13529,10 +13529,10 @@ says "nothing accepts a connection" when the cause is EACCES of the connect.
 - Read: `src/cli/cmd/warp/front.rs:144` prints one line for each listener that did not bind, and `:156` fails with a
   second line that joins the same errors. With one listener, the two lines are equal in cause.
 - Read: `run` of `src/cli/cmd/warp/front.rs:206` takes a `client` that the caller has made
-  (`src/cli/cmd/warp/mod.rs:173`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
+  (`src/cli/cmd/warp/mod.rs:176`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
   before `bind_all` (`src/cli/cmd/warp/front.rs:134`). The comment of issue 97 says that the listeners
   bind before the session; that is true of the session of the proxy, not of the registration.
-- Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:182`) is the one place that gives the class to a
+- Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:184`) is the one place that gives the class to a
   refused bind. It adds no words. `src/cli/cmd/local.rs:79` writes its own line (`serve --local`).
 - Read: `src/cli/cmd/agent.rs:164` calls `podnet::ports::reachable(*p, ...)`, which gives a bool: a refused connect and
   an EACCES give the same answer. The advice with the unix sockets is in `src/agent.rs:529` and is not used here.
@@ -14156,7 +14156,7 @@ PODNET_RESOLVE=bad podnet pod --backend seccomp -x direct -- true               
 
 ## Premise
 
-- Read: `src/cli/opts.rs:386` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
+- Read: `src/cli/opts.rs:415` checks the variable (`parse_pins`, `Fault::Config`) in the code that runs after the
   command line is parsed. `podnet pod` goes to `podnet_netns::main_with_args` before that parse (`src/main.rs:118`),
   so each check of `opts.rs` is skipped: also the other variables that `opts.rs` checks (`PODNET_PROXY` with no scheme,
   `--egress`).
@@ -14950,7 +14950,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
-of the code (not of tests): `src/cli/cmd/warp/run.rs:52` (the socket of `warp run`), `src/warp/export.rs:346`,
+of the code (not of tests): `src/cli/cmd/warp/run.rs:90` (the socket of `warp run`), `src/warp/export.rs:346`,
 `src/cli/cmd/link/mod.rs:612`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
 `src/router/guest/wire.rs:219`, `crates/podnet-netns/src/netns/mod.rs:366` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
@@ -24940,7 +24940,7 @@ listen port must be 1 to 65535`), while `-L 127.0.0.1:0=...` works. The help nam
 ## Premise
 
 - Read: `src/forwards.rs:50` (`Ok(0) => bail!(... must be 1 to 65535)` for the short form only), the hint at
-  `crates/podnet-core/src/net.rs:136` and `crates/podnet-core/src/net.rs:151`.
+  `crates/podnet-core/src/net.rs:138` and `crates/podnet-core/src/net.rs:153`.
 - Real: yes. Partial start: the listeners bind one after the other with a print after each; no check of the rules for
   the same listen address before the first bind.
 

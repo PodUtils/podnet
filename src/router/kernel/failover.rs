@@ -17,8 +17,9 @@
 //! followed at the next write.
 
 use std::net::Ipv4Addr;
+use std::os::fd::AsRawFd as _;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context as _, Result};
 use serde::Deserialize;
 
 use super::{ifindex, read_default, Hop, NextHop, Plan, Wan, MAIN};
@@ -43,7 +44,7 @@ impl Plan {
 }
 
 /// The positions of the WANs of the aggregate route: `routed` says which
-/// WANs take flows (the probe), `present` which devices exist now.
+/// WANs take flows (the probe), `present` which devices exist and are up.
 pub fn aggregate_wans(mode: Mode, routed: &[bool], present: &[bool]) -> Vec<usize> {
     let exists: Vec<usize> = (0..present.len()).filter(|&i| present[i]).collect();
     let taking: Vec<usize> = exists
@@ -71,8 +72,9 @@ pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Vec<NextHop> {
 
 /// The next hop of a WAN now: its ifindex, its gateway (`gateway: auto`:
 /// the gateway of the main table's default route by its device) and its
-/// weight. An error when the device does not exist, or when `auto` finds
-/// no such route.
+/// weight. An error when the device does not exist or is down (T-919: the
+/// kernel refuses a route by it, and its table has no route), or when
+/// `auto` finds no such route.
 pub fn wan_hop(w: &Wan) -> Result<NextHop> {
     resolve(&Hop {
         dev: w.dev.clone(),
@@ -85,12 +87,35 @@ pub fn wan_hop(w: &Wan) -> Result<NextHop> {
 /// [`wan_hop`] of one hop of [`Plan::routes`].
 pub fn resolve(h: &Hop) -> Result<NextHop> {
     let index = ifindex(&h.dev)?;
+    if !link_up(&h.dev)? {
+        bail!("kernel: the device {} is down", h.dev);
+    }
     let gateway = if h.auto_gateway {
         Some(main_gateway(&h.dev, index)?)
     } else {
         h.gateway
     };
     Ok((index, gateway, h.weight))
+}
+
+/// The device `dev` is up (`IFF_UP`). A device with no carrier is up: the
+/// probe tells if its WAN works.
+fn link_up(dev: &str) -> Result<bool> {
+    // egress-exempt: a local socket for an ioctl; it sends nothing
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0")
+        .with_context(|| format!("kernel: the flags of {dev}: socket"))?;
+    let mut request = pod_hold::netns::ifreq_for(dev);
+    // SAFETY: SIOCGIFFLAGS with a valid ifreq, which has the flags after it.
+    unsafe {
+        let request: *mut libc::ifreq = &mut request;
+        if libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFFLAGS as _, request) < 0 {
+            bail!(
+                "kernel: the flags of {dev}: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        Ok((*request).ifr_ifru.ifru_flags & libc::IFF_UP as libc::c_short != 0)
+    }
 }
 
 /// The gateway of the default route of the main table by the device

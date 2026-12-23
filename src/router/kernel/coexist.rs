@@ -22,8 +22,8 @@
 use anyhow::Result;
 
 use super::{
-    attrs, u32_of, KernelConfig, Socket, FRA_FWMARK, FRA_FWMASK, FRA_PRIORITY, FRA_TABLE,
-    RTM_GETRULE,
+    attrs, check, del_rule_request, describe, read_rules, u32_of, KernelConfig, Plan, Rule, Socket,
+    FRA_FWMARK, FRA_FWMASK, FRA_PRIORITY, FRA_TABLE, RTM_GETRULE,
 };
 
 /// The fwmark of the packets of tailscaled, and its mask.
@@ -171,6 +171,46 @@ pub(super) fn parse_rule(body: &[u8]) -> Option<KernelRule> {
         }
     }
     Some(rule)
+}
+
+/// The rules of `have` that an earlier router with the tables and the marks
+/// of `plan` left at another first priority (T-920): it ended with no stop
+/// (SIGKILL), and Tailscale or the file then moved the first priority. A
+/// block counts only when each rule of the plan is there in the order of the
+/// plan, with no gap: a rule of another program is not podnet's.
+pub(super) fn left_rules(plan: &Plan, have: &[Rule]) -> Vec<Rule> {
+    let wanted = plan.rules();
+    let mut out = Vec::new();
+    for first in have {
+        if first.priority == plan.priority {
+            continue;
+        }
+        let block: Vec<Rule> = wanted
+            .iter()
+            .map(|rule| Rule {
+                priority: rule.priority - plan.priority + first.priority,
+                ..*rule
+            })
+            .collect();
+        if block.iter().all(|rule| have.contains(rule)) {
+            out.extend(block.into_iter().filter(|rule| !wanted.contains(rule)));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Delete [`left_rules`] from the kernel, after [`super::apply`] wrote the
+/// plan. The priorities of what went away.
+pub fn remove_left_rules(plan: &Plan) -> Result<Vec<u32>> {
+    let left = left_rules(plan, &read_rules(1, 32765)?);
+    let sock = Socket::open()?;
+    for rule in &left {
+        let code = sock.ack(&del_rule_request(rule));
+        check(&describe(rule), code, &[libc::ENOENT])?;
+    }
+    Ok(left.iter().map(|rule| rule.priority).collect())
 }
 
 /// Tailscale on this host: the rules of the kernel and the paths of
