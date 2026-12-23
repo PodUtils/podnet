@@ -17,6 +17,9 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 - The pull requests of the kernel mode (#1009 to #1012, T-876), #1008 (T-877) and #1026 are on `main` for the next
   beta.
 
+- GitHub does not show the 111 issues of `Nemo-010`. The record has them as `deleted`. Their open entries stay open.
+  `docs/reports/nemo-010-issues.md` holds the text, and the steps for the day they come back.
+
 ## Next step
 
 1. T-906 (P2): the stop of a pod in `warp run`; then the P3 findings T-893 to T-907.

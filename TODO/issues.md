@@ -9,12 +9,12 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | Issue | Subject | State | Entries |
 | --- | --- | --- | --- |
 | #89 | tracking: dev work in a sandbox with basic networking, and launch once and forget | open (deferred: the tracking issue of the owner) | T-001 |
-| #140 | warp proxy: add --l4, one HTTP/3 CONNECT per flow, no IP stack | closed: T-002 done (`ae09cb3`, `465bc0f`, official `cloudflare-warp` 2026.8.2115.0 capture + Stream 0 `cf-connect-ip` bootstrap + DoH-over-L4 IP-literal `CONNECT`, verified live `warp=on` + 20 MB HTTP 200; COORD-146 `#804`) | T-002 |
-| #149 | warp: enrol through a Zero Trust team token | open (deferred: a captured exchange of the official client) | T-003 |
-| #151 | tls: send an encrypted ClientHello on the hops that publish a config | closed: T-004 done (`715720c`, `pod-tls`/`pod-dns`/`pod-proxy`/`pod-ws` `features = ["ech"]` pure-Rust `ring` HPKE, `src/ech.rs`, `--ech`/`--ech-grease`, `doctor` ECH status, `tests/ech.rs`) | T-004 |
+| #140 | warp proxy: add --l4, one HTTP/3 CONNECT per flow, no IP stack | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-002 done (`ae09cb3`, `465bc0f`, official `cloudflare-warp` 2026.8.2115.0 capture + Stream 0 `cf-connect-ip` bootstrap + DoH-over-L4 IP-literal `CONNECT`, verified live `warp=on` + 20 MB HTTP 200; COORD-146 `#804`) | T-002 |
+| #149 | warp: enrol through a Zero Trust team token | deleted (text: `docs/reports/nemo-010-issues.md`); before: open (deferred: a captured exchange of the official client) | T-003 |
+| #151 | tls: send an encrypted ClientHello on the hops that publish a config | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-004 done (`715720c`, `pod-tls`/`pod-dns`/`pod-proxy`/`pod-ws` `features = ["ech"]` pure-Rust `ring` HPKE, `src/ech.rs`, `--ech`/`--ech-grease`, `doctor` ECH status, `tests/ech.rs`) | T-004 |
 | #161 | Publish the library and the CLI on crates.io (deferred) | open (deferred: publish nothing now) | T-005, T-007 |
-| #222 | crates.io: the workspace version and the podnet-* requirements are prereleases | open (deferred: the first stable release) | T-006 |
-| #224 | crates.io: the crate name cfrs is registered to another project | closed (the owner chose and reserved `podnet`; the publish is #161, with T-007) | T-016 |
+| #222 | crates.io: the workspace version and the podnet-* requirements are prereleases | deleted (text: `docs/reports/nemo-010-issues.md`); before: open (deferred: the first stable release) | T-006 |
+| #224 | crates.io: the crate name cfrs is registered to another project | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (the owner chose and reserved `podnet`; the publish is #161, with T-007) | T-016 |
 | #311 | live: two runs in a row failed | closed | T-136 |
 | #316 | live: two runs in a row failed | closed | T-138 |
 | #317 | COORD-001: a test of the fallback channel | closed (a COORD issue between sessions; no work) | none |
@@ -77,38 +77,38 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #375 | `route check`, group policies, direction split | closed: T-177, T-178, T-179 and T-611 done (the TCP split over a split session of the link, 2026-11-26) | T-177, T-178, T-179, T-611 |
 | #376 | router control, typed selection, seccomp budget | closed (ci 43459872995 at bf01ac6) | T-096, T-180, T-181 |
 | #377 | Transport trait addressing; gsr transport | closed | T-055, T-058 |
-| #378 | doctor --agent checks index host, not file host | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-182 |
-| #379 | http:// proxy default port 8080 vs 80 | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-183 |
-| #380 | doctor relay row from PODNET_RELAY only (partly) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-184 |
-| #384 | net proxy handshake has no deadline (pod --serve too) | closed (ci 43382314031 at 9583ea3) | T-061, T-185 |
-| #385 | net tailscale unix bind deletes a live path (frontdoor too) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-186 |
-| #386 | net proxy --forward dials direct (partly disputed) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-187 |
-| #387 | --forward prints before bind; bind failure only logged | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-188 |
-| #388 | vnet switch: uncounted drops, unbounded queues | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-189, T-190 |
-| #389 | net doctor listener table incomplete | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-191, T-192 |
-| #390 | net proxy --map reaches the door only | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-193 |
-| #391 | relay node: close drops the abort handle | closed (ci 42641451152, live 42641450984 at e784949) | T-194 |
-| #392 | relay stop: wrong order | closed (ci 42641451152, live 42641450984 at e784949) | T-195 |
-| #393 | relay node: no drain after local EOF | closed (ci 42641451152, live 42641450984 at e784949) | T-196 |
-| #394 | relay pair file: mode and read checks | closed (ci 42641451152, live 42641450984 at e784949) | T-197 |
-| #395 | docs say 6 seed hosts, client takes 3 | closed (ci 42638635724, live 42638635442 at dbfcfd6) | T-198 |
-| #396 | relay connect --listen: no --detach, record, restart | closed (ci 42641451152, live 42641450984 at e784949) | T-199 |
-| #397 | relay reverse road uses host 0 only | open | T-200 |
-| #398 | WebSocketTunnel dials direct (latent, no caller) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-201 |
-| #399 | serve: root_404 never set | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-202 |
-| #400 | share --json: no schema, no podnet key | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-203 |
-| #401 | tunnel --config drops origin flags | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-204 |
-| #402 | detach: nested start inherits the env (only --no-restart) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-205 |
-| #403 | agent status has no --json | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-206 |
-| #404 | static: `+` decoded differently (one more divergence) | closed (ci 42710206231, live 42710206544 at 93bafc2) | T-207 |
-| #405 | warp up --tun drops --replace and others | closed (ci 42641451152, live 42641450984 at e784949) | T-208 |
-| #406 | warp status never names warp-tun | closed (ci 42641451152, live 42641450984 at e784949) | T-209 |
-| #407 | warp: every type but "free" reads as WARP+ (partly) | closed: T-210 done (`465bc0f`, official `cloudflare-warp` 2026.8.2115.0 `WarpAccount` enum capture + closed paid set in `src/warp/identity.rs` + tests; COORD-146 `#804`) | T-210 |
-| #408 | warp down removes the fish file without an owner check | closed (ci 42641451152, live 42641450984 at e784949) | T-211 |
-| #409 | README says --l4 ignores rules; code applies them | closed (ci 42638635724, live 42638635442 at dbfcfd6) | T-212 |
-| #410 | WireGuard endpoint: v6 and ports unread | closed (ci 42641451152, live 42641450984 at e784949) | T-213 |
-| #411 | warp ssh-config: path not quoted | closed (ci 42641451152, live 42641450984 at e784949) | T-214 |
-| #412 | warp proxy --dns: one task per datagram | closed (ci 42641451152, live 42641450984 at e784949) | T-215 |
+| #378 | doctor --agent checks index host, not file host | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-182 |
+| #379 | http:// proxy default port 8080 vs 80 | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-183 |
+| #380 | doctor relay row from PODNET_RELAY only (partly) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-184 |
+| #384 | net proxy handshake has no deadline (pod --serve too) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 43382314031 at 9583ea3) | T-061, T-185 |
+| #385 | net tailscale unix bind deletes a live path (frontdoor too) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-186 |
+| #386 | net proxy --forward dials direct (partly disputed) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-187 |
+| #387 | --forward prints before bind; bind failure only logged | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-188 |
+| #388 | vnet switch: uncounted drops, unbounded queues | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-189, T-190 |
+| #389 | net doctor listener table incomplete | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-191, T-192 |
+| #390 | net proxy --map reaches the door only | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-193 |
+| #391 | relay node: close drops the abort handle | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-194 |
+| #392 | relay stop: wrong order | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-195 |
+| #393 | relay node: no drain after local EOF | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-196 |
+| #394 | relay pair file: mode and read checks | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-197 |
+| #395 | docs say 6 seed hosts, client takes 3 | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42638635724, live 42638635442 at dbfcfd6) | T-198 |
+| #396 | relay connect --listen: no --detach, record, restart | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-199 |
+| #397 | relay reverse road uses host 0 only | deleted (text: `docs/reports/nemo-010-issues.md`); before: open | T-200 |
+| #398 | WebSocketTunnel dials direct (latent, no caller) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-201 |
+| #399 | serve: root_404 never set | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-202 |
+| #400 | share --json: no schema, no podnet key | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-203 |
+| #401 | tunnel --config drops origin flags | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-204 |
+| #402 | detach: nested start inherits the env (only --no-restart) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-205 |
+| #403 | agent status has no --json | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-206 |
+| #404 | static: `+` decoded differently (one more divergence) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42710206231, live 42710206544 at 93bafc2) | T-207 |
+| #405 | warp up --tun drops --replace and others | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-208 |
+| #406 | warp status never names warp-tun | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-209 |
+| #407 | warp: every type but "free" reads as WARP+ (partly) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-210 done (`465bc0f`, official `cloudflare-warp` 2026.8.2115.0 `WarpAccount` enum capture + closed paid set in `src/warp/identity.rs` + tests; COORD-146 `#804`) | T-210 |
+| #408 | warp down removes the fish file without an owner check | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-211 |
+| #409 | README says --l4 ignores rules; code applies them | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42638635724, live 42638635442 at dbfcfd6) | T-212 |
+| #410 | WireGuard endpoint: v6 and ports unread | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-213 |
+| #411 | warp ssh-config: path not quoted | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-214 |
+| #412 | warp proxy --dns: one task per datagram | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 42641451152, live 42641450984 at e784949) | T-215 |
 | #413 | COORD-006: asks of podnet for pod-relay, pod-dns, pod-proxy and pod-services | open (a COORD issue between sessions; 2026-11-12: asks 2, 3 and 11 hold in `pod-relay` v0.30.0, T-162, T-083 done and T-163 partial; asks 1 and 4 wait, T-161 and T-200) | T-083, T-161, T-162, T-163, T-166, T-172, T-175, T-182, T-200 |
 | #414 | COORD-007: podnet took v0.7.0 and the parts of pod-core; the asks of cfb; the view on pod-hold | closed (podcrates c229926 recorded it) | T-137, T-216 to T-222 |
 | #416 | COORD-008: podnet took v0.8.0; the freeze of the datagram path of upstream.rs is recorded | closed (podcrates recorded it) | T-137 |
@@ -161,17 +161,17 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #463 | COORD-043: a weekly watch of the relay contract in pod-relay (podnet T-134) (to podcrates) | closed (a COORD issue between sessions) | none |
 | #464 | COORD-044: five more gaps of pod-netstack for the guest-wire router (podnet T-176, T-248) (to podcrates) | closed (a COORD issue between sessions) | none |
 | #465 | COORD-045: podnet took v0.27.0 at 28c0e3d (to podcrates) | closed (a COORD issue between sessions) | none |
-| #466 | link: peer identity, session, carrier registry, and the link command (E0) | closed | T-261, T-262, T-263, T-264, T-265, T-266, T-267 |
-| #467 | link: stream carriers and availability (E1) | closed (each entry done; the last is T-273, bfdc2ff) | T-268, T-269, T-270, T-271, T-272, T-273, T-274, T-275 |
-| #468 | link: datagram reliability, ARQ, and simplex carriers (E2) | closed (each entry done; the last are T-278, bfdc2ff, and T-279, bcfae9e) | T-276, T-277, T-278, T-279, T-280 |
-| #469 | link: DNS stream, ICMP, WireGuard and NAT traversal carriers (E3) | open | T-281, T-282, T-283, T-284, T-334 |
-| #470 | link: mesh announcements, path-vector routing, forwarding and ACLs (E4) | closed (each entry done; the last are T-285, T-287, T-289 and T-335 on 2026-11-13) | T-285, T-286, T-287, T-288, T-289, T-290, T-335 |
-| #471 | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | closed: each entry is done (T-295 last, `1c91f714`) | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
-| #472 | link: record layer (AEAD, compression, padding, replay and resume) (E6) | closed: T-298 to T-301 done; ci 43491819082 on d53df25 | T-298, T-299, T-300, T-301 |
-| #473 | link: direction split and chain composition (E7) | closed (each entry done; the last is T-302, 3623ec5) | T-302, T-303 |
-| #474 | link: C ABI (E8) | closed (ci 43382314031 at 9583ea3) | T-304 |
-| #475 | link: portable build subset (E9) | closed (not planned: the owner removed its entry 305 on 2026-11-16; the ruling "Platforms: Linux only" stands; a later ask for a platform is a new issue; `docs/decisions.md`, 2026-11-16, The portable build) | T-396 |
-| #476 | link: CLI query keys, control plane, aliases, dump, components and build features (E10) | closed (ci 43382314031 at 9583ea3) | T-306, T-307, T-308, T-309, T-310, T-311 |
+| #466 | link: peer identity, session, carrier registry, and the link command (E0) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed | T-261, T-262, T-263, T-264, T-265, T-266, T-267 |
+| #467 | link: stream carriers and availability (E1) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (each entry done; the last is T-273, bfdc2ff) | T-268, T-269, T-270, T-271, T-272, T-273, T-274, T-275 |
+| #468 | link: datagram reliability, ARQ, and simplex carriers (E2) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (each entry done; the last are T-278, bfdc2ff, and T-279, bcfae9e) | T-276, T-277, T-278, T-279, T-280 |
+| #469 | link: DNS stream, ICMP, WireGuard and NAT traversal carriers (E3) | deleted (text: `docs/reports/nemo-010-issues.md`); before: open | T-281, T-282, T-283, T-284, T-334 |
+| #470 | link: mesh announcements, path-vector routing, forwarding and ACLs (E4) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (each entry done; the last are T-285, T-287, T-289 and T-335 on 2026-11-13) | T-285, T-286, T-287, T-288, T-289, T-290, T-335 |
+| #471 | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: each entry is done (T-295 last, `1c91f714`) | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
+| #472 | link: record layer (AEAD, compression, padding, replay and resume) (E6) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-298 to T-301 done; ci 43491819082 on d53df25 | T-298, T-299, T-300, T-301 |
+| #473 | link: direction split and chain composition (E7) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (each entry done; the last is T-302, 3623ec5) | T-302, T-303 |
+| #474 | link: C ABI (E8) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 43382314031 at 9583ea3) | T-304 |
+| #475 | link: portable build subset (E9) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (not planned: the owner removed its entry 305 on 2026-11-16; the ruling "Platforms: Linux only" stands; a later ask for a platform is a new issue; `docs/decisions.md`, 2026-11-16, The portable build) | T-396 |
+| #476 | link: CLI query keys, control plane, aliases, dump, components and build features (E10) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (ci 43382314031 at 9583ea3) | T-306, T-307, T-308, T-309, T-310, T-311 |
 | #477 | COORD-046: podnet took v0.28.0 at b08e06f (to podcrates) | closed (a COORD issue between sessions) | none |
 | #478 | COORD-047: podnet took v0.29.0 and pod-hold syn-hold at 98d8a71 (to podcrates) | closed (a COORD issue between sessions) | none |
 | #479 | COORD-048: asks for the link workstream of podnet (GitHub #466 to #476) (to podcrates) | closed (a COORD issue between sessions) | none |
@@ -179,26 +179,26 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #481 | COORD-050: podnet took v0.30.0 and pod-relay at 83e0c93 (to podcrates) | closed (a COORD issue between sessions) | none |
 | #482 | COORD-051: two gaps of pod-relay after the take (pair renewal, pair on a second host) and the edge budget (to podcrates) | closed (a COORD issue between sessions) | none |
 | #483 | live: two runs in a row failed | closed | T-315 |
-| #484 | [DEFERRED] Carry a session in NTPv4 extension fields, SMTP and IMAP | closed (consolidated onto `main` with `podcrates` `v0.82.0`; T-365 done) | T-365 |
-| #485 | [DEFERRED] Carry a session through a TURN allocation, with RFC 6062 | closed (consolidated onto `main` with `podcrates` `v0.82.0`; T-366 done) | T-366 |
-| #486 | [DEFERRED] Close four QUIC gaps: MASQUE enrolment, HTTP/3 shape, version, connection ID | closed (HTTP/3 shape, TUIC, Juicity, rotation, and MASQUE QUIC-1 to QUIC-5 on `main` `219b244`; T-367 done) | T-367 |
-| #489 | [DEFERRED] Register third-party services as roads, with a watch, a date and a count | open (T-368 partial: all six podnet capabilities landed in `8818d27`; pod-services irc + multi-vantage watch asked in COORD-145 #803) | T-368 |
-| #491 | [DEFERRED] Switch after a real handshake, with a cover script and multiplexed cover | closed (consolidated onto `main` with `pod-cover` `v0.82.0`; T-369 done) | T-369 |
-| #493 | [DEFERRED] Shape the record layer: padding profiles, entropy, first flight, pacing | closed (consolidated onto `main` with `pod-shape` `v0.82.0`; T-370 done) | T-370 |
-| #494 | [DEFERRED] Shape the application: deferred responses, a generator, carriers in the payload | closed (consolidated onto `main`; T-371 done) | T-371 |
-| #495 | [DEFERRED] Add a packet sidecar: desync search, disagreement probe, fake TCP, bonding | closed (consolidated onto `main` with `pod-sidecar` `v0.82.0`; T-372 done) | T-372 |
-| #496 | [DEFERRED] Keep the session end to end: opaque destination and keys from the ends | closed (consolidated onto `main` with `pod-e2e` `v0.82.0`; T-373 done) | T-373 |
-| #497 | [DEFERRED] Make the pool live, the budget per deployment, tokens expiring, hosts movable | open (the deferral lifted on 2026-12-03; T-374 done: the rows are T-680 to T-684) | T-374, T-680, T-681, T-682, T-683, T-684 |
-| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | closed (each row is done: T-685 to T-690; T-687 and T-688 take podcrates `v0.90.0`, commit 728b4123) | T-375, T-685, T-686, T-687, T-688, T-689, T-690 |
-| #499 | [DEFERRED] Carry a session with no network: serial, HF, spool, discovery, pairing | closed (consolidated onto `main` with `pod-offline` `v0.82.0`; T-376 done) | T-376 |
-| #500 | [DEFERRED] State the host runtime: no open port, classified egress, stated limits | closed (consolidated onto `main`; T-377 done) | T-377 |
-| #501 | [DEFERRED] Build the verification harness: classifier, exit codes, conformance matrix | closed (consolidated onto `main` with `pod-harness` `v0.82.0`; T-378 done) | T-378 |
+| #484 | [DEFERRED] Carry a session in NTPv4 extension fields, SMTP and IMAP | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `podcrates` `v0.82.0`; T-365 done) | T-365 |
+| #485 | [DEFERRED] Carry a session through a TURN allocation, with RFC 6062 | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `podcrates` `v0.82.0`; T-366 done) | T-366 |
+| #486 | [DEFERRED] Close four QUIC gaps: MASQUE enrolment, HTTP/3 shape, version, connection ID | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (HTTP/3 shape, TUIC, Juicity, rotation, and MASQUE QUIC-1 to QUIC-5 on `main` `219b244`; T-367 done) | T-367 |
+| #489 | [DEFERRED] Register third-party services as roads, with a watch, a date and a count | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: open (T-368 partial: all six podnet capabilities landed in `8818d27`; pod-services irc + multi-vantage watch asked in COORD-145 #803) | T-368 |
+| #491 | [DEFERRED] Switch after a real handshake, with a cover script and multiplexed cover | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-cover` `v0.82.0`; T-369 done) | T-369 |
+| #493 | [DEFERRED] Shape the record layer: padding profiles, entropy, first flight, pacing | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-shape` `v0.82.0`; T-370 done) | T-370 |
+| #494 | [DEFERRED] Shape the application: deferred responses, a generator, carriers in the payload | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main`; T-371 done) | T-371 |
+| #495 | [DEFERRED] Add a packet sidecar: desync search, disagreement probe, fake TCP, bonding | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-sidecar` `v0.82.0`; T-372 done) | T-372 |
+| #496 | [DEFERRED] Keep the session end to end: opaque destination and keys from the ends | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-e2e` `v0.82.0`; T-373 done) | T-373 |
+| #497 | [DEFERRED] Make the pool live, the budget per deployment, tokens expiring, hosts movable | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: open (the deferral lifted on 2026-12-03; T-374 done: the rows are T-680 to T-684) | T-374, T-680, T-681, T-682, T-683, T-684 |
+| #498 | [DEFERRED] Resume a session across hours, and serve the full service surface at a peer | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (each row is done: T-685 to T-690; T-687 and T-688 take podcrates `v0.90.0`, commit 728b4123) | T-375, T-685, T-686, T-687, T-688, T-689, T-690 |
+| #499 | [DEFERRED] Carry a session with no network: serial, HF, spool, discovery, pairing | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-offline` `v0.82.0`; T-376 done) | T-376 |
+| #500 | [DEFERRED] State the host runtime: no open port, classified egress, stated limits | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main`; T-377 done) | T-377 |
+| #501 | [DEFERRED] Build the verification harness: classifier, exit codes, conformance matrix | deleted (text: `docs/reports/deferred-issues-2026-11-12.md`); before: closed (consolidated onto `main` with `pod-harness` `v0.82.0`; T-378 done) | T-378 |
 | #502 | COORD-052: podnet took v0.31.0 at e046560; relay connect hangs on a direct runner after the take of pod-relay (to podcrates) | closed (a COORD issue between sessions) | none |
-| #503 | net: add a Dev Tunnels network for TCP streams | closed | T-320 |
-| #504 | doctor: resolve the ssh-relay probe through the configured proxy | closed | T-322 |
-| #505 | ssh-relay: try the authentication methods the relay offers | closed | T-318 |
-| #506 | ssh-relay: take the remote port from the service data | closed (T-319, commit 3e4c999) | T-319 |
-| #507 | net: add a TURN network for UDP flows | closed: T-321 done (`0645505f`; live 45810618319 passed the coturn step; UDP and TCP over RFC 6062) | T-321 |
+| #503 | net: add a Dev Tunnels network for TCP streams | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed | T-320 |
+| #504 | doctor: resolve the ssh-relay probe through the configured proxy | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed | T-322 |
+| #505 | ssh-relay: try the authentication methods the relay offers | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed | T-318 |
+| #506 | ssh-relay: take the remote port from the service data | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (T-319, commit 3e4c999) | T-319 |
+| #507 | net: add a TURN network for UDP flows | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-321 done (`0645505f`; live 45810618319 passed the coturn step; UDP and TCP over RFC 6062) | T-321 |
 | #508 | COORD-053: podnet took v0.32.0 at fa6b5ba; pod-link is next (to podcrates) | closed (a COORD issue between sessions) | none |
 | #509 | COORD-054: the mapped loopback address is now dialed direct (T-317); it comes in v0.4.0-beta.7 (to podrunner) | closed (a COORD issue between sessions; podrunner run 43337313388 passed) | none |
 | #510 | COORD-055: asks from GitHub #503 to #507: pod-devtunnel, pod-turn, a remote-port fact, the Serveo URL rule (to podcrates) | closed (a COORD issue between sessions) | none |
@@ -288,56 +288,56 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #596 | [gh action] requested: ci and deny on the consumer Python, the fix T-382 and the take of v0.58.0 (T-358, T-382, T-385) | closed: ci 43788961230 and deny 43788964639 passed on 2047070 | none |
 | #597 | COORD-096: podnet took v0.58.0 to v0.68.0 (to podcrates) | closed (PodUtils/podcrates#200 to #219 are closed) | none |
 | #598 | [gh action] requested: ci, deny and a dry run of release on the installer core, the row proxy-only and the take of v0.59.0 (T-360, T-358, T-386) | closed: deny 43796829153 and release 43796832964 passed on 1852fcc; ci 43796824990 failed there on two install-test cases (T-360, fixed in c24e0cf); ci 43820922609, deny 43820922608, secrets 43820922620 and live 43820922672 passed on 01487d8 | none |
-| #599 | vnet: let a stock client bind a wildcard, lock a file and enumerate interfaces | closed (outside the team: verified, labelled `confirmed`; T-390 and T-391 in c3616be, T-392 in the commit of its entry) | T-390, T-391, T-392 |
-| #600 | link: an exec service never tells the peer how the program ended | closed (outside the team: verified, labelled `confirmed`; T-403 in the commit of its entry) | T-403 |
-| #601 | forward has no name table for a client that cannot edit its hosts file | closed (outside the team: verified, labelled `confirmed`; T-404 in the commit of its entry) | T-404 |
-| #602 | router doors count bytes but cannot cap them | closed (outside the team: verified, labelled `confirmed`; T-405 in the commit of its entry) | T-405 |
+| #599 | vnet: let a stock client bind a wildcard, lock a file and enumerate interfaces | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-390 and T-391 in c3616be, T-392 in the commit of its entry) | T-390, T-391, T-392 |
+| #600 | link: an exec service never tells the peer how the program ended | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-403 in the commit of its entry) | T-403 |
+| #601 | forward has no name table for a client that cannot edit its hosts file | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-404 in the commit of its entry) | T-404 |
+| #602 | router doors count bytes but cannot cap them | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-405 in the commit of its entry) | T-405 |
 | #603 | COORD-097: a fix in the frozen src/tunnel.rs: the quic+warp leg reconnects when its WARP session closes (T-402) (to podcrates) | closed (podcrates answered in PodUtils/podcrates#214: the import of pod-cloudflare reads the files at eb23c379 or later) | none |
 | #604 | COORD-098: the relay keeps a lost node socket for minutes after a reset (409); an ask for pod-relay and the relay server (to podcrates) | open (a message to podcrates; T-406 waits for the answer) | none |
 | #605 | COORD-099: the answer to PodUtils/podrunner#201: --loopback-rules holds each loopback port but the broker (since v0.4.0-beta.10) (to podrunner) | closed (podrunner closed PodUtils/podrunner#201 on 2026-11-16) | none |
 | #606 | live: two runs in a row failed | closed (2026-11-23, the coordinator: T-407, T-408 and T-411 are done; T-406 stays with GitHub #604; live passed in 44713609259, 44900660966, 45019925467 and 45146226467) | T-407, T-408, T-411 |
 | #607 | COORD-100: pod-services: localhost-run needs the fact remote-port = 80 (to podcrates) | closed (podcrates v0.67.0 has the fact, taken in 71924ec (T-416); podnet asks for the bind address localhost in 3d85179 (T-418); live 44031540675: localhost-run served the origin at the first try) | T-418 |
 | #608 | COORD-101: pod-tls: Trust::Default does not read the CA file of the Context; a fix in the frozen src/ws.rs (to podcrates) | closed (2026-11-23: podcrates v0.70.0 reads the CA file in Trust::Default (PodUtils/podcrates@T-858); podnet took it in T-480 and T-506; T-421 done) | T-421 |
-| #609 | podnet net proxy: a real target gets SOCKS5 success, then EOF | closed (outside the team: verified, not a defect: the reply is 0x01, general failure; T-433) | T-433 |
-| #610 | podnet pod: a dead or refusing upstream proxy hangs the program instead of failing the connect | closed (outside the team: verified, labelled `confirmed`; T-430) | T-430 |
-| #611 | podnet pod: a reject rule returns a successful connect() and then hangs | closed (outside the team: verified, labelled `confirmed`; T-431, T-430) | T-431 |
-| #612 | podnet expose: --detach after -- is ignored and the command runs in the foreground | closed (outside the team: verified, labelled `confirmed`; T-435) | T-435 |
-| #613 | podnet link dial: stdin EOF closes the whole stream instead of half-closing | closed (outside the team: verified, labelled `confirmed`; the fault was in serve, T-434) | T-434 |
-| #614 | podnet git init: an existing bare repository is reported as "not a repository" | closed (outside the team: verified, labelled `confirmed`; T-424) | T-424 |
-| #615 | podnet warp ssh-config: the printed GIT_SSH_COMMAND is over-escaped and not copy-pasteable | closed (outside the team: verified, labelled `confirmed`; T-425) | T-425 |
-| #616 | CLI usage errors suggest "podnet update --check" instead of naming the syntax error | closed (outside the team: verified, labelled `confirmed`; T-436) | T-436 |
-| #617 | One-shot commands print the "runs in the foreground" warning | closed (outside the team: verified, labelled `confirmed`; T-437) | T-437 |
-| #618 | podnet serve --pin: the client unlock flow is not documented | closed (outside the team: verified, labelled `confirmed`; T-426) | T-426 |
-| #619 | podnet route: clarify which state directory holds router-usage.json | closed (outside the team: verified, labelled `confirmed`; T-427) | T-427 |
-| #620 | Release binary: all network link carriers are off (only unix and memory) | closed: T-428 done (the feature `release` of the release binaries; dry run 45731591597 built each target) | T-428 |
-| #621 | podnet pod -x direct: a false "upstream :0" warning, and -x does not accept direct | closed (outside the team: verified, labelled `confirmed`; T-432) | T-432 |
-| #622 | Minor output nits: duplicate headers, double spaces, missing schema, duplicated error | closed (outside the team: verified, labelled `confirmed`; T-429) | T-429 |
-| #623 | podnet exit: --stdio is the only mode, so make it the default | closed (outside the team: verified, labelled `confirmed`; T-438) | T-438 |
-| #624 | podnet autostart run: --dir is required, but the default is already known | closed (outside the team: verified, labelled `confirmed`; T-439) | T-439 |
-| #625 | podnet forward --name: --alias-port is required, but the target port is already in the name | closed (outside the team: verified, labelled `confirmed`; T-440) | T-440 |
-| #626 | podnet warp env: print a unix-socket proxy when the TCP listener is absent | closed (outside the team: verified, labelled `confirmed`; T-441) | T-441 |
-| #627 | podnet warp scan: the hint names `podnet warp --masque-endpoint`, which is not a command | closed (outside the team: verified, labelled `confirmed`; T-442) | T-442 |
-| #628 | podnet serve --pin: the ready document and the text output do not say how to unlock | closed (outside the team: verified, labelled `confirmed`; T-443) | T-443 |
-| #629 | podnet serve --list --tar: the listing has no tar link | closed (outside the team: verified, labelled `confirmed`; T-444) | T-444 |
-| #630 | podnet autostart: add --json to list and --manual to add on a host with no manager | closed (outside the team: verified, labelled `confirmed`; T-445) | T-445 |
-| #631 | podnet relay node: add --json, or say that --detach prints the document | closed (outside the team: verified, labelled `confirmed`; T-446) | T-446 |
-| #632 | podnet ssh-relay: add --run-for, and make -q quiet | closed (outside the team: verified, labelled `confirmed`; T-447) | T-447 |
-| #633 | podnet serve: add a way to append a user to the users file | closed (outside the team: verified, labelled `confirmed`; T-448) | T-448 |
-| #634 | podnet link: the address scheme does not select the carrier, and a unix: prefix is taken as a filename | closed (outside the team: verified, labelled `confirmed`; T-458) | T-458 |
-| #635 | Error messages repeat the cause twice | closed (outside the team: verified, labelled `confirmed`; T-459) | T-459 |
-| #636 | podnet serve --local --pin: a plain-HTTP listener sets a Secure cookie, so browser PIN unlock cannot persist | closed (outside the team: verified, labelled `confirmed`; T-460) | T-460 |
-| #637 | podnet route: a door quota can be overshot by a full 64 KiB buffer per flow | closed (outside the team: verified, labelled `confirmed`; T-461) | T-461 |
-| #638 | podnet forward --dns: the DNS door is printed as up before it binds, and a bind failure exits 1 after the success line | closed (outside the team: verified, labelled `confirmed`; T-462) | T-462 |
-| #639 | podnet bench exits 0 when every request fails | closed (outside the team: verified, labelled `confirmed`; T-463) | T-463 |
-| #640 | podnet autostart add exits 69 but still creates the entry | closed (outside the team: verified, labelled `confirmed`; T-464) | T-464 |
-| #641 | Detached --json documents do not share a schema (url vs http / doors / forward) | closed (outside the team: verified, labelled `confirmed`; T-465) | T-465 |
-| #642 | podnet --json is accepted by some commands and rejected by others | closed (outside the team: verified, labelled `confirmed`; T-466) | T-466 |
-| #643 | podnet serve --check refuses --local, so a local-only file server plan cannot be validated | closed (outside the team: verified, labelled `confirmed`; T-467) | T-467 |
-| #644 | Default log level prints an INFO line on stderr for status, which is documented to open no connection | closed (outside the team: verified, labelled `confirmed`; T-468) | T-468 |
-| #645 | podnet-install.sh --dry-run prints the proxy line twice, and the default install directory can be noexec | closed (outside the team: verified, labelled `confirmed`; T-469, the core of podcrates `v0.70.0`, T-480) | T-469 |
-| #646 | podnet expose --via switch rejects the http:// target syntax that expose itself documents | closed (outside the team: verified, labelled `confirmed`; T-470) | T-470 |
-| #647 | podnet ssh-relay --no-restart help names --stop-after, --idle-secs and --run-for, which the command rejects | closed (outside the team: verified, labelled `confirmed`; T-471) | T-471 |
-| #648 | podnet serve --list: the HTML listing omits the modified time and the upload limit | closed (outside the team: verified, labelled `confirmed`; T-472) | T-472 |
+| #609 | podnet net proxy: a real target gets SOCKS5 success, then EOF | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, not a defect: the reply is 0x01, general failure; T-433) | T-433 |
+| #610 | podnet pod: a dead or refusing upstream proxy hangs the program instead of failing the connect | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-430) | T-430 |
+| #611 | podnet pod: a reject rule returns a successful connect() and then hangs | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-431, T-430) | T-431 |
+| #612 | podnet expose: --detach after -- is ignored and the command runs in the foreground | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-435) | T-435 |
+| #613 | podnet link dial: stdin EOF closes the whole stream instead of half-closing | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; the fault was in serve, T-434) | T-434 |
+| #614 | podnet git init: an existing bare repository is reported as "not a repository" | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-424) | T-424 |
+| #615 | podnet warp ssh-config: the printed GIT_SSH_COMMAND is over-escaped and not copy-pasteable | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-425) | T-425 |
+| #616 | CLI usage errors suggest "podnet update --check" instead of naming the syntax error | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-436) | T-436 |
+| #617 | One-shot commands print the "runs in the foreground" warning | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-437) | T-437 |
+| #618 | podnet serve --pin: the client unlock flow is not documented | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-426) | T-426 |
+| #619 | podnet route: clarify which state directory holds router-usage.json | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-427) | T-427 |
+| #620 | Release binary: all network link carriers are off (only unix and memory) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed: T-428 done (the feature `release` of the release binaries; dry run 45731591597 built each target) | T-428 |
+| #621 | podnet pod -x direct: a false "upstream :0" warning, and -x does not accept direct | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-432) | T-432 |
+| #622 | Minor output nits: duplicate headers, double spaces, missing schema, duplicated error | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-429) | T-429 |
+| #623 | podnet exit: --stdio is the only mode, so make it the default | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-438) | T-438 |
+| #624 | podnet autostart run: --dir is required, but the default is already known | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-439) | T-439 |
+| #625 | podnet forward --name: --alias-port is required, but the target port is already in the name | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-440) | T-440 |
+| #626 | podnet warp env: print a unix-socket proxy when the TCP listener is absent | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-441) | T-441 |
+| #627 | podnet warp scan: the hint names `podnet warp --masque-endpoint`, which is not a command | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-442) | T-442 |
+| #628 | podnet serve --pin: the ready document and the text output do not say how to unlock | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-443) | T-443 |
+| #629 | podnet serve --list --tar: the listing has no tar link | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-444) | T-444 |
+| #630 | podnet autostart: add --json to list and --manual to add on a host with no manager | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-445) | T-445 |
+| #631 | podnet relay node: add --json, or say that --detach prints the document | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-446) | T-446 |
+| #632 | podnet ssh-relay: add --run-for, and make -q quiet | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-447) | T-447 |
+| #633 | podnet serve: add a way to append a user to the users file | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-448) | T-448 |
+| #634 | podnet link: the address scheme does not select the carrier, and a unix: prefix is taken as a filename | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-458) | T-458 |
+| #635 | Error messages repeat the cause twice | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-459) | T-459 |
+| #636 | podnet serve --local --pin: a plain-HTTP listener sets a Secure cookie, so browser PIN unlock cannot persist | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-460) | T-460 |
+| #637 | podnet route: a door quota can be overshot by a full 64 KiB buffer per flow | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-461) | T-461 |
+| #638 | podnet forward --dns: the DNS door is printed as up before it binds, and a bind failure exits 1 after the success line | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-462) | T-462 |
+| #639 | podnet bench exits 0 when every request fails | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-463) | T-463 |
+| #640 | podnet autostart add exits 69 but still creates the entry | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-464) | T-464 |
+| #641 | Detached --json documents do not share a schema (url vs http / doors / forward) | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-465) | T-465 |
+| #642 | podnet --json is accepted by some commands and rejected by others | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-466) | T-466 |
+| #643 | podnet serve --check refuses --local, so a local-only file server plan cannot be validated | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-467) | T-467 |
+| #644 | Default log level prints an INFO line on stderr for status, which is documented to open no connection | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-468) | T-468 |
+| #645 | podnet-install.sh --dry-run prints the proxy line twice, and the default install directory can be noexec | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-469, the core of podcrates `v0.70.0`, T-480) | T-469 |
+| #646 | podnet expose --via switch rejects the http:// target syntax that expose itself documents | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-470) | T-470 |
+| #647 | podnet ssh-relay --no-restart help names --stop-after, --idle-secs and --run-for, which the command rejects | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-471) | T-471 |
+| #648 | podnet serve --list: the HTML listing omits the modified time and the upload limit | deleted (text: `docs/reports/nemo-010-issues.md`); before: closed (outside the team: verified, labelled `confirmed`; T-472) | T-472 |
 | #649 | COORD-102: the QA round of podnet: 40 issues in one hour; a gate that measured reach, not correctness; asks for podcrates and the siblings (to all) | closed (its subject is done: the gate of the QA round, T-450 to T-455, done on 2026-11-20; `docs/decisions.md`, The end of the release freeze) | T-450, T-451, T-452, T-453, T-454, T-455, T-456, T-457 |
 | #650 | COORD-103: the installer prints the proxy line twice; the default directory can be noexec (PodUtils/podnet#645) (to podcrates) | closed (answered: podcrates PodUtils/podcrates@T-883 in `v0.70.0`; taken in T-480) | T-469 |
 | #651 | COORD-104: the answer to PodUtils/podcrates#221 (COORD-131): podnet's copies of shared code, and the text of the rulings (to podcrates) | closed (2026-11-23: T-473 and T-494 are done; the take is written in #686, COORD-114) | T-473 |

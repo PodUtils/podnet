@@ -454,6 +454,10 @@ work order, `TODO/INDEX.md` has each entry. Facts that a session needs:
   number (for example #276 for GitHub #296). QA #279 to #289 are GitHub
   #299 to #309, and their commits name the GitHub number. The record
   imports issues from #311 on (`scripts/check-github-numbers.py`).
+* **Issues that GitHub does not show**: 111 issues of the record (#140 to
+  #648) are `deleted` since 2026-12-22, when the account `Nemo-010` went
+  away. `docs/reports/nemo-010-issues.md` holds their text and the steps
+  for the day they come back.
 * **Shallow clone**: check `git rev-parse --is-shallow-repository`.
   If it prints `true`, run `git fetch --unshallow origin main` before
   reading a release range.
