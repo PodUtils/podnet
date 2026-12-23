@@ -275,7 +275,7 @@ pub struct Left {
     pub failed: Option<anyhow::Error>,
 }
 
-/// Delete the [`blocks`] that a killed router left, after [`super::apply`]
+/// Delete the blocks that a killed router left, after [`super::apply`]
 /// wrote the plan. The lock of a block tells that its router lives; a lock
 /// that podnet cannot take counts as held. The aggregate rule goes first:
 /// a rest of a block then takes no packet but the marked ones.

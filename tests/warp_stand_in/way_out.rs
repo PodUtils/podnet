@@ -69,6 +69,7 @@ async fn warp_stand_in_up_gives_its_instance_the_way_out() {
 /// is written.
 #[test]
 fn warp_stand_in_run_refuses_before_the_session() {
+    test_host::need_loopback!();
     let world = World::new();
     let ran = world.dir.path().join("ran");
     let nowhere = "127.0.0.1:9".parse().unwrap();
@@ -98,6 +99,7 @@ fn warp_stand_in_run_refuses_before_the_session() {
 /// for UDP. A name of more than 255 bytes exits 64.
 #[test]
 fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
+    test_host::need_loopback!();
     use std::io::{Read as _, Write as _};
     let world = World::new();
     let socket = world.dir.path().join("up.sock");
