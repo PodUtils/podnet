@@ -2221,7 +2221,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:430-432`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:189` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:190` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:173-242`).
 - Not measured: two real users (a registration is spent).
 
@@ -11160,7 +11160,7 @@ podnet pod: write uid/gid maps: the child died before it named its namespace
 
 ## Premise
 
-- Read: `crates/podnet-netns/src/netns/mod.rs:96` and `crates/podnet-netns/src/kernel.rs:60` add the context
+- Read: `crates/podnet-netns/src/netns/mod.rs:100` and `crates/podnet-netns/src/kernel.rs:64` add the context
   `write uid/gid maps` to the error of `pod_hold::netns::answer`, which says that the child died. The child died because
   its `unshare` failed; that line was printed first.
 - The exit code (3) and the first line are right.
@@ -13934,7 +13934,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:200`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:201`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13950,7 +13950,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:229`) and `docs/cli.md:200` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:230`) and `docs/cli.md:201` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13959,7 +13959,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:229` and `docs/cli.md:200` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:230` and `docs/cli.md:201` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
@@ -14950,9 +14950,9 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
-of the code (not of tests): `src/cli/cmd/warp/run.rs:47` (the socket of `warp run`), `src/warp/export.rs:343`,
+of the code (not of tests): `src/cli/cmd/warp/run.rs:52` (the socket of `warp run`), `src/warp/export.rs:343`,
 `src/cli/cmd/link/mod.rs:612`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
-`src/router/guest/wire.rs:219`, `crates/podnet-netns/src/netns/mod.rs:344` and `crates/podnet-netns/src/raw.rs` (the
+`src/router/guest/wire.rs:219`, `crates/podnet-netns/src/netns/mod.rs:366` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
 `crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
 
@@ -24506,7 +24506,7 @@ step.
 
 ## Premise
 
-- Read: `crates/podnet-netns/src/lib.rs:321` to `crates/podnet-netns/src/lib.rs:337` (`BackendKind::Auto`: the netns
+- Read: `crates/podnet-netns/src/lib.rs:323` to `crates/podnet-netns/src/lib.rs:339` (`BackendKind::Auto`: the netns
   probe fails, then `seccomp(...)`), the closure `seccomp` above it, and the error path at the end of the function
   (`report.no_backend()`, `report.fail(EXIT_NO_BACKEND, ...)`). The error of `run_seccomp` is the raw `os error 22` of
   `seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER)`; the reason of the failed netns probe is only in the `reason` string for
@@ -24571,8 +24571,8 @@ to 127.0.0.1 port 1. `bench` and `connect` refuse before any connect (EGRESS-3).
 
 ## Premise
 
-- Read: `crates/podnet-netns/src/lib.rs:245` (`warn_unreachable(&args.proxies, ...)`), `crates/podnet-netns/src/lib.rs:528`
-  and `crates/podnet-netns/src/lib.rs:572` (`unreachable_line`: `TcpStream::connect_timeout` with no policy check). The
+- Read: `crates/podnet-netns/src/lib.rs:247` (`warn_unreachable(&args.proxies, ...)`), `crates/podnet-netns/src/lib.rs:530`
+  and `crates/podnet-netns/src/lib.rs:574` (`unreachable_line`: `TcpStream::connect_timeout` with no policy check). The
   netns crate has no call of `permit_fault`; `src/policy.rs:605` (`permit_fault`) is in the root crate.
 - Real: yes; the connect is a real dial that the policy should refuse. The line is wrong under a policy (it names
   ECONNREFUSED, not the decision).
@@ -24630,7 +24630,7 @@ when Ctrl-C stops it. Other servers print `Ctrl-C: stopping` and exit 0. With po
 
 - Read: `src/stat.rs:450` (`serve`: a blocking `loop` on `recv_from`, no signal handler, no print of the bound address)
   and `src/cli/cmd/runtime.rs:111` (`stat` calls it). The helper of GitHub #925 exists: `armed_stop`
-  (`src/cli/signals.rs:128`), used by `src/cli/cmd/bench.rs:188`.
+  (`src/cli/signals.rs:133`), used by `src/cli/cmd/bench.rs:188`.
 - Real: yes. Exit 143 and 130 come from the default action of the signal.
 
 ## Approach
@@ -24682,7 +24682,7 @@ peers is lost on a signal. Each other waiting command catches the signal and exi
 
 - Read: `src/offline/mdns.rs:190` (`listen`: a loop of 200 ms reads up to the deadline; no stop check),
   `src/cli/cmd/offline/discover.rs:91` (`listen` prints after the return). `armed_stop` is in
-  `src/cli/signals.rs:128`.
+  `src/cli/signals.rs:133`.
 - Real: yes.
 
 ## Approach

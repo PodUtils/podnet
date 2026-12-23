@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**867 entries: 41 open, 7 partial, 16 blocked, 803 done.**
+**868 entries: 41 open, 7 partial, 16 blocked, 804 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 8 | 4 | 7 | 406 | 425 |
-| P3 | 33 | 2 | 7 | 288 | 330 |
-| **All** | 41 | 7 | 16 | 803 | 867 |
+| P2 | 7 | 4 | 7 | 407 | 425 |
+| P3 | 34 | 2 | 7 | 288 | 331 |
+| **All** | 41 | 7 | 16 | 804 | 868 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -907,9 +907,10 @@ M8 Overlays, M9 Later.
 | [T-903](services.md) | P3 | S | M6 | defect | open | warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040) |
 | [T-904](services.md) | P3 | S | M6 | defect | open | warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041) |
 | [T-905](services.md) | P3 | S | M6 | defect | open | route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042) |
-| [T-906](services.md) | P2 | S | M6 | defect | open | warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043) |
+| [T-906](services.md) | P2 | S | M6 | defect | done | warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043) |
 | [T-907](services.md) | P3 | S | M6 | defect | open | route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044) |
 | [T-908](services.md) | P2 | M | M6 | feature | blocked | route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005) |
 | [T-909](services.md) | P3 | S | M6 | feature | open | route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005) |
 | [T-910](services.md) | P3 | S | M6 | feature | open | native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007) |
 | [T-911](services.md) | P2 | S | M6 | defect | open | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047) |
+| [T-912](services.md) | P3 | S | M6 | defect | open | warp run: a stop while the start of a seccomp pod hangs leaves the child of that start |

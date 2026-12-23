@@ -52,8 +52,8 @@ impl std::error::Error for ExecError {}
 
 /// A running raw pod: the TUN of its namespace and the pid of the program.
 #[derive(Debug)]
-pub struct RawPod {
-    pub tun: std::os::fd::OwnedFd,
+pub struct RawPod<T = std::os::fd::OwnedFd> {
+    pub tun: T,
     pub pid: i32,
 }
 
@@ -67,8 +67,7 @@ pub fn available() -> bool {
 /// The exit code of `pid` when it ended, with no wait.
 pub fn try_wait(pid: i32) -> Option<i32> {
     let mut status = 0;
-    // SAFETY: waitpid on a child of this process.
-    let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+    let r = crate::child_stop::waitpid(pid, &mut status, libc::WNOHANG);
     (r == pid).then(|| {
         if libc::WIFEXITED(status) {
             libc::WEXITSTATUS(status)
@@ -116,6 +115,15 @@ fn exec_path(program: &str) -> Result<CString> {
 /// namespace or the TUN cannot be made; the caller gets the error of the
 /// TUN fd that does not come.
 pub fn spawn(opts: &RawOptions) -> Result<RawPod> {
+    spawn_with(opts, Ok)
+}
+
+/// As [`spawn`], with a set-up of the TUN by the caller. The program starts
+/// after `take`: when `take` fails, the program does not run (T-906).
+pub fn spawn_with<T>(
+    opts: &RawOptions,
+    take: impl FnOnce(std::os::fd::OwnedFd) -> Result<T>,
+) -> Result<RawPod<T>> {
     let program = opts.program.first().context("no program to run")?;
     // T-545: a new file with a random name; a pid is not unique across PID
     // namespaces that share /tmp.
@@ -155,12 +163,15 @@ pub fn spawn(opts: &RawOptions) -> Result<RawPod> {
         .chain(std::iter::once(std::ptr::null()))
         .collect();
     let (parent, child) = socketpair()?;
+    crate::child_stop::starting(crate::child_stop::First::Program);
     // SAFETY: the child only does system calls on memory made above, then
     // execve or _exit.
     let pid = unsafe { libc::fork() };
     if pid < 0 {
+        let error = std::io::Error::last_os_error();
         let _ = std::fs::remove_file(&resolv);
-        bail!("fork: {}", std::io::Error::last_os_error());
+        crate::child_stop::forked(pid);
+        bail!("fork: {error}");
     }
     if pid == 0 {
         // SAFETY: as above.
@@ -170,6 +181,7 @@ pub fn spawn(opts: &RawOptions) -> Result<RawPod> {
             libc::_exit(code);
         }
     }
+    crate::child_stop::forked(pid);
     // SAFETY: our end of the pair.
     unsafe { libc::close(child) };
     let result = (|| {
@@ -182,34 +194,33 @@ pub fn spawn(opts: &RawOptions) -> Result<RawPod> {
             write_all_fd(parent, b"a")?;
         }
         let fd = recv_fd(parent).context("the TUN of the namespace did not come (no /dev/net/tun, or the namespace cannot bring up its interfaces)")?;
+        // SAFETY: a descriptor that recv_fd gave to this process.
+        let tun = take(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })?;
+        write_all_fd(parent, b"g")?;
         // The end of the child has FD_CLOEXEC: a good execve closes it
         // (no byte), and a failed one sends its errno.
         let mut errno = [0u8; 4];
         let n = read_exact_fd(parent, &mut errno);
         if let Ok(4) = n {
-            // SAFETY: the TUN that recv_fd gave; nobody else has it.
-            unsafe { libc::close(fd) };
             return Err(anyhow::Error::new(ExecError {
                 program: program.clone(),
                 error: std::io::Error::from_raw_os_error(i32::from_ne_bytes(errno)),
             }));
         }
-        Ok(fd)
+        Ok(tun)
     })();
     // SAFETY: our end of the pair.
     unsafe { libc::close(parent) };
     // The child has the file open (bind mount) or ended.
     let _ = std::fs::remove_file(&resolv);
     match result {
-        Ok(fd) => Ok(RawPod {
-            // SAFETY: a descriptor that recv_fd gave to this process.
-            tun: unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) },
-            pid,
-        }),
+        Ok(tun) => {
+            crate::child_stop::settled(pid);
+            Ok(RawPod { tun, pid })
+        }
         Err(err) => {
             let mut status = 0;
-            // SAFETY: waitpid on our child.
-            unsafe { libc::waitpid(pid, &mut status, 0) };
+            crate::child_stop::waitpid(pid, &mut status, 0);
             Err(err)
         }
     }
@@ -339,6 +350,11 @@ unsafe fn child_main(
         return NO_BACKEND;
     }
     libc::close(ctl);
+    // The parent has set up the TUN. A close of its end: it could not.
+    let mut go = 0u8;
+    if libc::read(sock, (&mut go as *mut u8).cast(), 1) != 1 {
+        return NO_BACKEND;
+    }
     // `sock` has FD_CLOEXEC: execve closes it. When execve fails, the
     // parent gets the errno (T-516: execve, not execvpe, which runs an
     // ENOEXEC file with /bin/sh).

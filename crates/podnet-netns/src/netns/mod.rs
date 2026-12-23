@@ -67,9 +67,12 @@ const REAPER_REPORT: usize = 5;
 /// program exits.
 fn run_router(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     let (parent, child) = socketpair()?;
+    crate::child_stop::starting(crate::child_stop::First::Reaper);
     let pid = unsafe { libc::fork() };
     if pid < 0 {
-        bail!("fork: {}", std::io::Error::last_os_error());
+        let error = std::io::Error::last_os_error();
+        crate::child_stop::forked(pid);
+        bail!("fork: {error}");
     }
     if pid == 0 {
         // Child: new namespace, TUN, then the reaper and the program.
@@ -83,6 +86,7 @@ fn run_router(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
         }
         unsafe { libc::_exit(0) };
     }
+    crate::child_stop::forked(pid);
     unsafe { libc::close(child) };
     // T-517: a stop signal to the back goes to the reaper, and from it to
     // the program.
@@ -97,6 +101,7 @@ fn run_router(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     }
     let tun_fd = recv_fd(parent).context("receive TUN fd")?;
     let loop_dns = loopdns::receive(parent)?;
+    crate::child_stop::settled(pid);
     // The reaper writes its report on this socket later; read it with no wait.
     unsafe { libc::fcntl(parent, libc::F_SETFL, libc::O_NONBLOCK) };
 
@@ -162,7 +167,7 @@ fn run_router(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
                 first = Some(code);
             }
             let mut status = 0;
-            let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            let r = crate::child_stop::waitpid(pid, &mut status, libc::WNOHANG);
             if r == pid {
                 return Ok(first.unwrap_or_else(|| crate::outlive::exit_code(status)));
             }
@@ -171,7 +176,7 @@ fn run_router(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     unsafe { libc::close(parent) };
     // Reap if the loop exited without seeing it.
     let mut status = 0;
-    unsafe { libc::waitpid(pid, &mut status, 0) };
+    crate::child_stop::waitpid(pid, &mut status, 0);
     result
 }
 
@@ -191,12 +196,15 @@ fn read_report(fd: RawFd, report: &mut Vec<u8>) -> bool {
 /// of the pod, and report the status of the program on `sock`. Exit when
 /// no child is left. A daemon that the program starts keeps the namespace
 /// and its router (T-108).
-fn reaper(sock: RawFd, program: libc::pid_t) -> ! {
+fn reaper(sock: RawFd, program: libc::pid_t, hold: Option<crate::child_stop::Hold>) -> ! {
     // Ctrl-C goes to the program; the reaper stays for the other processes.
     // A stop signal that a process sends to the reaper goes to the program
     // (T-517). The reaper lets go of the standard streams of the caller, so
     // a pipe of the caller closes when the program and its children close it.
-    crate::stop::forward_to(program);
+    let served = hold.map(|hold| hold.serve(program));
+    if served.is_none() {
+        crate::stop::forward_to(program);
+    }
     unsafe {
         libc::signal(libc::SIGQUIT, libc::SIG_IGN);
         let null = libc::open(c"/dev/null".as_ptr(), libc::O_RDWR);
@@ -210,7 +218,11 @@ fn reaper(sock: RawFd, program: libc::pid_t) -> ! {
     let mut first = 0;
     loop {
         let mut status = 0;
-        let r = unsafe { libc::waitpid(-1, &mut status, 0) };
+        let r = match &served {
+            Some(served) => served.wait(&mut status),
+            // SAFETY: waitpid with a valid status pointer.
+            None => unsafe { libc::waitpid(-1, &mut status, 0) },
+        };
         if r < 0 {
             if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
                 continue;
@@ -223,6 +235,10 @@ fn reaper(sock: RawFd, program: libc::pid_t) -> ! {
             let mut report = status.to_le_bytes().to_vec();
             report.push(u8::from(crate::outlive::has_children()));
             let _ = write_all_fd(sock, &report);
+            if served.is_some() {
+                // No front: the pod ends with its first program (T-906).
+                break;
+            }
         }
     }
     unsafe { libc::_exit(first) }
@@ -303,12 +319,18 @@ pub(crate) fn exec_program(sock: RawFd, args: &Args, dns_over_tcp: bool) -> Resu
         .chain(std::iter::once(std::ptr::null()))
         .collect();
     crate::outlive::become_subreaper()?;
+    // T-906: with no front, no stop signal comes between the fork and the
+    // reaper.
+    let hold = crate::child_stop::hold();
     let pid = unsafe { libc::fork() };
     if pid < 0 {
         bail!("fork: {}", std::io::Error::last_os_error());
     }
     if pid > 0 {
-        reaper(sock, pid);
+        reaper(sock, pid, hold);
+    }
+    if let Some(hold) = hold {
+        hold.end_with_reaper();
     }
     unsafe {
         libc::close(sock);
@@ -388,8 +410,7 @@ pub(crate) fn answer_child(parent: RawFd, pid: libc::pid_t) -> Result<Option<i32
 fn child_reported(pid: libc::pid_t) -> bool {
     for _ in 0..100 {
         let mut status = 0;
-        // SAFETY: a wait for our own child, with WNOHANG.
-        match unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) } {
+        match crate::child_stop::waitpid(pid, &mut status, libc::WNOHANG) {
             0 => std::thread::sleep(std::time::Duration::from_millis(10)),
             p if p == pid => {
                 return libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == EXIT_NO_BACKEND;

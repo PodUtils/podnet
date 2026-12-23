@@ -5646,7 +5646,7 @@ exit 78
 
 - `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
   flows (1 to 16, default 1; ...)".
-- `docs/warp.md:480`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+- `docs/warp.md:497`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
 
 **What happened instead**
 
@@ -6045,7 +6045,7 @@ cargo test -p podnet --test router_control
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6138,9 +6138,58 @@ Two fixes of 2026-12-23 did not pass the review (E53, E54). The next fix must ke
 ## Prove
 
 ```sh
+cargo test -p podnet --test warp_stand_in
 cargo test -p podnet --test pod_signals
 cargo test -p podnet --test warp_routes
+cargo test -p podnet-netns --lib child_stop
 ```
+
+## Done
+
+2026-12-23, this commit.
+
+- `crates/podnet-netns/src/child_stop.rs`: one relay for the life of the process. `warp run` starts it just before the
+  first pod. It gives SIGTERM, SIGINT and SIGHUP to the direct child of the pod (the program, or the reaper of the
+  namespace), through a pidfd. podnet waits for the child and exits with its wait status. A second stop after 1 s or
+  more, or 10 s with no end, gives SIGKILL to the program. podnet then waits for the status with no limit: a program in
+  uninterruptible I/O holds podnet until it ends. `podnet pod` starts no relay, and its path does not change.
+- The relay does not kill a reaper: the end of the reaper is no proof that the program ended. It asks the reaper with
+  SIGUSR2, each 2 s, and the reaper kills the program. The reaper takes signals in its wait only, so the pid of the
+  program is not reaped then, also with no pidfd.
+- The reaper ends after its report of the program, so a process that the program leaves does not hold podnet, also
+  after an error of the router.
+- A stop in the start waits for the child. When the start hangs, a second stop, or 10 s, ends podnet as beta.27 does.
+  A stop that the handlers of tokio took before the relay goes to the relay (`pass_stop`); one lock keeps the default
+  action and the start of the relay apart. The handler records which launch had a child at the time of the signal.
+  Thus Ctrl-C goes to the program one time, also when `auto` takes the next backend. A hangup goes to the session
+  leader only, so the relay gives it.
+- `netns-raw`: the program starts after podnet has set up the TUN (`raw::spawn_with`). When the set-up fails, the
+  program does not run, and `auto` starts it one time in the next backend.
+- With no pidfd, `kill` runs under the lock of each reap. With SIGCHLD ignored (or not readable), no relay starts:
+  podnet prints a warning and keeps the action of beta.27.
+- Limits (`docs/warp.md`): a signal to the process group can reach the program more than one time. A program that
+  leaves the process group does not always get Ctrl-C. podnet signals the program only, not the processes that it
+  starts. With `seccomp`, a program can get a Ctrl-C of its first moment two times. When `auto` takes the next backend,
+  a Ctrl-C can miss the program: a thread that the kernel stops between the signal and the first line of the handler
+  reads the launch too late. The next Ctrl-C reaches the program.
+- With `seccomp`, podnet knows the child only after `pod_hold::spawn::start` returns. A launch that podnet has not yet
+  published when the second stop or the deadline (10 s) comes is lost: podnet ends, the program can stay, and its exit
+  status is lost (T-912). podnet handles a launch that it publishes before that as each other.
+- `raw::spawn_with`: a panic in the function of the caller leaves the child until podnet ends. The child then ends
+  before its `execve`. The function of podnet does not panic.
+- Test: `warp_stand_in_run_gives_a_stop_signal_to_the_program` (`tests/warp_stand_in/run_stop.rs`): one table for
+  `netns`, `netns-raw`, `seccomp` and `auto`, also with a TUN set-up of `netns-raw` that fails, a process that the
+  program leaves, and a start that waits (a file lease on the interpreter or the loader). The unit tests are in
+  `crates/podnet-netns/src/child_stop/tests.rs`. `a_raw_pod_with_no_tun_set_up_does_not_run_its_program` is in
+  `crates/podnet-netns/tests/raw.rs`.
+- Control: on the code before the fix (`5e6e6155`) the test fails on each backend: podnet ends with the signal, and
+  the program stays.
+- Results on lease-2 (6.18, on `e6881870`; podcrates `v0.95.0` by the `[patch]` of the lease): `warp_stand_in` 17
+  passed, `pod_signals` 3, `signals` 5, `raw` 2, `api_surface` 2, `cargo test -p podnet --bin podnet warp` 20,
+  `cargo test -p podnet-netns --lib stop` 8. `warp_routes` has one ignored test only.
+- Not a fault of this change: under load, `doctor` can lose the log line of the stop, or end with the default action
+  when the stop comes in its first moment (77 of 300 runs before the fix, 81 of 300 after it). `pod --serve` ends with
+  the default action when the stop comes at the moment that its socket appears (53 and 63 of 150 runs).
 
 
 # T-907: route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044)
@@ -6409,4 +6458,41 @@ Our clean-up script for a throwaway machine calls `warp delete` only for a file 
 
 ```sh
 cargo test --test warp_stand_in delete
+```
+
+# T-912: warp run: a stop while the start of a seccomp pod hangs leaves the child of that start
+
+**Source:** the review of T-906 (GitHub #1043), 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_hold::spawn::start` gives the pid of the program only after its `execve`. The `execve` can wait with no limit, for
+example for a loader on a file system that does not answer. A stop signal to `podnet warp run` in that time waits. A
+second stop, or 10 s, ends podnet, and the child before its `execve` stays. When the `execve` ends later, the program
+runs with no podnet. The rule is: a launch that podnet has not yet published when the second stop or the deadline comes.
+That includes a launch whose `execve` ended just before. The program can stay, and its exit status is lost. beta.27
+leaves the child at the first stop. podnet gives a stop to a launch that it publishes before then, as usual.
+
+## Premise
+
+- Measured: the row `Stalled(Loader)` of `tests/warp_stand_in/run_stop.rs` with the `seccomp` backend (a file lease on
+  the loader). The child stays.
+- A look at the children in `/proc` was tried and removed. It can find another child of podnet, a procfs of another PID
+  namespace gives other numbers, and a masked `/proc` gives no answer.
+
+## Approach
+
+1. Ask podcrates for a function that `pod_hold::spawn::start` calls in the parent just after its fork, with the pid, and
+   for a reap that the caller can keep apart from its signals.
+2. Give that pid to `child_stop::forked`. Remove the exception of the row `Stalled(Loader)`.
+
+## Prove
+
+```sh
+cargo test --test warp_stand_in run_gives
 ```

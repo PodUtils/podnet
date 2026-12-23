@@ -122,11 +122,15 @@ pub(crate) fn exit_code(status: i32) -> i32 {
 /// Run the pod `body` in a back process, and return the exit code that the
 /// back reports. A process with more than one thread (the pod of
 /// `podnet warp run`) does not fork: `body` runs here with
-/// [`Reporter::none`].
+/// [`Reporter::none`], and `crate::child_stop` gives the stop signals to the
+/// program.
 pub(crate) fn split(verbose: bool, body: impl FnOnce(Reporter) -> Result<i32>) -> Result<i32> {
     if threads() != Some(1) {
         let code = body(Reporter::none()).map(crate::learn::finish);
         crate::fdtable::report_refusals();
+        if code.is_err() {
+            crate::child_stop::end_if_stopped();
+        }
         return code;
     }
     let mut fds = [0 as RawFd; 2];

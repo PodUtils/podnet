@@ -147,8 +147,9 @@ each edge leg. The tests
 `run_for_ends_a_start_that_is_not_done_with_124` (`tests/start_guard.rs`)
 start `tunnel`, `share` and `connect` against a stand-in that does not let
 the start end.
-`podnet pod` gives a stop signal to its program and exits with the status
-of the program ([pods.md](pods.md)).
+`podnet pod` and `podnet warp run` give a stop signal to their program and
+exit with the status of the program ([pods.md](pods.md),
+[warp.md](warp.md)).
 
 A listener that cannot bind (an address in use, a TCP bind that the host
 refuses, a unix socket of another process or in a directory that does not

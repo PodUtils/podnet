@@ -708,7 +708,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1040 | [qa 0.4.0-beta.28] warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) | open (a finding of the QA pass of 0.4.0-beta.28) | T-903 |
 | #1041 | [qa 0.4.0-beta.28] warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) | open (a finding of the QA pass of 0.4.0-beta.28) | T-904 |
 | #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | open (a finding of the QA pass of 0.4.0-beta.28) | T-905 |
-| #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | open (a finding of the QA pass of 0.4.0-beta.28) | T-906 |
+| #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | closed (T-906 done, this commit; the test is in its Done section) | T-906 |
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
 | #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | open | T-911 |

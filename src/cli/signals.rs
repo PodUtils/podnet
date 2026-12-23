@@ -79,6 +79,11 @@ pub(crate) fn install_signals() {
                             let taken = podnet::detach::stop_armed()
                                 || STARTING.load(std::sync::atomic::Ordering::SeqCst);
                             if !taken || *tx.borrow() {
+                                // T-906: a pod can run since the signal came.
+                                // The gate stays closed until the end.
+                                let Some(_gate) = podnet_netns::pass_stop(number) else {
+                                    continue;
+                                };
                                 // SAFETY: signal() and raise() with a
                                 // valid signal number.
                                 unsafe {

@@ -65,6 +65,11 @@ pub(crate) fn forget_child() {
     CHILD.store(0, Ordering::SeqCst);
 }
 
+/// The process that gets each stop signal; 0 for none. Async-signal-safe.
+pub(crate) fn child() -> libc::pid_t {
+    CHILD.load(Ordering::SeqCst)
+}
+
 /// The last stop signal that a process sent, and the count of them.
 pub(crate) fn received() -> Option<(libc::c_int, u32)> {
     match COUNT.load(Ordering::SeqCst) {

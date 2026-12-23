@@ -47,6 +47,7 @@ pub mod tailscale;
 pub mod upstream;
 
 mod canrun;
+mod child_stop;
 mod cli;
 mod connect;
 mod dgram;
@@ -80,6 +81,7 @@ mod stop;
 mod tcp;
 mod udp;
 
+pub use child_stop::{end_if_stopped, pass_stop, take_stops};
 pub use cli::{set_program_name, set_version_line, usage, usage_for};
 pub use listen::ProxyListen;
 pub use log::{log_json, set_log_json};

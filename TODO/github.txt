@@ -741,7 +741,7 @@
 1040 issue open
 1041 issue open
 1042 issue open
-1043 issue open
+1043 issue closed
 1044 issue open
 1045 issue open
 1046 pull open

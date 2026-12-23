@@ -347,6 +347,28 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   UDP datagrams also go through WARP (SOCKS5 UDP ASSOCIATE). ICMP (`ping`)
   goes through WARP only with `--backend netns-raw`; the pod does not carry
   it.
+* A SIGTERM, SIGINT or SIGHUP that a process sends to `podnet warp run` goes
+  to the program, with each backend. podnet waits for the program and exits
+  with its status (128+N when the signal ended it). A program that does not
+  end in 10 s gets SIGKILL; podnet waits for its end and exits 137. A second
+  stop signal after 1 s or more has the same effect. The same signal in the
+  first second is the same stop. A signal to the process group (`timeout`,
+  `kill %1`) reaches the program directly and also through podnet: the
+  program can get it more than one time. Ctrl-C reaches the program directly;
+  podnet waits for the program. When the terminal closes, the program gets
+  SIGHUP. A program that leaves the process group of podnet does not always
+  get Ctrl-C: stop it with SIGTERM. When the default backend cannot start and
+  podnet takes the next one, a Ctrl-C at that moment can miss the program:
+  press it again. Before the pod starts, a stop signal ends podnet at once.
+  With the `seccomp` backend, the start of the program can hang (a file
+  system that does not answer). When podnet still does not have the program
+  at the second stop signal, or after 10 s, podnet ends. The program can then
+  stay, and its exit status is lost. When podnet has the program before then,
+  the program gets the stop as usual. podnet signals the program only: a
+  process that the program starts can stay, so the program must end its own
+  processes. When the parent of podnet ignores SIGCHLD, podnet cannot see the
+  end of the program: it prints a warning, and a stop signal ends podnet
+  only.
 * `podnet warp up [--port 40000] [--persist]` starts `warp proxy` in the
   background (instance `warp`, see [background.md](background.md)) on
   `127.0.0.1:PORT` and on a unix socket, and writes an env file with the

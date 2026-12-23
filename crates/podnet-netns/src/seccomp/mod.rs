@@ -93,8 +93,10 @@ fn supervise_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> 
     let program = pod_hold::spawn::Program::with_env(&resolved, &program, env)?;
     // GitHub #980: a filter that the host refuses gets the cause and the
     // next step, not the bare errno.
+    crate::child_stop::starting(crate::child_stop::First::Program);
     let started =
         pod_hold::spawn::start(program, &crate::seccomp::calls(args.allow_raw)).map_err(|e| {
+            crate::child_stop::forked(-1);
             let text = format!("{e:#}");
             match crate::canrun::seccomp_start_line(args.netns_refused.as_deref(), &text) {
                 Some(line) => anyhow::anyhow!(line),
@@ -105,6 +107,8 @@ fn supervise_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> 
         std::os::fd::IntoRawFd::into_raw_fd(started.listener),
         started.pid,
     );
+    crate::child_stop::forked(pid);
+    crate::child_stop::settled(pid);
     // T-517: a stop signal to the back goes to the program.
     if reporter.outlives() {
         crate::stop::forward_to(pid);
@@ -361,7 +365,7 @@ async fn watch_children(
     let mut reaped = false;
     loop {
         let mut status = 0;
-        let r = unsafe { libc::waitpid(target, &mut status, libc::WNOHANG) };
+        let r = crate::child_stop::waitpid(target, &mut status, libc::WNOHANG);
         if r == pid {
             reaped = true;
             // T-517: the id of the program can belong to another process now.

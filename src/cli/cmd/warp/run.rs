@@ -24,7 +24,12 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             let raw = backend == "netns-raw"
                 || (backend == "auto" && rules.is_empty() && podnet_netns::raw::available());
             if raw {
-                match warp_run_raw(&client, &program, keep_proxy_env).await {
+                let ran = warp_run_raw(&client, &program, keep_proxy_env).await;
+                if ran.is_err() {
+                    // T-906: a stop ended the start: no other pod starts.
+                    podnet_netns::end_if_stopped();
+                }
+                match ran {
                     Ok(code) => std::process::exit(code),
                     // Issue 251: the program cannot run. The proxy pod
                     // cannot run it either: exit 3, as the netns backend.
@@ -80,6 +85,7 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             }
             argv.push("--".to_string());
             argv.extend(program);
+            stops_go_to_the_program();
             // podnet-netns makes its own runtime, so run it on a plain thread.
             let (done_tx, done_rx) = tokio::sync::oneshot::channel();
             std::thread::spawn(move || {
@@ -91,6 +97,15 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             std::process::exit(code);
         }
         _ => unreachable!("warp() gives this function its commands only"),
+    }
+}
+
+/// T-906 (GitHub #1043): from now on a stop signal goes to the program of
+/// the pod, and this process waits for its end. When the relay cannot start,
+/// a stop signal ends this process, as before.
+fn stops_go_to_the_program() {
+    if let Err(err) = podnet_netns::take_stops() {
+        tracing::warn!("a stop signal does not reach the program ({err})");
     }
 }
 
@@ -107,16 +122,27 @@ async fn warp_run_raw(
         .ipv4()
         .context("the device has no IPv4 address")?;
     let mut session = Some(client.connect_raw().await?);
-    let pod = podnet_netns::raw::spawn(&podnet_netns::raw::RawOptions {
+    stops_go_to_the_program();
+    let options = podnet_netns::raw::RawOptions {
         program: program.to_vec(),
         keep_proxy_env,
         v4,
         v6: client.device().ipv6(),
         mtu: podnet::warp::ip::TUNNEL_MTU,
         nameserver: podnet::warp::route::nameservers_of_service()[0],
+    };
+    // The program starts after the set-up of the TUN: when that fails, no
+    // program runs, and `auto` can start it in the next backend.
+    let pod = podnet_netns::raw::spawn_with(&options, |tun| {
+        // A test hook: the set-up fails. A release build does not have it.
+        #[cfg(debug_assertions)]
+        anyhow::ensure!(
+            !std::env::var_os("PODNET_TEST_TUN_FAILS").is_some_and(|v| !v.is_empty()),
+            "PODNET_TEST_TUN_FAILS is set"
+        );
+        Ok(podnet::warp::tun::Tun::from_fd(tun, "eth0")?)
     })?;
-    let pid = pod.pid;
-    let tun = podnet::warp::tun::Tun::from_fd(pod.tun, "eth0")?;
+    let (pid, tun) = (pod.pid, pod.tun);
     tracing::info!(pid, "the program runs in a raw pod (netns-raw)");
     let carry = async {
         // The waits of pod_core::backoff (1 s to 30 s, with jitter; T-473).

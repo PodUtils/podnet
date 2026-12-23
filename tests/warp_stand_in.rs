@@ -330,6 +330,8 @@ mod warp_edge;
 
 #[path = "warp_stand_in/providers.rs"]
 mod providers;
+#[path = "warp_stand_in/run_stop.rs"]
+mod run_stop;
 
 mod through_the_edge {
     use std::io::{Read as _, Write as _};
@@ -454,7 +456,7 @@ mod through_the_edge {
         (if asked { reply[1] } else { 0xff }, s)
     }
 
-    async fn world_and_edge() -> (World, Edge) {
+    pub(super) async fn world_and_edge() -> (World, Edge) {
         let world = World::new();
         let echo = echo_server().await;
         let edge = Edge::start(
@@ -659,7 +661,7 @@ mod through_the_edge {
 
     /// `podnet warp ARGS` with the edge as the front door and the run
     /// directory of the world, with `envs` added.
-    fn warp_cmd(world: &World, edge: SocketAddr, args: &[&str]) -> Command {
+    pub(super) fn warp_cmd(world: &World, edge: SocketAddr, args: &[&str]) -> Command {
         let identity = world.identity();
         let mut command = Command::new(env!("CARGO_BIN_EXE_podnet"));
         command

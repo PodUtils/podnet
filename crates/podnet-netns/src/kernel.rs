@@ -32,10 +32,13 @@ const REAPER_REPORT: usize = 5;
 
 fn run_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     let (parent, child) = socketpair()?;
+    crate::child_stop::starting(crate::child_stop::First::Reaper);
     // SAFETY: fork; the child only calls `child_setup` and `_exit`.
     let pid = unsafe { libc::fork() };
     if pid < 0 {
-        bail!("fork: {}", std::io::Error::last_os_error());
+        let error = std::io::Error::last_os_error();
+        crate::child_stop::forked(pid);
+        bail!("fork: {error}");
     }
     if pid == 0 {
         // SAFETY: `parent` is open in the child; it is not used there.
@@ -49,6 +52,7 @@ fn run_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
         // SAFETY: the child ends here.
         unsafe { libc::_exit(0) };
     }
+    crate::child_stop::forked(pid);
     // SAFETY: `child` belongs to the child process now.
     unsafe { libc::close(child) };
     // T-517: a stop signal to the back goes to the reaper, and from it to
@@ -69,6 +73,7 @@ fn run_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     ] {
         fds.push(recv_fd(parent).with_context(|| format!("receive the {what}"))?);
     }
+    crate::child_stop::settled(pid);
     // SAFETY: the reaper writes its report later; read it with no wait.
     unsafe { libc::fcntl(parent, libc::F_SETFL, libc::O_NONBLOCK) };
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -108,8 +113,7 @@ fn run_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
                 first = Some(code);
             }
             let mut status = 0;
-            // SAFETY: waitpid of our own child.
-            if unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) } == pid {
+            if crate::child_stop::waitpid(pid, &mut status, libc::WNOHANG) == pid {
                 return Ok(first.unwrap_or_else(|| crate::outlive::exit_code(status)));
             }
         }
@@ -117,8 +121,8 @@ fn run_pod(args: Args, reporter: crate::outlive::Reporter) -> Result<i32> {
     // SAFETY: `parent` is open and not used again.
     unsafe { libc::close(parent) };
     let mut status = 0;
-    // SAFETY: reap the child if the loop did not.
-    unsafe { libc::waitpid(pid, &mut status, 0) };
+    // Reap the child if the loop did not.
+    crate::child_stop::waitpid(pid, &mut status, 0);
     result
 }
 

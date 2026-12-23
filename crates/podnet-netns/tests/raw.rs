@@ -85,3 +85,35 @@ fn a_raw_pod_gives_the_ip_packets_of_its_program() {
     };
     assert_eq!(code, 0);
 }
+
+/// T-906: the program starts after the caller has set up the TUN. When the
+/// set-up fails, the program never runs, and no child stays.
+#[test]
+fn a_raw_pod_with_no_tun_set_up_does_not_run_its_program() {
+    if !podnet_netns::raw::available() {
+        eprintln!("skipping: no user namespace or no /dev/net/tun");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ran = dir.path().join("ran");
+    let opts = podnet_netns::raw::RawOptions {
+        program: vec!["touch".into(), ran.display().to_string()],
+        keep_proxy_env: false,
+        v4: Ipv4Addr::new(172, 16, 0, 2),
+        v6: None,
+        mtu: 1280,
+        nameserver: "1.1.1.1".parse().unwrap(),
+    };
+    let mut asked = false;
+    let pod = podnet_netns::raw::spawn_with(&opts, |_tun| -> anyhow::Result<()> {
+        asked = true;
+        anyhow::bail!("no set-up")
+    });
+    let error = format!("{:#}", pod.unwrap_err());
+    if !asked {
+        eprintln!("skipping: {error}");
+        return;
+    }
+    assert_eq!(error, "no set-up");
+    assert!(!ran.exists(), "the program ran");
+}
