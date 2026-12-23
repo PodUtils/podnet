@@ -24,7 +24,7 @@ use std::time::Duration;
 use anyhow::{bail, Context, Result};
 use tokio::time::Instant;
 
-use super::{ifindex, new_route_request, NextHop, Plan, Socket};
+use super::{new_route_request, Plan, Socket};
 use crate::network::{Health, ProbeResult, Thresholds, Tracker};
 
 /// The probe of the WANs of one plan.
@@ -188,17 +188,20 @@ async fn probe(mark: u32, target: SocketAddrV4, timeout: Duration) -> ProbeResul
     }
 }
 
-/// Write the aggregate route of `plan` with the WANs of `want`.
+/// Write the aggregate route of `plan` with the WANs of `want` whose
+/// device exists now ([`super::keep::aggregate_hops`]). With no device, the
+/// kernel removed the route already, and the kill switch holds the table;
+/// the keeper writes it when a device comes back.
 fn write_aggregate(plan: &Plan, want: &[bool]) -> Result<()> {
-    let mut hops: Vec<NextHop> = Vec::new();
-    for (w, _) in plan.wans.iter().zip(want).filter(|(_, on)| **on) {
-        hops.push((ifindex(&w.dev)?, w.gateway, w.weight));
+    let hops = super::keep::aggregate_hops(plan, want);
+    if hops.is_empty() {
+        return Ok(());
     }
     let sock = Socket::open()?;
     let what = format!("route default table {}", plan.aggregate);
     super::check(
         &what,
         sock.ack(&new_route_request(plan.aggregate, &hops)),
-        &[],
+        &[libc::ENETDOWN],
     )
 }

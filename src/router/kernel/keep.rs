@@ -37,7 +37,11 @@ pub const SETTLE: Duration = Duration::from_millis(150);
 /// The check of the kernel when no message comes.
 pub const VERIFY: Duration = Duration::from_secs(10);
 
+const RTMGRP_LINK: u32 = 0x1;
 const RTMGRP_IPV4_ROUTE: u32 = 0x40;
+const RTM_NEWLINK: u16 = 16;
+pub(super) const RTM_DELLINK: u16 = 17;
+const IFLA_IFNAME: u16 = 3;
 const RTMGRP_IPV4_RULE: u32 = 0x80;
 
 /// A change of the kernel that touches the plan.
@@ -47,6 +51,8 @@ pub enum Change {
     Rule(u32),
     /// A route of a table of the plan went away.
     Route(u32),
+    /// A WAN device came or went (its name).
+    Link(String),
     /// Messages were lost (`ENOBUFS`): read the kernel again.
     Lost,
 }
@@ -58,7 +64,7 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn open() -> Result<Monitor> {
-        Monitor::open_groups(RTMGRP_IPV4_ROUTE | RTMGRP_IPV4_RULE)
+        Monitor::open_groups(RTMGRP_LINK | RTMGRP_IPV4_ROUTE | RTMGRP_IPV4_RULE)
     }
 
     pub(super) fn open_groups(groups: u32) -> Result<Monitor> {
@@ -102,6 +108,20 @@ pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
     let tables = plan.tables();
     let mut out = Vec::new();
     for (kind, body) in messages(data) {
+        if (kind == RTM_NEWLINK || kind == RTM_DELLINK) && body.len() >= 16 {
+            // struct ifinfomsg (16 bytes), then IFLA_IFNAME
+            let name = super::attrs(&body[16..])
+                .into_iter()
+                .find(|(k, _)| *k == IFLA_IFNAME)
+                .map(|(_, d)| {
+                    let end = d.iter().position(|&b| b == 0).unwrap_or(d.len());
+                    String::from_utf8_lossy(&d[..end]).into_owned()
+                });
+            if let Some(name) = name.filter(|n| plan.wans.iter().any(|w| &w.dev == n)) {
+                out.push(Change::Link(name));
+            }
+            continue;
+        }
         if body.len() < 12 || body[0] != AF_INET {
             continue;
         }
@@ -129,18 +149,36 @@ pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
     out
 }
 
-/// The next hops of each WAN that `routed` holds (each WAN when it holds
-/// none), resolved now.
-pub(super) fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
-    let any = routed.contains(&true);
-    let mut hops = Vec::new();
-    for (i, w) in plan.wans.iter().enumerate() {
-        if any && !routed.get(i).copied().unwrap_or(true) {
-            continue;
-        }
-        hops.push((ifindex(&w.dev)?, w.gateway, w.weight));
+/// The next hops of each WAN that `routed` holds and whose device exists
+/// now; each WAN whose device exists when none of those does.
+pub(super) fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Vec<NextHop> {
+    let present: Vec<(usize, u32)> = plan
+        .wans
+        .iter()
+        .enumerate()
+        .filter_map(|(i, w)| ifindex(&w.dev).ok().map(|x| (i, x)))
+        .collect();
+    let take = |all: bool| -> Vec<NextHop> {
+        present
+            .iter()
+            .filter(|(i, _)| all || routed.get(*i).copied().unwrap_or(true))
+            .map(|&(i, x)| (x, plan.wans[i].gateway, plan.wans[i].weight))
+            .collect()
+    };
+    match take(false) {
+        hops if hops.is_empty() => take(true),
+        hops => hops,
     }
-    Ok(hops)
+}
+
+/// Write a default route; `ENETDOWN` (a device that is not up yet) is no
+/// fault: the link message of its up comes next. True when written.
+fn write_route(sock: &Socket, table: u32, hops: &[NextHop]) -> Result<bool> {
+    match sock.ack(&new_route_request(table, hops)) {
+        Ok(0) => Ok(true),
+        Ok(code) if code == libc::ENETDOWN => Ok(false),
+        code => check(&format!("route default table {table}"), code, &[]).map(|()| false),
+    }
 }
 
 /// Read the kernel, and write again each rule and route of `plan` that is
@@ -162,30 +200,28 @@ pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
         }
     }
     for w in &plan.wans {
-        let want = vec![(ifindex(&w.dev)?, w.gateway, 1)];
-        if read_default(w.table)? != Some(want.clone()) {
-            let hops = [(want[0].0, w.gateway, w.weight)];
-            let what = format!("route default table {}", w.table);
-            check(&what, sock.ack(&new_route_request(w.table, &hops)), &[])?;
+        // A device that is absent now: its table waits for its link message.
+        let Ok(index) = ifindex(&w.dev) else { continue };
+        if read_default(w.table)? != Some(vec![(index, w.gateway, 1)])
+            && write_route(&sock, w.table, &[(index, w.gateway, w.weight)])?
+        {
             done.push(format!("table {}", w.table));
         }
     }
-    let mut want = aggregate_hops(plan, routed)?;
-    let mut have = read_default(plan.aggregate)?.unwrap_or_default();
-    if want.len() == 1 {
-        // A route of one hop reads back with the weight 1.
-        want[0].2 = 1;
-    }
-    want.sort();
-    have.sort();
-    if want != have {
-        let hops = aggregate_hops(plan, routed)?;
-        let what = format!("route default table {}", plan.aggregate);
-        check(
-            &what,
-            sock.ack(&new_route_request(plan.aggregate, &hops)),
-            &[],
-        )?;
+    let want = aggregate_hops(plan, routed);
+    let norm = |mut hops: Vec<NextHop>| {
+        if hops.len() == 1 {
+            // A route of one hop reads back with the weight 1.
+            hops[0].2 = 1;
+        }
+        hops.sort();
+        hops
+    };
+    let have = read_default(plan.aggregate)?.unwrap_or_default();
+    if !want.is_empty()
+        && norm(want.clone()) != norm(have)
+        && write_route(&sock, plan.aggregate, &want)?
+    {
         done.push(format!("table {}", plan.aggregate));
     }
     if plan.guard.kill_switch && !guard::read_unreachable(plan.aggregate)? {
@@ -199,6 +235,7 @@ pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
 fn reason(changes: &[Change]) -> String {
     let mut rules = BTreeSet::new();
     let mut tables = BTreeSet::new();
+    let mut links = BTreeSet::new();
     let mut lost = false;
     for c in changes {
         match c {
@@ -207,6 +244,9 @@ fn reason(changes: &[Change]) -> String {
             }
             Change::Route(t) => {
                 tables.insert(*t);
+            }
+            Change::Link(name) => {
+                links.insert(name.clone());
             }
             Change::Lost => lost = true,
         }
@@ -218,6 +258,10 @@ fn reason(changes: &[Change]) -> String {
     }
     if !tables.is_empty() {
         parts.push(format!("routes of tables {} deleted", list(&tables)));
+    }
+    if !links.is_empty() {
+        let names: Vec<&str> = links.iter().map(String::as_str).collect();
+        parts.push(format!("the WAN device {} changed", names.join(" ")));
     }
     if lost {
         parts.push("netlink messages lost".to_string());
