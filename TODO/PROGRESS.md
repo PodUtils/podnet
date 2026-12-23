@@ -17,8 +17,8 @@
 - On `main` for the beta after `v0.4.0-beta.28`: the kernel mode of `route` beside Tailscale (T-876), the checks of the
   native setup (T-877) and the updates of #1026. Split from them: T-908 (blocked on a tag of podcrates), T-909 and
   T-910.
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.95.0` (T-137,
-  T-862): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.96.0` (T-137):
+  `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
   `pod-cloudflare`, `pod-cover`, `pod-harness`, `pod-offline`, `pod-shape`, `pod-egress`, `pod-derp`, `pod-acme`,
@@ -47,7 +47,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.95.0` is taken; the next tag after `v0.95.0` is the next take.
+   tag `v0.96.0` is taken; the next tag after `v0.96.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
