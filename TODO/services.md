@@ -4265,34 +4265,65 @@ router has only the `unix-eth:` (SOCK_SEQPACKET) wire, so a QEMU guest needs pas
 cargo test --lib router::guest
 ```
 
-# T-876: route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover, carrier mark (GitHub #1005)
+# T-876: route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover (GitHub #1005)
 
-**Source:** GitHub #1005; pull requests #1009 to #1013.
+**Source:** GitHub #1005; pull requests #1009 to #1012.
 **Category:** feature
 **Milestone:** M6
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
-The kernel mode of `route` must keep the carriers of the WANs and tailscaled off the aggregate path, survive changes of
-other programs, and fail over between WANs.
+The kernel mode of `route` must keep tailscaled off the aggregate path, survive changes of other programs, follow a
+WAN device that is made again, and fail over between WANs. The mark of the carriers of the WANs is T-908.
 
 ## Premise
 
-- Read: pull requests #1009 to #1013 (one stack, in that order); `.rescue-podnet/H-recon-prs.md`.
+- Read: pull requests #1009 to #1013 (one stack, in that order).
+- The start of the kernel mode moved from `src/cli/cmd/route.rs` to `src/router/life/start.rs` after the pull
+  requests, so #1009 and #1010 land there.
 
 ## Approach
 
 1. Take #1009, #1010, #1011 and #1012 in order, one commit each, with the caveats of #1012 in the documents.
-2. #1013 waits for a podcrates tag with podcrates#343; take its source only.
 
 ## Prove
 
 ```sh
-cargo test --lib router::kernel
+cargo test -p podnet --lib router::kernel
 ```
+
+## Done
+
+2026-12-23, `25639252` (#1009), `415f80c4` (#1010), `7801a899` (#1011) and `82fc3b22` (#1012).
+
+- #1009 (ask 2): with no `kernel.priority` and Tailscale on the host, the kernel rules start at the next thousand after
+  the last rule of Tailscale (6000), else at 1000 (`src/router/kernel/coexist.rs`). A host with Tailscale and no
+  `priority` gets its rules moved from 1000 to 6000: name this in the Breaking section of the notes of the next beta.
+  `kernel.priority: 1000` keeps the old place. `route --check` prints the first priority, and a warning when a given
+  priority comes before the rules of Tailscale.
+- #1010 (finding 3): a keeper listens to the rule and route messages of rtnetlink. It writes the rules, the default
+  routes of the tables and the kill switch again 150 ms after a deletion, and reads the kernel each 10 s
+  (`src/router/kernel/keep.rs`). The probe of the WANs runs in the same loop.
+- #1011 (finding 4): the keeper also listens to the link messages. A WAN device that is made again gets its routes for
+  the new ifindex. An absent device leaves the WAN out, and the router keeps running.
+- #1012 (ask 4): `kernel.mode` (`weighted` or `failover`), `gateway: auto`, and flows that keep their WAN by the
+  conntrack mark (`src/router/kernel/failover.rs`, `src/router/kernel/guard/sticky.rs`). `docs/router.md`, Failover,
+  gives the limits. Failover follows the health steps, not `protect`, and has no auto probe.
+- Tests: `coexist_default_priority_goes_after_tailscale`,
+  `coexist_gives_a_section_its_priority_and_the_line_of_the_start`, `route_kernel_goes_after_tailscale_in_a_namespace`,
+  `keep_reads_the_deletions_that_touch_the_plan`, `route_kernel_keeper_restores_deleted_rules_in_a_namespace`,
+  `failover_takes_the_first_wan_that_takes_flows`, `failover_follows_the_health_steps_not_protect`,
+  `failover_with_no_health_section_gets_no_auto_probe` and `route_kernel_failover_in_a_namespace`.
+- Results on lease-1 (the tree of podcrates `v0.95.0` by a `[patch]` of the lease), `cargo test -p podnet --lib
+  router::kernel`: 18 passed after #1009, 20 after #1010, 20 after #1011 and 25 after #1012. The namespace tests ran,
+  with no skip. The whole workspace after #1012: 196 of 197 test binaries pass, 2734 tests. The other binary is
+  `tests/error_words.rs`: the proxy of the lease answers 503 for an address with no answer. It failed there before too.
+- Not run here: a host with tailscaled and WARP. The author of #1012 ran it on a shared machine with the build of the
+  pull requests (the comment of #1012).
+- Open: the carrier mark (#1013) is T-908. A repair waits for a probe round that runs: T-909.
 
 # T-877: native development setup: the static profile and a refusal of incomplete tools (GitHub #1007)
 
@@ -4301,7 +4332,7 @@ cargo test --lib router::kernel
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4313,13 +4344,23 @@ The native setup does not check that the tools it was asked for are there, and d
 
 ## Approach
 
-1. Take #1008 (the check of the requested tools); the rest of #1007 stays open.
+1. Take #1008 (the check of the requested tools). The static build smoke check of #1007 is T-910.
 
 ## Prove
 
 ```sh
-python3 -m unittest discover scripts
+python3 scripts/cloud-setup-test.py -v
 ```
+
+## Done
+
+2026-12-23, `fd246d72` (#1008).
+
+- `scripts/cloud-setup.sh` stops with exit 1 and one line when the Rust release, `cargo fmt`, `cargo clippy`, or, with
+  `--dev-tools`, the musl target, `musl-gcc`, `groff`, `mandoc` or `shellcheck` is missing after the setup.
+  `scripts/session-start.sh` prints the command of the static profile.
+- Results on lease-1: `python3 scripts/cloud-setup-test.py`: 7 tests, OK.
+- Not run: a cold install and a fetch from a real offline cache (T-910).
 
 # T-878: doctor: probe the Noise and relay protocols of Tailscale (GitHub #1016)
 
@@ -6200,4 +6241,101 @@ Yes.
 ```sh
 cargo test -p podnet --test router_config
 cargo test -p podnet --bin podnet router::life
+```
+
+# T-908: route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005)
+
+**Source:** GitHub #1005 (ask 1); pull request #1013; split from T-876 on 2026-12-23.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+The packets of the carrier of a WAN (the QUIC or HTTP/2 connection of `warp tun`) have no mark, so the aggregate route
+of the kernel mode can take them into the WAN that they carry.
+
+## Premise
+
+- Read: pull request #1013. It adds `warp tun --mark` and `--bind-dev`, and `kernel.carrier_mark` to `route`. It needs
+  `SO_MARK` on each socket of the carrier, which PodUtils/podcrates#343 adds. It pins podcrates to a git revision.
+- PodUtils/podcrates#343 is open, not merged (2026-12-23), and the tag `v0.95.0` does not hold it.
+
+## Approach
+
+1. Take the tag of podcrates that holds PodUtils/podcrates#343 (T-137), in its own commit.
+2. Take the source files of #1013 only, not its pins. Close #1013 with a link to the commit.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::kernel
+```
+
+## Blocker
+
+The podcrates session: merge PodUtils/podcrates#343 and cut a tag that holds it.
+
+# T-909: route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005)
+
+**Source:** GitHub #1005; the author's comment on pull request #1012, 2026-12-12.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The keeper of the kernel mode waits for a probe round before it reads the next netlink message. When another program
+deletes a rule during a round, the repair can wait one `health.timeout`.
+
+## Premise
+
+- Read: `src/router/kernel/keep.rs` (`run`): the arm of the probe awaits the whole round in the `select!`.
+- Not measured.
+
+## Approach
+
+1. Run the probe round as a future that the loop polls beside the netlink messages.
+2. A namespace test deletes a rule during a slow round, and the rule is there again within 1 s.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib router::kernel::keep
+```
+
+# T-910: native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007)
+
+**Source:** GitHub #1007; split from T-877 on 2026-12-23.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+GitHub #1007 asks for a bounded opt-in static build with the locked dependencies and the selected target. It also asks
+for tests of a cold host and of cached dependencies with no network. `scripts/cloud-setup.sh` checks only that the
+tools are there.
+
+## Premise
+
+- Read: GitHub #1007, `scripts/cloud-setup.sh` and `scripts/cloud-setup-test.py`. The tests use stand-ins for the
+  tools: no test installs a toolchain or compiles.
+
+## Approach
+
+1. Add a flag to `scripts/cloud-setup.sh` that builds one small crate of the workspace for the musl target with
+   `--locked` and a time limit.
+2. Run the setup one time on a cold host, and one time with cached dependencies and no network.
+
+## Prove
+
+```sh
+python3 scripts/cloud-setup-test.py -v
 ```

@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 863 entries: 40 open, 7 partial, 15 blocked, 801 done.
+`TODO/INDEX.md` holds 866 entries: 40 open, 7 partial, 16 blocked, 803 done.
 
 ## State
 
@@ -14,6 +14,9 @@
   the release with the gap to host parity (`docs/decisions.md`, 2026-12-22). Done: T-848, T-850, T-851, T-860 to
   T-866, T-869, T-870 and T-887. Partial: T-868 and T-871. Open from this work: T-849, T-852 to T-855, T-867, T-872
   to T-885 and T-888 to T-891.
+- On `main` for the beta after `v0.4.0-beta.28`: the kernel mode of `route` beside Tailscale (T-876), the checks of the
+  native setup (T-877) and the updates of #1026. Split from them: T-908 (blocked on a tag of podcrates), T-909 and
+  T-910.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.95.0` (T-137,
   T-862): `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,

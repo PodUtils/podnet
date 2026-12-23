@@ -706,11 +706,11 @@
 1005 issue open
 1006 issue closed
 1007 issue open
-1008 pull open
-1009 pull open
-1010 pull open
-1011 pull open
-1012 pull open
+1008 pull closed
+1009 pull closed
+1010 pull closed
+1011 pull closed
+1012 pull closed
 1013 pull open
 1014 issue open
 1015 issue open
@@ -724,7 +724,7 @@
 1023 issue closed
 1024 issue closed
 1025 pull closed
-1026 pull open
+1026 pull closed
 1027 issue open
 1028 issue open
 1029 issue open

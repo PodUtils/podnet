@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**863 entries: 40 open, 7 partial, 15 blocked, 801 done.**
+**866 entries: 40 open, 7 partial, 16 blocked, 803 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 8 | 4 | 6 | 405 | 423 |
-| P3 | 32 | 2 | 7 | 287 | 328 |
-| **All** | 40 | 7 | 15 | 801 | 863 |
+| P2 | 7 | 4 | 7 | 406 | 424 |
+| P3 | 33 | 2 | 7 | 288 | 330 |
+| **All** | 40 | 7 | 16 | 803 | 866 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -877,8 +877,8 @@ M8 Overlays, M9 Later.
 | [T-873](services.md) | P2 | M | M6 | defect | open | route: a guest name that resolves to a blocked address at the far end (GitHub #1020) |
 | [T-874](services.md) | P3 | M | M6 | feature | open | route: answers of fake DNS for TXT, MX and SRV, with an explicit authority |
 | [T-875](services.md) | P3 | M | M6 | feature | open | route: a `unix-stream:` guest wire with a length before each frame (QEMU) |
-| [T-876](services.md) | P2 | L | M6 | feature | open | route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover, carrier mark (GitHub #1005) |
-| [T-877](services.md) | P3 | S | M6 | feature | open | native development setup: the static profile and a refusal of incomplete tools (GitHub #1007) |
+| [T-876](services.md) | P2 | L | M6 | feature | done | route kernel mode: rules after Tailscale, rules kept, WAN devices followed, failover (GitHub #1005) |
+| [T-877](services.md) | P3 | S | M6 | feature | done | native development setup: the static profile and a refusal of incomplete tools (GitHub #1007) |
 | [T-878](services.md) | P3 | M | M6 | feature | open | doctor: probe the Noise and relay protocols of Tailscale (GitHub #1016) |
 | [T-879](services.md) | P3 | M | M6 | feature | open | Tailscale control transport: one managed relay CONNECT door with a scoped proxy environment (GitHub #1015) |
 | [T-880](services.md) | P3 | S | M6 | feature | open | net ts-shims: helpers for a minimal rootless session with no compiler (GitHub #1014) |
@@ -909,3 +909,6 @@ M8 Overlays, M9 Later.
 | [T-905](services.md) | P3 | S | M6 | defect | open | route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042) |
 | [T-906](services.md) | P2 | S | M6 | defect | open | warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043) |
 | [T-907](services.md) | P3 | S | M6 | defect | open | route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044) |
+| [T-908](services.md) | P2 | M | M6 | feature | blocked | route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005) |
+| [T-909](services.md) | P3 | S | M6 | feature | open | route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005) |
+| [T-910](services.md) | P3 | S | M6 | feature | open | native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007) |

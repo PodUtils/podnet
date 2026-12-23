@@ -14,14 +14,19 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
   (#1028, the relay Worker: one `state=preferred` verdict for all clients), COORD-196 (#1029, podos: the UML kernel
   patches syscall sites of musl binaries in the page cache).
 
+- The pull requests of the kernel mode (#1009 to #1012, T-876), #1008 (T-877) and #1026 are on `main` for the next
+  beta.
+
 ## Next step
 
-1. Take the open pull requests of the kernel mode, #1009 to #1012 (T-876), then #1026 and #1008.
-2. T-906 (P2): the stop of a pod in `warp run`; then the P3 findings T-893 to T-907.
-3. The open entries of the life of `route` from its last review: T-888, T-889, T-890, T-892; the probe and failover
+1. T-906 (P2): the stop of a pod in `warp run`; then the P3 findings T-893 to T-907.
+2. The open entries of the life of `route` from its last review: T-888, T-889, T-890, T-892; the probe and failover
    gaps of T-891; the guest wire measures of T-871; the peer-change test of T-868.
+3. T-909 (the kernel mode repairs a rule during a probe round) and T-910 (the rest of GitHub #1007).
+4. The notes of the next beta name in their Breaking section that the kernel rules of `route` start at 6000, not at
+   1000, on a host with Tailscale and no `kernel.priority` (T-876).
 
 ## Blockers
 
-None. Notes for the session host: lease-1 and lease-2 run podos UML kernels that patch syscall sites of a musl
+T-908 (pull request #1013, the carrier mark) waits for a tag of podcrates that holds PodUtils/podcrates#343. Notes for the session host: lease-1 and lease-2 run podos UML kernels that patch syscall sites of a musl
 binary in the page cache: run a fresh copy of a musl binary for each process there.

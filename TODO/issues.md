@@ -680,9 +680,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1002 | [qa 0.4.0-beta.26] link dial: the error line names the cause two times and gives no step | closed: T-851 done (this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28; the test is in its Done section) | T-851 |
 | #1003 | [qa 0.4.0-beta.26] link listen: a target with tcp: gives a wrong line about IPv6 brackets | open (a finding of the QA pass of 0.4.0-beta.26) | T-852 |
 | #1004 | route: IPv6 and ICMP on guest wires and in kernel mode | open (stage 1 in T-871; the rest in T-872) | T-871, T-872 |
-| #1005 | route kernel mode as the in-instance router of a shared machine | open (pull requests #1009 to #1013) | T-866, T-876 |
+| #1005 | route kernel mode as the in-instance router of a shared machine | open (#1009 to #1012 are in `25639252`, `415f80c4`, `7801a899` and `82fc3b22`, T-876 done; pull request #1013 is T-908) | T-866, T-876, T-908, T-909 |
 | #1006 | Publish a WARP throughput matrix per release | closed (T-860 done, this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28: the guest wire part; the speed table is in the notes of the release) | T-860 |
-| #1007 | Native development setup: expose the static profile and reject incomplete dev-tool provisioning | open (pull request #1008) | T-877 |
+| #1007 | Native development setup: expose the static profile and reject incomplete dev-tool provisioning | open (#1008 is in `fd246d72`, T-877 done) | T-877, T-910 |
 | #1014 | net ts-shims: allow compiler-free server-only user helpers for minimal rootless sessions | open | T-880 |
 | #1015 | Tailscale control transport: one managed relay CONNECT door with scoped proxy environment | open | T-879 |
 | #1016 | doctor: probe Tailscale Noise and relay protocol readiness | open | T-878 |
@@ -712,4 +712,4 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
 | #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1017, #1018 and #1025 are closed; #1008 to #1013 and #1026 are open; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1012, #1017, #1018, #1025 and #1026 are closed; #1013 is open; they are pull requests.
