@@ -4031,11 +4031,11 @@ above. The check to satisfy is: no other user can connect, at any instant.
 
 ## Premise
 
-- `crates/podnet-netns/src/listen.rs:98-211` (`bind_private`) calls `UnixListener::bind(path)`, then
+- `crates/podnet-netns/src/listen.rs:103-216` (`bind_private`) calls `UnixListener::bind(path)`, then
   `set_permissions(path, 0o600)`.
 - The callers that bind in a directory that other users can reach: `src/cli/cmd/connect.rs:258`,
   src/warp/proxy.rs:86 at `9c1fc4b`, `crates/podnet-vnet/src/proxy.rs:320`, `crates/podnet-vnet/src/switch.rs:438`,
-  and, through `bind_claimed` (`crates/podnet-netns/src/listen.rs:372-375`),
+  and, through `bind_claimed` (`crates/podnet-netns/src/listen.rs:377-380`),
   `crates/podnet-netns/src/tailscale.rs:356` and `crates/podnet-netns/src/frontdoor.rs:91`.
 - `crates/podnet-netns/src/seccomp/accept.rs:61` is not exposed: it calls `private_dir` first
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
@@ -13690,7 +13690,7 @@ no error, and the printed export cannot load. An explicit `--out` is not checked
 
 ## Premise
 
-- Read: `crates/podnet-core/src/state.rs:288` (`allows_exec`, `statvfs` with `ST_NOEXEC`) and `exec_dir` choose a
+- Read: `crates/podnet-core/src/state.rs:292` (`allows_exec`, `statvfs` with `ST_NOEXEC`) and `exec_dir` choose a
   directory that is not `noexec` when no `--out` is given (`src/cli/cmd/net/shim.rs:41`, `:165`, `:204`). With `--out`,
   the directory is used as it is (`src/cli/cmd/net/shim.rs:37` to `:40` and `:163` to `:162`). `net shim`, `net socksify`
   and `net ts-shims` have the same fault. `net passwd-shim` was not read.
@@ -14954,7 +14954,7 @@ of the code (not of tests): `src/cli/cmd/warp/run.rs:107` (the socket of `warp r
 `src/cli/cmd/link/mod.rs:612`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
 `src/router/guest/wire.rs:220`, `crates/podnet-netns/src/netns/mod.rs:366` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
-`crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:257` and `:451`.
+`crates/podnet-vnet/src/tailscale_ssh.rs:210`, `crates/podnet-core/src/state.rs:264` and `:451`.
 
 ## Premise
 

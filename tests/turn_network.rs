@@ -48,7 +48,7 @@ impl Drop for Proc {
 /// A password file in a directory of its own.
 fn password_file(dir: &tempfile::TempDir, password: &str) -> String {
     let path = dir.path().join("turn-password");
-    std::fs::write(&path, format!("{password}\n")).unwrap();
+    test_host::write_private(&path, format!("{password}\n")).unwrap();
     path.to_str().unwrap().to_string()
 }
 

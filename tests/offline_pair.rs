@@ -7,6 +7,8 @@
 //! 77. The spool path also proves that the accept takes the offer and
 //! consumes its entry.
 
+mod test_host;
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -30,7 +32,7 @@ fn podnet(dir: &Path, args: &[&str], stdin: Option<&[u8]>) -> Command {
 }
 
 fn key(dir: &Path) -> podnet::identity::Identity {
-    std::fs::create_dir_all(dir).expect("a state directory");
+    podnet::state::make_dirs(dir).expect("a state directory");
     podnet::identity::create(dir).expect("a key")
 }
 
@@ -73,7 +75,7 @@ fn offer(dir: &Path, key_dir: &Path, out: &Path) -> String {
 
 #[test]
 fn a_code_pairs_the_two_keys_once_through_a_file() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let giver = key(&dir.path().join("giver"));
     let taker = key(&dir.path().join("taker"));
     let offer_file = dir.path().join("offer");
@@ -132,7 +134,7 @@ fn a_code_pairs_the_two_keys_once_through_a_file() {
 
 #[test]
 fn an_offer_in_a_spool_is_taken_once() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let giver = key(&dir.path().join("giver"));
     let taker = key(&dir.path().join("taker"));
     let spool = dir.path().join("spool");
@@ -210,7 +212,7 @@ type Row<'a> = (Vec<&'a str>, Option<&'a [u8]>, &'a str);
 /// bytes, the code stays unused and the entry stays in the spool.
 #[test]
 fn each_out_of_offline_refuses_a_file_that_exists_with_64() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let p = |name: &str| dir.path().join(name).to_str().expect("a path").to_string();
     key(&dir.path().join("giver"));
     key(&dir.path().join("taker"));

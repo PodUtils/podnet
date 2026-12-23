@@ -21,7 +21,7 @@ fn a_bare_share_names_the_modes() {
 /// Issue 204: share --mode proxy takes a unix socket origin.
 #[test]
 fn share_proxy_takes_a_unix_socket() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let sock = dir.path().join("api.sock");
     let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
     let sock = sock.to_str().unwrap();
@@ -95,7 +95,7 @@ pub(super) fn stop(mut child: std::process::Child) {
 #[test]
 fn serve_local_serves_files_on_tcp() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     std::fs::write(dir.path().join("index.html"), "hello local").unwrap();
     std::fs::write(dir.path().join(".env"), "SECRET=1").unwrap();
     let (child, line) = serve_local(dir.path(), "127.0.0.1:0");
@@ -138,7 +138,7 @@ fn serve_local_serves_files_on_tcp() {
 /// removed. The socket is removed at the end.
 #[test]
 fn serve_local_serves_files_on_a_unix_socket() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "over unix").unwrap();
     let sock = dir.path().join("s.sock");
     let addr = format!("unix:{}", sock.display());
@@ -175,7 +175,7 @@ fn serve_local_serves_files_on_a_unix_socket() {
 #[test]
 fn serve_local_answers_a_client_that_half_closes() {
     use std::io::{Read as _, Write as _};
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "after a half close").unwrap();
     let sock = dir.path().join("h.sock");
     let addr = format!("unix:{}", sock.display());
@@ -299,7 +299,7 @@ pub(super) fn private_file(path: &std::path::Path, text: &str) {
 #[test]
 fn serve_local_checks_users_and_the_pin() {
     use std::io::Write as _;
-    let base = tempfile::tempdir().unwrap();
+    let base = crate::test_host::private_dir().unwrap();
     let dir = base.path().join("www");
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("a.txt"), "alpha").unwrap();
@@ -417,7 +417,7 @@ fn serve_local_checks_users_and_the_pin() {
 /// directory, on each listener.
 #[test]
 fn serve_dir_with_list_upload_and_users() {
-    let base = tempfile::tempdir().unwrap();
+    let base = crate::test_host::private_dir().unwrap();
     let dir = base.path().join("www");
     std::fs::create_dir_all(dir.join("in")).unwrap();
     std::fs::write(dir.join("a.txt"), "0123456789").unwrap();
@@ -516,7 +516,7 @@ fn serve_dir_with_list_upload_and_users() {
 /// command after the download.
 #[test]
 fn share_local_serves_a_directory() {
-    let base = tempfile::tempdir().unwrap();
+    let base = crate::test_host::private_dir().unwrap();
     let dir = base.path().join("photos");
     std::fs::create_dir_all(dir.join("2026")).unwrap();
     std::fs::write(dir.join("2026/a.jpg"), vec![1u8; 3000]).unwrap();
@@ -599,7 +599,7 @@ fn share_local_serves_a_directory() {
 fn serve_add_user_writes_the_users_file() {
     use std::io::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
-    let base = tempfile::tempdir().unwrap();
+    let base = crate::test_host::private_dir().unwrap();
     let users = base.path().join("users");
     let add = |spec: &str, password: &str, more: &[&str]| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_podnet"))
@@ -685,7 +685,7 @@ fn run_in(state: &std::path::Path, args: &[&str]) -> (Option<i32>, String) {
 /// in `serve` and in `git serve`. A good form gives the row `listen 1`.
 #[test]
 fn a_bad_listen_of_acme_exits_64_with_and_without_check() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let state = dir.path().join("state");
     let root = dir.path().to_str().unwrap();
     let serve = ["serve", root];
@@ -746,7 +746,7 @@ fn a_bad_listen_of_acme_exits_64_with_and_without_check() {
 /// names the path.
 #[test]
 fn a_missing_or_unusable_input_path_has_one_code() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let state = dir.path().join("state");
     let missing = dir.path().join("missing");
     let file = dir.path().join("file");

@@ -9,6 +9,8 @@
 //! - Two enrolment providers (`WarpEnrolment`, `TokenEnrolment`) on one suite
 //! - Enrolment versus transport failure reporting in library and CLI
 
+mod test_host;
+
 use std::net::SocketAddr;
 use std::process::Command;
 use std::sync::Arc;
@@ -386,10 +388,10 @@ async fn enrolment_and_transport_failures_are_distinct_in_library_and_cli() {
     // 4. CLI `warp status --json` distinguishes enrolment vs transport failures.
     let api_standin = stand::warp::Api::new("", "192.0.2.1", "2001:db8::1");
     let served = stand::http(api_standin.handler()).unwrap();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (state, run) = (dir.path().join("state"), dir.path().join("run"));
-    std::fs::create_dir_all(&state).unwrap();
-    std::fs::create_dir_all(&run).unwrap();
+    podnet::state::make_dirs(&state).unwrap();
+    podnet::state::make_dirs(&run).unwrap();
     let bin = env!("CARGO_BIN_EXE_podnet");
     let run_warp = |api_url: &str, extra: &[&str]| {
         Command::new(bin)

@@ -2,6 +2,8 @@
 //! pod; the pod names the backend in one line on stderr; with `-v`, the
 //! seccomp backend logs each socket and each `setsockopt` that it emulates.
 
+mod test_host;
+
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -79,7 +81,7 @@ struct Host {
 
 impl Host {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let socket = dir.path().join("warp.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         Host {
@@ -103,7 +105,7 @@ impl Host {
         env: &[(&str, &str)],
     ) -> Output {
         let home = self.dir.path().join("home");
-        std::fs::create_dir_all(&home).unwrap();
+        podnet::state::make_dirs(&home).unwrap();
         let out = podnet()
             .args(global)
             .args(["warp", "exec", "--socket"])

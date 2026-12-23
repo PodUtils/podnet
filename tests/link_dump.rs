@@ -6,6 +6,8 @@
 //! characters. The cap is 256 KiB, and a larger table is cut with a count.
 //! The tests use unix sockets and memory pairs only: they bind no TCP port.
 
+mod test_host;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,7 +20,7 @@ use serde_json::{json, Value};
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -37,7 +39,7 @@ struct Rig {
 impl Rig {
     /// A hub with one link to a peer. `settings` is for both ends.
     async fn new(settings: Settings) -> Rig {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let (me, peer) = (install(dir.path(), "me"), install(dir.path(), "peer"));
         let list = |k: &Identity| AllowList::parse(&k.fingerprint()).unwrap();
         let hub = Hub::new(&me.fingerprint());
@@ -142,7 +144,7 @@ async fn the_dump_needs_the_token_and_the_user_check() {
         .unwrap_err();
     assert_eq!(code_of(&err), 77, "{err:#}");
     // A refused user, with the right token.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let hub = Hub::new(&me.fingerprint());
     let path = dir.path().join("gate.sock");
@@ -295,12 +297,12 @@ fn host_run(dir: &Path, args: &[&str]) -> std::process::Output {
 
 #[test]
 fn bug_report_include_link_adds_the_dump_of_a_running_instance_and_no_token() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let status = host_run(dir.path(), &["link", "status", "--create", "--json"]);
     let doc: Value = serde_json::from_slice(&status.stdout).unwrap();
     let fingerprint = doc["identity"]["fingerprint"].as_str().unwrap().to_string();
     let allow = dir.path().join("allow");
-    std::fs::write(&allow, &fingerprint).unwrap();
+    test_host::write_private(&allow, &fingerprint).unwrap();
     let sock = dir.path().join("l.sock");
     let out = host_run(
         dir.path(),
@@ -376,7 +378,7 @@ fn learned_mesh(dir: &Path, name: &str) -> (Arc<podnet::link_announce::Mesh>, Id
 #[tokio::test]
 async fn the_dump_of_an_instance_with_announce_holds_the_route_table() {
     let rig = Rig::new(Settings::default()).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (mesh, origin) = learned_mesh(dir.path(), "edge-node");
     rig.hub.attach_mesh(mesh);
     let doc = rig.dump().await.unwrap();
@@ -410,7 +412,7 @@ async fn the_dump_without_announce_says_why_the_routes_are_not_built() {
 #[tokio::test]
 async fn the_route_table_of_the_dump_is_redacted() {
     let rig = Rig::new(Settings::default()).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let hex = "ab".repeat(32);
     let (mesh, _) = learned_mesh(dir.path(), &hex);
     rig.hub.attach_mesh(mesh);

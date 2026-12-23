@@ -58,7 +58,7 @@ fn pki(dir: &std::path::Path) -> (PathBuf, PathBuf, CertificateDer<'static>) {
 
 /// The service with `password`, and the CA of its certificate.
 fn server(password: &str) -> (Server, CertificateDer<'static>, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (chain, key, ca) = pki(dir.path());
     let tls = tls_config(&chain, &key).unwrap();
     (Server::new(Password::new(password).unwrap(), tls), ca, dir)
@@ -336,12 +336,12 @@ async fn a_target_that_refuses_is_named() {
 /// code, and holds no password.
 #[test]
 fn the_password_and_the_certificate_come_from_the_environment() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (chain, key, _) = pki(dir.path());
-    let other = tempfile::tempdir().unwrap();
+    let other = test_host::private_dir().unwrap();
     let (_, other_key, _) = pki(other.path());
     let file = dir.path().join("password");
-    std::fs::write(&file, format!("{PASSWORD}\n")).unwrap();
+    test_host::write_private(&file, format!("{PASSWORD}\n")).unwrap();
     let (chain, key, other_key) = (
         chain.to_str().unwrap(),
         key.to_str().unwrap(),
@@ -427,7 +427,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -515,10 +515,10 @@ async fn a_trojan_client_reaches_a_target_through_the_service_of_a_peer() {
     let (server, client_host) = (Host::new(), Host::new());
     let (sfp, cfp) = (server.fingerprint(), client_host.fingerprint());
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let (chain, key, ca) = pki(server.dir.path());
     let password = server.path("password");
-    std::fs::write(&password, format!("{PASSWORD}\n")).unwrap();
+    test_host::write_private(&password, format!("{PASSWORD}\n")).unwrap();
     let sock = server.path("l.sock");
     let mut listen = server.command(&[
         "link",
@@ -612,7 +612,7 @@ async fn a_trojan_client_reaches_a_target_through_the_service_of_a_peer() {
 fn a_bad_setting_of_the_service_exits_before_it_listens() {
     let host = Host::new();
     let allow = host.path("allow");
-    std::fs::write(&allow, host.fingerprint()).unwrap();
+    test_host::write_private(&allow, host.fingerprint()).unwrap();
     let (chain, key, _) = pki(host.dir.path());
     let (chain, key) = (chain.to_str().unwrap(), key.to_str().unwrap());
     let cases: [Case<'_>; 3] = [

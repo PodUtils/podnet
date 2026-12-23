@@ -296,7 +296,7 @@ fn reason(changes: &[Change]) -> String {
 /// error gets a line when it is not `said` already: a WAN that lost its
 /// address gives the same one at each check.
 fn repair(plan: &Plan, watch: Option<&Watch>, why: &str, said: &mut String) {
-    super::coexist::hold(plan);
+    super::coexist::hold_now(plan);
     let routed = match watch {
         Some(w) => w.routed_flags().to_vec(),
         None => vec![true; plan.wans.len()],

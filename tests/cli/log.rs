@@ -38,7 +38,7 @@ fn the_log_holds_no_secret() {
     );
 
     // A WARP identity with a bearer token, refreshed through the closed proxy.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let path = dir.path().join("warp.json");
     let warp_token = "warp-bearer-token-0123456789abcdef";
     let device: podnet::warp::register::Device = serde_json::from_value(serde_json::json!({

@@ -5,6 +5,8 @@
 //! The child is this test binary, run with `--exact` on one test that does
 //! nothing unless `PODNET_SPOOL_CHILD` is set.
 
+mod test_host;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -19,13 +21,13 @@ fn podnet(dir: &Path, args: &[&str]) -> Command {
 }
 
 fn state(dir: &Path) -> podnet::identity::Identity {
-    std::fs::create_dir_all(dir).expect("a state directory");
+    podnet::state::make_dirs(dir).expect("a state directory");
     podnet::identity::create(dir).expect("a key")
 }
 
 #[test]
 fn a_taken_entry_survives_a_kill_before_its_consume() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let spool = dir.path().join("spool");
     let body = dir.path().join("body");
     std::fs::write(&body, b"the bytes of the entry\n").expect("a body");
@@ -157,7 +159,7 @@ fn child_receives_then_waits() {
 /// takes the entry.
 #[test]
 fn take_out_refuses_a_file_that_exists_and_keeps_the_entry() {
-    let dir = tempfile::tempdir().expect("a temp dir");
+    let dir = test_host::private_dir().expect("a temp dir");
     state(&dir.path().join("state"));
     let spool = dir.path().join("spool");
     let body = dir.path().join("body.txt");
@@ -229,7 +231,7 @@ fn take_out_refuses_a_file_that_exists_and_keeps_the_entry() {
 #[test]
 fn a_spool_directory_that_cannot_be_read_is_a_missing_input() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     state(&dir.path().join("state"));
     let missing = dir.path().join("nonexist");
     let file = dir.path().join("a-file");
@@ -336,7 +338,7 @@ fn a_spool_directory_that_cannot_be_read_is_a_missing_input() {
 /// check`; a good entry beside a corrupt one is taken.
 #[test]
 fn take_tells_a_corrupt_spool_from_an_empty_one() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     state(&dir.path().join("state"));
     // (the name, the fault of the one entry, the entries that verify, the code)
     type Spoil = fn(&Path);
@@ -433,7 +435,7 @@ type Row<'a> = (&'a [&'a str], &'a [&'a str], &'a str, u64, &'a str);
 #[test]
 fn a_queued_job_runs_at_the_next_connection_and_is_collected_by_id() {
     use std::io::{BufRead, BufReader};
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let (server, client) = (dir.path().join("server"), dir.path().join("client"));
     let queue = dir.path().join("queue");
     let q = queue.to_str().expect("a path");
@@ -485,7 +487,7 @@ fn a_queued_job_runs_at_the_next_connection_and_is_collected_by_id() {
 
     // The next connection: the runner runs each job of the queue.
     let allow = dir.path().join("allow");
-    std::fs::write(&allow, fingerprint(&client)).expect("an allow list");
+    test_host::write_private(&allow, fingerprint(&client)).expect("an allow list");
     let sock = dir.path().join("l.sock");
     let service = format!("jobs=jobs:{q}");
     let mut listen = podnet(

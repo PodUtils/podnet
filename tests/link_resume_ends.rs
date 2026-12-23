@@ -5,6 +5,8 @@
 //! a unix socket, and the target of the listener is an echo service on a
 //! unix socket.
 
+mod test_host;
+
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -82,7 +84,7 @@ fn a_resume_mismatch_is_refused_in_both_orders() {
     ];
     for (at_listener, at_dialer, code, needle) in rows {
         let row = format!("listener --resume {at_listener}, dialer --resume {at_dialer}");
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let dir = dir.path();
         let status = podnet(dir, &["link", "status", "--create", "--json"])
             .output()
@@ -90,7 +92,7 @@ fn a_resume_mismatch_is_refused_in_both_orders() {
         let doc: Value = serde_json::from_slice(&status.stdout).unwrap();
         let fp = doc["identity"]["fingerprint"].as_str().unwrap().to_string();
         let allow = dir.join("allow");
-        std::fs::write(&allow, &fp).unwrap();
+        test_host::write_private(&allow, &fp).unwrap();
         let target = dir.join("echo.sock");
         echo(&target);
         let sock = dir.join("l.sock");

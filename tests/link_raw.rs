@@ -3,6 +3,8 @@
 //! The link crosses a unix socket and the origin is a unix socket, so no
 //! test needs a loopback.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -20,7 +22,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -101,7 +103,7 @@ fn pair(serve: impl Fn(UnixStream) + Send + Sync + 'static) -> Pair {
         }
     });
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let to = format!("unix:{}", origin.display());
     let (l, _) = start(&mut server.command(&[

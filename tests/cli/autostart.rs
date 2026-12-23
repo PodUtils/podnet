@@ -9,7 +9,7 @@ use super::*;
 fn autostart_with_cron_and_with_nothing() {
     use std::os::unix::fs::PermissionsExt;
     const TOKEN: &str = "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwiLCJzIjoic2VjcmV0In0=";
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let fake = dir.path().join("bin");
     std::fs::create_dir(&fake).unwrap();
     let script = |name: &str, body: &str| {
@@ -168,7 +168,7 @@ exit 2"#,
 #[test]
 fn autostart_from_an_instance_keeps_its_secrets_and_drops_detach_options() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let state = dir.path().join("state");
     let run_dir = dir.path().join("run");
     // No systemctl and no crontab: --manual writes the entry and exits 0
@@ -422,7 +422,7 @@ fn sigterm_is_a_clean_stop() {
 #[test]
 fn service_print_unit_refuses_a_binary_in_a_cleared_directory() {
     let exe = std::path::Path::new(env!("CARGO_BIN_EXE_podnet"));
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = crate::test_host::private_dir().unwrap();
     let run = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let place = |dir: &std::path::Path| {
         let copy = dir.join("podnet");

@@ -26,7 +26,7 @@ const QUIET: Duration = Duration::from_secs(3);
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -69,7 +69,7 @@ async fn quiet(door: &mut link::Door) -> Accepted {
 
 #[test]
 fn the_allow_list_feeds_the_client_keys_in_each_form() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -95,7 +95,7 @@ fn the_allow_list_feeds_the_client_keys_in_each_form() {
 
 #[test]
 fn the_carrier_is_a_stream_and_says_why_a_host_cannot_use_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let carrier = link_ws::carrier(&me, &AllowList::default());
     assert_eq!(carrier.name(), "ws");
@@ -129,7 +129,7 @@ fn the_registry_row_has_no_key_and_refuses_a_dial() {
 
 #[tokio::test]
 async fn a_dial_address_with_no_key_exits_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let carrier = link_ws::carrier(&me, &AllowList::default());
     let e = link_ws::dial(
@@ -177,7 +177,7 @@ fn a_refused_key_maps_to_77_and_a_denied_socket_does_not() {
 
 #[test]
 fn the_dial_of_the_cli_with_no_key_in_the_address_exits_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = podnet(
         dir.path(),
         "state",
@@ -197,7 +197,7 @@ fn the_dial_of_the_cli_with_no_key_in_the_address_exits_64() {
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     let me = install(dir.path(), "cli-me");
     let file = dir.path().join("allow");
-    std::fs::write(&file, format!("{}\n", me.fingerprint())).unwrap();
+    test_host::write_private(&file, format!("{}\n", me.fingerprint())).unwrap();
     let out = podnet(
         dir.path(),
         "cli-me",
@@ -241,7 +241,7 @@ async fn echo(link: &link::Link, far: &link::Link, msg: &[u8]) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_link_crosses_ws_and_each_end_learns_the_key_of_the_other() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let listening = link_ws::carrier(&b, &list_of(&[&a]));
     let dialing = link_ws::carrier(&a, &AllowList::default());
@@ -261,7 +261,7 @@ async fn a_link_crosses_ws_and_each_end_learns_the_key_of_the_other() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_dialer_that_the_listener_does_not_allow_exits_77_and_the_door_stays_open() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -289,7 +289,7 @@ async fn a_dialer_that_the_listener_does_not_allow_exits_77_and_the_door_stays_o
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listener_with_another_key_than_the_pinned_one_exits_77() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -318,7 +318,7 @@ async fn a_listener_with_another_key_than_the_pinned_one_exits_77() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listener_that_the_dialer_list_does_not_hold_exits_77() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -336,7 +336,7 @@ async fn a_listener_that_the_dialer_list_does_not_hold_exits_77() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_of_the_client_keys_applies_to_the_next_handshake() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let listening = link_ws::carrier(&b, &AllowList::default());
     let mut door = link_ws::listen(&listening, "127.0.0.1:0").await.unwrap();
@@ -353,7 +353,7 @@ async fn a_change_of_the_client_keys_applies_to_the_next_handshake() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_that_speaks_no_tls_is_not_a_link() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let b = install(dir.path(), "b");
     let listening = link_ws::carrier(&b, &AllowList::default());
     let mut door = link_ws::listen(&listening, "127.0.0.1:0").await.unwrap();
@@ -388,14 +388,14 @@ impl Drop for Listener2 {
 fn write_allow(dir: &Path, name: &str, keys: &[&Identity]) -> PathBuf {
     let file = dir.join(name);
     let text: Vec<String> = keys.iter().map(|k| k.fingerprint()).collect();
-    std::fs::write(&file, text.join("\n") + "\n").unwrap();
+    test_host::write_private(&file, text.join("\n") + "\n").unwrap();
     file
 }
 
 #[test]
 fn link_dial_check_meets_link_listen_over_ws_and_a_stranger_exits_77() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),

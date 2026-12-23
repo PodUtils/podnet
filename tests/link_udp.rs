@@ -52,7 +52,7 @@ fn nodelay() -> Tune {
 
 #[test]
 fn the_carrier_is_a_stream_and_kcp_has_the_settings_of_the_query() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = link_peer::install(dir.path(), "me");
     let carrier = link_udp::carrier(&me, &AllowList::default(), &Tune::default());
     assert_eq!(carrier.name(), "udp");
@@ -85,7 +85,7 @@ async fn a_dial_address_with_no_key_exits_64() {
 
 #[test]
 fn the_query_keys_of_udp_are_checked_before_a_socket_opens() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let run = |address: &str, carrier: &str| {
         link_peer::podnet(
             dir.path(),
@@ -124,7 +124,7 @@ fn the_query_keys_of_udp_are_checked_before_a_socket_opens() {
 /// The two ends of the carrier of podnet with `tune` over a memory pair
 /// with `faults` in each direction, and the shims.
 async fn ends(faults: Faults, tune: &Tune) -> (BoxIo, BoxIo, Arc<Lossy<MemoryDatagrams>>) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (
         link_peer::install(dir.path(), "a"),
         link_peer::install(dir.path(), "b"),

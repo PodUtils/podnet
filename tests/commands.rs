@@ -15,7 +15,7 @@ struct Env {
 impl Env {
     fn new() -> Self {
         Env {
-            tmp: tempfile::tempdir().unwrap(),
+            tmp: test_host::private_dir().unwrap(),
         }
     }
 
@@ -118,7 +118,7 @@ fn net_demo_ends_with_success() {
 fn autostart_run_starts_the_recorded_command() {
     let env = Env::new();
     let dir = env.path("autostart");
-    std::fs::create_dir_all(&dir).unwrap();
+    podnet::state::make_dirs(&dir).unwrap();
     // The entry runs `podnet bug-report` with one variable of its env file:
     // the report names the variable, so the arguments and the env file
     // both reached the new process.
@@ -145,7 +145,7 @@ fn autostart_run_starts_the_recorded_command() {
 fn autostart_run_defaults_to_the_state_dir() {
     let env = Env::new();
     let dir = env.path("state").join("podnet").join("autostart");
-    std::fs::create_dir_all(&dir).unwrap();
+    podnet::state::make_dirs(&dir).unwrap();
     std::fs::write(dir.join("web.args"), r#"["bug-report"]"#).unwrap();
     std::fs::write(dir.join("web.env"), "PODNET_AUTOSTART_PROBE=1\n").unwrap();
     let out = text(&env.run(&["autostart", "run", "web"]));
@@ -257,7 +257,7 @@ fn warp_env_unix_gives_the_socket_proxy() {
         state: "ready".into(),
         ..Default::default()
     };
-    std::fs::create_dir_all(&run).unwrap();
+    podnet::state::make_dirs(&run).unwrap();
     podnet::instances::write(&run, &record).unwrap();
     let _alive =
         podnet::instances::lock(&podnet::instances::paths(&run, "warp").unwrap().lock).unwrap();
@@ -385,11 +385,11 @@ fn warp_nc_finds_warp_up_of_another_state_directory() {
     // The socket of a warp up with another state directory. Only the
     // pointer file in the runtime directory names it.
     let other = env.path("other-run");
-    std::fs::create_dir_all(&other).unwrap();
+    podnet::state::make_dirs(&other).unwrap();
     let socket = other.join("warp.sock");
     let stand_in = socks_stand_in(&socket);
     let pointer_dir = env.path("runtime").join("podnet");
-    std::fs::create_dir_all(&pointer_dir).unwrap();
+    podnet::state::make_dirs(&pointer_dir).unwrap();
     let pointer = serde_json::json!({"socket": socket, "state_dir": env.path("other")});
     let file = pointer_dir.join("warp-up.json");
     std::fs::write(&file, pointer.to_string()).unwrap();
@@ -610,7 +610,7 @@ impl Drop for Server {
 
 fn local_server(env: &Env) -> Server {
     use std::io::BufRead;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     std::fs::write(dir.path().join("a.txt"), "alpha").unwrap();
     let mut child = env
         .cmd(&["serve", "--dir", dir.path().to_str().unwrap()])

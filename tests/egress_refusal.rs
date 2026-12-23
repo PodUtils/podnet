@@ -200,7 +200,7 @@ struct Host {
 
 impl Host {
     fn new() -> Host {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let policy = policy_file(dir.path());
         Host { dir, policy }
     }
@@ -270,7 +270,7 @@ fn pair(services: &[&str]) -> Pair {
     let (server, client) = (Host::new(), Host::new());
     let (sfp, cfp) = (server.fingerprint(), client.fingerprint());
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let mut args = vec![
         "link".to_string(),
@@ -393,7 +393,7 @@ fn the_link_http_service_refuses_a_connect() {
 #[test]
 fn the_e2e_near_end_refuses_before_a_connect() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let policy = policy_file(dir.path());
     let (_data, data_port) = listener();
     let (_control, control_port) = listener();
@@ -432,7 +432,7 @@ fn the_e2e_near_end_refuses_before_a_connect() {
 #[test]
 fn a_refusal_gives_the_step_of_the_policy_in_each_command() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let policy = dir.path().join("pol.json");
     std::fs::write(
         &policy,

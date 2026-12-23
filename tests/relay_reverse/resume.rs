@@ -39,7 +39,7 @@ pub(crate) fn pseudo_random(len: usize, seed: u32) -> Vec<u8> {
 
 /// A pair of the fake relay `url` in a new directory.
 pub(crate) fn pair_of(url: &str) -> (tempfile::TempDir, podnet::relay_reverse::Pair) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let expires = ms_from_now(Duration::from_secs(3600));
     write_pair(dir.path(), NAME, url, expires, "");
     let pair = load(dir.path(), Some(NAME)).unwrap();

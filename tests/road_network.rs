@@ -121,7 +121,7 @@ fn files(dir: &tempfile::TempDir, secret: &str) -> (String, String) {
     let ca = dir.path().join("ca.pem");
     std::fs::write(&ca, stand::ca_pem()).unwrap();
     let file = dir.path().join("secret");
-    std::fs::write(&file, format!("{secret}\n")).unwrap();
+    test_host::write_private(&file, format!("{secret}\n")).unwrap();
     // A key file of Shadowsocks must be private (T-641).
     let private = std::os::unix::fs::PermissionsExt::from_mode(0o600);
     std::fs::set_permissions(&file, private).unwrap();

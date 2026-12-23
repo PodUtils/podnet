@@ -6,6 +6,8 @@
 //! smaller than the base. The apply gives the new manifest and the new
 //! bytes, and a delta that names another base is refused.
 
+mod test_host;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -19,7 +21,7 @@ fn podnet(dir: &Path, args: &[&str]) -> Command {
 }
 
 fn key(dir: &Path) -> podnet::identity::Identity {
-    std::fs::create_dir_all(dir).expect("a state directory");
+    podnet::state::make_dirs(dir).expect("a state directory");
     podnet::identity::create(dir).expect("a key")
 }
 
@@ -44,7 +46,7 @@ fn bytes_of(dir: &Path) -> u64 {
 
 #[test]
 fn a_delta_applies_on_the_host_of_its_base_and_carries_only_the_change() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let key_dir = dir.path().join("key");
     let me = key(&key_dir);
     let key = key_dir.to_str().expect("a path").to_string();
@@ -190,7 +192,7 @@ fn a_delta_applies_on_the_host_of_its_base_and_carries_only_the_change() {
 
 #[test]
 fn a_delta_of_another_base_is_refused_by_name() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let key_dir = dir.path().join("key");
     let _ = key(&key_dir);
     let key = key_dir.to_str().expect("a path").to_string();
@@ -252,7 +254,7 @@ fn a_delta_of_another_base_is_refused_by_name() {
 /// each file under it at DEST/PATH; a link in it is refused with exit 65.
 #[test]
 fn a_directory_source_gives_each_file_under_it() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let key_dir = dir.path().join("key");
     key(&key_dir);
     let site = dir.path().join("site");

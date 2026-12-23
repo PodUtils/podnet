@@ -96,7 +96,7 @@ struct Node {
 
 fn node(dir: &Path, name: &str) -> Node {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     let id = Arc::new(identity::create(&sub).unwrap());
     let mesh = Mesh::new(id.clone(), vec!["echo".into()], announce::now_ms());
     Node {

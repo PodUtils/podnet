@@ -19,7 +19,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -92,7 +92,7 @@ fn pair() -> Pair {
     let (server, client) = (Host::new(), Host::new());
     let (sfp, cfp) = (server.fingerprint(), client.fingerprint());
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let (l, line) = start(&mut server.command(&[
         "link",
@@ -451,7 +451,7 @@ fn a_peer_that_is_not_on_the_allow_list_gets_77_before_the_service() {
 fn the_service_socks5_takes_no_target() {
     let host = Host::new();
     let allow = host.path("allow");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let out = host.run(&[
         "link",
         "listen",

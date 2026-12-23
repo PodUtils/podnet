@@ -226,7 +226,7 @@ async fn derp_each_session_ends_with_its_code() {
 
 #[test]
 fn derp_the_command_line_refuses_each_bad_value() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     // The ticket of a node of the stand-in, as a client gets it.
     let ticket = pod_derp::Ticket {
         node: Identity::from_seed(&[7; 32]).public(),

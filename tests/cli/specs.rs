@@ -9,7 +9,7 @@ use super::*;
 /// --network` 64. Before, each consumer took `[::1` as a host.
 #[test]
 fn a_proxy_host_with_a_bad_bracket_is_refused_by_each_consumer() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     // (the spec, the words of the fault)
     let specs = [
         ("socks5://[::1", "unterminated ["),

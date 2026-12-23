@@ -38,7 +38,7 @@ const QUIET: Duration = Duration::from_secs(5);
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -135,7 +135,7 @@ fn check_key_line(
 async fn an_unpinned_key_gives_one_line_with_the_key_once() {
     test_host::need_loopback!();
     for carrier in CARRIERS {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let (a, b, c) = (
             install(dir.path(), "a"),
             install(dir.path(), "b"),
@@ -199,7 +199,7 @@ async fn an_unpinned_key_gives_one_line_with_the_key_once() {
 fn dial_cli(dir: &Path, carrier: &str, address: &str, key: &str, more: &[&str]) -> Output {
     let state = dir.join("state");
     if !state.exists() {
-        std::fs::create_dir(&state).unwrap();
+        podnet::state::make_dirs(&state).unwrap();
         identity::create(&state).unwrap();
     }
     let mut args = vec![
@@ -230,7 +230,7 @@ fn stderr_of(out: &Output) -> String {
 /// `dns` hop on each carrier; a pin of `--resolve` reaches `quic` and `udp`.
 #[test]
 fn a_name_that_does_not_resolve_exits_68_on_each_carrier() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let key = "A7OKQ32B-RNBOILBZ-UTODXLQ3-XJHBYTNZ-QMULS3RJ";
     for carrier in CARRIERS {
         let address = address_of(carrier, key, "nohost.invalid:19099");
@@ -280,7 +280,7 @@ fn closed_udp_port() -> u16 {
 #[test]
 fn a_closed_port_exits_69_at_once_on_the_udp_carriers() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let key = "A7OKQ32B-RNBOILBZ-UTODXLQ3-XJHBYTNZ-QMULS3RJ";
     let netns = Command::new("unshare")
         .args(["-rn", "true"])
@@ -309,7 +309,7 @@ fn a_closed_port_exits_69_at_once_on_the_udp_carriers() {
                     .env("NO_PROXY", "*")
                     .env_remove("RUST_LOG");
                 if !state.exists() {
-                    std::fs::create_dir(&state).unwrap();
+                    podnet::state::make_dirs(&state).unwrap();
                     identity::create(&state).unwrap();
                 }
                 cmd.output().unwrap()

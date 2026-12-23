@@ -40,7 +40,12 @@ pub fn default_inbound_dir() -> PathBuf {
 pub fn private_dir(dir: &std::path::Path) -> Result<()> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
+        // T-944: not with the umask: a parent that the group can write lets
+        // the group put another directory in the place of `dir`.
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)
             .with_context(|| format!("making the directory {}", parent.display()))?;
     }
     match std::fs::DirBuilder::new().mode(0o700).create(dir) {
@@ -611,8 +616,10 @@ mod tests {
         let base = tempfile::tempdir().unwrap();
         let new = base.path().join("a/inbound");
         private_dir(&new).unwrap();
-        let mode = std::fs::metadata(&new).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o700);
+        for made in [new.as_path(), new.parent().unwrap()] {
+            let mode = std::fs::metadata(made).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "{}", made.display());
+        }
         private_dir(&new).unwrap();
 
         let open = base.path().join("open");

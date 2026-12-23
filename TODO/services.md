@@ -2966,7 +2966,7 @@ A code of 2 words and one of 8 words go from a sender to a receiver at the stand
 2026-11-14, commit 6034277. `src/cli/cmd/transfer.rs` (`--words N`, default 3), `docs/transfer.md`, the llms files.
 `cargo test --test cli -- transfer::send_words_sets_the_length_of_the_code`: passed (a code of 2 words and one of 8
 words, each with its text at the receiver; `--words 0`, `1` and `9` exit 64 with no nameplate). Plant: with the line
-that sets `Config::words` replaced by `let _ = args.words;`, the test failed (`tests/cli/transfer.rs:270`, a code of 3
+that sets `Config::words` replaced by `let _ = args.words;`, the test failed (`tests/cli/transfer.rs:279`, a code of 3
 words). `cargo test --test cli -- transfer::`: 6 passed. `sh scripts/agent/check.sh notest`: each step 0.
 
 CI: ci 43560703081 (with the step "Interop with the Python magic-wormhole": 7 passed, none skipped), deny 43560707016, secrets 43560710399 and live 43560713372 on c72c604 passed (GitHub #551).
@@ -7427,6 +7427,8 @@ cargo test --lib route_kernel_left_rules
 - `coexist::hold`: a router holds an abstract unix socket for its block until it ends. Such a name belongs to the network
   namespace, and the kernel frees it after a SIGKILL. A start does not touch a block whose lock is held.
 - The deletes start at the rule of the aggregate and go on after an error.
+- A router at the same first priority holds the same lock: the second start prints the same line as for another
+  priority, and goes on (T-943 has the refusal).
 - Limit: a router of v0.4.0-beta.28 or before holds no lock. Stop it before the start of a newer one.
 - Limit: when the marks, the tables or the number of the WANs changed too, the block does not agree, and it stays.
 - Tests: `route_kernel_left_rules_in_a_namespace` in `src/router/kernel/down_tests.rs` (a live and a killed router, also
@@ -8899,4 +8901,306 @@ of the first router. The stop of one router deletes them for both.
 
 ```sh
 cargo test --lib route_kernel_left_rules
+```
+
+# T-944: podnet route: with a umask of 0002, a new state_dir is writable by the group, and podnet then refuses it
+
+**Source:** the trial of T-915 to T-920 with more than one umask, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+A router with a `state_dir` that is not there makes it with the umask. With the umask 0002, the directory gets the mode
+0775. The write of `router-usage.json` then fails: "other users can write the directory (mode 0775)". The usage of a
+door with a quota is lost at each restart. The crash log and the cache of the Tor bridges make the state directory in
+the same way.
+
+## Premise
+
+- Run: `route` with a new `state_dir` and a door with a quota. With 0002, no usage file and the warning. With 0077, the
+  usage file is there.
+
+## Approach
+
+Make each directory of the state with one function that gives the mode 0700.
+
+## Prove
+
+```sh
+cargo test --lib the_umask_does_not_change_what_podnet_makes
+```
+
+## Done
+
+2026-12-23, this commit.
+
+- `make_dirs` in `crates/podnet-core/src/state.rs` makes a directory and its missing parents with the mode 0700.
+  `prepare`, `check_file_writable`, the `state_dir` of a router, the crash log and the Tor cache use it. A directory
+  that is there keeps its mode, and the refusal stays.
+- `private_dir` in `crates/podnet-netns/src/listen.rs` makes the missing parents of an inbound directory with 0700.
+- Read: each file that podnet checks later has an explicit mode from its first byte (`state::replace_file`,
+  `write_private` of `pod-warp`, the store of `pod-relay`, `OpenOptions::mode`).
+- `pod_core::files::make_dirs` is not used: it refuses a missing parent in a directory of another user that is not
+  root. In a user namespace, the root of the host has the uid 65534, and a `state_dir` that works now would fail.
+- The fixtures of the integration tests use `test_host::private_dir` (0700) and `test_host::write_private` (0600), so they
+  pass with 0002 and 077.
+- Tests: `podnet_accepts_what_it_made_with_each_umask` in `tests/router_config.rs` runs the binary with 0002, 0022 and
+  0077 (`link`, `route`, `--detach`, `ps`, `stop`) and reads the mode of each file and directory.
+  `the_umask_does_not_change_what_podnet_makes` in `src/router/control/tests.rs` does the same for the guest wire, the
+  crash log and the Tor cache. The umask is set in the children only.
+
+# T-945: the claim of a unix socket: a socket name with a newline forges a line of /proc/net/unix, and a relative name counts in one check only
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`/proc/net/unix` prints the name of a socket with no escape. An abstract name needs no permission, so each program of
+the network namespace can forge a line with a newline in its name. A stale wire or control file then reads as in use,
+and the start exits 69. The program gets nothing more: this is a denial of service.
+
+`crates/podnet-core/src/net/claim.rs` skips a relative name, and `src/router/life/check.rs` counts it as a doubt. So
+`--check-bind` can say busy where the start works.
+
+## Premise
+
+- Read, not run: `parse_line` in `crates/podnet-core/src/net/unix_table.rs`, `bound_with_no_listen` and `served`.
+
+## Approach
+
+1. Read the sockets with `NETLINK_SOCK_DIAG` and `UDIAG_SHOW_VFS`, and compare the device and the inode of the file.
+2. Use this one function in the start and in `--check-bind`. Keep `/proc/net/unix` for a host with no socket diag.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib net::
+```
+
+# T-946: the claim of a unix socket: three starts at one time on a stale path can leave a live socket at a .pnc- name
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`remove_probed` moves the file aside to a `.pnc-*` name, and puts it back when it is not the file that it probed. With
+three starts at one time there are two windows: the path is empty for a moment, and a third start can bind there. The
+socket of the second start then stays at its `.pnc-*` name, where no client finds it. `--check-bind` does not know the
+name `.pnc-*` as a staging name of podnet.
+
+## Premise
+
+- Read, not run: `remove_probed` in `crates/podnet-core/src/net/claim.rs` and `served` in `src/router/life/check.rs`.
+
+## Approach
+
+1. Hold a lock of the directory (or of a file beside the path) from the probe to the bind, so that one start claims at
+   one time.
+2. Add the name `.pnc-*` to the staging names of `--check-bind`.
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib net::claim
+```
+
+# T-947: one shared claim of a unix socket path: podnet-netns has a copy that reads no /proc/net/unix and removes by name
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`claim_unix_path` in `crates/podnet-netns/src/listen.rs` is a third copy of the rule, beside `net::claim` of
+`podnet-core` and `pod_core::files::socket_answers`. It takes a socket that is bound and does not listen yet for a
+stale file, and it removes the file by its name: of two starts, the second one can remove the socket of the first one.
+
+## Premise
+
+- Read, not run: `claim_unix_path` and `in_use` in `crates/podnet-netns/src/listen.rs`.
+
+## Approach
+
+1. Ask podcrates for one claim in `pod-core` with the rules of T-918 (COORD-198).
+2. Take it in `podnet-core` and in `podnet-netns`, and delete the two copies.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib listen::
+```
+
+# T-948: podnet route, kernel mode: each program of the network namespace can take the name of the lock of the rules
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The lock of a block of rules is an abstract unix socket with a known name. A program of the same network namespace, of
+each user, can bind the name first. The rules of a killed router then stay, and the start says that another router
+runs. The line is false.
+
+## Premise
+
+- Read, not run: `lock_name`, `lock` and `remove_left_rules` in `src/router/kernel/coexist.rs`.
+
+## Approach
+
+1. Use an abstract `SOCK_STREAM` socket that listens. The start connects to a held name and reads `SO_PEERCRED`.
+2. Count the lock only when its user is root or the user of this router. Else delete the block and name the pid.
+
+## Prove
+
+```sh
+cargo test --lib route_kernel_left_rules
+```
+
+# T-949: podnet route, kernel mode: each check reads all the routes of the host one time for each WAN
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`failover::present` dumps the routes of the host for the table of each WAN, in each round of the probe and in each check
+of the keeper. A host with a full BGP table and some WANs reads the same dump again and again.
+
+## Premise
+
+- Read, not run: `present` in `src/router/kernel/failover.rs` and `read_default` in `src/router/kernel/read.rs`.
+
+## Approach
+
+1. Make one dump for each round, and read the table of each WAN from it.
+2. Or ask the kernel for one table (`RTA_TABLE` with `NETLINK_GET_STRICT_CHK`), with the full dump as the second path.
+
+## Prove
+
+```sh
+cargo test --lib route_kernel_first_wan_fails
+```
+
+# T-950: podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once
+
+**Source:** the review of T-918 to T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The keeper hears the changes of the links, the routes and the rules. It does not hear a change of an address. When a WAN
+loses its address with no `health` section, the router sees it at the next check, up to 10 s later.
+
+## Premise
+
+- Read, not run: the groups of the netlink socket in `src/router/kernel/keep.rs`.
+
+## Approach
+
+1. Subscribe to `RTMGRP_IPV4_IFADDR`.
+2. Take `RTM_NEWADDR` and `RTM_DELADDR` on the ifindex of a WAN as a change of its link.
+
+## Prove
+
+```sh
+cargo test --lib route_kernel_first_wan_fails
+```
+
+# T-951: podnet link dial --listen unix:PATH deletes the file at PATH, also a live socket or a file of the user
+
+**Source:** the search of T-944, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The SOCKS5 door of a link removes the file at its unix path before the bind, with no look at the file. A regular file
+or the socket of another process goes away with no line. The socket then has the mode of the umask: with 0002, each
+user of the group can use the door.
+
+## Premise
+
+- Read, not run: `run` in `src/cli/cmd/link/door.rs`.
+
+## Approach
+
+1. Use `claim_socket_path` of `podnet-core`: a live socket exits 69, and a file of another kind 64.
+2. Bind with `podnet_netns::listen::bind_private` (mode 0600).
+
+## Prove
+
+```sh
+cargo test --test link_door
+```
+
+## Done
+
+2026-12-23, this commit.
+
+- `src/cli/cmd/link/door.rs` uses `claim_socket_path` and `bind_private`. Only a stale socket goes away, and the socket
+  has the mode 0600.
+- Test: `a_unix_door_removes_only_a_stale_socket` in `tests/link_door.rs`: a file, a live socket, a stale socket and a
+  free path.
+
+# T-952: The error line of a name that does not resolve has 304 bytes on a host with no route
+
+**Source:** the test `error_words` in a network namespace with loopback only, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet connect wss://nowhere.invalid/__podnet/ws` on a host with no route gives a first line of 304 bytes. The limit is
+less than 300 (T-522). The line has the target two times and the text of the system resolver and of DNS over HTTPS.
+
+## Premise
+
+- Run in `unshare -rn` with `lo` up: `each_error_line_names_its_cause_once_and_says_what_to_do` fails on the row
+  "connect, a name that does not resolve" only. With a network, the row passes.
+
+## Approach
+
+1. Give the line of `pod-dns` the bytes that are left after the words of podnet before it.
+2. Run the test also in the CI job with no network.
+
+## Prove
+
+```sh
+unshare -rn sh -c 'ip link set lo up; cargo test --offline --test error_words'
 ```

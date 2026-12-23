@@ -57,7 +57,7 @@ async fn peer() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
 /// A password file in a directory of its own.
 fn password_file(dir: &tempfile::TempDir) -> String {
     let path = dir.path().join("turn-password");
-    std::fs::write(&path, format!("{}\n", mock::PASSWORD)).unwrap();
+    test_host::write_private(&path, format!("{}\n", mock::PASSWORD)).unwrap();
     path.to_str().unwrap().to_string()
 }
 

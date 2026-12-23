@@ -4,6 +4,8 @@
 //! never through a pipe. The help table comes from the one constant of
 //! `podnet_core::exit::CONTRACT`.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Stdio};
@@ -29,14 +31,14 @@ fn stderr(out: &std::process::Output) -> String {
 
 #[test]
 fn exit_64_is_a_bad_command_line() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = podnet(&["tunel"], dir.path(), &[]);
     assert_eq!(out.status.code(), Some(exit::USAGE), "{}", stderr(&out));
 }
 
 #[test]
 fn exit_66_is_a_missing_allow_list() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let missing = dir.path().join("absent.txt");
     let socket = dir.path().join("listen.sock");
     let out = podnet(
@@ -60,7 +62,7 @@ fn exit_66_is_a_missing_allow_list() {
 /// line names the file and `podnet warp register`.
 #[test]
 fn exit_66_is_a_missing_warp_identity() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let given = dir.path().join("absent").join("nonexist.json");
     let given = given.to_str().unwrap();
     let default = dir.path().join("warp.json");
@@ -88,7 +90,7 @@ fn exit_66_is_a_missing_warp_identity() {
 
 #[test]
 fn exit_69_is_a_listener_that_is_not_available() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = podnet(&["relay", "connect", "nosuchpair"], dir.path(), &[]);
     assert_eq!(
         out.status.code(),
@@ -100,7 +102,7 @@ fn exit_69_is_a_listener_that_is_not_available() {
 
 #[test]
 fn exit_71_is_a_key_file_with_a_wide_mode() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let key = dir.path().join("link-identity.key");
     std::fs::write(&key, b"not a key").unwrap();
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -113,11 +115,11 @@ fn exit_71_is_a_key_file_with_a_wide_mode() {
 /// the dialer opens a stream.
 #[test]
 fn exit_77_is_a_peer_that_the_allow_list_does_not_admit() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let state = dir.path().join("state");
-    std::fs::create_dir_all(&state).unwrap();
+    podnet::state::make_dirs(&state).unwrap();
     let allow = dir.path().join("allow.txt");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     std::fs::set_permissions(&allow, std::fs::Permissions::from_mode(0o644)).unwrap();
     let socket = dir.path().join("listen.sock");
     let mut listener = Command::new(env!("CARGO_BIN_EXE_podnet"))
@@ -161,7 +163,7 @@ fn exit_77_is_a_peer_that_the_allow_list_does_not_admit() {
 
 #[test]
 fn exit_78_is_a_configuration_with_a_listener() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let config = dir.path().join("node.json");
     std::fs::write(
         &config,
@@ -240,7 +242,7 @@ fn the_help_holds_the_table_of_the_one_constant() {
 /// answers: no leg and no request can work.
 #[test]
 fn a_failed_check_exits_with_a_code_whose_row_names_the_command() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let man = podnet(&["man", "exit-status", "--json"], dir.path(), &[]);
     assert_eq!(man.status.code(), Some(0), "{}", stderr(&man));
     let man: serde_json::Value = serde_json::from_slice(&man.stdout).expect("the manual is JSON");
@@ -295,7 +297,7 @@ fn a_failed_check_exits_with_a_code_whose_row_names_the_command() {
 /// that takes the name of an instance or of an autostart entry.
 #[test]
 fn exit_69_is_an_unknown_name() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let name = "nosuchname";
     let mut faults = Vec::new();
     for args in [

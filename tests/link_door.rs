@@ -22,7 +22,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -95,7 +95,7 @@ fn pair() -> Pair {
     let (server, client) = (Host::new(), Host::new());
     let (sfp, cfp) = (server.fingerprint(), client.fingerprint());
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let (l, line) = start(&mut server.command(&[
         "link",
@@ -303,6 +303,71 @@ fn a_udp_datagram_goes_through_the_local_door_to_an_echo_and_back() {
     assert_eq!(u16::from_be_bytes([buf[8], buf[9]]), origin);
     assert_eq!(&buf[10..n], b"ping over the link");
     drop(control);
+}
+
+/// T-951: the door takes a path that is free or has a stale socket. A file of
+/// the user (64) and the socket of another process (69) stay.
+#[test]
+fn a_unix_door_removes_only_a_stale_socket() {
+    use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
+    use std::os::unix::net::UnixListener;
+    let p = pair();
+    let live = UnixListener::bind(p.client.path("live")).unwrap();
+    drop(UnixListener::bind(p.client.path("stale")).unwrap());
+    std::fs::write(p.client.path("file"), "keep").unwrap();
+    for (name, code) in [
+        ("file", Some(64)),
+        ("live", Some(69)),
+        ("stale", None),
+        ("free", None),
+    ] {
+        let path = p.client.path(name);
+        let listen = format!("unix:{}", path.display());
+        let sock = p.server.path("l.sock");
+        let mut door = p.client.command(&[
+            "link",
+            "dial",
+            sock.to_str().unwrap(),
+            "--peer",
+            &p.server_fp,
+            "--service",
+            "socks5",
+            "--listen",
+            &listen,
+        ]);
+        if let Some(code) = code {
+            // A door that starts does not end: a limit, then a kill.
+            let mut door = Proc(door.stderr(Stdio::piped()).spawn().unwrap());
+            let limit = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let status = loop {
+                match door.0.try_wait().unwrap() {
+                    None if std::time::Instant::now() < limit => {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                    status => break status,
+                }
+            };
+            let _ = door.0.kill();
+            let mut err = String::new();
+            let _ = door.0.stderr.take().unwrap().read_to_string(&mut err);
+            let status = status.unwrap_or_else(|| panic!("{name}: the door runs: {err}"));
+            assert_eq!(status.code(), Some(code), "{name}: {err}");
+            assert!(err.contains(&listen), "{name}: {err}");
+            continue;
+        }
+        let (_door, line) = start(&mut door);
+        assert!(line.contains(&listen), "{name}: {line}");
+        let meta = std::fs::symlink_metadata(&path).unwrap();
+        assert!(meta.file_type().is_socket(), "{name}");
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600, "{name}");
+        std::os::unix::net::UnixStream::connect(&path).expect(name);
+    }
+    assert_eq!(
+        std::fs::read_to_string(p.client.path("file")).unwrap(),
+        "keep"
+    );
+    live.set_nonblocking(true).unwrap();
+    std::os::unix::net::UnixStream::connect(p.client.path("live")).expect("the live socket");
 }
 
 #[test]

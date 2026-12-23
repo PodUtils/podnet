@@ -75,7 +75,7 @@ async fn refused(path: &Path, route: &str, body: Value) -> u16 {
 #[tokio::test]
 async fn door_add_remove() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let router = Arc::new(Router::up(&parse(FILE).unwrap()).await.unwrap());
     router.open_doors(false).await.unwrap();
     let path = dir.path().join("r.ctl");
@@ -194,7 +194,7 @@ async fn door_add_remove() {
 #[tokio::test]
 async fn network_add_remove() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let router = Arc::new(Router::up(&parse(FILE).unwrap()).await.unwrap());
     router.open_doors(false).await.unwrap();
     let path = dir.path().join("r.ctl");
@@ -302,7 +302,7 @@ async fn network_add_remove() {
 #[test]
 fn route_control_flags_add_and_remove() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let ctl = dir.path().join("r.ctl");
     let file = dir.path().join("r.yml");
     std::fs::write(&file, format!("{FILE}control: unix:{}\n", ctl.display())).unwrap();
@@ -409,7 +409,7 @@ fn route_control_flags_add_and_remove() {
 #[test]
 fn route_detach_json_prints_the_document() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let file = dir.path().join("r.yml");
     std::fs::write(&file, FILE).unwrap();
     let bin = env!("CARGO_BIN_EXE_podnet");

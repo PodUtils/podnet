@@ -114,7 +114,7 @@ fn fake_ssh_relay() -> String {
 fn doctor_ssh_relay_row_is_unknown_without_a_relay() {
     test_host::need_loopback!();
     let (_held, port) = dead_port();
-    let run = tempfile::tempdir().unwrap();
+    let run = test_host::private_dir().unwrap();
     let (_, doc, all) = doctor_with_env(port, &["--quick", "--timeout", "1"], run.path());
     assert_eq!(doc["ssh_relay"]["verdict"], "unknown", "{all}");
     assert_eq!(doc["ssh_relay"]["detail"], "no SSH relay is given", "{all}");
@@ -125,7 +125,7 @@ fn doctor_ssh_relay_row_is_unknown_without_a_relay() {
 fn doctor_ssh_relay_row_probes_the_relay_of_the_flags() {
     test_host::need_loopback!();
     let (_held, port) = dead_port();
-    let run = tempfile::tempdir().unwrap();
+    let run = test_host::private_dir().unwrap();
     let address = fake_ssh_relay();
     let (_, doc, all) = doctor_via(
         &creds_proxy(port),
@@ -248,7 +248,7 @@ fn relay_proxy(
 /// The doctor with the SSH relay flags `extra`, through the process proxy
 /// `via`. Gives the row `ssh_relay` and all the output.
 fn ssh_relay_row(via: &str, extra: &[&str], env: &[(&str, &str)]) -> (serde_json::Value, String) {
-    let run = tempfile::tempdir().unwrap();
+    let run = test_host::private_dir().unwrap();
     let mut args = vec!["--quick", "--timeout", "2"];
     args.extend_from_slice(extra);
     let (_, doc, all) = doctor_via(via, &args, run.path(), env);
@@ -300,7 +300,7 @@ fn doctor_ssh_relay_row_dials_through_the_proxy() {
 fn doctor_ssh_relay_row_uses_the_proxy_of_the_environment() {
     test_host::need_loopback!();
     let (proxy_address, seen) = relay_proxy(fake_ssh_relay(), None);
-    let run = tempfile::tempdir().unwrap();
+    let run = test_host::private_dir().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
     cmd.env("PODNET_RUN_DIR", run.path())
         .env("PODNET_EDGE", "192.0.2.1:7844")

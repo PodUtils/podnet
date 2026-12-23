@@ -51,7 +51,7 @@ fn write_pair(dir: &Path, name: &str, url: &str, expires: u64, stop_token: &str)
         "connect_token": CONNECT_TOKEN, "stop_token": stop_token, "expires": expires,
     });
     let path = dir.join(format!("pair-{name}.json"));
-    std::fs::write(&path, doc.to_string()).unwrap();
+    test_host::write_private(&path, doc.to_string()).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
@@ -104,7 +104,7 @@ async fn a_node_takes_the_next_pair_at_the_expiry() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
     let target = Target::parse(&echo().await).unwrap();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let soon = ms_from_now(Duration::from_secs(3));
     write_pair(dir.path(), NAME, &url, soon, "");
     let ending = load(dir.path(), Some(NAME)).unwrap();
@@ -134,7 +134,7 @@ async fn a_named_node_ends_at_the_expiry() {
     test_host::need_loopback!();
     let (url, _state) = fake_relay(None).await;
     let target = Target::parse(&echo().await).unwrap();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let soon = ms_from_now(Duration::from_secs(2));
     write_pair(dir.path(), NAME, &url, soon, "");
     let ending = load(dir.path(), Some(NAME)).unwrap();
@@ -166,8 +166,8 @@ fn podnet_in(
 #[test]
 fn relay_stop_checks_the_pair_before_it_stops_an_instance() {
     use std::os::fd::AsRawFd as _;
-    let state = tempfile::tempdir().unwrap();
-    let run = tempfile::tempdir().unwrap();
+    let state = test_host::private_dir().unwrap();
+    let run = test_host::private_dir().unwrap();
     let relay_dir = state.path().join("relay");
     let expires = ms_from_now(Duration::from_secs(3600));
     write_pair(&relay_dir, "notoken", "http://127.0.0.1:1", expires, "");
@@ -213,9 +213,9 @@ async fn serve_via_relay_answers_through_the_relay() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
     let (home, run, www) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
     );
     std::fs::set_permissions(
         run.path(),
@@ -282,9 +282,9 @@ async fn git_serve_via_relay_gives_the_ssh_server() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
     let (home, run, repos) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
     );
     std::fs::set_permissions(
         run.path(),
@@ -344,7 +344,7 @@ async fn git_serve_via_relay_gives_the_ssh_server() {
 async fn a_node_serves_an_in_process_handler() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     write_pair(
         dir.path(),
         NAME,
@@ -405,7 +405,7 @@ async fn a_node_serves_an_in_process_handler() {
 async fn a_closed_channel_refuses_the_session() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     write_pair(
         dir.path(),
         NAME,
@@ -448,7 +448,7 @@ async fn two_sessions_at_the_same_time_through_one_node() {
     test_host::need_loopback!();
     let (url, state) = fake_relay(None).await;
     let target = Target::parse(&echo().await).unwrap();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     write_pair(
         dir.path(),
         NAME,

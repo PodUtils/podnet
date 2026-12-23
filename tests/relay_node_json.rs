@@ -35,7 +35,7 @@ fn write_pair(dir: &Path, url: &str) {
         "connect_token": CONNECT_TOKEN, "stop_token": "", "expires": expires,
     });
     let path = dir.join(format!("pair-{NAME}.json"));
-    std::fs::write(&path, doc.to_string()).unwrap();
+    test_host::write_private(&path, doc.to_string()).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
@@ -43,7 +43,10 @@ fn write_pair(dir: &Path, url: &str) {
 async fn relay_node_json_prints_the_ready_document() {
     test_host::need_loopback!();
     let (url, _state) = fake::fake_relay(None).await;
-    let (home, run) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (home, run) = (
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
+    );
     std::fs::set_permissions(
         run.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o700),

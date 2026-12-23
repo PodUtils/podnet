@@ -86,7 +86,7 @@ fn the_registry_row_has_no_key_and_refuses_a_dial() {
 
 #[test]
 fn the_carrier_is_a_stream_of_the_highest_overhead_and_takes_the_flags() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let tune = Tune {
         s3_endpoint: Some("http://127.0.0.1:9/base".into()),
@@ -108,7 +108,7 @@ fn the_carrier_is_a_stream_of_the_highest_overhead_and_takes_the_flags() {
 
 #[test]
 fn the_cli_refuses_no_endpoint_no_key_and_the_flags_for_another_carrier() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let allow = link_peer::write_allow(dir.path(), "allow", &[]);
     let run = |args: &[&str]| {
         link_peer::podnet(dir.path(), "s", args)
@@ -151,7 +151,7 @@ fn the_cli_refuses_no_endpoint_no_key_and_the_flags_for_another_carrier() {
 async fn a_link_crosses_s3_and_each_end_learns_the_key_of_the_other() {
     test_host::need_loopback!();
     let standin = start();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let far_carrier = carrier(&b, &list_of(&[&a]), &standin, standin::key());
     let near_carrier = carrier(&a, &list_of(&[&b]), &standin, standin::key());
@@ -176,7 +176,7 @@ async fn a_link_crosses_s3_and_each_end_learns_the_key_of_the_other() {
 async fn the_glue_of_link_keyed_carries_a_link_and_refuses_strangers() {
     test_host::need_loopback!();
     let standin = start();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let case = Case {
         name: "s3",
         tune: tune(&standin, dir.path()),
@@ -208,7 +208,7 @@ async fn the_glue_of_link_keyed_carries_a_link_and_refuses_strangers() {
 async fn a_key_that_the_bucket_refuses_exits_77_and_a_missing_bucket_69() {
     test_host::need_loopback!();
     let standin = start();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let wrong = Credentials::new(&standin::key().access_key, "another-secret");
     let s3 = carrier(&b, &list_of(&[&a]), &standin, wrong.clone());
@@ -235,7 +235,7 @@ async fn a_key_that_the_bucket_refuses_exits_77_and_a_missing_bucket_69() {
 fn link_listen_and_dial_check_meet_over_s3() {
     test_host::need_loopback!();
     let standin = start();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let file = credentials_file(dir.path());
     let (endpoint, file) = (standin.url(), file.to_str().unwrap().to_string());
     let flags = [

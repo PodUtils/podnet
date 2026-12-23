@@ -49,7 +49,7 @@ fn a_bad_configuration_exits_78() {
     assert_eq!(out.status.code(), Some(78), "{}", stderr(&out));
     assert!(stderr(&out).contains("PODNET_EDGE"), "{}", stderr(&out));
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let missing = dir.path().join("missing.yml");
     let out = podnet(&["tunnel", "--config", missing.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(78), "{}", stderr(&out));
@@ -151,7 +151,7 @@ fn bad_input_gives_usage_errors_not_panics() {
 /// holds the log lines before it, not the same text again.
 #[test]
 fn the_failure_report_has_the_error_once() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let saved = dir.path().join("report.json");
     let program = dir.path().join("save.sh");
     std::fs::write(&program, format!("#!/bin/sh\ncat > {}\n", saved.display())).unwrap();
@@ -178,7 +178,7 @@ fn the_failure_report_has_the_error_once() {
 /// bad token exits 78; --token with --credentials-file exits 64.
 #[test]
 fn bad_credentials_exit_78() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let creds = dir.path().join("c.json");
     std::fs::write(&creds, "{}").unwrap();
     let creds = creds.to_str().unwrap();
@@ -225,7 +225,7 @@ fn bad_credentials_exit_78() {
 /// Issue 269: a config file with no rule fails --check with exit 78.
 #[test]
 fn a_config_with_no_rule_fails_the_check() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let config = dir.path().join("empty.yml");
     std::fs::write(&config, "ingress: []\n").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
@@ -331,7 +331,7 @@ fn exit_codes_of_flags_and_configuration() {
     }
     // Issue 249: no pair is 69, a pair file that does not parse is 78. A
     // --file that is not there is 66 (GitHub #929).
-    let state = tempfile::tempdir().unwrap();
+    let state = crate::test_host::private_dir().unwrap();
     let st = state.path().to_str().unwrap();
     let env = [("PODNET_STATE_DIR", st)];
     for args in [
@@ -341,7 +341,7 @@ fn exit_codes_of_flags_and_configuration() {
         let (code, err) = run(args, &env);
         assert_eq!(code, Some(69), "{args:?}: {err}");
     }
-    std::fs::create_dir_all(state.path().join("relay")).unwrap();
+    podnet::state::make_dirs(&state.path().join("relay")).unwrap();
     std::fs::write(state.path().join("relay/pair-bad.json"), "{").unwrap();
     for args in [&["relay", "connect", "bad"][..], &["relay", "stop", "bad"]] {
         let (code, err) = run(args, &env);
@@ -395,7 +395,7 @@ fn invalid_values_are_refused() {
     assert!(stderr(&out).contains("PODNET_RESOLVE"), "{}", stderr(&out));
     let out = podnet(&["--resolve", "bad", "ports"]);
     assert_eq!(out.status.code(), Some(64), "{}", stderr(&out));
-    let state = tempfile::tempdir().unwrap();
+    let state = crate::test_host::private_dir().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
         .args(["status"])
         .env("PODNET_EDGE", "zz")
@@ -507,7 +507,7 @@ fn a_global_flag_before_pod_does_not_panic() {
 /// name in the line).
 #[test]
 fn a_bad_relay_budget_exits_64_and_names_its_setting() {
-    let state = tempfile::tempdir().unwrap();
+    let state = crate::test_host::private_dir().unwrap();
     let rows: &[(&[&str], Option<&str>, &str)] = &[
         (
             &["ports"],
@@ -563,7 +563,7 @@ fn a_bad_relay_budget_exits_64_and_names_its_setting() {
 /// URL" in `connect`, and 1 in `bench`.
 #[test]
 fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let missing = dir.path().join("missing.pem");
     let empty = dir.path().join("empty.pem");
     std::fs::write(&empty, "no certificate here\n").unwrap();
@@ -618,7 +618,7 @@ fn a_roots_file_that_cannot_be_used_exits_78_in_each_command() {
 /// value. Before, `net proxy`, `net switch` and `net tailscale` exited 1.
 #[test]
 fn a_bad_listen_address_exits_64_in_each_command() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let root = dir.path().to_str().unwrap();
     let rows: &[(&[&str], &str)] = &[
         (&["net", "proxy", "--listen", "foo"], "foo"),
@@ -661,7 +661,7 @@ fn a_bad_listen_address_exits_64_in_each_command() {
 /// share and 64 for tunnel.
 #[test]
 fn a_unix_origin_that_is_missing_or_not_a_socket_has_one_code() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let missing = dir.path().join("api.sock");
     let file = dir.path().join("plain");
     std::fs::write(&file, "").unwrap();

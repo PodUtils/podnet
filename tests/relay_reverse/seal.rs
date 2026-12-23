@@ -24,7 +24,7 @@ const MARKER: &[u8] = b"PLAIN-T087-MARKER-OF-THE-PAYLOAD";
 
 /// A new install key in a new directory.
 fn key() -> (tempfile::TempDir, Identity) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let key = identity::create(dir.path()).unwrap();
     (dir, key)
 }

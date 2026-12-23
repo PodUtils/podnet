@@ -229,14 +229,21 @@ pub fn find_existing_in(
     Ok(None)
 }
 
-/// Make `dir` (mode 0700), check its owner and its mode, and write a file
-/// in it.
-pub fn prepare(dir: &Path) -> Result<()> {
+/// Make `dir` and its parents that are missing, each with mode 0700. Use it
+/// for each directory of the state: with `create_dir_all`, a umask of 0002
+/// gives 0775, and [`prepare`] then refuses the directory (T-944). A
+/// directory that is there keeps its mode.
+pub fn make_dirs(dir: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)
-        .context("making the directory")?;
+}
+
+/// Make `dir` (mode 0700), check its owner and its mode, and write a file
+/// in it.
+pub fn prepare(dir: &Path) -> Result<()> {
+    make_dirs(dir).context("making the directory")?;
     let meta = std::fs::metadata(dir).context("reading the directory")?;
     let uid = unsafe { libc::geteuid() };
     if meta.uid() != uid {
@@ -275,10 +282,7 @@ pub fn check_file_writable(path: &Path) -> Result<()> {
         Some(dir) => dir,
         None => Path::new("."),
     };
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
+    make_dirs(dir)
         .and_then(|_| writable(dir).map_err(std::io::Error::other))
         .with_context(|| format!("{} cannot be written", dir.display()))
 }
@@ -356,11 +360,7 @@ pub fn exec_dir(name: &str) -> Result<PathBuf> {
 fn exec_dir_from(candidates: Vec<PathBuf>) -> Result<PathBuf> {
     let mut tried = Vec::new();
     for dir in candidates {
-        if let Err(err) = std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&dir)
-        {
+        if let Err(err) = make_dirs(&dir) {
             tried.push(format!("{}: {err}", dir.display()));
             continue;
         }

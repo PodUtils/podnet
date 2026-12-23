@@ -186,29 +186,43 @@ static HELD: Mutex<BTreeMap<String, UnixDatagram>> = Mutex::new(BTreeMap::new())
 /// table `table`: the name of an abstract unix socket. Such a name belongs
 /// to the network namespace, as the rules do, and the kernel frees it when
 /// the router ends, also by SIGKILL.
-fn lock_name(first: u32, table: u32) -> String {
+pub(super) fn lock_name(first: u32, table: u32) -> String {
     format!("podnet-route-kernel-{first}-{table}")
 }
 
-fn lock(name: &str) -> std::io::Result<UnixDatagram> {
+pub(super) fn lock(name: &str) -> std::io::Result<UnixDatagram> {
     UnixDatagram::bind_addr(&SocketAddr::from_abstract_name(name)?)
 }
 
-/// Say that the rules of `plan` belong to a live router (T-920). The keeper
-/// calls it again: a lock that another router has now can be free later.
-pub(super) fn hold(plan: &Plan) {
-    let name = lock_name(plan.priority, plan.aggregate);
-    let Ok(mut held) = HELD.lock() else { return };
-    if held.contains_key(&name) {
-        return;
-    }
-    for wait in [0, 20, 20] {
-        // Another start can hold the name while it removes left rules.
-        std::thread::sleep(Duration::from_millis(wait));
-        if let Ok(socket) = lock(&name) {
-            held.insert(name, socket);
-            return;
+/// Say that the rules of `plan` belong to a live router (T-920). `false`:
+/// another process has the lock, thus another router has these rules.
+pub(super) fn hold(plan: &Plan) -> bool {
+    // Another start can hold the name while it removes left rules.
+    for _ in 0..2 {
+        if hold_now(plan) {
+            return true;
         }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    hold_now(plan)
+}
+
+/// [`hold`] with one try and no wait. The keeper calls it: a lock that
+/// another router has now can be free later.
+pub(super) fn hold_now(plan: &Plan) -> bool {
+    let name = lock_name(plan.priority, plan.aggregate);
+    let Ok(mut held) = HELD.lock() else {
+        return true;
+    };
+    if held.contains_key(&name) {
+        return true;
+    }
+    match lock(&name) {
+        Ok(socket) => {
+            held.insert(name, socket);
+            true
+        }
+        Err(e) => e.kind() != std::io::ErrorKind::AddrInUse,
     }
 }
 
@@ -254,7 +268,8 @@ pub(super) fn blocks(plan: &Plan, have: &[Found]) -> Vec<Vec<Rule>> {
 pub struct Left {
     /// The priorities of the rules that went away.
     pub removed: Vec<u32>,
-    /// The first priority of each block of a live router: it stays.
+    /// The first priority of the rules of each live router: they stay. The
+    /// one of the plan itself: two routers now have the same rules.
     pub live: Vec<u32>,
     /// The first delete that failed.
     pub failed: Option<anyhow::Error>,
@@ -266,6 +281,9 @@ pub struct Left {
 /// a rest of a block then takes no packet but the marked ones.
 pub fn remove_left_rules(plan: &Plan) -> Result<Left> {
     let mut left = Left::default();
+    if !hold(plan) {
+        left.live.push(plan.priority);
+    }
     let wanted = plan.rules();
     let blocks = blocks(plan, &read_found(1, 32765)?);
     let sock = Socket::open()?;

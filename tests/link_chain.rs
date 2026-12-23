@@ -26,14 +26,14 @@ const LIMIT: Duration = Duration::from_secs(20);
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
 fn write_allow(dir: &Path, name: &str, keys: &[&Identity]) -> PathBuf {
     let file = dir.join(name);
     let text: Vec<String> = keys.iter().map(|k| k.fingerprint()).collect();
-    std::fs::write(&file, text.join("\n") + "\n").unwrap();
+    test_host::write_private(&file, text.join("\n") + "\n").unwrap();
     file
 }
 
@@ -199,7 +199,7 @@ fn text(out: &Output) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_elements_reach_a_local_proxy_then_a_local_carrier() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let list = |k: &Identity| AllowList::parse(&k.fingerprint()).unwrap();
     let listening = link_tcp::carrier(&b, &list(&a));
@@ -246,7 +246,7 @@ async fn two_elements_reach_a_local_proxy_then_a_local_carrier() {
 #[test]
 fn a_chain_of_two_elements_dials_through_the_cli_and_check_prints_each() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (allow_b, allow_a) = (
         write_allow(dir.path(), "allow-b", &[&a]),
@@ -296,7 +296,7 @@ fn a_chain_of_two_elements_dials_through_the_cli_and_check_prints_each() {
 #[test]
 fn check_of_connect_prints_each_element_and_leaves_no_listener() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (allow_b, allow_a) = (
         write_allow(dir.path(), "allow-b", &[&a]),
@@ -356,7 +356,7 @@ fn check_of_connect_prints_each_element_and_leaves_no_listener() {
 #[test]
 fn a_missing_element_exits_69_names_it_and_opens_no_carrier() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let allow_a = write_allow(dir.path(), "allow-a", &[&b]);
     // The carrier address is a listener that counts its connections.
@@ -402,7 +402,7 @@ fn a_missing_element_exits_69_names_it_and_opens_no_carrier() {
 
 #[test]
 fn a_cycle_or_a_duplicate_exits_78_and_too_many_elements_exit_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let b = install(dir.path(), "b");
     let allow = write_allow(dir.path(), "allow", &[&b]);
     let to = format!("{}@127.0.0.1:7777", b.fingerprint());
@@ -449,7 +449,7 @@ fn a_cycle_or_a_duplicate_exits_78_and_too_many_elements_exit_64() {
 
 #[test]
 fn a_chain_with_a_carrier_that_opens_no_connection_exits_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let b = install(dir.path(), "b");
     let allow = write_allow(dir.path(), "allow", &[&b]);
     let out = podnet(

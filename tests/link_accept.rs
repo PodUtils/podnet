@@ -22,7 +22,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -52,7 +52,7 @@ impl Host {
 
     fn allow(&self, lines: &[&str]) -> PathBuf {
         let path = self.path("allow");
-        std::fs::write(&path, lines.join("\n")).unwrap();
+        test_host::write_private(&path, lines.join("\n")).unwrap();
         path
     }
 }

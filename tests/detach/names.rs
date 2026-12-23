@@ -182,7 +182,7 @@ fn wait_for_a_name_that_never_existed_says_so() {
 #[test]
 fn logs_stop_and_wait_refuse_a_name_that_leaves_the_run_directory() {
     let env = Env::new();
-    std::fs::create_dir_all(&env.run).unwrap();
+    podnet::state::make_dirs(&env.run).unwrap();
     let outer = env.run.parent().unwrap().join("outer");
     std::fs::create_dir(&outer).unwrap();
     std::fs::write(outer.join("secret.log"), "SECRET\n").unwrap();

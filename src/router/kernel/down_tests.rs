@@ -115,6 +115,16 @@ fn left_rules() {
         let left = coexist::remove_left_rules(&plan).unwrap();
         assert!(left.removed.is_empty() && left.live.is_empty(), "{left:?}");
     }
+
+    // Another router has the same rules: the start names them, and no rule
+    // goes. The keeper takes the lock when that router ended.
+    coexist::release(&plan);
+    let other = coexist::lock(&coexist::lock_name(6000, plan.aggregate)).unwrap();
+    let left = coexist::remove_left_rules(&plan).unwrap();
+    assert_eq!((left.live, left.removed), (vec![6000], vec![]));
+    assert!(!coexist::hold_now(&plan));
+    drop(other);
+    assert!(coexist::hold_now(&plan));
     remove(&plan).unwrap();
 }
 

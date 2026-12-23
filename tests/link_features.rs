@@ -5,6 +5,8 @@
 //! feature name. The tests pass in both builds (default and `--features
 //! full`); each one checks the case that the build has. They bind no port.
 
+mod test_host;
+
 use std::process::Command;
 
 use podnet::build_features as features;
@@ -32,7 +34,7 @@ const GATED: [(&str, &str); 15] = [
 ];
 
 fn podnet(args: &[&str]) -> std::process::Output {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     Command::new(env!("CARGO_BIN_EXE_podnet"))
         .args(args)
         .env("PODNET_STATE_DIR", dir.path().join("state"))
@@ -276,10 +278,10 @@ fn the_service_trojan_needs_its_feature_and_then_its_password() {
 /// feature NAME exits 69 and names it; a build with it exits 64 and names
 /// the first variable (a part of the name of the variable of the file). No listener comes up.
 fn service_needs_its_feature_and_then_its_secret(name: &str, vars: &[&str]) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let sock = dir.path().join("l.sock");
     let allow = dir.path().join("allow");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
     cmd.args(["link", "listen", sock.to_str().unwrap(), "--allow"])
         .arg(&allow)

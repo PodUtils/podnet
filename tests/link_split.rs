@@ -7,6 +7,8 @@
 //! `down-carrier lost`, and a read of a stream then exits 69. The CLI test
 //! runs `link listen` and `link dial --check` over two unix sockets.
 
+mod test_host;
+
 #[path = "link_peer/mod.rs"]
 mod link_peer;
 
@@ -253,7 +255,7 @@ async fn session(up: &Arc<Paths>, down: &Arc<Paths>, a: &Identity, b: &Identity)
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fast_down_half_and_a_slow_up_half_move_data_both_ways() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (up, down) = (
         Paths::new("slow", Mode::Slow),
@@ -298,7 +300,7 @@ async fn a_fast_down_half_and_a_slow_up_half_move_data_both_ways() {
 /// The loss of `half` (its carrier goes to `mode`) ends the session on
 /// each end with the report of that half; a read of a stream exits 69.
 async fn a_lost_half_ends_the_session(half: Half, mode: Mode) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (up, down) = (Paths::new("up", Mode::Open), Paths::new("down", Mode::Open));
     let (near, far) = session(&up, &down, &a, &b).await;
@@ -353,7 +355,7 @@ async fn a_silent_down_half_ends_the_session_after_the_wait() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stranger_is_refused_with_77() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -393,7 +395,7 @@ fn sockets(dir: &std::path::Path) -> String {
 
 #[test]
 fn link_listen_and_dial_check_meet_over_two_unix_sockets() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -453,7 +455,7 @@ fn link_listen_and_dial_check_meet_over_two_unix_sockets() {
 
 #[test]
 fn the_halves_take_both_flags_and_an_address_of_two_parts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let allow = link_peer::write_allow(dir.path(), "allow", &[]);
     let allow = allow.to_str().unwrap();
     let run = |args: &[&str]| link_peer::podnet(dir.path(), "s", args).output().unwrap();

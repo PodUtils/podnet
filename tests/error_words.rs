@@ -151,7 +151,7 @@ fn faults_of_words(line: &str, once: &[&str]) -> Vec<String> {
 #[test]
 fn each_error_line_names_its_cause_once_and_says_what_to_do() {
     test_host::need_loopback!();
-    let home = tempfile::tempdir().unwrap();
+    let home = test_host::private_dir().unwrap();
     let service = page_service();
     let sock = home.path().join("w.sock");
     let warp_listen = format!("unix:{}", sock.display());
@@ -377,7 +377,7 @@ fn each_error_line_names_its_cause_once_and_says_what_to_do() {
 #[test]
 fn each_row_of_a_check_names_its_cause_once() {
     test_host::need_loopback!();
-    let home = tempfile::tempdir().unwrap();
+    let home = test_host::private_dir().unwrap();
     let dir = home.path().join("public");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("index.html"), "hi").unwrap();

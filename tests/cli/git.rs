@@ -66,7 +66,7 @@ fn git_serve_init_and_urls() {
     if git_missing() {
         return;
     }
-    let base = tempfile::tempdir().unwrap();
+    let base = crate::test_host::private_dir().unwrap();
     let (root, state) = (base.path().join("root"), base.path().join("state"));
     // git init makes the root (docs/serve.md: git init, then git serve).
     let root_arg = root.to_str().unwrap();
@@ -222,7 +222,7 @@ fn each_missing_file_of_git_serve_names_its_flag() {
     if git_missing() {
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let state = dir.path().join("state");
     let root = dir.path().join("repos");
     std::fs::create_dir(&root).unwrap();

@@ -173,7 +173,7 @@ fn connector_profile_is_pinned() {
     );
 
     // The keys of `ps --json`, with one live instance.
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = crate::test_host::private_dir().unwrap();
     let dir = tmp.path().join("run");
     std::fs::create_dir(&dir).unwrap();
     let paths = podnet::instances::paths(&dir, "profile").unwrap();

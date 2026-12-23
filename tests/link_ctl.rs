@@ -3,6 +3,8 @@
 //! line, the limits, and the verb `status`. The tests use unix sockets
 //! only: they bind no TCP port.
 
+mod test_host;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -28,7 +30,7 @@ fn mode(path: &Path) -> u32 {
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -56,7 +58,7 @@ async fn ask(path: &Path, line: &str) -> Value {
 
 #[tokio::test]
 async fn the_socket_and_the_token_file_have_mode_0600() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let (control, _hub, path) = control(dir.path(), &me);
     assert_eq!(mode(&path), 0o600);
@@ -74,7 +76,7 @@ async fn the_socket_and_the_token_file_have_mode_0600() {
 
 #[tokio::test]
 async fn the_token_is_new_for_each_run() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let a = {
         let (control, _hub, _) = control(dir.path(), &me);
@@ -86,7 +88,7 @@ async fn the_token_is_new_for_each_run() {
 
 #[tokio::test]
 async fn a_bad_or_missing_token_gets_77_and_a_good_one_gets_status() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let (control, _hub, path) = control(dir.path(), &me);
     for line in [
@@ -107,7 +109,7 @@ async fn a_bad_or_missing_token_gets_77_and_a_good_one_gets_status() {
 
 #[tokio::test]
 async fn the_client_maps_a_bad_token_to_exit_77() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let (_control, _hub, path) = control(dir.path(), &me);
     let mut client = Client::connect(&path).await.unwrap();
@@ -120,7 +122,7 @@ async fn the_client_maps_a_bad_token_to_exit_77() {
 
 #[tokio::test]
 async fn a_user_that_the_gate_refuses_gets_77_with_the_right_token() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let hub = Hub::new(&me.fingerprint());
     let path = dir.path().join("gate.sock");
@@ -146,7 +148,7 @@ fn link_ctl_allowed(peer: u32, own: u32) -> bool {
 
 #[tokio::test]
 async fn a_request_over_4_kib_is_refused_and_a_bad_line_gets_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let (control, _hub, path) = control(dir.path(), &me);
     let long = json!({"verb": "status", "token": control.token(), "pad": "x".repeat(5000)});
@@ -166,7 +168,7 @@ async fn a_request_over_4_kib_is_refused_and_a_bad_line_gets_64() {
 
 #[tokio::test]
 async fn the_seventeenth_client_is_refused_and_a_closed_one_frees_its_place() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let (control, _hub, path) = control(dir.path(), &me);
     let mut held = Vec::new();
@@ -198,7 +200,7 @@ async fn the_seventeenth_client_is_refused_and_a_closed_one_frees_its_place() {
 
 #[tokio::test]
 async fn status_shows_a_held_link_its_peer_and_its_counters_and_no_seed() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let list = |k: &Identity| AllowList::parse(&k.fingerprint()).unwrap();
     let (dialer, listener) = link::memory_pair(1 << 20, Settings::default()).unwrap();
@@ -251,7 +253,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -280,7 +282,7 @@ impl Host {
 
     fn allow(&self, lines: &[&str]) -> PathBuf {
         let path = self.path("allow");
-        std::fs::write(&path, lines.join("\n")).unwrap();
+        test_host::write_private(&path, lines.join("\n")).unwrap();
         path
     }
 }

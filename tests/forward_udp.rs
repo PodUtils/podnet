@@ -27,7 +27,7 @@ fn forward_carries_udp_over_the_way_of_the_process() {
             let _ = echo.send_to(&buf[..n], from);
         }
     });
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let udp_port = || {
         std::net::UdpSocket::bind("127.0.0.1:0")
             .unwrap()

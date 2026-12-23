@@ -125,7 +125,7 @@ fn keys(v: &serde_json::Value) -> Vec<&str> {
 #[test]
 fn the_derp_row_names_the_server_that_answers_or_why_none_does() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (ca, config) = tls(dir.path());
     let derper = format!("127.0.0.1:{}", server(config.clone(), Probe::Answers));
     let web = format!("127.0.0.1:{}", server(config, Probe::NotDerp));
@@ -194,7 +194,7 @@ fn the_derp_row_names_the_server_that_answers_or_why_none_does() {
 #[test]
 fn the_text_has_the_row_and_a_bad_list_exits_64() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (ca, config) = tls(dir.path());
     let derper = format!("127.0.0.1:{}", server(config, Probe::Answers));
     let out = Command::new(env!("CARGO_BIN_EXE_podnet"))

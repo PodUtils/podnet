@@ -71,7 +71,7 @@ pub fn ctx_in(state_dir: Option<&Path>, name: &str) -> Result<Ctx, String> {
         name: Some(name.to_string()),
     };
     if let Some(dir) = &ctx.state_dir {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{name}: {}: {e}", dir.display()))?;
+        crate::state::make_dirs(dir).map_err(|e| format!("{name}: {}: {e}", dir.display()))?;
     }
     Ok(ctx)
 }

@@ -5,6 +5,8 @@
 //! The log of each child is read from the file, not from the log line of
 //! the process, and the status is read from the child directly.
 
+mod test_host;
+
 use std::process::{Command, Output};
 
 use podnet::crashlog;
@@ -24,7 +26,7 @@ fn child(dir: &std::path::Path, max: u64, slots: usize) -> Output {
 
 #[test]
 fn a_panic_writes_the_backtrace_the_versions_and_the_events() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = child(dir.path(), 64 * 1024, 1);
     assert_eq!(
         out.status.code(),
@@ -60,7 +62,7 @@ fn a_panic_writes_the_backtrace_the_versions_and_the_events() {
 /// the bound.
 #[test]
 fn the_crash_log_is_bounded_and_rotated() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     for _ in 0..3 {
         let out = child(dir.path(), 4096, 2);
         assert_eq!(out.status.code(), Some(101));

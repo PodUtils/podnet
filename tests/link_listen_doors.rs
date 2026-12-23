@@ -79,10 +79,10 @@ fn listens(doc: &Value, count: usize) -> Vec<String> {
 #[test]
 fn listens_holds_each_door_of_a_list_of_carriers() {
     for row in rows() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let dir = dir.path();
         let allow = dir.join("allow");
-        std::fs::write(&allow, "").unwrap();
+        test_host::write_private(&allow, "").unwrap();
         let sock = dir.join("l.sock").display().to_string();
         let names: Vec<&str> = row.iter().map(|(n, _)| *n).collect();
         let first = match row[0].1 {
@@ -159,10 +159,10 @@ fn listens_holds_each_door_of_a_list_of_carriers() {
 /// for a peer of its own process and writes no warning.
 #[test]
 fn a_memory_listener_waits_and_writes_no_warning() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let dir = dir.path();
     let allow = dir.join("allow");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let err = dir.join("stderr");
     let args: Vec<String> = [
         "link",
@@ -231,10 +231,10 @@ fn a_refused_bind_of_each_carrier_gives_the_step() {
             let held = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
             (held.local_addr().unwrap().port(), Box::new(held))
         };
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let dir = dir.path();
         let allow = dir.join("allow");
-        std::fs::write(&allow, "").unwrap();
+        test_host::write_private(&allow, "").unwrap();
         let mut args: Vec<String> = vec![
             "link".into(),
             "listen".into(),
@@ -286,10 +286,10 @@ fn a_second_start_of_a_link_with_other_arguments_exits_64() {
         docs.contains("`link listen` gives the address of its carrier"),
         "background.md"
     );
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let dir = dir.path();
     let allow = dir.join("allow");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let sock = dir.join("l.sock");
     let run = |args: &[&str]| {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();

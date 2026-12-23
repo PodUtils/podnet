@@ -309,7 +309,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -431,7 +431,7 @@ fn the_ss_network_of_podnet_reaches_a_target_through_the_service_of_a_peer() {
     let (server, client) = (Host::new(), Host::new());
     let (sfp, cfp) = (server.fingerprint(), client.fingerprint());
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let key = format!("aes-256-gcm:{PASSWORD}");
     let sock = server.path("l.sock");
     let mut listen = server.command(&[
@@ -536,7 +536,7 @@ type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
 fn a_bad_setting_of_the_service_exits_64_with_no_password() {
     let host = Host::new();
     let allow = host.path("allow");
-    std::fs::write(&allow, host.fingerprint()).unwrap();
+    test_host::write_private(&allow, host.fingerprint()).unwrap();
     let file = host.secret("k", &format!("aes-256-gcm:{PASSWORD}"));
     let sip022 = format!("2022-blake3-aes-256-gcm:{PASSWORD}");
     let cases: [Case; 4] = [

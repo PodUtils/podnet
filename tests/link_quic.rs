@@ -32,7 +32,7 @@ fn case() -> Case {
 
 #[test]
 fn the_carrier_is_a_stream_with_the_alpn_of_tcp() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = link_peer::install(dir.path(), "me");
     let carrier = link_quic::carrier(&me, &AllowList::default());
     assert_eq!(carrier.name(), "quic");
@@ -86,7 +86,7 @@ fn link_dial_check_meets_link_listen_over_quic_and_a_stranger_exits_77() {
 
 #[test]
 fn a_query_key_of_another_carrier_exits_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = link_peer::podnet(
         dir.path(),
         "s",

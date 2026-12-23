@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**899 entries: 64 open, 7 partial, 15 blocked, 813 done.**
+**908 entries: 71 open, 7 partial, 15 blocked, 815 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 110 | 113 |
-| P2 | 6 | 4 | 6 | 414 | 430 |
-| P3 | 58 | 2 | 7 | 288 | 355 |
-| **All** | 64 | 7 | 15 | 813 | 899 |
+| P2 | 6 | 4 | 6 | 416 | 432 |
+| P3 | 65 | 2 | 7 | 288 | 362 |
+| All | 71 | 7 | 15 | 815 | 908 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -945,3 +945,12 @@ M8 Overlays, M9 Later.
 | [T-941](services.md) | P3 | S | M6 | defect | open | warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4") |
 | [T-942](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health` |
 | [T-943](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one |
+| [T-944](services.md) | P2 | M | M6 | defect | done | podnet route: with a umask of 0002, a new state_dir is writable by the group, and podnet then refuses it |
+| [T-945](services.md) | P3 | S | M6 | defect | open | the claim of a unix socket: a socket name with a newline forges a line of /proc/net/unix, and a relative name counts in one check only |
+| [T-946](services.md) | P3 | S | M6 | defect | open | the claim of a unix socket: three starts at one time on a stale path can leave a live socket at a .pnc- name |
+| [T-947](services.md) | P3 | S | M6 | defect | open | one shared claim of a unix socket path: podnet-netns has a copy that reads no /proc/net/unix and removes by name |
+| [T-948](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: each program of the network namespace can take the name of the lock of the rules |
+| [T-949](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: each check reads all the routes of the host one time for each WAN |
+| [T-950](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once |
+| [T-951](services.md) | P2 | S | M6 | defect | done | podnet link dial --listen unix:PATH deletes the file at PATH, also a live socket or a file of the user |
+| [T-952](services.md) | P3 | S | M6 | defect | open | The error line of a name that does not resolve has 304 bytes on a host with no route |

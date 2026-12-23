@@ -26,7 +26,7 @@ struct Node {
 
 fn node(dir: &Path, name: &str, services: &[&str]) -> Node {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     let id = Arc::new(identity::create(&sub).unwrap());
     let services = services.iter().map(|s| s.to_string()).collect();
     let mesh = Mesh::new(id.clone(), services, announce::now_ms());

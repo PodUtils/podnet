@@ -459,7 +459,7 @@ async fn the_dns_carrier_runs_its_own_arq_under_a_link_at_three_percent_loss() {
     let dir = tempfile::tempdir().unwrap();
     let mk = |name: &str| {
         let sub = dir.path().join(name);
-        std::fs::create_dir(&sub).unwrap();
+        podnet::state::make_dirs(&sub).unwrap();
         identity::create(&sub).unwrap()
     };
     let (a, b) = (mk("a"), mk("b"));

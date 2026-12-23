@@ -7,7 +7,7 @@ use super::*;
 /// never remove a file that is not a socket (64).
 #[test]
 fn the_socket_rule_of_net_and_relay() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let file = dir.path().join("data");
     std::fs::write(&file, "keep").unwrap();
     let live = dir.path().join("live.sock");
@@ -108,7 +108,7 @@ fn a_tcp_switch_needs_a_token() {
     ]);
     assert_eq!(code, Some(64), "{err}");
     assert!(err.contains("PODNET_SWITCH_TOKEN"), "{err}");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let empty = dir.path().join("token");
     std::fs::write(&empty, "\n").unwrap();
     let (code, err) = run(&[
@@ -129,9 +129,9 @@ fn a_tcp_switch_needs_a_token() {
 /// none.
 #[test]
 fn the_read_commands_make_no_run_directory() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let runtime = dir.path().join("runtime");
-    std::fs::create_dir_all(&runtime).unwrap();
+    podnet::state::make_dirs(&runtime).unwrap();
     let state = dir.path().join("state");
     for args in [
         &["status"][..],
@@ -167,7 +167,7 @@ fn the_read_commands_make_no_run_directory() {
 /// command line. An empty file, or a token flag and a file, exit 64.
 #[test]
 fn a_token_comes_from_a_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let file = dir.path().join("token");
     std::fs::write(&file, "  bad*token*value\n").unwrap();
     let path = file.to_str().unwrap();
@@ -270,9 +270,9 @@ fn status_names_the_kind_and_the_source_of_the_proxy() {
 #[test]
 fn auth_user_flags() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let pass = dir.path().join("pass");
-    std::fs::write(&pass, "secret\n").unwrap();
+    crate::test_host::write_private(&pass, "secret\n").unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&pass, std::fs::Permissions::from_mode(0o600)).unwrap();
     let pass = pass.to_str().unwrap();
@@ -323,7 +323,7 @@ fn passwd_shim_prints_the_preload() {
         eprintln!("skipping: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out_dir = dir.path().join("shims");
     let out = dir.path().join("shims");
     let out = out.to_str().unwrap();
@@ -383,7 +383,7 @@ fn socksify_takes_cidrs() {
         eprintln!("skipping the build: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out = dir.path().to_str().unwrap();
     let json = podnet(&[
         "net",
@@ -431,7 +431,7 @@ fn shim_prefixes_differ_per_run() {
         eprintln!("skipping the build: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out = dir.path().to_str().unwrap();
     let run = || {
         let shim = Command::new(env!("CARGO_BIN_EXE_podnet"))
@@ -492,7 +492,7 @@ fn shim_prefixes_differ_per_run() {
     {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
-        let non_utf8_dir = tempfile::tempdir().unwrap();
+        let non_utf8_dir = crate::test_host::private_dir().unwrap();
         let out_bad = Command::new(env!("CARGO_BIN_EXE_podnet"))
             .args([
                 "net",
@@ -557,7 +557,7 @@ fn shim_takes_forwards() {
         eprintln!("skipping the build: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out = dir.path().to_str().unwrap();
     let shim = podnet(&[
         "net",
@@ -584,7 +584,7 @@ fn shim_takes_forwards() {
 /// background: one JSON document, exit 0, and podnet ps shows it.
 #[test]
 fn expose_detaches_with_the_arguments_after_the_separator() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let command = |args: &[&str]| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
         cmd.args(args)
@@ -648,7 +648,7 @@ fn expose_detaches_with_the_arguments_after_the_separator() {
 /// with 64).
 #[test]
 fn a_bad_import_of_net_proxy_exits_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let listen = format!("unix:{}", dir.path().join("p.socks").display());
     let switch = format!("unix:{}", dir.path().join("none.sock").display());
     let table = [
@@ -693,7 +693,7 @@ fn a_bad_import_of_net_proxy_exits_64() {
 /// `--import` gets the line of the value first (T-724).
 #[test]
 fn net_proxy_flags_of_the_switch_need_switch() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let listen = format!("unix:{}", dir.path().join("p.socks").display());
     let table: [(&[&str], &str); 3] = [
         (&["--import", "10.66.0.3:8080"], "--switch"),

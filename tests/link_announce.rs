@@ -3,6 +3,8 @@
 //! announcement is dropped and the link stays up. The links cross unix
 //! sockets only.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -21,7 +23,7 @@ const FAST: u64 = 40;
 
 fn install(dir: &Path, name: &str) -> Arc<Identity> {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     Arc::new(identity::create(&sub).unwrap())
 }
 
@@ -45,7 +47,7 @@ fn direct(mesh: &Mesh, peer: &Identity) -> Option<Value> {
 
 #[tokio::test]
 async fn two_ends_with_announce_learn_each_other() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (la, lb) = link::unix_pair(Settings::default()).unwrap();
     let (la, lb) = (Arc::new(la), Arc::new(lb));
@@ -88,7 +90,7 @@ async fn two_ends_with_announce_learn_each_other() {
 
 #[tokio::test]
 async fn a_tampered_announcement_is_dropped_and_the_link_stays_up() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (la, lb) = link::unix_pair(Settings::default()).unwrap();
     let (la, lb) = (Arc::new(la), Arc::new(lb));
@@ -142,7 +144,7 @@ async fn a_tampered_announcement_is_dropped_and_the_link_stays_up() {
 
 #[test]
 fn an_announcement_of_another_origin_is_not_direct() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -225,10 +227,13 @@ fn routes(socket: &Path) -> Value {
 
 #[test]
 fn the_commands_announce_and_the_control_socket_shows_the_routes() {
-    let (server, client) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (server, client) = (
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
+    );
     let (sfp, cfp) = (fingerprint(server.path()), fingerprint(client.path()));
     let allow = server.path().join("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock: PathBuf = server.path().join("l.sock");
     let ctl: PathBuf = server.path().join("c.sock");
     let mut listen = host_command(
@@ -300,10 +305,10 @@ fn the_commands_announce_and_the_control_socket_shows_the_routes() {
 
 #[test]
 fn announce_flags_are_checked() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let sock = dir.path().join("l.sock");
     let allow = dir.path().join("allow");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let out = run(
         dir.path(),
         &[
@@ -336,10 +341,13 @@ fn announce_flags_are_checked() {
 #[test]
 fn dial_node_reaches_the_service_of_the_listener_by_its_fingerprint() {
     use std::io::{Read, Write};
-    let (server, client) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (server, client) = (
+        test_host::private_dir().unwrap(),
+        test_host::private_dir().unwrap(),
+    );
     let (sfp, cfp) = (fingerprint(server.path()), fingerprint(client.path()));
     let allow = server.path().join("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     // The service of the listener: an echo on a unix socket.
     let echo: PathBuf = server.path().join("echo.sock");
     let echo_listener = std::os::unix::net::UnixListener::bind(&echo).unwrap();
@@ -484,7 +492,7 @@ async fn a_peer_of_version_1_is_refused_with_one_line() {
         .with_ansi(false)
         .finish();
     let _log = tracing::subscriber::set_default(subscriber);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (la, lb) = link::unix_pair(Settings::default()).unwrap();
     let (la, lb) = (Arc::new(la), Arc::new(lb));
@@ -527,7 +535,7 @@ async fn a_peer_of_version_1_is_refused_with_one_line() {
 /// dropped before a check and counted, the link stays up.
 #[tokio::test]
 async fn a_flood_of_frames_is_bounded_by_the_checks_of_the_stream() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let (la, lb) = link::unix_pair(Settings::default()).unwrap();
     let (la, lb) = (Arc::new(la), Arc::new(lb));

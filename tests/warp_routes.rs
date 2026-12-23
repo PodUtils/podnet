@@ -8,6 +8,8 @@
 //!
 //! The test skips when the host does not allow it.
 
+mod test_host;
+
 use std::process::Command;
 
 fn sh(script: &str) -> Option<String> {
@@ -30,7 +32,7 @@ fn routes_lifecycle() {
         eprintln!("skip: no ip, no CAP_NET_ADMIN or no network namespace");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let original = dir.path().join("original.conf");
     std::fs::write(&original, "nameserver 10.0.0.2\n").unwrap();
     let bound = sh(&format!(

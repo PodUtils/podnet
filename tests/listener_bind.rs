@@ -34,7 +34,7 @@ fn counting_api() -> (String, Arc<AtomicUsize>) {
 #[test]
 fn a_listener_that_cannot_bind_exits_69_with_one_line_and_a_next_step() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port().to_string();
     let addr = format!("127.0.0.1:{port}");

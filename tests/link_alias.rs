@@ -1,6 +1,8 @@
 //! Names for live links (T-308, GitHub #476 row E10-3). The links cross a
 //! unix socket, so no test needs a TCP loopback.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -15,7 +17,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -45,7 +47,7 @@ impl Host {
 
     fn allow(&self, name: &str, lines: &[&str]) -> PathBuf {
         let path = self.path(name);
-        std::fs::write(&path, lines.join("\n")).unwrap();
+        test_host::write_private(&path, lines.join("\n")).unwrap();
         path
     }
 }

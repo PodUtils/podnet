@@ -7,7 +7,7 @@ use super::*;
 /// the temporary directory, never in the current directory.
 #[test]
 fn an_empty_environment_works() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_podnet"))
             .args(args)
@@ -59,9 +59,9 @@ fn an_empty_environment_works() {
 fn check_mode() {
     test_host::need_loopback!();
     const TOKEN: &str = "eyJhIjogIjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwgInQiOiAiZmZkODZiZDUtMWJmZi00NTZiLThjMmMtNzVhMDE0Y2RjNGM4IiwgInMiOiAiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOD0ifQ==";
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let state = dir.path().join("state");
-    std::fs::create_dir(&state).unwrap();
+    podnet::state::make_dirs(&state).unwrap();
     let site = dir.path().join("site");
     std::fs::create_dir(&site).unwrap();
     // A stand-in for the quick-tunnel API: it must get no connection.
@@ -245,7 +245,7 @@ fn doctor_tells_listen_from_bind() {
 #[test]
 fn a_missing_upstream_is_named_at_start() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let socket = dir.path().join("nope.sock");
     let out = podnet(&[
         "net",
@@ -292,7 +292,7 @@ fn socksify_takes_a_socket_path() {
         eprintln!("skipping: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out = dir.path().to_str().unwrap();
     let with = podnet(&[
         "net",
@@ -320,7 +320,7 @@ fn ts_shims_skips_a_directory_open_to_others() {
         eprintln!("skipping: no C compiler");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let tmp = dir.path().join("tmp");
     let hostile = tmp.join("podnet-ts-shims");
     std::fs::create_dir_all(&hostile).unwrap();
@@ -423,7 +423,7 @@ fn the_config_file_gives_the_protocol_and_the_connections() {
     assert!(out.status.success(), "{}", stderr(&out));
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["plan"]["ha_connections"], 1, "{doc}");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let path = dir.path().join("config.yml");
     std::fs::write(
         &path,
@@ -475,7 +475,7 @@ fn tunnel_tcp_takes_the_scheme_and_warns() {
 /// podnet in its environment (podssh).
 #[test]
 fn the_error_program_gets_no_secret() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let program = dir.path().join("report.sh");
     let seen = dir.path().join("env.txt");
     std::fs::write(
@@ -509,7 +509,7 @@ fn root_writes_no_file_in_the_home_of_another_user() {
         eprintln!("skipping: not root");
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(home.join(".ssh")).unwrap();
     let c = |p: &std::path::Path| {

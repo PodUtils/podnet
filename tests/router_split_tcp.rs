@@ -9,6 +9,8 @@
 //! `splits:` exits 78 and names `splits.NAME`.
 #![cfg(feature = "tcp")]
 
+mod test_host;
+
 #[path = "link_peer/mod.rs"]
 mod link_peer;
 
@@ -243,7 +245,7 @@ async fn router_split_tcp_puts_each_direction_on_its_member_and_falls_back() {
 
 async fn one_case(up_carrier: &str, down_carrier: &str) {
     let case = format!("{up_carrier}|{down_carrier}");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (near, far) = (install(dir.path(), "near"), install(dir.path(), "far"));
     let allow = link_peer::write_allow(dir.path(), "allow", &[&near]);
     let (up_listen, up_dial) = forms(up_carrier, free_port());
@@ -366,7 +368,7 @@ async fn one_case(up_carrier: &str, down_carrier: &str) {
 /// file exits 78 and names `splits.NAME`. A good value passes `--check`.
 #[test]
 fn router_split_tcp_bad_values_exit_78_with_the_key() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let key = install(dir.path(), "far").fingerprint();
     let file = dir.path().join("route.yaml");
     let run = |value: &str| {

@@ -25,7 +25,7 @@ static SERIAL: std::sync::LazyLock<tokio::sync::Mutex<()>> =
 
 fn install(dir: &std::path::Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 

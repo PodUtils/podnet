@@ -3,6 +3,8 @@
 //! absolute path, no shell, an environment from an allow list and its
 //! stderr goes to the log.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
@@ -17,7 +19,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -91,7 +93,7 @@ fn script(host: &Host, name: &str, body: &str) -> String {
 /// A listener with the service `x`: `target` and the extra `flags`.
 fn listener(server: &Host, client: &Host, extra: &[&str], envs: &[(&str, &str)]) -> Proc {
     let allow = server.path("allow");
-    std::fs::write(&allow, client.fingerprint()).unwrap();
+    test_host::write_private(&allow, client.fingerprint()).unwrap();
     let sock = server.path("l.sock");
     let mut args = vec![
         "link",
@@ -183,7 +185,7 @@ fn the_arguments_are_an_array_and_no_shell_expands_them() {
 fn a_relative_path_is_refused() {
     let host = Host::new();
     let allow = host.path("allow");
-    std::fs::write(&allow, host.fingerprint()).unwrap();
+    test_host::write_private(&allow, host.fingerprint()).unwrap();
     for target in [
         "x=exec:cat",
         "x=exec:./cat",
@@ -269,7 +271,7 @@ fn a_user_needs_root() {
     }
     let host = Host::new();
     let allow = host.path("allow");
-    std::fs::write(&allow, host.fingerprint()).unwrap();
+    test_host::write_private(&allow, host.fingerprint()).unwrap();
     let sock = host.path("u.sock");
     let out = host.run(&[
         "link",

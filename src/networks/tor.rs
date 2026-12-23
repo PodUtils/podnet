@@ -245,7 +245,7 @@ fn slot_dirs(base: &Path, slot: &str) -> Result<(PathBuf, PathBuf)> {
     let state_dir = root.join("state");
     let cache_dir = root.join("cache");
     for dir in [base, &root, &state_dir, &cache_dir] {
-        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        crate::state::make_dirs(dir).with_context(|| format!("creating {}", dir.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -282,7 +282,7 @@ fn cache_is_fresh(cache: &BridgeCache, now: u64) -> bool {
 #[allow(dead_code)]
 fn write_cache(path: &Path, bridges: &[String], now: u64) -> Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::state::make_dirs(parent)?;
     }
     let cache = BridgeCache {
         fetched_at: now,

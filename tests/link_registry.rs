@@ -3,6 +3,8 @@
 //! exits 64. A disabled carrier exits 69 with its reason. The tests bind
 //! no TCP port.
 
+mod test_host;
+
 use pod_link::{BoxIo, Carrier, CarrierError, CarrierErrorKind, Facts, Listener, Pending};
 use podnet::carriers::{self, Options, Row};
 use podnet::exit::{self, code_of};
@@ -325,9 +327,9 @@ fn the_three_network_service_carriers_carry_a_cost_class_and_a_rate() {
         }
     }
     // An unknown name still exits 64 and lists the new names.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let allow = dir.path().join("allow.txt");
-    std::fs::write(&allow, "").unwrap();
+    test_host::write_private(&allow, "").unwrap();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_podnet"))
         .args([
             "link",

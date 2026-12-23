@@ -6,6 +6,8 @@
 //! the conflict names the hashes of the winner and of the loser. The two
 //! replicas then converge on the same state.
 
+mod test_host;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -22,7 +24,7 @@ fn podnet(dir: &Path, args: &[&str]) -> Command {
 }
 
 fn key(dir: &Path) -> podnet::identity::Identity {
-    std::fs::create_dir_all(dir).expect("a state directory");
+    podnet::state::make_dirs(dir).expect("a state directory");
     podnet::identity::create(dir).expect("a key")
 }
 
@@ -52,7 +54,7 @@ fn merge(dir: &Path, logs: &[&Path], out: &Path, key_dir: &Path) -> std::process
 
 #[test]
 fn two_replicas_diverge_and_converge_with_both_hashes() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let a = key(&dir.path().join("a"));
     let b = key(&dir.path().join("b"));
     let _merge_key = key(&dir.path().join("merge"));
@@ -141,7 +143,7 @@ fn two_replicas_diverge_and_converge_with_both_hashes() {
 /// exit 65.
 #[test]
 fn the_record_form_of_the_document_merges_and_a_bad_line_names_it() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let key_dir = dir.path().join("merge");
     let _ = key(&key_dir);
     let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/offline.md"))

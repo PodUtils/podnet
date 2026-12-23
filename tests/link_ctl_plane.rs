@@ -5,6 +5,8 @@
 //! instance dials again: they answer 69 until that entry lands. The tests
 //! use unix sockets and memory pairs only: they bind no TCP port.
 
+mod test_host;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Arc;
@@ -23,7 +25,7 @@ use tokio::sync::mpsc;
 
 fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -43,7 +45,7 @@ struct Rig {
 
 impl Rig {
     async fn new(links: usize, gate: Option<fn(u32) -> bool>) -> Rig {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let (me, peer) = (install(dir.path(), "me"), install(dir.path(), "peer"));
         let list = |k: &Identity| AllowList::parse(&k.fingerprint()).unwrap();
         let hub = Hub::new(&me.fingerprint());
@@ -371,7 +373,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -433,7 +435,7 @@ impl Drop for Proc {
 /// fingerprints and sends each stream to an echo origin. Its control socket.
 fn listener(server: &Host, allowed: &[&str], name: &str, sock: &Path) -> PathBuf {
     let allow = server.path(&format!("allow-{name}"));
-    std::fs::write(&allow, allowed.join("\n")).unwrap();
+    test_host::write_private(&allow, allowed.join("\n")).unwrap();
     let origin = server.path("origin.sock");
     if !origin.exists() {
         echo(&origin);
@@ -478,7 +480,7 @@ async fn close_stream_ends_the_stream_of_a_peer_of_a_listener_process() {
     let sfp = server.fingerprint();
     // This process is the dialer: it holds its own key and reads its end of
     // the stream.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "inproc");
     let sock = server.path("m.sock");
     let control = listener(&server, &[&me.fingerprint()], "lm", &sock);

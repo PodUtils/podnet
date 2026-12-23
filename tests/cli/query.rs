@@ -6,7 +6,7 @@ use std::process::{Command, Output};
 const SECRET: &str = "zzsecretzz";
 
 fn run(sub: &str, address: &str) -> Output {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
     cmd.args(["link", sub, address])
         .env("PODNET_STATE_DIR", dir.path().join("state"))

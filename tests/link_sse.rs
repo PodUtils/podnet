@@ -30,7 +30,7 @@ fn case(name: &'static str) -> Case {
 
 /// The overhead class of `name` in `link carriers --json`.
 fn overhead_of(name: &str) -> String {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = link_peer::podnet(dir.path(), "s", &["link", "carriers", "--json"])
         .output()
         .unwrap();
@@ -53,7 +53,7 @@ fn overhead_of(name: &str) -> String {
 fn sse_and_chunked_have_their_overhead_class() {
     assert_eq!(overhead_of("sse"), "high");
     assert_eq!(overhead_of("chunked"), "medium");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = link_peer::install(dir.path(), "me");
     for name in ["sse", "chunked"] {
         let form = link_poll::form_of(name).unwrap();

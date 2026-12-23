@@ -28,7 +28,7 @@ fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
 #[test]
 fn relay_connect_listen_detach() {
     test_host::need_loopback!();
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let out = podnet(
         &run,
@@ -76,7 +76,7 @@ fn relay_connect_listen_detach() {
 #[test]
 fn relay_connect_unix_socket_removed() {
     test_host::need_loopback!();
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let sock = tmp.path().join("fwd.sock");
     let mut child = podnet(

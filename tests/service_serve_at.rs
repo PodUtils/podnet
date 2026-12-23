@@ -1,6 +1,8 @@
 //! `serve DIR --at peer:FP/SERVICE` (T-297, GitHub #471 row E5-8): the file
 //! server answers on a stream of a link. The link crosses a unix socket.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
@@ -15,7 +17,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 

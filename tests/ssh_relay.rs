@@ -129,7 +129,7 @@ fn ps(run: &std::path::Path) -> serde_json::Value {
 fn ssh_relay_detach_reconnects_and_ps_shows_the_new_url() {
     test_host::need_loopback!();
     let (address, count) = fake_relay();
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let out = podnet(
         &run,
@@ -194,7 +194,7 @@ fn ssh_relay_detach_reconnects_and_ps_shows_the_new_url() {
 fn ssh_relay_run_for_ends_and_quiet_hides_the_banner() {
     test_host::need_loopback!();
     let (address, _count) = fake_relay();
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let socket = tmp.path().join("origin.sock").display().to_string();
     let leg = [
@@ -225,7 +225,7 @@ fn ssh_relay_run_for_ends_and_quiet_hides_the_banner() {
 
 #[test]
 fn ssh_relay_with_a_missing_flag_is_a_usage_error() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let out = podnet(
         &run,
@@ -312,7 +312,7 @@ fn ssh_relay_takes_the_proxy_of_the_process() {
     test_host::need_loopback!();
     let (relay, _count) = fake_relay();
     let (proxy, seen) = recording_proxy(relay);
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = test_host::private_dir().unwrap();
     let run = tmp.path().join("run");
     let socket = tmp.path().join("origin.sock").display().to_string();
     let proxy_url = format!("http://{proxy}");

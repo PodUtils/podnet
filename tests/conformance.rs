@@ -2,6 +2,8 @@
 //! and each of the three profiles, and a two-process test crosses a unix
 //! socket with no privilege and no network namespace.
 
+mod test_host;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -136,15 +138,15 @@ fn fingerprint(state: &Path) -> String {
 /// the dialer is another. No TCP port and no network namespace is used.
 #[test]
 fn two_processes_cross_a_unix_socket_with_no_privilege() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let server: PathBuf = dir.path().join("server");
     let client: PathBuf = dir.path().join("client");
-    std::fs::create_dir_all(&server).unwrap();
-    std::fs::create_dir_all(&client).unwrap();
+    podnet::state::make_dirs(&server).unwrap();
+    podnet::state::make_dirs(&client).unwrap();
     let server_fp = fingerprint(&server);
     let client_fp = fingerprint(&client);
     let allow = dir.path().join("allow.txt");
-    std::fs::write(&allow, &client_fp).unwrap();
+    test_host::write_private(&allow, &client_fp).unwrap();
     let socket = dir.path().join("link.sock");
     let sock = path_of(&socket);
 

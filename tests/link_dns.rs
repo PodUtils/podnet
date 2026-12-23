@@ -61,7 +61,7 @@ fn case(door: &Door) -> Case {
 
 #[test]
 fn the_carrier_is_a_stream_of_the_highest_overhead() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let carrier = link_dns::carrier(&me, &AllowList::default(), &zone());
     assert_eq!(carrier.name(), "dns");
@@ -79,7 +79,7 @@ fn the_registry_row_has_no_key_and_refuses_a_dial() {
 
 #[tokio::test]
 async fn a_listener_with_no_zone_and_an_address_with_no_key_exit_64() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let e = link_keyed::listen(
         "dns",
@@ -107,7 +107,7 @@ async fn a_listener_with_no_zone_and_an_address_with_no_key_exit_64() {
 
 #[test]
 fn the_dns_flags_are_for_the_dns_carrier() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let run = |args: &[&str]| link_peer::podnet(dir.path(), "s", args).output().unwrap();
     let out = run(&[
         "link",
@@ -143,7 +143,7 @@ fn the_dns_flags_are_for_the_dns_carrier() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_link_crosses_dns_and_each_end_learns_the_key_of_the_other() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let mut door = listen(&b, &list_of(&[&a])).await;
     let to = address_of(&b.fingerprint(), "");
@@ -157,7 +157,7 @@ async fn a_link_crosses_dns_and_each_end_learns_the_key_of_the_other() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_dialer_that_the_listener_does_not_allow_exits_77_and_the_door_stays_open() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -179,7 +179,7 @@ async fn a_dialer_that_the_listener_does_not_allow_exits_77_and_the_door_stays_o
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listener_with_another_key_than_the_pinned_one_exits_77() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -300,7 +300,7 @@ async fn dial_with(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_window_of_queries_carries_256_kib_through_servfail_and_keeps_its_rate() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let to = address_of(&b.fingerprint(), "");
     // (the SERVFAIL of each Nth query, the rate, the window, the bytes)

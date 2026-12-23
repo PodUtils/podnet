@@ -215,7 +215,7 @@ fn completion_scripts() {
             assert!(text.contains(word), "{shell}: no {word}");
         }
         if shell == "bash" {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = crate::test_host::private_dir().unwrap();
             let path = dir.path().join("podnet.bash");
             std::fs::write(&path, &text).unwrap();
             let check = Command::new("bash").arg("-n").arg(&path).status().unwrap();
@@ -228,7 +228,7 @@ fn completion_scripts() {
 /// E3: the JSON documents have schema and podnet; ps --json names its dir.
 #[test]
 fn json_documents_have_the_schema_and_the_version() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     for args in [
         &["ps", "--json"][..],
         &["ports", "--json"][..],

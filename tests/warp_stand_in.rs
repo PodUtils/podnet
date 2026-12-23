@@ -21,10 +21,10 @@ impl World {
     fn new() -> World {
         let api = stand::warp::Api::new("", "192.0.2.1", "2001:db8::1");
         let served = stand::http(api.handler()).unwrap();
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         // `warp status` reads the run directory of the host unless the test
         // names its own: no test sees an instance of the machine.
-        std::fs::create_dir_all(dir.path().join("run")).unwrap();
+        podnet::state::make_dirs(&dir.path().join("run")).unwrap();
         World { api, served, dir }
     }
 

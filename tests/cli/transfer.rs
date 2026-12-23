@@ -125,7 +125,10 @@ fn send_and_receive_on_the_loopback() {
     test_host::need_loopback!();
     let rt = runtime();
     let mailbox = rt.block_on(harness::Mailbox::start());
-    let (src, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (src, out) = (
+        crate::test_host::private_dir().unwrap(),
+        crate::test_host::private_dir().unwrap(),
+    );
 
     // A file.
     let file = src.path().join("photo.raw");
@@ -187,7 +190,7 @@ fn a_wrong_code_ends_the_code() {
     test_host::need_loopback!();
     let rt = runtime();
     let mailbox = rt.block_on(harness::Mailbox::start());
-    let out = tempfile::tempdir().unwrap();
+    let out = crate::test_host::private_dir().unwrap();
     let (child, code, rest) = sender(&mailbox.url, &["--text", "secret"]);
     let (head, last) = code.rsplit_once('-').unwrap();
     let other = if last == pod_wormhole::words::ODD[0] {
@@ -226,7 +229,10 @@ fn receive_of_a_file_needs_yes_when_stdin_is_not_a_terminal() {
     test_host::need_loopback!();
     let rt = runtime();
     let mailbox = rt.block_on(harness::Mailbox::start());
-    let (src, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (src, out) = (
+        crate::test_host::private_dir().unwrap(),
+        crate::test_host::private_dir().unwrap(),
+    );
     let file = src.path().join("f");
     std::fs::write(&file, b"x").unwrap();
     let (child, code, rest) = sender(&mailbox.url, &[file.to_str().unwrap()]);
@@ -248,7 +254,10 @@ fn receive_refuses_a_name_that_exists_with_65() {
     test_host::need_loopback!();
     let rt = runtime();
     let mailbox = rt.block_on(harness::Mailbox::start());
-    let (src, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (src, out) = (
+        crate::test_host::private_dir().unwrap(),
+        crate::test_host::private_dir().unwrap(),
+    );
     std::fs::write(src.path().join("f"), b"new").unwrap();
     std::fs::write(out.path().join("f"), b"old").unwrap();
     let (child, code, rest) = sender(&mailbox.url, &[src.path().join("f").to_str().unwrap()]);
@@ -269,7 +278,7 @@ fn send_words_sets_the_length_of_the_code() {
     test_host::need_loopback!();
     let rt = runtime();
     let mailbox = rt.block_on(harness::Mailbox::start());
-    let out = tempfile::tempdir().unwrap();
+    let out = crate::test_host::private_dir().unwrap();
     for words in [2usize, 8] {
         let n = words.to_string();
         let (child, code, rest) = sender(&mailbox.url, &["--text", "short or long", "--words", &n]);

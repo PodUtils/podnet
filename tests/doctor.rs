@@ -700,7 +700,7 @@ fn doctor_json_has_the_seven_lanes() {
 /// `podnet status` or of its log at the info level holds the password.
 #[test]
 fn a_tool_file_with_a_unix_proxy_password_shows_no_password() {
-    let home = tempfile::tempdir().unwrap();
+    let home = test_host::private_dir().unwrap();
     std::fs::write(
         home.path().join(".gitconfig"),
         "[http]\n\tproxy = socks5h+unix://user:hunter2@x\n",

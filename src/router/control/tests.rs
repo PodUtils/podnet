@@ -639,3 +639,40 @@ async fn route_restart_reuses_the_warp_json_of_each_network() {
         }
     }
 }
+
+/// T-944: the state directory that a router makes is of this user only, with
+/// each umask, and podnet accepts it for the usage file of the doors.
+#[test]
+fn a_new_state_directory_is_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("lib/r");
+    ctx_in(Some(&state), "home").unwrap();
+    for made in ["lib", "lib/r", "lib/r/home"] {
+        let mode = std::fs::metadata(dir.path().join(made)).unwrap();
+        assert_eq!(mode.permissions().mode() & 0o777, 0o700, "{made}");
+    }
+    crate::state::prepare(&state).unwrap();
+}
+
+/// The umask is of the process: the tests of the paths that podnet makes run
+/// again in a new process with a wide, a usual and a strict umask.
+#[test]
+fn the_umask_does_not_change_what_podnet_makes() {
+    let exe = std::env::current_exe().unwrap();
+    for umask in ["0002", "0022", "0077"] {
+        let out = std::process::Command::new("sh")
+            .args(["-c", "umask \"$1\"; shift; exec \"$@\"", "sh", umask])
+            .arg(&exe)
+            .args([
+                "--exact",
+                "router::control::tests::a_new_state_directory_is_private",
+                "router::life::check::tests::a_second_bind_of_a_wire_does_not_replace_the_first",
+                "crashlog::tests::the_log_rotates_at_its_bound",
+                "networks::tor::tests::bridge_cache_roundtrip_freshness_and_cert_filtering",
+            ])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("4 passed; 0 failed"), "umask {umask}: {text}");
+    }
+}

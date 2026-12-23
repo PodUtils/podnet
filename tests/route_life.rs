@@ -47,7 +47,7 @@ fn same_shape(old: &Value, new: &Value, at: &str) {
 #[test]
 fn the_toolkit_files_of_beta27_run() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     for name in ["toolkit-out.yml", "toolkit-warp.yml"] {
         let file = fixture(dir.path(), name, port);
@@ -103,7 +103,7 @@ fn the_toolkit_files_of_beta27_run() {
 #[test]
 fn the_full_status_of_beta27_keeps_its_shape() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let file = fixture(dir.path(), "full.yml", port);
     let mut child = spawn(dir.path(), &file, &dir.path().join("f.err"), &[]);
@@ -155,7 +155,7 @@ fn the_flags_of_beta27_stay() {
 #[test]
 fn each_start_failure_gives_one_line() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let d = dir.path().display().to_string();
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let busy = held.local_addr().unwrap().port();
@@ -359,7 +359,7 @@ fn each_start_failure_gives_one_line() {
 #[test]
 fn a_second_router_leaves_the_first_alone() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let file = fixture(dir.path(), "toolkit-out.yml", port);
     let mut first = spawn(dir.path(), &file, &dir.path().join("a.err"), &[]);
@@ -409,7 +409,7 @@ fn a_second_router_leaves_the_first_alone() {
 fn the_notify_socket_gets_ready_and_stopping() {
     use std::os::linux::net::SocketAddrExt as _;
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let file = fixture(dir.path(), "toolkit-out.yml", port);
     let path = dir.path().join("notify.sock");

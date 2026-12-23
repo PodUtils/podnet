@@ -42,7 +42,7 @@ fn turn(cmd: &mut std::process::Command, dir: &std::path::Path) {
 #[test]
 fn the_start_deadline_ends_a_stalled_start() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let (file, _silent) = stalled(dir.path(), port);
     let f = file.to_str().unwrap();
@@ -147,7 +147,7 @@ fn the_start_deadline_ends_a_stalled_start() {
 fn the_checks_leave_a_running_router_alone() {
     use std::os::unix::fs::MetadataExt as _;
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let file = fixture(dir.path(), "toolkit-out.yml", port);
     let f = file.to_str().unwrap();
@@ -216,7 +216,7 @@ fn the_identity_names_the_process_that_runs() {
     use podnet::router::life::ready::{matches, sha256_of};
     use std::os::unix::fs::PermissionsExt as _;
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let program = dir.path().join("podnet-copy");
     std::fs::copy(BIN, &program).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -327,7 +327,7 @@ fn versions_hand_over_on_the_same_paths() {
         eprintln!("skip: set PODNET_STOCK_BIN to a podnet v0.4.0-beta.27");
         return;
     };
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let port = free_port();
     let file = fixture(dir.path(), "toolkit-out.yml", port);
     let f = file.to_str().unwrap();
@@ -385,7 +385,7 @@ fn versions_hand_over_on_the_same_paths() {
 #[test]
 fn the_config_file_is_read_once() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let text =
         std::fs::read_to_string(fixture(dir.path(), "toolkit-out.yml", free_port())).unwrap();
     let fifo = dir.path().join("fifo.yml");
@@ -424,7 +424,7 @@ fn the_config_file_is_read_once() {
 #[test]
 fn the_watchdog_ends_a_stuck_start() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let file = fixture(dir.path(), "toolkit-out.yml", free_port());
     let ready = dir.path().join("ready.json");
     // The digest of a large test program takes time on a slow host: the
@@ -473,7 +473,7 @@ fn a_stop_during_a_stuck_start_exits_0() {
     test_host::need_loopback!();
     let timeout = 20u64;
     for late_stop in [false, true] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = test_host::private_dir().unwrap();
         let port = free_port();
         let file = fixture(dir.path(), "toolkit-out.yml", port);
         let ready = dir.path().join("ready.json");
@@ -543,7 +543,7 @@ fn a_stop_during_a_stuck_start_exits_0() {
 #[test]
 fn each_start_timeout_out_of_range_is_a_usage_fault() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let file = fixture(dir.path(), "toolkit-out.yml", free_port());
     let max = u64::MAX.to_string();
     for (value, code) in [

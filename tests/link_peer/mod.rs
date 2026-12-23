@@ -31,7 +31,7 @@ pub type AddressOf = fn(&str, &str) -> String;
 
 pub fn install(dir: &Path, name: &str) -> Identity {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap()
 }
 
@@ -132,7 +132,7 @@ pub async fn echo(near_link: &link::Link, far: &link::Link, msg: &[u8]) {
 /// A link crosses the carrier, each end learns the key of the other, and
 /// `bytes` go there and back on one stream.
 pub async fn a_link_crosses(case: &Case, bytes: usize) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let (a, b) = (install(dir.path(), "a"), install(dir.path(), "b"));
     let mut door = case.listen(&b, &list_of(&[&a])).await;
     let to = (case.address_of)(&b.fingerprint(), &door.address());
@@ -151,7 +151,7 @@ pub async fn a_link_crosses(case: &Case, bytes: usize) {
 /// A dialer that the listener does not allow exits 77, and the door stays
 /// open for a peer that the list holds.
 pub async fn a_stranger_exits_77(case: &Case) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -172,7 +172,7 @@ pub async fn a_stranger_exits_77(case: &Case) {
 
 /// A listener with another key than the pinned one exits 77 at the dialer.
 pub async fn another_key_exits_77(case: &Case) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),
@@ -193,7 +193,7 @@ pub async fn another_key_exits_77(case: &Case) {
 
 /// A dial address with no key exits 64, before any packet.
 pub async fn no_key_exits_64(case: &Case, address: &str) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let me = install(dir.path(), "me");
     let e = case
         .dial(&me, &list_of(&[&me]), address)
@@ -224,7 +224,7 @@ impl Drop for Running {
 pub fn write_allow(dir: &Path, name: &str, keys: &[&Identity]) -> PathBuf {
     let file = dir.join(name);
     let text: Vec<String> = keys.iter().map(|k| k.fingerprint()).collect();
-    std::fs::write(&file, text.join("\n") + "\n").unwrap();
+    crate::test_host::write_private(&file, text.join("\n") + "\n").unwrap();
     file
 }
 
@@ -239,7 +239,7 @@ pub fn cli_check(
     address_of: AddressOf,
     dial_flags: &[&str],
 ) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let (a, b, c) = (
         install(dir.path(), "a"),
         install(dir.path(), "b"),

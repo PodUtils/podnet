@@ -164,12 +164,21 @@ mod tests {
     #[test]
     fn a_socket_that_a_process_has_is_in_use() {
         let dir = tempfile::tempdir().unwrap();
+        // SAFETY: geteuid() has no precondition.
+        let root = unsafe { libc::geteuid() } == 0;
+        if root {
+            eprintln!("skip: root gets no EACCES from the connect of the row no-permission");
+        }
+        let refused = if root {
+            "is served by"
+        } else {
+            "connect: Permission denied"
+        };
         for (name, kind, mode, says) in [
             ("packets", libc::SOCK_SEQPACKET, 0o600, "is served by"),
             ("datagrams", libc::SOCK_DGRAM, 0o600, "is served by"),
             ("no-listen", libc::SOCK_STREAM, 0o600, "does not listen yet"),
-            // The connect gives EACCES, except to root.
-            ("no-permission", libc::SOCK_SEQPACKET, 0o000, "unix:"),
+            ("no-permission", libc::SOCK_SEQPACKET, 0o000, refused),
         ] {
             if name == "no-listen" && unix_table::read().is_err() {
                 eprintln!("skip {name}: no /proc/net/unix");

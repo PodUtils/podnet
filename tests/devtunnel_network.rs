@@ -63,7 +63,7 @@ async fn a_tcp_forward_reaches_the_tunnel_host_through_the_stand_in() {
     let standin = Standin::start(Plan::echo("github", TOKEN)).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("token");
-    std::fs::write(&file, format!("{TOKEN}\n")).unwrap();
+    test_host::write_private(&file, format!("{TOKEN}\n")).unwrap();
     let port = free_tcp_port();
     let listen = format!("127.0.0.1:{port}=127.0.0.1:22");
     let mut cmd = forward(&[
@@ -172,7 +172,7 @@ async fn a_tcp_forward_with_a_tunnel_access_token_reaches_the_tunnel_host() {
     let standin = Standin::start(plan).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("access");
-    std::fs::write(&file, format!("{access}\n")).unwrap();
+    test_host::write_private(&file, format!("{access}\n")).unwrap();
     let port = free_tcp_port();
     let listen = format!("127.0.0.1:{port}=127.0.0.1:22");
     let mut cmd = forward(&[

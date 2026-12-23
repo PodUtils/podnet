@@ -6,7 +6,7 @@ use super::*;
 /// none; an absent identity exits 66 (T-574).
 #[test]
 fn warp_status_registers_no_device() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let path = dir.path().join("none.json");
     for command in ["status", "rotate", "delete"] {
         let out = podnet(&["warp", "--identity", path.to_str().unwrap(), command]);
@@ -24,7 +24,7 @@ fn warp_status_registers_no_device() {
 /// of the file and change no other byte.
 #[test]
 fn warp_ssh_config_owns_its_block() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let conf = dir.path().join("config");
     let mine = "Host box\n  User me\n";
     std::fs::write(&conf, mine).unwrap();
@@ -64,7 +64,7 @@ fn warp_ssh_config_owns_its_block() {
 // ProxyCommand into the SSH config.
 #[test]
 fn ssh_config_refuses_a_host_with_a_newline_or_a_space() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let config = dir.path().join("config");
     std::fs::write(&config, "Host box\n    User me\n").unwrap();
     let config = config.to_str().unwrap();
@@ -87,9 +87,9 @@ fn ssh_config_refuses_a_host_with_a_newline_or_a_space() {
 // exits 69 and prints nothing on stdout.
 #[test]
 fn warp_env_with_no_proxy_variables_exits_69() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let run_dir = dir.path().join("run");
-    std::fs::create_dir(&run_dir).unwrap();
+    podnet::state::make_dirs(&run_dir).unwrap();
     std::fs::write(
         run_dir.join("warp.env"),
         "# podnet warp up\nPODNET_WARP_SOCKET=/x\n",
@@ -147,7 +147,7 @@ fn tunnel_takes_masque_endpoint() {
         "{}",
         String::from_utf8_lossy(&help.stdout)
     );
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let run = |value: &str| {
         Command::new(env!("CARGO_BIN_EXE_podnet"))
             .args([
@@ -179,7 +179,7 @@ fn tunnel_takes_masque_endpoint() {
 /// a configuration error before any network wait.
 #[test]
 fn warp_h3_shape_refuses_a_value_that_is_no_shape() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::test_host::private_dir().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
         .args(["warp", "--h3-shape", "bbr4", "status"])
         .env_remove("PODNET_ERROR_PROGRAM")

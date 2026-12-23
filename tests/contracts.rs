@@ -365,7 +365,7 @@ fn setup(host: &Host) -> String {
     let out = host.output(&["autostart", "add", "--manual", "web", "--", "status"]);
     assert!(out.status.success(), "{out:?}");
     let fp = fingerprint(host);
-    std::fs::write(host.path("allow"), format!("{fp}\n")).unwrap();
+    test_host::write_private(host.path("allow"), format!("{fp}\n")).unwrap();
     fp
 }
 
@@ -415,7 +415,7 @@ fn path_of(path: &Path) -> &str {
 #[test]
 fn each_json_document_keeps_the_contract() {
     let host = Host {
-        dir: tempfile::tempdir().unwrap(),
+        dir: test_host::private_dir().unwrap(),
     };
     let fp = setup(&host);
     let warp = setup_forms(&host);

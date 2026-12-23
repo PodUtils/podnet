@@ -73,7 +73,7 @@ fn write_pair(dir: &Path, url: &str) -> RelayPair {
         "connect_token": CONNECT_TOKEN, "stop_token": "", "expires": expires,
     });
     let path = dir.join(format!("pair-{NAME}.json"));
-    std::fs::write(&path, doc.to_string()).unwrap();
+    test_host::write_private(&path, doc.to_string()).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     RelayPair {
         dir: dir.to_path_buf(),

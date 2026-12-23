@@ -30,7 +30,7 @@ fn case(name: &'static str) -> Case {
 
 /// The overhead class of `name` in `link carriers --json`.
 fn overhead_of(name: &str) -> String {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = link_peer::podnet(dir.path(), "s", &["link", "carriers", "--json"])
         .output()
         .unwrap();
@@ -52,7 +52,7 @@ fn overhead_of(name: &str) -> String {
 #[test]
 fn the_simplex_poll_reports_the_overhead_class_highest() {
     assert_eq!(overhead_of("httppoll"), "highest");
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = link_peer::install(dir.path(), "me");
     let form = link_poll::form_of("httppoll").unwrap();
     let carrier = link_poll::carrier(&me, &AllowList::default(), form, &Tune::default());

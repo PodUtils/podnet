@@ -6,6 +6,8 @@
 //! The merged file holds no secret, holds the marker, and is the same bytes
 //! when the merge runs again.
 
+mod test_host;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -28,7 +30,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[test]
 fn a_merge_is_ordered_redacted_and_stable() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let a = dir.path().join("a.cap");
     let b = dir.path().join("b.cap");
     let c = dir.path().join("c.cap");
@@ -142,7 +144,7 @@ fn a_merge_is_ordered_redacted_and_stable() {
 /// 71. The line of a secret file names `--secret-file`.
 #[test]
 fn each_file_of_a_merge_that_cannot_be_read_has_its_code() {
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let good = dir.path().join("good.cap");
     Capture::create(&good, Vec::new()).expect("a capture");
     let good = good.to_str().unwrap();

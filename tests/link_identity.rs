@@ -5,6 +5,8 @@
 //! exits 66, a wrong peer exits 77, the seed is never shown, and the allow
 //! list is default deny with 4096 entries at most. The tests bind no port.
 
+mod test_host;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -24,7 +26,7 @@ fn seed_of(path: &Path) -> String {
 /// A key that is not the key of the install.
 fn other_key(dir: &Path, name: &str) -> PublicKey {
     let sub = dir.join(name);
-    std::fs::create_dir(&sub).unwrap();
+    podnet::state::make_dirs(&sub).unwrap();
     identity::create(&sub).unwrap().public()
 }
 
@@ -182,7 +184,7 @@ fn the_allow_list_is_read_from_a_file() {
     // A missing file exits 66.
     let error = AllowList::read(&path).unwrap_err();
     assert_eq!(code_of(&error), 66, "{error:#}");
-    std::fs::write(&path, format!("{}\n", friend.display_fingerprint())).unwrap();
+    test_host::write_private(&path, format!("{}\n", friend.display_fingerprint())).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     let list = AllowList::read(&path).unwrap();
     assert!(list.admits(&friend));
@@ -213,7 +215,7 @@ fn the_seed_is_never_shown() {
     // A file that is no key: the message names the file, never its text.
     let bad = tempfile::tempdir().unwrap();
     let path = identity::key_path(bad.path());
-    std::fs::write(&path, "ab".repeat(31)).unwrap();
+    test_host::write_private(&path, "ab".repeat(31)).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     let error = identity::open(bad.path()).unwrap_err();
     assert!(!format!("{error:#}").contains(&"ab".repeat(31)));

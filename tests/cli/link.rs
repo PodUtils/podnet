@@ -19,7 +19,7 @@ struct Install {
 impl Install {
     fn new() -> Install {
         Install {
-            dir: tempfile::tempdir().unwrap(),
+            dir: crate::test_host::private_dir().unwrap(),
         }
     }
 
@@ -52,7 +52,7 @@ impl Install {
     /// An allow list file with `lines`.
     fn allow(&self, name: &str, lines: &[&str]) -> PathBuf {
         let path = self.path(name);
-        std::fs::write(&path, lines.join("\n")).unwrap();
+        crate::test_host::write_private(&path, lines.join("\n")).unwrap();
         path
     }
 
@@ -594,7 +594,7 @@ fn a_dialer_of_another_uid_needs_allow_other_uid() {
     // The key of the client belongs to root; the dialer of uid 65534 makes
     // its own state directory.
     let state = client.path("other-state");
-    std::fs::create_dir(&state).unwrap();
+    podnet::state::make_dirs(&state).unwrap();
     std::os::unix::fs::chown(&state, Some(65534), Some(65534)).unwrap();
     let allow = server.allow("allow", &[]);
     // Each end checks the uid of the other end: the dialer needs the flag
@@ -644,7 +644,7 @@ fn a_dialer_of_another_uid_needs_allow_other_uid() {
         doc["identity"]["fingerprint"].as_str().unwrap().to_string()
     };
     let _ = cfp;
-    std::fs::write(&allow, mine).unwrap();
+    crate::test_host::write_private(&allow, mine).unwrap();
     let denied = server.path("denied.sock");
     let allowed = server.path("allowed.sock");
     let l1 = server.listener(&denied, &allow, &[]);

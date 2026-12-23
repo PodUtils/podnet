@@ -22,8 +22,9 @@ pub(super) async fn run(link: Arc<Link>, listen: &str, local: bool) -> Result<()
     let (shown, serving): (String, tokio::task::JoinHandle<Result<()>>) =
         match listen.strip_prefix("unix:") {
             Some(path) => {
-                let _ = std::fs::remove_file(path);
-                let socket = tokio::net::UnixListener::bind(path).map_err(bind)?;
+                // T-951: only a stale socket goes away.
+                podnet::net::claim_socket_path(std::path::Path::new(path), false)?;
+                let socket = podnet_netns::listen::bind_private(path).map_err(bind)?;
                 (
                     format!("unix:{path}"),
                     tokio::spawn(door.serve_unix(socket)),

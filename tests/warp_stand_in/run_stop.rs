@@ -409,7 +409,7 @@ async fn warp_stand_in_run_gives_a_stop_signal_to_the_program() {
     let (world, edge) = world_and_edge().await;
     let addr = edge.addr;
     let faults = tokio::task::spawn_blocking(move || {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::test_host::private_dir().unwrap();
         let mut count = 0;
         let mut row = |options: &[&str], backend: &str, script: &str, stop, code, host| {
             count += 1;
@@ -427,7 +427,7 @@ async fn warp_stand_in_run_gives_a_stop_signal_to_the_program() {
             let mut leased = None;
             if let Stop::Stalled(file) = stop {
                 let place = dir.path().join(count.to_string());
-                std::fs::create_dir(&place).unwrap();
+                podnet::state::make_dirs(&place).unwrap();
                 let (program, file) = stalled(&place, file)?;
                 argv = vec![program.to_str().unwrap().to_string()];
                 leased = Some(file);

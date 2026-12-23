@@ -3,6 +3,8 @@
 //! `pod-e2e`. The link crosses a unix socket and the origin is a unix
 //! socket, so no test needs a loopback.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -17,7 +19,7 @@ struct Host {
 impl Host {
     fn new() -> Host {
         Host {
-            dir: tempfile::tempdir().unwrap(),
+            dir: test_host::private_dir().unwrap(),
         }
     }
 
@@ -96,7 +98,7 @@ fn setup(listen_args: &[&str]) -> Setup {
         }
     });
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let to = format!("unix:{}", origin.display());
     let mut args = vec![
@@ -241,7 +243,7 @@ async fn reconnect_of_a_sealed_link_connect_gives_a_sealed_new_link() {
         }
     });
     let allow = server.path("allow");
-    std::fs::write(&allow, &cfp).unwrap();
+    test_host::write_private(&allow, &cfp).unwrap();
     let sock = server.path("l.sock");
     let control = server.path("ctl.sock");
     let _listener = start(&mut server.command(&[

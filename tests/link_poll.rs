@@ -30,7 +30,7 @@ fn case(name: &'static str) -> Case {
 
 /// The overhead class of `name` in `link carriers --json`.
 fn overhead_of(name: &str) -> String {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let out = link_peer::podnet(dir.path(), "s", &["link", "carriers", "--json"])
         .output()
         .unwrap();
@@ -51,7 +51,7 @@ fn overhead_of(name: &str) -> String {
 
 #[test]
 fn the_query_key_poll_sets_the_hold_of_a_long_poll() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let me = link_peer::install(dir.path(), "me");
     let form = link_poll::form_of("poll").unwrap();
     let base = link_poll::carrier(&me, &AllowList::default(), form, &Tune::default());
@@ -72,7 +72,7 @@ fn the_query_key_poll_sets_the_hold_of_a_long_poll() {
 
 #[test]
 fn the_query_key_poll_is_for_the_poll_carriers_only() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let run = |address: &str, carrier: &str| {
         link_peer::podnet(
             dir.path(),

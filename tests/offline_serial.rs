@@ -14,6 +14,8 @@
 
 #![cfg(unix)]
 
+mod test_host;
+
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::AsRawFd;
@@ -176,7 +178,7 @@ impl Drop for Running {
 
 fn state(dir: &Path, name: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::create_dir_all(&path).expect("a state directory");
+    podnet::state::make_dirs(&path).expect("a state directory");
     path
 }
 
@@ -194,14 +196,15 @@ fn an_echo_over_a_1200_baud_wire_comes_back_inside_three_seconds() {
     let (Some(listener_pty), Some(dialer_pty)) = (pty(), pty()) else {
         return;
     };
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     // Both ends have a key; the listener admits the key of the dialer.
     let dialer =
         podnet::identity::create(&state(dir.path(), "dial")).expect("the key of the dialer");
     let listener =
         podnet::identity::create(&state(dir.path(), "listen")).expect("the key of the listener");
     let allow = dir.path().join("allow");
-    std::fs::write(&allow, format!("{}\n", dialer.fingerprint())).expect("the allow list");
+    test_host::write_private(&allow, format!("{}\n", dialer.fingerprint()))
+        .expect("the allow list");
 
     let listener_address = format!("serial:{},1200", listener_pty.slave.display());
     let listener_args = [

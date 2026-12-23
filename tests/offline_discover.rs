@@ -26,7 +26,7 @@ fn podnet(dir: &Path, args: &[&str]) -> Command {
 }
 
 fn key(dir: &Path) -> podnet::identity::Identity {
-    std::fs::create_dir_all(dir).expect("a state directory");
+    podnet::state::make_dirs(dir).expect("a state directory");
     podnet::identity::create(dir).expect("a key")
 }
 
@@ -39,7 +39,7 @@ fn free_port() -> u16 {
 #[test]
 fn an_announcement_goes_to_one_address_as_one_txt_record() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let me = key(&dir.path().join("key"));
     let receiver = UdpSocket::bind("127.0.0.1:0").expect("a socket");
     receiver
@@ -95,7 +95,7 @@ fn an_announcement_goes_to_one_address_as_one_txt_record() {
 #[test]
 fn a_listener_takes_the_signed_record_and_ignores_a_changed_one() {
     test_host::need_loopback!();
-    let dir = tempfile::tempdir().expect("a temporary directory");
+    let dir = test_host::private_dir().expect("a temporary directory");
     let me = key(&dir.path().join("key"));
     let good =
         Announcement::signed(me.key(), "node-a", "127.0.0.1", 4242).expect("an announcement");

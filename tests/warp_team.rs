@@ -47,8 +47,8 @@ impl World {
             inner(request)
         })
         .unwrap();
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("run")).unwrap();
+        let dir = test_host::private_dir().unwrap();
+        podnet::state::make_dirs(&dir.path().join("run")).unwrap();
         World {
             api,
             served,
@@ -229,7 +229,7 @@ fn a_team_token_of_the_variable_or_a_file_enrols_and_the_sni_is_kept() {
     // A file of mode 0600, and --team-sni into the record.
     let world = World::new();
     let file = world.dir.path().join("team.jwt");
-    std::fs::write(&file, format!("{secret}\n")).unwrap();
+    test_host::write_private(&file, format!("{secret}\n")).unwrap();
     set_mode(&file, 0o600);
     let out = world.warp(
         &[

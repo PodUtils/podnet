@@ -3,6 +3,8 @@
 //! with 6 and counted, and the link stays up. The links cross unix
 //! sockets.
 
+mod test_host;
+
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -126,12 +128,12 @@ impl World {
 /// and the allow list `lines`.
 fn world(dir: tempfile::TempDir, lines: &[String]) -> World {
     let b = dir.path().join("b");
-    std::fs::create_dir(&b).unwrap();
+    podnet::state::make_dirs(&b).unwrap();
     let b_fp = fingerprint(&b);
     let origin = b.join("origin.sock");
     echo(&origin);
     let allow = b.join("allow");
-    std::fs::write(&allow, lines.join("\n")).unwrap();
+    test_host::write_private(&allow, lines.join("\n")).unwrap();
     let sock = b.join("l.sock");
     let control = b.join("ctl.sock");
     let target = format!("raw=unix:{}", origin.display());
@@ -165,7 +167,7 @@ fn world(dir: tempfile::TempDir, lines: &[String]) -> World {
 /// A new install `name` under the dir of the world, with its key made.
 fn install(dir: &Path, name: &str) -> (PathBuf, Arc<Identity>) {
     let path = dir.join(name);
-    std::fs::create_dir_all(&path).unwrap();
+    podnet::state::make_dirs(&path).unwrap();
     fingerprint(&path);
     (path.clone(), Arc::new(key_of(&path)))
 }
@@ -213,7 +215,7 @@ async fn forward_answer(link: &Link, dest: &PublicKey) -> u8 {
 
 #[tokio::test]
 async fn a_peer_allowed_raw_only_cannot_open_socks5() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (_, a) = install(dir.path(), "a");
     // The old form: a bare key and a comment word. It keeps every service.
     let (_, old) = install(dir.path(), "old");
@@ -243,7 +245,7 @@ async fn a_peer_allowed_raw_only_cannot_open_socks5() {
 
 #[tokio::test]
 async fn a_peer_without_forward_cannot_forward_and_the_link_stays_up() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let (_, a) = install(dir.path(), "a");
     let (_, bare) = install(dir.path(), "bare");
     let (c_dir, c) = install(dir.path(), "c");

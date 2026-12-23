@@ -18,7 +18,7 @@ struct Env {
 
 impl Env {
     fn new() -> Self {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::test_host::private_dir().unwrap();
         let run = tmp.path().join("run");
         let sock = tmp.path().join("sw.sock");
         Env {

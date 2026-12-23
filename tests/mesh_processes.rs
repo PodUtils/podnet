@@ -186,14 +186,14 @@ struct Chain {
 
 impl Chain {
     fn up(carrier: &'static str, seal: bool) -> Chain {
-        let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
+        let dirs = [(); 3].map(|_| test_host::private_dir().unwrap());
         let fps = [0, 1, 2].map(|i| fingerprint(dirs[i].path()));
         let [a, b, c] = &fps;
         let (bdir, cdir) = (dirs[1].path(), dirs[2].path());
         let allow_b = bdir.join("allow");
-        std::fs::write(&allow_b, format!("{a}\n{c}\n")).unwrap();
+        test_host::write_private(&allow_b, format!("{a}\n{c}\n")).unwrap();
         let allow_c = cdir.join("allow");
-        std::fs::write(&allow_c, format!("{b}\n{a}\n")).unwrap();
+        test_host::write_private(&allow_c, format!("{b}\n{a}\n")).unwrap();
         let ctl = bdir.join("c.sock");
         let at = match carrier {
             "unix" => bdir.join("l.sock").display().to_string(),
@@ -389,7 +389,7 @@ fn a_closed_middle_link_fails_the_stream_and_b_lives_on() {
 /// `--announce` the name `fwd` is no service: exit 64.
 #[test]
 fn the_announce_flags_of_link_connect_are_checked() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let sock = dir.path().join("l.sock");
     let sock = sock.to_str().unwrap();
     let base = ["link", "connect", sock, "--peer", "AAAAAAAA"];

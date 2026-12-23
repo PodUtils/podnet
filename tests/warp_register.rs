@@ -240,8 +240,8 @@ async fn a_partial_file_with_an_unknown_state_is_refused() {
 fn a_foreign_home_gives_one_warning_with_the_used_directory() {
     let dir = tempfile::tempdir().unwrap();
     let (home, tmp) = (dir.path().join("home"), dir.path().join("tmp"));
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::create_dir_all(&tmp).unwrap();
+    podnet::state::make_dirs(&home).unwrap();
+    podnet::state::make_dirs(&tmp).unwrap();
     // SAFETY: geteuid has no failure.
     let me = unsafe { libc::geteuid() };
     let home = if me == 0 {

@@ -13,6 +13,8 @@
 //! host refuse. The socket is the layer that the skip names, and seccomp is
 //! the kernel's own way to refuse it.
 
+mod test_host;
+
 use std::io;
 use std::process::{Command, Stdio};
 
@@ -114,7 +116,7 @@ fn command() -> Command {
 fn a_host_that_refuses_udp_is_a_named_skip_with_the_host_error() {
     let dir = tempfile::tempdir().expect("a directory of the test");
     let password = dir.path().join("turn-password");
-    std::fs::write(&password, "made-up-secret\n").expect("the password file");
+    test_host::write_private(&password, "made-up-secret\n").expect("the password file");
     let mut cmd = command();
     cmd.env("PODNET_TURN_USER", "turn-user")
         .env("PODNET_TURN_PASSWORD_FILE", &password);

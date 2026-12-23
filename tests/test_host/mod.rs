@@ -20,6 +20,34 @@ use std::time::Duration;
 /// The time limit of each step of a probe.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// A temporary directory with the mode 0700, for a state directory or a run
+/// directory. `tempfile::tempdir` uses the umask: with 0002 the directory gets
+/// 0775, and podnet refuses it (T-944).
+pub(crate) fn private_dir() -> std::io::Result<tempfile::TempDir> {
+    use std::os::unix::fs::PermissionsExt as _;
+    tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
+}
+
+/// Write a file that podnet reads and checks (an allow list, a secret) with the
+/// mode 0600. With the umask 0002, `std::fs::write` makes 0664, and podnet
+/// refuses a file that others can change.
+pub(crate) fn write_private(
+    path: impl AsRef<std::path::Path>,
+    text: impl AsRef<[u8]>,
+) -> std::io::Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(text.as_ref())
+}
+
 /// `Err(reason)` when TCP or UDP on 127.0.0.1 does not work: a bind is
 /// refused, or a connect or a datagram does not arrive (no loopback).
 pub(crate) fn loopback() -> Result<(), String> {

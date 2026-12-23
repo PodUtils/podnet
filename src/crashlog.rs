@@ -216,7 +216,7 @@ fn write_crash(info: &std::panic::PanicHookInfo<'_>) {
 /// files of `max_bytes`. A file larger than the limit is cut, so a long
 /// backtrace does not break the bound.
 pub fn write_bounded(dir: &Path, slots: usize, max_bytes: u64, text: &[u8]) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+    crate::state::make_dirs(dir)?;
     let slots = slots.max(1);
     let text = if text.len() as u64 > max_bytes {
         &text[..max_bytes as usize]
@@ -271,6 +271,12 @@ mod tests {
         assert_eq!(files.len(), 2, "{files:?}");
         assert!(files.iter().all(|(_, size)| *size <= 60), "{files:?}");
         assert!(path(dir.path(), 1).exists());
+        // T-944: the state directory that a crash makes is private.
+        let made = dir.path().join("state/podnet");
+        write_bounded(&made, 2, 60, b"crash\n").unwrap();
+        crate::state::prepare(&made).unwrap();
+        let mode = std::os::unix::fs::MetadataExt::mode(&std::fs::metadata(&made).unwrap());
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     /// LOG-2: the marker is present and a seeded value is absent.

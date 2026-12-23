@@ -5,6 +5,8 @@
 
 #![cfg(feature = "sidecar")]
 
+mod test_host;
+
 use std::process::Command;
 
 use podnet::sidecar::{
@@ -197,7 +199,7 @@ fn a_raw_probe_that_cannot_run_is_unknown() {
 /// A strategy file with no date exits 78 and names the date.
 #[test]
 fn a_strategy_with_no_date_exits_78() {
-    let dir = tempfile::tempdir().expect("a temp dir");
+    let dir = test_host::private_dir().expect("a temp dir");
     let file = dir.path().join("strategy.toml");
     std::fs::write(
         &file,
@@ -232,7 +234,7 @@ fn a_strategy_with_no_date_exits_78() {
 /// The undated file of the test above is refused; this one is applied.
 #[test]
 fn a_dated_strategy_runs_and_prints_its_steps() {
-    let dir = tempfile::tempdir().expect("a temp dir");
+    let dir = test_host::private_dir().expect("a temp dir");
     let file = dir.path().join("strategy.toml");
     std::fs::write(
         &file,

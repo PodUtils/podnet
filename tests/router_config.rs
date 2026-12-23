@@ -5,6 +5,8 @@
 //! network spec gives one readable line, with no hint of a dial (T-698,
 //! GitHub #834).
 
+mod test_host;
+
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -40,7 +42,7 @@ fn faults(out: &Output, code: i32, key: &str) -> Option<String> {
 /// Each file of `rows` (the text after `networks:`, the key) as a router
 /// file: `--check` and the start both exit 78 with the key.
 fn each_file_exits_78(rows: &[(String, &str)]) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let sock = dir.path().join("r.sock");
     let mut bad = Vec::new();
     for (i, (body, key)) in rows.iter().enumerate() {
@@ -83,7 +85,7 @@ fn route_check_exits_78_for_a_wrong_key() {
         ),
     ];
     each_file_exits_78(&rows);
-    let home = tempfile::tempdir().unwrap();
+    let home = test_host::private_dir().unwrap();
     let help = podnet(&["route", "--help"], home.path());
     let help = String::from_utf8_lossy(&help.stdout);
     let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -120,7 +122,7 @@ fn route_check_refuses_each_spec_that_the_run_refuses() {
 /// a flag, 78 for a file.
 #[test]
 fn a_bad_network_spec_gives_one_readable_line() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let path = dir.path().join("r.yml");
     let sock = dir.path().join("r.sock").display().to_string();
     std::fs::write(&path, file("bogus://x", "a", "").replace("SOCK", &sock)).unwrap();
@@ -169,9 +171,9 @@ fn a_bad_network_spec_gives_one_readable_line() {
 /// running router of the same file.
 #[test]
 fn route_check_writes_nothing_to_the_state_dir() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = test_host::private_dir().unwrap();
     let state = dir.path().join("state");
-    std::fs::create_dir(&state).unwrap();
+    podnet::state::make_dirs(&state).unwrap();
     let sock = dir.path().join("r.sock");
     let text = format!(
         "networks:\n  a: direct\nstate_dir: {}\ndoors:\n  - listen: unix:{}\n    via: a\n    quota: 1GB\n    period: month\n",
@@ -197,5 +199,66 @@ fn route_check_writes_nothing_to_the_state_dir() {
         let left: Vec<_> = std::fs::read_dir(&state).unwrap().flatten().collect();
         assert!(left.is_empty(), "{args:?}: {left:?}");
         assert!(!sock.exists(), "{args:?}: a door opened");
+    }
+}
+
+/// T-944: podnet accepts each directory and each file that it made, with a
+/// wide, a usual and a strict umask. The umask is set in the child only: it
+/// is of the whole process.
+#[test]
+fn podnet_accepts_what_it_made_with_each_umask() {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::process::CommandExt as _;
+    for umask in [0o002, 0o022, 0o077] {
+        let dir = test_host::private_dir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let file = at("r.yml");
+        let text = format!(
+            "networks:\n  a: direct\nstate_dir: {}\ncontrol: unix:{}\ndoors:\n  - listen: unix:{}\n    via: a\n    quota: 1GB\n    period: month\n",
+            at("made/lib/r").display(),
+            at("c.sock").display(),
+            at("r.sock").display()
+        );
+        std::fs::write(&file, text).unwrap();
+        let file = file.to_str().unwrap();
+        for args in [
+            &["link", "status", "--create"][..],
+            &["link", "status"],
+            &["route", "--config", file, "--run-for", "1"],
+            &["route", "--config", file, "--run-for", "1"],
+            &["route", "--config", file, "--detach", "--name", "r"],
+            &["ps"],
+            &["stop", "r"],
+        ] {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
+            cmd.args(args)
+                .env("HOME", dir.path())
+                .env("PODNET_STATE_DIR", at("made/state/podnet"))
+                .env("PODNET_RUN_DIR", at("made/run/podnet"))
+                .env_remove("RUST_LOG");
+            // SAFETY: umask() is safe between fork and exec.
+            unsafe {
+                cmd.pre_exec(move || {
+                    libc::umask(umask);
+                    Ok(())
+                });
+            }
+            let out = cmd.output().unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{umask:03o} {args:?}: {err}");
+            assert!(!err.contains("other users"), "{umask:03o} {args:?}: {err}");
+        }
+        assert!(at("made/lib/r/router-usage.json").exists(), "{umask:03o}");
+        // No other user can write a directory or read a file.
+        let mut todo = vec![at("made")];
+        while let Some(path) = todo.pop() {
+            let meta = std::fs::symlink_metadata(&path).unwrap();
+            let mode = meta.permissions().mode() & 0o777;
+            let bad = if meta.is_dir() { 0o022 } else { 0o077 };
+            assert_eq!(mode & bad, 0, "{umask:03o} {}: {mode:03o}", path.display());
+            if meta.is_dir() {
+                todo.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            }
+        }
     }
 }
