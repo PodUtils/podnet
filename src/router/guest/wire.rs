@@ -206,7 +206,8 @@ fn sockaddr_un(path: &Path) -> io::Result<(libc::sockaddr_un, libc::socklen_t)> 
 
 /// Listen on a `SOCK_SEQPACKET` socket at `path` with the mode 0600. The
 /// socket never exists at `path` with the mode of the umask: it is bound in
-/// a new directory of mode 0700, set to 0600, and then moved to `path`.
+/// a new directory of mode 0700, set to 0600, and then moved to `path`. A
+/// file at `path` is an error (`AddrInUse`).
 pub fn bind_seqpacket(path: &Path) -> io::Result<OwnedFd> {
     use std::os::unix::fs::PermissionsExt as _;
     let parent = match path.parent() {
@@ -240,7 +241,8 @@ pub fn bind_seqpacket(path: &Path) -> io::Result<OwnedFd> {
         if unsafe { libc::listen(fd, 4) } < 0 {
             return Err(last_os("listen"));
         }
-        std::fs::rename(&staged, path)?;
+        // T-918: a socket that came to the path since the claim stays.
+        podnet_netns::listen::move_no_replace(&staged, path)?;
         Ok(owned)
     })();
     let _ = std::fs::remove_file(&staged);

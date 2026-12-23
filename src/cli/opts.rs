@@ -81,8 +81,8 @@ pub(crate) struct TunnelOpts {
     /// Print the state of the tunnel as JSON lines on stdout, in place of
     /// the text lines. Each line is one object with the key "event":
     /// "ready" (url, tunnel_id, locations, and pin for share), "verified"
-    /// (url), or "unverified" (url, and the cause) when the fetch of the
-    /// public URL did not prove it.
+    /// (url), or "unverified" (url and cause). For "unverified", the fetch of
+    /// the public URL did not prove it.
     #[arg(long, global = true)]
     pub(crate) json: bool,
     /// Stop this many seconds after the start, instead of at Ctrl-C (a start
@@ -405,7 +405,7 @@ pub(crate) fn network_args(cli: &Cli, env: &dyn Fn(&str) -> Option<String>) -> V
     if cli.no_proxy {
         out.push("--no-proxy".into());
     }
-    if cli.ech_grease && env("PODNET_ECH_GREASE").is_none() {
+    if cli.ech_grease {
         out.push("--ech-grease".into());
     }
     out

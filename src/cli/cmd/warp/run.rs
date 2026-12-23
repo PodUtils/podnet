@@ -35,16 +35,35 @@ pub(crate) fn check(command: &WarpCommand) -> Result<()> {
     } else if backend == "netns-raw" && !rules.is_empty() {
         "--backend netns-raw applies no -r rule; use --backend auto, netns or seccomp with -r"
             .to_string()
-    } else if backend == "netns-raw" && inbound_dir.is_some() {
-        "--backend netns-raw has no --inbound-dir; use --backend auto or seccomp with it"
-            .to_string()
+    } else if inbound_dir.is_some() && !matches!(backend.as_str(), "auto" | "seccomp") {
+        format!("--backend {backend} has no --inbound-dir; use --backend auto or seccomp with it")
     } else {
+        // The pod reads the rules after the session starts: read them here
+        // too.
+        for rule in rules {
+            podnet_netns::rules::Rule::parse(rule)
+                .with_context(|| format!("warp run: -r {rule}"))
+                .fault(Fault::Usage)?;
+        }
         return Ok(());
     };
     Err(podnet::exit::fault(
         Fault::Usage,
         anyhow::anyhow!("warp run: {why}"),
     ))
+}
+
+/// Whether `warp run` takes the raw backend. `auto` takes it when this host
+/// can make the namespace, and when no flag needs the pod with a proxy
+/// ([`check`]).
+pub(crate) fn takes_raw(
+    backend: &str,
+    rules: &[String],
+    inbound_dir: Option<&std::path::Path>,
+    available: impl FnOnce() -> bool,
+) -> bool {
+    backend == "netns-raw"
+        || (backend == "auto" && rules.is_empty() && inbound_dir.is_none() && available())
 }
 
 /// `podnet warp run`.
@@ -58,15 +77,13 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             program,
         } => {
             // netns-raw (issue 79): the TUN of a namespace goes to WARP as
-            // raw packets: TCP, UDP, ICMP and IPv6 with no root. auto takes
-            // it when this host can make the namespace, and when no flag
-            // needs the pod with a proxy ([`check`]).
-            let raw = backend == "netns-raw"
-                || (backend == "auto"
-                    && rules.is_empty()
-                    && inbound_dir.is_none()
-                    && podnet_netns::raw::available());
-            if raw {
+            // raw packets: TCP, UDP, ICMP and IPv6 with no root.
+            if takes_raw(
+                &backend,
+                &rules,
+                inbound_dir.as_deref(),
+                podnet_netns::raw::available,
+            ) {
                 let ran = warp_run_raw(&client, &program, keep_proxy_env).await;
                 if ran.is_err() {
                     // T-906: a stop ended the start: no other pod starts.

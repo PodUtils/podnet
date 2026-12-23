@@ -7,6 +7,8 @@ mod bind_tests;
 #[cfg(unix)]
 mod claim;
 pub mod loopback;
+#[cfg(unix)]
+pub mod unix_table;
 
 use anyhow::{Context, Result};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -17,8 +19,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> AsyncReadWrite for T {}
 pub type BoxedIo = Box<dyn AsyncReadWrite>;
 
 /// Make `path` free for a new unix listener (issues 202 and 115, and the
-/// rule of podssh): a socket that answers belongs to another process and
-/// is refused (exit 69), unless `replace`; a stale socket file is removed;
+/// rule of podssh): a socket that another process has is refused (exit 69),
+/// unless `replace`; a stale socket file is removed;
 /// another kind of file is never removed (exit 64).
 #[cfg(unix)]
 pub fn claim_socket_path(path: &std::path::Path, replace: bool) -> Result<()> {
@@ -26,18 +28,22 @@ pub fn claim_socket_path(path: &std::path::Path, replace: bool) -> Result<()> {
     use std::os::unix::fs::FileTypeExt as _;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_socket() => {
-            if !replace && (socket_answers(path) || claim::of_another_type(path)) {
-                return Err(fault(
-                    Fault::Unavailable,
-                    anyhow::anyhow!(
-                        "unix:{} is served by another process (podnet ps; podnet stop NAME, or --detach --replace where the command has it)",
-                        path.display()
-                    ),
-                ));
-            }
             // T-616: a stale socket of another user (a shared /tmp) cannot
             // be removed: exit 69 with the step.
-            std::fs::remove_file(path).map_err(|e| {
+            let removed = if replace {
+                match std::fs::remove_file(path) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    other => other,
+                }
+            } else {
+                claim::take(path, &meta)
+            };
+            removed.map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AddrInUse {
+                    // The kind stays in the chain: the reason `in-use` of `route`.
+                    let kind = anyhow::Error::new(std::io::Error::from(e.kind()));
+                    return fault(Fault::Unavailable, kind.context(e.to_string()));
+                }
                 let what = format!("removing the old socket unix:{}: {e}", path.display());
                 match e.kind() {
                     std::io::ErrorKind::PermissionDenied => fault(

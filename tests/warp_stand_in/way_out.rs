@@ -64,35 +64,38 @@ async fn warp_stand_in_up_gives_its_instance_the_way_out() {
     );
 }
 
-/// `netns-raw` with a rule exits 64, and the program does not run.
+/// A flag that the backend cannot obey exits 64 before the first request:
+/// the program does not run, no device is registered, and no file of a device
+/// is written.
 #[test]
-fn warp_stand_in_run_refuses_a_rule_of_netns_raw() {
+fn warp_stand_in_run_refuses_before_the_session() {
     let world = World::new();
     let ran = world.dir.path().join("ran");
     let nowhere = "127.0.0.1:9".parse().unwrap();
-    let out = warp_cmd(
-        &world,
-        nowhere,
-        &[
-            "run",
-            "--backend",
-            "netns-raw",
-            "-r",
-            "cidr:0.0.0.0/0=reject",
-            "--",
-            "touch",
-        ],
-    )
-    .arg(&ran)
-    .output()
-    .unwrap();
-    assert_eq!(out.status.code(), Some(64), "{}", text(&out.stderr));
-    assert!(text(&out.stderr).contains("applies no -r rule"));
-    assert!(!ran.exists(), "the program ran");
+    for (flags, says) in [
+        (
+            &["--backend", "netns-raw", "-r", "cidr:0.0.0.0/0=reject"][..],
+            "applies no -r rule",
+        ),
+        (
+            &["--backend", "netns", "--inbound-dir", "/r"],
+            "has no --inbound-dir",
+        ),
+        (&["-r", "bogus"], "-r bogus"),
+        (&["--backend", "foo"], "is not a backend"),
+    ] {
+        let args = [&["run"][..], flags, &["--", "touch"]].concat();
+        let out = warp_cmd(&world, nowhere, &args).arg(&ran).output().unwrap();
+        let line = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{flags:?}: {line}");
+        assert!(line.contains(says), "{flags:?}: {line}");
+        assert!(!ran.exists(), "{flags:?}: the program ran");
+        assert!(!world.identity().exists(), "{flags:?}: a device file");
+    }
 }
 
 /// A `warp up` that refuses the connect: `warp nc` exits 69, for TCP and
-/// for UDP.
+/// for UDP. A name of more than 255 bytes exits 64.
 #[test]
 fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
     use std::io::{Read as _, Write as _};
@@ -112,9 +115,13 @@ fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
         }
     });
     let nowhere = "127.0.0.1:9".parse().unwrap();
-    for args in [
-        &["nc", "203.0.113.9", "81"][..],
-        &["nc", "-u", "203.0.113.9", "81"],
+    let long = "a".repeat(256);
+    for (args, code) in [
+        (&["nc", "203.0.113.9", "81"][..], 69),
+        (&["nc", "-u", "203.0.113.9", "81"], 69),
+        // A name that SOCKS5 cannot carry is a fault of the command line.
+        (&["nc", &long, "81"], 64),
+        (&["nc", "-u", &long, "81"], 64),
     ] {
         let out = warp_cmd(&world, nowhere, args)
             .env("PODNET_WARP_SOCKET", &socket)
@@ -122,7 +129,7 @@ fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
             .unwrap();
         assert_eq!(
             out.status.code(),
-            Some(69),
+            Some(code),
             "{args:?}: {}",
             text(&out.stderr)
         );

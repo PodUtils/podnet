@@ -1,43 +1,141 @@
-//! A live unix socket that is not a stream (T-918).
+//! The claim of a unix socket path (T-918): is the socket file at a path
+//! stale, and its removal.
 //!
-//! `pod_core::files::socket_answers` connects as a stream. The guest wire of
-//! a router is a `SOCK_SEQPACKET` socket: a stream connect to it fails with
-//! `EPROTOTYPE`, and the probe says that nothing answers. The kernel gives
-//! `EPROTOTYPE` only when a process holds a socket of another type at the
-//! path; for a socket file with no process it gives `ECONNREFUSED`. A
-//! connect of the right type is no probe here: a wire takes one peer, and
-//! the connect would take the place of the guest.
+//! Only one answer to a connect means "stale": `ECONNREFUSED`. The kernel
+//! reads the permission of the file before it looks for the socket, so
+//! `EACCES` says nothing about the process behind it. `EPROTOTYPE` says that
+//! a process holds a socket of another type (the guest wire of a router is a
+//! `SOCK_SEQPACKET` socket). Each answer but `ECONNREFUSED` counts as in use.
+//! The probe never connects with the type of a wire: a wire takes one peer,
+//! and the connect would take the place of the guest.
 
-use std::path::Path;
+use std::io;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use super::unix_table;
 
 /// The probes and the time between two of them: a child between its fork and
 /// its exec holds a closed socket for some milliseconds.
 const PROBES: usize = 3;
 const PROBE_GAP: Duration = Duration::from_millis(50);
 
-/// Whether a process holds a socket at `path` that is not a stream.
-pub(super) fn of_another_type(path: &Path) -> bool {
+/// What the socket file at a path is.
+#[derive(Debug, PartialEq, Eq)]
+enum State {
+    /// No process has a socket there.
+    Stale,
+    /// The file went.
+    Gone,
+    /// A process has it, or podnet cannot know: the text for the error line.
+    InUse(String),
+}
+
+fn state(path: &Path) -> State {
+    let mut why = String::new();
     for probe in 0..PROBES {
         if probe > 0 {
             std::thread::sleep(PROBE_GAP);
         }
-        match std::os::unix::net::UnixStream::connect(path) {
-            Err(e) if e.raw_os_error() == Some(libc::EPROTOTYPE) => {}
-            _ => return false,
-        }
+        let shown = path.display();
+        why = match std::os::unix::net::UnixStream::connect(path) {
+            Ok(_) => served(path),
+            Err(e) => match e.raw_os_error() {
+                Some(libc::ECONNREFUSED) if bound_with_no_listen(path) => format!(
+                    "unix:{shown} is bound by another process that does not listen yet"
+                ),
+                Some(libc::ECONNREFUSED) => return State::Stale,
+                Some(libc::ENOENT) => return State::Gone,
+                Some(libc::EPROTOTYPE) => served(path),
+                _ => format!(
+                    "unix:{shown} can be in use by another process (connect: {e}); give another path, or remove the file when no process uses it"
+                ),
+            },
+        };
     }
-    true
+    State::InUse(why)
+}
+
+fn served(path: &Path) -> String {
+    format!(
+        "unix:{} is served by another process (podnet ps; podnet stop NAME, or --detach --replace where the command has it)",
+        path.display()
+    )
+}
+
+/// A process has a stream socket bound at `path` and does not listen: a
+/// connect gives `ECONNREFUSED`, as for a stale file. A listening or a
+/// connected socket with this name is one of a file that is not there any
+/// more. With no table, the connect alone decides.
+fn bound_with_no_listen(path: &Path) -> bool {
+    let id = |dir: Option<&Path>| {
+        let dir = match dir {
+            Some(d) if !d.as_os_str().is_empty() => d,
+            _ => Path::new("."),
+        };
+        std::fs::metadata(dir).ok().map(|m| (m.dev(), m.ino()))
+    };
+    let own = id(path.parent());
+    own.is_some()
+        && unix_table::read().is_ok_and(|table| {
+            table.iter().any(|entry| {
+                entry.is_bound_stream()
+                    && entry.path().is_some_and(|listed| {
+                        listed.is_absolute()
+                            && listed.file_name() == path.file_name()
+                            && id(listed.parent()) == own
+                    })
+            })
+        })
+}
+
+/// Remove the socket file `path` that [`std::fs::symlink_metadata`] gave as
+/// `meta`, unless a process has it (`AddrInUse`).
+pub(super) fn take(path: &Path, meta: &std::fs::Metadata) -> io::Result<()> {
+    match state(path) {
+        State::Gone => Ok(()),
+        State::InUse(why) => Err(io::Error::new(io::ErrorKind::AddrInUse, why)),
+        State::Stale => remove_probed(path, meta),
+    }
+}
+
+/// Remove `path` when it is still the file of `meta`. Two starts can find
+/// one stale file: the first one binds its socket there, and a removal by
+/// name would take the live socket away. Thus the file moves to a random
+/// name of its directory first. A file that is not the probed one goes back.
+fn remove_probed(path: &Path, meta: &std::fs::Metadata) -> io::Result<()> {
+    let id = |m: &std::fs::Metadata| (m.dev(), m.ino(), m.mtime(), m.mtime_nsec());
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let aside = crate::state::temp::random_path(&parent, ".pnc-", ".sock");
+    match std::fs::rename(path, &aside) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        other => other?,
+    }
+    if std::fs::symlink_metadata(&aside).is_ok_and(|now| id(&now) == id(meta)) {
+        return std::fs::remove_file(&aside);
+    }
+    // hard_link never replaces a file that came to the path since.
+    if std::fs::hard_link(&aside, path).is_ok() {
+        let _ = std::fs::remove_file(&aside);
+    }
+    Err(io::Error::new(io::ErrorKind::AddrInUse, served(path)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::claim_socket_path;
+    use super::*;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
     use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::net::{UnixListener, UnixStream};
 
     /// A socket of `kind` that is bound at `path`.
-    fn bound(kind: libc::c_int, path: &std::path::Path) -> OwnedFd {
+    fn bound(kind: libc::c_int, path: &Path) -> OwnedFd {
         // SAFETY: a socket with constant arguments, and an address that lives
         // for the call.
         unsafe {
@@ -61,26 +159,61 @@ mod tests {
         }
     }
 
+    /// Each socket that a process has is in use (69) and stays; the same
+    /// file with no process is stale; `--replace` takes both.
     #[test]
-    fn a_live_socket_that_is_not_a_stream_is_in_use() {
+    fn a_socket_that_a_process_has_is_in_use() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, kind) in [
-            ("packets", libc::SOCK_SEQPACKET),
-            ("datagrams", libc::SOCK_DGRAM),
+        for (name, kind, mode, says) in [
+            ("packets", libc::SOCK_SEQPACKET, 0o600, "is served by"),
+            ("datagrams", libc::SOCK_DGRAM, 0o600, "is served by"),
+            ("no-listen", libc::SOCK_STREAM, 0o600, "does not listen yet"),
+            // The connect gives EACCES, except to root.
+            ("no-permission", libc::SOCK_SEQPACKET, 0o000, "unix:"),
         ] {
+            if name == "no-listen" && unix_table::read().is_err() {
+                eprintln!("skip {name}: no /proc/net/unix");
+                continue;
+            }
             let path = dir.path().join(name);
             let held = bound(kind, &path);
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
             let err = claim_socket_path(&path, false).expect_err(name);
             assert_eq!(crate::exit::code_of(&err), crate::exit::UNAVAILABLE);
-            assert!(format!("{err:#}").contains("is served by another process"));
+            let line = format!("{err:#}");
+            assert!(line.contains(says), "{name}: {line}");
+            assert!(
+                err.chain().any(|e| e
+                    .downcast_ref::<io::Error>()
+                    .is_some_and(|e| e.kind() == io::ErrorKind::AddrInUse)),
+                "{name}: the reason in-use: {line}"
+            );
             assert!(path.exists(), "{name}: the live socket stays");
-            // The process ended: the file is stale.
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
             drop(held);
             claim_socket_path(&path, false).expect(name);
             assert!(!path.exists(), "{name}: the stale socket goes");
-            // --replace takes a live socket.
             let _held = bound(kind, &path);
             claim_socket_path(&path, true).expect(name);
         }
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// Two starts on one stale file: the second one does not remove the
+    /// socket that the first one bound after both probes.
+    #[test]
+    fn a_socket_that_came_after_the_probe_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s");
+        drop(UnixListener::bind(&path).unwrap());
+        let stale = std::fs::symlink_metadata(&path).unwrap();
+        // The time of a file has the step of the clock tick.
+        std::thread::sleep(Duration::from_millis(30));
+        std::fs::remove_file(&path).unwrap();
+        let _first = UnixListener::bind(&path).unwrap();
+        let err = remove_probed(&path, &stale).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AddrInUse, "{err}");
+        UnixStream::connect(&path).expect("the first socket answers");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

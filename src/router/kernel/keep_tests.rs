@@ -117,12 +117,12 @@ fn in_namespace() {
     assert_eq!(
         done,
         vec![
+            "kill switch",
             "rule 6000",
             "rule 6001",
             "rule 6002",
             "table 100",
-            "table 200",
-            "kill switch"
+            "table 200"
         ]
     );
     assert_eq!(read_rules(6000, 6002).unwrap(), plan.rules());

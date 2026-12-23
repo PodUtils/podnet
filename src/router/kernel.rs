@@ -38,7 +38,6 @@
 //! that the new plan does not hold. There is no moment with no rule.
 
 use std::collections::BTreeSet;
-use std::ffi::CString;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
@@ -49,8 +48,10 @@ pub mod coexist;
 pub mod failover;
 pub mod guard;
 pub mod keep;
+mod read;
 pub mod watch;
 pub use guard::Guard;
+pub use read::{read_default, read_found, read_rules, Found};
 
 /// The kernel section of the config file.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
@@ -617,12 +618,12 @@ fn u32_of(data: &[u8]) -> Option<u32> {
     Some(u32::from_ne_bytes(data.get(..4)?.try_into().ok()?))
 }
 
+/// The ifindex of a device of a test.
+#[cfg(test)]
 fn ifindex(dev: &str) -> Result<u32> {
-    let name = CString::new(dev).with_context(|| dev.to_string())?;
-    // SAFETY: `name` is a C string that lives for the call.
-    match unsafe { libc::if_nametoindex(name.as_ptr()) } {
-        0 => bail!("kernel: the interface {dev:?} does not exist"),
-        n => Ok(n),
+    match failover::device(dev)? {
+        Some(index) => Ok(index),
+        None => bail!("kernel: the interface {dev:?} does not exist"),
     }
 }
 
@@ -647,6 +648,7 @@ fn describe(rule: &Rule) -> String {
 /// that was applied before), the rules and the tables that `new` does not
 /// hold go away after the new ones are in place.
 pub fn apply(new: &Plan, old: Option<&Plan>) -> Result<()> {
+    coexist::hold(new);
     let sock = Socket::open()?;
     for (table, hops) in new.routes() {
         let mut resolved = Vec::new();
@@ -666,6 +668,9 @@ pub fn apply(new: &Plan, old: Option<&Plan>) -> Result<()> {
     if let Some(old) = old {
         remove_except(&sock, old, &wanted, &new.tables())?;
         guard::remove_stale(&sock, old, Some(new))?;
+        if (old.priority, old.aggregate) != (new.priority, new.aggregate) {
+            coexist::release(old);
+        }
     }
     guard::apply_host(new, old)
 }
@@ -676,6 +681,7 @@ pub fn remove(plan: &Plan) -> Result<()> {
     let rules = remove_except(&sock, plan, &[], &BTreeSet::new());
     let kill = guard::remove_stale(&sock, plan, None);
     let host = guard::remove_host(plan);
+    coexist::release(plan);
     rules.and(kill).and(host)
 }
 
@@ -697,89 +703,6 @@ fn remove_except(
         first = first.and(done);
     }
     first
-}
-
-/// The rules of the kernel with a priority in `from..=to`.
-pub fn read_rules(from: u32, to: u32) -> Result<Vec<Rule>> {
-    let sock = Socket::open()?;
-    let mut out = Vec::new();
-    for body in sock.dump(RTM_GETRULE, vec![AF_INET, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])? {
-        if body.len() < 12 || body[0] != AF_INET {
-            continue;
-        }
-        let (mut priority, mut mark, mut table, mut suppress) =
-            (0, None, u32::from(body[4]), false);
-        for (kind, data) in attrs(&body[12..]) {
-            match kind {
-                FRA_PRIORITY => priority = u32_of(data).unwrap_or(0),
-                FRA_FWMARK => mark = u32_of(data),
-                FRA_TABLE => table = u32_of(data).unwrap_or(table),
-                FRA_SUPPRESS_PREFIXLEN => suppress = u32_of(data) == Some(0),
-                _ => {}
-            }
-        }
-        if (from..=to).contains(&priority) {
-            let select = match (suppress, mark) {
-                (true, _) => Select::SuppressDefault,
-                (false, Some(m)) => Select::Mark(m),
-                (false, None) => Select::Any,
-            };
-            out.push(Rule {
-                priority,
-                select,
-                table,
-            });
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
-/// The next hops (ifindex, gateway, weight) of the default route of `table`;
-/// `None` when the table has none.
-pub fn read_default(table: u32) -> Result<Option<Vec<NextHop>>> {
-    let sock = Socket::open()?;
-    let gateway = |d: &[u8]| <[u8; 4]>::try_from(d).ok().map(Ipv4Addr::from);
-    for body in sock.dump(RTM_GETROUTE, vec![AF_INET, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])? {
-        // Only unicast routes: the kill switch is an unreachable route.
-        if body.len() < 12 || body[0] != AF_INET || body[1] != 0 || body[7] != RTN_UNICAST {
-            continue;
-        }
-        let (mut t, mut oif, mut gw, mut hops) = (u32::from(body[4]), 0, None, Vec::new());
-        for (kind, data) in attrs(&body[12..]) {
-            match kind {
-                RTA_TABLE => t = u32_of(data).unwrap_or(t),
-                RTA_OIF => oif = u32_of(data).unwrap_or(0),
-                RTA_GATEWAY => gw = gateway(data),
-                RTA_MULTIPATH => {
-                    let mut rest = data;
-                    while rest.len() >= 8 {
-                        let len = usize::from(u16::from_ne_bytes([rest[0], rest[1]]));
-                        if len < 8 || len > rest.len() {
-                            break;
-                        }
-                        let w = u32::from(rest[3]) + 1;
-                        let i = u32_of(&rest[4..]).unwrap_or(0);
-                        let g = attrs(&rest[8..len])
-                            .into_iter()
-                            .find(|(k, _)| *k == RTA_GATEWAY)
-                            .and_then(|(_, d)| gateway(d));
-                        hops.push((i, g, w));
-                        rest = &rest[len.next_multiple_of(4).min(rest.len())..];
-                    }
-                }
-                _ => {}
-            }
-        }
-        if t == table {
-            return Ok(Some(if hops.is_empty() {
-                vec![(oif, gw, 1)]
-            } else {
-                hops
-            }));
-        }
-    }
-    Ok(None)
 }
 
 #[cfg(test)]

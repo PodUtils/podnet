@@ -658,14 +658,24 @@ fn apply_kernel(plan: &kernel::Plan) -> Result<()> {
     use crate::exit::{Fault, ResultExt};
     kernel::apply(plan, None).fault(Fault::Unavailable)?;
     match kernel::coexist::remove_left_rules(plan) {
-        Ok(left) if left.is_empty() => {}
-        Ok(left) => println!(
-            "podnet: route  kernel  removed the rules {} of an earlier router that did not stop",
-            left.iter()
-                .map(u32::to_string)
-                .collect::<Vec<_>>()
-                .join(" ")
-        ),
+        Ok(left) => {
+            let list = |all: &[u32]| all.iter().map(u32::to_string).collect::<Vec<_>>().join(" ");
+            if !left.removed.is_empty() {
+                println!(
+                    "podnet: route  kernel  removed the rules {} of an earlier router that did not stop",
+                    list(&left.removed)
+                );
+            }
+            if !left.live.is_empty() {
+                eprintln!(
+                    "podnet: route  kernel  another router runs in this network namespace with the same tables (its rules start at {}): run one kernel mode for each network namespace",
+                    list(&left.live)
+                );
+            }
+            if let Some(e) = left.failed {
+                eprintln!("podnet: route  kernel  the rules of an earlier router: {e:#}");
+            }
+        }
         Err(e) => eprintln!("podnet: route  kernel  the rules of an earlier router: {e:#}"),
     }
     println!(

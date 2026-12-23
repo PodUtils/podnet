@@ -33,8 +33,11 @@ pub struct Watch {
     target: SocketAddrV4,
     thresholds: Thresholds,
     trackers: Vec<Tracker>,
-    /// The WANs that the aggregate route holds now.
+    /// The WANs that take flows now.
     routed: Vec<bool>,
+    /// The aggregate route does not have the WANs of `routed` yet: its last
+    /// write failed. The next round writes it again.
+    pending: bool,
 }
 
 impl Watch {
@@ -53,6 +56,7 @@ impl Watch {
             thresholds,
             trackers: vec![Tracker::default(); n],
             routed: vec![true; n],
+            pending: false,
         })
     }
 
@@ -67,12 +71,10 @@ impl Watch {
     /// The names of the WANs that the aggregate route holds (by the mode:
     /// one WAN in failover).
     pub fn routed(&self) -> Vec<String> {
-        let present: Vec<bool> = self
-            .plan
-            .wans
-            .iter()
-            .map(|w| super::failover::wan_hop(w).is_ok())
-            .collect();
+        let present = match super::failover::present(&self.plan) {
+            Ok(hops) => hops.iter().map(Option::is_some).collect(),
+            Err(_) => vec![true; self.plan.wans.len()],
+        };
         super::failover::aggregate_wans(self.plan.mode, &self.routed, &present)
             .into_iter()
             .map(|i| self.plan.wans[i].name.clone())
@@ -81,18 +83,25 @@ impl Watch {
 
     /// One round at `now`: probe each WAN at the same time, take each step,
     /// and write the aggregate route when the set of WANs changes. True when
-    /// the route changed.
+    /// the route was written. When podnet cannot read the state of the WANs,
+    /// the round is an error and no WAN takes a step.
     pub async fn round(&mut self, now: Instant) -> Result<bool> {
         let timeout = self.thresholds.timeout;
         let target = self.target;
-        let probes = self.plan.wans.iter().map(|w| async move {
-            // T-919: with no route in the table of the WAN, the packet
-            // goes on to the aggregate route, and another WAN answers.
-            if super::failover::wan_hop(w).is_err() {
-                return ProbeResult::ConnectFailed { clean: true };
-            }
-            probe(w.mark, target, timeout).await
-        });
+        let present = super::failover::present(&self.plan)?;
+        let probes = self
+            .plan
+            .wans
+            .iter()
+            .zip(&present)
+            .map(|(w, hop)| async move {
+                // T-919: with no route in the table of the WAN, the packet
+                // goes on to the aggregate route, and another WAN answers.
+                if hop.is_none() {
+                    return ProbeResult::ConnectFailed { clean: true };
+                }
+                probe(w.mark, target, timeout).await
+            });
         let results = futures::future::join_all(probes).await;
         let control = results.iter().any(|r| matches!(r, ProbeResult::Ok(_)));
         for (tracker, result) in self.trackers.iter_mut().zip(&results) {
@@ -106,15 +115,24 @@ impl Watch {
         if !want.contains(&true) {
             want = vec![true; want.len()];
         }
-        if want == self.routed {
+        self.settle(want)
+    }
+
+    /// Take the WANs `want`, and write the aggregate route when it does not
+    /// have them.
+    pub(super) fn settle(&mut self, want: Vec<bool>) -> Result<bool> {
+        let changed = want != self.routed;
+        if !changed && !self.pending {
             return Ok(false);
         }
-        write_aggregate(&self.plan, &want)?;
         self.routed = want;
+        self.pending = true;
+        write_aggregate(&self.plan, &self.routed)?;
+        self.pending = false;
         Ok(true)
     }
 
-    /// Which WANs the aggregate route holds, by position.
+    /// Which WANs take flows, by position.
     pub fn routed_flags(&self) -> &[bool] {
         &self.routed
     }
@@ -124,22 +142,26 @@ impl Watch {
         self.thresholds.interval
     }
 
-    /// One [`Watch::round`], and a line when the route changed. The keeper
-    /// ([`super::keep::run`]) calls it each interval.
+    /// One [`Watch::round`], and a line when a WAN came or went, also when the
+    /// write of the route failed. The keeper ([`super::keep::run`]) calls it
+    /// each interval.
     pub async fn round_and_print(&mut self, now: Instant) -> Result<()> {
-        if self.round(now).await? {
+        let before = self.routed.clone();
+        let result = self.round(now).await;
+        let written = matches!(result, Ok(true));
+        if written || self.routed != before {
             let health: Vec<String> = self
                 .health()
                 .iter()
                 .map(|(n, h)| format!("{n} {}", h.name()))
                 .collect();
-            println!(
-                "podnet: route  kernel  WANs: {}; the aggregate route holds {}",
-                health.join(", "),
-                self.routed().join(", ")
-            );
+            let holds = match written {
+                true => format!("; the aggregate route holds {}", self.routed().join(", ")),
+                false => String::new(),
+            };
+            println!("podnet: route  kernel  WANs: {}{holds}", health.join(", "));
         }
-        Ok(())
+        result.map(drop)
     }
 }
 
@@ -199,12 +221,12 @@ async fn probe(mark: u32, target: SocketAddrV4, timeout: Duration) -> ProbeResul
     }
 }
 
-/// Write the aggregate route of `plan` with the WANs of `want` whose
-/// device exists now ([`super::keep::aggregate_hops`]). With no device, the
+/// Write the aggregate route of `plan` with the WANs of `want` that have a
+/// route now ([`super::failover::aggregate_hops`]). With none, the
 /// kernel removed the route already, and the kill switch holds the table;
 /// the keeper writes it when a device comes back.
 fn write_aggregate(plan: &Plan, want: &[bool]) -> Result<()> {
-    let hops = super::keep::aggregate_hops(plan, want);
+    let hops = super::failover::aggregate_hops(plan, want)?;
     if hops.is_empty() {
         return Ok(());
     }

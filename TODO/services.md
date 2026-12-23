@@ -4968,9 +4968,9 @@ podnet: route  route start failed: stage=ready resource=file:/workspace/qa28/w/r
 
 **What the documents promise**
 
-- `docs/route-lifecycle.md:86-87`: "When another file came to FILE, that file stays and the router writes no more." (this holds: the other file stays)
+- `docs/route-lifecycle.md:88-89`: "When another file came to FILE, that file stays and the router writes no more." (this holds: the other file stays)
 - `docs/exit-codes.md:56-57`: "A start of `podnet route --config FILE` that fails gives one line on stderr and one exit code. The line has this form: `podnet: route start failed: stage=STAGE ... exit=CODE: TEXT`".
-- `docs/route-lifecycle.md:41`: "\"Ready\" means that the start passed the commit point."
+- `docs/route-lifecycle.md:43`: "\"Ready\" means that the start passed the commit point."
 
 **What happened instead**
 
@@ -5731,16 +5731,16 @@ exit 0
 
 **What the documents promise**
 
-- `docs/route-lifecycle.md:169`: (`--check-bind`) "The ready file follows the rules of the start, and its
+- `docs/route-lifecycle.md:171`: (`--check-bind`) "The ready file follows the rules of the start, and its
   directory must be writable."
-- `docs/route-lifecycle.md:115`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
+- `docs/route-lifecycle.md:117`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
 - `podnet route --help`, `--check-bind`: "Exit 0 when each is free now, 69 with each busy endpoint."
 
 **What happened instead**
 
 `--check-bind` reports the ready file as `free` on a host where the start then fails for that ready file with 69 (the
 process has no whole identity with no `/proc`). The check of the ready file does not follow the rule of the start
-that `docs/route-lifecycle.md:115` states. (Above, the run exits 69 for the door socket, a doubt.) With a door on a TCP port,
+that `docs/route-lifecycle.md:117` states. (Above, the run exits 69 for the door socket, a doubt.) With a door on a TCP port,
 `--check-bind` exits 0 and the start exits 69:
 
 ```text
@@ -6256,7 +6256,7 @@ exit 69
 - `docs/router.md:71-74`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
   error names the key or the line. The check comes before a network comes up and before a door opens."
 - The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
-- `docs/route-lifecycle.md:160-161` (`--check-bind`): "two entries at one address fail here".
+- `docs/route-lifecycle.md:162-163` (`--check-bind`): "two entries at one address fail here".
 - `docs/exit-codes.md:65`: "TEXT is the cause".
 
 **What happened instead**
@@ -6731,10 +6731,12 @@ cargo test --test warp_stand_in way_out
 2026-12-23, this commit.
 
 - `run::check` in `src/cli/cmd/warp/run.rs` reads the backend before the first use of the network. An unknown name exits
-  64. `netns-raw` with `-r` or with `--inbound-dir` exits 64: it applies no rule and makes no socket directory.
+  64. `netns-raw` with `-r` exits 64: it applies no rule. `--inbound-dir` with a backend other than `auto` and
+  `seccomp` exits 64, and so does a rule that does not parse. No device is registered before these checks.
 - `auto` takes `netns-raw` only with no `-r` and no `--inbound-dir`.
 - Tests: `warp_run_refuses_a_flag_that_the_backend_does_not_obey` in `src/cli/cmd/warp/cli_tests.rs` (a table of the
-  backends and the flags), and `tests/warp_stand_in/way_out.rs` (no session starts).
+  backends and the flags), `warp_run_auto_takes_raw_only_with_no_rule_and_no_directory` (the choice of `auto`), and
+  `tests/warp_stand_in/way_out.rs` (no session starts, and no file of a device is written).
 
 # T-916: warp up: --no-proxy, --proxy and --egress have no effect (GitHub #1049)
 
@@ -6900,7 +6902,7 @@ cargo test --test warp_stand_in way_out
 2026-12-23, this commit.
 
 - `src/warp/nc.rs`: a connect through a running `warp up` that fails has the class of an unavailable service (69), as
-  with no `warp up`. A more exact class stays.
+  with no `warp up`. A more exact class stays. A name of more than 255 bytes exits 64, before the connect.
 - Test: `tests/warp_stand_in/way_out.rs`, a target that refuses the connect.
 
 # T-918: podnet route: a second router takes the guest wire of a router that runs, and the first one stays up with no guest (GitHub #1051)
@@ -6999,11 +7001,17 @@ cargo test --lib a_second_router_fails
 
 - Cause: `pod_core::files::socket_answers` connects as a stream. The guest wire is a `SOCK_SEQPACKET` socket, so the
   connect fails with `EPROTOTYPE`, and the probe took the live wire for a stale file.
-- `crates/podnet-core/src/net/claim.rs`: `EPROTOTYPE` in three probes means that a process holds a socket of another
-  type. The start exits 69 with the reason `in-use`. The probe makes no connection, so the guest keeps its place.
-  A stale file still goes, and `--replace` still takes a live socket.
-- Tests: `a_live_socket_that_is_not_a_stream_is_in_use` in `crates/podnet-core/src/net/claim.rs` (a packet socket and a
-  datagram socket, live and stale), and `a_second_router_fails_on_a_live_endpoint` in `src/router/life/start_tests.rs`.
+- `crates/podnet-core/src/net/claim.rs`: a socket file is stale only when a connect gives `ECONNREFUSED` and
+  `/proc/net/unix` has no stream socket that is bound there and does not listen. Each other answer (`EACCES` too) exits
+  69 with the reason `in-use`, and the line names it. The probe takes no place of a guest. `podnet-netns` has the same
+  rule of the connect in `claim_unix_path`.
+- Two starts on one stale path: the claim moves the file aside and removes it only when it is the file that it probed.
+  The wire moves to its path with `RENAME_NOREPLACE` (else `link`), so the second start exits 69.
+- `route --check-bind` reads `/proc/net/unix` again before it says busy: a socket that went with its directory after the
+  first read is no doubt.
+- Tests: `a_socket_that_a_process_has_is_in_use` and `a_socket_that_came_after_the_probe_stays` in
+  `crates/podnet-core/src/net/claim.rs`, `a_second_bind_of_a_wire_does_not_replace_the_first` in
+  `src/router/life/check_tests.rs`, and `a_second_router_fails_on_a_live_endpoint` in `src/router/life/start_tests.rs`.
 
 # T-919: podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe (GitHub #1052)
 
@@ -7283,14 +7291,19 @@ cargo test --lib route_kernel_device_down
 
 2026-12-23, this commit.
 
-- `failover::wan_hop` gives an error for a device that is down (`IFF_UP` is clear). Thus a down device counts as absent
-  in the choice of the route, in the lines and in the repair. Failover leaves it at once, also with no `health`.
-- The probe of a WAN whose device is down is a miss with no connect. Before, the packet used the aggregate route, and
+- `failover::wan_hop` gives no hop for a device that is admin down (`IFF_UP` is clear). Thus a down device counts as
+  absent in the choice of the route, in the lines and in the repair. Failover leaves it at once, also with no `health`.
+- `failover::present`: a WAN is in the aggregate route only when its own table has its route. Thus a WAN that is up and
+  lost its address blocks no write, also in the weighted mode.
+- A look at a device that fails (no free descriptor) is an error with a line. It does not take a WAN down.
+- The probe of a WAN with no route is a miss with no connect. Before, the packet used the aggregate route, and
   the other WAN gave the answer.
-- A route that the kernel refuses stops no other write: the router writes the other tables and the kill switch, then
-  prints the error. An error of a probe round gets one line and does not end the router.
-- Test: `route_kernel_device_down_in_a_namespace` in `src/router/kernel/down_tests.rs`. Devices go down and up: failover with and without a probe, the kill switch while
-  another WAN is down, and a route that the kernel refuses.
+- The repair writes the kill switch first. A read or a write that fails stops no other write: the first error gets one
+  line. An error of a probe round gets one line, does not end the router, and the next round writes the route again.
+- Tests in `src/router/kernel/down_tests.rs`: `route_kernel_device_down_in_a_namespace`,
+  `route_kernel_first_wan_fails_in_a_namespace` (a table: the mode, the gateway, admin down or no address),
+  `route_kernel_new_gateway_in_a_namespace`, `route_kernel_no_descriptor_in_a_namespace` and
+  `route_kernel_write_fails_in_a_namespace`.
 
 # T-920: podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed (GitHub #1053)
 
@@ -7409,10 +7422,16 @@ cargo test --lib route_kernel_left_rules
 
 - `coexist::remove_left_rules`: after the start wrote its plan, it looks for a full block of the same rules (the same
   marks, tables and order, with no gap) at another first priority, deletes it, and prints the priorities.
-- A part of a block is not podnet's: a rule of another program with the same content stays.
+- A block counts only when each rule has the exact shape of podnet (`Found::own` in `src/router/kernel/read.rs`): no
+  mask, no inversion, no other selector, the action "table" and no protocol. A part of a block stays.
+- `coexist::hold`: a router holds an abstract unix socket for its block until it ends. Such a name belongs to the network
+  namespace, and the kernel frees it after a SIGKILL. A start does not touch a block whose lock is held.
+- The deletes start at the rule of the aggregate and go on after an error.
+- Limit: a router of v0.4.0-beta.28 or before holds no lock. Stop it before the start of a newer one.
 - Limit: when the marks, the tables or the number of the WANs changed too, the block does not agree, and it stays.
-- Test: `route_kernel_left_rules_in_a_namespace` in `src/router/kernel/down_tests.rs`: two plans at two first priorities,
-  beside a rule of another program.
+- Tests: `route_kernel_left_rules_in_a_namespace` in `src/router/kernel/down_tests.rs` (a live and a killed router, also
+  with overlapping priorities, beside a rule of another program), `a_rule_of_another_shape_is_not_podnets` and
+  `a_left_block_is_whole_and_exact` in `src/router/kernel/coexist_tests.rs`.
 
 # T-921: podnet relay node --run-for: a node that never reached the relay exits 0, not 124 (GitHub #1054)
 
@@ -8762,4 +8781,122 @@ Separate "no answer, because this host has no UDP" from "the service refuses the
 
 ```sh
 cargo test --test warp_stand_in export
+```
+
+# T-940: a claim of a unix socket path waits with no limit when the backlog of the socket is full
+
+**Source:** the review of T-918, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The probe of a socket path uses a blocking connect. When a process listens at the path, accepts nothing and its backlog
+is full, the connect waits. A start of podnet on that path then hangs. `route` with `--start-timeout` ends with 75.
+
+## Premise
+
+- Read, not run: `state` in `crates/podnet-core/src/net/claim.rs`, `claim_unix_path` in
+  `crates/podnet-netns/src/listen.rs`, and `socket_answers` of `pod-core` (PodUtils/podcrates).
+
+## Approach
+
+1. Connect with `SOCK_NONBLOCK`. `EAGAIN` means that a process listens there: the path is in use.
+2. Ask podcrates for the same change of `socket_answers` in COORD-198 (#1073).
+
+## Prove
+
+```sh
+cargo test -p podnet-core --lib net::claim
+```
+
+# T-941: warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4")
+
+**Source:** the review of T-917, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet warp nc` through a running `podnet warp up` ends its line with `failed: code 4`. The user must know RFC 1928 to
+read that the host did not answer.
+
+## Premise
+
+- Read, not run: `UpstreamRefused` in `crates/podnet-netns/src/upstream/early.rs` prints the number.
+
+## Approach
+
+Print the words of RFC 1928 for the codes 1 to 8, and the number after them.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib upstream
+```
+
+# T-942: podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health`
+
+**Source:** the review of T-919, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`failover` with no `health` section moves when the device of a WAN is absent, admin down or has no address. A device
+that is admin up with no carrier (`IFF_RUNNING` is clear) keeps the aggregate route, and each new flow fails.
+
+## Premise
+
+- Read, not run: `link_up` in `src/router/kernel/failover.rs` reads `IFF_UP` only.
+
+## Approach
+
+1. In `failover`, choose the first WAN with a carrier. When no WAN has a carrier, choose as now.
+2. Keep the table of the WAN: its probe must go on. A TUN reports its carrier by its open descriptor.
+
+## Prove
+
+```sh
+cargo test --lib route_kernel_first_wan_fails
+```
+
+# T-943: podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one
+
+**Source:** the review of T-920, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two routers with a `kernel` section run in one network namespace, with different tables and marks. Each one writes the
+table `podnet_router` of nf_tables. The second start replaces the masquerade, the MSS clamp and the chains of the flows
+of the first router. The stop of one router deletes them for both.
+
+## Premise
+
+- Read, not run: `TABLE`, `apply_host` and `remove_host` in `src/router/kernel/guard.rs`.
+
+## Approach
+
+1. Hold one lock for the kernel mode of a network namespace, as `coexist::hold` does for a block of rules.
+2. A start that finds the lock held exits 69 with the reason `in-use`. `--detach --replace` waits for the end of the
+   old router.
+
+## Prove
+
+```sh
+cargo test --lib route_kernel_left_rules
 ```

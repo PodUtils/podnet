@@ -224,7 +224,7 @@ fn in_namespace() {
             .unwrap(),
         0
     );
-    let err = wan_hop(&plan.wans[1]).unwrap_err();
+    let err = wan_hop(&plan.wans[1]).unwrap().unwrap_err();
     assert!(format!("{err:#}").contains("gateway auto"), "{err:#}");
     remove(&plan).unwrap();
     assert_eq!(read_nft().unwrap(), vec![], "remove deletes the chains");

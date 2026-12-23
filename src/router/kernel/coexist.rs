@@ -19,11 +19,17 @@
 //! `route --check` writes a warning when a given priority puts the rules of
 //! the kernel mode before Tailscale's.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::linux::net::SocketAddrExt as _;
+use std::os::unix::net::{SocketAddr, UnixDatagram};
+use std::sync::Mutex;
+use std::time::Duration;
+
 use anyhow::Result;
 
 use super::{
-    attrs, check, del_rule_request, describe, read_rules, u32_of, KernelConfig, Plan, Rule, Socket,
-    FRA_FWMARK, FRA_FWMASK, FRA_PRIORITY, FRA_TABLE, RTM_GETRULE,
+    attrs, check, del_rule_request, describe, read_found, u32_of, Found, KernelConfig, Plan, Rule,
+    Socket, FRA_FWMARK, FRA_FWMASK, FRA_PRIORITY, FRA_TABLE, RTM_GETRULE,
 };
 
 /// The fwmark of the packets of tailscaled, and its mask.
@@ -173,44 +179,113 @@ pub(super) fn parse_rule(body: &[u8]) -> Option<KernelRule> {
     Some(rule)
 }
 
-/// The rules of `have` that an earlier router with the tables and the marks
-/// of `plan` left at another first priority (T-920): it ended with no stop
-/// (SIGKILL), and Tailscale or the file then moved the first priority. A
-/// block counts only when each rule of the plan is there in the order of the
-/// plan, with no gap: a rule of another program is not podnet's.
-pub(super) fn left_rules(plan: &Plan, have: &[Rule]) -> Vec<Rule> {
-    let wanted = plan.rules();
-    let mut out = Vec::new();
-    for first in have {
-        if first.priority == plan.priority {
-            continue;
-        }
-        let block: Vec<Rule> = wanted
-            .iter()
-            .map(|rule| Rule {
-                priority: rule.priority - plan.priority + first.priority,
-                ..*rule
-            })
-            .collect();
-        if block.iter().all(|rule| have.contains(rule)) {
-            out.extend(block.into_iter().filter(|rule| !wanted.contains(rule)));
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
+/// The sockets of [`hold`], by [`lock_name`].
+static HELD: Mutex<BTreeMap<String, UnixDatagram>> = Mutex::new(BTreeMap::new());
+
+/// The lock of the rules from the priority `first` on, with the aggregate
+/// table `table`: the name of an abstract unix socket. Such a name belongs
+/// to the network namespace, as the rules do, and the kernel frees it when
+/// the router ends, also by SIGKILL.
+fn lock_name(first: u32, table: u32) -> String {
+    format!("podnet-route-kernel-{first}-{table}")
 }
 
-/// Delete [`left_rules`] from the kernel, after [`super::apply`] wrote the
-/// plan. The priorities of what went away.
-pub fn remove_left_rules(plan: &Plan) -> Result<Vec<u32>> {
-    let left = left_rules(plan, &read_rules(1, 32765)?);
-    let sock = Socket::open()?;
-    for rule in &left {
-        let code = sock.ack(&del_rule_request(rule));
-        check(&describe(rule), code, &[libc::ENOENT])?;
+fn lock(name: &str) -> std::io::Result<UnixDatagram> {
+    UnixDatagram::bind_addr(&SocketAddr::from_abstract_name(name)?)
+}
+
+/// Say that the rules of `plan` belong to a live router (T-920). The keeper
+/// calls it again: a lock that another router has now can be free later.
+pub(super) fn hold(plan: &Plan) {
+    let name = lock_name(plan.priority, plan.aggregate);
+    let Ok(mut held) = HELD.lock() else { return };
+    if held.contains_key(&name) {
+        return;
     }
-    Ok(left.iter().map(|rule| rule.priority).collect())
+    for wait in [0, 20, 20] {
+        // Another start can hold the name while it removes left rules.
+        std::thread::sleep(Duration::from_millis(wait));
+        if let Ok(socket) = lock(&name) {
+            held.insert(name, socket);
+            return;
+        }
+    }
+}
+
+/// The end of [`hold`].
+pub(super) fn release(plan: &Plan) {
+    if let Ok(mut held) = HELD.lock() {
+        held.remove(&lock_name(plan.priority, plan.aggregate));
+    }
+}
+
+/// The blocks of rules in `have` that a router with the tables and the marks
+/// of `plan` wrote at another first priority (T-920). A block counts only
+/// when each rule of the plan is there in its exact shape, in the order of
+/// the plan, with no gap. A rule of another program at one of these
+/// priorities, with the same table, ends the search of the block: a delete
+/// request could take that rule.
+pub(super) fn blocks(plan: &Plan, have: &[Found]) -> Vec<Vec<Rule>> {
+    let wanted = plan.rules();
+    let own: BTreeSet<Rule> = have.iter().filter_map(|found| found.own).collect();
+    let firsts: BTreeSet<u32> = own.iter().map(|rule| rule.priority).collect();
+    firsts
+        .into_iter()
+        .filter(|&first| first != plan.priority)
+        .filter_map(|first| {
+            let block: Vec<Rule> = wanted
+                .iter()
+                .map(|rule| Rule {
+                    priority: rule.priority - plan.priority + first,
+                    ..*rule
+                })
+                .collect();
+            let whole = block.iter().all(|rule| {
+                let alike = |f: &Found| f.priority == rule.priority && f.table == rule.table;
+                own.contains(rule) && !have.iter().any(|f| f.own.is_none() && alike(f))
+            });
+            whole.then_some(block)
+        })
+        .collect()
+}
+
+/// What [`remove_left_rules`] did.
+#[derive(Debug, Default)]
+pub struct Left {
+    /// The priorities of the rules that went away.
+    pub removed: Vec<u32>,
+    /// The first priority of each block of a live router: it stays.
+    pub live: Vec<u32>,
+    /// The first delete that failed.
+    pub failed: Option<anyhow::Error>,
+}
+
+/// Delete the [`blocks`] that a killed router left, after [`super::apply`]
+/// wrote the plan. The lock of a block tells that its router lives; a lock
+/// that podnet cannot take counts as held. The aggregate rule goes first:
+/// a rest of a block then takes no packet but the marked ones.
+pub fn remove_left_rules(plan: &Plan) -> Result<Left> {
+    let mut left = Left::default();
+    let wanted = plan.rules();
+    let blocks = blocks(plan, &read_found(1, 32765)?);
+    let sock = Socket::open()?;
+    for block in blocks {
+        let first = block[0].priority;
+        // Held until the deletes end: no router starts at this block now.
+        let Ok(_lock) = lock(&lock_name(first, plan.aggregate)) else {
+            left.live.push(first);
+            continue;
+        };
+        for rule in block.iter().rev().filter(|rule| !wanted.contains(rule)) {
+            let code = sock.ack(&del_rule_request(rule));
+            match check(&describe(rule), code, &[libc::ENOENT]) {
+                Ok(()) => left.removed.push(rule.priority),
+                Err(e) => left.failed = left.failed.or(Some(e)),
+            }
+        }
+    }
+    left.removed.sort_unstable();
+    Ok(left)
 }
 
 /// Tailscale on this host: the rules of the kernel and the paths of

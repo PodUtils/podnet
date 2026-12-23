@@ -206,3 +206,128 @@ fn route_kernel_goes_after_tailscale_in_a_namespace() {
         "route_kernel_goes_after_tailscale_in_a_namespace",
     );
 }
+
+/// T-920: only a rule of the exact shape counts as podnet's. Each row
+/// changes the message of one rule.
+#[test]
+fn a_rule_of_another_shape_is_not_podnets() {
+    use crate::router::kernel::{attr, read::found, rule_body, Rule, Select};
+    let mark = Rule {
+        priority: 1001,
+        select: Select::Mark(1),
+        table: 100,
+    };
+    let any = Rule {
+        select: Select::Any,
+        ..mark
+    };
+    let suppress = Rule {
+        select: Select::SuppressDefault,
+        ..mark
+    };
+    for rule in [mark, any, suppress] {
+        let mut body = rule_body(&rule);
+        // What the kernel adds to its answer.
+        if rule.select != Select::SuppressDefault {
+            attr_u32(&mut body, 14, u32::MAX);
+        }
+        attr(&mut body, 21, &[0]);
+        assert_eq!(found(&body).unwrap().own, Some(rule));
+    }
+    type Change = fn(&mut Vec<u8>);
+    let changes: [(&str, Change); 13] = [
+        ("a mask", |b| {
+            let last = b.len() - 4;
+            b[last..].copy_from_slice(&0xffu32.to_ne_bytes());
+        }),
+        ("a destination", |b| b[1] = 24),
+        ("a source", |b| b[2] = 24),
+        ("a tos", |b| b[3] = 16),
+        ("the action unreachable", |b| b[7] = 7),
+        ("an inversion", |b| {
+            b[8..12].copy_from_slice(&2u32.to_ne_bytes())
+        }),
+        ("an input device", |b| attr(b, 3, b"eth0\0")),
+        ("an output device", |b| attr(b, 17, b"eth0\0")),
+        ("a user range", |b| attr(b, 20, &[0; 8])),
+        ("a port", |b| attr(b, 24, &[0; 4])),
+        ("the protocol boot", |b| attr(b, 21, &[3])),
+        ("a suppressed length", |b| attr_u32(b, 14, 5)),
+        ("a suppressed length 0 and a mark", |b| attr_u32(b, 14, 0)),
+    ];
+    for (name, change) in changes {
+        let mut body = rule_body(&mark);
+        change(&mut body);
+        let rule = found(&body).unwrap();
+        assert_eq!((rule.priority, rule.table), (1001, 100), "{name}");
+        assert_eq!(rule.own, None, "{name}");
+    }
+}
+
+/// T-920: the blocks that a start can delete.
+#[test]
+fn a_left_block_is_whole_and_exact() {
+    use crate::router::kernel::Found;
+    let at = |first: u32| {
+        let text = format!(
+            "kernel:\n  priority: {first}\n  carrier_mark: 51\n  wans:\n    - name: a\n      dev: tun0\n    - name: b\n      dev: tun1\n"
+        );
+        let config = crate::router::parse(&text).unwrap();
+        Plan::new(config.kernel.as_ref().unwrap()).unwrap()
+    };
+    let rules = |first: u32| -> Vec<Found> {
+        let own = |rule: crate::router::kernel::Rule| Found {
+            priority: rule.priority,
+            table: rule.table,
+            own: Some(rule),
+        };
+        at(first).rules().into_iter().map(own).collect()
+    };
+    let other = |priority, table| Found {
+        priority,
+        table,
+        own: None,
+    };
+    let plan = at(6000);
+    let firsts = |have: &[Found]| -> Vec<u32> {
+        let blocks = blocks(&plan, have);
+        assert!(blocks.iter().all(|b| b.len() == plan.rules().len()));
+        blocks.iter().map(|b| b[0].priority).collect()
+    };
+    let join = |parts: &[Vec<Found>]| parts.concat();
+    for (name, have, want) in [
+        ("the plan alone", rules(6000), vec![]),
+        ("one", join(&[rules(1000), rules(6000)]), vec![1000]),
+        (
+            "two",
+            join(&[rules(1000), rules(2000), rules(6000)]),
+            vec![1000, 2000],
+        ),
+        ("overlap", join(&[rules(5998), rules(6000)]), vec![5998]),
+        (
+            "overlap of the end",
+            join(&[rules(6000), rules(6003)]),
+            vec![6003],
+        ),
+        (
+            "a rule of another table beside it",
+            join(&[rules(1000), vec![other(1004, 52)]]),
+            vec![1000],
+        ),
+        (
+            "a rule that a delete could take",
+            join(&[rules(1000), vec![other(1004, 200)]]),
+            vec![],
+        ),
+    ] {
+        assert_eq!(firsts(&have), want, "{name}");
+    }
+    // Four of the five rules, and a rule with another shape in its place.
+    for i in 0..5 {
+        let mut have = rules(1000);
+        let gone = have.remove(i);
+        assert_eq!(firsts(&have), [0u32; 0], "no rule {}", gone.priority);
+        have.push(other(gone.priority, gone.table));
+        assert_eq!(firsts(&have), [0u32; 0], "another rule {}", gone.priority);
+    }
+}

@@ -158,62 +158,14 @@ fn ready_row(config: &Config, config_file: Option<&Path>, path: &Path) -> Row {
     }
 }
 
-/// The name of each bound unix socket of this network namespace (any
-/// type), from `/proc/net/unix`, as bytes. A line that does not parse (a
-/// name with a line feed cuts its line in two) is an error: each socket
-/// path is then a doubt.
+/// The names of the bound sockets of this network namespace (each type),
+/// from `/proc/net/unix`, as bytes ([`crate::net::unix_table`]). A line that
+/// does not parse is an error: each socket path is then a doubt.
 pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
-    let text = std::fs::read("/proc/net/unix")?;
-    let mut names = Vec::new();
-    for line in text.split(|&b| b == b'\n').skip(1) {
-        if line.is_empty() {
-            continue;
-        }
-        match parse_line(line) {
-            Some(Some(name)) => names.push(name),
-            Some(None) => {}
-            None => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "a line of /proc/net/unix does not parse",
-                ))
-            }
-        }
-    }
-    Ok(names)
-}
-
-/// One line of `/proc/net/unix`: `Num RefCount Protocol Flags Type St
-/// Inode [Path]`. `None` when the 7 fields do not parse; else the name
-/// (each byte after the 7th field and its one separator, as it is), if
-/// the socket has one.
-fn parse_line(line: &[u8]) -> Option<Option<Vec<u8>>> {
-    let mut i = 0;
-    for field in 0..7 {
-        while i < line.len() && line[i] == b' ' {
-            i += 1;
-        }
-        let start = i;
-        while i < line.len() && !line[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let word = std::str::from_utf8(&line[start..i]).ok()?;
-        let ok = match field {
-            0 => word
-                .strip_suffix(':')
-                .is_some_and(|w| u64::from_str_radix(w, 16).is_ok()),
-            6 => word.parse::<u64>().is_ok(),
-            _ => u64::from_str_radix(word, 16).is_ok(),
-        };
-        if !ok {
-            return None;
-        }
-    }
-    match line.get(i..) {
-        None | Some([]) => Some(None),
-        Some([b' ', name @ ..]) if !name.is_empty() => Some(Some(name.to_vec())),
-        _ => None,
-    }
+    Ok(crate::net::unix_table::read()?
+        .into_iter()
+        .filter_map(|entry| entry.name)
+        .collect())
 }
 
 /// The (device, inode) of the directory `dir`.
@@ -267,6 +219,16 @@ fn served(path: &Path, bound: &[Vec<u8>]) -> bool {
     })
 }
 
+/// Read the table again before "busy". Between the first read and the look at
+/// the directories, a socket of another program can go with its directory: a
+/// directory that is gone is a doubt, and the next table does not list it.
+fn still_served(path: &Path) -> bool {
+    (0..3).all(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        bound_unix_paths().map_or(true, |bound| served(path, &bound))
+    })
+}
+
 /// The row of a unix socket path, with no connect.
 fn unix_row(stage: Stage, path: &Path, bound: &std::io::Result<Vec<Vec<u8>>>) -> Row {
     let endpoint = format!("unix:{}", path.display());
@@ -291,7 +253,7 @@ fn unix_row(stage: Stage, path: &Path, bound: &std::io::Result<Vec<Vec<u8>>>) ->
             }
             match bound {
                 Err(e) => busy(stage, endpoint, format!("unknown: /proc/net/unix: {e}")),
-                Ok(bound) if served(path, bound) => {
+                Ok(bound) if served(path, bound) && still_served(path) => {
                     busy(stage, endpoint, "a process serves the socket".into())
                 }
                 // A stale socket: the start takes it.

@@ -814,23 +814,31 @@ at each start (a boot, a restart, an upgrade of systemd) unless its `networkd.co
 and leave by the default route of the host, past the WANs and the kill switch.
 
 The router listens to the rule and route messages of rtnetlink. When a rule of the plan or a route of its tables
-goes away, it reads the kernel 150 ms later and writes again what is missing: the rules, the default route of each
-table (the aggregate with the WANs that the probe routes now) and the kill switch. It also reads the kernel each 10
+goes away, it reads the kernel 150 ms later and writes again what is missing: the kill switch, the rules, and the
+default route of each table (the aggregate with the WANs that the probe routes now). It also reads the kernel each 10
 s, for a lost message. A line names what it wrote:
 
 ```text
-podnet: route  kernel  rules 1000 1001 1002 deleted, routes of tables 100 200 deleted: wrote again rule 1000, rule 1001, rule 1002, table 100, table 200, kill switch
+podnet: route  kernel  rules 1000 1001 1002 deleted, routes of tables 100 200 deleted: wrote again kill switch, rule 1000, rule 1001, rule 1002, table 100, table 200
 ```
 
 A WAN device that is made again gets its routes again. `podnet warp tun` restarted makes its TUN again with a new
 ifindex; the kernel deletes the routes of the old device. The router also listens to the link messages: when the
 device of a WAN comes or goes, it reads the kernel again and writes the routes for the new device. While the device
-is absent or down, the WAN is out of the routes, and the kill switch holds the aggregate table; the router keeps
-running. A route that the kernel refuses gets a line, and the router writes the other routes and the kill switch.
+is absent or admin down, the WAN is out of the routes; the router keeps running. With no WAN, the kill switch holds
+the aggregate table. A WAN is in the aggregate route only when its own table has its route. Thus a WAN that is up but
+lost its address is out too: at the next check (10 s at most), or when its probe fails. A route that the kernel
+refuses gets one line, and the router writes the other routes. It tries again at each check.
 
 A router that ended with no stop (SIGKILL) leaves its rules. The next start takes them over. When the first priority
 changed in the meantime (Tailscale, or `kernel.priority`), the start deletes the rules at the old priority: a full
-block of the rules of its plan, with the same marks and tables. A line names them. A rule of another program stays.
+block of the rules of its plan, with the same marks and tables. A line names them. A rule of another program stays,
+and so do the rules of a router that runs: each router holds a lock in its network namespace. A router of
+v0.4.0-beta.28 or before holds no lock: stop it before you start a newer one.
+
+Run one router with a `kernel` section in each network namespace. Each one writes the table `podnet_router` of
+nf_tables: a second router replaces the table of the first one, and the stop of one of them deletes it. The start gives
+a line when another router has the same tables.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
@@ -838,10 +846,10 @@ leaves in the gap before it does goes by the default route of the host.
 ### Failover
 
 `mode: failover` puts one WAN in the aggregate route: the first WAN of the file that takes flows, by the probe of
-the `health` section; when none does, the first WAN whose device exists and is up. The order of the file is the order of
-preference, and there is never a weighted split. The weighted mode with a tunnel and the host's own uplink as WANs
-sends a share of the new flows out with the address of the host (measured with WARP and `eth0`: 8 of 16 flows);
-failover sends them by the tunnel while it is healthy.
+the `health` section; when none does, the first WAN that has a route (its device exists and is admin up). The order
+of the file is the order of preference, and there is never a weighted split. The weighted mode with a tunnel and the
+host's own uplink as WANs sends a share of the new flows out with the address of the host (measured with WARP and
+`eth0`: 8 of 16 flows); failover sends them by the tunnel while it is healthy.
 
 A flow keeps the WAN it started on. The table `podnet_router` gets three chains, and conntrack keeps the WAN of
 each flow in its mark: `sticky_save` (postrouting) gives the first packet of a flow with no fwmark the mark of the
@@ -852,21 +860,23 @@ packet with a fwmark (tailscaled's, the probe's) is not touched.
 
 Know these limits before you use failover:
 
-- A WAN whose device goes away or down leaves the aggregate route at once, on the link message. The router does not wait
-  for `down_after` misses. A short restart of the tunnel device (`podnet warp tun` made again) sends the new flows
-  by the next WAN, and conntrack keeps these flows on that WAN after the device comes back. When the second WAN must
+- A WAN whose device goes away or admin down leaves the aggregate route at once, on the link message. The router does
+  not wait for `down_after` misses. A short restart of the tunnel device (`podnet warp tun` made again) sends the new
+  flows by the next WAN, and conntrack keeps these flows on that WAN after the device comes back. When the second WAN must
   never carry the traffic of the clients, do not use failover: use one WAN with the kill switch.
 - A failed probe takes a WAN out after `down_after` misses. One pass puts it back in `probation`, and failover
   gives it the aggregate route again at that pass. The kernel mode does not use the policy `protect` of the groups.
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
-  failover moves only when the device of a WAN goes away or down.
+  failover moves only when the device of a WAN goes away or admin down, or loses its address. A device that is up
+  with no carrier stays.
 - While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
   one `health.timeout`.
 
 `gateway: auto` takes the next hop of a WAN from the default route of the main table by its device (a DHCP lease
 writes it there) at each write of the route. A WAN with `auto` and no such route is left out of the routes, as a
-WAN whose device is absent. This holds while the router runs. At the start, each device must exist and each `auto` must
-find its route: else the start fails with exit 69, and nothing of the kernel mode stays.
+WAN whose device is absent. This holds while the router runs. At the start, each device must exist and be admin
+up, and each `auto` must find its route: else the start fails with exit 69 (for example `kernel: the device X is
+down`), and nothing of the kernel mode stays.
 
 ```yaml
 kernel:

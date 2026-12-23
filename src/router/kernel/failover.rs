@@ -19,10 +19,10 @@
 use std::net::Ipv4Addr;
 use std::os::fd::AsRawFd as _;
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{anyhow, bail, Context as _, Result};
 use serde::Deserialize;
 
-use super::{ifindex, read_default, Hop, NextHop, Plan, Wan, MAIN};
+use super::{read_default, Hop, NextHop, Plan, Wan, MAIN};
 
 /// How the aggregate route uses the WANs.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -44,7 +44,7 @@ impl Plan {
 }
 
 /// The positions of the WANs of the aggregate route: `routed` says which
-/// WANs take flows (the probe), `present` which devices exist and are up.
+/// WANs take flows (the probe), `present` which WANs have a route ([`present`]).
 pub fn aggregate_wans(mode: Mode, routed: &[bool], present: &[bool]) -> Vec<usize> {
     let exists: Vec<usize> = (0..present.len()).filter(|&i| present[i]).collect();
     let taking: Vec<usize> = exists
@@ -60,23 +60,48 @@ pub fn aggregate_wans(mode: Mode, routed: &[bool], present: &[bool]) -> Vec<usiz
 }
 
 /// The hops of the aggregate route of `plan` now: the WANs of
-/// [`aggregate_wans`], each resolved ([`wan_hop`]).
-pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Vec<NextHop> {
-    let hops: Vec<Option<NextHop>> = plan.wans.iter().map(|w| wan_hop(w).ok()).collect();
-    let present: Vec<bool> = hops.iter().map(Option::is_some).collect();
-    aggregate_wans(plan.mode, routed, &present)
+/// [`aggregate_wans`] that are [`present`]. An error when podnet cannot read
+/// the state of a WAN: the aggregate route then stays as it is.
+pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
+    let hops = present(plan)?;
+    let there: Vec<bool> = hops.iter().map(Option::is_some).collect();
+    Ok(aggregate_wans(plan.mode, routed, &there)
         .into_iter()
         .filter_map(|i| hops[i])
+        .collect())
+}
+
+/// The route by its device that the own table of each WAN holds now, else
+/// `None`. The keeper writes that table first, so a WAN with no route is one
+/// that the kernel refuses: its device is absent or down, or it lost its
+/// address (T-919). In the aggregate route it would block the write. The
+/// gateway is the one of the table: a new gateway of `auto` that is not
+/// written yet, or that the kernel refuses, takes no WAN out.
+pub fn present(plan: &Plan) -> Result<Vec<Option<NextHop>>> {
+    plan.wans
+        .iter()
+        .map(|w| {
+            let Ok((index, _, weight)) = wan_hop(w)? else {
+                return Ok(None);
+            };
+            let held = read_default(w.table)?.unwrap_or_default();
+            let hop = held.into_iter().find(|hop| hop.0 == index);
+            Ok(hop.map(|(_, gateway, _)| (index, gateway, weight)))
+        })
         .collect()
 }
 
+/// A next hop, or why the WAN has none now.
+pub type Look = std::result::Result<NextHop, anyhow::Error>;
+
 /// The next hop of a WAN now: its ifindex, its gateway (`gateway: auto`:
 /// the gateway of the main table's default route by its device) and its
-/// weight. An error when the device does not exist or is down (T-919: the
-/// kernel refuses a route by it, and its table has no route), or when
-/// `auto` finds no such route.
-pub fn wan_hop(w: &Wan) -> Result<NextHop> {
-    resolve(&Hop {
+/// weight. The inner error: the device does not exist or is admin down
+/// (T-919: the kernel refuses a route by it), or `auto` finds no such route.
+/// The outer error: podnet cannot read that state (for example no free
+/// descriptor); it says nothing about the WAN.
+pub fn wan_hop(w: &Wan) -> Result<Look> {
+    look(&Hop {
         dev: w.dev.clone(),
         gateway: w.gateway,
         weight: w.weight,
@@ -84,22 +109,56 @@ pub fn wan_hop(w: &Wan) -> Result<NextHop> {
     })
 }
 
-/// [`wan_hop`] of one hop of [`Plan::routes`].
-pub fn resolve(h: &Hop) -> Result<NextHop> {
-    let index = ifindex(&h.dev)?;
-    if !link_up(&h.dev)? {
-        bail!("kernel: the device {} is down", h.dev);
-    }
-    let gateway = if h.auto_gateway {
-        Some(main_gateway(&h.dev, index)?)
-    } else {
-        h.gateway
+fn look(h: &Hop) -> Result<Look> {
+    let Some(index) = device(&h.dev)? else {
+        return Ok(Err(anyhow!(
+            "kernel: the interface {:?} does not exist",
+            h.dev
+        )));
     };
-    Ok((index, gateway, h.weight))
+    if !link_up(&h.dev)? {
+        return Ok(Err(anyhow!("kernel: the device {} is down", h.dev)));
+    }
+    let gateway = match h.auto_gateway {
+        false => h.gateway,
+        true => match main_gateway(index)? {
+            Some(gateway) => Some(gateway),
+            None => {
+                return Ok(Err(anyhow!(
+                "kernel: gateway auto: the main table has no default route by {} with a gateway",
+                h.dev
+            )))
+            }
+        },
+    };
+    Ok(Ok((index, gateway, h.weight)))
 }
 
-/// The device `dev` is up (`IFF_UP`). A device with no carrier is up: the
-/// probe tells if its WAN works.
+/// One hop of [`Plan::routes`] for the start: each fault is an error.
+pub fn resolve(h: &Hop) -> Result<NextHop> {
+    look(h)?
+}
+
+/// The errno of "no such device".
+fn no_device(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(libc::ENODEV | libc::ENXIO))
+}
+
+/// The ifindex of `dev`; `None` when it does not exist.
+pub(super) fn device(dev: &str) -> Result<Option<u32>> {
+    let name = std::ffi::CString::new(dev).with_context(|| dev.to_string())?;
+    // SAFETY: `name` is a C string that lives for the call.
+    match unsafe { libc::if_nametoindex(name.as_ptr()) } {
+        0 => match std::io::Error::last_os_error() {
+            e if no_device(&e) => Ok(None),
+            e => bail!("kernel: the index of {dev}: {e}"),
+        },
+        n => Ok(Some(n)),
+    }
+}
+
+/// The device `dev` is admin up (`IFF_UP`). A device with no carrier is up:
+/// the probe tells if its WAN works.
 fn link_up(dev: &str) -> Result<bool> {
     // egress-exempt: a local socket for an ioctl; it sends nothing
     let socket = std::net::UdpSocket::bind("0.0.0.0:0")
@@ -109,10 +168,11 @@ fn link_up(dev: &str) -> Result<bool> {
     unsafe {
         let request: *mut libc::ifreq = &mut request;
         if libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFFLAGS as _, request) < 0 {
-            bail!(
-                "kernel: the flags of {dev}: {}",
-                std::io::Error::last_os_error()
-            );
+            return match std::io::Error::last_os_error() {
+                // The device went since the look at its index.
+                e if no_device(&e) => Ok(false),
+                e => bail!("kernel: the flags of {dev}: {e}"),
+            };
         }
         Ok((*request).ifr_ifru.ifru_flags & libc::IFF_UP as libc::c_short != 0)
     }
@@ -120,14 +180,11 @@ fn link_up(dev: &str) -> Result<bool> {
 
 /// The gateway of the default route of the main table by the device
 /// `index`.
-fn main_gateway(dev: &str, index: u32) -> Result<Ipv4Addr> {
+fn main_gateway(index: u32) -> Result<Option<Ipv4Addr>> {
     let hops = read_default(MAIN)?.unwrap_or_default();
-    match hops.iter().find(|(i, g, _)| *i == index && g.is_some()) {
-        Some((_, Some(g), _)) => Ok(*g),
-        _ => bail!(
-            "kernel: gateway auto: the main table has no default route by {dev} with a gateway"
-        ),
-    }
+    Ok(hops
+        .iter()
+        .find_map(|(i, gateway, _)| gateway.filter(|_| *i == index)))
 }
 
 #[cfg(test)]

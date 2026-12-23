@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**895 entries: 60 open, 7 partial, 15 blocked, 813 done.**
+**899 entries: 64 open, 7 partial, 15 blocked, 813 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 110 | 113 |
 | P2 | 6 | 4 | 6 | 414 | 430 |
-| P3 | 54 | 2 | 7 | 288 | 351 |
-| **All** | 60 | 7 | 15 | 813 | 895 |
+| P3 | 58 | 2 | 7 | 288 | 355 |
+| **All** | 64 | 7 | 15 | 813 | 899 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -941,3 +941,7 @@ M8 Overlays, M9 Later.
 | [T-937](services.md) | P3 | S | M6 | defect | open | offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070) |
 | [T-938](services.md) | P3 | S | M6 | defect | open | tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071) |
 | [T-939](services.md) | P3 | S | M6 | defect | open | warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072) |
+| [T-940](services.md) | P3 | S | M6 | defect | open | a claim of a unix socket path waits with no limit when the backlog of the socket is full |
+| [T-941](services.md) | P3 | S | M6 | defect | open | warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4") |
+| [T-942](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health` |
+| [T-943](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one |

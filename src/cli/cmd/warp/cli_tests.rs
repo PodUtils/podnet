@@ -385,7 +385,7 @@ fn warp_run_refuses_a_flag_that_the_backend_does_not_obey() {
     let rule = ["-r", "domain:example.test=reject"];
     let dir = ["--inbound-dir", "/r"];
     // The backend, the flags, and a part of the error line.
-    let rows: [(&str, &[&str], Option<&str>); 11] = [
+    let rows: [(&str, &[&str], Option<&str>); 15] = [
         ("auto", &[], None),
         ("auto", &rule, None),
         ("auto", &dir, None),
@@ -396,6 +396,14 @@ fn warp_run_refuses_a_flag_that_the_backend_does_not_obey() {
         ("netns-raw", &[], None),
         ("netns-raw", &rule, Some("applies no -r rule")),
         ("netns-raw", &dir, Some("has no --inbound-dir")),
+        ("netns", &dir, Some("has no --inbound-dir")),
+        ("netns-kernel", &dir, Some("has no --inbound-dir")),
+        ("auto", &["-r", "domain:example.test"], Some("KIND:VALUE")),
+        (
+            "seccomp",
+            &["-r", "bogus:x=reject"],
+            Some("-r bogus:x=reject"),
+        ),
         (
             "foo",
             &[],
@@ -424,6 +432,26 @@ fn warp_run_refuses_a_flag_that_the_backend_does_not_obey() {
     }
 }
 
+/// T-915: `auto` takes `netns-raw` only with no flag that it cannot obey,
+/// and only then asks the host.
+#[test]
+fn warp_run_auto_takes_raw_only_with_no_rule_and_no_directory() {
+    let rule = ["domain:example.test=reject".to_string()];
+    let dir = std::path::Path::new("/r");
+    for (backend, rules, inbound, available, want) in [
+        ("auto", &[][..], None, true, true),
+        ("auto", &[], None, false, false),
+        ("auto", &rule, None, true, false),
+        ("auto", &[], Some(dir), true, false),
+        ("netns-raw", &[], None, false, true),
+        ("netns", &[], None, true, false),
+        ("seccomp", &[], None, true, false),
+    ] {
+        let got = super::run::takes_raw(backend, rules, inbound, || available);
+        assert_eq!(got, want, "{backend} {rules:?} {inbound:?} {available}");
+    }
+}
+
 /// T-916: each network option of the command line goes to the instance of
 /// `warp up`. A value of a variable does not: the child has the variable.
 #[test]
@@ -432,7 +460,7 @@ fn warp_up_gives_its_instance_the_network_options() {
     type Row<'a> = (&'a [&'a str], &'a [(&'a str, &'a str)], &'a [&'a str]);
     let none: &[(&str, &str)] = &[];
     let proxy = "http://127.0.0.1:1";
-    let rows: [Row; 9] = [
+    let rows: [Row; 10] = [
         (&[], none, &[]),
         (&["--no-proxy"], none, &["--no-proxy"]),
         (&["--proxy", proxy], none, &["--proxy", proxy]),
@@ -450,6 +478,12 @@ fn warp_up_gives_its_instance_the_network_options() {
         (&["--ca-file", "/c.pem"], none, &["--ca-file", "/c.pem"]),
         (&["--ech", "off"], none, &["--ech", "off"]),
         (&["--ech-grease"], none, &["--ech-grease"]),
+        // The variable can have the value "off".
+        (
+            &["--ech-grease"],
+            &[("PODNET_ECH_GREASE", "0")],
+            &["--ech-grease"],
+        ),
     ];
     for (flags, vars, want) in rows {
         let argv = [&["podnet"][..], flags, &["warp", "up"]].concat();

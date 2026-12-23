@@ -260,9 +260,16 @@ fn route_kernel_tables_and_rules_in_a_namespace() {
     );
 }
 
+/// One line for a test that did not run its body. `eprintln` would not show
+/// it: the test program keeps the output of a test that passes.
+fn skip(name: &str, why: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "skip: {name}: {why}");
+}
+
 /// Run the test `name` of the module `module` again in `unshare -rn` with
-/// [`INNER`] set. The test passes with a message when the host does not
-/// allow the namespace.
+/// [`INNER`] set. The test passes with one line when the host does not
+/// allow the namespace, or when the namespace cannot make a link.
 pub(crate) fn rerun_in_namespace(module: &str, name: &str) {
     let me = std::env::current_exe().unwrap();
     let path = module.split_once("::").unwrap().1;
@@ -276,7 +283,7 @@ pub(crate) fn rerun_in_namespace(module: &str, name: &str) {
     let out = match run {
         Ok(out) => out,
         Err(e) => {
-            eprintln!("skip: no unshare program ({e})");
+            skip(name, &format!("no unshare program ({e})"));
             return;
         }
     };
@@ -289,12 +296,14 @@ pub(crate) fn rerun_in_namespace(module: &str, name: &str) {
         .lines()
         .any(|l| l.starts_with("unshare failed") || l.starts_with("unshare: "));
     if !out.status.success() && refused {
-        eprintln!("skip: the host does not allow a user and network namespace: {text}");
+        let why = text.lines().find(|l| l.starts_with("unshare"));
+        skip(name, why.unwrap_or("the host does not allow the namespace"));
         return;
     }
     assert!(out.status.success(), "{text}");
-    if let Some(line) = text.lines().find(|l| l.contains("skip:")) {
-        eprintln!("{line}");
+    assert!(text.contains("1 passed"), "{name} did not run: {text}");
+    if let Some((_, why)) = text.lines().find_map(|l| l.split_once("skip: ")) {
+        skip(name, why);
     }
 }
 

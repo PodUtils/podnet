@@ -254,7 +254,7 @@ pub(crate) fn write_new_file(
 /// Move `from` to `to` when `to` does not exist: `renameat2` with
 /// `RENAME_NOREPLACE`, else (a file system with no such flag) `link` and
 /// `unlink`. An existing `to` is `AddrInUse`.
-fn move_no_replace(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+pub fn move_no_replace(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt as _;
     let (a, b) = (
         std::ffi::CString::new(from.as_os_str().as_bytes())?,
@@ -288,7 +288,8 @@ fn move_no_replace(from: &std::path::Path, to: &std::path::Path) -> std::io::Res
         return Ok(());
     }
     match err.raw_os_error() {
-        Some(libc::ENOSYS) | Some(libc::EINVAL) => {
+        // EPERM: a seccomp filter that does not know the call.
+        Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP | libc::EPERM) => {
             std::fs::hard_link(from, to).map_err(in_use)?;
             std::fs::remove_file(from)
         }
@@ -300,21 +301,46 @@ fn move_no_replace(from: &std::path::Path, to: &std::path::Path) -> std::io::Res
 /// of pod-core (COORD-117, PodUtils/podcrates@T-1209).
 pub use pod_core::files::socket_answers;
 
-/// Make `path` free for a new unix listener. A socket that answers belongs
-/// to another process: `AddrInUse`. A file that is not a socket is never
+/// Why the socket file at `path` counts as in use, or `None` for a stale one
+/// (T-918; the rule of `podnet_core::net::claim_socket_path`): only
+/// `ECONNREFUSED` says that no process has it. 3 probes, 50 ms apart: a
+/// child between its fork and its exec holds a closed socket.
+fn in_use(path: &std::path::Path) -> Option<String> {
+    let mut why = None;
+    for probe in 0..3 {
+        if probe > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        why = Some(match std::os::unix::net::UnixStream::connect(path) {
+            Ok(_) => "is served by another process".to_string(),
+            Err(e) => match e.raw_os_error() {
+                Some(libc::ECONNREFUSED | libc::ENOENT) => return None,
+                Some(libc::EPROTOTYPE) => "is served by another process".to_string(),
+                _ => format!("can be in use by another process (connect: {e})"),
+            },
+        });
+    }
+    why
+}
+
+/// Make `path` free for a new unix listener. A socket that another process
+/// has is an error: `AddrInUse`. A file that is not a socket is never
 /// removed: `InvalidInput`. A stale socket is removed.
 pub fn claim_unix_path(path: &std::path::Path) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind};
     use std::os::unix::fs::FileTypeExt as _;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_socket() => {
-            if socket_answers(path) {
+            if let Some(why) = in_use(path) {
                 return Err(Error::new(
                     ErrorKind::AddrInUse,
-                    format!("unix:{} is served by another process", path.display()),
+                    format!("unix:{} {why}", path.display()),
                 ));
             }
-            std::fs::remove_file(path)
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+                other => other,
+            }
         }
         Ok(_) => Err(Error::new(
             ErrorKind::InvalidInput,
@@ -506,6 +532,13 @@ mod tests {
         let _listener = std::os::unix::net::UnixListener::bind(&live).unwrap();
         let err = claim_unix_path(&live).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::AddrInUse);
+        assert!(live.exists());
+
+        // T-918: a refused permission says nothing about the process.
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&live, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let err = claim_unix_path(&live).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::AddrInUse, "{err}");
         assert!(live.exists());
 
         let file = dir.path().join("plain");

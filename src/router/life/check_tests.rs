@@ -239,6 +239,20 @@ fn the_check_never_connects() {
     assert!(of_stage(&rows, Stage::Control).busy.is_none(), "{rows:?}");
 }
 
+/// T-918: two routers that found one stale path: the second bind of the wire
+/// does not take the socket of the first one.
+#[test]
+fn a_second_bind_of_a_wire_does_not_replace_the_first() {
+    use crate::router::guest::wire::{bind_seqpacket, connect_seqpacket};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("net.sock");
+    let _first = bind_seqpacket(&path).unwrap();
+    let err = bind_seqpacket(&path).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::AddrInUse, "{err}");
+    connect_seqpacket(&path).expect("the first wire answers");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
 /// E46 item 5: the names of `/proc/net/unix` keep each byte. A directory
 /// whose name holds two spaces side by side, with a live wire as the
 /// router binds it: busy; a stale socket there: free.
@@ -262,18 +276,19 @@ fn a_name_with_two_spaces_keeps_its_bytes() {
 #[test]
 fn a_bound_datagram_socket_is_busy() {
     let dir = tempfile::tempdir().unwrap();
+    let name = |line: &[u8]| crate::net::unix_table::parse_line(line).map(|entry| entry.name);
     let _held = std::os::unix::net::UnixDatagram::bind(dir.path().join("r.ctl")).unwrap();
     let rows = check_bind(&file(dir.path(), "net.sock", &[]), None, None);
     assert!(of_stage(&rows, Stage::Control).busy.is_some(), "{rows:?}");
     assert_eq!(
-        super::parse_line(b"0000000000000000: 00000002 00000000 00010000 0001 01    42 /a  b/c"),
+        name(b"0000000000000000: 00000002 00000000 00010000 0001 01    42 /a  b/c"),
         Some(Some(b"/a  b/c".to_vec()))
     );
     assert_eq!(
-        super::parse_line(b"0000000000000000: 00000002 00000000 00000000 0002 01 4242"),
+        name(b"0000000000000000: 00000002 00000000 00000000 0002 01 4242"),
         Some(None)
     );
-    assert_eq!(super::parse_line(b"b/c continues a name"), None);
+    assert_eq!(name(b"b/c continues a name"), None);
 }
 
 /// E50 item 3: a staging name is tested before the rule of relative names.

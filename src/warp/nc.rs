@@ -21,11 +21,21 @@ pub use pod_warp::nc::{target, PipeEnd, TCP_IDLE};
 /// The two channels of a UDP pipe.
 pub type UdpEnds = pod_warp::nc::UdpEnds;
 
+/// SOCKS5 carries a name of 255 bytes at most. A longer one is a fault of
+/// the command line (64), before the connect.
+fn check_name(host: &str, port: u16) -> Result<()> {
+    if host.parse::<std::net::IpAddr>().is_err() {
+        pod_proxy::udp::wrap_name(&[], host, port).fault(Fault::Usage)?;
+    }
+    Ok(())
+}
+
 /// Through the running `podnet warp up`, if its socket answers.
 pub async fn via_running(at: &super::find::At, host: &str, port: u16) -> Result<Option<BoxedIo>> {
     let Ok(socket) = super::find::running(at) else {
         return Ok(None);
     };
+    check_name(host, port)?;
     let proxy = podnet_netns::Proxy::parse(&format!("socks5://unix:{}", socket.display()))?;
     let upstream = podnet_netns::upstream::connect_upstream_async(&[proxy], &target(host, port))
         .await
@@ -99,10 +109,7 @@ pub async fn udp_via_running(
     let Ok(socket) = super::find::running(at) else {
         return Ok(None);
     };
-    // SOCKS5 carries a name of 255 bytes at most: refuse a longer one here.
-    if host.parse::<std::net::IpAddr>().is_err() {
-        pod_proxy::udp::wrap_name(&[], host, port)?;
-    }
+    check_name(host, port)?;
     let proxy = podnet_netns::Proxy::parse(&format!("socks5://unix:{}", socket.display()))?;
     let stream = podnet_netns::upstream::dial_proxy(&proxy)
         .await
