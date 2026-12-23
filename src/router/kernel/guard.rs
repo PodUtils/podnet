@@ -61,7 +61,7 @@ impl Default for Guard {
 }
 
 impl Guard {
-    fn nft(&self) -> bool {
+    pub(super) fn nft(&self) -> bool {
         self.masquerade || self.mss_clamp
     }
 }
@@ -380,7 +380,7 @@ pub fn nft_batch(plan: &Plan) -> Vec<u8> {
     // The first NEWTABLE makes the delete valid when the table is new.
     b.table();
     b.delete_table();
-    if plan.guard.nft() {
+    if plan.nft() {
         b.table();
         if plan.guard.masquerade {
             b.chain("nat", "nat", NF_INET_POST_ROUTING, 100);
@@ -396,6 +396,9 @@ pub fn nft_batch(plan: &Plan) -> Vec<u8> {
             for w in &plan.wans {
                 b.rule("mss", |b| mss_rule(b, &w.dev));
             }
+        }
+        if plan.mode == super::failover::Mode::Failover {
+            sticky::chains(&mut b, plan);
         }
     }
     b.finish()
@@ -631,7 +634,7 @@ pub(super) fn apply_host(new: &Plan, old: Option<&Plan>) -> Result<()> {
             set_rp_filter(&w.dev)?;
         }
     }
-    if new.guard.nft() || old.is_some_and(|o| o.guard.nft()) {
+    if new.nft() || old.is_some_and(|o| o.nft()) {
         send_batch(&nft_batch(new))?;
     }
     Ok(())
@@ -642,11 +645,13 @@ pub(super) fn remove_host(plan: &Plan) -> Result<()> {
     for w in &plan.wans {
         restore_rp_filter(&w.dev);
     }
-    if plan.guard.nft() {
+    if plan.nft() {
         send_batch(&nft_remove_batch())?;
     }
     Ok(())
 }
+
+mod sticky;
 
 #[cfg(test)]
 mod tests;

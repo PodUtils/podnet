@@ -7,13 +7,14 @@
 //!   wans:
 //!     - name: a            # letters, digits, - and _
 //!       dev: tun0          # the interface of the WAN
-//!       gateway: 10.0.0.1  # optional IPv4 next hop
+//!       gateway: 10.0.0.1  # optional IPv4 next hop, or `auto` ([`failover`])
 //!       weight: 2          # 1 to 256 in the aggregate route (default 1)
 //!       table: 101         # optional (default 100 + position)
 //!       mark: 1            # optional fwmark (default 1 + position)
 //!     - name: b
 //!       dev: tun1
 //!   table: 200             # optional: the aggregate table (default 200)
+//!   mode: weighted         # optional: weighted (default) or failover ([`failover`])
 //!   priority: 1000         # optional: the first rule priority (default 1000, or
 //!                          # after Tailscale's rules: see [`coexist`])
 //!   masquerade: true       # optional: `oifname WAN masquerade` (default true)
@@ -43,6 +44,7 @@ use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
 pub mod coexist;
+pub mod failover;
 pub mod guard;
 pub mod keep;
 pub mod watch;
@@ -56,6 +58,9 @@ pub struct KernelConfig {
     /// The aggregate table (default 200).
     #[serde(default)]
     pub table: Option<u32>,
+    /// weighted (default) or failover ([`failover`]).
+    #[serde(default)]
+    pub mode: Option<failover::Mode>,
     /// The priority of the first rule (default 1000; `podnet route` puts it
     /// after Tailscale's rules when Tailscale is on the host, [`coexist`]).
     #[serde(default)]
@@ -96,6 +101,9 @@ pub struct Wan {
     pub name: String,
     pub dev: String,
     pub gateway: Option<Ipv4Addr>,
+    /// `gateway: auto`: the gateway of the main table's default route by
+    /// `dev`, read at each write ([`failover`]).
+    pub auto_gateway: bool,
     pub weight: u32,
     pub table: u32,
     pub mark: u32,
@@ -127,6 +135,7 @@ pub struct Plan {
     pub aggregate: u32,
     pub priority: u32,
     pub guard: Guard,
+    pub mode: failover::Mode,
 }
 
 /// The table `main`.
@@ -164,8 +173,10 @@ impl Plan {
             if w.dev.is_empty() || w.dev.len() > 15 || w.dev.contains(['/', '\0', ' ']) {
                 bail!("{key}.dev: give an interface name of 1 to 15 bytes");
             }
+            let auto_gateway = w.gateway.as_deref() == Some("auto");
             let gateway = match &w.gateway {
                 None => None,
+                Some(_) if auto_gateway => None,
                 Some(g) => Some(
                     g.parse::<Ipv4Addr>()
                         .map_err(|_| anyhow::anyhow!("{key}.gateway: give an IPv4 address"))?,
@@ -187,6 +198,7 @@ impl Plan {
                 name: w.name.clone(),
                 dev: w.dev.clone(),
                 gateway,
+                auto_gateway,
                 weight,
                 table,
                 mark,
@@ -211,6 +223,7 @@ impl Plan {
             aggregate,
             priority,
             guard,
+            mode: config.mode.unwrap_or_default(),
         })
     }
 
@@ -270,9 +283,18 @@ impl Plan {
             dev: w.dev.clone(),
             gateway: w.gateway,
             weight: w.weight,
+            auto_gateway: w.auto_gateway,
         };
         let mut routes: Vec<_> = self.wans.iter().map(|w| (w.table, vec![hop(w)])).collect();
-        routes.push((self.aggregate, self.wans.iter().map(hop).collect()));
+        // failover: the first WAN until the probe says otherwise
+        let take = match self.mode {
+            failover::Mode::Weighted => self.wans.len(),
+            failover::Mode::Failover => 1,
+        };
+        routes.push((
+            self.aggregate,
+            self.wans.iter().take(take).map(hop).collect(),
+        ));
         routes
     }
 
@@ -291,6 +313,8 @@ pub struct Hop {
     pub dev: String,
     pub gateway: Option<Ipv4Addr>,
     pub weight: u32,
+    /// `gateway: auto` ([`failover::resolve`]).
+    pub auto_gateway: bool,
 }
 
 // ── the messages ────────────────────────────────────────────────────────────
@@ -590,7 +614,7 @@ pub fn apply(new: &Plan, old: Option<&Plan>) -> Result<()> {
     for (table, hops) in new.routes() {
         let mut resolved = Vec::new();
         for h in &hops {
-            resolved.push((ifindex(&h.dev)?, h.gateway, h.weight));
+            resolved.push(failover::resolve(h)?);
         }
         let what = format!("route default table {table}");
         check(&what, sock.ack(&new_route_request(table, &resolved)), &[])?;
