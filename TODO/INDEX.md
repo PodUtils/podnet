@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**866 entries: 40 open, 7 partial, 16 blocked, 803 done.**
+**867 entries: 41 open, 7 partial, 16 blocked, 803 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 1 | 2 | 108 | 111 |
-| P2 | 7 | 4 | 7 | 406 | 424 |
+| P2 | 8 | 4 | 7 | 406 | 425 |
 | P3 | 33 | 2 | 7 | 288 | 330 |
-| **All** | 40 | 7 | 16 | 803 | 866 |
+| **All** | 41 | 7 | 16 | 803 | 867 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -912,3 +912,4 @@ M8 Overlays, M9 Later.
 | [T-908](services.md) | P2 | M | M6 | feature | blocked | route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005) |
 | [T-909](services.md) | P3 | S | M6 | feature | open | route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005) |
 | [T-910](services.md) | P3 | S | M6 | feature | open | native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007) |
+| [T-911](services.md) | P2 | S | M6 | defect | open | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047) |

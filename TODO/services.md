@@ -6339,3 +6339,74 @@ tools are there.
 ```sh
 python3 scripts/cloud-setup-test.py -v
 ```
+
+# T-911: warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047)
+
+**Source:** GitHub #1047, 2026-12-23.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The text of the issue:
+
+Two cases of `podnet warp delete` when the WARP service no longer has the device. Found by reading `main` (`e688187`, podcrates v0.95.0). Not run: a test costs a registration.
+
+**1. The device is gone and enrolled: the delete can never finish**
+
+`WarpCommand::Delete` in `src/cli/cmd/warp/account.rs`:
+
+```rust
+client.delete().await?;
+if let Some(path) = &path {
+    let _ = std::fs::remove_file(path);
+}
+```
+
+`register::delete_device()` of pod-warp takes each answer that is not a success for an error. When the service has removed the device already (deleted from another place, or expired), it answers 401 or 404. The command then fails, and the identity file stays. A second run gives the same. The state that the user asked for is there, but no command of podnet reaches it.
+
+**2. The device is gone and not enrolled: the delete registers a new device**
+
+`warp delete` makes its client with `warp_client()`, which resumes the saved record. For a record with the mark "created" (the enrolment did not finish), `store::register_or_load()` sends the enrolment. On 401 or 404 it removes the file and **registers a new device**, enrols it, and saves it. `warp delete` then deletes that one. So:
+
+- a command that removes a device makes one first, and counts against the limit of registrations of the address (429);
+- when the second half fails (the network, a 429 of the enrolment), a new device stays at the service, in the place of none.
+
+Since #731 the command refuses an absent file, so that way to a new device is closed. This one is open.
+
+**Workaround**
+
+Our clean-up script for a throwaway machine calls `warp delete` only for a file that exists and is not empty, and keeps the machine when the command fails. In case 1 a person must remove the file by hand.
+
+**Asks**
+
+1. `delete` loads the record and never registers or enrols: `store::read` in place of `register_or_load`. The id and the token are enough for `DELETE /reg/{id}`.
+2. 401 and 404 of the `DELETE` mean "the service has no such device": remove the file, say so in one line, exit 0. Other answers keep the file.
+3. A failure of `remove_file` is an error with the path, not silence: the device is gone then and the file is of no use.
+4. The same two rules for `warp export --delete` (`src/warp/export.rs`, `delete()`): it stops at an error of the service and keeps the file.
+5. Tests with a stand-in of the API: 404 for an enrolled record, 404 for a created record (no `POST /reg` may arrive), 204, and no answer.
+
+`status`, `license` and `rotate` go through the same `warp_client()`. For them, too, a new device is a surprise when the user asks about the old one.
+
+## Premise
+
+- Read, not run: `WarpCommand::Delete` in `src/cli/cmd/warp/account.rs` stops at an error of `client.delete()`, and
+  drops the result of `remove_file`. Its client comes from `warp_client()`. `delete()` in `src/warp/export.rs` stops at
+  an error of `register::delete_device()` and keeps the file.
+- `register_or_load()` and `delete_device()` are in `pod-warp` of PodUtils/podcrates.
+
+## Approach
+
+1. Do the asks 1 to 4 of the issue in podnet. When `pod-warp` does not give the status of the answer or a read of the
+   record with no registration, ask podcrates for it by a COORD issue.
+2. Add the tests of ask 5 to the stand-in of the registration API.
+3. Decide if `status`, `license` and `rotate` also refuse to register a new device.
+
+## Prove
+
+```sh
+cargo test --test warp_stand_in delete
+```
