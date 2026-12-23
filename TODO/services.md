@@ -5646,7 +5646,7 @@ exit 78
 
 - `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
   flows (1 to 16, default 1; ...)".
-- `docs/warp.md:497`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+- `docs/warp.md:510`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
 
 **What happened instead**
 
@@ -6396,7 +6396,7 @@ python3 scripts/cloud-setup-test.py -v
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6459,6 +6459,38 @@ Our clean-up script for a throwaway machine calls `warp delete` only for a file 
 ```sh
 cargo test --test warp_stand_in delete
 ```
+
+## Done
+
+2026-12-23, this commit.
+
+- `src/warp/saved.rs`: `podnet warp delete` reads the id and the token from the file and sends one `DELETE`. It makes no
+  WARP client, so it registers and enrols nothing.
+- 404 (the service has no such device) and 401 (it refuses the credentials) remove the file and exit 0, each with its own
+  line. The line gives the id: after a 401 the device can still be there, and an admin of a team can find it. Each other
+  answer, and no answer, keeps the file. A record with no id or no token is an error (78), as the service answers 401 to
+  a request with no token.
+- A file that podnet cannot remove is an error (71) with its path. `podnet warp export --delete` has the same rules.
+- Races: a delete holds the lock of the registration from the read to the removal. A program that takes no lock can
+  replace the file, so the file moves to a new private directory `PATH.<random>.del` first
+  (`src/warp/saved/aside.rs`), and podnet removes it only when it holds the id that was deleted. Each step goes
+  through the descriptors of the two directories, so a replaced directory changes no file. The removal of the empty
+  directory is by name: after a replacement, it can remove an empty directory of the other program, and the one of
+  podnet stays. Another file goes back with `linkat`, which never replaces a file, or stays in that directory; the
+  line names its place (71). A file of another user gets no lock, so its device is not deleted (71).
+- `warp export --delete` with no file exits 66 now, as `warp delete` (before: 78).
+- The decision on step 3: `status`, `license` and `rotate` register no device. They open the file one time, under the
+  lock (`saved::open`). For a record that is not enrolled they exit 78 and name `podnet warp register`. `rotate` keeps
+  the lock to its end. `status` and `license` do not hold it while the service answers (it would hold a start of `warp
+  run`); they write under it, and only to a file that did not change; `license` then says which device got the key.
+  They write nothing to a file of another user, and `rotate` refuses one.
+- With `--ephemeral`, the four commands registered a device only for the command. It is a usage error (64) now.
+- `warp register` with a team token writes the record of the team under the lock too.
+- `pod-warp` needs no change: `api::api_status` gives the status of the answer.
+- Test: `tests/warp_stand_in/delete.rs`: a table of records against a service that has the device, that does not have it,
+  that refuses the token, that does not answer and that fails; a second command while the `DELETE` has no answer; and the
+  file that stays, `--ephemeral`, the three other commands and the export. Not tested: a file of another user (it needs
+  root).
 
 # T-912: warp run: a stop while the start of a seccomp pod hangs leaves the child of that start
 

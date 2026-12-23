@@ -17,13 +17,15 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 - The pull requests of the kernel mode (#1009 to #1012, T-876), #1008 (T-877) and #1026 are on `main` for the next
   beta.
 
+- #1047 (T-911, P2) is fixed on `main` for the next beta: `warp delete` registers no device, and ends when the service
+  no longer has the device.
+
 - GitHub does not show the 111 issues of `Nemo-010`. The record has them as `deleted`. Their open entries stay open.
   `docs/reports/nemo-010-issues.md` holds the text, and the steps for the day they come back.
 
 ## Next step
 
-1. T-911 (P2): `warp delete` for a device that the service no longer has; then the P3 findings T-893 to T-905 and
-   T-907.
+1. The P3 findings T-893 to T-905 and T-907.
 2. The open entries of the life of `route` from its last review: T-888, T-889, T-890, T-892; the probe and failover
    gaps of T-891; the guest wire measures of T-871; the peer-change test of T-868.
 3. T-909 (the kernel mode repairs a rule during a probe round) and T-910 (the rest of GitHub #1007).

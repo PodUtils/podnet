@@ -121,8 +121,16 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
             | WarpCommand::License { .. }
             | WarpCommand::Rotate
             | WarpCommand::Delete
-    ) && !args.ephemeral
-    {
+    ) {
+        // T-911: a new device has nothing to report, rotate or delete.
+        if args.ephemeral {
+            return Err(podnet::exit::fault(
+                Fault::Usage,
+                anyhow::anyhow!(
+                    "--ephemeral saves no device; status, license, rotate and delete are for a saved one"
+                ),
+            ));
+        }
         // Issue 178: find the saved identity with no directory made, in each
         // candidate directory; a stat error is a configuration error.
         let path = match args.identity.clone() {
@@ -138,18 +146,13 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
             },
         };
         match path {
-            Some(path) if podnet::state::exists(&path).fault(Fault::Config)? => {}
-            // GitHub #731: an absent identity file is no input (66), not a
-            // configuration that cannot be used (78).
-            Some(path) => {
-                return Err(podnet::exit::fault(
-                    Fault::NoInput,
-                    anyhow::anyhow!(
-                        "no WARP identity at {}; run podnet warp register first",
-                        path.display()
-                    ),
-                ))
+            Some(path) if podnet::state::exists(&path).fault(Fault::Config)? => {
+                return match args.command {
+                    WarpCommand::Delete => account::delete(&args, &path).await,
+                    _ => account::saved(args, &path).await,
+                };
             }
+            Some(path) => return Err(podnet::warp::saved::missing(&path)),
             None => {
                 return Err(podnet::exit::fault(
                     Fault::Config,
@@ -176,11 +179,10 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         return up::nc_session(client, host, *port, *udp, *idle, *shutdown).await;
     }
     match args.command {
-        WarpCommand::Register { .. }
-        | WarpCommand::Status { .. }
-        | WarpCommand::License { .. }
-        | WarpCommand::Rotate
-        | WarpCommand::Delete => account::run(args, client, path).await,
+        WarpCommand::Register { .. } => {
+            account::print_device(&client, path.as_deref(), args.masque_endpoint);
+            Ok(())
+        }
         WarpCommand::Scan { .. } | WarpCommand::Exit { .. } | WarpCommand::Probe { .. } => {
             probe::run(args, client).await
         }
@@ -191,6 +193,10 @@ pub(crate) async fn warp(mut args: WarpArgs) -> Result<()> {
         WarpCommand::Run { .. } => run::run(args, client).await,
         WarpCommand::Up { .. }
         | WarpCommand::Down
+        | WarpCommand::Status { .. }
+        | WarpCommand::License { .. }
+        | WarpCommand::Rotate
+        | WarpCommand::Delete
         | WarpCommand::Export(_)
         | WarpCommand::Env { .. }
         | WarpCommand::Exec { .. }

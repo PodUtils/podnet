@@ -321,6 +321,7 @@ impl super::WarpClient {
             sni: flags.sni.clone(),
         };
         if !client.foreign {
+            let _held = super::saved::lock(path).await?;
             store(path, &record)?;
         }
         tracing::info!(domain = %record.domain, "enrolled a managed device in {} (team)", record.domain);

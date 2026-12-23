@@ -55,6 +55,7 @@ pub mod register;
 mod relay_dial;
 pub mod route;
 pub mod rules;
+pub mod saved;
 pub mod session;
 pub mod ssh_config;
 pub mod team;

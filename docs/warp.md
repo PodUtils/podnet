@@ -10,7 +10,7 @@ podnet warp status --json           # the account record as JSON
 podnet warp --h3-shape bbr status   # the shape of an HTTP/3 server, and the account
 podnet warp license <KEY>           # attach a WARP+ license key
 podnet warp rotate                  # make and enrol a new MASQUE key
-podnet warp delete                  # remove the device and the saved file
+podnet warp delete                  # remove the device and the saved file, also when the service no longer has the device
 podnet warp probe                   # test TCP connects through the tunnel
 podnet warp exit                    # the exit colo, country, address and IPv6 address (--no-ipv6: no IPv6 address)
 podnet warp scan --candidate 162.159.198.1   # measure front doors (TCP and TLS; --timeout-ms 100 to 60000, default 3000)
@@ -77,6 +77,14 @@ podnet warp down                    # stop it
   cleared after about 30 minutes. podnet then says so. A saved identity,
   `warp rotate` and new sessions do not register. `--ephemeral`, a new
   `--listen-identity` file and `warp export` each register one device.
+* `warp status`, `license`, `rotate` and `delete` are for the saved device and
+  register none: with `--ephemeral` they exit 64, and for a device that is
+  not enrolled the first three exit 78. `warp delete` and `warp export
+  --delete` remove the local file when the service answers 404 (it has no
+  such device) or 401 (it refuses the credentials: the line gives the id of
+  the device, which an admin of a team can remove). Each other answer, and no
+  answer, keeps the file. An identity of another user is not rotated and not
+  deleted.
 
 ## Zero Trust team
 

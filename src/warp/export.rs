@@ -19,7 +19,9 @@ use anyhow::{bail, Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use super::register::{self, Device};
+use super::saved::{self, Removed};
 use crate::egress::Proxy;
+use crate::exit::{fault, Fault, ResultExt as _};
 
 pub mod check;
 pub mod command;
@@ -100,26 +102,27 @@ pub async fn load_or_register(path: &Path, new: bool, proxy: Option<&Proxy>) -> 
     Ok(exported)
 }
 
-/// Remove the exported device from the service, and its file.
-pub async fn delete(path: &Path, proxy: Option<&Proxy>) -> Result<String> {
-    // Issue 178: a second --delete names the missing file (before: an
-    // error of the WARP identity, exit 69).
-    if !crate::state::exists(path)? {
-        return Err(crate::exit::fault(
-            crate::exit::Fault::Config,
+/// Remove the exported device from the service, and its file. A device that
+/// the service no longer has, or a refused token, is no error (T-911).
+pub async fn delete(path: &Path, proxy: Option<&Proxy>) -> Result<(String, Removed)> {
+    // Issue 178: a second --delete names the missing file.
+    let present = || match crate::state::exists(path).fault(Fault::Config)? {
+        true => Ok(()),
+        false => Err(fault(
+            Fault::NoInput,
             anyhow::anyhow!("no exported device at {}", path.display()),
-        ));
-    }
+        )),
+    };
+    present()?;
+    saved::refuse_foreign(path, "deletes")?;
+    // The lock of `load_or_register`: no other command replaces the file
+    // between the read and the removal.
+    let _held = saved::lock(path).await?;
+    present()?;
     let exported = load(path)?;
-    register::delete_device(
-        &super::api(proxy)?,
-        &exported.device.id,
-        &exported.device.token,
-    )
-    .await
-    .map_err(super::failed)?;
-    std::fs::remove_file(path).with_context(|| format!("removing {}", path.display()))?;
-    Ok(exported.device.id)
+    let removed = saved::delete_device(&super::api(proxy)?, &exported.device).await?;
+    saved::remove_file(path, &exported.device.id, removed)?;
+    Ok((exported.device.id, removed))
 }
 
 /// Issue 177: the output of `warp export` holds the private key. With no

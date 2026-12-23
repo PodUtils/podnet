@@ -2220,7 +2220,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 ## Premise
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
-  `src/warp/export.rs:68`. `register_or_load` (`src/warp/mod.rs:430-432`) refuses and does not write over the file.
+  `src/warp/export.rs:70`. `register_or_load` (`src/warp/mod.rs:431-433`) refuses and does not write over the file.
 - `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:190` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:173-242`).
 - Not measured: two real users (a registration is spent).
@@ -3293,7 +3293,7 @@ then restarts a working tunnel. `agent status` has the same text (`src/agent.rs:
 
 - src/warp/live/instance.rs:70-76 at `9c1fc4b` (`instance_state` reads `INSTANCE`), :88-105 at `9c1fc4b` (`instance_state_in` takes a name),
   :131-158 at `9c1fc4b` (the line). `src/warp/up.rs:24-26` (two names), `:529-534` (`down` knows both).
-- `src/cli/cmd/warp/account.rs:53-100` (the arm `Status` of the account file).
+- `src/cli/cmd/warp/account.rs:69-116` (the arm `Status` of the account file).
 - `warp tun` has no `Live` and so no `data_path` (the issue notes it; not part of this entry).
 
 ## Approach
@@ -3332,7 +3332,7 @@ another type is shown as WARP+.
 
 ## Premise
 
-- src/warp/identity.rs:157-171 at `9c1fc4b`. Users: `src/cli/cmd/warp/account.rs:59`, `:109-112`, `:163-166`. Test: `src/cli/cmd/warp/cli_tests.rs:128-131`.
+- src/warp/identity.rs:157-171 at `9c1fc4b`. Users: `src/cli/cmd/warp/account.rs:75`, `:125-128`, `:163-166`. Test: `src/cli/cmd/warp/cli_tests.rs:128-131`.
 - The issue says the fixture type `limited` is a free type. This is not shown: src/warp/register.rs:627 at `9c1fc4b` is a test of
   the redaction of a licence key, and the test at `main.rs:894` uses `limited` with `premium_data` 10 as WARP+.
   The tree has no list of the types that the service sends. A closed list of paid types could hide a real paid account.
@@ -3413,12 +3413,12 @@ A shell probe with `HOME=$(mktemp -d)`: put a user file at the fish path, run `p
 
 ## Problem
 
-`docs/warp.md:214-219` says: "UDP (SOCKS5 UDP ASSOCIATE) is not served, and the rules do not apply." The code applies
+`docs/warp.md:222-227` says: "UDP (SOCKS5 UDP ASSOCIATE) is not served, and the rules do not apply." The code applies
 `-r`, `--rules-file` and `--rule-default` to `--l4`. The `--help` text says so.
 
 ## Premise
 
-- `docs/warp.md:138-219`. src/warp/proxy.rs:507-527 at `9c1fc4b` (the dial closure: `rules::current()`, `decide_static`, three actions).
+- `docs/warp.md:146-227`. src/warp/proxy.rs:507-527 at `9c1fc4b` (the dial closure: `rules::current()`, `decide_static`, three actions).
 - `src/cli/cmd/warp/args.rs:510-514` (help). src/warp/rules.rs:304-309 at `9c1fc4b`, tests :316-331 at `9c1fc4b`.
 - `TODO/deferred.md:93` (T-002) says the rules apply from commit db6dbe6.
 - No other file says that the rules do not apply: `grep -rn "rules do not apply" README.md docs` finds none.
@@ -4327,14 +4327,14 @@ create call makes the next run send `PATCH` for the same device id and no second
 - This is a defect of the WARP code (`src/warp/`). That code waits for `pod-warp` (T-050), and it takes
   fixes. The record needs a `state` field in `warp.json`: a format change. Breaking changes are allowed
   (beta).
-- `src/warp/mod.rs:430-432` (`register_or_load`): `check_file_writable` at `src/warp/mod.rs:471`, the
-  registration at `:482`, the save at `:483`, with no lock between. A stored device that is not enrolled
-  for MASQUE counts as "register again", not as "resume" (`src/warp/mod.rs:468-476`).
+- `src/warp/mod.rs:431-433` (`register_or_load`): `check_file_writable` at `src/warp/mod.rs:472`, the
+  registration at `:483`, the save at `:484`, with no lock between. A stored device that is not enrolled
+  for MASQUE counts as "register again", not as "resume" (`src/warp/mod.rs:469-477`).
 - src/warp/mod.rs:202-241 at `9c1fc4b` (`register_with`): `create_device`, then `enrol_masque`; the token stays in
   memory.
 - The call sites with no lock: `src/cli/cmd/warp/client.rs:261`, `PodUtils/podnet@7fe60e0:src/tunnel.rs:828` (only with
   `--warp-identity PATH`; without it `tunnel` registers a new device on each run and saves nothing),
-  `src/cli/cmd/warp/front.rs:331`, and the WireGuard `load_or_register` (`src/warp/export.rs:75`; the
+  `src/cli/cmd/warp/front.rs:331`, and the WireGuard `load_or_register` (`src/warp/export.rs:77`; the
   callers `src/cli/cmd/warp/client.rs:92` and `src/cli/cmd/warp/client.rs:111`).
 - src/warp/register.rs:67-95 at `9c1fc4b` (`send_api_to`): a status of 500 or more, or a transport error, goes to the
   next API host for each request, the registration POST included (src/warp/register.rs:77 at `9c1fc4b`).
@@ -13036,7 +13036,7 @@ debug binary of beta.17).
 
 - Read: `podnet::status::stamped` (`src/status.rs:125`) adds `schema` (1 unless the document has one) and `podnet`.
   `warp status --json` prints the account record with `serde_json::to_string_pretty(&account)` and does not call it
-  (`src/cli/cmd/warp/account.rs:76`). `rules check` does the same (`src/cli/cmd/runtime.rs:183`, with its own
+  (`src/cli/cmd/warp/account.rs:92`). `rules check` does the same (`src/cli/cmd/runtime.rs:183`, with its own
   string `schema`).
 - Read: `podnet-netns` writes the document of `pod doctor --json` itself. It has `schema` from `SCHEMA`
   (`crates/podnet-netns/src/doctor.rs:428`) and no version. The library takes the version line of the caller
@@ -13529,7 +13529,7 @@ says "nothing accepts a connection" when the cause is EACCES of the connect.
 - Read: `src/cli/cmd/warp/front.rs:144` prints one line for each listener that did not bind, and `:156` fails with a
   second line that joins the same errors. With one listener, the two lines are equal in cause.
 - Read: `run` of `src/cli/cmd/warp/front.rs:206` takes a `client` that the caller has made
-  (`src/cli/cmd/warp/mod.rs:164`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
+  (`src/cli/cmd/warp/mod.rs:167`, `warp_client`, which registers a device for `--ephemeral`): the registration comes
   before `bind_all` (`src/cli/cmd/warp/front.rs:134`). The comment of issue 97 says that the listeners
   bind before the session; that is true of the session of the proxy, not of the registration.
 - Read: `podnet_core::net::bind_fault` (`crates/podnet-core/src/net.rs:182`) is the one place that gives the class to a
@@ -14950,7 +14950,7 @@ in a PID namespace. Name temp files with `mkdir` or `O_EXCL` and a nonce."
 
 podnet names temp paths with `std::process::id()` alone. A pod, a container and a PID namespace give pid 1 or the same
 small pid to two processes that share `/tmp`. The second process then takes or removes the file of the first. Paths
-of the code (not of tests): `src/cli/cmd/warp/run.rs:52` (the socket of `warp run`), `src/warp/export.rs:343`,
+of the code (not of tests): `src/cli/cmd/warp/run.rs:52` (the socket of `warp run`), `src/warp/export.rs:346`,
 `src/cli/cmd/link/mod.rs:612`, `src/stat.rs:158`, `src/initcfg.rs:470`, `src/cli/cmd/serve_at.rs:60`,
 `src/router/guest/wire.rs:219`, `crates/podnet-netns/src/netns/mod.rs:366` and `crates/podnet-netns/src/raw.rs` (the
 resolv.conf of a pod), `crates/podnet-vnet/src/doctor.rs:519`, `:633` and `:650`,
@@ -17990,7 +17990,7 @@ the owner's refusal as `Class::Permission`; `cargo test -p podnet --lib warp::` 
 
 # T-631: warp proxy: the help and docs/warp.md give two rule kinds, but the binary takes four
 
-**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:299-302` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
+**Source:** GitHub #797 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet warp proxy --identity warp.json -r port:22=reject -r tcp:1.2.3.4:5=direct --check` works. The error for `foo:bar=tunnel` names four kinds (domain, cidr, port, tcp). The help of `-r, --rule` and `docs/warp.md:307-310` name two (domain, cidr). Promise: the help and the document of `warp proxy --rule`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -18004,7 +18004,7 @@ The help and the document do not name `port:` and `tcp:`, or their form and mean
 ## Premise
 
 - Read: the text of the issue.
-- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:288-308`. The first step of the work is to read it.
+- Not read: `src/cli/cmd/net/proxy.rs` (the help text of `--rule`) and `docs/warp.md:296-316`. The first step of the work is to read it.
 
 ## Approach
 

@@ -1,35 +1,51 @@
 //! `podnet warp register`, `status`, `license`, `rotate` and `delete`: the
 //! WARP account and the saved device.
 
-use std::path::PathBuf;
-
 use anyhow::{Context, Result};
 
 use podnet::exit::{Fault, ResultExt};
 
 use super::{WarpArgs, WarpCommand};
 
-/// The account subcommands of `podnet warp`.
-pub(crate) async fn run(
-    args: WarpArgs,
-    mut client: podnet::warp::WarpClient,
-    path: Option<PathBuf>,
-) -> Result<()> {
-    let save = |client: &podnet::warp::WarpClient| -> Result<()> {
-        if let Some(path) = &path {
-            client.save(path)?;
-        }
-        Ok(())
-    };
+/// `podnet warp delete` for the identity file `path`. It makes no client: a
+/// client can register a new device (T-911).
+pub(crate) async fn delete(args: &WarpArgs, path: &std::path::Path) -> Result<()> {
+    use podnet::warp::saved::{self, Removed};
+    let carrier = super::client::warp_carrier(args).await?;
+    let (id, removed) = saved::delete(path, carrier.as_ref()).await?;
+    match removed {
+        Removed::Deleted => println!("device      {id} deleted"),
+        _ => println!(
+            "device      {id}: {}; local file removed ({})",
+            removed.says(),
+            path.display()
+        ),
+    }
+    Ok(())
+}
 
+/// `podnet warp status`, `license` and `rotate` for the identity file `path`.
+/// They register no device (T-911).
+pub(crate) async fn saved(args: WarpArgs, path: &std::path::Path) -> Result<()> {
+    // A key on stdin can come late: read it before the lock.
+    let key = match &args.command {
+        WarpCommand::License { key } => Some(license_key(key)?),
+        _ => None,
+    };
+    let carrier = super::client::warp_carrier(&args).await?;
+    let (mut saved, held) = podnet::warp::saved::open(path, carrier).await?;
+    if matches!(args.command, WarpCommand::Rotate) {
+        saved.rotate(&held).await?;
+        println!("key         rotated");
+        print_device(&saved.client, Some(path), args.masque_endpoint);
+        return Ok(());
+    }
+    drop(held);
     match args.command {
-        WarpCommand::Register { .. } => {
-            print_device(&client, path.as_deref(), args.masque_endpoint)
-        }
         WarpCommand::Status { json } => {
             // QUIC-5: an enrolment failure and a transport failure have
             // distinct phases, JSON fields, and exit classes.
-            if let Err(err) = client.refresh().await {
+            if let Err(err) = saved.client.refresh().await {
                 let enrol = podnet::warp::h3::enrolment(&err);
                 let masque_err = podnet::warp::masque::MasqueError::from_enrol_error(&enrol);
                 if json {
@@ -46,8 +62,8 @@ pub(crate) async fn run(
                     err,
                 ));
             }
-            save(&client)?;
-            let mut account = match client.account().await {
+            saved.save_unless_changed().await?;
+            let mut account = match saved.client.account().await {
                 Ok(account) => account,
                 Err(err) => {
                     let enrol = podnet::warp::h3::enrolment(&err);
@@ -88,7 +104,7 @@ pub(crate) async fn run(
                     doc.insert("warp_plus_active".into(), active.into());
                     doc.insert("h3".into(), podnet::warp::h3::doc());
                     // T-003: the team of a team device, else null.
-                    doc.insert("team".into(), serde_json::to_value(client.team())?);
+                    doc.insert("team".into(), serde_json::to_value(saved.client.team())?);
                     if let Some(ep) = args.masque_endpoint {
                         doc.insert("masque_endpoint".into(), ep.to_string().into());
                     }
@@ -118,7 +134,7 @@ pub(crate) async fn run(
                 }
                 return Ok(());
             }
-            print_device(&client, path.as_deref(), args.masque_endpoint);
+            print_device(&saved.client, Some(path), args.masque_endpoint);
             println!(
                 "warp up     {}",
                 podnet::warp::live::instance::instances_line(&instance, &tun)
@@ -140,8 +156,9 @@ pub(crate) async fn run(
                 ));
             }
         }
-        WarpCommand::License { key } => {
-            if let Some(team) = client.team() {
+        WarpCommand::License { .. } => {
+            let key = key.unwrap_or_default();
+            if let Some(team) = saved.client.team() {
                 return Err(podnet::exit::fault(
                     Fault::Config,
                     anyhow::anyhow!(
@@ -150,54 +167,47 @@ pub(crate) async fn run(
                     ),
                 ));
             }
-            let key = if key == "-" {
-                let mut text = String::new();
-                std::io::Read::read_to_string(
-                    &mut std::io::Read::take(std::io::stdin(), 4096),
-                    &mut text,
-                )
-                .context("reading the license key from stdin")
-                .fault(Fault::Usage)?;
-                let text = text.trim().to_string();
-                if text.is_empty() {
-                    return Err(podnet::exit::fault(
-                        Fault::Usage,
-                        anyhow::anyhow!("no license key on stdin"),
-                    ));
-                }
-                text
-            } else {
-                key
-            };
-            podnet::report::hide(&key);
-            let account = client.set_license(&key).await.map_err(|err| {
+            let account = saved.client.set_license(&key).await.map_err(|err| {
                 podnet::exit::fault(podnet::warp::identity::license_fault(&err), err)
             })?;
-            save(&client)?;
             let field = |name: &str| account.get(name).map(plain_value).unwrap_or_default();
-            println!("license     set");
+            match saved.save_unless_changed().await? {
+                None => println!("license     set"),
+                Some(why) => println!(
+                    "license     set on the device {}; {} is not written: {why}",
+                    saved.client.device().id,
+                    path.display()
+                ),
+            }
             println!("type        {}", field("account_type"));
             println!(
                 "warp+       {}",
                 podnet::warp::identity::warp_plus_label(&account)
             );
         }
-        WarpCommand::Rotate => {
-            client.rotate_key().await?;
-            save(&client)?;
-            println!("key         rotated");
-            print_device(&client, path.as_deref(), args.masque_endpoint);
-        }
-        WarpCommand::Delete => {
-            client.delete().await?;
-            if let Some(path) = &path {
-                let _ = std::fs::remove_file(path);
-            }
-            println!("device      {} deleted", client.device().id);
-        }
         _ => unreachable!("warp() gives this function its commands only"),
     }
     Ok(())
+}
+
+/// The key of `podnet warp license KEY`, or of stdin for `-`.
+fn license_key(key: &str) -> Result<String> {
+    let mut key = key.to_string();
+    if key == "-" {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 4096), &mut text)
+            .context("reading the license key from stdin")
+            .fault(Fault::Usage)?;
+        key = text.trim().to_string();
+        if key.is_empty() {
+            return Err(podnet::exit::fault(
+                Fault::Usage,
+                anyhow::anyhow!("no license key on stdin"),
+            ));
+        }
+    }
+    podnet::report::hide(&key);
+    Ok(key)
 }
 
 /// A JSON value for a text line: a string with no quotes (issue 178).
@@ -209,7 +219,7 @@ pub(crate) fn plain_value(value: &serde_json::Value) -> String {
     }
 }
 
-fn print_device(
+pub(crate) fn print_device(
     client: &podnet::warp::WarpClient,
     path: Option<&std::path::Path>,
     masque_endpoint: Option<podnet::warp::masque::MasqueEndpoint>,

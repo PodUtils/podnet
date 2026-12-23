@@ -300,18 +300,6 @@ fn warp_stand_in_rotate_enrols_a_new_key_for_the_same_device() {
 }
 
 #[test]
-fn warp_stand_in_delete_removes_the_device_and_the_file() {
-    test_host::need_loopback!();
-    let world = World::new();
-    ok(&world.warp(&["register"]), "register");
-    let out = world.warp(&["delete"]);
-    ok(&out, "delete");
-    assert_eq!(world.api.asked("DELETE"), 1);
-    assert_eq!(world.api.devices(), 0);
-    assert!(!world.identity().exists(), "delete removes the file");
-}
-
-#[test]
 fn warp_stand_in_register_names_the_limit_of_new_devices() {
     test_host::need_loopback!();
     let world = World::new();
@@ -328,6 +316,8 @@ fn warp_stand_in_register_names_the_limit_of_new_devices() {
 #[allow(dead_code)]
 mod warp_edge;
 
+#[path = "warp_stand_in/delete.rs"]
+mod delete;
 #[path = "warp_stand_in/providers.rs"]
 mod providers;
 #[path = "warp_stand_in/run_stop.rs"]

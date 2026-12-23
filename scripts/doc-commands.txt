@@ -147,7 +147,7 @@ docs/virtual-network.md 7b000d9346 run  builds the socks shim and loads its envi
 docs/virtual-network.md 0dd4a91b09 run  builds the shim with a SOCKS route
 docs/virtual-network.md bc9442650d run  builds the shim with two unix forwards
 
-docs/warp.md 9bdd958621 skip a reference list: <KEY> is a placeholder; register and delete change the install
+docs/warp.md c02f5d4167 skip a reference list: <KEY> is a placeholder; register and delete change the install
 docs/warp.md b3b151199f live-manual needs a team token of a Zero Trust organization (team.jwt); door.example.com is a placeholder
 docs/warp.md 9f6cad43c6 live a WARP proxy with rules (until Ctrl-C) runs in the background; the set-up writes ~/.config/podnet/rules
 docs/warp.md 9c96caec6e live-manual needs a Cloudflare tunnel origin host (NAME.trycloudflare.com) and a custom CA file

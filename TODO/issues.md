@@ -711,6 +711,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | closed (T-906 done, this commit; the test is in its Done section) | T-906 |
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
 | #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
-| #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | open | T-911 |
+| #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | closed (T-911 done, this commit) | T-911 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1012, #1017, #1018, #1025 and #1026 are closed; #1013 and #1046 (Dependabot) are open; they are pull requests.

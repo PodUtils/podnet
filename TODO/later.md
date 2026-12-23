@@ -2732,7 +2732,7 @@ alternates re-read takes effect without a restart."
 - `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:214` says
   "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
   `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
-  (`src/warp/mod.rs:189` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
+  (`src/warp/mod.rs:190` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
   (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `spawn_pool_refresh`, after a mint) changes the next run only.
 - The rest of the row exists. `PodUtils/podcrates:crates/pod-relay/src/failures.rs` keeps a record of each host:
   a host that failed is tried last for 10 minutes (`WINDOW`), two short sessions in a row rest a host for 5 minutes
@@ -2800,7 +2800,7 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
   gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.
 - The second consequence of the issue is not true at this commit: a relay with a smaller published cap gets a
   smaller budget, and a relay with a larger cap works with the constant budget (the session moves earlier).
-- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:203`). The HTTP/2 edge leg is in
+- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:204`). The HTTP/2 edge leg is in
   `pod-cloudflare` (`edge_h2.rs`, `byte_budget(context, None)`): T-682.
 - Not measured: a run on a metered host with a low budget.
 

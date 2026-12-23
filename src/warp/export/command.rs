@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 
 use crate::exit::{Fault, ResultExt as _};
+use crate::warp::saved::Removed;
 
 /// The flags of `podnet warp export`.
 #[derive(clap::Args, Debug, Clone)]
@@ -52,11 +53,24 @@ pub async fn run(args: &Args) -> Result<()> {
     };
     if args.delete {
         // Issue 178: a second --delete names the missing file.
-        let id = super::delete(&path, None).await.fault(Fault::Unavailable)?;
-        eprintln!(
-            "podnet: warp export: the device {id} is deleted, and {}",
-            path.display()
-        );
+        let (id, removed) = super::delete(&path, None).await.map_err(|err| {
+            // The class of the delete stays: the fault can be of the file.
+            match crate::exit::code_of(&err) {
+                crate::exit::FAILURE => crate::exit::fault(Fault::Unavailable, err),
+                _ => err,
+            }
+        })?;
+        match removed {
+            Removed::Deleted => eprintln!(
+                "podnet: warp export: the device {id} is deleted; {} is removed",
+                path.display()
+            ),
+            _ => eprintln!(
+                "podnet: warp export: device {id}: {}; local file removed ({})",
+                removed.says(),
+                path.display()
+            ),
+        }
         return Ok(());
     }
     if args.check {
