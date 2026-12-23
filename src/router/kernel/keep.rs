@@ -1,0 +1,287 @@
+//! Keep the plan of the kernel mode in the kernel (GitHub #1005, finding 3).
+//!
+//! Another program can delete the rules and the routes of the plan while the
+//! router runs. `systemd-networkd` does it at each start (a boot, a restart,
+//! an upgrade of systemd): it deletes each "foreign" rule and route unless
+//! `ManageForeignRoutingPolicyRules=no` and `ManageForeignRoutes=no`. With
+//! no rule, the packets go on to `lookup main` and leave by the default
+//! route of the host, past the WANs and the kill switch, and nothing tells
+//! it.
+//!
+//! The keeper listens to the rule and route groups of rtnetlink. When a rule
+//! of the plan (its priorities) or a route of its tables goes away, it waits
+//! [`SETTLE`] for the rest of the burst, reads the kernel, and writes again
+//! what is missing: the rules, the default route of each table (the
+//! aggregate with the WANs that the probe routes now), and the kill switch.
+//! A line names what it wrote. A check each [`VERIFY`] does the same when no
+//! message came (a full socket buffer loses messages: `ENOBUFS` is a change
+//! too). The writes of the plan are the same requests as [`super::apply`]:
+//! `EEXIST` of a rule and `NLM_F_REPLACE` of a route make a second write a
+//! no-op.
+
+use std::collections::BTreeSet;
+use std::os::fd::AsRawFd;
+use std::time::Duration;
+
+use anyhow::{bail, Result};
+
+use super::watch::Watch;
+use super::{
+    check, describe, guard, ifindex, messages, new_route_request, new_rule_request, read_default,
+    read_rules, u32_of, NextHop, Plan, Socket, AF_INET, FRA_PRIORITY, FRA_TABLE, RTA_TABLE,
+    RTM_DELROUTE, RTM_DELRULE,
+};
+
+/// The wait after the first message of a burst.
+pub const SETTLE: Duration = Duration::from_millis(150);
+/// The check of the kernel when no message comes.
+pub const VERIFY: Duration = Duration::from_secs(10);
+
+const RTMGRP_IPV4_ROUTE: u32 = 0x40;
+const RTMGRP_IPV4_RULE: u32 = 0x80;
+
+/// A change of the kernel that touches the plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// A rule of the plan's priorities went away.
+    Rule(u32),
+    /// A route of a table of the plan went away.
+    Route(u32),
+    /// Messages were lost (`ENOBUFS`): read the kernel again.
+    Lost,
+}
+
+/// A netlink socket on the groups of the IPv4 rules and routes.
+pub struct Monitor {
+    sock: Socket,
+}
+
+impl Monitor {
+    pub fn open() -> Result<Monitor> {
+        Monitor::open_groups(RTMGRP_IPV4_ROUTE | RTMGRP_IPV4_RULE)
+    }
+
+    pub(super) fn open_groups(groups: u32) -> Result<Monitor> {
+        let sock = Socket::open()?;
+        // SAFETY: a zeroed sockaddr_nl is valid; the kernel picks the port.
+        let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+        addr.nl_family = libc::AF_NETLINK as libc::sa_family_t;
+        addr.nl_groups = groups;
+        // SAFETY: `addr` lives for the call.
+        let rc = unsafe {
+            libc::bind(
+                sock.0.as_raw_fd(),
+                std::ptr::from_ref(&addr).cast(),
+                std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t,
+            )
+        };
+        if rc != 0 {
+            bail!("netlink groups: {}", std::io::Error::last_os_error());
+        }
+        Ok(Monitor { sock })
+    }
+
+    /// Wait for the next messages, and give the changes that touch `plan`.
+    pub fn next(&self, plan: &Plan) -> Vec<Change> {
+        match self.sock.recv() {
+            Ok(data) => changes(plan, &data),
+            Err(e) if e.raw_os_error() == Some(libc::ENOBUFS) => vec![Change::Lost],
+            Err(_) => {
+                // A fault of the socket: the timer check still runs.
+                std::thread::sleep(Duration::from_secs(1));
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// The changes of a netlink batch that touch `plan`.
+pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
+    let first = plan.priority;
+    let last = plan.priority + 1 + plan.wans.len() as u32;
+    let tables = plan.tables();
+    let mut out = Vec::new();
+    for (kind, body) in messages(data) {
+        if body.len() < 12 || body[0] != AF_INET {
+            continue;
+        }
+        let mut table = u32::from(body[4]);
+        let mut priority = None;
+        for (k, d) in super::attrs(&body[12..]) {
+            match (kind, k) {
+                (RTM_DELRULE, FRA_PRIORITY) => priority = u32_of(d),
+                (RTM_DELRULE, FRA_TABLE) | (RTM_DELROUTE, RTA_TABLE) => {
+                    table = u32_of(d).unwrap_or(table)
+                }
+                _ => {}
+            }
+        }
+        match kind {
+            RTM_DELRULE => {
+                if let Some(p) = priority.filter(|p| (first..=last).contains(p)) {
+                    out.push(Change::Rule(p));
+                }
+            }
+            RTM_DELROUTE if tables.contains(&table) => out.push(Change::Route(table)),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The next hops of each WAN that `routed` holds (each WAN when it holds
+/// none), resolved now.
+pub(super) fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
+    let any = routed.contains(&true);
+    let mut hops = Vec::new();
+    for (i, w) in plan.wans.iter().enumerate() {
+        if any && !routed.get(i).copied().unwrap_or(true) {
+            continue;
+        }
+        hops.push((ifindex(&w.dev)?, w.gateway, w.weight));
+    }
+    Ok(hops)
+}
+
+/// Read the kernel, and write again each rule and route of `plan` that is
+/// not there. `routed`: the WANs of the aggregate route now (the probe's).
+/// The names of what was written; empty when the kernel had each.
+pub fn restore(plan: &Plan, routed: &[bool]) -> Result<Vec<String>> {
+    let sock = Socket::open()?;
+    let mut done = Vec::new();
+    let last = plan.priority + 1 + plan.wans.len() as u32;
+    let have: BTreeSet<_> = read_rules(plan.priority, last)?.into_iter().collect();
+    for rule in plan.rules() {
+        if !have.contains(&rule) {
+            check(
+                &describe(&rule),
+                sock.ack(&new_rule_request(&rule)),
+                &[libc::EEXIST],
+            )?;
+            done.push(format!("rule {}", rule.priority));
+        }
+    }
+    for w in &plan.wans {
+        let want = vec![(ifindex(&w.dev)?, w.gateway, 1)];
+        if read_default(w.table)? != Some(want.clone()) {
+            let hops = [(want[0].0, w.gateway, w.weight)];
+            let what = format!("route default table {}", w.table);
+            check(&what, sock.ack(&new_route_request(w.table, &hops)), &[])?;
+            done.push(format!("table {}", w.table));
+        }
+    }
+    let mut want = aggregate_hops(plan, routed)?;
+    let mut have = read_default(plan.aggregate)?.unwrap_or_default();
+    if want.len() == 1 {
+        // A route of one hop reads back with the weight 1.
+        want[0].2 = 1;
+    }
+    want.sort();
+    have.sort();
+    if want != have {
+        let hops = aggregate_hops(plan, routed)?;
+        let what = format!("route default table {}", plan.aggregate);
+        check(
+            &what,
+            sock.ack(&new_route_request(plan.aggregate, &hops)),
+            &[],
+        )?;
+        done.push(format!("table {}", plan.aggregate));
+    }
+    if plan.guard.kill_switch && !guard::read_unreachable(plan.aggregate)? {
+        guard::apply_kill_switch(&sock, plan)?;
+        done.push("kill switch".to_string());
+    }
+    Ok(done)
+}
+
+/// The words of the changes of a burst, for the log line.
+fn reason(changes: &[Change]) -> String {
+    let mut rules = BTreeSet::new();
+    let mut tables = BTreeSet::new();
+    let mut lost = false;
+    for c in changes {
+        match c {
+            Change::Rule(p) => {
+                rules.insert(*p);
+            }
+            Change::Route(t) => {
+                tables.insert(*t);
+            }
+            Change::Lost => lost = true,
+        }
+    }
+    let list = |s: &BTreeSet<u32>| s.iter().map(u32::to_string).collect::<Vec<_>>().join(" ");
+    let mut parts = Vec::new();
+    if !rules.is_empty() {
+        parts.push(format!("rules {} deleted", list(&rules)));
+    }
+    if !tables.is_empty() {
+        parts.push(format!("routes of tables {} deleted", list(&tables)));
+    }
+    if lost {
+        parts.push("netlink messages lost".to_string());
+    }
+    parts.join(", ")
+}
+
+/// Write again what is missing, and print one line when something was.
+fn repair(plan: &Plan, watch: Option<&Watch>, why: &str) {
+    let routed = match watch {
+        Some(w) => w.routed_flags().to_vec(),
+        None => vec![true; plan.wans.len()],
+    };
+    match restore(plan, &routed) {
+        Ok(done) if done.is_empty() => {}
+        Ok(done) => println!(
+            "podnet: route  kernel  {why}: wrote again {}",
+            done.join(", ")
+        ),
+        Err(e) => eprintln!("podnet: route  kernel  {why}: cannot write the plan again: {e:#}"),
+    }
+}
+
+/// Keep `plan` in the kernel, and run the probe `watch` of the WANs when
+/// the file has a `health` section, until the probe fails. [`super::apply`]
+/// wrote the plan before.
+pub async fn run(plan: Plan, mut watch: Option<Watch>) -> Result<()> {
+    let monitor = Monitor::open()?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<Change>>();
+    let seen = plan.clone();
+    std::thread::Builder::new()
+        .name("podnet-kernel-keep".into())
+        .spawn(move || loop {
+            let changes = monitor.next(&seen);
+            if !changes.is_empty() && tx.send(changes).is_err() {
+                return;
+            }
+        })?;
+    let mut verify = tokio::time::interval(VERIFY);
+    verify.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut probe = watch.as_ref().map(|w| {
+        let mut i = tokio::time::interval(w.interval());
+        i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        i
+    });
+    loop {
+        tokio::select! {
+            Some(mut changes) = rx.recv() => {
+                tokio::time::sleep(SETTLE).await;
+                while let Ok(more) = rx.try_recv() {
+                    changes.extend(more);
+                }
+                repair(&plan, watch.as_ref(), &reason(&changes));
+            }
+            _ = verify.tick() => repair(&plan, watch.as_ref(), "check"),
+            _ = async { probe.as_mut().expect("guarded").tick().await }, if probe.is_some() => {
+                if let Some(w) = watch.as_mut() {
+                    w.round_and_print(tokio::time::Instant::now()).await?;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "keep_tests.rs"]
+mod tests;

@@ -674,16 +674,17 @@ fn apply_kernel(plan: &kernel::Plan) -> Result<()> {
     Ok(())
 }
 
-/// The probe of the WANs of the kernel mode (T-120): with a `health`
-/// section, each WAN that fails its probe leaves the aggregate route. With
-/// no `health` section, or no kernel section, it never ends.
+/// The keeper of the kernel mode: it writes the plan again when another
+/// program deletes a rule or a route (GitHub #1005), and, with a `health`
+/// section, probes the WANs (T-120): each WAN that fails its probe leaves
+/// the aggregate route. With no kernel section, it never ends.
 async fn watch_kernel(
     config: &Config,
     plan: Option<&kernel::Plan>,
 ) -> Result<impl Future<Output = Result<()>> + Send + 'static> {
     use crate::exit::{Fault, ResultExt};
-    use kernel::watch;
-    let start = match (plan, &config.health) {
+    use kernel::{keep, watch};
+    let probe = match (plan, &config.health) {
         (Some(plan), Some(health)) => {
             let target = watch::resolve_target(&health.target)
                 .await
@@ -699,9 +700,10 @@ async fn watch_kernel(
         }
         _ => None,
     };
+    let plan = plan.cloned();
     Ok(async move {
-        match start {
-            Some(probe) => probe.run().await,
+        match plan {
+            Some(plan) => keep::run(plan, probe).await,
             None => std::future::pending().await,
         }
     })

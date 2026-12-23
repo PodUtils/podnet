@@ -103,23 +103,32 @@ impl Watch {
         Ok(true)
     }
 
-    /// Probe each interval until an error. Print a line at each change.
-    pub async fn run(mut self) -> Result<()> {
-        loop {
-            if self.round(Instant::now()).await? {
-                let health: Vec<String> = self
-                    .health()
-                    .iter()
-                    .map(|(n, h)| format!("{n} {}", h.name()))
-                    .collect();
-                println!(
-                    "podnet: route  kernel  WANs: {}; the aggregate route holds {}",
-                    health.join(", "),
-                    self.routed().join(", ")
-                );
-            }
-            tokio::time::sleep(self.thresholds.interval).await;
+    /// Which WANs the aggregate route holds, by position.
+    pub fn routed_flags(&self) -> &[bool] {
+        &self.routed
+    }
+
+    /// The time between two rounds.
+    pub fn interval(&self) -> Duration {
+        self.thresholds.interval
+    }
+
+    /// One [`Watch::round`], and a line when the route changed. The keeper
+    /// ([`super::keep::run`]) calls it each interval.
+    pub async fn round_and_print(&mut self, now: Instant) -> Result<()> {
+        if self.round(now).await? {
+            let health: Vec<String> = self
+                .health()
+                .iter()
+                .map(|(n, h)| format!("{n} {}", h.name()))
+                .collect();
+            println!(
+                "podnet: route  kernel  WANs: {}; the aggregate route holds {}",
+                health.join(", "),
+                self.routed().join(", ")
+            );
         }
+        Ok(())
     }
 }
 

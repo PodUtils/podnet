@@ -44,6 +44,7 @@ use serde::Deserialize;
 
 pub mod coexist;
 pub mod guard;
+pub mod keep;
 pub mod watch;
 pub use guard::Guard;
 
