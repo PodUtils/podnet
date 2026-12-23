@@ -670,7 +670,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #992 | [qa 0.4.0-beta.25] agent up: the error line says `exited exit status: 69` and the JSON document is printed on stdout with exit 69 | closed: T-834 done (`f8a64658`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-834 |
 | #993 | [qa 0.4.0-beta.25] status: instances use the key `at`, while ps --json and the detach document use url and listen | closed: T-835 done (`ddf059ca`, black-box QA pass of 0.4.0-beta.25, 2026-12-08; the test is in its Done section) | T-835 |
 | #994 | COORD-190: pod-dns: the reason of a DoH resolver is the chain of its dial, so a line names "opening the connection" two times (to podcrates) | closed (answered by podcrates `v0.91.0`, PodUtils/podcrates#321; taken in T-845) | T-845 |
-| #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
+| #995 | COORD-191: podnet v0.4.0-beta.25 is out: the files, their SHA-256 and the image by digest (to all) | closed (a COORD issue between sessions; replaced by COORD-197, #1045, the hand-off of v0.4.0-beta.28) | none |
 | #996 | COORD-192: podnet took podcrates v0.91.0; the asks #907, #909, #950 (1, 2), #951 to #953, #975, #977 and #994 are taken (to podcrates) | open (a COORD issue between sessions; the hand-off of the take, T-137) | none |
 | #997 | COORD-193: pod-link: chain_of of a CarrierError gives its I/O cause two times, the second with "(os error N)" (to podcrates) | open (a COORD issue between sessions; an ask of T-846) | none |
 | #998 | [test machine] requested: the black-box QA pass of 0.4.0-beta.26 (the take of podcrates v0.91.0) | closed (the machine is released) | none |
@@ -710,5 +710,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | open (a finding of the QA pass of 0.4.0-beta.28) | T-905 |
 | #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | open (a finding of the QA pass of 0.4.0-beta.28) | T-906 |
 | #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
+| #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1017, #1018 and #1025 are closed; #1008 to #1013 and #1026 are open; they are pull requests.

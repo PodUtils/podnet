@@ -693,7 +693,7 @@
 992 issue closed
 993 issue closed
 994 issue closed
-995 issue open
+995 issue closed
 996 issue open
 997 issue open
 998 issue closed
@@ -743,3 +743,4 @@
 1042 issue open
 1043 issue open
 1044 issue open
+1045 issue open
