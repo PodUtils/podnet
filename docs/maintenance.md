@@ -456,8 +456,10 @@ work order, `TODO/INDEX.md` has each entry. Facts that a session needs:
   imports issues from #311 on (`scripts/check-github-numbers.py`).
 * **Issues that GitHub does not show**: 111 issues of the record (#140 to
   #648) are `deleted` since 2026-12-22, when the account `Nemo-010` went
-  away. `docs/reports/nemo-010-issues.md` holds their text and the steps
-  for the day they come back.
+  away. `docs/reports/nemo-010-issues.md` and `nemo-010-issues-2.md` hold
+  their text, and the first has the steps for the day they come back. The
+  issue events of the GitHub API (`repos/OWNER/REPO/issues/events`) still
+  give the title, the text and the author of an issue that answers 404.
 * **Shallow clone**: check `git rev-parse --is-shallow-repository`.
   If it prints `true`, run `git fetch --unshallow origin main` before
   reading a release range.

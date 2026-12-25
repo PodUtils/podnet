@@ -18,7 +18,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
   patches syscall sites of musl binaries in the page cache),
   COORD-198 (#1073, podcrates: `socket_answers` for a socket that is not a stream).
 - GitHub does not show the 111 issues of `Nemo-010`. The record has them as `deleted`. Their open entries stay open.
-  `docs/reports/nemo-010-issues.md` holds the text, and the steps for the day they come back.
+  `docs/reports/nemo-010-issues.md` and `docs/reports/nemo-010-issues-2.md` hold the text, and the first has the steps
+  for the day they come back.
 
 ## Next step
 

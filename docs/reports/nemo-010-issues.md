@@ -15,13 +15,9 @@ not an instruction.
   section. A later edit of the text is not in it.
 * 14 issues (#484 to #501) have their full text in
   [deferred-issues-2026-11-12.md](deferred-issues-2026-11-12.md).
-* 59 issues have no copy of their text. The search used the Wayback Machine,
-  Arquivo.pt, Common Crawl (its index did not answer each time), the scans of
-  Cloudflare, GH Archive, the GitHub API and a web search. The entries of the record hold the work of these issues. This file
-  keeps the title, the entries and the comments that GitHub still gives.
-
-The author of an issue with no full text comes from the record. Where the record
-names no author, the table says "not known".
+* 59 issues have their full text in [nemo-010-issues-2.md](nemo-010-issues-2.md).
+  Their source is the issue events of the GitHub API, read 2026-12-25. This file keeps
+  their title, their entries and the comments that GitHub still gives.
 
 This file does not hold the comments of `github-actions[bot]`, which only give the
 state of the record. The tool footer of a comment is not in it.
@@ -73,17 +69,17 @@ line in `TODO/github.txt` to the same state. Keep this file.
 | [#410](#410) | `Nemo-010` | full | warp export and --transport wireguard: the endpoint record is read from v4 only, and v6 and ports are never read | T-213 |
 | [#411](#411) | `Nemo-010` | full | warp ssh-config: the printed block does not quote the binary path, while --write does, so the two forms differ | T-214 |
 | [#412](#412) | `Nemo-010` | full | warp proxy --dns: one task is spawned per datagram with no bound, and --max-connections does not cover it | T-215 |
-| [#466](#466) | not known | no copy | link: peer identity, session, carrier registry, and the link command (E0) | T-261, T-262, T-263, T-264, T-265, T-266, T-267 |
+| [#466](#466) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#466) | link: peer identity, session, carrier registry, and the link command (E0) | T-261, T-262, T-263, T-264, T-265, T-266, T-267 |
 | [#467](#467) | `Nemo-010` | full | link: stream carriers and availability (E1) | T-268, T-269, T-270, T-271, T-272, T-273, T-274, T-275 |
-| [#468](#468) | not known | no copy | link: datagram reliability, ARQ, and simplex carriers (E2) | T-276, T-277, T-278, T-279, T-280 |
-| [#469](#469) | `Nemo-010` | no copy | link: DNS stream, ICMP, WireGuard and NAT traversal carriers (E3) | T-281, T-282, T-283, T-284, T-334 |
-| [#470](#470) | not known | no copy | link: mesh announcements, path-vector routing, forwarding and ACLs (E4) | T-285, T-286, T-287, T-288, T-289, T-290, T-335 |
-| [#471](#471) | not known | no copy | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
-| [#472](#472) | not known | no copy | link: record layer (AEAD, compression, padding, replay and resume) (E6) | T-298, T-299, T-300, T-301 |
-| [#473](#473) | not known | no copy | link: direction split and chain composition (E7) | T-302, T-303 |
-| [#474](#474) | not known | no copy | link: C ABI (E8) | T-304 |
-| [#475](#475) | not known | no copy | link: portable build subset (E9) | T-396 |
-| [#476](#476) | not known | no copy | link: CLI query keys, control plane, aliases, dump, components and build features (E10) | T-306, T-307, T-308, T-309, T-310, T-311 |
+| [#468](#468) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#468) | link: datagram reliability, ARQ, and simplex carriers (E2) | T-276, T-277, T-278, T-279, T-280 |
+| [#469](#469) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#469) | link: DNS stream, ICMP, WireGuard and NAT traversal carriers (E3) | T-281, T-282, T-283, T-284, T-334 |
+| [#470](#470) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#470) | link: mesh announcements, path-vector routing, forwarding and ACLs (E4) | T-285, T-286, T-287, T-288, T-289, T-290, T-335 |
+| [#471](#471) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#471) | link: services at a peer (SOCKS5, HTTP, raw, forward, Shadowsocks, Trojan, exec, serve-at) (E5) | T-266, T-291, T-292, T-293, T-294, T-295, T-296, T-297 |
+| [#472](#472) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#472) | link: record layer (AEAD, compression, padding, replay and resume) (E6) | T-298, T-299, T-300, T-301 |
+| [#473](#473) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#473) | link: direction split and chain composition (E7) | T-302, T-303 |
+| [#474](#474) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#474) | link: C ABI (E8) | T-304 |
+| [#475](#475) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#475) | link: portable build subset (E9) | T-396 |
+| [#476](#476) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#476) | link: CLI query keys, control plane, aliases, dump, components and build features (E10) | T-306, T-307, T-308, T-309, T-310, T-311 |
 | #484 | `Nemo-010` | deferred report | [DEFERRED] Carry a session in NTPv4 extension fields, SMTP and IMAP | T-365 |
 | #485 | `Nemo-010` | deferred report | [DEFERRED] Carry a session through a TURN allocation, with RFC 6062 | T-366 |
 | #486 | `Nemo-010` | deferred report | [DEFERRED] Close four QUIC gaps: MASQUE enrolment, HTTP/3 shape, version, connection ID | T-367 |
@@ -98,55 +94,55 @@ line in `TODO/github.txt` to the same state. Keep this file.
 | #499 | `Nemo-010` | deferred report | [DEFERRED] Carry a session with no network: serial, HF, spool, discovery, pairing | T-376 |
 | #500 | `Nemo-010` | deferred report | [DEFERRED] State the host runtime: no open port, classified egress, stated limits | T-377 |
 | #501 | `Nemo-010` | deferred report | [DEFERRED] Build the verification harness: classifier, exit codes, conformance matrix | T-378 |
-| [#503](#503) | not known | no copy | net: add a Dev Tunnels network for TCP streams | T-320 |
-| [#504](#504) | not known | no copy | doctor: resolve the ssh-relay probe through the configured proxy | T-322 |
-| [#505](#505) | not known | no copy | ssh-relay: try the authentication methods the relay offers | T-318 |
-| [#506](#506) | not known | no copy | ssh-relay: take the remote port from the service data | T-319 |
-| [#507](#507) | not known | no copy | net: add a TURN network for UDP flows | T-321 |
-| [#599](#599) | `Nemo-010` | no copy | vnet: let a stock client bind a wildcard, lock a file and enumerate interfaces | T-390, T-391, T-392 |
-| [#600](#600) | not known | no copy | link: an exec service never tells the peer how the program ended | T-403 |
-| [#601](#601) | not known | no copy | forward has no name table for a client that cannot edit its hosts file | T-404 |
-| [#602](#602) | not known | no copy | router doors count bytes but cannot cap them | T-405 |
-| [#609](#609) | `Nemo-010` | no copy | podnet net proxy: a real target gets SOCKS5 success, then EOF | T-433 |
-| [#610](#610) | `Nemo-010` | no copy | podnet pod: a dead or refusing upstream proxy hangs the program instead of failing the connect | T-430 |
-| [#611](#611) | `Nemo-010` | no copy | podnet pod: a reject rule returns a successful connect() and then hangs | T-431 |
-| [#612](#612) | `Nemo-010` | no copy | podnet expose: --detach after -- is ignored and the command runs in the foreground | T-435 |
-| [#613](#613) | `Nemo-010` | no copy | podnet link dial: stdin EOF closes the whole stream instead of half-closing | T-434 |
-| [#614](#614) | `Nemo-010` | no copy | podnet git init: an existing bare repository is reported as "not a repository" | T-424 |
-| [#615](#615) | `Nemo-010` | no copy | podnet warp ssh-config: the printed GIT_SSH_COMMAND is over-escaped and not copy-pasteable | T-425 |
-| [#616](#616) | `Nemo-010` | no copy | CLI usage errors suggest "podnet update --check" instead of naming the syntax error | T-436 |
-| [#617](#617) | `Nemo-010` | no copy | One-shot commands print the "runs in the foreground" warning | T-437 |
-| [#618](#618) | `Nemo-010` | no copy | podnet serve --pin: the client unlock flow is not documented | T-426 |
-| [#619](#619) | `Nemo-010` | no copy | podnet route: clarify which state directory holds router-usage.json | T-427 |
-| [#620](#620) | `Nemo-010` | no copy | Release binary: all network link carriers are off (only unix and memory) | T-428 |
-| [#621](#621) | `Nemo-010` | no copy | podnet pod -x direct: a false "upstream :0" warning, and -x does not accept direct | T-432 |
-| [#622](#622) | `Nemo-010` | no copy | Minor output nits: duplicate headers, double spaces, missing schema, duplicated error | T-429 |
-| [#623](#623) | `Nemo-010` | no copy | podnet exit: --stdio is the only mode, so make it the default | T-438 |
-| [#624](#624) | `Nemo-010` | no copy | podnet autostart run: --dir is required, but the default is already known | T-439 |
-| [#625](#625) | `Nemo-010` | no copy | podnet forward --name: --alias-port is required, but the target port is already in the name | T-440 |
-| [#626](#626) | `Nemo-010` | no copy | podnet warp env: print a unix-socket proxy when the TCP listener is absent | T-441 |
-| [#627](#627) | `Nemo-010` | no copy | podnet warp scan: the hint names `podnet warp --masque-endpoint`, which is not a command | T-442 |
-| [#628](#628) | `Nemo-010` | no copy | podnet serve --pin: the ready document and the text output do not say how to unlock | T-443 |
-| [#629](#629) | `Nemo-010` | no copy | podnet serve --list --tar: the listing has no tar link | T-444 |
-| [#630](#630) | `Nemo-010` | no copy | podnet autostart: add --json to list and --manual to add on a host with no manager | T-445 |
-| [#631](#631) | `Nemo-010` | no copy | podnet relay node: add --json, or say that --detach prints the document | T-446 |
-| [#632](#632) | `Nemo-010` | no copy | podnet ssh-relay: add --run-for, and make -q quiet | T-447 |
-| [#633](#633) | `Nemo-010` | no copy | podnet serve: add a way to append a user to the users file | T-448 |
-| [#634](#634) | `Nemo-010` | no copy | podnet link: the address scheme does not select the carrier, and a unix: prefix is taken as a filename | T-458 |
-| [#635](#635) | `Nemo-010` | no copy | Error messages repeat the cause twice | T-459 |
-| [#636](#636) | `Nemo-010` | no copy | podnet serve --local --pin: a plain-HTTP listener sets a Secure cookie, so browser PIN unlock cannot persist | T-460 |
-| [#637](#637) | `Nemo-010` | no copy | podnet route: a door quota can be overshot by a full 64 KiB buffer per flow | T-461 |
-| [#638](#638) | `Nemo-010` | no copy | podnet forward --dns: the DNS door is printed as up before it binds, and a bind failure exits 1 after the success line | T-462 |
-| [#639](#639) | `Nemo-010` | no copy | podnet bench exits 0 when every request fails | T-463 |
-| [#640](#640) | `Nemo-010` | no copy | podnet autostart add exits 69 but still creates the entry | T-464 |
-| [#641](#641) | `Nemo-010` | no copy | Detached --json documents do not share a schema (url vs http / doors / forward) | T-465 |
-| [#642](#642) | `Nemo-010` | no copy | podnet --json is accepted by some commands and rejected by others | T-466 |
-| [#643](#643) | `Nemo-010` | no copy | podnet serve --check refuses --local, so a local-only file server plan cannot be validated | T-467 |
-| [#644](#644) | `Nemo-010` | no copy | Default log level prints an INFO line on stderr for status, which is documented to open no connection | T-468 |
-| [#645](#645) | `Nemo-010` | no copy | podnet-install.sh --dry-run prints the proxy line twice, and the default install directory can be noexec | T-469 |
-| [#646](#646) | `Nemo-010` | no copy | podnet expose --via switch rejects the http:// target syntax that expose itself documents | T-470 |
-| [#647](#647) | `Nemo-010` | no copy | podnet ssh-relay --no-restart help names --stop-after, --idle-secs and --run-for, which the command rejects | T-471 |
-| [#648](#648) | `Nemo-010` | no copy | podnet serve --list: the HTML listing omits the modified time and the upload limit | T-472 |
+| [#503](#503) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#503) | net: add a Dev Tunnels network for TCP streams | T-320 |
+| [#504](#504) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#504) | doctor: resolve the ssh-relay probe through the configured proxy | T-322 |
+| [#505](#505) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#505) | ssh-relay: try the authentication methods the relay offers | T-318 |
+| [#506](#506) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#506) | ssh-relay: take the remote port from the service data | T-319 |
+| [#507](#507) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#507) | net: add a TURN network for UDP flows | T-321 |
+| [#599](#599) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#599) | vnet: let a stock client bind a wildcard, lock a file and enumerate interfaces | T-390, T-391, T-392 |
+| [#600](#600) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#600) | link: an exec service never tells the peer how the program ended | T-403 |
+| [#601](#601) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#601) | forward has no name table for a client that cannot edit its hosts file | T-404 |
+| [#602](#602) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#602) | router doors count bytes but cannot cap them | T-405 |
+| [#609](#609) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#609) | podnet net proxy: a real target gets SOCKS5 success, then EOF | T-433 |
+| [#610](#610) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#610) | podnet pod: a dead or refusing upstream proxy hangs the program instead of failing the connect | T-430 |
+| [#611](#611) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#611) | podnet pod: a reject rule returns a successful connect() and then hangs | T-431 |
+| [#612](#612) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#612) | podnet expose: --detach after -- is ignored and the command runs in the foreground | T-435 |
+| [#613](#613) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#613) | podnet link dial: stdin EOF closes the whole stream instead of half-closing | T-434 |
+| [#614](#614) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#614) | podnet git init: an existing bare repository is reported as "not a repository" | T-424 |
+| [#615](#615) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#615) | podnet warp ssh-config: the printed GIT_SSH_COMMAND is over-escaped and not copy-pasteable | T-425 |
+| [#616](#616) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#616) | CLI usage errors suggest "podnet update --check" instead of naming the syntax error | T-436 |
+| [#617](#617) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#617) | One-shot commands print the "runs in the foreground" warning | T-437 |
+| [#618](#618) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#618) | podnet serve --pin: the client unlock flow is not documented | T-426 |
+| [#619](#619) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#619) | podnet route: clarify which state directory holds router-usage.json | T-427 |
+| [#620](#620) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#620) | Release binary: all network link carriers are off (only unix and memory) | T-428 |
+| [#621](#621) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#621) | podnet pod -x direct: a false "upstream :0" warning, and -x does not accept direct | T-432 |
+| [#622](#622) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#622) | Minor output nits: duplicate headers, double spaces, missing schema, duplicated error | T-429 |
+| [#623](#623) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#623) | podnet exit: --stdio is the only mode, so make it the default | T-438 |
+| [#624](#624) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#624) | podnet autostart run: --dir is required, but the default is already known | T-439 |
+| [#625](#625) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#625) | podnet forward --name: --alias-port is required, but the target port is already in the name | T-440 |
+| [#626](#626) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#626) | podnet warp env: print a unix-socket proxy when the TCP listener is absent | T-441 |
+| [#627](#627) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#627) | podnet warp scan: the hint names `podnet warp --masque-endpoint`, which is not a command | T-442 |
+| [#628](#628) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#628) | podnet serve --pin: the ready document and the text output do not say how to unlock | T-443 |
+| [#629](#629) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#629) | podnet serve --list --tar: the listing has no tar link | T-444 |
+| [#630](#630) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#630) | podnet autostart: add --json to list and --manual to add on a host with no manager | T-445 |
+| [#631](#631) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#631) | podnet relay node: add --json, or say that --detach prints the document | T-446 |
+| [#632](#632) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#632) | podnet ssh-relay: add --run-for, and make -q quiet | T-447 |
+| [#633](#633) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#633) | podnet serve: add a way to append a user to the users file | T-448 |
+| [#634](#634) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#634) | podnet link: the address scheme does not select the carrier, and a unix: prefix is taken as a filename | T-458 |
+| [#635](#635) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#635) | Error messages repeat the cause twice | T-459 |
+| [#636](#636) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#636) | podnet serve --local --pin: a plain-HTTP listener sets a Secure cookie, so browser PIN unlock cannot persist | T-460 |
+| [#637](#637) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#637) | podnet route: a door quota can be overshot by a full 64 KiB buffer per flow | T-461 |
+| [#638](#638) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#638) | podnet forward --dns: the DNS door is printed as up before it binds, and a bind failure exits 1 after the success line | T-462 |
+| [#639](#639) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#639) | podnet bench exits 0 when every request fails | T-463 |
+| [#640](#640) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#640) | podnet autostart add exits 69 but still creates the entry | T-464 |
+| [#641](#641) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#641) | Detached --json documents do not share a schema (url vs http / doors / forward) | T-465 |
+| [#642](#642) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#642) | podnet --json is accepted by some commands and rejected by others | T-466 |
+| [#643](#643) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#643) | podnet serve --check refuses --local, so a local-only file server plan cannot be validated | T-467 |
+| [#644](#644) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#644) | Default log level prints an INFO line on stderr for status, which is documented to open no connection | T-468 |
+| [#645](#645) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#645) | podnet-install.sh --dry-run prints the proxy line twice, and the default install directory can be noexec | T-469 |
+| [#646](#646) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#646) | podnet expose --via switch rejects the http:// target syntax that expose itself documents | T-470 |
+| [#647](#647) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#647) | podnet ssh-relay --no-restart help names --stop-after, --idle-secs and --run-for, which the command rejects | T-471 |
+| [#648](#648) | `Nemo-010` | full, [part 2](nemo-010-issues-2.md#648) | podnet serve --list: the HTML listing omits the modified time and the upload limit | T-472 |
 
 ## Issues with their full text
 
@@ -5484,7 +5480,10 @@ E0-2 and E0-3 first. E1-7 and E1-8 come first because they run on this host. E1-
 No compression at the WebSocket layer (the record layer compresses if asked), no `SO_REUSEPORT` (one process owns the port), no text frames, no cookie or `Origin` headers.
 ````
 
-## Issues with no copy of their text
+## Issues with their text in part 2
+
+The text of each of these issues is in [nemo-010-issues-2.md](nemo-010-issues-2.md).
+These sections hold the entries and the comments.
 
 <a id="466"></a>
 
