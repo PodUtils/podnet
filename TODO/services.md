@@ -9204,3 +9204,281 @@ less than 300 (T-522). The line has the target two times and the text of the sys
 ```sh
 unshare -rn sh -c 'ip link set lo up; cargo test --offline --test error_words'
 ```
+
+# T-953: warp register: the answer for a team device has a string in `account.managed`, and the registration fails after the service made the device (GitHub #1075)
+
+**Source:** GitHub #1075, 2026-12-24.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet warp register --team-token` against a real organization ends with 69, `the WARP API answer does not decode`. The
+service has made the device, and podnet keeps no identity file, so each try leaves a device behind. The service sends a
+string (`not_api_managed`) in `account.managed`; `Account.managed` of `pod-warp` is a bool.
+
+## Premise
+
+- Read: `device.rs` of `pod-warp` in podcrates `v0.96.0`.
+- Reported: with that field changed to a bool on the way, the registration and `warp tun` work.
+
+## Approach
+
+1. podcrates reads the answer with tolerance and saves the identity first. podnet takes that tag (T-137).
+2. Add a test in `tests/warp_register.rs` with the shape of a real team answer.
+3. Correct `docs/warp.md`. The last section of the issue is T-958.
+
+## Prove
+
+```sh
+cargo test --test warp_register
+```
+
+# T-954: podnet route: a network of the file can be optional, with a stated fallback
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N2).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podnet route` exits 69 when one network does not come up. A guest then has no network at all, also when its other
+networks work. The caller must start the router again with another file.
+
+## Premise
+
+- Read: `Router::up_with` (`src/router.rs`) stops at the first network that fails, before a door or a wire serves.
+- Each network sits behind a `Swap`, so a network can come later.
+
+## Approach
+
+1. `optional:` in the file: `NETWORK: FALLBACK`, with a network, a group or `reject` as the fallback.
+2. The router is ready without the optional networks, tries them again in the background, and gives them the new flows.
+3. After a loss, the new flows take the fallback until the network was up for 30 s without a break. The flows on it end.
+4. The status and the ready file show the state, the reason and the fallback.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
+```
+
+# T-955: podnet route: one key of a guest sends stock Tailscale through a network
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N3; Azathothas/ToolKit#153).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Behind a proxy that ends TLS, tailscaled works only when its names and its addresses go through WARP. The user writes four
+rules by hand: two names, the pool of the fake addresses, and each other address.
+
+## Premise
+
+- Measured in Azathothas/ToolKit#153 with `v0.4.0-beta.29`: the four rules with `dns: fake` work. The names alone do not,
+  because tailscaled calls the DERP servers and the peers by address.
+
+## Approach
+
+1. `tailscale: NETWORK` of a guest adds the four rules after the rules files and before `via`.
+2. Refuse the key without `dns: fake`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-956: podnet route: a rules file of the user beside the built-in rules, which never costs the network
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N7).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A guest and a door have one rules file. A program that writes this file leaves no place for the rules of its user. A bad or
+missing file ends the start of the router.
+
+## Premise
+
+- Read: `RulesFile::open_with` (`crates/podnet-vnet/src/routes.rs`) gives an error of the start. A bad file later keeps
+  the rules before it.
+
+## Approach
+
+1. `user_rules: PATH`: its rules go before `rules`, the rules of `tailscale` and `via`.
+2. A bad file is named with its line in the log and in the status. The last good content stays, also over a restart.
+3. A change that keeps the time of the file is seen.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-957: podnet route: the fake addresses of a guest are lost at a restart, and an address can then name another host
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (found for N3).
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The table of the fake-IP DNS of a guest is in memory only. After a restart of the router, a program of the guest that
+still holds an address of 198.18.0.0/15 is refused, or, after new queries, its flow goes to another name.
+
+## Premise
+
+- Read: `FakeDns` (`crates/podnet-netns/src/fakedns.rs`) counts from the first address at each start. The policy of the
+  guest makes a new table.
+
+## Approach
+
+1. Keep the table of each guest below `state_dir`. A damaged table costs a warning, not the start.
+2. An address never changes its name, also after a SIGKILL.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::policy
+```
+
+# T-958: warp tun: a new session is reachable at once, and new inbound flows are closed (GitHub #1075, last section)
+
+**Source:** GitHub #1075, last section; the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N5).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A device of a team is not reachable until it sends a packet: about 31 s after the start of a session. Each member of the
+organization reaches each port of the host over IPv4 and IPv6, also a port that Docker publishes. A new session ends the
+open TCP connections.
+
+## Premise
+
+- Read: the TUN loop of `pod-warp` in podcrates `v0.96.0` sends its first probe after one interval of 30 s.
+- Reported in the issue: the times and the three effects.
+
+## Approach
+
+1. The first probe goes out at once (podcrates).
+2. A filter in the loop of the TUN: closed for new inbound flows; `--allow-in` opens a port. The start line lists the
+   open ports.
+3. Find why a new session ends the open connections. Correct it, or write the limit into `docs/warp.md`.
+
+## Prove
+
+```sh
+cargo test --test warp_tun
+```
+
+# T-959: Two machines of one owner reach each other by name with only HTTPS out
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N4; Azathothas/ToolKit#180).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Two hosts that can only dial out through an HTTPS proxy have no way to each other that needs no exchange by hand. The
+pairs of `podnet relay` end after 72 h, and the carriers of `podnet link` need one side that listens.
+
+## Premise
+
+- Read: `docs/relay.md`, `docs/link.md`. The speed of each way is not measured yet.
+
+## Approach
+
+1. Compare the ways with measured speeds, and propose one building block to podcrates and podssh.
+2. Build it: a group with names, end-to-end encryption, a member that can be put out, only listed ports open, and 1 GB
+   at 10 MB/s or more.
+
+## Prove
+
+```sh
+sh scripts/bench-group.sh
+```
+
+# T-960: podnet route: a new version takes over while the guests run
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N6).
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A new version of podnet needs a new process. The guest loses its wire, and a User-Mode Linux guest does not connect
+again: it must restart.
+
+## Premise
+
+- Read: the listener of a `unix-eth:` wire takes a new connection of a guest (`src/router/guest/wire.rs`).
+- The caller checks the pid, the start time and the digest of the process that owns the published port.
+
+## Approach
+
+1. The same process runs the new program (`execve`) and keeps the listeners and the descriptor of each guest.
+2. The new program checks the file first. When it refuses the file, the old one goes on.
+3. The guest is online within 5 s. Try to keep the open TCP flows.
+
+## Prove
+
+```sh
+cargo test --test route_takeover
+```
+
+# T-961: Measure podnet route against passt on one guest, and be ahead on each line
+
+**Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (the bar).
+**Category:** measurement
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The time of one echo through `podnet route` is 1.7 ms (p50, measured by its user, with SSH in the path). One stream has
+18 MB/s in and 34 MB/s out. There is no comparison with `passt` on one machine.
+
+## Premise
+
+- Reported by the user of the router with `v0.4.0-beta.29`. T-871 holds the open measures of the guest wire.
+
+## Approach
+
+1. A script that runs both programs in alternation: echo, connect, streams, CPU, memory, start.
+2. Name the causes with file and line, and correct them.
+
+## Prove
+
+```sh
+sh scripts/bench-route.sh
+```

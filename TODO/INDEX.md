@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**908 entries: 71 open, 7 partial, 15 blocked, 815 done.**
+**917 entries: 80 open, 7 partial, 15 blocked, 815 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 1 | 2 | 110 | 113 |
-| P2 | 6 | 4 | 6 | 416 | 432 |
+| P1 | 7 | 1 | 2 | 110 | 120 |
+| P2 | 8 | 4 | 6 | 416 | 434 |
 | P3 | 65 | 2 | 7 | 288 | 362 |
-| All | 71 | 7 | 15 | 815 | 908 |
+| **All** | 80 | 7 | 15 | 815 | 917 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -954,3 +954,12 @@ M8 Overlays, M9 Later.
 | [T-950](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once |
 | [T-951](services.md) | P2 | S | M6 | defect | done | podnet link dial --listen unix:PATH deletes the file at PATH, also a live socket or a file of the user |
 | [T-952](services.md) | P3 | S | M6 | defect | open | The error line of a name that does not resolve has 304 bytes on a host with no route |
+| [T-953](services.md) | P1 | S | M6 | defect | open | warp register: the answer for a team device has a string in `account.managed`, and the registration fails after the service made the device (GitHub #1075) |
+| [T-954](services.md) | P1 | M | M6 | feature | open | podnet route: a network of the file can be optional, with a stated fallback |
+| [T-955](services.md) | P1 | S | M6 | feature | open | podnet route: one key of a guest sends stock Tailscale through a network |
+| [T-956](services.md) | P1 | M | M6 | feature | open | podnet route: a rules file of the user beside the built-in rules, which never costs the network |
+| [T-957](services.md) | P1 | S | M6 | defect | open | podnet route: the fake addresses of a guest are lost at a restart, and an address can then name another host |
+| [T-958](services.md) | P1 | M | M6 | feature | open | warp tun: a new session is reachable at once, and new inbound flows are closed (GitHub #1075, last section) |
+| [T-959](services.md) | P2 | L | M6 | feature | open | Two machines of one owner reach each other by name with only HTTPS out |
+| [T-960](services.md) | P2 | L | M6 | feature | open | podnet route: a new version takes over while the guests run |
+| [T-961](services.md) | P1 | M | M6 | measurement | open | Measure podnet route against passt on one guest, and be ahead on each line |
