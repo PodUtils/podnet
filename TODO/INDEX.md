@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**917 entries: 80 open, 7 partial, 15 blocked, 815 done.**
+**922 entries: 85 open, 7 partial, 15 blocked, 815 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 7 | 1 | 2 | 110 | 120 |
-| P2 | 8 | 4 | 6 | 416 | 434 |
+| P2 | 13 | 4 | 6 | 416 | 439 |
 | P3 | 65 | 2 | 7 | 288 | 362 |
-| **All** | 80 | 7 | 15 | 815 | 917 |
+| **All** | 85 | 7 | 15 | 815 | 922 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -963,3 +963,8 @@ M8 Overlays, M9 Later.
 | [T-959](services.md) | P2 | L | M6 | feature | open | Two machines of one owner reach each other by name with only HTTPS out |
 | [T-960](services.md) | P2 | L | M6 | feature | open | podnet route: a new version takes over while the guests run |
 | [T-961](services.md) | P1 | M | M6 | measurement | open | Measure podnet route against passt on one guest, and be ahead on each line |
+| [T-962](services.md) | P2 | M | M6 | feature | open | relay: a new pair speaks the resumable layer by default, and a pair can travel as a file |
+| [T-963](services.md) | P2 | S | M6 | defect | open | relay connect --resume --seal: ssh hangs when the target closes at once |
+| [T-964](services.md) | P2 | S | M6 | defect | open | relay connect: a node that is offline for a moment ends the command at once |
+| [T-965](services.md) | P2 | S | M6 | defect | open | forward --network relay: a name goes to the relay as an address that only this host knows |
+| [T-966](services.md) | P2 | M | M6 | measurement | open | relay --seal: the node uses 1.1 cores at 5.2 MB/s |

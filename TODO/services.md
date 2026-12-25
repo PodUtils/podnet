@@ -9482,3 +9482,153 @@ The time of one echo through `podnet route` is 1.7 ms (p50, measured by its user
 ```sh
 sh scripts/bench-route.sh
 ```
+
+# T-962: relay: a new pair speaks the resumable layer by default, and a pair can travel as a file
+
+**Source:** the comparison of the ways of T-959, 2026-12-25.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`relay node` and `relay connect` need `--resume` on both sides. A plain session ends at 64 MiB at the default relay. A node
+with the layer breaks an operator without it. An operator with it waits 30 s at a node without it, when the target waits
+for the client.
+
+## Premise
+
+- Measured: a plain session of a pair ends with 1009 after 67,076,096 bytes, in both directions.
+- Read: the operator gets a name and a token only (`src/cli/cmd/relay.rs`), so it does not know the mode of the node.
+
+## Approach
+
+1. The pair states the layer (podcrates, the tag after `v0.97.0`). The node and the operator follow it.
+2. `relay pair --operator-file` and `relay connect --pair-file`. The token has a marked text form. `--plain` keeps the plain
+   mode.
+3. The moves follow the limit that the relay publishes for a pair.
+
+## Prove
+
+```sh
+cargo test --test relay_pair_layer
+```
+
+# T-963: relay connect --resume --seal: ssh hangs when the target closes at once
+
+**Source:** the comparison of the ways of T-959, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With `--resume --seal`, `ssh` through `relay connect` did not end for more than 220 s when the target closed the
+connection at once. Seen one time.
+
+## Premise
+
+- Measured one time between two hosts with `v0.4.0-beta.29`. Not reproduced yet.
+
+## Approach
+
+1. Reproduce it with a target that accepts and closes, and with one that refuses. Try the end of the input before, at and
+   after the end of the target.
+2. The end of the target must reach the operator, and the command must end.
+
+## Prove
+
+```sh
+cargo test --test relay_resume
+```
+
+# T-964: relay connect: a node that is offline for a moment ends the command at once
+
+**Source:** the comparison of the ways of T-959, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+When the socket of the node is lost, the relay answers `503 node offline` until the node is back. `relay connect` ends
+with 69 and does not try again. One of five SSH logins in a row failed so.
+
+## Premise
+
+- Measured with `v0.4.0-beta.29` at the default relay. The relay closes the node when a frame of a closed session comes.
+
+## Approach
+
+1. Try again for some seconds after `503 node offline`, before the first byte of the session only. Say so in one line.
+2. Keep one limit for all tries, and an option to turn it off.
+
+## Prove
+
+```sh
+cargo test --test relay_connect
+```
+
+# T-965: forward --network relay: a name goes to the relay as an address that only this host knows
+
+**Source:** the comparison of the ways of T-959, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet forward --network relay` resolves the name of the target on the host and sends the address to the relay. In a
+guest with the fake-IP DNS the address is one of 198.18.0.0/15, and the relay refuses it. `--resolve` avoids it.
+
+## Premise
+
+- Measured in a guest of `podnet route` with `dns: fake`, `v0.4.0-beta.29`.
+
+## Approach
+
+1. Give the relay the name when its road takes a name. Resolve on the host only when the user asks for it.
+2. Check each other network that takes names (`proxy`, `hop`, `peer`) in one table.
+
+## Prove
+
+```sh
+cargo test --test forward
+```
+
+# T-966: relay --seal: the node uses 1.1 cores at 5.2 MB/s
+
+**Source:** the comparison of the ways of T-959, 2026-12-25.
+**Category:** measurement
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The node of a sealed pair used 1.1 cores at 5.2 MB/s, and 0.55 cores with `--resume` only. 10 MB/s would need two
+cores.
+
+## Premise
+
+- Measured one time on a guest with 4 CPUs, 200 MB.
+
+## Approach
+
+1. Profile the node and the operator: the size of the records, the copies, the wakeups, the system calls.
+2. Send the causes in the shared crates to podcrates. Correct those of podnet.
+
+## Prove
+
+```sh
+sh scripts/bench-group.sh
+```
