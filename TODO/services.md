@@ -11128,7 +11128,7 @@ cargo test --test mesh_three_hops
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11148,6 +11148,14 @@ needs more than 1 s, the exit code is 69 (a time limit) and not 68, and the test
 ```sh
 cargo test -p podnet-serve relay::supervise
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `a_first_start_that_fails_ends_with_the_exit_code` has a way whose resolver answers at once, and, for the direct
+  connect, a name with a label of 64 characters, which goes to no server.
+- Control: with a name server that does not answer, the old test fails with 69, and the new one passes.
 
 # T-1004: podnet route: small faults of the checks of an optional proxy, and of the dry run
 

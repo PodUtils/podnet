@@ -1004,7 +1004,7 @@ M8 Overlays, M9 Later.
 | [T-1000](services.md) | P3 | S | M6 | defect | done | The tests of the kept fake addresses fail when the disk needs more than 20 ms for the first mark |
 | [T-1001](services.md) | P3 | S | M6 | defect | done | The tests of an enrolment depend on their order |
 | [T-1002](services.md) | P3 | S | M6 | defect | done | link: a hop that does not answer in time is named as a hop with no stream to give |
-| [T-1003](services.md) | P3 | S | M6 | defect | open | serve: a test of the first start needs a resolver that answers within one second |
+| [T-1003](services.md) | P3 | S | M6 | defect | done | serve: a test of the first start needs a resolver that answers within one second |
 | [T-1004](services.md) | P3 | S | M6 | defect | done | podnet route: small faults of the checks of an optional proxy, and of the dry run |
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
 | [T-1006](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |

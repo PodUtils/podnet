@@ -123,6 +123,27 @@ async fn wait_end(session: Live) -> String {
     }
 }
 
+/// A way out whose resolver says at once that there is no such name.
+#[cfg(test)]
+struct NoName;
+
+#[cfg(test)]
+impl pod_core::Dial for NoName {
+    fn label(&self) -> String {
+        "no name".into()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a pod_core::Target,
+        _deadline: tokio::time::Instant,
+    ) -> pod_core::BoxFuture<'a, Result<pod_core::Connected, pod_core::Failure>> {
+        let text = format!("could not resolve {}: no such name", target.host());
+        let failure = pod_core::Failure::new(pod_core::Stage::Dns, pod_core::Class::NotFound, text);
+        Box::pin(async move { Err(failure) })
+    }
+}
+
 /// T-624 (GitHub #790): when the first start fails, the supervisor ends
 /// immediately with the exit code (69 unavailable, 68 unresolved name) and
 /// the cause line instead of retrying forever.
@@ -142,30 +163,44 @@ async fn a_first_start_that_fails_ends_with_the_exit_code() {
         }
     });
 
+    // No case asks the resolver of the host: a label of 64 characters is no
+    // name, and `NoName` answers for the way of the process (T-1003).
+    let way = || Some(super::Way(std::sync::Arc::new(NoName)));
     let cases = [
         (
             "refused port",
             refused.to_string(),
+            None,
             podnet_core::exit::UNAVAILABLE,
             "transport",
         ),
         (
-            "unresolved name",
+            "unresolved name, direct",
+            format!("{}.invalid:443", "n".repeat(64)),
+            None,
+            podnet_core::exit::NO_HOST,
+            "could not resolve",
+        ),
+        (
+            "unresolved name, the way of the process",
             "nothing.invalid:443".to_string(),
+            way(),
             podnet_core::exit::NO_HOST,
             "could not resolve",
         ),
         (
             "silent server",
             silent_addr,
+            None,
             podnet_core::exit::UNAVAILABLE,
             "did not answer",
         ),
     ];
 
-    for (name, address, want_code, want_text) in cases {
+    for (name, address, dial, want_code, want_text) in cases {
         let cfg = RelayConfig {
             address,
+            dial,
             username: "test".into(),
             inactivity: None,
             connect_timeout: Duration::from_millis(300),
