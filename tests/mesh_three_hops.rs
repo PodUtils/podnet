@@ -57,7 +57,8 @@ fn round_for(origin: &Node, seq: u64, now: u64, to: &PublicKey) -> Vec<u8> {
 }
 
 async fn until(what: &str, mut ok: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(10);
+    // Nine handshakes without optimization take up to 40 s on a loaded host.
+    let end = Instant::now() + Duration::from_secs(120);
     while !ok() {
         assert!(Instant::now() < end, "timeout: {what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
