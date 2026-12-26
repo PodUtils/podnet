@@ -53,6 +53,9 @@ pub struct State {
     pub(super) held: HashMap<SynKey, (Vec<u8>, Held)>,
     /// The upstreams of released SYNs, until their stream is accepted.
     predialed: HashMap<SynKey, (Connected, Instant, Held)>,
+    /// The number after the FIN of a guest whose stream is not accepted yet: a
+    /// short upload can end before that.
+    early: HashMap<SynKey, u32>,
     /// The flows of the guest, until they end.
     pub(super) flows: Arc<Flows<SynKey>>,
     /// The places of the upstreams whose guest forgot the flow.
@@ -78,6 +81,7 @@ impl State {
         State {
             held: HashMap::new(),
             predialed: HashMap::new(),
+            early: HashMap::new(),
             flows: Flows::new(format!("the guest {wire}")),
             tails: Arc::new(Semaphore::new(tail::MOST)),
             looked: Instant::now(),
@@ -88,6 +92,21 @@ impl State {
             accepted_tx,
             accepted,
         }
+    }
+
+    /// [`super::alive::hears`], also for a flow that is not accepted yet.
+    #[must_use]
+    pub(super) fn hears(&mut self, packet: &[u8]) -> bool {
+        if !self.predialed.is_empty() && super::alive::ends(packet) {
+            let segment = super::alive::segment(packet);
+            if let Some(s) = segment.filter(|s| self.predialed.contains_key(&s.key)) {
+                if s.reset {
+                    return self.early.get(&s.key) != Some(&s.seq);
+                }
+                self.early.extend(s.fin.map(|end| (s.key, end)));
+            }
+        }
+        super::alive::hears(packet, &self.flows)
     }
 
     fn known(&self, key: &SynKey) -> bool {
@@ -261,6 +280,9 @@ impl Pump {
             None => (None, self.guest.shares.force(src, Kind::Tcp)),
         };
         let entry = self.tcp.flows.open(key, self.guest.shares.group(src));
+        if let Some(end) = self.tcp.early.remove(&key) {
+            entry.entry.peer_ended(end);
+        }
         let stats = self.guest.stats.clone();
         stats.tcp_open.fetch_add(1, Ordering::Relaxed);
         let guest = self.guest.clone();
@@ -291,6 +313,8 @@ impl Pump {
         self.tcp
             .predialed
             .retain(|_, (_, at, _)| at.elapsed() < RELEASED_TTL);
+        let predialed = &self.tcp.predialed;
+        self.tcp.early.retain(|key, _| predialed.contains_key(key));
         // Close the listener of each port with no held SYN, no released SYN
         // and no flow, so that the table of the stack does not grow with the
         // ports that the guest used.

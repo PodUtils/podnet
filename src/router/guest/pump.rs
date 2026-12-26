@@ -282,11 +282,14 @@ impl Pump {
     async fn packet(&mut self, packet: Vec<u8>) {
         self.tcp.heard = tokio::time::Instant::now();
         if self.carries_published(&packet) {
-            self.publish.hears(&packet);
-            self.link_in.push(packet);
+            if self.publish.hears(&packet) {
+                self.link_in.push(packet);
+            }
             return;
         }
-        super::alive::hears(&packet, &self.tcp.flows);
+        if !self.tcp.hears(&packet) {
+            return;
+        }
         match screen(&self.guest, &self.policy, &packet) {
             Verdict::Drop => self.guest.stats.add(&self.guest.stats.dropped),
             Verdict::Pass => {

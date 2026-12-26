@@ -69,6 +69,7 @@ impl Limits {
 pub(super) struct Segment {
     /// (source, source port, destination, destination port).
     pub(super) key: SynKey,
+    pub(super) seq: u32,
     pub(super) reset: bool,
     /// The number that it acknowledges.
     pub(super) ack: Option<u32>,
@@ -91,16 +92,17 @@ pub(super) fn segment(packet: &[u8]) -> Option<Segment> {
     let bytes = usize::from(u16::from_be_bytes([packet[2], packet[3]])).saturating_sub(head);
     Some(Segment {
         key: (ip(12), port(0), ip(16), port(2)),
+        seq: number(4),
         reset: flag(0x04),
         ack: flag(0x10).then(|| number(8)),
         fin: flag(0x01).then(|| number(4).wrapping_add(bytes as u32).wrapping_add(1)),
     })
 }
 
-/// True for a TCP packet with a RST.
-pub(super) fn resets(packet: &[u8]) -> bool {
+/// True for a TCP packet with a FIN or a RST.
+pub(super) fn ends(packet: &[u8]) -> bool {
     let ihl = packet.first().map_or(0, |b| usize::from(b & 0x0f) * 4);
-    packet.get(9) == Some(&6) && packet.get(ihl + 13).is_some_and(|flags| flags & 0x04 != 0)
+    packet.get(9) == Some(&6) && packet.get(ihl + 13).is_some_and(|flags| flags & 0x05 != 0)
 }
 
 /// Look at a packet of the guest. A RST says that the guest forgot the flow. A
@@ -108,21 +110,32 @@ pub(super) fn resets(packet: &[u8]) -> bool {
 /// have that end before it, behind the bytes of a slow far side: so the word
 /// counts at each time. The flow ends when the far side has each byte. The
 /// stack handles the RST of a flow that is not half closed.
-pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) {
-    if !flows.has_halves() && !resets(packet) {
-        return;
+///
+/// False: the stack must not get the packet. It is the RST of a guest that
+/// ended the flow before ([`Entry::is_late`]), and the stack would drop what it
+/// still holds for a slow far side.
+///
+/// [`Entry::is_late`]: podnet_netns::flows::Entry::is_late
+#[must_use]
+pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) -> bool {
+    if !flows.has_halves() && !ends(packet) {
+        return true;
     }
     let Some(segment) = segment(packet) else {
-        return;
+        return true;
     };
-    if let Some(entry) = flows.get(&segment.key) {
-        entry.hear();
-        if segment.reset {
-            entry.lose();
-        }
+    let Some(entry) = flows.get(&segment.key) else {
+        return true;
+    };
+    entry.hear();
+    if let Some(end) = segment.fin {
+        entry.peer_ended(end);
     }
+    if segment.reset {
+        entry.lose();
+    }
+    !(segment.reset && entry.is_late(segment.seq))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,10 +179,11 @@ mod tests {
             assert_eq!(got.key, key(1));
             assert_eq!((got.reset, got.ack, got.fin), want, "flags {flags:#x}");
             let packet = packet(&key(1), seq, 99, flags, bytes);
-            assert_eq!(resets(&packet), want.0, "flags {flags:#x}");
+            let last = want.0 || want.2.is_some();
+            assert_eq!(ends(&packet), last, "flags {flags:#x}");
         }
         assert!(segment(&[0x45; 39]).is_none());
-        assert!(!resets(&[]) && !resets(&[0x4f; 40]));
+        assert!(!ends(&[]) && !ends(&[0x4f; 40]));
     }
 
     /// A RST ends a half-closed flow when the far side has each byte: its
@@ -188,7 +202,7 @@ mod tests {
         let mut near = half.watch(near, OnError::SendOn);
         assert_eq!(near.read(&mut [0u8; 1]).await.unwrap(), 0);
         for port in [1, 2] {
-            hears(&packet(&key(port), 9, 0, 0x14, 0), &flows);
+            assert!(hears(&packet(&key(port), 9, 0, 0x14, 0), &flows));
         }
         assert!(!ended(&half).await, "the far side does not have each byte");
         let (upstream, _far) = tokio::io::duplex(8);

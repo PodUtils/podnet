@@ -11153,3 +11153,177 @@ The operator reads its input before the node says `ready`. With more than 1 MiB 
 ```sh
 cargo test --test relay_reverse
 ```
+
+# T-1010: podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before
+
+**Source:** the test of `v0.4.0-beta.30` by the team of #1075, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A program of the guest sends everything and closes. Its kernel forgets the flow later, and answers the next segment of the
+router with a reset. When the other side reads slowly, the router still holds bytes: it drops them, and the other side gets a
+clean end.
+
+## Premise
+
+- The team saw one upload of 5 MB that lost 510 KB, and then none in 50.
+- Measured with a Linux guest at an MTU of 65520, and a reset of the form that the kernel sends, 0.1 to 1 s after the router
+  acknowledged the FIN. 3 MB, and a far side that reads 200 KB a second: 15 of 90 uploads were cut, by 817 KB at most.
+  `v0.4.0-beta.29`: 23 of 90, by 940 KB at most. With no reset: 0 of 60.
+- Read: the stack ends a connection at the reset, also with bytes in its receive buffer (`close_and_check` of
+  `PodUtils/podcrates:crates/pod-netstack/src/stack/service.rs`), and the copy drops its buffer at the error.
+
+## Approach
+
+1. A reset with the number after the FIN of the guest says only that the guest forgot the flow. The stack does not get it. The
+   flow ends when the other side has each byte.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-netns/src/flows.rs` (`Entry::is_late`), `src/router/guest/alive.rs`, `publish_tcp.rs`, `tcp.rs` and `pump.rs`:
+  the rule of the approach, for the flows of the guest and for the published ports.
+- Measured with the forced reset, both builds side by side on one more machine: 87 of 90 uploads were cut with the code before,
+  0 of 90 with this one.
+- Tests: `a_reset_after_the_end_of_an_upload_loses_no_byte`, `a_reset_after_the_end_of_the_guest_loses_no_byte` (also for a
+  client that keeps its side open), `a_reset_after_both_ends_frees_the_place`.
+- The limit of a guest that is gone stays: an other side that needs more than 15 min for the rest loses it.
+- A guest that aborts a flow before its end still gives the other side a clean end, not a reset (T-1011).
+
+# T-1011: podnet route: a flow that the guest aborts has a clean end at the other side
+
+**Source:** the work on T-1010, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program of the guest aborts a flow (it crashes with unread input, or it closes with `SO_LINGER` 0). The other side gets a
+FIN, not a reset, so it takes the part that it has for the whole.
+
+## Premise
+
+- Read: `flow` in `src/router/guest/tcp.rs` drops the upstream after a failed read of the guest, and the kernel then sends a
+  FIN. Not run.
+
+## Approach
+
+1. Reset the other side when the guest reset the flow before its FIN: `SO_LINGER` 0 for a socket, `abort` for a stream of a
+   stack. A door and a published port need the same rule. Look at each way that carries no reset (a proxy, the relay).
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-1012: podnet route: a host of the guest net that uses the address of another one can end its flows
+
+**Source:** the review of T-1010 beside T-1006, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The router takes each FIN and each reset on the wire of a guest as the word of the flow, with no check of the number against
+what its own stack acknowledged. A neighbour with a false source address can end a flow. Its false FIN can also hide the real
+one, and then T-1010 is back for this flow.
+
+## Premise
+
+- Read: `hears` in `src/router/guest/alive.rs` and `publish_tcp.rs`. Not run. It needs a hostile host on the same guest net.
+
+## Approach
+
+1. Count the number of a FIN only after the stack acknowledged it (`sends` sees that packet). Take a reset only with a number
+   that the stack takes.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-1013: podnet route: two limits of a flow that the guest forgot and that a slow reader still drains
+
+**Source:** the work on T-1010, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After T-1010, the stack does not see that the guest forgot the flow. A reader that needs more than 15 min for the rest loses it,
+because the stack takes the guest as gone. A new connection of the guest from the same port to the same target waits until the
+old flow has ended.
+
+## Premise
+
+- Read: `tcp_timeout` and `linger` in `src/router/guest/pump.rs`. Not run.
+
+## Approach
+
+1. Give the stack a word for a peer that ended well, so that it keeps the bytes and asks no more. This is a change of
+   `pod-netstack`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-1014: Some tests fail at times on a busy host
+
+**Source:** the checks of `v0.4.0-beta.30`, 2026-12-26.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+These tests depend on the time of the host. Each one passes alone:
+
+- `door::flow_tests::a_far_side_with_no_client_ends_at_its_limit` and
+  `door::flow_tests::a_closed_client_frees_its_place_and_a_half_closed_one_stays`: a child of another test holds a copy of the
+  socket until its `exec`, and the paused clock does not wait for it.
+- `router::guest::publish_tcp_tests::a_lost_guest_frees_the_flow_of_a_client_that_is_gone`: 200 ms for an upload of 1 MB.
+- `dialer::tests::router_rules_pick_the_network`: the time of a file, with a margin of 0.1 s.
+- `net::claim::tests::a_socket_that_a_process_has_is_in_use`,
+  `net::tests::a_socket_that_a_forked_child_holds_until_its_exec_is_stale`, and the program `e2e` (its limit of 900 s).
+
+## Premise
+
+- Measured: the first two failed in 6 of 28 runs of the tests of `podnet-netns` on a busy machine with 4 CPUs. The first test
+  fails in the same way at the commit before T-1010.
+
+## Approach
+
+1. Wait for the state, not for a time.
+
+## Prove
+
+```sh
+cargo test --workspace
+```

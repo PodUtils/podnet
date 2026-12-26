@@ -78,6 +78,8 @@ pub struct Entry {
     /// The number that acknowledges the FIN to the peer, with bit 32 set. 0:
     /// no FIN went.
     fin: AtomicU64,
+    /// The number after the FIN of the peer, with bit 32 set. 0: none came.
+    peer_fin: AtomicU64,
     settled: Notify,
     /// The flow must end.
     ended: AtomicBool,
@@ -146,6 +148,8 @@ impl Entry {
     /// client: the flow ends after them.
     pub fn forget(&self) {
         self.forgotten.store(true, Ordering::SeqCst);
+        // It acknowledges no FIN any more.
+        self.settled.notify_one();
         if self.given.load(Ordering::SeqCst) {
             self.end();
         }
@@ -156,6 +160,20 @@ impl Entry {
         if self.forgotten.load(Ordering::SeqCst) {
             self.end();
         }
+    }
+
+    /// A FIN of the peer came; `end` is the number after it.
+    pub fn peer_ended(&self, end: u32) {
+        self.peer_fin
+            .store(1 << 32 | u64::from(end), Ordering::Relaxed);
+    }
+
+    /// True for a reset with the number `seq` that says only that the peer
+    /// forgot the flow. A kernel gives such a reset the number that the segment
+    /// before it acknowledged. The number after the FIN: the peer sent each byte,
+    /// and this side has them all.
+    pub fn is_late(&self, seq: u32) -> bool {
+        self.peer_fin.load(Ordering::Relaxed) == 1 << 32 | u64::from(seq)
     }
 
     /// A FIN went to the peer; `end` is the number that acknowledges it. For
@@ -231,6 +249,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             forgotten: AtomicBool::new(false),
             news: Notify::new(),
             fin: AtomicU64::new(0),
+            peer_fin: AtomicU64::new(0),
             settled: Notify::new(),
             ended: AtomicBool::new(false),
             cut: Notify::new(),

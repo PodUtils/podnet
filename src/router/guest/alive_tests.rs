@@ -122,6 +122,99 @@ impl Drop for Wire {
     }
 }
 
+/// A guest stack on the wire of a bench, with a look at what it sends.
+pub(super) struct Tap {
+    pub(super) io: Arc<wire::PacketFd>,
+    seen: Arc<std::sync::Mutex<Seen>>,
+    _wire: Wire,
+}
+
+#[derive(Default)]
+struct Seen {
+    /// The number after the last SYN, and the bytes that came after it.
+    start: u32,
+    bytes: usize,
+    /// The last FIN.
+    fin: Option<Vec<u8>>,
+}
+
+impl Tap {
+    pub(super) fn new(bench: &Bench, stack: &NetStack) -> Tap {
+        let fd = wire::connect_seqpacket(&bench.dir.path().join("g.sock")).unwrap();
+        let io = Arc::new(wire::PacketFd::new(fd).unwrap());
+        let seen = Arc::new(std::sync::Mutex::new(Seen::default()));
+        let (out, into) = (stack.link_out(), stack.link_in());
+        let (send, look, read) = (io.clone(), seen.clone(), io.clone());
+        let _wire = Wire(vec![
+            tokio::spawn(async move {
+                loop {
+                    let packet = out.recv().await;
+                    if packet[9] == 6 {
+                        look.lock().unwrap().packet(&packet);
+                    }
+                    if send.send(&packet).await.is_err() {
+                        return;
+                    }
+                }
+            }),
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; wire::PACKET_MAX];
+                while let Ok(n @ 1..) = read.recv(&mut buf).await {
+                    into.push(buf[..n].to_vec());
+                }
+            }),
+        ]);
+        Tap { io, seen, _wire }
+    }
+
+    /// The bytes that the last flow sent on the wire.
+    pub(super) fn sent(&self) -> usize {
+        self.seen.lock().unwrap().bytes
+    }
+
+    /// Wait for the FIN of the last flow. The reset of a kernel that forgot this
+    /// flow: no flag but RST, and the number that the router acknowledged.
+    pub(super) async fn forgets(&self) -> Vec<u8> {
+        let fin = within(10, "the end of the guest", async {
+            loop {
+                let fin = self.seen.lock().unwrap().fin.take();
+                if let Some(fin) = fin {
+                    return fin;
+                }
+                ms(5).await;
+            }
+        })
+        .await;
+        let end = u32::from_be_bytes(fin[24..28].try_into().unwrap());
+        let data = fin.len() - 20 - usize::from(fin[32] >> 4) * 4;
+        let mut reset = fin[..40].to_vec();
+        reset[2..4].copy_from_slice(&40u16.to_be_bytes());
+        reset[24..28].copy_from_slice(&end.wrapping_add(data as u32 + 1).to_be_bytes());
+        reset[28..32].fill(0);
+        (reset[32], reset[33]) = (5 << 4, 0x04);
+        reset
+    }
+}
+
+impl Seen {
+    fn packet(&mut self, packet: &[u8]) {
+        let seq = u32::from_be_bytes(packet[24..28].try_into().unwrap());
+        let head = 20 + usize::from(packet[32] >> 4) * 4;
+        if packet[33] & 2 != 0 {
+            *self = Seen {
+                start: seq.wrapping_add(1),
+                ..Seen::default()
+            };
+            return;
+        }
+        let bytes = seq.wrapping_sub(self.start) as usize + packet.len() - head;
+        self.bytes = self.bytes.max(bytes);
+        if packet[33] & 1 != 0 {
+            self.fin = Some(packet.to_vec());
+        }
+    }
+}
+
 /// A guest whose kernel forgets a closed flow after 300 ms.
 pub(super) fn kernel() -> NetStack {
     NetStack::over_link(StackConfig {
@@ -278,6 +371,51 @@ async fn a_slow_far_side_gets_each_byte_of_a_guest_that_closed() {
         far.write_all(b"one more").await.unwrap();
         assert_eq!(far.read(&mut got).await.unwrap(), 0, "answers {answers}");
     }
+}
+
+/// The guest sent everything, closed and forgot the flow, and a reset of its
+/// kernel comes while the router still holds bytes for a slow far side. The far
+/// side gets each byte, then the end.
+#[tokio::test]
+async fn a_reset_after_the_end_of_an_upload_loses_no_byte() {
+    let bench = Bench::new("", None);
+    let stack = NetStack::over_link(guest_config());
+    let tap = Tap::new(&bench, &stack);
+    // What all buffers hold for a far side that does not read.
+    let mut first = connect(&stack, 443).await;
+    let block = vec![0u8; 16 * 1024];
+    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), first.write(&block)).await {
+        n.unwrap();
+    }
+    let holds = tap.sent();
+    assert!(holds > 150_000, "{holds}");
+    first.abort();
+    bench.far.ends.lock().unwrap().clear();
+    bench.until_open(0).await;
+    let sent: Vec<u8> = (0..holds - 20_000).map(|n| (n % 251) as u8).collect();
+    let mut upload = connect(&stack, 443).await;
+    within(10, "the upload", upload.write_all(&sent))
+        .await
+        .unwrap();
+    drop(upload);
+    let reset = tap.forgets().await;
+    ms(300).await;
+    assert_eq!(bench.open(), 1);
+    // The kernel answers each segment of the router with one.
+    for _ in 0..2 {
+        tap.io.send(&reset).await.unwrap();
+        ms(200).await;
+    }
+    let mut far = bench.far.ends.lock().unwrap().remove(0);
+    let mut got = Vec::new();
+    let read = within(20, "the bytes", far.read_to_end(&mut got)).await;
+    assert!(
+        read.is_ok() && got == sent,
+        "{} of {} bytes, {read:?}",
+        got.len(),
+        sent.len()
+    );
+    bench.until_open(0).await;
 }
 
 /// A guest that is gone after its FIN: the stream of the stack shows neither

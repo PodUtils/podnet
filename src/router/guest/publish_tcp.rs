@@ -194,26 +194,33 @@ impl super::publish::State {
     /// A reset here is the word that the guest forgot the flow. It also answers
     /// a segment of the router to a flow that ended well (a new window, when a
     /// slow client reads again). So the client gets each byte first.
-    pub(super) fn hears(&self, packet: &[u8]) {
-        if !self.flows.has_halves() && !super::alive::resets(packet) {
-            return;
+    ///
+    /// False: the stack must not get the packet, as for [`super::alive::hears`].
+    #[must_use]
+    pub(super) fn hears(&self, packet: &[u8]) -> bool {
+        if !self.flows.has_halves() && !super::alive::ends(packet) {
+            return true;
         }
         let Some(segment) = super::alive::segment(packet) else {
-            return;
+            return true;
         };
         let (guest, port, _, gateway) = segment.key;
-        if let Some(entry) = self.flows.get(&(6, guest, port, gateway)) {
-            entry.hear();
-            if let Some(ack) = segment.ack {
-                entry.acked(ack);
-            }
-            if segment.reset {
-                entry.forget();
-            }
+        let Some(entry) = self.flows.get(&(6, guest, port, gateway)) else {
+            return true;
+        };
+        entry.hear();
+        if let Some(ack) = segment.ack {
+            entry.acked(ack);
         }
+        if let Some(end) = segment.fin {
+            entry.peer_ended(end);
+        }
+        if segment.reset {
+            entry.forget();
+        }
+        !(segment.reset && entry.is_late(segment.seq))
     }
 }
-
 /// Ends when the client of `host` left before its flow was open. A client
 /// that sent bytes and closed has not left: the guest gets them.
 async fn left(host: &tokio::net::TcpStream) {

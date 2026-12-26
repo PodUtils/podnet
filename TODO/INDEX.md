@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**965 entries: 109 open, 8 partial, 15 blocked, 833 done.**
+**970 entries: 113 open, 8 partial, 15 blocked, 834 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 2 | 2 | 118 | 123 |
-| P2 | 15 | 4 | 6 | 423 | 448 |
-| P3 | 93 | 2 | 7 | 291 | 393 |
-| **All** | 109 | 8 | 15 | 833 | 965 |
+| P1 | 1 | 2 | 2 | 119 | 124 |
+| P2 | 16 | 4 | 6 | 423 | 449 |
+| P3 | 96 | 2 | 7 | 291 | 396 |
+| **All** | 113 | 8 | 15 | 834 | 970 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1011,3 +1011,8 @@ M8 Overlays, M9 Later.
 | [T-1007](services.md) | P3 | S | M7 | defect | open | pods: a test of the early reply compares two times of the clock |
 | [T-1008](services.md) | P2 | S | M6 | defect | open | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
 | [T-1009](services.md) | P3 | S | M6 | defect | open | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
+| [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |
+| [T-1011](services.md) | P2 | S | M6 | defect | open | podnet route: a flow that the guest aborts has a clean end at the other side |
+| [T-1012](services.md) | P3 | S | M6 | defect | open | podnet route: a host of the guest net that uses the address of another one can end its flows |
+| [T-1013](services.md) | P3 | S | M6 | defect | open | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
+| [T-1014](services.md) | P3 | S | M7 | defect | open | Some tests fail at times on a busy host |

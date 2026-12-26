@@ -4,7 +4,6 @@
 //! clock of the stack is the real one.
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
 
 use pod_netstack::NetStack;
@@ -304,9 +303,9 @@ async fn a_lost_guest_frees_the_flow_of_a_client_that_is_gone() {
     until(&bench, (0, 0)).await;
 }
 
-/// A client with a small buffer that closed its write side: it asks once. The
-/// listener opens with the pump.
-async fn asks(port: u16) -> TcpStream {
+/// A client with a small buffer: it asks once, and with `half` it closes its
+/// write side. The listener opens with the pump.
+async fn asks(port: u16, half: bool) -> TcpStream {
     let mut client = loop {
         let socket = tokio::net::TcpSocket::new_v4().unwrap();
         socket.set_recv_buffer_size(16 * 1024).unwrap();
@@ -316,102 +315,85 @@ async fn asks(port: u16) -> TcpStream {
         }
     };
     client.write_all(b"ask").await.unwrap();
-    client.shutdown().await.unwrap();
+    if half {
+        client.shutdown().await.unwrap();
+    }
     client
 }
 
-/// The guest sent its answer, closed and forgot the flow. The client closed its
-/// side first and did not read: the router still holds bytes when a reset of
-/// the guest comes. The client gets each byte, then a clean end.
+/// The guest sent its answer, closed and forgot the flow. The client did not
+/// read: the router still holds bytes when a reset of the guest comes. The
+/// client gets each byte, then a clean end, also when it closed its side first.
 #[tokio::test]
 async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
     crate::test_host::need_loopback!();
     let (bench, port) = published(GUEST, None);
     let stack = NetStack::over_link(guest_config());
     let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
-    let fd = wire::connect_seqpacket(&bench.dir.path().join("g.sock")).unwrap();
-    let io = Arc::new(wire::PacketFd::new(fd).unwrap());
-    // From the wire: the last FIN of the guest, the number of its last SYN, and
-    // the bytes that it sent after that.
-    let end = Arc::new(std::sync::Mutex::new(None::<Vec<u8>>));
-    let count = Arc::new(std::sync::Mutex::new((0u32, 0u32)));
-    let (out, into) = (stack.link_out(), stack.link_in());
-    let (send, seen, read) = (io.clone(), end.clone(), io.clone());
-    let counted = count.clone();
-    let _wire = Wire(vec![
-        tokio::spawn(async move {
-            loop {
-                let packet = out.recv().await;
-                if packet[9] == 6 {
-                    let seq = u32::from_be_bytes(packet[24..28].try_into().unwrap());
-                    let head = 20 + usize::from(packet[32] >> 4) * 4;
-                    let mut count = counted.lock().unwrap();
-                    match packet[33] & 2 != 0 {
-                        true => *count = (seq.wrapping_add(1), 0),
-                        false => {
-                            let sent = seq.wrapping_sub(count.0) as usize + packet.len() - head;
-                            count.1 = count.1.max(sent as u32);
-                        }
-                    }
-                }
-                if packet[9] == 6 && packet[33] & 1 != 0 {
-                    *seen.lock().unwrap() = Some(packet.clone());
-                }
-                if send.send(&packet).await.is_err() {
-                    return;
-                }
-            }
-        }),
-        tokio::spawn(async move {
-            let mut buf = vec![0u8; wire::PACKET_MAX];
-            while let Ok(n @ 1..) = read.recv(&mut buf).await {
-                into.push(buf[..n].to_vec());
-            }
-        }),
-    ]);
+    let tap = Tap::new(&bench, &stack);
     // What all buffers hold for a client that does not read.
-    let first = asks(port).await;
+    let first = asks(port, true).await;
     let mut served = within(5, "the service", service.accept()).await.unwrap();
     let block = vec![0u8; 16 * 1024];
     while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), served.write(&block)).await {
         n.unwrap();
     }
-    let holds = count.lock().unwrap().1 as usize;
+    let holds = tap.sent();
     assert!(holds > 500_000, "{holds}");
     served.abort();
     reset(first);
     until(&bench, (0, 0)).await;
-    *end.lock().unwrap() = None;
-    // All of it is in the router and in the kernel of the host.
-    let sent: Vec<u8> = (0..holds - 100_000).map(|n| (n % 251) as u8).collect();
-    let mut client = asks(port).await;
+    // All of it is in the router and in the kernel of the host, and the last part
+    // is in the stack.
+    let sent: Vec<u8> = (0..holds - 20_000).map(|n| (n % 251) as u8).collect();
+    for half in [true, false] {
+        let mut client = asks(port, half).await;
+        let mut served = within(5, "the service", service.accept()).await.unwrap();
+        within(10, "the answer", served.write_all(&sent))
+            .await
+            .unwrap();
+        drop(served);
+        let reset = tap.forgets().await;
+        ms(500).await;
+        assert_eq!(counts(&bench), (0, 1), "the router holds no byte any more");
+        for _ in 0..2 {
+            tap.io.send(&reset).await.unwrap();
+            ms(200).await;
+        }
+        let mut got = Vec::new();
+        let read = within(20, "the bytes", client.read_to_end(&mut got)).await;
+        assert!(
+            read.is_ok() && got == sent,
+            "half {half}: {} of {} bytes, {read:?}",
+            got.len(),
+            sent.len()
+        );
+        drop(client);
+        until(&bench, (0, 0)).await;
+    }
+}
+
+/// The client left and did not read the answer, and the guest forgot the flow
+/// before it acknowledged the end of the client: nothing is left to wait for.
+#[tokio::test]
+async fn a_reset_after_both_ends_frees_the_place() {
+    crate::test_host::need_loopback!();
+    let (bench, port) = published(GUEST, None);
+    let stack = NetStack::over_link(guest_config());
+    let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
+    let tap = Tap::new(&bench, &stack);
+    let client = asks(port, false).await;
     let mut served = within(5, "the service", service.accept()).await.unwrap();
-    within(10, "the answer", served.write_all(&sent))
+    within(10, "the answer", served.write_all(&[7; 200_000]))
         .await
         .unwrap();
     drop(served);
-    let mut reset = within(10, "the end of the guest", async {
-        loop {
-            let packet = end.lock().unwrap().take();
-            match packet {
-                Some(packet) => return packet,
-                None => ms(5).await,
-            }
-        }
-    })
-    .await;
-    ms(500).await;
-    assert_eq!(counts(&bench), (0, 1), "the router holds no byte any more");
-    reset[33] = 0x14;
-    io.send(&reset).await.unwrap();
+    let gone = tap.forgets().await;
+    // The kernel of the guest says nothing but its reset.
+    let io = tap.io.clone();
+    drop(tap);
+    reset(client);
     ms(300).await;
-    let mut got = Vec::new();
-    let read = within(20, "the bytes", client.read_to_end(&mut got)).await;
-    assert!(
-        read.is_ok() && got == sent,
-        "{} of {} bytes, {read:?}",
-        got.len(),
-        sent.len()
-    );
-    until(&bench, (0, 0)).await;
+    io.send(&gone).await.unwrap();
+    within(10, "the place", until(&bench, (0, 0))).await;
 }
