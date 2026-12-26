@@ -11094,18 +11094,23 @@ cargo test -p podnet-netns --lib frontdoor
 
 ## Problem
 
-The client of a published port closes its write side and stops to read for 150 s. The guest sends its answer and closes. Some
-of these downloads lose the last 6 to 54 KB, with a clean end: the client cannot see it.
+The client of a published port closes its write side first. The guest sends its answer and closes. When the client does not
+take the last bytes in the 10 s after that, it can lose them, with a clean end: it cannot see the loss.
 
 ## Premise
 
-- Measured with a Linux guest: 3 of 24 downloads with `v0.4.0-beta.29`, 4 of 24 and 3 of 24 with two builds after it.
-- Read, not proven: `pod-netstack` of PodUtils/podcrates (`stack/service.rs`, `close_and_check`) can remove a socket in
-  TIME-WAIT that still holds bytes for the program.
-
+- Measured with a Linux guest. A stall of 150 s: 23 of 144 downloads of all sizes, and 51 of 72 within 100 KB of what the
+  buffers hold; the most lost by one was 319,580 bytes. A stall of 5 s and of 8 s: 0 of 48. A stall of 13 s and of 20 s: 9 of
+  48. A client that reads slowly with no stall can lose bytes too. `v0.4.0-beta.29` loses bytes (3 of 24).
+- podcrates at `719cabc02` (`v0.98.1` before its tag): 16 of 144 and 36 of 72, 64,329 bytes at most.
+- Measured: a log of the packets of the guest shows that the router acknowledged each byte and the FIN, with no reset.
+- Read: smoltcp ends TIME-WAIT after 10 s with a reset of the socket, which clears the receive buffer
+  (`vendor/smoltcp/src/socket/tcp.rs` of PodUtils/podcrates). The application then reads a clean end. Each stream of the stack
+  whose application closed its write side first can meet it, also through WARP and `wg:` (not measured).
 ## Approach
 
-1. Make the case small in a test of `pod-netstack`, and repair it there. Take it with the next tag (T-137).
+1. podcrates repairs it in `pod-netstack`: a socket in TIME-WAIT keeps its bytes until the application read them. Take it with
+   that tag (T-137), and repeat the measurement.
 
 ## Prove
 
