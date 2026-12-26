@@ -318,8 +318,9 @@ guests:
     slow command after the end of its input, a long upload with a late answer) gets an ACK and stays for hours. A NAT
     of the guest (containers) forgets a half-closed flow after 60 s with no packet, so the keepalive comes before it.
   * The guest that closed a flow for good sent each byte before. A far side that takes them slowly gets all of them: the
-    flow keeps its place until then. After it, the router keeps the connection to the far side open with no place, until
-    the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest.
+    flow keeps its place until then, 15 min at most. After it, the router keeps the connection to the far side open with no
+    place, until the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest. A slow client of a
+    published port gets each byte in the same way.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.
   * A new peer on the wire can be the same guest (its link went down and up) or another kernel. The flows stay, and the

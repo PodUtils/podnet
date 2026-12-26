@@ -1009,3 +1009,4 @@ M8 Overlays, M9 Later.
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
 | [T-1006](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
 | [T-1007](services.md) | P3 | S | M7 | defect | open | pods: a test of the early reply compares two times of the clock |
+| [T-1008](services.md) | P2 | S | M6 | defect | open | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |

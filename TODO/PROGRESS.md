@@ -21,7 +21,7 @@
 - `v0.4.0-beta.30` holds the take of podcrates `v0.97.0` and the network of the guests of ToolKit's `dot_bridge` (GitHub
   #1075). Done: T-953 to T-958, T-963, T-965, T-971, T-974, T-975, T-986, T-994, T-998 to T-1001 and T-1005. T-969 is
   partial: the WARP side waits for podcrates `v0.98.1`. Open from this work: T-959 to T-962, T-964, T-966 to T-968, T-970,
-  T-972, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997, T-1002 to T-1004, T-1006 and T-1007.
+  T-972, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997, T-1002 to T-1004, T-1006 to T-1008.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.97.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
@@ -67,7 +67,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
 2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.98.1` and `v0.99.0` (T-137, T-969), then T-962, T-964 and T-967
-   (the relay pair), T-970, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997 and T-1002 to T-1007, then the open P3
+   (the relay pair), T-970, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997 and T-1002 to T-1008, then the open P3
    entries of the QA passes (T-849, T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays
    from before: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence
    in `live`).

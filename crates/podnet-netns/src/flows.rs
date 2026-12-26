@@ -378,6 +378,7 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             inner: client,
             entry: self.entry.clone(),
             on_error,
+            shut: false,
         }
     }
 
@@ -428,9 +429,17 @@ pub struct Watched<S> {
     inner: S,
     entry: Arc<Entry>,
     on_error: OnError,
+    /// The copy gave it each byte of the far side and the end.
+    shut: bool,
 }
 
 impl<S> Watched<S> {
+    /// True when the client was given each byte of the far side and the end:
+    /// the kernel can still hold some of them.
+    pub fn has_all(&self) -> bool {
+        self.shut
+    }
+
     /// `polled`, or `instead` for an error of a client that takes no more
     /// bytes.
     fn written<T>(&self, polled: Poll<io::Result<T>>, instead: T) -> Poll<io::Result<T>> {
@@ -498,6 +507,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
         let this = self.get_mut();
         this.entry.close_half();
         let polled = Pin::new(&mut this.inner).poll_shutdown(cx);
+        this.shut |= matches!(polled, Poll::Ready(Ok(())));
         this.written(polled, ())
     }
 }

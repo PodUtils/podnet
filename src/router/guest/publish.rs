@@ -49,6 +49,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
+use podnet_netns::door::tail;
 use podnet_netns::flows::Flows;
 use tokio::sync::mpsc;
 
@@ -233,6 +234,8 @@ pub struct State {
     listeners: Vec<Abort>,
     /// The published TCP flows; a silent one ends for a new one at the limit.
     pub(super) flows: Arc<Flows<Tuple>>,
+    /// The places of the clients whose guest forgot the flow.
+    tails: Arc<tokio::sync::Semaphore>,
     /// The number of the peer session: a change ends the published TCP
     /// flows of the peer before it.
     session: tokio::sync::watch::Sender<u64>,
@@ -289,6 +292,7 @@ impl State {
             udp_drops: Arc::new(UdpDrops::default()),
             listeners: Vec::new(),
             flows: Flows::new(format!("the published ports of the guest {wire}")),
+            tails: Arc::new(tokio::sync::Semaphore::new(tail::MOST)),
             session: tokio::sync::watch::Sender::new(0),
             departed: Arc::default(),
         }
@@ -508,10 +512,11 @@ impl Pump {
         let flow = flows.open(tuple, 0);
         let count = publish_tcp::Count::waits(stats);
         let linger = self.guest.alive().linger;
+        let tails = self.publish.tails.clone();
         tokio::spawn(async move {
             // The flow ends when its peer leaves (a new session).
             tokio::select! {
-                () = publish_tcp::carry(host, stream, &flow, count, linger) => {}
+                () = publish_tcp::carry(host, stream, &flow, count, linger, &tails) => {}
                 _ = session.changed() => {}
             }
             drop(flow);

@@ -9907,7 +9907,8 @@ cargo test --lib router::guest
   and `ended_for_new` and `turned_away` for a door.
 - Tests: `src/router/guest/alive_tests.rs`, `src/router/guest/publish_tcp_tests.rs`,
   `crates/podnet-netns/src/door/flow_tests.rs`; `a_slow_guest_gets_each_byte_of_a_client_that_is_gone`,
-  `a_slow_far_side_gets_each_byte_of_a_guest_that_closed`, `a_download_that_the_client_left_ends_at_once`,
+  `a_slow_far_side_gets_each_byte_of_a_guest_that_closed`, `a_slow_client_gets_each_byte_of_a_guest_that_closed`,
+  `a_download_that_the_client_left_ends_at_once`,
   `the_silent_flow_goes_for_a_new_one`, `a_new_wire_keeps_the_flows_of_the_same_guest_only`.
 - Control: before the change, `tcp_open` stayed at 700, 1400 and 2048 after each pass of 700 dead flows.
 - The speed of a door is the same (a release build against the one before, 1 GiB, 5 rounds in turn).
@@ -11034,7 +11035,8 @@ cargo test -p podnet-netns --lib listen
 
 The guest closes its write side, the far side sends its bytes and closes. When the guest reads nothing for 60 s, the stack
 resets the flow, and the bytes that wait in the router are lost (`nc HOST PORT </dev/null | less`).
-Also: a packet of a neighbour in the net of the guest with a false source address can say that a half-closed flow is over.
+Also: the router takes each reset of the guest as the word that it forgot the flow, with no look at its numbers. A packet
+of a neighbour in the net of the guest with a false source address can thus end a half-closed flow.
 
 ## Premise
 
@@ -11079,4 +11081,34 @@ cargo test --lib router::guest::alive
 
 ```sh
 cargo test -p podnet-netns --lib frontdoor
+```
+
+# T-1008: podnet route: a slow download from a published port loses its last bytes when the client closed its side first
+
+**Source:** the second review of T-971, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The client of a published port closes its write side and stops to read for 150 s. The guest sends its answer and closes. Some
+of these downloads lose the last 6 to 54 KB, with a clean end: the client cannot see it.
+
+## Premise
+
+- Measured with a Linux guest: 3 of 24 downloads with `v0.4.0-beta.29`, 4 of 24 and 3 of 24 with two builds after it.
+- Read, not proven: `pod-netstack` of PodUtils/podcrates (`stack/service.rs`, `close_and_check`) can remove a socket in
+  TIME-WAIT that still holds bytes for the program.
+
+## Approach
+
+1. Make the case small in a test of `pod-netstack`, and repair it there. Take it with the next tag (T-137).
+
+## Prove
+
+```sh
+cargo test --lib router::guest::publish_tcp
 ```

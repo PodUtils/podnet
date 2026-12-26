@@ -15,9 +15,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pod_netstack::TcpStream;
-use podnet_netns::door::tail::ANSWER_MOST;
+use podnet_netns::door::tail::{self, ANSWER_MOST};
 use podnet_netns::flows::{hung_up, keepalive, Flow, Flows, OnError};
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::Semaphore;
 
 use super::publish::Tuple;
 use super::GuestStats;
@@ -85,6 +86,7 @@ pub(super) async fn carry(
     flow: &Flow<Tuple>,
     mut count: Count,
     linger: Duration,
+    tails: &Arc<Semaphore>,
 ) {
     let fd = host.as_raw_fd();
     keepalive(fd);
@@ -115,7 +117,12 @@ pub(super) async fn carry(
         () = flow.client_gone(Some(fd)) => true,
         () = flow.cut() => false,
     };
-    drop(host);
+    // The guest closed for good and forgot the flow, and a slow client did not
+    // take each byte: a close now loses them when the client sends something.
+    match !handed && client.has_all() {
+        true => tail::keep(tails, host),
+        false => drop(host),
+    }
     if handed && arrived(stream, flow, linger).await {
         inner.0 = None;
     }

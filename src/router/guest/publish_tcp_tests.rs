@@ -209,6 +209,35 @@ async fn a_slow_guest_gets_each_byte_of_a_client_that_is_gone() {
     }
 }
 
+/// The guest answers, closes and forgets the flow, and the client reads later:
+/// it gets each byte, then a clean end, also when it sends something before.
+#[tokio::test]
+async fn a_slow_client_gets_each_byte_of_a_guest_that_closed() {
+    crate::test_host::need_loopback!();
+    const BYTES: usize = 300_000;
+    let (bench, port) = published(GUEST, Some(SHORT));
+    let stack = kernel();
+    let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
+    let _wire = bench.attach(&stack);
+    let mut client = client(port).await;
+    let mut served = within(5, "the service", service.accept()).await.unwrap();
+    let sent: Vec<u8> = (0..BYTES).map(|n| (n % 251) as u8).collect();
+    within(10, "the answer", served.write_all(&sent))
+        .await
+        .unwrap();
+    drop(served);
+    until(&bench, (0, 0)).await;
+    client.write_all(b"one").await.unwrap();
+    ms(300).await;
+    let mut got = Vec::new();
+    let read = within(10, "the bytes", client.read_to_end(&mut got)).await;
+    assert!(
+        read.is_ok() && got == sent,
+        "{} of {BYTES} bytes, {read:?}",
+        got.len()
+    );
+}
+
 /// A client leaves a download. The guest that goes on to send gets a reset
 /// soon: the router does not take its bytes for the linger of the stack.
 #[tokio::test]
