@@ -464,3 +464,17 @@ impl std::io::Write for Sink {
         Ok(())
     }
 }
+
+/// T-969: the stack of a guest keeps no event. Nobody reads them, and each one
+/// that waits for a reader costs memory for the life of the router.
+#[tokio::test]
+async fn the_stack_of_a_guest_keeps_no_event() {
+    let config = crate::router::parse(&text("unix:/x", "10.66.0.0/24", "a", "")).unwrap();
+    let router = crate::router::Router::plan(&config).unwrap();
+    let policy = Arc::new(super::policy::Policy::none());
+    let mut pump = super::pump::Pump::new(router.guests[0].clone(), policy).unwrap();
+    assert!(
+        pump.stack.take_events().is_none(),
+        "the receiver of the events is still in the stack"
+    );
+}

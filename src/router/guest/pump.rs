@@ -89,7 +89,7 @@ impl Pump {
                 .unwrap_or(super::default_tcp_buffer(guest.mtu)),
             ..config
         };
-        let stack = NetStack::over_link(config);
+        let stack = crate::vnet::stack::without_events(NetStack::over_link(config));
         Ok(Pump {
             link_in: stack.link_in(),
             link_out: stack.link_out(),

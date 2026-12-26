@@ -970,3 +970,4 @@ M8 Overlays, M9 Later.
 | [T-966](services.md) | P2 | M | M6 | measurement | open | relay --seal: the node uses 1.1 cores at 5.2 MB/s |
 | [T-967](services.md) | P3 | S | M6 | defect | open | relay node --seal: the refusal of a session past the limit has the exit code of a refused key |
 | [T-968](services.md) | P3 | S | M6 | defect | open | warp tun --default-route: a front door that no record named at the start goes into the tunnel |
+| [T-969](services.md) | P1 | S | M6 | defect | partial | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |

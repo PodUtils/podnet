@@ -9763,3 +9763,34 @@ door has no route outside the TUN. The default routes capture it when they come 
 ```sh
 cargo test --test warp_tun -- --ignored
 ```
+
+# T-969: podnet route: the memory grows with each connection, because the stack keeps events that nobody reads
+
+**Source:** a measurement for T-961, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+Each connection through a guest wire leaves about 175 bytes for the life of the router. A stack of `pod-netstack` sends
+two events for a connection and one for each UDP datagram to a channel with no limit, and nobody reads it.
+
+## Premise
+
+- Measured: 40,000 short connections and 75 s of rest, three times: 10.4, 17.1 and 23.8 MiB of private memory after each
+  rest (start: 3.3 MiB).
+- Read: `NetStack::new` keeps the receiver until `take_events`, which no code of podnet calls.
+
+## Approach
+
+1. podnet drops the receiver of each stack that it makes (guests, `wg:`, `net proxy`).
+2. The stack of a WARP network is inside `pod-warp`: the repair comes with the next tag of podcrates (T-137).
+
+## Prove
+
+```sh
+cargo test --lib the_stack_of_a_guest_keeps_no_event
+```

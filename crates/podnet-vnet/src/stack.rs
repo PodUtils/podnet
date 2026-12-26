@@ -24,6 +24,15 @@ use crate::device::LinkDevice;
 pub use pod_netstack::stack::UdpDatagrams as VnetDatagrams;
 pub use pod_netstack::stack::*;
 
+/// `stack` with no reader of its events. A [`NetStack`] of podcrates `v0.97.0`
+/// keeps each event (two for a connection, one for a datagram) until somebody
+/// reads it, so the memory of a stack that lives for days grows with no
+/// limit. With its receiver gone, the stack drops each event at once.
+pub fn without_events(mut stack: NetStack) -> NetStack {
+    drop(stack.take_events());
+    stack
+}
+
 fn from_smoltcp(ip: IpAddress) -> IpAddr {
     IpAddr::from(ip)
 }

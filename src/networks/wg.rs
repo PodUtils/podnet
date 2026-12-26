@@ -343,7 +343,7 @@ pub(super) async fn up(
     } else {
         IpAddr::V6(stack_config.local_v6)
     };
-    let stack = NetStack::over_link(stack_config);
+    let stack = crate::vnet::stack::without_events(NetStack::over_link(stack_config));
     let state: Shared = Arc::new(Mutex::new(tunnel));
     let dead = Arc::new(AtomicBool::new(false));
     let tasks = tasks(&stack, &sock, &state, &dead);

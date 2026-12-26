@@ -48,11 +48,11 @@ pub(crate) async fn net_proxy(args: ProxyArgs) -> Result<()> {
     let names = Arc::new(names);
     let mut _link = None;
     let net = match &args.switch {
-        None => Arc::new(podnet::vnet::NetStack::loopback_with(
-            podnet::vnet::StackConfig {
+        None => Arc::new(podnet::vnet::stack::without_events(
+            podnet::vnet::NetStack::loopback_with(podnet::vnet::StackConfig {
                 gateway_service: Some(names.clone()),
                 ..defaults
-            },
+            }),
         )),
         Some(switch) => {
             let address = args
@@ -64,7 +64,9 @@ pub(crate) async fn net_proxy(args: ProxyArgs) -> Result<()> {
                 gateway_service: Some(names.clone()),
                 ..defaults
             };
-            let net = Arc::new(podnet::vnet::NetStack::over_link(config));
+            let net = Arc::new(podnet::vnet::stack::without_events(
+                podnet::vnet::NetStack::over_link(config),
+            ));
             let faults = podnet::vnet::switch::Faults {
                 drop: args.drop,
                 duplicate: args.duplicate,
