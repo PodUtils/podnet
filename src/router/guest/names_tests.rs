@@ -54,6 +54,20 @@ impl Open {
         all
     }
 
+    /// The place of the first new name that gets an address before the mark. A
+    /// slow disk ([`FIRST_MARK`]) sends the names before it to the last part.
+    fn next_kept(&mut self, name: &str) -> u32 {
+        for n in 0..10 {
+            let ip = self.dns.address_for(&format!("{n}.{name}")).unwrap();
+            let index = index_of(ip).unwrap();
+            if index < KEPT {
+                return index;
+            }
+            self.wait();
+        }
+        panic!("each name got an address of the last part");
+    }
+
     fn wait(&self) {
         let end = Instant::now() + Duration::from_secs(20);
         while !self.closer.done() {
@@ -124,10 +138,11 @@ fn a_name_keeps_its_address_over_a_restart() {
         next.close();
     }
     let mut next = Open::at(state.path(), &vm());
-    let new = next.dns.address_for("new.example").unwrap();
+    let kept = old.keys().filter_map(|ip| index_of(*ip));
+    let end = kept.filter(|index| *index < KEPT).max().unwrap() + 1;
     assert_eq!(
-        index_of(new),
-        Some(FIRST + 1000),
+        next.next_kept("new.example"),
+        end,
         "no gap after a clean end"
     );
     // Names that come faster than the disk keep their addresses too.
@@ -477,11 +492,11 @@ fn a_new_table_leaves_the_addresses_of_a_router_with_none() {
 fn a_kill_takes_at_most_one_block() {
     let mut state = tempfile::tempdir().unwrap();
     let mut open = Open::at(state.path(), &vm());
-    open.give(names(0, 1));
+    assert_eq!(open.next_kept("first.example"), FIRST);
     open.wait();
     let new = |state: &Path, name: &str| {
         let mut open = Open::at(state, &vm());
-        let index = index_of(open.dns.address_for(name).unwrap()).unwrap();
+        let index = open.next_kept(name);
         open.wait();
         index
     };
