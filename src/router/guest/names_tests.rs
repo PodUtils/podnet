@@ -54,8 +54,11 @@ impl Open {
         all
     }
 
-    /// The place of the first new name that gets an address before the mark. A
-    /// slow disk ([`FIRST_MARK`]) sends the names before it to the last part.
+    /// The place of the first new name that gets an address before the mark.
+    /// Both parts of the pool are right for a new name: when the disk needs
+    /// longer than [`FIRST_MARK`], the name gets an address of the last part
+    /// and keeps it. So a test must not expect an exact place for the first
+    /// name of a run.
     fn next_kept(&mut self, name: &str) -> u32 {
         for n in 0..10 {
             let ip = self.dns.address_for(&format!("{n}.{name}")).unwrap();
