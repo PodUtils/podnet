@@ -11294,7 +11294,7 @@ cargo test --lib router::guest::alive
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11313,6 +11313,14 @@ cargo test --lib router::guest::alive
 ```sh
 cargo test -p podnet-netns --lib frontdoor
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `early_reply_cuts_the_round_trips` has an upstream that reads the parts of one round trip before it answers them. A slow
+  host does not change the count.
+- Control: with the option off in the second row, the test fails. With 40 busy programs beside it, 20 of 20 runs passed.
 
 # T-1008: podnet route: a slow download from a published port loses its last bytes when the client closed its side first
 

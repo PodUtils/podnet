@@ -1008,7 +1008,7 @@ M8 Overlays, M9 Later.
 | [T-1004](services.md) | P3 | S | M6 | defect | done | podnet route: small faults of the checks of an optional proxy, and of the dry run |
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
 | [T-1006](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
-| [T-1007](services.md) | P3 | S | M7 | defect | open | pods: a test of the early reply compares two times of the clock |
+| [T-1007](services.md) | P3 | S | M7 | defect | done | pods: a test of the early reply compares two times of the clock |
 | [T-1008](services.md) | P2 | S | M6 | defect | open | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
 | [T-1009](services.md) | P3 | S | M6 | defect | open | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
 | [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |

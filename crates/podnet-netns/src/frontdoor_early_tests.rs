@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 use super::*;
 
@@ -76,48 +75,6 @@ async fn serve(stream: &mut tokio::net::TcpStream, b: Behaviour) -> std::io::Res
     Ok(())
 }
 
-/// A TCP forwarder that delays each direction by `delay` and keeps the
-/// order and the pace of the chunks (a link of high latency).
-async fn delayed(to: u16, delay: Duration) -> u16 {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        while let Ok((near, _)) = listener.accept().await {
-            let Ok(far) = tokio::net::TcpStream::connect(("127.0.0.1", to)).await else {
-                continue;
-            };
-            let (near_read, near_write) = near.into_split();
-            let (far_read, far_write) = far.into_split();
-            tokio::spawn(pipe(near_read, far_write, delay));
-            tokio::spawn(pipe(far_read, near_write, delay));
-        }
-    });
-    port
-}
-
-async fn pipe(mut from: OwnedReadHalf, mut to: OwnedWriteHalf, delay: Duration) {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(Instant, Vec<u8>)>();
-    tokio::spawn(async move {
-        while let Some((at, data)) = rx.recv().await {
-            tokio::time::sleep_until(at).await;
-            if to.write_all(&data).await.is_err() {
-                return;
-            }
-        }
-        let _ = to.shutdown().await;
-    });
-    let mut buf = vec![0u8; 16 * 1024];
-    while let Ok(n) = from.read(&mut buf).await {
-        if n == 0
-            || tx
-                .send((Instant::now() + delay, buf[..n].to_vec()))
-                .is_err()
-        {
-            return;
-        }
-    }
-}
-
 fn door(port: u16, early: bool, user: Option<&str>) -> Arc<Door> {
     let spec = match user {
         Some(user) => format!("socks5://{user}:pw@127.0.0.1:{port}"),
@@ -144,59 +101,65 @@ async fn connect(door: &Arc<Door>) -> (tokio::io::DuplexStream, Vec<u8>) {
     (client, reply)
 }
 
-/// The time from the request of the client to the first echoed byte.
-async fn first_echo(early: bool, delay: Duration) -> Duration {
-    let port = delayed(
-        upstream(Behaviour {
-            code: 0,
-            auth: false,
-        })
-        .await,
-        delay,
-    )
-    .await;
-    let door = door(port, early, None);
-    let (mut client, server) = tokio::io::duplex(1 << 16);
-    door.clone().spawn(server);
-    client.write_all(&[5, 1, 0]).await.unwrap();
-    let mut method = [0u8; 2];
-    client.read_exact(&mut method).await.unwrap();
-    let start = Instant::now();
-    let host = "echo.example";
-    let mut request = vec![5, 1, 0, 3, host.len() as u8];
-    request.extend_from_slice(host.as_bytes());
-    request.extend_from_slice(&80u16.to_be_bytes());
-    client.write_all(&request).await.unwrap();
-    let mut reply = [0u8; 10];
-    client.read_exact(&mut reply).await.unwrap();
-    assert_eq!(reply[1], 0);
-    client.write_all(b"ping").await.unwrap();
-    let mut echo = [0u8; 4];
-    client.read_exact(&mut echo).await.unwrap();
-    assert_eq!(&echo, b"ping");
-    start.elapsed()
+/// The parts that an upstream reads: the greeting, the request and the first
+/// bytes of the client.
+const PARTS: [usize; 3] = [3, 4 + 1 + "echo.example".len() + 2, 4];
+
+/// An upstream that answers in `turns.len()` round trips: it reads the parts of
+/// one turn, sees that no more byte comes, and answers them all. The task gives
+/// the turn in which a byte came too early.
+async fn in_turns(turns: &'static [usize]) -> (u16, tokio::task::JoinHandle<Option<usize>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let answers: [&[u8]; 3] = [&[5, 0], &[5, 0, 0, 1, 0, 0, 0, 0, 0, 0], b"ping"];
+        let (mut part, mut early) = (0, None);
+        for (turn, count) in turns.iter().enumerate() {
+            let range = part..part + count;
+            let mut got = vec![0u8; PARTS[range.clone()].iter().sum()];
+            stream.read_exact(&mut got).await.unwrap();
+            if part + count < PARTS.len() {
+                let mut next = [0u8];
+                let more = stream.peek(&mut next);
+                if tokio::time::timeout(Duration::from_millis(100), more)
+                    .await
+                    .is_ok()
+                {
+                    early = early.or(Some(turn));
+                }
+            }
+            for answer in &answers[range] {
+                stream.write_all(answer).await.unwrap();
+            }
+            part += count;
+        }
+        early
+    });
+    (port, task)
 }
 
-/// With a link of delay D in each direction, a flow without the option needs
-/// the method reply and the reply of the request before the client sends
-/// its first byte: 3 round trips to the first echo. With the option, the
-/// client sends at once behind the request: 1 round trip.
+/// A flow without the option needs the method reply and the reply of the
+/// request before the client sends its first byte: 3 round trips to the first
+/// echo. With the option, the client sends at once behind the request, and the
+/// upstream has each part before its first answer: 1 round trip.
 #[tokio::test]
 async fn early_reply_cuts_the_round_trips() {
     pod_testkit::need_loopback!();
-    let delay = Duration::from_millis(100);
-    // A busy host makes a time longer, never shorter: the shortest one counts.
-    let (mut off, mut on) = (Duration::MAX, Duration::MAX);
-    for _ in 0..3 {
-        off = off.min(first_echo(false, delay).await);
-        on = on.min(first_echo(true, delay).await);
+    for (early, turns) in [(false, &[1usize, 1, 1][..]), (true, &[3])] {
+        let (port, upstream) = in_turns(turns).await;
+        let flow = async {
+            let (mut client, reply) = connect(&door(port, early, None)).await;
+            assert_eq!(reply[1], 0);
+            client.write_all(b"ping").await.unwrap();
+            let mut echo = [0u8; 4];
+            client.read_exact(&mut echo).await.unwrap();
+            assert_eq!(&echo, b"ping");
+            upstream.await.unwrap()
+        };
+        let too_early = tokio::time::timeout(Duration::from_secs(20), flow).await;
+        assert_eq!(too_early, Ok(None), "early {early}");
     }
-    // About 6 D against 2 D; the margin is for a slow host.
-    assert!(
-        off.as_secs_f64() > 2.0 * on.as_secs_f64(),
-        "off {off:?}, on {on:?}"
-    );
-    assert!(on >= delay * 2 - Duration::from_millis(20), "on {on:?}");
 }
 
 /// An upstream that refuses with code 5: with the option off, the client
