@@ -9723,6 +9723,8 @@ cores.
   sealed node in ms for each MB, musl then mimalloc: a guest 120 and 24 (the node sends), 77 and 18 (it receives); a
   plain host 32 and 14, 28 and 16. The cause is the allocator: 154 `mmap` and 1900 page faults for each MB. The cipher
   takes 1.4 ms, TLS 0.5 ms and the copies 3.2 ms. The memory of the process was not measured.
+- The release binary of `v0.4.0-beta.29` (musl's own allocator) against mimalloc on a guest, in the same way: 102 and 21
+  with `--seal` (the node sends), 75 and 23 (it receives); 68 and 16, 74 and 23 with `--resume`.
 
 ## Approach
 
@@ -10393,4 +10395,154 @@ cargo test --test detach
 
 ```sh
 cargo test --test error_words
+```
+
+# T-989: podnet route: small growths of a router that runs for months
+
+**Source:** an audit of memory that only grows, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Three things grow with no limit. A guest that `remove-guest` ended leaves 3 files in `state_dir/names.d`. Each parse
+of a network with a password adds its secrets to the list of hidden words again. The switch of the virtual networks
+keeps one entry for each source address of a peer.
+
+## Premise
+
+- Audit with a debug build of the release branch: 900 files after 300 guests, memory level. The other two were read,
+  not run: `hide` in `crates/podnet-core/src/report.rs`, called by `src/networks.rs`, about 170 bytes for each try of
+  a network that is down; `owners` in `crates/podnet-vnet/src/switch.rs`.
+
+## Approach
+
+1. Remove the files of a guest that did not return for a time, and say the time. Add no hidden word two times. Give
+   `owners` a limit.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+# T-990: wg: and other networks inside podnet: a flow whose far side vanished does not end
+
+**Source:** an audit of memory that only grows, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The TCP flows of a `wg:` network have no keepalive and no time limit (`src/networks/wg.rs`). When the peer dies, they
+stay. The sockets of podnet to a far side have no keepalive either. It is the fault of T-971 on the other end.
+
+## Premise
+
+- Audit with a debug build of the release branch. Read, not run. The stack of WARP has a limit of 60 s and a keepalive
+  of 20 s.
+
+## Approach
+
+1. Use the values of T-971 for the stacks and for the sockets that podnet opens.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+# T-991: podnet pod: datagrams to a slow proxy wait in a queue with no limit
+
+**Source:** an audit of memory that only grows, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With the seccomp backend, a program that sends UDP faster than the proxy takes it fills the memory
+(`crates/podnet-netns/src/udp.rs`). The file of `--flow-log` is never cut: about 170 to 350 MB a day at 10 connections
+a second.
+
+## Premise
+
+- Audit with a debug build of the release branch. Read, not run.
+
+## Approach
+
+1. Give the queue a limit and drop as a network does. Document the size of the flow log, or cut it as the log of a
+   detached instance.
+
+## Prove
+
+```sh
+cargo test --test pod_seccomp
+```
+
+# T-992: The egress policy of the process does not see the target of a flow that goes through the relay
+
+**Source:** the work on T-963 and T-965, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+With `PODNET_POLICY`, `forward --network relay` asks the policy for the relay, not for the target behind it. A rule
+that refuses a host does not refuse it on this way. A user of a policy does not expect that.
+
+## Premise
+
+- Release branch. Read in `src/dialers/relay.rs`, before and after T-965; not run. Flows of a guest have their own
+  checks and are not concerned.
+
+## Approach
+
+1. Make one table: each network (`relay`, `proxy`, `hop`, `peer`, `warp`, `wg`, `turn`) and what the policy sees, the
+   way and the target. Run each row. Then ask the policy for the target too, or say in `docs/host-runtime.md` which
+   ways it does not cover.
+
+## Prove
+
+```sh
+cargo test --test forward
+```
+
+# T-993: Four tests of the life of route fail at times on a loaded host
+
+**Source:** the work on T-963 and T-965, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`each_doubt_is_busy`, two tests of `route_life` and one of `route_life_more` failed one time each on a guest with much
+load.
+
+## Premise
+
+- Release branch. Each one passed alone, and all passed in the full run of the release branch.
+
+## Approach
+
+1. Find the time limit in each one. Wait for the state, not for a time.
+
+## Prove
+
+```sh
+cargo test --test route_life
 ```
