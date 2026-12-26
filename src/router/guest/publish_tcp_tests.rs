@@ -249,7 +249,9 @@ async fn a_download_that_the_client_left_ends_at_once() {
         linger: Duration::from_secs(60),
         ..SHORT
     };
-    for resets in [false, true] {
+    // The client closes with bytes that it did not read, resets, or ends its side
+    // before: then the copy has its end, and only the bytes of the guest count.
+    for (ends, resets) in [(false, false), (false, true), (true, true)] {
         let (bench, port) = published(GUEST, Some(limits));
         let stack = kernel();
         let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
@@ -264,6 +266,10 @@ async fn a_download_that_the_client_left_ends_at_once() {
         within(5, "some bytes", client.read_exact(&mut some))
             .await
             .unwrap();
+        if ends {
+            client.shutdown().await.unwrap();
+            ms(300).await;
+        }
         match resets {
             true => reset(client),
             false => drop(client),
