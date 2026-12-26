@@ -343,7 +343,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- `podnet forward` maps `-L LISTEN=HOST:PORT` and takes `--network SPEC` (`src/cli/cmd/forward.rs:26`). The registry has no peer kind (`src/networks.rs:71`).
+- `podnet forward` maps `-L LISTEN=HOST:PORT` and takes `--network SPEC` (`src/cli/cmd/forward.rs:26`). The registry has no peer kind (`src/networks.rs:72`).
 - `Addressing::Peer` exists (`crates/podnet-core/src/network.rs:65`): the host of the target names a peer and the port is 0.
 - T-099 covers `podnet forward` for the networks of the registry. It does not cover a peer target.
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
@@ -400,7 +400,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- The router has a control socket: `src/router/control.rs:355` (`peer_allowed`), `:386` (`peer_cred`) and `:426` (it answers "HTTP/1.0" with JSON bodies).
+- The router has a control socket: `src/router/control.rs:359` (`peer_allowed`), `:392` (`peer_cred`) and `:457` (it answers "HTTP/1.0" with JSON bodies).
 - The socket is bound with `bind_private` (`crates/podnet-netns/src/listen.rs:114`).
 - The issue marks this row "partial" for these parts. No link socket exists.
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
@@ -456,7 +456,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- The dial side exists: `src/dialers/direct.rs` and the egress registry (`src/networks.rs:71`). The accept side, the peer handshake and the wrapper are absent.
+- The dial side exists: `src/dialers/direct.rs` and the egress registry (`src/networks.rs:72`). The accept side, the peer handshake and the wrapper are absent.
 - `pod-tls` makes only the verifier of the web PKI. A caller brings its own configuration with `Trust::caller`. Its module `mutual` pins the SHA-256 of a P-256 SubjectPublicKeyInfo, not an Ed25519 identity (`PodUtils/podcrates:crates/pod-tls/src/mutual.rs`).
 - On the test host, TCP loopback and IPv6 loopback are denied with `EACCES` 13 (measured by the issue on 2026-11-12). UDP loopback and `AF_UNIX` are allowed. The helpers of `tests/test_host/mod.rs` skip a test on such a host.
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
@@ -813,7 +813,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- `bind_private` and `bind_claimed` in `crates/podnet-netns/src/listen.rs:114` and `:388` bind at mode 0600, refuse a regular file and replace a stale socket. The peer check exists in `src/router/control.rs:386`.
+- `bind_private` and `bind_claimed` in `crates/podnet-netns/src/listen.rs:114` and `:388` bind at mode 0600, refuse a regular file and replace a stale socket. The peer check exists in `src/router/control.rs:392`.
 - `AF_UNIX` is allowed on the test host (measured by the issue). The CI jobs `restricted-host` and `no-loopback` exist (`scripts/restricted-host.sh`, `.github/workflows/ci.yml`).
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
 
@@ -2939,7 +2939,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- `bug-report` and `report::mask` exist: `crates/podnet-core/src/report.rs:129` (`mask`) and `:81` (`clean`), `src/bug_report.rs`. The flag `--include-link` does not exist.
+- `bug-report` and `report::mask` exist: `crates/podnet-core/src/report.rs:148` (`mask`) and `:100` (`clean`), `src/bug_report.rs`. The flag `--include-link` does not exist.
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
 
 ## Approach

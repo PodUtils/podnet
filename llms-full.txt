@@ -21188,7 +21188,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   the selected shape as an HTTP/3 endpoint on the loopback; `warp status` and `doctor` report the selection. The
   MASQUE client keeps the shape of `pod-warp`.
 * `warp status` prints `h3          h3-shape=SHAPE congestion=PROFILE control-stream=yes|no settings=yes|no`, and
-  the JSON document has the same facts under `h3`, with `cid_rotation`. The status names two states apart (QUIC-5):
+  the JSON document has the same facts under `h3`, with `cid_rotation`. SHAPE is the name that you gave, and the two words
+  say what a server of that shape sends (`no` for `NAME-no-control`). The status names two states apart (QUIC-5):
   `state       enrolment failed: ...` when the provider refuses or does not answer (exit 77 for a refusal, 69 for a
   limit or no answer, 78 for a configuration; JSON `"state": "enrolment failed"`, `"failure_kind": "enrolment"`), and
   `state       transport failed: ...` when the data path of a running `warp up` does not answer (exit 69; JSON
@@ -21421,8 +21422,10 @@ podnet warp up --tun --allow-in tcp:22                   # the same flag
 * The firewall is in podnet, before the kernel gets the packet. It needs no nftables, and it also covers the ports
   that Docker publishes. It does not cover the other interfaces of the host.
 * The line `podnet: inbound` at the start says what is open. The ready document has `allow_in` (an empty list: closed)
-  and `refused` (the count of the refused packets, written again each 5 s). `podnet warp status` shows both for
-  `podnet warp up --tun`. The log names the last refused port and its source, one line in 5 minutes at most.
+  and `refused` (the count of the refused packets, written again each 5 s). `refused_by` counts them by kind: `tcp`, `udp`
+  and `ping` are new flows; `late` is a TCP packet or an answer to an echo that no flow of this host waits for; `icmp` is an
+  error or another ICMP message (a router of the tunnel can send one); `other`, `malformed` and `fragment` are the rest.
+  `podnet warp status` shows them for `podnet warp up --tun`. The log names the last refused port and its source, one line in 5 minutes at most.
 * A refused packet gets no answer: the other device waits until its own time limit.
 * An answer passes while its flow lives: TCP 24 h after the last packet, 130 s with no answer, 60 s after both ends
   closed, 10 s after a reset; UDP and other protocols 300 s, or 60 s with no answer. A later packet of the host makes
@@ -21702,7 +21705,9 @@ podnet pod -x socks5://127.0.0.1:1080 \
 ## Audit
 
 * `--flow-log FILE` appends one JSON line to FILE for each decision (time, target, rule or default, chain,
-  verdict) and one at the close of each relayed TCP flow (`bytes_out`, `bytes_in`).
+  verdict) and one at the close of each relayed TCP flow (`bytes_out`, `bytes_in`). podnet never cuts the file. A line has
+  about 200 to 400 bytes: 10 connections a second write 170 to 350 MB a day. Rotate it with `copytruncate` of
+  `logrotate`, or start the pod again with a new file.
 * `--learn FILE` writes each destination of the run to FILE, one `PROTO TARGET` line each. A flow that a
   rule refuses goes through the `-x` chain.
 * `--fail-on-violation FILE` refuses each destination that is not in FILE (a file of `--learn`). A learned
@@ -22514,8 +22519,8 @@ doors:
 
 * The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
   except `[]` and `{}`). A file that is missing or cannot be read, an unknown key, a bad value and a network spec
-  that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the key
-  or the line. The check comes before a network comes up and before a door opens.
+  that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the path of
+  the key (`doors[2].via`) or the line. The check comes before a network comes up and before a door opens.
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.
 * `networks` maps a name to a network spec (see [egress.md](egress.md)): `direct`, a proxy URL, `relay`,
   `tailscale:/PATH`, `netbird:[PORT]`, `wg:FILE`, `turn://HOST[:PORT]` (UDP, and TCP over RFC 6062; the account of each network in its own variables,
@@ -22625,7 +22630,9 @@ guests:
 * A proxy network (`http://`, `https://`, `socks5h://`, `socks5://`) has no session that opens. It is up only after the
   proxy gave an answer to this connect; until then its state is `starting`, and each new flow takes the fallback, also
   the first one (a proxy that lives answers in the time of one connect). With `health.egress`, the first connect goes to
-  the echo endpoint.
+  the echo endpoint. `process` is such a network when the process has a proxy for the target of the connect (`--proxy`,
+  `HTTPS_PROXY`, `ALL_PROXY`, a tool file, and `NO_PROXY`). While it is `down`, each new flow takes the fallback, also
+  one to a target of `NO_PROXY`.
   * `up`: a connection, and a refusal of the target by a 4xx (SOCKS5: not allowed), because the rules of a proxy can
     let only some nets go. A 400 and a 404 count as alive too: a web server that is no proxy can give them.
   * `down`, with the reason in `--status`: no connection to the proxy, its name does not resolve, no answer in 5 s, a
@@ -22634,7 +22641,7 @@ guests:
     with each try, and a proxy can lock an account for that.
   * Another answer (502, 504, 408, 429, another SOCKS5 error) can come from the target: the proxy is up. A time limit is
     no answer, also the one of a DNS query with `resolvers`. With a `health`
-    section these answers count as misses at once, else only after a check passed.
+    section these answers count as misses at once, else only after a check passed. The first connect is such a check.
   * A private proxy that does not reach `cloudflare.com:443` can answer 503, close the connection or be silent. Then it
     is `down`, and the reason says it: give `health.target` a target that it reaches, or set `probe: off` (then the
     proxy is up with no check).
@@ -22646,8 +22653,9 @@ guests:
   of a check.
 * A dial that has no answer for 2.5 s asks for a check, and so does a dial that a proxy network fails at once because
   the proxy gives no connection or answers with a 5xx, at most each 10 s. When the check has no
-  answer in 2 s too (4 s for a proxy network), or no session is open for 3 s, new flows take the fallback, and the
-  dials that wait end (a guest gets a RST). The state stays `up`, and `fallback_in_use` is true. The open flows stay.
+  answer in 2 s too (4 s for a proxy network, or 1 s more than its last good answer took), or no session is open for
+  3 s, new flows take the fallback, and so do the dials that wait, one time each (with `reject`, they end, and a guest
+  gets a RST). The state stays `up`, and `fallback_in_use` is true. The open flows stay.
   A check that passes gives new flows the network again at once.
 * Three failed checks in a row are a loss. A WARP network is lost at once when its session is closed and a new one
   fails, else after 12 s with no open session. A network that nobody uses can be out for 5 min before `--status` says
@@ -22725,7 +22733,7 @@ guests:
 | `tailscale` | A network or a group of the file: a stock Tailscale in the guest goes over it ("Tailscale in a guest" below). It needs `dns: fake`. A way that the file does not have, or a guest with no `dns: fake`, exits 78. |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
 | `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (65535 at MTU 1500, 262140 at 9000, 1048560 at 65520). The router takes the next size of 65535, 131070, 262140 and so on, each two times the one before; a value up to 65535 stays as it is. A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262140 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
-| `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
+| `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. The stack reserves two times `tcp_buffer` for each connection, and uses little of it. With `ulimit -v` or `RLIMIT_DATA`, a guest takes a smaller default of `tcp_buffer` and then fewer `flows`, so that all fits in half of the room that is left; one line says it. |
 | `egress` | `open` or `restricted`. Default: `restricted` when the guest has `allow_domains` or `allow_cidrs`, else `open`. A restricted guest reaches only the names of `allow_domains` and the nets of `allow_cidrs`; `open` with an allow list is an error. |
 | `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
 | `allow_domains` | A list of `NAME:PORT`. `*.NAME:PORT` or `.NAME:PORT` is each name under `NAME`; the port `*` is each port. |
@@ -22833,7 +22841,8 @@ guests:
   `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
-  `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.
+  `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire. `fake_names` is the
+  number of the names that have a fake address.
 * `--check` prints a line for each guest.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
@@ -22855,6 +22864,9 @@ it. The checks, in this order:
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
 
+The wire of a guest carries IPv4 only: `--check --to` with an IPv6 address prints `reject` for a guest, with the rule
+`guest:ipv4-only`.
+
 | Rule | Nets |
 | --- | --- |
 | `fixed:private` | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` |
@@ -22870,7 +22882,7 @@ With `state_dir`, the table of the fake addresses stays over a restart of the ro
 restart" below).
 
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
-for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`). The guest
+for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`) and no address was idle for 24 hours (below). The guest
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
@@ -23001,7 +23013,8 @@ guest	wire	rule	way	member	health	layer
 ### The fake addresses over a restart
 
 A guest can keep an address longer than the router runs. With `state_dir`, a name keeps its fake address over a restart
-of the router, and an address never goes to another name:
+of the router. An address goes to another name only at the end of the pool, and only after 24 hours with no query of its name and
+no flow to it (T-973):
 
 * `state_dir/names.d/KEY.names` has the names, and `KEY.mark` has the end of the addresses that the router can have
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
@@ -23022,8 +23035,15 @@ of the router, and an address never goes to another name:
   its address goes to no other name. When both files are damaged, nothing says which addresses were given: the table
   starts in the middle of the pool, with a warning.
 * The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
-  go to no other name. When the pool has no address left (122880 names), a new name gets SERVFAIL, with one warning, and the
-  names with an address go on. For a new table, stop the guest and give it another `name`.
+  go to no other name.
+* When the pool has no new address left (122880 names, 131072 with no `state_dir`), a new name gets the address that was idle
+  for the longest time. It must have had no query of its name, no new flow and no open flow for 24 hours; a start of the router
+  counts as a use of each address. With `state_dir`, the disk forgets the old name first. When no address is idle for that
+  time, a new name gets SERVFAIL, with one warning, and the names with an address go on. `fake_names` in `--status` and in the metrics is the number of
+  the names with an address; a warning comes when 80 % of the pool have a name. A program of the guest that holds an address for
+  more than 24 hours and does not use it can reach another name after that.
+* The table of a guest that did not start for 30 days goes when another guest of the same `state_dir` starts. A guest that
+  comes back after that has a new table.
 * One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
   router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an
   address of the last 16384, then one of the addresses after the mark, from the end. An address after the mark is not
@@ -23150,7 +23170,11 @@ A group of two members or more that are not links has these defaults:
   while another member is `up`. One member, or a group of links, keeps `weighted`.
 * With no `health` section, the router probes each member of such a group with the auto values: a TCP connect to
   `cloudflare.com:443` each second, 800 ms for each probe, `down_after` 3, `up_after` 2, a cooldown of 2 s and a
-  window of 8. `probe: off` stops the auto probe. With a `health` section, the router uses its values.
+  window of 8. The probe of a WARP member and of a chain (`TOP over BELOW`) also waits for the exit trace, so it has
+  5 s, and after it passed, four times its shortest time (800 ms to 5 s). `probe: off` stops the auto probe. With a
+  `health` section, the router uses its values.
+* `--status` names the cause of the last probe of a member that did not pass (`reason`; JSON: null after one that
+  passed).
 * A pin (`--select GROUP=MEMBER`) takes each new flow, as before.
 
 A change of health changes the member of new flows only. An open TCP flow and a UDP flow keep their member; a flow
@@ -23475,14 +23499,15 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `POST /route/add-guest` | the keys of a guest: `{"wire": "unix:/run/b2.sock", "name": "b2", "net": "10.66.0.0/24", "via": "egress"}` |
 | `POST /route/remove-guest` | `{"wire": "unix:/run/b2.sock"}` or `{"name": "b2"}` |
 
-A write answers with the status document of the new state. An error answers `{"error": TEXT}` with
+A write answers with the status document of the new state. The answer comes when the change is done: a new link of a
+network can need some seconds, 120 s at most. The change goes on when the caller leaves before. An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
 unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
 listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest, a group or an
 optional network uses; a rotate of an optional network that is not up),
 429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
-not bind, or the wire of the guest did not open; the router stays as it was) or 505 (a request that is
-not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
+not bind, or the wire of the guest did not open; the router stays as it was), 503 (the router starts or stops), 504 (no
+result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
 
 ## Kernel mode
 
@@ -24730,7 +24755,10 @@ or a container that kills each process of its run also ends it.
 
 * A second start with the same name and the same arguments prints the same
   document and starts nothing. Other arguments exit 69; `--replace` stops
-  the instance and starts the new one. `link listen` and `link connect`
+  the instance and starts the new one. When the instance runs another
+  version or another build of podnet (for example after `podnet update`), a
+  start with the same arguments says so in one line on stderr, and
+  `--replace` starts the new program. `link listen` and `link connect`
   exit 64 for a name that a live link instance holds, also with the same
   arguments ([link.md](link.md), "Names for live links").
 * Without `--name`, the name is the command and a hash of its arguments.
@@ -26556,7 +26584,7 @@ packet to the peer that owns the destination address, and it sends a packet
 for an unknown address to all other peers.
 
 * A source address is of the first peer that sends from it, until that peer
-  disconnects. The switch drops a packet of another peer with that source
+  disconnects. A peer has 4096 addresses at most. The switch drops a packet of another peer with that source
   address, and counts it.
 * A unix listener takes the same user only (`SO_PEERCRED`).
 * A TCP listener needs a shared token. Set `PODNET_SWITCH_TOKEN`, or give
@@ -27097,6 +27125,15 @@ give the step of a failed connect: podnet made no connection.
 configuration whose `egress` object is the policy. The process installs the
 policy before the first dial. A file that cannot be read or parsed exits 78.
 
+The policy decides for the target of a flow and for the far end of the way
+(T-992). A flow through a network (`--network`, a network of `podnet route`:
+`relay`, a proxy, `wg:`, `turn://`, `warp` and the others) asks it for the
+target first, and the connection to the relay, the proxy or the server asks it
+for that host. So a policy with the default `refuse` needs a rule for each of the
+two. A name is judged as a name: an address that the far end of the way
+resolves is not seen. `peer:` has no target. A command of `podnet warp` does not
+ask it for a target.
+
 With neither variable set, no policy is installed and `policy::permit`
 allows every destination: the default is allow-all, not refuse. The broker
 is active only when a policy is installed. Set one in a deployment that
@@ -27438,7 +27475,7 @@ A detached parent (`--detach`) exits with the code of its child.
 | config | 78 | invalid, unsupported | the file, a key, a spec, or a feature that this build does not hold |
 | wire | 69, 64 | in-use, refused, not-a-socket | a socket at the path that another process has, or can have (69), a pump that did not start (69), a file of another kind at the path (64) |
 | control | 69, 64 | in-use, refused, not-a-socket | a socket at the path that another process has, or can have (69), a file of another kind at the path (64) |
-| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a file of another kind at the path (64) |
+| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a TCP door on a loopback that no client reaches (69), a file of another kind at the path (64) |
 | publish | 69 | in-use, refused | a published listener that cannot bind |
 | network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69). A network of the key `optional` that does not come up does not end the start |
 | kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |

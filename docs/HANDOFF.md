@@ -23,9 +23,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
    (`docs/maintenance.md`, Release), and the hand-off to the consumers.
 2. `v0.4.0-beta.31`: take podcrates `v0.98.1` (the rest of T-969, the WARP stack, and T-1008) and `v0.99.0` (one allocator, a faster
    guest path) by T-137; merge `local-pair`.
-3. T-970, T-973 and the findings of the QA pass of `v0.4.0-beta.30` (T-976 to T-985, T-987, T-988), then T-972, T-989 to
-   T-992, T-995 to T-997, T-1002 to T-1009 and T-1011 to T-1017. Many of them are done on the local branches `local-31` and
-   `local-qa31`: merge them first.
+3. The last findings of the QA pass of `v0.4.0-beta.30` (T-977, T-980), then T-1008 (measure it with the take), T-1009,
+   T-1011 and T-1013 to T-1017.
 4. The network between machines (T-959) with `podssh net`; the restart of `podnet route` in place (T-960); the comparison
    against passt (T-961); the CPU of a sealed node after the change of the allocator (T-966).
 5. The P3 findings T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950 and T-952; T-888 to T-892, T-871, T-868, T-909,

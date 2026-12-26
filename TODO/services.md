@@ -5070,11 +5070,11 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 **What the documents promise**
 
-- `docs/router.md:294` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
+- `docs/router.md:297` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
-- `docs/router.md:212-213`: "The router drops a packet whose source is outside `net`, whose destination is in
+- `docs/router.md:215-216`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:447-448`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:454-455`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5082,7 +5082,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:447-448`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:454-455`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -5646,7 +5646,7 @@ exit 78
 
 - `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
   flows (1 to 16, default 1; ...)".
-- `docs/warp.md:539`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+- `docs/warp.md:625`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
 
 **What happened instead**
 
@@ -6002,7 +6002,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:796-798`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:815-817`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
@@ -6666,7 +6666,7 @@ exit 7
 **What the help and the document promise**
 
 - `podnet warp run --help`: "`-r, --rule <SPEC>` A podnet-netns rule, repeatable". It names no backend that does not take it.
-- `docs/warp.md:347-348`: "`--backend auto` takes it when this host can make the namespace (and no `-r` rule is given), else the pod". So `auto` avoids `netns-raw` when a rule exists. No text says what an explicit `--backend netns-raw` does with a rule.
+- `docs/warp.md:348-349`: "`--backend auto` takes it when this host can make the namespace (and no `-r` rule is given), else the pod". So `auto` avoids `netns-raw` when a rule exists. No text says what an explicit `--backend netns-raw` does with a rule.
 
 **What happened instead**
 
@@ -6873,7 +6873,7 @@ $ echo $?
 
 **What the document promises**
 
-`docs/warp.md:447` (`warp nc`): "An error of the far end exits 69."
+`docs/warp.md:448` (`warp nc`): "An error of the far end exits 69."
 
 **What happened instead**
 
@@ -8525,7 +8525,7 @@ As a user with no capability, `podnet warp tun --bind-dev nodev0` prints `podnet
 
 **What the document promises**
 
-`docs/warp.md:482`: "`--bind-dev DEV` binds each socket of the carrier to the device DEV (`SO_BINDTODEVICE`)."
+`docs/warp.md:483`: "`--bind-dev DEV` binds each socket of the carrier to the device DEV (`SO_BINDTODEVICE`)."
 
 **What happened instead**
 
@@ -11369,6 +11369,8 @@ take the last bytes in the 10 s after that, it can lose them, with a clean end: 
 - Read: smoltcp ends TIME-WAIT after 10 s with a reset of the socket, which clears the receive buffer
   (`vendor/smoltcp/src/socket/tcp.rs` of PodUtils/podcrates). The application then reads a clean end. Each stream of the stack
   whose application closed its write side first can meet it, also through WARP and `wg:` (not measured).
+- 2026-12-26: taken with podcrates `v0.98.1` (T-137). To be measured with the Linux guest.
+
 ## Approach
 
 1. podcrates repairs it in `pod-netstack`: a socket in TIME-WAIT keeps its bytes until the application read them. Take it with
@@ -11530,7 +11532,9 @@ cargo test --lib router::guest
   The stack looks at each other reset.
 - Tests: `a_number_counts_after_the_stack_acknowledged_it` (six orders of the packets of the guest and of a neighbour),
   `a_reset_needs_its_number_and_waits_for_the_last_byte` (the published ports), `a_reset_ends_a_half_closed_flow`.
-CONTROL
+- Control: a number that counts with no acknowledgement ends the flow at the reset of a neighbour (the first test fails). A
+  later FIN that replaces the number lets the stack drop the bytes (the first and the second test fail). When the stack gets
+  the reset, the three fail.
 - What stays: a false FIN between the real one and its acknowledgement hides the real one. The router sends that
   acknowledgement itself, some milliseconds later. Not run with a hostile host.
 
@@ -11619,6 +11623,11 @@ each byte. So they do not find a return of the fault.
 
 - Measured: 3 of 3 runs pass with the old rule, also with a correct checksum of the reset. With a Linux guest at an MTU of
   65520, the old rule cut 87 of 90 uploads.
+- Measured: with the old rule and a far side that reads 4 KB at a time, 6 of 6 runs pass too. The pump gives the reset to the
+  stack, with the number after the FIN. The stream then shows a clean end and no error, so the stack did not end the connection.
+  The checksums are not the cause: the stack of a guest wire does not check them (`Pump::new`).
+- `a_reset_needs_its_number_and_waits_for_the_last_byte`, `a_reset_ends_a_half_closed_flow` and
+  `a_number_counts_after_the_stack_acknowledged_it` find a return of the old rule: they look at what the stack gets.
 
 ## Approach
 

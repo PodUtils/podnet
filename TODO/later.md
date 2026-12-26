@@ -1819,7 +1819,7 @@ it to the origin and records a new exchange that names the first.
   and `tests`), so a decorator on it would see no traffic.
 - No capture and no request log exist in the tunnel path (a grep for `inspect`).
 - The socket: `claim_socket_path` (`crates/podnet-core/src/net.rs:26`), the check of the peer uid with
-  `SO_PEERCRED` (`crates/podnet-vnet/src/switch.rs:264-270`), and `instances::lookup_dir`
+  `SO_PEERCRED` (`crates/podnet-vnet/src/switch.rs:278-284`), and `instances::lookup_dir`
   (`crates/podnet-core/src/instances.rs:85`).
 - `src/proxy.rs` and `src/tunnel.rs` go to `pod-cloudflare` (T-052). Podnet does not develop a new feature
   in that code (`CLAUDE.md`, Order). Pod-cloudflare is not in `PodUtils/podcrates` yet. No issue and no
@@ -2557,7 +2557,7 @@ satellite link, a relay plan billed by the gigabyte).
 ## Premise
 
 - Read on 2026-11-16 at 1caa0be: `docs/router.md` says "The counters of a door start at 0 when it is added and go with
-  it when it is removed" (`docs/router.md:688`); `src/router/door_stats.rs` has counts and bytes, no limit.
+  it when it is removed" (`docs/router.md:703`); `src/router/door_stats.rs` has counts and bytes, no limit.
 
 ## Approach
 
@@ -2732,7 +2732,7 @@ alternates re-read takes effect without a restart."
 - `Relay::new` reads the alternates of the default host from the cache one time (`src/ws_relay.rs:214` says
   "let pool = pod_relay::pool::alternates(&ctx.cache, pod_relay::default_relay_host());"). The list stays in the
   `Relay` for the life of the value. The relay leg of WARP keeps one `Relay` for the process
-  (`src/warp/mod.rs:190` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
+  (`src/warp/mod.rs:195` says "get_or_init"). Thus a pool that `pod-relay` writes again during a run
   (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `spawn_pool_refresh`, after a mint) changes the next run only.
 - The rest of the row exists. `PodUtils/podcrates:crates/pod-relay/src/failures.rs` keeps a record of each host:
   a host that failed is tried last for 10 minutes (`WINDOW`), two short sessions in a row rest a host for 5 minutes
@@ -2800,7 +2800,7 @@ allowance cannot be used at all." The gate: "A per-deployment budget from config
   gives it `PODSSH_SESSION_BUDGET`. podnet gives `None`: `meter_for` calls `byte_budget(ctx, None)`.
 - The second consequence of the issue is not true at this commit: a relay with a smaller published cap gets a
   smaller budget, and a relay with a larger cap works with the constant budget (the session moves earlier).
-- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:204`). The HTTP/2 edge leg is in
+- podnet meters one leg itself: the relay leg of WARP (`src/warp/mod.rs:209`). The HTTP/2 edge leg is in
   `pod-cloudflare` (`edge_h2.rs`, `byte_budget(context, None)`): T-682.
 - Not measured: a run on a metered host with a low budget.
 

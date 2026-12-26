@@ -973,8 +973,8 @@ M8 Overlays, M9 Later.
 | [T-969](services.md) | P1 | S | M6 | defect | partial | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |
 | [T-970](services.md) | P2 | S | M6 | defect | done | podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s |
 | [T-971](services.md) | P1 | M | M6 | defect | done | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
-| [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
-| [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
+| [T-972](services.md) | P3 | S | M6 | defect | done | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
+| [T-973](services.md) | P2 | M | M6 | defect | done | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
 | [T-974](services.md) | P2 | M | M6 | defect | done | warp tun: in a network namespace it changes the DNS of the host |
 | [T-975](services.md) | P2 | S | M6 | defect | done | podnet route: an optional proxy that is dead from the start counts as up |
 | [T-976](services.md) | P3 | S | M6 | defect | done | podnet route: a door on a busy address gives reason=refused, not in-use |
@@ -990,15 +990,15 @@ M8 Overlays, M9 Later.
 | [T-986](services.md) | P2 | S | M6 | defect | done | podnet route: after the update from a version with no table, a fake address goes to another name |
 | [T-987](services.md) | P3 | S | M6 | defect | done | --detach --replace keeps the old program after an update of the binary |
 | [T-988](services.md) | P3 | S | M6 | defect | done | warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address |
-| [T-989](services.md) | P3 | M | M6 | defect | open | podnet route: small growths of a router that runs for months |
-| [T-990](services.md) | P3 | S | M6 | defect | open | wg: and other networks inside podnet: a flow whose far side vanished does not end |
-| [T-991](services.md) | P3 | S | M6 | defect | open | podnet pod: datagrams to a slow proxy wait in a queue with no limit |
-| [T-992](services.md) | P2 | M | M6 | defect | open | The egress policy of the process does not see the target of a flow that goes through the relay |
+| [T-989](services.md) | P3 | M | M6 | defect | done | podnet route: small growths of a router that runs for months |
+| [T-990](services.md) | P3 | S | M6 | defect | done | wg: and other networks inside podnet: a flow whose far side vanished does not end |
+| [T-991](services.md) | P3 | S | M6 | defect | done | podnet pod: datagrams to a slow proxy wait in a queue with no limit |
+| [T-992](services.md) | P2 | M | M6 | defect | done | The egress policy of the process does not see the target of a flow that goes through the relay |
 | [T-993](services.md) | P3 | S | M6 | defect | open | Four tests of the life of route fail at times on a loaded host |
 | [T-994](services.md) | P2 | S | M6 | defect | done | podnet route: a full table of UDP flows refuses each new flow for up to two minutes, and no number shows the open ones |
 | [T-995](services.md) | P3 | S | M6 | defect | done | podnet route: the flow that meets the loss of an optional network is refused, though no byte was sent |
-| [T-996](services.md) | P3 | S | M6 | defect | open | warp tun: the count of the refused packets grew on a host that nobody reached |
-| [T-997](services.md) | P3 | M | M6 | defect | open | podnet route: the router ends with an abort when the host limits its address space |
+| [T-996](services.md) | P3 | S | M6 | defect | done | warp tun: the count of the refused packets grew on a host that nobody reached |
+| [T-997](services.md) | P3 | M | M6 | defect | done | podnet route: the router ends with an abort when the host limits its address space |
 | [T-998](services.md) | P1 | S | M6 | defect | done | A hostile TCP peer can stop a stack of pod-netstack with one segment |
 | [T-999](services.md) | P2 | S | M6 | defect | done | podnet route: a request to a guest in two small writes waits 40 ms for an ACK |
 | [T-1000](services.md) | P3 | S | M6 | defect | done | The tests of the kept fake addresses fail when the disk needs more than 20 ms for the first mark |
