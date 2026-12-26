@@ -106,14 +106,23 @@ fn guest_guard_checks_each_resolved_address() {
 /// GitHub #805 and T-654 on a wire: the guest asks the fake-IP DNS for a name
 /// whose address the policy refuses; the flow gets a RST and no way dials.
 /// An allowed address is dialed as an IP literal on the `direct` network
-/// `a`; the network `b` (`socks5h://`) gets the name as it is.
+/// `a`; the network `b` (`socks5h://`) gets the name as it is. The network
+/// `relay` takes names of a door (T-965), and gets a checked address here.
 #[tokio::test]
 async fn guest_guard_on_the_wire_dials_only_a_checked_address() {
+    for spec in ["direct", "relay"] {
+        checked_on_the_wire(spec).await;
+    }
+}
+
+async fn checked_on_the_wire(spec: &str) {
     let text = "networks:\n  a: direct\n  b: socks5h://127.0.0.1:1\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: a\n    dns: fake\n    rules: RULES\n";
     let dir = tempfile::tempdir().unwrap();
     let rules = dir.path().join("g.rules");
     std::fs::write(&rules, "domain:far.test=b\n").unwrap();
-    let text = text.replace("RULES", &rules.display().to_string());
+    let text = text
+        .replace("RULES", &rules.display().to_string())
+        .replace("a: direct", &format!("a: {spec}"));
     let rig = Rig::new(&text, Fake::new("A"), Fake::new("B")).await;
     let policy = rig.router.live.guests.policy(0);
     // The name, the target that a way dials (`None`: refused), the way.

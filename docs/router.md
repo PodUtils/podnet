@@ -130,7 +130,8 @@ doors:
   dial of the member, and never with the resolver of this host. A, then AAAA, are asked over one
   connection; IPv4 addresses go first, and the flow tries up to 8 addresses. A name that the network
   cannot resolve is an error: there is no fallback to the host. A network whose far end resolves names
-  (a `socks5h://` proxy, `relay`) gets the name as it is, and needs no entry. A flow that has an address
+  (a `socks5h://` proxy) gets the name as it is, and needs no entry. `relay` gets the name of a flow of a door as
+  it is when it has no entry; with an entry, it gets the addresses that the entry gives. A flow that has an address
   needs no query.
 
 ## Optional networks
@@ -375,8 +376,8 @@ port 53 gets the answer of the router, from the address that the guest asked.
 
 A name goes to the network of the flow (T-654):
 
-* A network that resolves names on this host (`direct`, `relay`, `turn://`, `socks5://`, and `process` when the
-  target goes direct or through a `socks5://` proxy): the router resolves the name with the resolver chain of podnet
+* A network that resolves names on this host (`direct`, `turn://`, `socks5://`, and `process` when the
+  target goes direct or through a `socks5://` proxy), and `relay`: the router resolves the name with the resolver chain of podnet
   (the pins of `--resolve` apply) and checks each address as an IP literal of the guest: the nets of the guests
   (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback and the link-local nets).
   An IPv6 address that carries an IPv4 address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96` and

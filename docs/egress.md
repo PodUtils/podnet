@@ -11,7 +11,7 @@ one form for each command. The same specs are used by `--egress`, `podnet forwar
 | `direct` | `direct` | TCP and UDP from this host, with no proxy. | TCP, UDP |
 | `process` | `process` | The way of the process: the proxy of `--proxy` or `PODNET_PROXY`, else of `HTTPS_PROXY`, `https_proxy`, `ALL_PROXY` or `all_proxy` (with `NO_PROXY`), else of a tool file, else direct ([proxies.md](proxies.md)). Its label names the proxy and its source, with no credentials. `--egress process` is the default way. | TCP; UDP with no proxy |
 | proxy | `http://[USER:PASS@]HOST[:PORT]`, `socks5://...`, `socks5h://...`, `SCHEME+unix:/PATH`, `SCHEME://unix:/PATH`, `SCHEME+exec:COMMAND`, `unix:/PATH`, `HOST:PORT` | An HTTP CONNECT proxy or a SOCKS5 proxy. | TCP |
-| `relay` | `relay`, `relay:URL`, `relay:HOST` | The WebSocket relay (`PODNET_RELAY`, default `https://tcp.ssh.relay.ajam.dev`). IPv4 TCP only. | TCP |
+| `relay` | `relay`, `relay:URL`, `relay:HOST` | The WebSocket relay (`PODNET_RELAY`, default `https://tcp.ssh.relay.ajam.dev`). IPv4 TCP only. The name of a target goes to the relay, which resolves it. | TCP |
 | `tailscale` | `tailscale:/PATH/tailscaled.sock` | A tailnet, through the LocalAPI of `tailscaled` ([networks.md](networks.md)). | TCP |
 | `netbird` | `netbird`, `netbird:[PORT]` | The SOCKS5 listener of NetBird in netstack mode on `127.0.0.1:PORT` (default 1080). The target must be an IP address ([networks.md](networks.md)). | TCP |
 | `wg` | `wg:FILE` | A WireGuard peer of a wg-quick file, on a userspace stack. A name resolves at the `DNS` of the file, through the tunnel; with no `DNS` line, the target must be an IP address ([networks.md](networks.md)). | TCP, UDP |

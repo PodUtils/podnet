@@ -38,9 +38,27 @@ podnet forward -L unix:/run/db.sock=db.internal:5432 --run-for 3600
   A SOCKS5 or HTTP proxy network carries no UDP: the forward logs the refusal and ends the flow. `direct`
   and `wg:FILE` carry UDP. `turn://HOST[:PORT]` and `turns://HOST[:PORT]` carry UDP through an allocation on a
   TURN server, for a host that reaches only that server ([networks.md](networks.md)): the account is in
-  `PODNET_TURN_USER` and `PODNET_TURN_PASSWORD_FILE`, and a TCP forward over them is refused. A name in the target of a UDP forward resolves with the resolver of this host.
-  For UDP through a door that clients choose (SOCKS5 UDP ASSOCIATE) and for names that resolve inside a
-  network, use the router ([router.md](router.md), "Doors" and `resolvers`).
+  `PODNET_TURN_USER` and `PODNET_TURN_PASSWORD_FILE`, and a TCP forward over them is refused. A name in the target of a UDP forward resolves as the table below says.
+  For UDP through a door that clients choose (SOCKS5 UDP ASSOCIATE) and for a DNS server of your own at the far
+  end of a network, use the router ([router.md](router.md), "Doors" and `resolvers`).
+* The name of a target goes to the network when the network takes names (T-965). A guest or a container can have a
+  resolver that gives fake addresses (198.18.0.0/15), which no other host knows. `--resolve HOST=IP` forces an
+  address: the pin goes to each network that resolves a name on this host, to `relay`, and to each UDP forward.
+  An entry of the hosts file, or an address that only the DNS of this host gives (split DNS), does not win over a
+  relay that resolves the name: use `--resolve` for it. The relay sees the name of the target.
+
+  | Network | Takes names | What goes out for `HOST:PORT` |
+  | --- | --- | --- |
+  | `relay` | yes | The name. When the relay answers that it does not connect to the name, an IPv4 address of the resolver of this host goes next (a name that only this host knows, a relay that takes addresses only). A relay that is not reached, or that refuses the token, gets no address. |
+  | `http://`, `https://`, `socks5h://`, `tailscale:`, `cfaccess://`, `wstunnel:`, `vless://`, `ss://`, `wisp:`, `unix:` | yes | The name. |
+  | `warp`, `warp:tor=MODE` | yes | An address that a resolver gives inside the tunnel, for TCP and for UDP. When the tunnel gives none for a UDP forward, an address of the resolver of this host. |
+  | `wg:FILE` | with a `DNS` line | As `warp`, from the server of the `DNS` line. With no `DNS` line, a TCP forward needs an IP address. |
+  | `direct`, `socks5://`, `turn://` | no | An address of the resolver of this host: the protocol carries addresses, or this host connects. |
+  | `process` | as its proxy | As the proxy that `--proxy` or the variables select, else as `direct`. |
+  | `netbird:` | no | The target must be an IP address. |
+  | `devtunnel://` | no | The target must be `127.0.0.1`, `::1` or `localhost`: the tunnel host. |
+  | `peer:` | no target | The name of the service. The peer resolves it. |
+  | `TOP over BELOW` | as `TOP` | As the network `TOP`. |
 * `--run-for SECONDS` stops that time after the start of the command; a start that is not done then exits 124
   ([cli.md](cli.md)).
 * `--detach` runs the forwards in the background ([background.md](background.md)): `podnet forward -L 0=HOST:PORT

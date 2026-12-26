@@ -30,6 +30,9 @@ podnet tunnel --e2e \
   --peer 91ab...7d
 ```
 
+The near end closes its standard output when the far end ends its bytes, and
+goes on until its input ends (T-963).
+
 `--pair` is the pair that the relay advertises, as `RELAY/PAIR`. Both ends
 bind the handshake to that pair, so a session for another pair fails the
 handshake.

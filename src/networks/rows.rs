@@ -46,7 +46,7 @@ pub(super) const ROWS: [Row; 18] = [
     Row {
         scheme: "relay",
         forms: &["relay", "relay:URL", "relay:HOST"],
-        about: "TCP to an IPv4 address through the WebSocket relay",
+        about: "TCP to a name or to an IPv4 address through the WebSocket relay; the relay resolves the name",
         caps: Caps::EGRESS_TCP,
     },
     Row {

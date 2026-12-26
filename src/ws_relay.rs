@@ -395,9 +395,34 @@ impl Relay {
         if target.is_ipv6() {
             bail!("the relay has no IPv6 egress; {target} is IPv6");
         }
-        let path = pod_relay::relay::forward_path(&target.ip().to_string(), target.port())
-            .map_err(|e| anyhow::anyhow!(e))?;
-        let shown = target.to_string();
+        self.open(&target.ip().to_string(), target.port(), timeout)
+            .await
+            .map_err(|refused| refused.error)
+    }
+
+    /// [`Relay::connect`] to a name: the relay resolves it (T-965). A name
+    /// that the path of the road does not take is an error before the open.
+    pub async fn connect_name(
+        &self,
+        host: &str,
+        port: u16,
+        timeout: Duration,
+    ) -> std::result::Result<BoxedIo, NotOpened> {
+        self.open(host, port, timeout).await.map(|(io, _)| io)
+    }
+
+    /// Open `/connect/HOST/PORT` at the hosts in turn.
+    async fn open(
+        &self,
+        host: &str,
+        port: u16,
+        timeout: Duration,
+    ) -> std::result::Result<(BoxedIo, Option<PathNote>), NotOpened> {
+        let path = pod_relay::relay::forward_path(host, port).map_err(|e| NotOpened {
+            error: anyhow::anyhow!(e),
+            of_target: true,
+        })?;
+        let shown = format!("{host}:{port}");
         let trust = crate::trust::ech_trust();
         let relays = self.hosts();
         let request = pod_relay::Request {
@@ -421,14 +446,16 @@ impl Relay {
         };
         let opened = tokio::time::timeout(limit, open)
             .await
-            .map_err(|_| {
-                anyhow::anyhow!(
+            .map_err(|_| NotOpened {
+                error: anyhow::anyhow!(
                     "the relay {url}: no session to {shown} in {} s",
                     limit.as_secs()
-                )
+                ),
+                of_target: false,
             })?
-            .map_err(|failure| {
-                anyhow::anyhow!("the relay {url}: {}", said_once(&failure.lines(&shown)))
+            .map_err(|failure| NotOpened {
+                error: anyhow::anyhow!("the relay {url}: {}", said_once(&failure.lines(&shown))),
+                of_target: (failure.attempts.iter()).any(|t| refuses_the_target(&t.error, host)),
             })?;
         // The pool URL does not name the host that carries the session.
         tracing::info!(
@@ -441,6 +468,35 @@ impl Relay {
         let note = PathNote::of_open(&self.ctx.cache, &name, opened.egress.as_deref());
         Ok((Box::new(opened.io), note))
     }
+}
+
+/// A session that the relay did not open.
+#[derive(Debug)]
+pub struct NotOpened {
+    pub error: anyhow::Error,
+    /// The relay answered, and the target is the cause: another form of the
+    /// target can help. False for a relay that is not reached, a refused
+    /// token and a limit of the relay.
+    pub of_target: bool,
+}
+
+/// Whether an answer of the relay is about the target (T-965): a status of
+/// the forward road for a target that is bad, refused or not reached. The
+/// words tell a refused target (403) from a refused token or a spent budget
+/// (403 too). A page of a proxy on the way is no answer of the relay.
+fn refuses_the_target(error: &pod_relay::open::OpenError, host: &str) -> bool {
+    let pod_relay::open::OpenError::Connect { error, .. } = error else {
+        return false;
+    };
+    let pod_ws::ConnectError::Refused { status, body, .. } = error else {
+        return false;
+    };
+    let words = body.to_ascii_lowercase();
+    let words = words.replace(&host.to_ascii_lowercase(), "");
+    let of_the_caller = ["token", "quota", "limit", "budget", "spent"];
+    matches!(status, 400 | 403 | 404 | 502 | 504)
+        && !of_the_caller.iter().any(|word| words.contains(word))
+        && !pod_relay::way_refusal::upgrade_refused(error)
 }
 
 /// The lines of a failed open in one phrase, each cause once (GitHub #738):

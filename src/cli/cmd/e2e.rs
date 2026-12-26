@@ -113,7 +113,7 @@ pub(crate) async fn tunnel_e2e(args: &TunnelArgs) -> Result<()> {
     );
     let data = data.context("--connect")?;
     let control = control.context("--control")?;
-    let app = tokio::io::join(tokio::io::stdin(), tokio::io::stdout());
+    let app = tokio::io::join(tokio::io::stdin(), podnet::relay_reverse::stdout());
     let stats = e2e::client(data, control, app, &config).await?;
     print_stats(&stats);
     Ok(())

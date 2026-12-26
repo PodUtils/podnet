@@ -1,9 +1,11 @@
 //! The check of each address that the router resolves for a guest flow
 //! (T-654). With `dns: fake`, a TCP flow of a guest goes out as its name. A
-//! network that resolves the name on this host (`direct`, `relay`, `turn`,
+//! network that resolves the name on this host (`direct`, `turn`,
 //! `socks5://`, and `process` when the target goes direct or through a
 //! `socks5://` proxy) would dial the address that it gets, which the policy
-//! of the guest did not see. So, inside the dial of a guest flow, the router
+//! of the guest did not see. The network `relay` takes a name of a door
+//! (T-965), and is checked here as those: a name of a guest that goes out as
+//! a name would skip the check. So, inside the dial of a guest flow, the router
 //! resolves the name itself with the resolver chain of podnet (the pins of
 //! `--resolve` apply), checks each address with the policy of the guest (the
 //! nets of the guests and the default blocks), and dials the checked

@@ -7,7 +7,6 @@
 //! `--via-relay`) through the WebSocket relay straight to HOST:PORT. SSH
 //! checks the host key of the server as on a direct connection.
 
-use std::net::SocketAddr;
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
@@ -44,22 +43,14 @@ pub async fn via_running(at: &super::find::At, host: &str, port: u16) -> Result<
     Ok(Some(Box::new(upstream)))
 }
 
-/// Through the WebSocket relay, with no WARP: TCP to an IPv4 address of
-/// `host`.
+/// Through the WebSocket relay, with no WARP: TCP to `host`, which goes to
+/// the relay as a name ([`crate::dialers::RelayDialer`]).
 pub async fn via_relay(relay: &crate::ws_relay::Relay, host: &str, port: u16) -> Result<BoxedIo> {
-    let addrs = crate::resolve::resolve(host)
-        .await
-        .with_context(|| format!("resolving {host}"))?;
-    let ip = addrs
-        .into_iter()
-        .find(|a| a.is_ipv4())
-        .with_context(|| format!("{host} has no IPv4 address (the relay has IPv4 egress only)"))?;
-    relay
-        .connect(
-            SocketAddr::new(ip, port),
-            std::time::Duration::from_secs(20),
-        )
-        .await
+    let dialer = crate::dialers::RelayDialer::of_process(std::sync::Arc::new(relay.clone()));
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    let target = crate::network::Target::new(host, port);
+    let connected = crate::network::Dial::dial(&dialer, &target, deadline).await?;
+    Ok(Box::new(connected.io))
 }
 
 /// Copy stdin to `io` and `io` to stdout, until the far end closes; then

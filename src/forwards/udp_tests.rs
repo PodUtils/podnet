@@ -340,3 +340,121 @@ async fn dns_door_answers_servfail_when_the_upstream_cannot_be_reached() {
         assert_eq!(back[3] & 0x0f, 2, "{door_kind}: SERVFAIL on TCP");
     }
 }
+
+/// A network with UDP that resolves names inside (`resolves`), and the
+/// addresses that its sockets send to.
+struct Inside {
+    resolves: Vec<SocketAddr>,
+    sent: Arc<Mutex<Vec<SocketAddr>>>,
+}
+
+/// The datagrams of [`Inside`]: each send is kept, and goes nowhere.
+#[derive(Debug)]
+struct Kept(Arc<Mutex<Vec<SocketAddr>>>);
+
+impl Datagrams for Kept {
+    fn poll_writable(
+        &self,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn try_send(&self, transmit: &pod_core::Transmit<'_>) -> std::io::Result<()> {
+        self.0.lock().unwrap().push(transmit.destination);
+        Ok(())
+    }
+
+    fn poll_recv(
+        &self,
+        _: &mut std::task::Context<'_>,
+        _: &mut [std::io::IoSliceMut<'_>],
+        _: &mut [pod_core::RecvMeta],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::task::Poll::Pending
+    }
+
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        Ok(SocketAddr::from(([0, 0, 0, 0], 1)))
+    }
+}
+
+impl Dial for Inside {
+    fn label(&self) -> String {
+        "inside".into()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        _: &'a Target,
+        _: tokio::time::Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        unreachable!("a UDP flow")
+    }
+
+    fn names_inside(&self) -> bool {
+        true
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        Box::pin(async move { Ok(Arc::new(Kept(self.sent.clone())) as Arc<dyn Datagrams>) })
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        Box::pin(async move {
+            match self.resolves.is_empty() {
+                false => Ok((self.datagrams().await?, self.resolves.clone())),
+                true => Err(Failure::new(
+                    crate::network::Stage::Dns,
+                    crate::network::Class::NotFound,
+                    format!("{target}: no such name"),
+                )),
+            }
+        })
+    }
+}
+
+/// T-965: a name of a UDP forward resolves inside a network that resolves
+/// names, and at the resolver of this host when the network has no answer.
+#[tokio::test]
+async fn forward_udp_takes_the_answer_of_a_network_that_resolves_names() {
+    crate::test_host::need_loopback!();
+    let far: SocketAddr = "203.0.113.9:53".parse().unwrap();
+    // The socket of the way is IPv4: an IPv6 address before `far` is no target.
+    let v6: SocketAddr = "[2001:db8::9]:53".parse().unwrap();
+    for (resolves, want) in [
+        (vec![far], Some(far)),
+        (vec![v6, far], Some(far)),
+        (vec![], None),
+    ] {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let way = Inside {
+            resolves,
+            sent: sent.clone(),
+        };
+        let listener = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let near = listener.local_addr().unwrap();
+        // The resolver of this host answers `localhost`.
+        let target = Target::new("localhost", 53);
+        tokio::spawn(serve_udp(listener, Arc::new(way), target));
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client.send_to(b"query", near).await.unwrap();
+        for _ in 0..200 {
+            if !sent.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let sent = sent.lock().unwrap().clone();
+        match want {
+            Some(addr) => assert_eq!(sent, [addr]),
+            None => assert!(
+                sent.len() == 1 && sent[0].ip() == std::net::Ipv4Addr::LOCALHOST,
+                "{sent:?}"
+            ),
+        }
+    }
+}

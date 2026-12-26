@@ -178,10 +178,7 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
             let list = servers.servers()?;
             let me = install_key()?;
             let road = Road::out(list);
-            let app = tokio::io::join(
-                tokio::io::stdin(),
-                podnet::relay_reverse::FlushEach::new(tokio::io::stdout()),
-            );
+            let app = tokio::io::join(tokio::io::stdin(), podnet::relay_reverse::stdout());
             derp::connect(&ticket, &road, app, me.key()).await?;
             // stdin of tokio blocks the shutdown of the runtime.
             std::process::exit(0);

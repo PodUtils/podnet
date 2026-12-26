@@ -5,9 +5,12 @@
 //! itself. The upstream is operator input (the key `resolvers`): the router
 //! names no resolver of its own.
 //!
-//! A way whose far end resolves names (`names_inside`, a SOCKS5h proxy or
-//! the relay) gets the name as it is. A name that the network cannot resolve
-//! is an error: the flow never falls back to this host.
+//! A way whose far end resolves names (`names_inside`, a SOCKS5h proxy) gets
+//! the name as it is. The relay takes names too, but it says no
+//! `names_inside`: with an entry in `resolvers` it gets the addresses that the
+//! entry gives, and each one goes through the guard of a guest flow. A name
+//! that the network cannot resolve is an error: the flow never falls back to
+//! this host.
 
 use std::net::IpAddr;
 use std::sync::Arc;

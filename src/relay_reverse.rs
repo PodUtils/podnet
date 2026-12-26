@@ -39,7 +39,9 @@ pub use resume::{
     run_node_sealed, CarryError, Resume,
 };
 mod seal;
+mod stdout;
 pub use seal::{carry_sealed, e2e_fault, layered_sealed, sealed, Seal};
+pub use stdout::{stdout, ClosesAtEnd};
 
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;

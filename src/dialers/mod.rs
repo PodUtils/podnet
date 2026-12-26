@@ -8,8 +8,8 @@
 //!   SOCKS5, on TCP, on a Unix socket or at a command);
 //! * [`process`]: [`crate::egress::egress`] with the proxy choice of the
 //!   process (`--proxy`, `--no-proxy`, the variables);
-//! * [`RelayDialer`]: [`crate::ws_relay::Relay::connect`], TCP to an IPv4
-//!   address.
+//! * [`RelayDialer`]: [`crate::ws_relay::Relay::connect`], TCP to a name or
+//!   to an IPv4 address.
 //!
 //! The dialers of the virtual network, of the pod upstream chains and of
 //! the tailnet front door are in the module `dialer` of `crates/podnet-vnet`.

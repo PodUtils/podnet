@@ -13,7 +13,7 @@ use anyhow::{Context, Result};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
-use crate::network::{recv_from, send_to, Dial, Target};
+use crate::network::{recv_from, send_to, Datagrams, Dial, Target};
 use podnet_vnet::dns::Resolver;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
@@ -62,16 +62,48 @@ pub async fn serve_udp(socket: Arc<UdpSocket>, dial: Arc<dyn Dial>, target: Targ
     serve_udp_with(socket, dial, target, Flows::new(IDLE, MAX_FLOWS)).await
 }
 
-/// The address of a target: a name resolves with the resolver of the
-/// host (the datagrams of a network take an address).
-async fn resolve(target: &Target) -> Result<SocketAddr> {
-    match target {
-        Target::Addr(a) => Ok(*a),
-        Target::Name { host, port } => tokio::net::lookup_host((host.as_str(), *port))
-            .await?
-            .next()
-            .with_context(|| format!("no address for {target}")),
+/// The socket of a flow and the address to send to (T-965). A pin of
+/// `--resolve` wins. Else the network resolves the name of the target when it
+/// can ([`Dial::datagrams_to`]), and else the resolver of this host does. The
+/// socket opens before a lookup on this host: a way with no UDP asks no
+/// resolver.
+async fn open(dial: &dyn Dial, target: &Target) -> Result<(Arc<dyn Datagrams>, SocketAddr)> {
+    let (host, port) = match target {
+        Target::Addr(addr) => return Ok((dial.datagrams().await?, *addr)),
+        Target::Name { host, port } => (host, *port),
+    };
+    let pins = crate::resolve::pins_in_force(host);
+    if !pins.is_empty() {
+        let datagrams = dial.datagrams().await?;
+        let addrs = pins.into_iter().map(|ip| SocketAddr::new(ip, port));
+        let addr = of_family(&*datagrams, addrs).context("a pin")?;
+        return Ok((datagrams, addr));
     }
+    if dial.names_inside() {
+        match dial.datagrams_to(target).await {
+            Ok((datagrams, addrs)) => match of_family(&*datagrams, addrs) {
+                Some(addr) => return Ok((datagrams, addr)),
+                None => tracing::debug!("{host}: the network gives no address"),
+            },
+            Err(e) => tracing::debug!("{host}: the network does not resolve it: {}", e.chain()),
+        }
+    }
+    let datagrams = dial.datagrams().await?;
+    let found = tokio::net::lookup_host((host.as_str(), port)).await?;
+    let addr = of_family(&*datagrams, found).with_context(|| format!("no address for {target}"))?;
+    Ok((datagrams, addr))
+}
+
+/// The first of `addrs` of the family of the socket, else the first: a socket
+/// of one family does not send to the other.
+fn of_family(
+    datagrams: &dyn Datagrams,
+    addrs: impl IntoIterator<Item = SocketAddr>,
+) -> Option<SocketAddr> {
+    let addrs: Vec<SocketAddr> = addrs.into_iter().collect();
+    let ipv4 = datagrams.local_addr().map(|a| a.is_ipv4()).ok();
+    let same = addrs.iter().find(|a| Some(a.is_ipv4()) == ipv4);
+    same.or(addrs.first()).copied()
 }
 
 pub(super) async fn serve_udp_with(
@@ -301,8 +333,7 @@ async fn carry(
     idle: Duration,
     failed: &mut Option<Vec<u8>>,
 ) -> Result<()> {
-    let to = resolve(target).await?;
-    let datagrams = dial.datagrams().await?;
+    let (datagrams, to) = open(dial, target).await?;
     let mut buf = vec![0u8; MAX_DATAGRAM];
     loop {
         let step = async {

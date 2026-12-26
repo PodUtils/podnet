@@ -147,6 +147,15 @@ pub fn pinned(host: &str) -> Vec<IpAddr> {
     settings().pinned(host)
 }
 
+/// The pins of `host` in the table that is in force: those of [`pinned`],
+/// and those that [`refresh_pins`] read since.
+pub fn pins_in_force(host: &str) -> Vec<IpAddr> {
+    let host = host.trim_end_matches('.');
+    let table = crate::egress::resolver().pins();
+    let of_host = table.iter().filter(|(h, _)| h.eq_ignore_ascii_case(host));
+    of_host.map(|(_, ip)| *ip).collect()
+}
+
 /// The chain with no DoH: for the host of a proxy and for each dial of a DoH
 /// query.
 pub fn plain() -> Arc<pod_dns::Resolver> {

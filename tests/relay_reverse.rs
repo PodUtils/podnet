@@ -23,6 +23,8 @@ const CONNECT_TOKEN: &str = "testonly-connect";
 #[path = "relay_reverse/fake.rs"]
 mod fake;
 use fake::{fake_relay, State};
+#[path = "relay_reverse/ends.rs"]
+mod ends;
 #[path = "relay_reverse/resume.rs"]
 mod resume;
 #[path = "relay_reverse/seal.rs"]

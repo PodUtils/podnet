@@ -264,7 +264,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                         &name,
                         &token,
                         tokio::io::stdin(),
-                        tokio::io::stdout(),
+                        reverse::stdout(),
                         layer,
                         seal.as_deref(),
                     )

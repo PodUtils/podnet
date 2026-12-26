@@ -95,6 +95,11 @@ ssh -o ProxyCommand='podnet relay connect NAME --resume' USER@NAME
   a node is at most 64 MiB for all its sessions.
 * The end of the input of `relay connect` ends one direction only: the answer
   of the target still comes.
+* The end of the bytes of the target ends one direction only too. `relay connect`
+  closes its standard output then, and the session goes on until its input ends.
+  `ssh` ends its `ProxyCommand` at the end of that output (T-963). A shell
+  script between `ssh` and podnet must run podnet with `exec`: a shell that
+  waits keeps the output open.
 * A session cannot go past the end of its pair. When `relay connect` reads
   the pair from the local pair file, it warns 24 h, 6 h and 1 h before the
   expiry. When the relay refuses the connect token for a new leg (the pair
@@ -198,6 +203,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   end refuses exits 77 at the client, and the node does not dial the target.
 * The end of the input of `derp connect` ends one direction only: the answer of
   the target still comes.
+* The end of the bytes of the target closes the standard output of `derp connect`, as for
+  `relay connect --resume` (T-963).
 * `--json` prints the ready document of the node as one JSON line: `ticket`,
   `server`, `fingerprint` and `target`. `--detach` prints the same document.
   `--run-for SECONDS` stops the node that time after the start of the
@@ -308,7 +315,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   relay ([tunnels.md](tunnels.md), "Edge protocol and transport"). `--egress relay` is also a network of
   `podnet forward` and of a router ([egress.md](egress.md)).
 * `podnet warp nc --via-relay HOST PORT` and the relay path of the MASQUE connection ([warp.md](warp.md))
-  use the same relay.
+  use the same relay. `warp nc --via-relay` and the network `relay` send the name of the target to the relay. With
+  `--resolve HOST=IP` the address goes, and the name does not (T-965; the table of [forward.md](forward.md)).
 * `podnet relay connect` and `podnet relay node` take `--detach` ([background.md](background.md)).
 * A program that uses the library gives a node a handler in place of a target:
   `relay_reverse::channel(depth)` returns a handler and a receiver. Each
