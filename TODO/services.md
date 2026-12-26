@@ -11388,3 +11388,38 @@ command ends: `quick tunnel hostname label is invalid`. A new start gets a new n
 ```sh
 cargo test --test quick_tunnel_standin
 ```
+
+# T-1017: podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts
+
+**Source:** the test of `v0.4.0-beta.30` by the team of #1075, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A server in a guest sends its answer, and then aborts the connection (`SO_LINGER` 0, or a close with unread input). The client
+of the published port stops to read for 60 s and then reads on. It can lose bytes that the guest had sent, with a clean end.
+`v0.4.0-beta.29` does not lose them.
+
+## Premise
+
+- Measured by the team, both versions side by side with the same load, at an MTU of 65520: 24 of 112 downloads of 5 MB lost
+  3 to 732 KB (53 KB in the middle). `v0.4.0-beta.29`: 0 of 163. With a client that is slow and does not stop: 22 of 150, and
+  7 of 150. The commit `a16fbab8` lost bytes too (9 of 40), so T-1010 did not bring it in.
+- The cause is not known. The keepalive and the end of a flow after a reset came with T-971.
+- To repeat: the server sends 5 MB, waits until the send queue of its kernel is empty, and aborts. The client has a receive
+  buffer of 16384, reads 20 to 50 % at 200 KB a second, stops for 60 s, and reads on.
+
+## Approach
+
+1. Find which part drops the bytes: the stack at the reset, or the copy. Give the client each byte that the guest had sent, and
+   then a reset (T-1011).
+
+## Prove
+
+```sh
+cargo test --lib router::guest::publish_tcp
+```

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**972 entries: 115 open, 8 partial, 15 blocked, 834 done.**
+**973 entries: 116 open, 8 partial, 15 blocked, 834 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 2 | 2 | 119 | 124 |
+| P1 | 2 | 2 | 2 | 119 | 125 |
 | P2 | 17 | 4 | 6 | 423 | 450 |
 | P3 | 97 | 2 | 7 | 291 | 397 |
-| **All** | 115 | 8 | 15 | 834 | 972 |
+| **All** | 116 | 8 | 15 | 834 | 973 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1018,3 +1018,4 @@ M8 Overlays, M9 Later.
 | [T-1014](services.md) | P3 | S | M7 | defect | open | Some tests fail at times on a busy host |
 | [T-1015](services.md) | P3 | S | M7 | defect | open | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |
 | [T-1016](services.md) | P2 | S | M6 | defect | open | A quick tunnel whose name has one more level is refused |
+| [T-1017](services.md) | P1 | M | M6 | defect | open | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
