@@ -137,3 +137,32 @@ fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
         );
     }
 }
+
+/// T-988: `warp nc` to a name with no address, through a session of its own:
+/// the line names the cause one time, the next line names the hop, and the
+/// exit code is the one of each other command (68), for TCP and for UDP.
+#[tokio::test(flavor = "multi_thread")]
+async fn warp_stand_in_nc_to_a_name_with_no_address_exits_68() {
+    test_host::need_loopback!();
+    let (world, edge) = world_and_edge().await;
+    let addr = edge.addr;
+    let outs = tokio::task::spawn_blocking(move || {
+        [
+            &["nc", "nope.invalid", "80"][..],
+            &["nc", "-u", "nope.invalid", "80"],
+        ]
+        .map(|args| warp_cmd(&world, addr, args).output().unwrap())
+    })
+    .await
+    .unwrap();
+    for out in outs {
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(68), "{err}");
+        let lines: Vec<&str> = err.lines().filter(|l| l.starts_with("podnet: ")).collect();
+        assert_eq!(lines[0].matches("no such name").count(), 1, "{err}");
+        assert!(
+            lines[1].starts_with("podnet: the dns hop failed; "),
+            "{err}"
+        );
+    }
+}

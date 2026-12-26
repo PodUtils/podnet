@@ -85,6 +85,11 @@ use crate::egress::Proxy;
 pub fn failed(failure: Failure) -> anyhow::Error {
     use crate::exit::Fault;
     use pod_core::Class;
+    if failure.stage == pod_core::Stage::Dns && failure.class != Class::Usage {
+        // A name with no address: no-host (68), not a missing file (66).
+        let err = crate::hop::tag(crate::hop::Hop::Dns, anyhow::Error::new(failure));
+        return crate::exit::fault(Fault::Unavailable, err);
+    }
     let fault = match failure.class {
         Class::Usage => Fault::Usage,
         // A loose mode or a foreign owner of an identity file (PodUtils/podnet#800 ask 4).

@@ -10515,7 +10515,7 @@ cargo test --test detach
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10534,6 +10534,17 @@ cargo test --test detach
 ```sh
 cargo test --test error_words
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- A failed lookup in the tunnel has the hop `dns`, also below two classes of an exit code: exit 68, and the hint of that
+  hop. A list of two equal causes (the A and the AAAA question) says the cause one time.
+- `warp nc` through a running `warp up` stays at 69: the SOCKS5 answer does not say why the host has no address.
+- Tests: `warp_stand_in_nc_to_a_name_with_no_address_exits_68` (TCP and UDP), `a_list_names_the_same_cause_once`. The
+  command needs a WARP session, so it is a test of the stand-in and not a row of `tests/error_words.rs`. Control: with the
+  old class and the old text, the two fail (69, and two times the cause).
 
 # T-989: podnet route: small growths of a router that runs for months
 

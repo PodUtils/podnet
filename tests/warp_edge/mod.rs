@@ -655,8 +655,8 @@ async fn udp_route(mut inside: pod_netstack::UdpSocket, outside: SocketAddr) {
 }
 
 /// The answer to a DNS question: [`NAME_IP`] for an A question, no address
-/// for another. A datagram that holds no question gets an empty answer, so
-/// that the far end does not stop.
+/// for another, NXDOMAIN for a name under `.invalid`. A datagram that holds no
+/// question gets an empty answer, so that the far end does not stop.
 pub fn dns_answer(query: &[u8]) -> Vec<u8> {
     question_answer(query).unwrap_or_default()
 }
@@ -669,10 +669,12 @@ fn question_answer(query: &[u8]) -> Option<Vec<u8>> {
         end += 1 + usize::from(query[end]);
     }
     let qtype = u16::from_be_bytes([*query.get(end + 1)?, *query.get(end + 2)?]);
+    let gone = query[12..end].ends_with(b"\x07invalid");
     let end = end + 5;
-    let a = qtype == 1;
+    let a = qtype == 1 && !gone;
+    let rcode = if gone { 0x83 } else { 0x80 };
     let mut out = query[..2].to_vec();
-    out.extend_from_slice(&[0x81, 0x80, 0, 1, 0, u8::from(a), 0, 0, 0, 0]);
+    out.extend_from_slice(&[0x81, rcode, 0, 1, 0, u8::from(a), 0, 0, 0, 0]);
     out.extend_from_slice(query.get(12..end)?);
     if a {
         out.extend_from_slice(&[0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);

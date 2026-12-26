@@ -293,7 +293,28 @@ pub fn tidy(text: &str) -> String {
             None => i += 1,
         }
     }
-    way_once(&plain_names(&parts.join(": ")))
+    way_once(&list_once(&plain_names(&parts.join(": "))))
+}
+
+/// `text` with each list `(A; A)` of one cause as `(A)` (T-988): the A and
+/// the AAAA question of a name fail with the same words.
+fn list_once(text: &str) -> String {
+    let mut out = text.to_string();
+    let mut from = 0;
+    while let Some(at) = out[from..].find(" (").map(|a| from + a + 2) {
+        from = at;
+        let Some((one, rest)) = out[at..].split_once("; ") else {
+            break;
+        };
+        if rest
+            .strip_prefix(one)
+            .is_some_and(|rest| rest.starts_with(')'))
+        {
+            let end = at + one.len();
+            out.replace_range(end..end + "; ".len() + one.len(), "");
+        }
+    }
+    out
 }
 
 /// The text of rustls for a TCP close with no TLS close_notify.
@@ -398,6 +419,27 @@ pub fn code_of_class(class: pod_core::Class) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-988: a list of one cause names it one time.
+    #[test]
+    fn a_list_names_the_same_cause_once() {
+        let miss = "x: no such name (NXDOMAIN)";
+        for (text, want) in [
+            (
+                format!("no address ({miss}; {miss})"),
+                format!("no address ({miss})"),
+            ),
+            (
+                format!("a (b) c ({miss}; {miss}): d"),
+                format!("a (b) c ({miss}): d"),
+            ),
+            ("two (a; b)".into(), "two (a; b)".into()),
+            ("two (a; ab)".into(), "two (a; ab)".into()),
+            ("open (a; a".into(), "open (a; a".into()),
+        ] {
+            assert_eq!(tidy(&text), want);
+        }
+    }
 
     // GitHub #622: a cause that the line holds already is not named again.
     #[test]

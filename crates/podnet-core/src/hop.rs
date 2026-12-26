@@ -145,6 +145,12 @@ pub fn at(hop: Hop, err: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(AtHop { hop, inner: err })
 }
 
+/// [`at`] also for a failure of a crate whose stage gives the hop: a class
+/// around the error hides the stage, not the tag.
+pub fn tag(hop: Hop, err: anyhow::Error) -> anyhow::Error {
+    anyhow::Error::new(AtHop { hop, inner: err })
+}
+
 /// The hop of `err`: the innermost one that the chain names. The stage
 /// `Connect` is the last choice: a layer that keeps only the text of its
 /// cause gives it to a failure of a proxy or of a name.
@@ -161,16 +167,19 @@ fn of_with(err: &anyhow::Error, words: bool) -> Option<Hop> {
         .map(|e| e.hop)
         .or_else(|| {
             // The source of a `Faulted` skips its inner error: an `AtHop`
-            // under a class (T-717) is read there.
-            err.chain()
+            // under a class (T-717), or under two of them, is read there.
+            let mut at = err;
+            while let Some(f) = at
+                .chain()
                 .find_map(|e| e.downcast_ref::<crate::exit::Faulted>())
-                .and_then(|f| {
-                    f.inner()
-                        .chain()
-                        .filter_map(|e| e.downcast_ref::<AtHop>())
-                        .last()
-                })
-                .map(|e| e.hop)
+            {
+                at = f.inner();
+                let hop = at.chain().filter_map(|e| e.downcast_ref::<AtHop>());
+                if let Some(e) = hop.last() {
+                    return Some(e.hop);
+                }
+            }
+            None
         });
     let staged = |connect: bool| {
         err.chain()
