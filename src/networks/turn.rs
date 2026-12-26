@@ -31,7 +31,7 @@ use pod_core::Resolve;
 use pod_turn::{
     Client, Credentials, Limits, Opened, RelayedStream, Settings, SystemUdp, UdpSource,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 #[path = "turn/account.rs"]
@@ -69,6 +69,9 @@ const DEFAULT_UDP_PORT: u16 = 3478;
 const DEFAULT_TLS_PORT: u16 = 5349;
 /// The longest wait for the end of the probe allocation.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
+/// The TCP relays that open side by side. One more waits in its own dial, so a
+/// caller that leaves takes its wait with it (T-972).
+pub(super) const OPENING: usize = 32;
 
 /// A TURN server that a spec names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,25 +237,85 @@ pub(super) struct TurnDialer {
 }
 
 /// One job of the worker thread: a TCP relay to open, or an allocation
-/// that waits for the peer of an RFC 6062 connection (GitHub #485).
-enum Job {
+/// that waits for the peer of an RFC 6062 connection (GitHub #485). It ends
+/// when its caller leaves.
+struct Job {
+    settings: Settings,
+    label: String,
+    kind: Kind,
+    /// The place of the open, until the relay is up or failed.
+    place: OwnedSemaphorePermit,
+}
+
+enum Kind {
     Connect {
-        settings: Settings,
-        label: String,
         peer: std::net::SocketAddr,
         reply: oneshot::Sender<Result<RelayedStream, Failure>>,
     },
     Accept {
-        settings: Settings,
-        label: String,
         ready: oneshot::Sender<Result<std::net::SocketAddr, Failure>>,
         accepted: oneshot::Sender<Result<RelayedStream, Failure>>,
     },
 }
 
+impl Job {
+    async fn run(self) {
+        let Job {
+            settings,
+            label,
+            kind,
+            place,
+        } = self;
+        let client = async {
+            let client = Client::allocate(settings).await;
+            client.map_err(|e| named(TurnStage::Allocate, &label, &e))
+        };
+        match kind {
+            Kind::Connect { peer, mut reply } => {
+                let opened = async {
+                    let stream = client.await?.connect(peer).await;
+                    stream.map_err(|e| named(TurnStage::Relay, &label, &e))
+                };
+                let result = tokio::select! {
+                    result = opened => result,
+                    () = reply.closed() => return,
+                };
+                let _ = reply.send(result);
+            }
+            Kind::Accept {
+                ready,
+                mut accepted,
+            } => {
+                let client = tokio::select! {
+                    client = client => client,
+                    () = accepted.closed() => return,
+                };
+                let client = match client {
+                    Ok(client) => client,
+                    Err(failure) => {
+                        let _ = ready.send(Err(failure_of(&failure)));
+                        let _ = accepted.send(Err(failure));
+                        return;
+                    }
+                };
+                drop(place);
+                if ready.send(Ok(client.relayed_address())).is_err() {
+                    return;
+                }
+                let result = tokio::select! {
+                    result = client.accept() => result,
+                    () = accepted.closed() => return,
+                };
+                let _ = accepted.send(result.map_err(|e| named(TurnStage::Relay, &label, &e)));
+            }
+        }
+    }
+}
 /// The queue of a worker thread. It ends when the dialer is dropped.
 struct RelayWorker {
+    /// At most [`OPENING`] jobs wait here: each one has a place.
     jobs: mpsc::UnboundedSender<Job>,
+    places: Arc<Semaphore>,
 }
 
 /// A TCP allocation of the stand-in, and the peer that connected to it.
@@ -287,72 +350,37 @@ impl RelayWorker {
                 // the thread waits for the next job.
                 let local = tokio::task::LocalSet::new();
                 runtime.block_on(local.run_until(async move {
+                    // Side by side: one silent server call holds no other.
                     while let Some(job) = queue.recv().await {
-                        match job {
-                            Job::Connect {
-                                settings,
-                                label,
-                                peer,
-                                reply,
-                            } => {
-                                let result = Client::allocate(settings)
-                                    .await
-                                    .map_err(|e| named(TurnStage::Allocate, &label, &e))
-                                    .map(|client| (client, label));
-                                let result = match result {
-                                    Err(failure) => Err(failure),
-                                    Ok((client, label)) => client
-                                        .connect(peer)
-                                        .await
-                                        .map_err(|e| named(TurnStage::Relay, &label, &e)),
-                                };
-                                let _ = reply.send(result);
-                            }
-                            Job::Accept {
-                                settings,
-                                label,
-                                ready,
-                                accepted,
-                            } => {
-                                let client = match Client::allocate(settings).await {
-                                    Ok(client) => client,
-                                    Err(e) => {
-                                        let failure = named(TurnStage::Allocate, &label, &e);
-                                        let _ = ready.send(Err(failure_of(&failure)));
-                                        let _ = accepted.send(Err(failure));
-                                        continue;
-                                    }
-                                };
-                                let relayed = client.relayed_address();
-                                if ready.send(Ok(relayed)).is_err() {
-                                    continue;
-                                }
-                                let result = client
-                                    .accept()
-                                    .await
-                                    .map_err(|e| named(TurnStage::Relay, &label, &e));
-                                let _ = accepted.send(result);
-                            }
-                        }
+                        tokio::task::spawn_local(job.run());
                     }
                 }));
             })
             .ok();
-        RelayWorker { jobs }
+        RelayWorker {
+            jobs,
+            places: Arc::new(Semaphore::new(OPENING)),
+        }
+    }
+
+    async fn place(&self) -> OwnedSemaphorePermit {
+        let place = self.places.clone().acquire_owned().await;
+        place.expect("nothing closes the places")
     }
 
     fn open(
         &self,
+        place: OwnedSemaphorePermit,
         settings: Settings,
         label: String,
         peer: std::net::SocketAddr,
     ) -> oneshot::Receiver<Result<RelayedStream, Failure>> {
         let (reply, wait) = oneshot::channel();
-        let job = Job::Connect {
+        let job = Job {
             settings,
             label,
-            peer,
-            reply,
+            kind: Kind::Connect { peer, reply },
+            place,
         };
         if self.jobs.send(job).is_err() {
             let (reply, wait) = oneshot::channel();
@@ -371,17 +399,18 @@ impl RelayWorker {
     /// peer comes when the peer connects.
     fn listen(
         &self,
+        place: OwnedSemaphorePermit,
         settings: Settings,
         label: String,
     ) -> oneshot::Receiver<Result<Accepted, Failure>> {
         let (reply, wait) = oneshot::channel();
         let (ready, relayed) = oneshot::channel();
         let (accepted, stream) = oneshot::channel();
-        let job = Job::Accept {
+        let job = Job {
             settings,
             label,
-            ready,
-            accepted,
+            kind: Kind::Accept { ready, accepted },
+            place,
         };
         if self.jobs.send(job).is_err() {
             let (reply, wait) = oneshot::channel();
@@ -498,12 +527,13 @@ impl TurnDialer {
                     )
                 })?,
         };
-        let worker = self.worker.get_or_init(RelayWorker::start).open(
-            self.stream_settings(),
-            self.label.clone(),
-            addr,
-        );
-        let stream = match tokio::time::timeout_at(deadline, worker).await {
+        let worker = self.worker.get_or_init(RelayWorker::start);
+        let opened = async {
+            let place = worker.place().await;
+            let settings = self.stream_settings();
+            worker.open(place, settings, self.label.clone(), addr).await
+        };
+        let stream = match tokio::time::timeout_at(deadline, opened).await {
             Err(_) => {
                 return Err(Failure::new(
                     Stage::Relay,
@@ -536,11 +566,14 @@ impl TurnDialer {
     /// the client, so one allocation accepts one peer.
     #[allow(dead_code)]
     pub(super) async fn accept(self: &Arc<Self>, deadline: Instant) -> Result<Accepted, Failure> {
-        let worker = self
-            .worker
-            .get_or_init(RelayWorker::start)
-            .listen(self.stream_settings(), self.label.clone());
-        match tokio::time::timeout_at(deadline, worker).await {
+        let worker = self.worker.get_or_init(RelayWorker::start);
+        let opened = async {
+            let place = worker.place().await;
+            worker
+                .listen(place, self.stream_settings(), self.label.clone())
+                .await
+        };
+        match tokio::time::timeout_at(deadline, opened).await {
             Err(_) => Err(Failure::new(
                 Stage::Relay,
                 Class::Timeout,

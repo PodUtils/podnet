@@ -696,6 +696,69 @@ async fn turn_over_the_datagrams_of_the_way_below() {
     assert_eq!(below.0.load(SeqCst), 2, "the probe and the socket");
 }
 
+/// T-972: a server that accepts and stays silent. The relays open side by
+/// side up to a limit, and an open ends with its caller: the next dial finds a
+/// free place at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn turn_a_silent_relay_holds_no_later_dial() {
+    crate::test_host::need_loopback!();
+    #[derive(Default)]
+    struct Silent {
+        off: std::sync::atomic::AtomicBool,
+        kept: std::sync::Mutex<Vec<tokio::io::DuplexStream>>,
+    }
+    impl Dial for Silent {
+        fn label(&self) -> String {
+            "silent".into()
+        }
+        fn dial<'a>(
+            &'a self,
+            target: &'a Target,
+            deadline: tokio::time::Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            if self.off.load(SeqCst) {
+                return crate::dialers::Direct.dial(target, deadline);
+            }
+            Box::pin(async {
+                let (near, far) = tokio::io::duplex(4096);
+                self.kept.lock().unwrap().push(far);
+                Ok(Connected::new(Box::new(near)))
+            })
+        }
+        fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+            crate::dialers::Direct.datagrams()
+        }
+    }
+    let (mock, peer) = (mock::start().await, mock::tcp_echo_peer().await);
+    let below = Arc::new(Silent::default());
+    let way: Arc<dyn Dial> = below.clone();
+    let spec = turn::parse(&format!("turn://{}", mock.addr)).unwrap();
+    let account = Account::new(mock::USER, mock::PASSWORD);
+    let limits = Limits {
+        request_timeout: WAIT,
+        ..fast()
+    };
+    let link = turn::up(&spec, account, Some(&way), limits, None)
+        .await
+        .unwrap();
+    let dial = dial_of(&link);
+    let target = Target::Addr(peer);
+    let end = tokio::time::Instant::now() + Duration::from_millis(500);
+    let dials = (0..4 * turn::OPENING).map(|_| dial.dial(&target, end));
+    let half = async {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        below.kept.lock().unwrap().len()
+    };
+    let (results, opened) = tokio::join!(futures::future::join_all(dials), half);
+    for result in results {
+        assert_eq!(result.err().map(|e| e.class), Some(Class::Timeout));
+    }
+    assert_eq!(opened, turn::OPENING, "the opens that ran side by side");
+    below.off.store(true, SeqCst);
+    let soon = tokio::time::Instant::now() + WAIT / 2;
+    dial.dial(&target, soon).await.unwrap();
+}
+
 /// The router takes the network in `networks:`.
 #[test]
 fn turn_the_router_takes_the_network_in_networks() {

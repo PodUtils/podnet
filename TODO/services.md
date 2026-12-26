@@ -9932,7 +9932,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9952,6 +9952,15 @@ abandoned dials stayed in the queue (about 1.4 KiB each), and a new dial failed 
 ```sh
 cargo test --test turn_network
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/networks/turn.rs`: 32 TCP relays open side by side. One more waits in its own dial, not in a queue. An open ends when
+  its caller leaves, and its place is free then.
+- Test: `turn_a_silent_relay_holds_no_later_dial`, with a server that accepts and stays silent: 128 dials with a limit of
+  500 ms, then one dial that works at once.
 
 # T-973: podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name
 
