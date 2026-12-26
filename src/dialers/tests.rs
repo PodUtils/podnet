@@ -89,8 +89,12 @@ async fn dialer_direct_has_a_keepalive() {
     ping(&mut conn).await;
     let port = format!(":{:04X}", conn.local.unwrap().port());
     let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
-    let mut rows = table.lines().map(|l| l.split_whitespace().collect::<Vec<_>>());
-    let row = rows.find(|row| row[1].ends_with(&port)).expect("the socket");
+    let mut rows = table
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>());
+    let row = rows
+        .find(|row| row[1].ends_with(&port))
+        .expect("the socket");
     assert!(row[5].starts_with("02:"), "{row:?}");
 }
 #[tokio::test]

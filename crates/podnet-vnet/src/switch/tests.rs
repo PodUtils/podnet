@@ -156,7 +156,10 @@ fn a_peer_has_a_limited_number_of_addresses() {
     assert_eq!((table.owners.len(), table.spoofed), (MOST_ADDRESSES, 1000));
     table.forward(1, packet(1, 0));
     table.forward(2, packet(2, 0));
-    assert_eq!((table.owners.len(), table.spoofed), (MOST_ADDRESSES + 1, 1000));
+    assert_eq!(
+        (table.owners.len(), table.spoofed),
+        (MOST_ADDRESSES + 1, 1000)
+    );
     table.remove(1);
     table.forward(1, packet(1, 5000));
     assert_eq!((table.owners.len(), table.held.len()), (2, 2));

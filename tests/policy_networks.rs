@@ -68,7 +68,10 @@ async fn each_network_asks_the_policy_for_its_target() {
             panic!("{spec}: UDP goes to a refused target");
         };
         assert_eq!(e.class, Class::Policy, "{spec}: {e}");
-        assert!(!connected(&far), "{spec}: a connection for a refused target");
+        assert!(
+            !connected(&far),
+            "{spec}: a connection for a refused target"
+        );
 
         let allowed = Target::new("127.0.0.1", port);
         let result = dial.dial(&allowed, soon()).await;

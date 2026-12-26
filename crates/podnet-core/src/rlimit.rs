@@ -47,8 +47,7 @@ fn read_limit(read: &dyn Fn(&mut libc::rlimit) -> i32) -> Option<(u64, u64)> {
         rlim_cur: 0,
         rlim_max: 0,
     };
-    (read(&mut limit) == 0)
-        .then_some((limit.rlim_cur as u64, limit.rlim_max as u64))
+    (read(&mut limit) == 0).then_some((limit.rlim_cur as u64, limit.rlim_max as u64))
 }
 
 /// The soft limit that podnet sets for `soft` and `hard`.
