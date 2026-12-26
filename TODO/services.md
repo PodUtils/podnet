@@ -11198,7 +11198,8 @@ cargo test --lib router::guest
 - Measured with the forced reset, both builds side by side on one more machine: 87 of 90 uploads were cut with the code before,
   0 of 90 with this one.
 - Tests: `a_reset_after_the_end_of_an_upload_loses_no_byte`, `a_reset_after_the_end_of_the_guest_loses_no_byte` (also for a
-  client that keeps its side open), `a_reset_after_both_ends_frees_the_place`.
+  client that keeps its side open), `a_reset_after_both_ends_frees_the_place`. They show that no byte is lost with the rule. They
+  do not fail without it (T-1015): the proof is the measurement with the Linux guest.
 - The limit of a guest that is gone stays: an other side that needs more than 15 min for the rest loses it.
 - A guest that aborts a flow before its end still gives the other side a clean end, not a reset (T-1011).
 
@@ -11326,4 +11327,33 @@ These tests depend on the time of the host. Each one passes alone:
 
 ```sh
 cargo test --workspace
+```
+
+# T-1015: podnet route: the wire tests of a late reset pass also without the repair of T-1010
+
+**Source:** the work on T-1010, 2026-12-26.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tests of T-1010 send the reset of a kernel to the router while its stack holds 45 KB. With the repair undone, they still get
+each byte. So they do not find a return of the fault.
+
+## Premise
+
+- Measured: 3 of 3 runs pass with the old rule, also with a correct checksum of the reset. With a Linux guest at an MTU of
+  65520, the old rule cut 87 of 90 uploads.
+
+## Approach
+
+1. Find why the stack of the test does not end the connection at this reset, then make the tests fail with the old rule.
+
+## Prove
+
+```sh
+cargo test --lib a_reset_after
 ```
