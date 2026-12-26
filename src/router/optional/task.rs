@@ -15,8 +15,9 @@
 //!   (`health.egress`), else the one of the network itself (WARP: its exit
 //!   trace, unless `PODNET_WARP_EXIT_CHECK` is off), else a TCP connect to
 //!   `health.target`. With no `health` section, the connect goes to the
-//!   target of the auto probe, and it counts only after it passed once: a
-//!   network with no way to that target (a private one) is not lost by it.
+//!   target of the auto probe, and it counts only after it passed once (for a
+//!   proxy, also as its first answer): a network with no way to that target (a
+//!   private one) is not lost by it.
 //!   `probe: off` stops the connect.
 //! * A proxy (`http://`, `https://`, `socks5h://`, `socks5://`) that answers
 //!   the connect with a refusal of the target lives: its rules can let only
@@ -41,7 +42,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pod_proxy::DialError;
@@ -56,7 +57,7 @@ use crate::network::{
     Link, ProbeResult, Session, Stage, Target, Way,
 };
 use crate::router::control::ControlState;
-use crate::router::resolving::Resolving;
+use crate::router::resolving::{in_lookup, Resolving};
 use crate::router::{auto, Router};
 
 /// The time that a network must be up again with no break, after a loss,
@@ -91,8 +92,11 @@ const REOPEN: Duration = Duration::from_secs(3);
 /// fallback; the check itself goes on to its limit.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// The same for a proxy. `pod-proxy` waits up to 2 s for the text of a refusal
-/// that has no length on a connection that stays open: that proxy lives.
+/// that has no length on a connection that stays open: that proxy lives. A proxy
+/// that needed more time for its last good answer gets that time and
+/// [`SLOWER`].
 const PROXY_PATIENCE: Duration = Duration::from_secs(4);
+const SLOWER: Duration = Duration::from_secs(1);
 /// The longest time of the close of a lost link.
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
@@ -122,6 +126,10 @@ pub(super) struct Job {
     way: Way,
     /// A failed check counts.
     proved: bool,
+    /// The time of the first connect to a proxy, when that connect passed.
+    first: Arc<Mutex<Option<Duration>>>,
+    /// The time that the proxy needed for its last good answer.
+    usual: Duration,
     /// The network is a proxy URL, or `process` with a proxy.
     proxy: bool,
     /// The name of the proxy of `process`: the label of that way has more words.
@@ -188,7 +196,8 @@ fn is_target(asked: &str, want: &Target) -> bool {
 
 /// What the failure `e` of a connect to `want` through the proxy with the
 /// label `own` says. A proxy before this one can refuse the address of this
-/// one: then this one is out of reach.
+/// one: then this one is out of reach. The refusal of the DNS server of
+/// `resolvers` is no refusal of the target.
 fn says(e: &Failure, want: &Target, own: &str) -> Says {
     match DialError::of_failure(e) {
         Some(DialError::ProxyRefused {
@@ -200,7 +209,7 @@ fn says(e: &Failure, want: &Target, own: &str) -> Says {
             _ if proxy != own => Says::Down,
             300..=399 | 405 | 407 | 501 | 503 => Says::Down,
             408 | 429 => Says::Nothing,
-            400..=499 if is_target(target, want) => Says::Lives,
+            400..=499 if !in_lookup(e) && is_target(target, want) => Says::Lives,
             _ => Says::Nothing,
         },
         Some(dial) if dial.at_proxy() => Says::Down,
@@ -271,12 +280,14 @@ async fn probe_proxy(
 /// it is up when it gave an answer to a connect. No answer within the limit
 /// of a check is a failure of the try. With `upstream`, a name of the target
 /// resolves as that of a flow does (`resolvers`), never on this host. `own` is
-/// the name of the proxy, else the label of the way names it.
+/// the name of the proxy, else the label of the way names it. `first` gets the
+/// time of a connect that a check would pass.
 async fn answers(
     link: Link,
     target: Target,
     upstream: Option<Target>,
     own: Option<String>,
+    first: Arc<Mutex<Option<Duration>>>,
 ) -> anyhow::Result<Link> {
     let Some(mut way) = link.way.clone() else {
         return Ok(link);
@@ -285,10 +296,20 @@ async fn answers(
     if let Some(upstream) = upstream {
         way.dial = Arc::new(Resolving::new(way.dial, upstream));
     }
-    let dial = way.dial.dial(&target, Instant::now() + CHECK_LIMIT);
+    let start = Instant::now();
+    let passed = || *first.lock().unwrap_or_else(|e| e.into_inner()) = Some(start.elapsed());
+    let dial = way.dial.dial(&target, start + CHECK_LIMIT);
     let failed = match tokio::time::timeout(CHECK_LIMIT, dial).await {
-        Ok(Ok(_)) => None,
-        Ok(Err(e)) if answered(&e, &target, &own) => None,
+        Ok(Ok(_)) => {
+            passed();
+            None
+        }
+        Ok(Err(e)) if answered(&e, &target, &own) => {
+            if says(&e, &target, &own) == Says::Lives {
+                passed();
+            }
+            None
+        }
         Ok(Err(e)) => Some(e),
         Err(_) => {
             let text = format!("the proxy gave no answer in {} s", CHECK_LIMIT.as_secs());
@@ -361,6 +382,8 @@ impl Router {
             proved: by_operator || !matches!(check, Check::Connect(_) | Check::Proxy(_)),
             proxy,
             of_process,
+            first: Arc::default(),
+            usual: Duration::ZERO,
             proxy_down: Arc::default(),
             optional,
             control: self.control.clone(),
@@ -401,8 +424,17 @@ impl Job {
             _ => return work,
         };
         let (target, upstream) = (target.clone(), self.optional.upstream.get().cloned());
-        let own = self.of_process.clone();
-        Box::pin(async move { answers(work.await?, target, upstream, own).await })
+        let (own, first) = (self.of_process.clone(), self.first.clone());
+        Box::pin(async move { answers(work.await?, target, upstream, own, first).await })
+    }
+
+    /// The first connect counts as a check that passed.
+    fn learn(&mut self) {
+        let first = self.first.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(took) = first {
+            self.proved = true;
+            self.usual = took;
+        }
     }
 
     async fn run(mut self, first: Try) {
@@ -411,6 +443,7 @@ impl Job {
         let mut lost = false;
         loop {
             let link = self.next_link(first.take(), &mut failures).await;
+            self.learn();
             let name = self.optional.name.clone();
             self.control
                 .place(&name, link, |swap, dial, alive| {
@@ -619,7 +652,7 @@ impl Job {
                 }
             }
             let patience = match self.check {
-                Check::Proxy(_) => PROXY_PATIENCE,
+                Check::Proxy(_) => PROXY_PATIENCE.max(self.usual + SLOWER),
                 _ => PATIENCE,
             };
             let waits = running.is_some() && now - began >= patience && dead_since.is_none();
@@ -698,8 +731,9 @@ impl Job {
             };
             let host_out = control == Some(false) && self.control_proved;
             self.control_proved |= control == Some(true);
-            if let ProbeResult::Ok(_) = result {
+            if let ProbeResult::Ok(took) = result {
                 self.proved = true;
+                self.usual = took;
                 misses = 0;
                 passed = Some(began);
                 self.trust();

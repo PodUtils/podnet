@@ -11145,7 +11145,7 @@ cargo test -p podnet-serve relay::supervise
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11172,6 +11172,20 @@ cargo test -p podnet-serve relay::supervise
 ```sh
 cargo test --lib router::optional
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- The first connect counts as a check that passed, for a connection and for a refusal of the target.
+- A proxy that needed more than 3 s for its last good answer has that time and 1 s more before new flows take the
+  fallback, 5 s at most (the limit of a check). `pod-proxy` still reads the text of a refusal first.
+- A refused lookup names itself, so the refusal of a DNS server is no refusal of the target.
+- `--check --to` with an IPv6 address gives `reject` for a guest, with the rule `guest:ipv4-only`.
+- `HOST:PORT`, `unix:/PATH` and a chain have no first check: `docs/router.md` says it and gives the form that has one.
+- Tests: `the_first_answer_of_a_proxy_is_a_check`, `a_slow_refusal_costs_a_proxy_no_flow`,
+  `a_refusal_of_the_target_says_that_the_proxy_lives`, `the_dry_run_of_a_guest_has_its_policy`. Control: with each repair
+  undone, its test fails.
 
 # T-1005: podnet pod: a pod that starts while another one ends can fail on the shared inbound directory
 

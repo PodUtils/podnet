@@ -195,7 +195,7 @@ guests:
     with each try, and a proxy can lock an account for that.
   * Another answer (502, 504, 408, 429, another SOCKS5 error) can come from the target: the proxy is up. A time limit is
     no answer, also the one of a DNS query with `resolvers`. With a `health`
-    section these answers count as misses at once, else only after a check passed.
+    section these answers count as misses at once, else only after a check passed. The first connect is such a check.
   * A private proxy that does not reach `cloudflare.com:443` can answer 503, close the connection or be silent. Then it
     is `down`, and the reason says it: give `health.target` a target that it reaches, or set `probe: off` (then the
     proxy is up with no check).
@@ -417,6 +417,9 @@ it. The checks, in this order:
    services) is refused, and the fake-IP DNS gives it NXDOMAIN.
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
+
+The wire of a guest carries IPv4 only: `--check --to` with an IPv6 address prints `reject` for a guest, with the rule
+`guest:ipv4-only`.
 
 | Rule | Nets |
 | --- | --- |

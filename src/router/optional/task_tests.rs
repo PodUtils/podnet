@@ -71,6 +71,22 @@ fn a_refusal_of_the_target_says_that_the_proxy_lives() {
         let e = Failure::caused(Stage::Proxy, Class::Unavailable, "dial", error);
         assert_eq!(says(&e, &want, "p:1"), says_so, "{text}");
     }
+    // T-1004: the same refusal of the DNS server, whose port is the one of the
+    // target.
+    let dns: Target = "example.com:53".parse().unwrap();
+    let server = Failure::caused(
+        Stage::Proxy,
+        Class::Unavailable,
+        "dial",
+        refused(403, "10.0.0.53:53"),
+    );
+    assert_eq!(
+        says(&server, &dns, "p:1"),
+        Says::Lives,
+        "an address of the name"
+    );
+    let lookup = crate::router::resolving::failed_lookup("example.com", &dns, server);
+    assert_eq!(says(&lookup, &dns, "p:1"), Says::Nothing, "{lookup}");
     let plain = |stage, class| Failure::new(stage, class, "a line");
     for (e, says_so) in [
         (plain(Stage::Connect, Class::Timeout), Says::Down),

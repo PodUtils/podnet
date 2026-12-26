@@ -12,6 +12,7 @@
 //! that the network cannot resolve is an error: the flow never falls back to
 //! this host.
 
+use std::error::Error as _;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +40,41 @@ fn dns(class: Class, text: String) -> Failure {
     Failure::new(Stage::Dns, class, text)
 }
 
+/// The failed connect to the DNS server, as the cause of a failed lookup.
+#[derive(Debug)]
+struct Lookup(Failure);
+
+impl std::fmt::Display for Lookup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for Lookup {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
+/// The failure of the lookup of `host` whose connect to `server` failed with `e`.
+pub(super) fn failed_lookup(host: &str, server: &Target, e: Failure) -> Failure {
+    let text = format!("the lookup of {host} at {server}");
+    Failure::caused(e.stage, e.class, text, Lookup(e))
+}
+
+/// True when `e` is the failure of a connect to the DNS server, not of one to
+/// the target.
+pub(super) fn in_lookup(e: &Failure) -> bool {
+    let mut cause = e.source();
+    while let Some(e) = cause {
+        if e.is::<Lookup>() {
+            return true;
+        }
+        cause = e.source();
+    }
+    false
+}
+
 impl Resolving {
     /// `inner` with the DNS `upstream` at the far end of its network.
     pub fn new(inner: Arc<dyn Dial>, upstream: Target) -> Resolving {
@@ -49,7 +85,11 @@ impl Resolving {
     async fn lookup(&self, host: &str, deadline: Instant) -> Result<Vec<IpAddr>, Failure> {
         let deadline = deadline.min(Instant::now() + QUERY_LIMIT);
         let work = async {
-            let mut conn = self.inner.dial(&self.upstream, deadline).await?;
+            let mut conn = self
+                .inner
+                .dial(&self.upstream, deadline)
+                .await
+                .map_err(|e| failed_lookup(host, &self.upstream, e))?;
             let mut found: Vec<IpAddr> = Vec::new();
             let mut missing = 0;
             for (id, kind) in [(0x5030u16, TYPE_A), (0x5031, TYPE_AAAA)] {

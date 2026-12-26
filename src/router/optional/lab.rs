@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::time::Instant;
@@ -98,6 +98,10 @@ pub struct Lab {
     /// The status with which the proxy refuses the target of the auto probe,
     /// and each other target; 0: it takes the dial.
     pub refuses: [AtomicU16; 2],
+    /// The same for the target of the auto probe after the first dial to it.
+    pub refuses_later: AtomicU16,
+    /// The time, in ms, that the proxy needs for a refusal.
+    pub slow_refusal: AtomicU64,
     /// The dials to the target of the auto probe through the proxy.
     pub probed: AtomicUsize,
     /// The other networks carry UDP.
@@ -251,10 +255,12 @@ impl Dial for Refuses {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         let other = target.to_string() != crate::router::auto::AUTO_TARGET;
-        if !other {
-            self.1.probed.fetch_add(1, Ordering::SeqCst);
-        }
-        match self.1.refuses[usize::from(other)].load(Ordering::SeqCst) {
+        let first = !other && self.1.probed.fetch_add(1, Ordering::SeqCst) == 0;
+        let status = match self.1.refuses_later.load(Ordering::SeqCst) {
+            later if !first && !other && later != 0 => later,
+            _ => self.1.refuses[usize::from(other)].load(Ordering::SeqCst),
+        };
+        match status {
             0 => self.0.dial(target, deadline),
             status => {
                 let refused = pod_proxy::DialError::ProxyRefused {
@@ -263,7 +269,13 @@ impl Dial for Refuses {
                     status,
                     reason: "scripted".into(),
                 };
-                Box::pin(async move { Err(refused.into()) })
+                let slow = Duration::from_millis(self.1.slow_refusal.load(Ordering::SeqCst));
+                Box::pin(async move {
+                    if !slow.is_zero() {
+                        tokio::time::sleep(slow).await;
+                    }
+                    Err(refused.into())
+                })
             }
         }
     }

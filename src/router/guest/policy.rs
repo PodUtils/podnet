@@ -402,7 +402,8 @@ impl Policy {
 
     /// What the policy says of a flow to `target`, for a dry run: nothing, the
     /// socket of a pinhole, or the rule that refuses it. A fake address is not
-    /// judged: a dry run has no table of them.
+    /// judged: a dry run has no table of them. An IPv6 address has a rule of its
+    /// own: the wire of a guest carries IPv4 only.
     pub fn verdict(&self, target: &Target, datagram: bool) -> Result<Option<PathBuf>, String> {
         let pass = match target {
             Target::Name { host, port } => self.name(dns::normalize(host), *port),
@@ -416,7 +417,7 @@ impl Policy {
                     true => self.udp(ip, port).map(Pass::Out),
                 }
             }
-            Target::Addr(SocketAddr::V6(_)) => return Ok(None),
+            Target::Addr(SocketAddr::V6(_)) => return Err("guest:ipv4-only".into()),
         };
         match pass {
             Ok(Pass::Pinhole(_)) if datagram => Err("guest:gateway".into()),

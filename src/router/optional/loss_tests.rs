@@ -353,6 +353,55 @@ async fn the_dials_that_a_proxy_fails_at_once_ask_for_a_check_each_10_s() {
     assert_eq!(row(&router, "warp")["fallback_in_use"], true);
 }
 
+/// T-1004: the first connect to a proxy counts as a check that passed, for a
+/// connection and for a refusal of the target. After it, only 502 is a loss. A
+/// first answer of 502 proves nothing.
+#[tokio::test(start_paused = true)]
+async fn the_first_answer_of_a_proxy_is_a_check() {
+    for (first, state) in [(0, "down"), (403, "down"), (502, "up")] {
+        let lab = Lab::new([]);
+        lab.refuses[0].store(first, Ordering::SeqCst);
+        lab.refuses_later.store(502, Ordering::SeqCst);
+        let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+        let router = lab.router(&text).await;
+        until(&router, "up").await;
+        sleep(20).await;
+        let now = row(&router, "warp");
+        assert_eq!(now["state"], state, "first {first}: {now}");
+    }
+}
+
+/// T-1004: a proxy that needs 4.5 s to refuse the target lives, and new flows
+/// take it also while a check waits for that answer. After an answer in time, a
+/// proxy that is silent is in doubt after 4 s.
+#[tokio::test(start_paused = true)]
+async fn a_slow_refusal_costs_a_proxy_no_flow() {
+    let lab = Lab::new([]);
+    lab.refuses[0].store(403, Ordering::SeqCst);
+    lab.slow_refusal.store(4500, Ordering::SeqCst);
+    let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+    let router = lab.router(&text).await;
+    until(&router, "up").await;
+    for _ in 0..600 {
+        let now = row(&router, "warp");
+        assert_eq!(now["fallback_in_use"], false, "{now}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    lab.slow_refusal.store(0, Ordering::SeqCst);
+    sleep(400).await;
+    let before = lab.probed.load(Ordering::SeqCst);
+    lab.slow_refusal.store(20_000, Ordering::SeqCst);
+    while lab.probed.load(Ordering::SeqCst) == before {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let start = Instant::now();
+    while row(&router, "warp")["fallback_in_use"] == false {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let took = start.elapsed();
+    assert!(took < Duration::from_millis(4500), "{took:?}");
+}
+
 /// A round of the checks that ended with a stop of the process leaves no word
 /// about the proxy for the next one.
 #[tokio::test(start_paused = true)]

@@ -320,6 +320,8 @@ async fn the_dry_run_of_a_guest_has_its_policy() {
         ("gw.test:4000", POLICY, "host_gateway", "unix:/run/gw.sock"),
         ("gw.test:4001", POLICY, "guest:gateway", "-"),
         ("localhost:80", POLICY, "fixed:loopback", "-"),
+        // T-1004: the wire of a guest carries IPv4 only.
+        ("[2606:4700::1111]:443", POLICY, "guest:ipv4-only", "-"),
         ("93.184.216.34:443", TAILSCALE, "cidr:0.0.0.0/0", "warp"),
         ("9.9.9.9:443", RULES, "cidr:9.9.9.0/24", "out"),
         ("example.com:443", VIA, "-", "out"),
