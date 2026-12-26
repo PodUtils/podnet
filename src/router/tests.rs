@@ -40,6 +40,45 @@ fn route_config_errors_name_the_key() {
     }
 }
 
+/// T-978: a value of another type, a key that is missing and a key that the
+/// file does not have give the path of the key.
+#[test]
+fn an_error_of_a_type_names_the_path_of_the_key() {
+    let door = "  - listen: unix:/x\n    via: home\n";
+    let file =
+        |keys: &str, doors: &str| format!("networks:\n  home: direct\n{keys}doors:\n{doors}");
+    let guest = "guests:\n  - net: 10.0.0.0/24\n    via: home\n";
+    let cases = [
+        (file("optional:\n  - home\n", door), "optional: "),
+        (
+            file("health:\n  target: h:1\n  interval: ten\n", door),
+            "health.interval: ",
+        ),
+        (
+            file("", &format!("{door}{door}  - listen: unix:/y\n")),
+            "doors[2].via: the key is missing",
+        ),
+        (
+            file(
+                "",
+                &format!("{door}  - listen: unix:/y\n    via: home\n    port: 3\n"),
+            ),
+            "doors[1].port: unknown field",
+        ),
+        (file(guest, door), "guests[0].wire: the key is missing"),
+        (file("bogus: 1\n", door), "bogus: unknown field"),
+        (
+            "networks:\n  home:\n    - direct\n".into(),
+            "networks.home: ",
+        ),
+        ("- a\n".into(), "[0]: invalid type"),
+    ];
+    for (text, start) in cases {
+        let err = format!("{:#}", parse(&text).expect_err(start));
+        assert!(err.starts_with(start), "{start}: {err}");
+    }
+}
+
 #[tokio::test]
 async fn route_router_up_builds_groups_and_doors() {
     let config = parse(GOOD).unwrap();

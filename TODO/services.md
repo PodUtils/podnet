@@ -10178,7 +10178,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10198,6 +10198,14 @@ no line.
 ```sh
 cargo test --lib router::file
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- Each error of a type, a missing key and an unknown key starts with the path: `doors[2].via: the key is missing`. The
+  door of `--add-door` and the guest of `--add-guest` have it too.
+- Test: `an_error_of_a_type_names_the_path_of_the_key`. Control: with the plain reader, it fails: no path.
 
 # T-979: podnet route: a WARP member of a group on the relay path stays down with the default probe
 

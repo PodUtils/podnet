@@ -73,8 +73,8 @@ doors:
 
 * The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
   except `[]` and `{}`). A file that is missing or cannot be read, an unknown key, a bad value and a network spec
-  that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the key
-  or the line. The check comes before a network comes up and before a door opens.
+  that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the path of
+  the key (`doors[2].via`) or the line. The check comes before a network comes up and before a door opens.
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.
 * `networks` maps a name to a network spec (see [egress.md](egress.md)): `direct`, a proxy URL, `relay`,
   `tailscale:/PATH`, `netbird:[PORT]`, `wg:FILE`, `turn://HOST[:PORT]` (UDP, and TCP over RFC 6062; the account of each network in its own variables,

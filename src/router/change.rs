@@ -52,7 +52,7 @@ impl Router {
     /// Add a door: the keys of a door of the file. The door listens at once.
     pub(super) async fn add_door(&self, body: Value) -> Result<(), Answer> {
         let config: DoorConfig =
-            serde_json::from_value(body).map_err(|e| Answer::new(400, format!("the door: {e}")))?;
+            super::keys::read(body).map_err(|e| Answer::new(400, format!("the door: {e}")))?;
         let _one = self.live.ops.lock().await;
         if self.way_named(&config.via).is_none() {
             return Err(Answer::new(

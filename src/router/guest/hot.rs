@@ -273,7 +273,7 @@ impl Router {
 
     /// Add a guest: the keys of a guest of the file. Its wire opens at once.
     pub(in crate::router) async fn add_guest(&self, body: Value) -> Result<(), Answer> {
-        let config: GuestConfig = serde_json::from_value(body)
+        let config: GuestConfig = crate::router::keys::read(body)
             .map_err(|e| Answer::new(400, format!("the guest: {e}")))?;
         let (wire, _) = config
             .check("guest")

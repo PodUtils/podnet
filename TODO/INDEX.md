@@ -979,7 +979,7 @@ M8 Overlays, M9 Later.
 | [T-975](services.md) | P2 | S | M6 | defect | done | podnet route: an optional proxy that is dead from the start counts as up |
 | [T-976](services.md) | P3 | S | M6 | defect | done | podnet route: a door on a busy address gives reason=refused, not in-use |
 | [T-977](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port |
-| [T-978](services.md) | P3 | S | M6 | defect | open | podnet route: a value of a wrong type gives an error with no key and no line |
+| [T-978](services.md) | P3 | S | M6 | defect | done | podnet route: a value of a wrong type gives an error with no key and no line |
 | [T-979](services.md) | P3 | S | M6 | defect | open | podnet route: a WARP member of a group on the relay path stays down with the default probe |
 | [T-980](services.md) | P3 | M | M6 | defect | open | warp nc: a second run at once after the first one gets no answer on one relay host |
 | [T-981](services.md) | P3 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |

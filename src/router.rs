@@ -62,6 +62,7 @@ pub mod door_limit;
 pub mod door_stats;
 pub mod guest;
 pub mod kernel;
+mod keys;
 pub mod life;
 pub mod live;
 pub mod metrics;
@@ -290,7 +291,7 @@ pub fn load(path: &Path) -> Result<Config> {
 /// Read a config of `text`.
 pub fn parse(text: &str) -> Result<Config> {
     let value = podnet_core::yaml::parse(text)?;
-    let config: Config = serde_json::from_value(value).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let config: Config = keys::read(value).map_err(|e| anyhow::anyhow!("{e}"))?;
     match &config.kernel {
         Some(kernel) => {
             kernel::Plan::new(kernel)?;
