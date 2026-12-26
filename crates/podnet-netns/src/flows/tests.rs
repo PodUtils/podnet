@@ -151,3 +151,31 @@ async fn a_look_that_found_nothing_waits_a_second() {
     assert!(!flows.make_room(Some(2)), "no flow of the group");
     assert!(flows.make_room(Some(1)));
 }
+
+/// The far side forgot the flow while bytes of it wait for a slow client: the
+/// flow ends only after the client was given each byte.
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_flow_ends_after_its_last_byte() {
+    for forgets_first in [true, false] {
+        let flows = Flows::new("the test");
+        let flow = flows.open(1, 0);
+        let ended = || async {
+            tokio::time::timeout(Duration::ZERO, flow.cut())
+                .await
+                .is_ok()
+        };
+        let (near, _far) = tokio::io::duplex(8);
+        let mut client = flow.watch(near, OnError::SendOn);
+        if forgets_first {
+            flow.entry.forget();
+            assert!(!ended().await, "the client does not have each byte");
+            client.shutdown().await.unwrap();
+        } else {
+            client.shutdown().await.unwrap();
+            assert!(!ended().await, "the far side can still take bytes");
+            flow.entry.forget();
+        }
+        assert!(ended().await, "forgets first: {forgets_first}");
+        assert!(client.has_all());
+    }
+}

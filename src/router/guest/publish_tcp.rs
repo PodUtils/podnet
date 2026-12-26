@@ -190,8 +190,12 @@ impl super::publish::State {
     /// Look at a packet of the guest for a published flow: after the end of
     /// the side of the guest, the stream of the stack shows no reset, and it
     /// never shows what the guest acknowledged.
+    ///
+    /// A reset here is the word that the guest forgot the flow. It also answers
+    /// a segment of the router to a flow that ended well (a new window, when a
+    /// slow client reads again). So the client gets each byte first.
     pub(super) fn hears(&self, packet: &[u8]) {
-        if !self.flows.has_halves() {
+        if !self.flows.has_halves() && !super::alive::resets(packet) {
             return;
         }
         let Some(segment) = super::alive::segment(packet) else {
@@ -203,8 +207,8 @@ impl super::publish::State {
             if let Some(ack) = segment.ack {
                 entry.acked(ack);
             }
-            if segment.reset && entry.half_closed() {
-                entry.end();
+            if segment.reset {
+                entry.forget();
             }
         }
     }

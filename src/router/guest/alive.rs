@@ -98,7 +98,7 @@ pub(super) fn segment(packet: &[u8]) -> Option<Segment> {
 }
 
 /// True for a TCP packet with a RST.
-fn resets(packet: &[u8]) -> bool {
+pub(super) fn resets(packet: &[u8]) -> bool {
     let ihl = packet.first().map_or(0, |b| usize::from(b & 0x0f) * 4);
     packet.get(9) == Some(&6) && packet.get(ihl + 13).is_some_and(|flags| flags & 0x04 != 0)
 }

@@ -9901,14 +9901,17 @@ cargo test --lib router::guest
   A guest that closed for good loses its place after the far side has each byte (`src/router/guest/tcp.rs`).
 - `src/router/guest/publish_tcp.rs`: a published connection waits 120 s for the guest, and ends when its client left. A
   client that is gone ends an open flow after the guest acknowledged each byte. A guest that goes on to send to it gets a
-  reset after 1 MiB.
+  reset after 1 MiB. A guest that closed, and then answers a late segment of the router with a reset, forgot the flow: the
+  flow ends after the client has each byte (`Entry::forget`). A first form of this change ended it at once, and a slow client
+  lost up to 382 KB; no release has that form.
 - `crates/podnet-netns/src/door/tail.rs`: the far side of a client that is gone stays open for its last bytes, 15 min at most.
 - `--status` and the metrics have `tcp_ended_for_new`, `publish_waiting`, `publish_open` and `publish_refused` for a guest,
   and `ended_for_new` and `turned_away` for a door.
 - Tests: `src/router/guest/alive_tests.rs`, `src/router/guest/publish_tcp_tests.rs`,
   `crates/podnet-netns/src/door/flow_tests.rs`; `a_slow_guest_gets_each_byte_of_a_client_that_is_gone`,
   `a_slow_far_side_gets_each_byte_of_a_guest_that_closed`, `a_slow_client_gets_each_byte_of_a_guest_that_closed`,
-  `a_download_that_the_client_left_ends_at_once`,
+  `a_download_that_the_client_left_ends_at_once`, `a_reset_after_the_end_of_the_guest_loses_no_byte`,
+  `a_forgotten_flow_ends_after_its_last_byte`,
   `the_silent_flow_goes_for_a_new_one`, `a_new_wire_keeps_the_flows_of_the_same_guest_only`.
 - Control: before the change, `tcp_open` stayed at 700, 1400 and 2048 after each pass of 700 dead flows.
 - The speed of a door is the same (a release build against the one before, 1 GiB, 5 rounds in turn).
@@ -11099,10 +11102,10 @@ take the last bytes in the 10 s after that, it can lose them, with a clean end: 
 
 ## Premise
 
-- Measured with a Linux guest. A stall of 150 s: 23 of 144 downloads of all sizes, and 51 of 72 within 100 KB of what the
-  buffers hold; the most lost by one was 319,580 bytes. A stall of 5 s and of 8 s: 0 of 48. A stall of 13 s and of 20 s: 9 of
-  48. A client that reads slowly with no stall can lose bytes too. `v0.4.0-beta.29` loses bytes (3 of 24).
-- podcrates at `719cabc02` (`v0.98.1` before its tag): 16 of 144 and 36 of 72, 64,329 bytes at most.
+- Measured with a Linux guest, an MTU of 1500 and podcrates `v0.97.0`. A stall of 150 s: 22 of 144 downloads of all sizes, and
+  40 of 72 within 100 KB of what the buffers hold; the most lost by one was 63,602 bytes. A stall of 13 s and of 20 s: 0 of
+  96. A client that reads slowly for 110 s with no stall: 0 of 9. `v0.4.0-beta.29` loses bytes (3 of 24).
+- podcrates with its repair (`next-99`, before its tag): 0 of 144, 0 of 72, 0 of 96 and 0 of 9.
 - Measured: a log of the packets of the guest shows that the router acknowledged each byte and the FIN, with no reset.
 - Read: smoltcp ends TIME-WAIT after 10 s with a reset of the socket, which clears the receive buffer
   (`vendor/smoltcp/src/socket/tcp.rs` of PodUtils/podcrates). The application then reads a clean end. Each stream of the stack

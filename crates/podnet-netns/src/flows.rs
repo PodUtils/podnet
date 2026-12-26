@@ -69,6 +69,10 @@ pub struct Entry {
     handed: AtomicBool,
     /// The client takes no more bytes.
     lost: AtomicBool,
+    /// The client was given each byte of the far side and the end.
+    given: AtomicBool,
+    /// The far side forgot the flow ([`Entry::forget`]).
+    forgotten: AtomicBool,
     /// `handed` or `lost` changed.
     news: Notify,
     /// The number that acknowledges the FIN to the peer, with bit 32 set. 0:
@@ -134,6 +138,23 @@ impl Entry {
     pub fn lose(&self) {
         if !self.lost.swap(true, Ordering::SeqCst) {
             self.news.notify_one();
+        }
+    }
+
+    /// The far side forgot the flow (a reset after its end). It sent each of its
+    /// bytes before, and some of them can still be on their way to a slow
+    /// client: the flow ends after them.
+    pub fn forget(&self) {
+        self.forgotten.store(true, Ordering::SeqCst);
+        if self.given.load(Ordering::SeqCst) {
+            self.end();
+        }
+    }
+
+    fn give(&self) {
+        self.given.store(true, Ordering::SeqCst);
+        if self.forgotten.load(Ordering::SeqCst) {
+            self.end();
         }
     }
 
@@ -206,6 +227,8 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             halves: self.halves.clone(),
             handed: AtomicBool::new(false),
             lost: AtomicBool::new(false),
+            given: AtomicBool::new(false),
+            forgotten: AtomicBool::new(false),
             news: Notify::new(),
             fin: AtomicU64::new(0),
             settled: Notify::new(),
@@ -508,6 +531,9 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
         this.entry.close_half();
         let polled = Pin::new(&mut this.inner).poll_shutdown(cx);
         this.shut |= matches!(polled, Poll::Ready(Ok(())));
+        if polled.is_ready() {
+            this.entry.give();
+        }
         this.written(polled, ())
     }
 }
