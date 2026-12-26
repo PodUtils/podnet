@@ -178,9 +178,13 @@ impl Shares {
         }
     }
 
-    /// The flows of `kind` that the group of `src` has now.
-    pub fn count(&self, src: Ipv4Addr, kind: Kind) -> usize {
-        let group = self.groups.group(src);
+    /// The group of the source `src`.
+    pub fn group(&self, src: Ipv4Addr) -> u32 {
+        self.groups.group(src)
+    }
+
+    /// The flows of `kind` that `group` has now.
+    pub fn count(&self, group: u32, kind: Kind) -> usize {
         self.counts().get(&group).map_or(0, |c| c[kind.at()])
     }
 

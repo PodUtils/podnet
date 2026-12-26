@@ -152,8 +152,9 @@ one of an older session goes nowhere. A TCP connection that waits in the listen 
 to the next peer, as the connections that wait for the first peer. The datagrams that wait in the kernel at a change
 of the peer (a peer that comes, goes, or takes the place of another) are dropped and counted. When a peer leaves or a
 new peer takes the wire, the published TCP flows and the UDP mappings of the old peer end, and no byte of them goes
-to the new peer. The flows that the old guest opened to the outside age out in the stack; the new guest answers
-their segments with a reset.
+to the new peer. The flows that the old guest opened to the outside stay. The TCP keepalive of the router asks the new
+peer for each one after 45 s with no packet ([router.md](router.md), "Guest wires"): they go on when the new peer is the
+same guest. A guest that does not know a flow answers with a reset, and the flow ends.
 
 ## The stop
 

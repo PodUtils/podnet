@@ -36,6 +36,7 @@
 
 pub mod dns;
 pub mod door;
+pub mod flows;
 pub mod fuzzing;
 pub mod join;
 pub mod listen;

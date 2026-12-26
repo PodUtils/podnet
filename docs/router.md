@@ -93,6 +93,16 @@ doors:
 ## Doors
 
 * A door accepts SOCKS5 (CONNECT and UDP ASSOCIATE) and HTTP CONNECT.
+* A door has at most 1024 clients at one time. Silence does not end a flow. When the client closed its side and the far
+  side took each of its bytes, the door looks at the socket each 10 s: a client that closed for good frees its place (a
+  unix socket within 10 s; a TCP socket 1 to 3 min after the close, by a TCP keepalive after 45 s of silence, or 15 min
+  after the last packet of a client that is gone). The far side can still have bytes on their way to it, so the door
+  keeps that connection open with no place of a client: until the far side ends or sends 1 MiB, 15 min at most, and
+  256 of them for each door. A far side that takes the bytes slowly keeps the place until it took them. A client that
+  closed only its write side keeps its flow for hours. When all places are taken,
+  a silent flow ends for a new client, as at the limit of a guest ("Guest wires"): 60 s of silence for a half-closed
+  flow, 15 min for each other one. Else the door turns the client away. `--status` counts both (`ended_for_new`,
+  `turned_away`), and the log gets one line in a minute with the counts.
 * UDP ASSOCIATE (RFC 1928) carries the datagrams of a client over the datagrams of the network or the
   group of the door. The door answers with a UDP socket on its own address (the address of `listen`;
   the loopback address for a `unix:` door). The first datagram fixes the source of the client; a datagram
@@ -300,7 +310,30 @@ guests:
   in each second; a request that gets no reply takes none. A ping of the gateway proves the wire, not a network.
 * TCP: the router holds the first SYN of a flow and dials the target (30 s limit) before the handshake. A dial
   that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at once. A copy of
-  the SYN waits. At `flows` a new SYN is dropped, and the guest sends it again.
+  the SYN waits.
+* The end of a TCP flow: silence does not end it. The router asks the guest whether it is still there:
+  * It sends a TCP keepalive after 45 s with no packet of the flow, and then each 45 s. A program that closed a flow
+    for good is forgotten by its kernel after 60 s (Linux: `tcp_fin_timeout`): the kernel answers with a RST, and
+    the flow ends 1 to 2 min after the close, also when the far side stays silent. A real half-close (`ssh` with a
+    slow command after the end of its input, a long upload with a late answer) gets an ACK and stays for hours. A NAT
+    of the guest (containers) forgets a half-closed flow after 60 s with no packet, so the keepalive comes before it.
+  * The guest that closed a flow for good sent each byte before. A far side that takes them slowly gets all of them: the
+    flow keeps its place until then. After it, the router keeps the connection to the far side open with no place, until
+    the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest.
+  * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
+    while its disk is busy: it keeps its flows, and half of that time more is the margin.
+  * A new peer on the wire can be the same guest (its link went down and up) or another kernel. The flows stay, and the
+    same keepalive asks for each one. The same kernel answers with an ACK, and the flow goes on, also a flow of a
+    container behind a NAT in the guest. Another kernel answers with a RST, and the flow ends about 1 min after the
+    change.
+  * The peers of `podnet wg serve` get a question each 20 min and are gone after 2 h 4 min: a telephone sleeps for
+    hours, and each question wakes it (2 h 4 min is the time of RFC 5382 for an idle flow in a NAT).
+* The limit of TCP flows: when a new SYN finds `flows` (or `source_flows`) taken, one silent flow ends for it: the
+  half-closed flow with the longest silence, when that is 60 s or more, else the flow with the longest silence, when
+  that is 15 min or more. The router looks at the flows of the source of the SYN first. When none of them can go and
+  `flows` is taken, a flow of another source goes, but only of a source that holds more flows: a source does not push
+  out the flows of a smaller one. With no such flow, the SYN is dropped, and the guest sends it again. `--status`
+  counts both (`tcp_ended_for_new`, `tcp_syn_dropped`), and the log gets one line in a minute with the counts.
 * UDP: each flow (guest address and target) has one socket from `Dial::datagrams` of the way that the rules
   choose, and takes one member of a group. A flow has a queue of 32 datagrams; a datagram for a full queue is
   dropped and counted. When each place is taken, a new flow takes the place of the one that is silent for the longest time,
@@ -354,7 +387,8 @@ guests:
   the member cannot resolve gets no error: the flow keeps its place for 5 s. A `race` or a `failover` gives the name
   to the first way that carries UDP only: when that way fails, the flow fails, and no other way gets the name.
 * `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
-  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_open`, `udp_up`,
+  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `tcp_ended_for_new`,
+  `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
   `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.
@@ -622,13 +656,21 @@ the router is ready; a listener that cannot bind fails the start (exit 69, stage
 up, and each listener bound before it closes. The listeners stay open while peers of the wire come and go.
 
 With no peer on the wire, a TCP connection to a published port waits in the listen queue of the kernel. When a peer
-comes, the router takes each connection that waits at once and opens its flow into the guest, from its own address and
-a port of the dynamic range, and copies the bytes both ways. The packets of the guest for that flow pass the screen of
-the wire; each other packet to the address of the router stays dropped. A guest that does not answer ends the flow at
-the timeout of the stack. A datagram to a published UDP port with no peer is dropped and counted
+comes, the router takes each connection that waits at once and opens its flow into the guest, from its own address and a
+port of the dynamic range, and copies the bytes both ways. The packets of the guest for that flow pass the screen of the
+wire; each other packet to the address of the router stays dropped. A guest that does not answer has 120 s, about the
+127 s that Linux gives its own connect: a guest that stands still for a shorter time gets the connection when it goes
+on. A client that closed its side and sent nothing (a check of the port) has 10 s, and a client that sent nothing and
+reset its connection ends at once. An open flow ends as a flow of the guest does, when the guest is gone. It also ends
+when the socket of the client is gone (a TCP keepalive after 45 s of silence, 15 min at most) and the guest acknowledged
+each byte of the client: a slow guest gets all of them. Then the guest has 60 s to close its side, and what it sends to the
+client that is gone is dropped: after 1 MiB the guest gets a reset. A half-closed flow whose client is there
+stays. The published flows have the limit `flows` beside the flows of the guest: a silent flow goes for a new one, with
+the same times. `--status` counts the ones that wait for the guest (`publish_waiting`), the open ones (`publish_open`)
+and the refused ones (`publish_refused`). A datagram to a published UDP port with no peer is dropped and counted
 (`publish_udp_no_peer`). When a peer leaves or a new peer takes the wire, the published TCP flows of the old peer end,
-and no byte of them goes to the new peer. `--status` shows the entries as `publish` (a UDP entry has the prefix
-`udp:`), and each listener as `publish_listeners`: `proto`, `listen` (the address that it has) and `bound`.
+and no byte of them goes to the new peer. `--status` shows the entries as `publish` (a UDP entry has the prefix `udp:`),
+and each listener as `publish_listeners`: `proto`, `listen` (the address that it has) and `bound`.
 
 A UDP entry (`udp:HOST:PORT=A.B.C.D:PORT`) has one mapping for each listener, client address and guest address: a UDP
 socket of the stack of the guest at a port that the stack takes. The datagrams of the client go into the guest from
@@ -892,7 +934,8 @@ flows take the fallback). Its `up` is false in each state but `up`. The text of 
 left the wire: ...`).
 
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
-`open` (the flows that have not ended) and `bytes` (TCP and UDP, both directions, counted at the door). The
+`open` (the flows that have not ended), `bytes` (TCP and UDP, both directions, counted at the door), `ended_for_new`
+and `turned_away` (at the limit of 1024 clients). The
 counters of a door start at 0 when it is added and go with it when it is removed. A door that the file
 names and a door that `--add-door` added have the same counters.
 
@@ -941,6 +984,8 @@ labels `group` and `member`:
 | `podnet_route_door_flows_total` | counter | The flows that came through the door (label `door` only: the listen address). |
 | `podnet_route_door_open_flows` | gauge | The flows of the door that have not ended (label `door`). |
 | `podnet_route_door_bytes_total` | counter | The bytes of TCP and UDP, both directions, that the door carried (label `door`). |
+| `podnet_route_door_ended_for_new_total` | counter | The silent flows that ended for a new client at the limit of clients (label `door`). |
+| `podnet_route_door_turned_away_total` | counter | The clients that the door refused at the limit of clients (label `door`). |
 
 ## Control: `--control`
 

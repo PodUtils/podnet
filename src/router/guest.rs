@@ -37,6 +37,7 @@ use super::user_rules::Keep;
 use crate::network::{Class, Dial, Failure, Stage, Target, Way};
 use crate::vnet::stack::window_buffer;
 
+pub mod alive;
 pub mod guard;
 pub mod hot;
 pub mod icmp;
@@ -44,6 +45,7 @@ pub mod life;
 pub mod names;
 pub mod policy;
 pub mod publish;
+mod publish_tcp;
 pub mod pump;
 pub mod share;
 pub mod tcp;
@@ -51,6 +53,8 @@ pub mod udp;
 pub mod veth;
 pub mod wire;
 
+#[cfg(test)]
+mod alive_tests;
 #[cfg(test)]
 mod fake_udp_tests;
 #[cfg(test)]
@@ -65,6 +69,8 @@ pub(in crate::router) mod kit;
 mod policy_tests;
 #[cfg(test)]
 mod proxy_tests;
+#[cfg(test)]
+mod publish_tcp_tests;
 #[cfg(test)]
 mod publish_udp_tests;
 #[cfg(test)]
@@ -312,8 +318,8 @@ impl FromStr for GuestNet {
     }
 }
 
-/// The counters of a guest. A counter only grows, except `tcp_open` and
-/// `udp_open`.
+/// The counters of a guest. A counter only grows, except the gauges
+/// `tcp_open`, `publish_waiting`, `publish_open` and `udp_open`.
 #[derive(Debug, Default)]
 pub struct GuestStats {
     /// Dials started for a held SYN.
@@ -324,6 +330,13 @@ pub struct GuestStats {
     pub tcp_syn_dropped: AtomicU64,
     /// TCP flows open now.
     pub tcp_open: AtomicU64,
+    /// Silent TCP flows that ended for a new one at the limit of flows.
+    pub tcp_ended_for_new: AtomicU64,
+    /// Connections to the published TCP ports: the ones that wait for the
+    /// guest to answer, the open ones, and the ones refused at the limit.
+    pub publish_waiting: AtomicU64,
+    pub publish_open: AtomicU64,
+    pub publish_refused: AtomicU64,
     /// UDP flows made.
     pub udp_flows: AtomicU64,
     /// UDP flows that have a place now.
@@ -357,7 +370,7 @@ pub struct GuestStats {
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 18] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 22] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -381,6 +394,30 @@ pub const COUNTERS: [(&str, &str, &str, &str); 18] = [
         "podnet_route_guest_tcp_open",
         "gauge",
         "TCP flows of the guest that are open.",
+    ),
+    (
+        "tcp_ended_for_new",
+        "podnet_route_guest_tcp_ended_for_new_total",
+        "counter",
+        "Silent TCP flows that ended for a new one at the limit of flows.",
+    ),
+    (
+        "publish_waiting",
+        "podnet_route_guest_publish_waiting",
+        "gauge",
+        "Connections to the published TCP ports that wait for the guest to answer.",
+    ),
+    (
+        "publish_open",
+        "podnet_route_guest_publish_open",
+        "gauge",
+        "Connections to the published TCP ports of the guest that are open.",
+    ),
+    (
+        "publish_refused",
+        "podnet_route_guest_publish_refused_total",
+        "counter",
+        "Connections to the published TCP ports refused at the limit of flows.",
     ),
     (
         "udp_flows",
@@ -475,6 +512,10 @@ impl GuestStats {
             "tcp_refused" => &self.tcp_refused,
             "tcp_syn_dropped" => &self.tcp_syn_dropped,
             "tcp_open" => &self.tcp_open,
+            "tcp_ended_for_new" => &self.tcp_ended_for_new,
+            "publish_waiting" => &self.publish_waiting,
+            "publish_open" => &self.publish_open,
+            "publish_refused" => &self.publish_refused,
             "udp_flows" => &self.udp_flows,
             "udp_open" => &self.udp_open,
             "udp_up" => &self.udp_up,
@@ -535,6 +576,9 @@ pub struct RouterGuest {
     /// ([`RouterGuest::open_limit`]); unset: [`DIAL_TIMEOUT`]. A test sets a
     /// shorter one.
     pub open_limit: std::sync::OnceLock<Duration>,
+    /// When the router asks whether the guest is still there
+    /// ([`RouterGuest::alive`]); unset: the default of [`alive::Limits`].
+    pub alive: std::sync::OnceLock<alive::Limits>,
 }
 
 impl RouterGuest {
@@ -587,6 +631,7 @@ impl RouterGuest {
             publish: published,
             life: Default::default(),
             open_limit: std::sync::OnceLock::new(),
+            alive: Default::default(),
         })
     }
 
@@ -601,6 +646,11 @@ impl RouterGuest {
     /// effect after the first flow.
     pub fn set_resolver(&self, resolve: Arc<dyn pod_core::Resolve>) {
         let _ = self.resolve.set(resolve);
+    }
+
+    /// When the router asks whether the guest is still there.
+    pub fn alive(&self) -> alive::Limits {
+        self.alive.get().copied().unwrap_or_default()
     }
 
     /// The time that the open of the socket of a UDP flow can take, with the

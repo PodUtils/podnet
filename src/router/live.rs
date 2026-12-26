@@ -28,6 +28,8 @@ pub struct Entry {
     pub via: String,
     /// The layers of the rules of the door.
     pub layers: Arc<super::rules_layers::Layers>,
+    /// The door itself: the counts of a full cap.
+    door: Arc<Door>,
     pub stats: Arc<DoorStats>,
     pub(super) tasks: Vec<JoinHandle<()>>,
     /// The UDP socket of its DNS door: its flows hold it too.
@@ -194,6 +196,7 @@ impl Live {
             label: d.label.clone(),
             via: d.via.clone(),
             layers: d.layers.clone(),
+            door: d.door.clone(),
             stats: d.stats.clone(),
             tasks: Vec::new(),
             dns: None,
@@ -368,6 +371,8 @@ impl Live {
                 let mut v = e.stats.json();
                 v["listen"] = e.listen.clone().into();
                 v["via"] = e.label.clone().into();
+                v["ended_for_new"] = e.door.ended_for_new().into();
+                v["turned_away"] = e.door.turned_away().into();
                 v["layers"] = e.layers.json();
                 v
             })

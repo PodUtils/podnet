@@ -49,10 +49,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
+use podnet_netns::flows::Flows;
 use tokio::sync::mpsc;
 
 use super::pump::{Abort, Pump};
-use super::GuestNet;
+use super::{publish_tcp, GuestNet};
 
 /// The time that the tuple of an ended TCP flow stays open.
 const LINGER: Duration = Duration::from_secs(60);
@@ -140,7 +141,7 @@ pub fn parse(what: &str, entries: &[String], net: GuestNet) -> Result<Vec<Publis
 
 /// The tuple of a published flow: IP protocol (6=TCP, 17=UDP), the guest
 /// address, the guest port and the port of the gateway.
-type Tuple = (u8, Ipv4Addr, u16, u16);
+pub(super) type Tuple = (u8, Ipv4Addr, u16, u16);
 
 /// A datagram of a client to a published UDP port. Its bytes count in the
 /// budget of the guest until it goes into the guest or is dropped.
@@ -230,6 +231,8 @@ pub struct State {
     udp_queued: Arc<AtomicUsize>,
     pub(super) udp_drops: Arc<UdpDrops>,
     listeners: Vec<Abort>,
+    /// The published TCP flows; a silent one ends for a new one at the limit.
+    pub(super) flows: Arc<Flows<Tuple>>,
     /// The number of the peer session: a change ends the published TCP
     /// flows of the peer before it.
     session: tokio::sync::watch::Sender<u64>,
@@ -270,14 +273,9 @@ impl Drop for State {
     }
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl State {
-    pub fn new() -> State {
+    /// The state of the guest at `wire` (the name in a log line).
+    pub fn new(wire: &str) -> State {
         let (tx, rx) = mpsc::channel(ACCEPT_QUEUE);
         let (udp_tx, udp_rx) = mpsc::channel(256);
         State {
@@ -290,6 +288,7 @@ impl State {
             udp_queued: Arc::new(AtomicUsize::new(0)),
             udp_drops: Arc::new(UdpDrops::default()),
             listeners: Vec::new(),
+            flows: Flows::new(format!("the published ports of the guest {wire}")),
             session: tokio::sync::watch::Sender::new(0),
             departed: Arc::default(),
         }
@@ -481,11 +480,23 @@ impl Pump {
     }
 
     /// A connection to a published TCP port: open its flow into the guest.
+    /// The published flows have the limit of the flows of the guest, beside
+    /// them.
     pub(super) async fn published(&mut self, host: tokio::net::TcpStream, to: SocketAddrV4) {
-        let mut stream = match self.stack.connect(SocketAddr::V4(to)).await {
+        let (flows, stats) = (self.publish.flows.clone(), self.guest.stats.clone());
+        if flows.len() >= self.guest.shares.limits().tcp {
+            if !flows.make_room(None) {
+                flows.full.refuse();
+                stats.add(&stats.publish_refused);
+                return;
+            }
+            stats.add(&stats.tcp_ended_for_new);
+        }
+        let stream = match self.stack.connect(SocketAddr::V4(to)).await {
             Ok(stream) => stream,
             Err(e) => {
                 tracing::debug!("publish to {to}: {e}");
+                stats.add(&stats.publish_refused);
                 return;
             }
         };
@@ -494,32 +505,16 @@ impl Pump {
         let tuples = self.publish.tuples.clone();
         let departed = self.publish.departed.clone();
         let mut session = self.publish.session.subscribe();
+        let flow = flows.open(tuple, 0);
+        let count = publish_tcp::Count::waits(stats);
+        let linger = self.guest.alive().linger;
         tokio::spawn(async move {
-            let mut host = host;
             // The flow ends when its peer leaves (a new session).
-            let cut = tokio::select! {
-                up = stream.established() => match up {
-                    Ok(_) => {
-                        let _ = host.set_nodelay(true);
-                        tokio::select! {
-                            done = tokio::io::copy_bidirectional_with_sizes(
-                                &mut host,
-                                &mut stream,
-                                super::tcp::COPY_BUFFER,
-                                super::tcp::COPY_BUFFER,
-                            ) => done.is_err(),
-                            _ = session.changed() => true,
-                        }
-                    }
-                    Err(_) => false,
-                },
-                _ = session.changed() => true,
-            };
-            if cut {
-                stream.abort();
+            tokio::select! {
+                () = publish_tcp::carry(host, stream, &flow, count, linger) => {}
+                _ = session.changed() => {}
             }
-            drop(stream);
-            drop(host);
+            drop(flow);
             tokio::time::sleep(LINGER).await;
             tuples
                 .lock()

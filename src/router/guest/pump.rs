@@ -79,7 +79,12 @@ impl Pump {
             mtu: guest.mtu,
             random_seed: seed(),
             any_ip: true,
-            max_connections: guest.shares.limits().tcp + 64,
+            // The flows of the guest, the published ones, and room for the
+            // end of old ones.
+            max_connections: 2 * guest.shares.limits().tcp + 64,
+            tcp_keepalive: Some(guest.alive().every),
+            tcp_timeout: Some(guest.alive().gone),
+            linger: guest.alive().linger,
             checksum,
             // A small write goes at once: the guest delays the ACK of the
             // write before it by 40 ms.
@@ -97,9 +102,9 @@ impl Pump {
             link_in: stack.link_in(),
             link_out: stack.link_out(),
             stack,
-            tcp: tcp::State::new(),
+            tcp: tcp::State::new(&guest.wire.to_string()),
             udp: udp::State::new(),
-            publish: publish::State::new(),
+            publish: publish::State::new(&guest.wire.to_string()),
             icmp: icmp::State::default(),
             guest,
             policy,
@@ -170,12 +175,25 @@ impl Pump {
                             };
                             self.depart();
                             self.guest.life.detach(&wire, &why);
-                            let next = listener.accept().await?;
+                            let next = self.next_peer(&listener).await?;
                             self.guest.life.attach();
                             next
                         }
                     };
                 }
+            }
+        }
+    }
+
+    /// Wait for the next peer of the wire. The flows of a guest that does not
+    /// come back end at their limit meanwhile.
+    async fn next_peer(&mut self, listener: &Listener) -> std::io::Result<PacketFd> {
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                next = listener.accept() => return next,
+                _ = tick.tick() => self.tcp_housekeeping(),
             }
         }
     }
@@ -192,6 +210,7 @@ impl Pump {
         let out = self.link_out.clone();
         let gate = self.udp.gate();
         let departed = self.publish.departed.clone();
+        let published = self.publish.flows.clone();
         // The writer stops with the session, also when `remove-guest`
         // drops the pump at an await (T-633).
         let _writer = Abort({
@@ -206,7 +225,10 @@ impl Pump {
                         // A packet of a flow of a peer that left goes nowhere; the gate
                         // drops a UDP reply of an old peer after a change of peer.
                         packet = out.recv() => match !publish::of_departed(&departed, &packet) && gate.passes(&packet) {
-                            true => io.send(&packet).await,
+                            true => {
+                                super::publish_tcp::sends(&packet, &published);
+                                io.send(&packet).await
+                            }
                             false => Ok(()),
                         },
                         _ = resolve.tick() => io.resolve().await,
@@ -258,10 +280,13 @@ impl Pump {
     }
 
     async fn packet(&mut self, packet: Vec<u8>) {
+        self.tcp.heard = tokio::time::Instant::now();
         if self.carries_published(&packet) {
+            self.publish.hears(&packet);
             self.link_in.push(packet);
             return;
         }
+        super::alive::hears(&packet, &self.tcp.flows);
         match screen(&self.guest, &self.policy, &packet) {
             Verdict::Drop => self.guest.stats.add(&self.guest.stats.dropped),
             Verdict::Pass => {

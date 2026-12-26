@@ -65,7 +65,7 @@ const MEMBER_METRICS: [(&str, &str, &str, Reader); 8] = [
 ];
 
 /// The counters of a door: the key of the status, the row, its type, its help.
-const DOOR_METRICS: [(&str, &str, &str, &str); 3] = [
+const DOOR_METRICS: [(&str, &str, &str, &str); 5] = [
     (
         "flows",
         "podnet_route_door_flows_total",
@@ -83,6 +83,18 @@ const DOOR_METRICS: [(&str, &str, &str, &str); 3] = [
         "podnet_route_door_bytes_total",
         "counter",
         "The bytes (TCP and UDP, both directions) that the flows of the door carried.",
+    ),
+    (
+        "ended_for_new",
+        "podnet_route_door_ended_for_new_total",
+        "counter",
+        "Silent flows that ended for a new client at the limit of clients.",
+    ),
+    (
+        "turned_away",
+        "podnet_route_door_turned_away_total",
+        "counter",
+        "Clients that the door refused at the limit of clients.",
     ),
 ];
 

@@ -5,6 +5,7 @@
 //! client (the first byte, the SOCKS5 request, the CONNECT head) and a cap
 //! of the live clients (GitHub #384).
 
+use std::os::fd::{AsRawFd as _, RawFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,7 +18,10 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+pub mod tail;
 mod udp;
+
+use crate::flows::{self, Flows, OnError};
 
 /// The deadline of the request of a client (`REQUEST_LIMIT` of the WARP door).
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
@@ -25,6 +29,10 @@ pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
 pub const CLIENT_LIMIT: usize = 1024;
 /// The deadline of the dial of one flow.
 pub const DIAL_LIMIT: Duration = Duration::from_secs(30);
+
+/// The time in which the place of a flow that ends for a new client must
+/// come free.
+const ROOM_LIMIT: Duration = Duration::from_secs(2);
 
 /// The buffer of each direction of a flow (T-151).
 const RELAY_BUFFER: usize = 64 * 1024;
@@ -70,7 +78,11 @@ pub struct Door {
     users: Option<Users>,
     request_limit: Duration,
     clients: Arc<Semaphore>,
-    turned_away: AtomicU64,
+    /// The flows that copy now: when the cap is full, a silent one goes.
+    flows: Arc<Flows<u64>>,
+    /// The places of the far sides with no client ([`tail`]).
+    tails: Arc<Semaphore>,
+    next: AtomicU64,
     udp_bind: std::net::IpAddr,
     default_port: u16,
     flow_limit: Option<Duration>,
@@ -92,7 +104,9 @@ impl Door {
             users: None,
             request_limit: REQUEST_LIMIT,
             clients: Arc::new(Semaphore::new(CLIENT_LIMIT)),
-            turned_away: AtomicU64::new(0),
+            flows: Flows::new("a door"),
+            tails: Arc::new(Semaphore::new(tail::MOST)),
+            next: AtomicU64::new(0),
             udp_bind: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
             default_port: 0,
             flow_limit: None,
@@ -192,24 +206,39 @@ impl Door {
         self
     }
 
+    /// The name of the door in the log line of a full cap.
+    pub fn named(self, name: &str) -> Door {
+        self.flows.full.rename(name);
+        self
+    }
+
     /// The clients that the cap turned away.
     pub fn turned_away(&self) -> u64 {
-        self.turned_away.load(Ordering::Relaxed)
+        self.flows.full.refused()
+    }
+
+    /// The silent flows that ended for a new client at a full cap.
+    pub fn ended_for_new(&self) -> u64 {
+        self.flows.full.ended()
     }
 
     /// Serve each client of `listener` until it fails.
     pub async fn serve_unix(self: Arc<Self>, listener: tokio::net::UnixListener) -> Result<()> {
         loop {
             let (stream, _) = listener.accept().await.context("the door listener")?;
-            self.clone().spawn(stream);
+            let fd = stream.as_raw_fd();
+            self.clone().spawn_at(stream, Some(fd));
         }
     }
 
-    /// Serve each client of `listener` until it fails.
+    /// Serve each client of `listener` until it fails. The kernel asks a
+    /// silent client whether it is still there ([`flows::keepalive`]).
     pub async fn serve_tcp(self: Arc<Self>, listener: tokio::net::TcpListener) -> Result<()> {
         loop {
             let (stream, _) = listener.accept().await.context("the door listener")?;
-            self.clone().spawn(stream);
+            let fd = stream.as_raw_fd();
+            flows::keepalive(fd);
+            self.clone().spawn_at(stream, Some(fd));
         }
     }
 
@@ -218,13 +247,32 @@ impl Door {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let Ok(permit) = self.clients.clone().try_acquire_owned() else {
-            self.turned_away.fetch_add(1, Ordering::Relaxed);
-            tracing::debug!("the door turned a client away: the cap of the live clients");
+        self.spawn_at(stream, None);
+    }
+
+    /// [`Door::spawn`] of a client whose socket is `fd`: `stream` owns it.
+    fn spawn_at<S>(self: Arc<Self>, stream: S, fd: Option<RawFd>)
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let place = self.clients.clone().try_acquire_owned();
+        // At a full cap, a silent flow ends, and this client takes its place.
+        if place.is_err() && !self.flows.make_room(None) {
+            self.flows.full.refuse();
             return;
-        };
+        }
         tokio::spawn(async move {
-            if let Err(e) = self.handle(stream).await {
+            let permit = match place {
+                Ok(permit) => permit,
+                Err(_) => {
+                    let place = self.clients.clone().acquire_owned();
+                    match tokio::time::timeout(ROOM_LIMIT, place).await {
+                        Ok(Ok(permit)) => permit,
+                        _ => return self.flows.full.refuse(),
+                    }
+                }
+            };
+            if let Err(e) = self.handle_at(stream, fd).await {
                 tracing::debug!("a client of the door: {e:#}");
                 if let Some(hook) = &self.on_error {
                     hook(&e);
@@ -236,7 +284,14 @@ impl Door {
 
     /// One client: its request in the deadline, the dial, then the copy.
     /// A client that is too slow gets SOCKS5 4 or HTTP 504.
-    pub async fn handle<S>(&self, mut stream: S) -> Result<()>
+    pub async fn handle<S>(&self, stream: S) -> Result<()>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send,
+    {
+        self.handle_at(stream, None).await
+    }
+
+    async fn handle_at<S>(&self, mut stream: S, fd: Option<RawFd>) -> Result<()>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send,
     {
@@ -270,12 +325,12 @@ impl Door {
             Request::Socks(req) => {
                 let target = self.target_of(&req);
                 if self.admits_early(&target) {
-                    return self.dial_early(&mut stream, &target, true).await;
+                    return self.dial_early(&mut stream, fd, &target, true).await;
                 }
                 match self.dial.dial(&target, Instant::now() + DIAL_LIMIT).await {
-                    Ok(mut conn) => {
+                    Ok(conn) => {
                         socks::socks5_reply(&mut stream, 0, conn.local).await?;
-                        self.splice(&mut stream, &mut conn.io).await;
+                        self.splice(&mut stream, fd, conn.io).await;
                     }
                     Err(e) => {
                         socks::socks5_reply(&mut stream, socks_code(&e), None).await?;
@@ -301,12 +356,12 @@ impl Door {
             Request::Http(HttpRequest::Connect(req)) => {
                 let target = self.target_of(&req);
                 if self.admits_early(&target) {
-                    return self.dial_early(&mut stream, &target, false).await;
+                    return self.dial_early(&mut stream, fd, &target, false).await;
                 }
                 match self.dial.dial(&target, Instant::now() + DIAL_LIMIT).await {
-                    Ok(mut conn) => {
+                    Ok(conn) => {
                         socks::http_connect_ok(&mut stream).await?;
-                        self.splice(&mut stream, &mut conn.io).await;
+                        self.splice(&mut stream, fd, conn.io).await;
                     }
                     Err(e) => http_failure(&mut stream, &e).await?,
                 }
@@ -324,7 +379,7 @@ impl Door {
                 {
                     Ok(mut conn) => {
                         conn.io.write_all(&head).await?;
-                        self.splice(&mut stream, &mut conn.io).await;
+                        self.splice(&mut stream, fd, conn.io).await;
                     }
                     Err(e) => http_failure(&mut stream, &e).await?,
                 }
@@ -342,7 +397,13 @@ impl Door {
     /// `--early-reply`: answer the client first (SOCKS5 success, or HTTP
     /// 200), then dial and hold the bytes of the client in the meantime. A
     /// failed dial closes the connection.
-    async fn dial_early<S>(&self, client: &mut S, target: &Target, socks5: bool) -> Result<()>
+    async fn dial_early<S>(
+        &self,
+        client: &mut S,
+        fd: Option<RawFd>,
+        target: &Target,
+        socks5: bool,
+    ) -> Result<()>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send,
     {
@@ -376,7 +437,7 @@ impl Door {
                 if conn.io.write_all(&held).await.is_err() {
                     return Ok(());
                 }
-                self.splice(client, &mut conn.io).await;
+                self.splice(client, fd, conn.io).await;
                 return Ok(());
             }
             Ok(Err(e)) => e.chain(),
@@ -386,31 +447,47 @@ impl Door {
         anyhow::bail!("an early-replied dial failed: {failure}")
     }
 
-    /// Copy both ways until a side ends, or until the flow limit.
-    async fn splice<A, B>(&self, client: &mut A, upstream: &mut B)
+    /// Copy both ways until both sides end, until the flow limit, until the
+    /// client (its socket is `fd`) is gone and `upstream` has each of its
+    /// bytes, or until the flow goes for a new client. An upstream that is
+    /// still open then becomes a [`tail`].
+    async fn splice<A, B>(&self, client: &mut A, fd: Option<RawFd>, upstream: B)
     where
         A: AsyncRead + AsyncWrite + Unpin + ?Sized,
-        B: AsyncRead + AsyncWrite + Unpin + ?Sized,
+        B: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        if let Some(drain) = self.client_eof_limit {
-            let copy = splice_with_drain(client, upstream, drain);
-            match self.flow_limit {
-                Some(limit) => {
-                    let _ = tokio::time::timeout(limit, copy).await;
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let flow = self.flows.open(id, 0);
+        let mut client = flow.watch(client, OnError::Finish);
+        let mut upstream = flow.far(upstream);
+        let copy = async {
+            match self.client_eof_limit {
+                Some(drain) => splice_with_drain(&mut client, &mut upstream, drain).await,
+                None => {
+                    let _ = tokio::io::copy_bidirectional_with_sizes(
+                        &mut client,
+                        &mut upstream,
+                        RELAY_BUFFER,
+                        RELAY_BUFFER,
+                    )
+                    .await;
                 }
-                None => copy.await,
             }
-            return;
-        }
-        let copy =
-            tokio::io::copy_bidirectional_with_sizes(client, upstream, RELAY_BUFFER, RELAY_BUFFER);
-        match self.flow_limit {
-            Some(limit) => {
-                let _ = tokio::time::timeout(limit, copy).await;
+        };
+        let limit = async {
+            match self.flow_limit {
+                Some(limit) => tokio::time::sleep(limit).await,
+                None => std::future::pending().await,
             }
-            None => {
-                let _ = copy.await;
-            }
+        };
+        let whole = tokio::select! {
+            () = copy => true,
+            () = limit => false,
+            () = flow.client_gone(fd) => true,
+            () = flow.cut() => false,
+        };
+        if let Some(upstream) = upstream.still_open().filter(|_| whole) {
+            tail::keep(&self.tails, upstream);
         }
     }
 
@@ -701,3 +778,6 @@ mod tests;
 
 #[cfg(test)]
 mod early_tests;
+
+#[cfg(test)]
+mod flow_tests;

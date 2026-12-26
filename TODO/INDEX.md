@@ -972,7 +972,7 @@ M8 Overlays, M9 Later.
 | [T-968](services.md) | P3 | S | M6 | defect | open | warp tun --default-route: a front door that no record named at the start goes into the tunnel |
 | [T-969](services.md) | P1 | S | M6 | defect | partial | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |
 | [T-970](services.md) | P2 | S | M6 | defect | open | podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s |
-| [T-971](services.md) | P1 | M | M6 | defect | open | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
+| [T-971](services.md) | P1 | M | M6 | defect | done | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
 | [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
 | [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
 | [T-974](services.md) | P2 | M | M6 | defect | done | warp tun: in a network namespace it changes the DNS of the host |
@@ -1007,3 +1007,5 @@ M8 Overlays, M9 Later.
 | [T-1003](services.md) | P3 | S | M6 | defect | open | serve: a test of the first start needs a resolver that answers within one second |
 | [T-1004](services.md) | P3 | S | M6 | defect | open | podnet route: small faults of the checks of an optional proxy, and of the dry run |
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
+| [T-1006](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
+| [T-1007](services.md) | P3 | S | M7 | defect | open | pods: a test of the early reply compares two times of the clock |

@@ -9863,7 +9863,7 @@ cargo test --test router_control
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9888,6 +9888,29 @@ stays silent. Each one keeps its place. At 2048 flows of a guest, or 1024 client
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-netns/src/flows.rs`: each door and each guest marks the last byte of a flow and the end of a side. When each
+  place is taken, the flow that is silent for the longest time ends for a new one (60 s for a half-closed one, 15 min for
+  another). A source does not push out the flows of a source that holds fewer.
+- `src/router/guest/alive.rs`: the stack of a guest sends a TCP keepalive after 45 s. A guest that sends no packet for 15 min
+  is gone. A new peer of the wire gets no question of its own, so the flows of containers behind a NAT in the guest stay.
+  A guest that closed for good loses its place after the far side has each byte (`src/router/guest/tcp.rs`).
+- `src/router/guest/publish_tcp.rs`: a published connection waits 120 s for the guest, and ends when its client left. A
+  client that is gone ends an open flow after the guest acknowledged each byte. A guest that goes on to send to it gets a
+  reset after 1 MiB.
+- `crates/podnet-netns/src/door/tail.rs`: the far side of a client that is gone stays open for its last bytes, 15 min at most.
+- `--status` and the metrics have `tcp_ended_for_new`, `publish_waiting`, `publish_open` and `publish_refused` for a guest,
+  and `ended_for_new` and `turned_away` for a door.
+- Tests: `src/router/guest/alive_tests.rs`, `src/router/guest/publish_tcp_tests.rs`,
+  `crates/podnet-netns/src/door/flow_tests.rs`; `a_slow_guest_gets_each_byte_of_a_client_that_is_gone`,
+  `a_slow_far_side_gets_each_byte_of_a_guest_that_closed`, `a_download_that_the_client_left_ends_at_once`,
+  `the_silent_flow_goes_for_a_new_one`, `a_new_wire_keeps_the_flows_of_the_same_guest_only`.
+- Control: before the change, `tcp_open` stayed at 700, 1400 and 2048 after each pass of 700 dead flows.
+- The speed of a door is the same (a release build against the one before, 1 GiB, 5 rounds in turn).
 
 # T-972: net: the TURN network opens its TCP relays one after the other, from a queue with no limit
 
@@ -10997,3 +11020,63 @@ cargo test -p podnet-netns --lib listen
 
 - `private_dir` makes the directory again, 100 times at most.
 - Test: `a_directory_that_another_pod_removes_is_made_again`. Control: with one try only, it fails.
+
+# T-1006: podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download
+
+**Source:** the second review of T-971, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The guest closes its write side, the far side sends its bytes and closes. When the guest reads nothing for 60 s, the stack
+resets the flow, and the bytes that wait in the router are lost (`nc HOST PORT </dev/null | less`).
+Also: a packet of a neighbour in the net of the guest with a false source address can say that a half-closed flow is over.
+
+## Premise
+
+- Measured with a Linux guest, two times each: a read after 40 s gave all of 1,000,000 bytes, a read after 90 s 20,440 bytes
+  and a reset. `v0.4.0-beta.29` does the same.
+- Read: `StackConfig::linger` of pod-netstack. `src/router/guest/publish_tcp.rs` (`arrived`) has the repair for the
+  published ports.
+
+## Approach
+
+1. Hold the stream until the guest acknowledged the FIN, as for a published port. The flow keeps its place until then.
+2. Look at the numbers of a reset before the flow ends for it.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::alive
+```
+
+# T-1007: pods: a test of the early reply compares two times of the clock
+
+**Source:** the second review of T-971, 2026-12-26.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`early_reply_cuts_the_round_trips` compares the time of two dials. On a busy host the difference is less than its margin.
+
+## Premise
+
+- Run with 40 busy programs beside it: 6 of 20 and 1 of 20 runs failed. Alone: 0 of 40.
+
+## Approach
+
+1. Count the round trips at the stand-in, or stop the clock of the test.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib frontdoor
+```

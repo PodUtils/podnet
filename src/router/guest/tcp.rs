@@ -11,14 +11,19 @@
 //! 4. A SYN for a tuple that the router holds (an open flow, a released SYN)
 //!    goes to the stack: a guest that forgot a flow gets one challenge ACK,
 //!    resets the old flow, and sends its SYN again (1 s).
+//! 5. A flow lives while its guest is there ([`super::alive`]). At the limit
+//!    of flows, a silent flow ends for a new one
+//!    ([`podnet_netns::flows`]), else the SYN is dropped.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use pod_netstack::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use podnet_netns::door::tail;
+use podnet_netns::flows::{Flow, Flows, OnError};
+use tokio::sync::{mpsc, Semaphore};
 use tokio::time::Instant;
 
 use super::guard::Guard;
@@ -37,6 +42,9 @@ const PORT_IDLE: Duration = Duration::from_secs(5);
 /// each segment of 64 KiB.
 pub(super) const COPY_BUFFER: usize = 64 * 1024;
 
+/// The flows over the limit whose end is not done yet.
+const ENDING: usize = 32;
+
 type Dialed = (SynKey, Result<Connected, Failure>);
 
 pub struct State {
@@ -46,7 +54,13 @@ pub struct State {
     /// The upstreams of released SYNs, until their stream is accepted.
     predialed: HashMap<SynKey, (Connected, Instant, Held)>,
     /// The flows of the guest, until they end.
-    open: Arc<Mutex<HashSet<SynKey>>>,
+    pub(super) flows: Arc<Flows<SynKey>>,
+    /// The places of the upstreams whose guest forgot the flow.
+    tails: Arc<Semaphore>,
+    /// The last look at the half-closed flows.
+    looked: Instant,
+    /// The last packet of the guest, of each kind.
+    pub(super) heard: Instant,
     /// The destination ports with a listener, and the task that takes the
     /// streams of each.
     ports: HashMap<u16, (tokio::task::JoinHandle<()>, Instant)>,
@@ -56,20 +70,18 @@ pub struct State {
     pub(super) accepted: mpsc::UnboundedReceiver<TcpStream>,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl State {
-    pub fn new() -> State {
+    /// The state of the guest at `wire` (the name in a log line).
+    pub fn new(wire: &str) -> State {
         let (dials_tx, dials) = mpsc::unbounded_channel();
         let (accepted_tx, accepted) = mpsc::unbounded_channel();
         State {
             held: HashMap::new(),
             predialed: HashMap::new(),
-            open: Arc::new(Mutex::new(HashSet::new())),
+            flows: Flows::new(format!("the guest {wire}")),
+            tails: Arc::new(Semaphore::new(tail::MOST)),
+            looked: Instant::now(),
+            heard: Instant::now(),
             ports: HashMap::new(),
             dials_tx,
             dials,
@@ -79,7 +91,7 @@ impl State {
     }
 
     fn known(&self, key: &SynKey) -> bool {
-        self.predialed.contains_key(key) || self.open.lock().is_ok_and(|open| open.contains(key))
+        self.predialed.contains_key(key) || self.flows.contains(key)
     }
 }
 
@@ -103,12 +115,6 @@ impl Pump {
             // A retransmit while the dial runs: the first SYN is held.
             return;
         }
-        if self.tcp_flows() >= self.guest.shares.limits().tcp {
-            // The stack drops a SYN past its limit the same way: the guest
-            // sends it again.
-            stats.add(&stats.tcp_syn_dropped);
-            return;
-        }
         // The policy refuses before a dial and before the share: a RST at
         // once (T-634).
         let pass = match self.policy.tcp(key.2, key.3) {
@@ -123,8 +129,7 @@ impl Pump {
                 return;
             }
         };
-        // One source group cannot take the flows of the others (T-345).
-        let Some(place) = self.guest.shares.take(key.0, Kind::Tcp, &stats) else {
+        let Some(place) = self.place(key.0) else {
             return;
         };
         self.tcp.held.insert(key, (packet, place));
@@ -136,6 +141,41 @@ impl Pump {
             let result = dial(&guest, &policy, pass).await;
             let _ = done.send((key, result));
         });
+    }
+
+    /// The place of a new flow of `src`. At the limit of the guest or of the
+    /// group of `src` (one group cannot take the flows of the others, T-345),
+    /// a silent flow ends for it; its own place comes free a little later. It
+    /// is a flow of the group of `src`, or, at the limit of the guest only, of
+    /// a group that holds more flows. `None`: the SYN is dropped, and the
+    /// guest sends it again, as the stack does past its limit.
+    fn place(&mut self, src: std::net::Ipv4Addr) -> Option<Held> {
+        let (shares, stats) = (self.guest.shares.clone(), self.guest.stats.clone());
+        let limits = shares.limits();
+        let (group, flows) = (shares.group(src), &self.tcp.flows);
+        // A group at its share gives up a flow of its own.
+        let full = shares.count(group, Kind::Tcp) >= limits.tcp_share;
+        let mut ended = false;
+        if self.tcp_flows() >= limits.tcp {
+            // The ends that are not done yet are few: the stack has room.
+            ended = self.tcp_flows() < limits.tcp + ENDING
+                && match full {
+                    true => flows.make_room(Some(group)),
+                    false => flows.make_fair_room(group, |g| shares.count(g, Kind::Tcp)),
+                };
+            if !ended {
+                flows.full.refuse();
+                stats.add(&stats.tcp_syn_dropped);
+                return None;
+            }
+        } else if full {
+            ended = flows.make_room(Some(group));
+        }
+        if ended {
+            stats.add(&stats.tcp_ended_for_new);
+            return Some(shares.force(src, Kind::Tcp));
+        }
+        shares.take(src, Kind::Tcp, &stats)
     }
 
     /// A dial ended: give the SYN to the stack, or answer it with a RST.
@@ -220,25 +260,34 @@ impl Pump {
             // The stack took the flow: count it, also over the share.
             None => (None, self.guest.shares.force(src, Kind::Tcp)),
         };
-        if let Ok(mut open) = self.tcp.open.lock() {
-            open.insert(key);
-        }
+        let entry = self.tcp.flows.open(key, self.guest.shares.group(src));
         let stats = self.guest.stats.clone();
         stats.tcp_open.fetch_add(1, Ordering::Relaxed);
         let guest = self.guest.clone();
         let policy = self.policy.clone();
-        let open = self.tcp.open.clone();
+        let tails = self.tcp.tails.clone();
         tokio::spawn(async move {
-            flow(&guest, &policy, stream, upstream, key).await;
+            flow(&guest, &policy, stream, upstream, key, &entry, &tails).await;
             drop(place);
-            if let Ok(mut open) = open.lock() {
-                open.remove(&key);
-            }
+            drop(entry);
             guest.stats.tcp_open.fetch_sub(1, Ordering::Relaxed);
         });
     }
 
     pub(super) fn tcp_housekeeping(&mut self) {
+        if self.tcp.looked.elapsed() >= Duration::from_secs(1) {
+            self.tcp.looked = Instant::now();
+            let gone = self.guest.alive().gone;
+            // A half-closed stream of the stack does not show its time-out.
+            self.tcp.flows.end_unheard_halves(gone);
+            self.publish.flows.end_unheard_halves(gone);
+            // A guest that does not read its wire stops the timers of the
+            // stack: its keepalive cannot go out.
+            if self.tcp.heard.elapsed() >= gone {
+                self.tcp.flows.end_silent(gone);
+                self.publish.flows.end_silent(gone);
+            }
+        }
         self.tcp
             .predialed
             .retain(|_, (_, at, _)| at.elapsed() < RELEASED_TTL);
@@ -247,9 +296,9 @@ impl Pump {
         // ports that the guest used.
         let mut busy: std::collections::HashSet<u16> = self.tcp.held.keys().map(|k| k.3).collect();
         busy.extend(self.tcp.predialed.keys().map(|k| k.3));
-        if let Ok(open) = self.tcp.open.lock() {
-            busy.extend(open.iter().map(|k| k.3));
-        }
+        self.tcp.flows.each_key(|k| {
+            busy.insert(k.3);
+        });
         self.tcp.ports.retain(|port, (task, used)| {
             let keep = busy.contains(port) || used.elapsed() < PORT_IDLE;
             if !keep {
@@ -304,12 +353,18 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<C
 /// end. When the upstream fails, the guest gets a RST. A stream with no
 /// released SYN (a tuple that the router already held) dials now: the
 /// handshake of the guest has ended, so a failed dial resets the flow.
+///
+/// A guest that sent its bytes and closed forgets the flow after a minute. The
+/// upstream that has not ended then becomes a [`tail`], so that a slow reader
+/// gets each byte.
 async fn flow(
     guest: &RouterGuest,
     policy: &Arc<Policy>,
     mut stream: TcpStream,
     upstream: Option<Connected>,
     key: SynKey,
+    open: &Flow<SynKey>,
+    tails: &Arc<Semaphore>,
 ) {
     let upstream = match upstream {
         Some(upstream) => Ok(upstream),
@@ -321,7 +376,7 @@ async fn flow(
             }
         },
     };
-    let mut upstream = match upstream {
+    let upstream = match upstream {
         Ok(upstream) => upstream,
         Err(e) => {
             tracing::debug!("guest {}:{} to {}:{}: {e}", key.0, key.1, key.2, key.3);
@@ -330,17 +385,29 @@ async fn flow(
             return;
         }
     };
-    match tokio::io::copy_bidirectional_with_sizes(
-        &mut stream,
-        &mut upstream.io,
-        COPY_BUFFER,
-        COPY_BUFFER,
-    )
-    .await
-    {
-        // The drop of the stream sends each queued byte, then the FIN.
-        Ok(_) => {}
-        // The guest reset the flow, or the upstream failed: reset the guest.
-        Err(_) => stream.abort(),
+    let mut client = open.watch(&mut stream, OnError::SendOn);
+    let mut far = open.far(upstream.io);
+    let done = tokio::select! {
+        done = tokio::io::copy_bidirectional_with_sizes(
+            &mut client,
+            &mut far,
+            COPY_BUFFER,
+            COPY_BUFFER,
+        ) => done.is_ok(),
+        // The guest forgot the flow, and the upstream took each byte.
+        () = open.client_gone(None) => {
+            if let Some(far) = far.still_open() {
+                tail::keep(tails, far);
+            }
+            false
+        }
+        // The guest is gone, or a new flow takes the place.
+        () = open.cut() => false,
+    };
+    // With `done`, the drop of the stream sends each queued byte, then the
+    // FIN. Else the guest reset the flow, the upstream failed or the flow was
+    // cut: reset the guest.
+    if !done {
+        stream.abort();
     }
 }

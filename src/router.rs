@@ -450,7 +450,7 @@ impl RouterDoor {
         let listen =
             ProxyListen::parse(&door.listen).map_err(|e| anyhow::anyhow!("{what}.listen: {e}"))?;
         // A UDP ASSOCIATE answers with the address of the door (T-098).
-        let mut udp_door = Door::new(dial.clone());
+        let mut udp_door = Door::new(dial.clone()).named(&format!("the door {}", door.listen));
         if let ProxyListen::Tcp(addr) = &listen {
             udp_door = udp_door.with_udp_bind(addr.ip());
         }
