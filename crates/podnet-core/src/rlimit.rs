@@ -19,15 +19,35 @@ pub struct NoFile {
 
 static RAISED: OnceLock<Option<u64>> = OnceLock::new();
 
+/// The soft limits of the address space and of the data of this process.
+/// `None`: no limit.
+#[allow(clippy::unnecessary_cast)]
+pub fn memory() -> (Option<u64>, Option<u64>) {
+    let soft = |limit: Option<(u64, u64)>| {
+        let (soft, _) = limit?;
+        (soft != libc::RLIM_INFINITY as u64).then_some(soft)
+    };
+    // SAFETY: getrlimit writes one rlimit.
+    let of = |read: &dyn Fn(&mut libc::rlimit) -> i32| soft(read_limit(read));
+    (
+        of(&|limit| unsafe { libc::getrlimit(libc::RLIMIT_AS, limit) }),
+        of(&|limit| unsafe { libc::getrlimit(libc::RLIMIT_DATA, limit) }),
+    )
+}
+
+fn get() -> Option<(u64, u64)> {
+    // SAFETY: getrlimit writes one rlimit.
+    read_limit(&|limit| unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, limit) })
+}
+
 // rlim_t is not u64 on each target.
 #[allow(clippy::unnecessary_cast)]
-fn get() -> Option<(u64, u64)> {
+fn read_limit(read: &dyn Fn(&mut libc::rlimit) -> i32) -> Option<(u64, u64)> {
     let mut limit = libc::rlimit {
         rlim_cur: 0,
         rlim_max: 0,
     };
-    // SAFETY: getrlimit writes one rlimit.
-    (unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0)
+    (read(&mut limit) == 0)
         .then_some((limit.rlim_cur as u64, limit.rlim_max as u64))
 }
 

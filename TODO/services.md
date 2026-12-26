@@ -10796,7 +10796,7 @@ cargo test --lib warp::tun
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10818,6 +10818,17 @@ at about 450 connections, and each guest loses its network.
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/guest/room.rs`: with a limit of the address space or of the data, a guest plans its buffers at its start: a
+  smaller `tcp_buffer` first (4 segments at least), then fewer `flows` (16 at least). One line says it. A flow over the limit
+  waits or takes the place of a silent one, as at each limit of flows (T-971), and the router goes on.
+- A cgroup with little memory gets no plan (not measured): it counts the pages in use. 1000 connections use 65 MiB.
+- A buffer that grows with the flow is a change of `pod-netstack`. It is not done.
+- Tests: `a_plan_takes_smaller_buffers_and_then_fewer_flows`, `the_guests_of_a_router_share_the_room`.
 
 # T-998: A hostile TCP peer can stop a stack of pod-netstack with one segment
 

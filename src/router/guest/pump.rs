@@ -87,7 +87,7 @@ impl Pump {
             any_ip: true,
             // The flows of the guest, the published ones, and room for the
             // end of old ones.
-            max_connections: 2 * guest.shares.limits().tcp + 64,
+            max_connections: super::room::connections(guest.shares.limits().tcp),
             tcp_keepalive: Some(guest.alive().every),
             tcp_timeout: Some(guest.alive().gone),
             linger: guest.alive().linger,

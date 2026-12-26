@@ -320,6 +320,7 @@ pub async fn serve_on(
         publish: Vec::new(),
         life: Default::default(),
         open_limit: Default::default(),
+        room: Default::default(),
         alive: crate::router::guest::alive::Limits::ROAMING.into(),
     });
     let (ours, theirs) = seqpacket_pair()?;

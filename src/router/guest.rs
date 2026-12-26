@@ -47,7 +47,8 @@ pub mod policy;
 pub mod publish;
 mod publish_tcp;
 pub mod pump;
-pub mod share;
+pub mod room;
+mod share;
 pub mod tcp;
 pub mod udp;
 pub mod veth;
@@ -589,6 +590,8 @@ pub struct RouterGuest {
     /// When the router asks whether the guest is still there
     /// ([`RouterGuest::alive`]); unset: the default of [`alive::Limits`].
     pub alive: std::sync::OnceLock<alive::Limits>,
+    /// The part of the address space that the buffers can take.
+    pub room: room::Room,
 }
 
 impl RouterGuest {
@@ -603,14 +606,6 @@ impl RouterGuest {
         let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
         let published = publish::parse(what, &config.publish, net)?;
-        let limits = FlowLimits::with(
-            config.flows,
-            config.udp_flows,
-            config.source_flows,
-            config.source_udp_flows,
-            1,
-        )
-        .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
         let keys = rules_layers::Keys {
             user_rules: config.user_rules.as_deref(),
             rules: config.rules.as_deref(),
@@ -627,11 +622,34 @@ impl RouterGuest {
                 "{what}.tcp_buffer: {requested} bytes is less than {TCP_BUFFER_SEGMENTS} segments of the MTU {mtu}; the guest uses {tcp_buffer} bytes"
             );
         }
+        let want = room::Plan {
+            tcp_buffer,
+            flows: config.flows.unwrap_or(MAX_FLOWS),
+        };
+        let (plan, room) = room::plan(want, mtu, config.tcp_buffer.is_some());
+        if plan != want {
+            podnet_core::report::say(&format!(
+                "route  {what}: this process has a limit of its memory (ulimit -v or RLIMIT_DATA): tcp_buffer {} (not {}), flows {} (not {})",
+                plan.tcp_buffer, want.tcp_buffer, plan.flows, want.flows
+            ));
+        }
+        let limits = FlowLimits::with(
+            Some(plan.flows),
+            config.udp_flows,
+            config.source_flows.map(|n| match plan == want {
+                true => n,
+                false => n.min(plan.flows),
+            }),
+            config.source_udp_flows,
+            1,
+        )
+        .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
         Ok(RouterGuest {
             wire,
             net,
             mtu,
-            tcp_buffer: config.tcp_buffer.map(|_| tcp_buffer),
+            tcp_buffer: (config.tcp_buffer.is_some() || plan != want).then_some(plan.tcp_buffer),
+            room,
             via: config.via.clone(),
             layers,
             dial,
