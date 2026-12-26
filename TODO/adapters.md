@@ -613,7 +613,7 @@ connection, not the bandwidth.
   `crates/podnet-netns/src/upstream.rs:493-526` (`socks5_connect`: the request, then `read_exact` of the
   reply head). A hop with `proxy.user` offers the methods `[0x00, 0x02]`, a hop without it `[0x00]`
   (`crates/podnet-netns/src/upstream.rs:420-426`).
-- `crates/podnet-netns/src/door.rs:253` and `:279` replies after the dial too.
+- `crates/podnet-netns/src/door.rs:308` and `:334` replies after the dial too.
 - The door of podnet reads a pipelined client: `crates/podnet-netns/src/socks.rs:61` (`socks5_read_request`)
   reads the greeting, the methods and the request with sequential `read_exact`.
 - `src/warp/proxy.rs` has its own dial (the replies at src/warp/proxy.rs:657-733 at `9c1fc4b`). That door is frozen

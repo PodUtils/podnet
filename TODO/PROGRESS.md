@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 957 entries: 104 open, 8 partial, 15 blocked, 830 done.
+`TODO/INDEX.md` holds 963 entries: 107 open, 8 partial, 15 blocked, 833 done.
 
 ## State
 
@@ -19,8 +19,9 @@
   The QA pass gave T-915 to T-920 (done) and the P3 entries T-921 to T-943 and T-945 to T-950 and T-952 (open). T-944
   (the mode of a new state directory) and T-951 (the unix path of a link door) are done.
 - `v0.4.0-beta.30` holds the take of podcrates `v0.97.0` and the network of the guests of ToolKit's `dot_bridge` (GitHub
-  #1075): T-953 to T-958, T-963 and T-965 are done, T-969 is partial (the WARP side waits for `v0.98.0`). Open from
-  this work: T-959 to T-962, T-964, T-966 to T-968, T-970, T-972 and T-973.
+  #1075). Done: T-953 to T-958, T-963, T-965, T-971, T-974, T-975, T-986, T-994, T-998 to T-1001 and T-1005. T-969 is
+  partial: the WARP side waits for podcrates `v0.98.1`. Open from this work: T-959 to T-962, T-964, T-966 to T-968, T-970,
+  T-972, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997, T-1002 to T-1004, T-1006 and T-1007.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.97.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
@@ -55,7 +56,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.26` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.31` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -65,16 +66,11 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** each entry of the black-box QA passes of `0.4.0-beta.22` (GitHub #831 to #863) and of
-   `0.4.0-beta.23` (GitHub #874 to #880) and of `0.4.0-beta.24` (GitHub #914 to #949) is done. The current work is the
-   QA pass of `0.4.0-beta.25` (GitHub #979 to #993): each of its entries is done. Every
-   entry of the triage of the earlier QA passes (GitHub #713 to #798) is done. What stays, P1 first: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence in `live`). Each TLS path gives 78 and the line of the roots file;
-   `trust::roots_fault` is removed.
-   `v0.4.0-beta.25` is out (COORD-191 #995). The pins of static-pkgs#32 are moved. The next is the beta
-   `v0.4.0-beta.26`, with the take of podcrates `v0.91.0`. Its black-box QA pass ran in part (25 minutes; the commands
-   and labs that it did not reach are in its closing comment on GitHub #999). Of its findings (P2, GitHub #999 to
-   #1003), three are fixed in this commit; T-849 and T-852 stay, with its observations T-853 to T-855 (P3). Fix
-   T-849 and T-852 first, then run the rest of the pass, then the release.
+2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.98.1` and `v0.99.0` (T-137, T-969), then T-962, T-964 and T-967
+   (the relay pair), T-970, T-973, T-976 to T-985, T-987 to T-992, T-995 to T-997 and T-1002 to T-1007, then the open P3
+   entries of the QA passes (T-849, T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays
+   from before: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence
+   in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.

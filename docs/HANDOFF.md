@@ -5,37 +5,29 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 ## In flight
 
-- `v0.4.0-beta.30` takes PodUtils/podcrates `v0.97.0`. It has the network of the guests of ToolKit's `dot_bridge` (GitHub
-  #1075): `optional:` (T-954), `tailscale:` (T-955), `user_rules:` (T-956), the kept fake addresses (T-957), the token of
-  a team (T-953) and `warp tun` closed by default (T-958). Its notes are `docs/releases/v0.4.0-beta.30.md`.
-- `--team-token` and the closed ports of `warp tun` were not seen with a real organization. The team of #1075 tests them with
-  the release. Their result goes into the notes of the next version.
+- `v0.4.0-beta.30` is the release of this commit. It takes PodUtils/podcrates `v0.97.0`. It has the network of the
+  guests of ToolKit's `dot_bridge` (GitHub #1075): `optional:` (T-954, T-975), `tailscale:` (T-955), `user_rules:`
+  (T-956), kept fake addresses (T-957), the team token (T-953), `warp tun` closed by default (T-958), and a router that
+  runs for days (T-969, T-971, T-994, T-998). Its notes are `docs/releases/v0.4.0-beta.30.md`.
+- `--team-token` and the closed ports of `warp tun` were not seen with a real organization. The team of #1075 tests
+  them with the release. Their result goes into the notes of the next version.
 - ToolKit's `dot_bridge` 0.2.0 takes `v0.4.0-beta.30`, and `podnet relay` pairs for groups of machines.
+- The relay pair by file, its renewal and `relay connect --wait` (T-962, T-964, T-967) are on the local branch
+  `local-pair`, for `v0.4.0-beta.31`.
 - GitHub does not show the 111 issues of `Nemo-010`. The record has them as `deleted`. Their open entries stay open.
   `docs/reports/nemo-010-issues.md` and `docs/reports/nemo-010-issues-2.md` hold the text.
 
-## beta.30, before the release
-
-- Committed in the release branch: the guest network of `dot_bridge` (T-953 to T-958), the relay repairs (T-963, T-965),
-  the fake-name table that begins above the first addresses after an update (T-986), the UDP table that makes room
-  (T-994), and the guard of the TCP window (T-998; `window_buffer`).
-- Two repairs are in work: the dead flows (T-971) and the optional proxy that is dead from the start (T-975).
-
 ## Next step
 
-`v0.4.0-beta.31` takes podcrates `v0.98.0`:
-
-1. The rest of T-969 (the stack of WARP), and the pair of `podnet relay`: a file for the operator, the resumable layer by
-   default, the renewal (T-962), T-964, T-967, T-968, T-970.
-2. An explicit rule that opens exactly its blocked net, off by default (`rule_opens`), and `--check --to` with the policy
-   of a guest.
-3. The findings of the QA pass of `v0.4.0-beta.30`: T-976 to T-985, T-987, T-988. The findings of the audit of the memory:
-   T-972, T-973, T-989 to T-991. The egress policy and the relay: T-992. The flow that meets a lost WARP: T-995.
-4. One allocator for the release builds of podcrates, podnet and podssh (`docs/decisions.md`, 2026-12-25). Then the CPU of a
-   sealed node (T-966) and of the guest path again.
-5. The network between machines (T-959) with `podssh net`; `podnet route` that replaces itself in place (T-960); the
-   measurement against passt (T-961).
-6. The P3 findings T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950 and T-952; T-888 to T-892, T-871, T-868, T-909,
+1. Finish the release: `ci`, `live`, `deny` and `gate` green on this commit, the dry run, the publish, the proofs
+   (`docs/maintenance.md`, Release), and the hand-off to the consumers.
+2. `v0.4.0-beta.31`: take podcrates `v0.98.1` (the rest of T-969, the WARP stack) and `v0.99.0` (one allocator, a faster
+   guest path) by T-137; merge `local-pair`.
+3. T-970, T-973 and the findings of the QA pass of `v0.4.0-beta.30` (T-976 to T-985, T-987, T-988), then T-972, T-989 to
+   T-992, T-995 to T-997 and T-1002 to T-1007.
+4. The network between machines (T-959) with `podssh net`; the restart of `podnet route` in place (T-960); the comparison
+   against passt (T-961); the CPU of a sealed node after the change of the allocator (T-966).
+5. The P3 findings T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950 and T-952; T-888 to T-892, T-871, T-868, T-909,
    T-910, T-912 and T-914.
 
 ## Blockers

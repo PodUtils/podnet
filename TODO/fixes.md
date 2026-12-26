@@ -4031,11 +4031,11 @@ above. The check to satisfy is: no other user can connect, at any instant.
 
 ## Premise
 
-- `crates/podnet-netns/src/listen.rs:103-216` (`bind_private`) calls `UnixListener::bind(path)`, then
+- `crates/podnet-netns/src/listen.rs:114-227` (`bind_private`) calls `UnixListener::bind(path)`, then
   `set_permissions(path, 0o600)`.
 - The callers that bind in a directory that other users can reach: `src/cli/cmd/connect.rs:258`,
   src/warp/proxy.rs:86 at `9c1fc4b`, `crates/podnet-vnet/src/proxy.rs:320`, `crates/podnet-vnet/src/switch.rs:438`,
-  and, through `bind_claimed` (`crates/podnet-netns/src/listen.rs:377-380`),
+  and, through `bind_claimed` (`crates/podnet-netns/src/listen.rs:388-391`),
   `crates/podnet-netns/src/tailscale.rs:356` and `crates/podnet-netns/src/frontdoor.rs:91`.
 - `crates/podnet-netns/src/seccomp/accept.rs:61` is not exposed: it calls `private_dir` first
   (`crates/podnet-netns/src/seccomp/accept.rs:58`), and it removes the old file before the bind (`crates/podnet-netns/src/seccomp/accept.rs:59`).
@@ -13857,7 +13857,7 @@ document or the door is wrong.
 
 ## Premise
 
-- Read: `socks_code` (`crates/podnet-netns/src/door.rs:572`) gives `0x02` for `Class::Policy`, `0x04` for
+- Read: `socks_code` (`crates/podnet-netns/src/door.rs:649`) gives `0x02` for `Class::Policy`, `0x04` for
   `Class::Timeout`, and for the rest `socks5_code_for_error(&e.to_string())`
   (`crates/podnet-netns/src/socks.rs:156`): `0x04` when the text holds "denied", "acl" or "refused", else `0x01`.
 - Read: `e.to_string()` of a `pod_core::Failure` is its own text, with no cause (`Failure` has `text()` and
@@ -18929,7 +18929,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:599` promise 64; `docs/router.md:72` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:655` promise 64; `docs/router.md:72` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18950,7 +18950,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:599` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:655` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
@@ -24506,7 +24506,7 @@ step.
 
 ## Premise
 
-- Read: `crates/podnet-netns/src/lib.rs:323` to `crates/podnet-netns/src/lib.rs:339` (`BackendKind::Auto`: the netns
+- Read: `crates/podnet-netns/src/lib.rs:324` to `crates/podnet-netns/src/lib.rs:340` (`BackendKind::Auto`: the netns
   probe fails, then `seccomp(...)`), the closure `seccomp` above it, and the error path at the end of the function
   (`report.no_backend()`, `report.fail(EXIT_NO_BACKEND, ...)`). The error of `run_seccomp` is the raw `os error 22` of
   `seccomp(SECCOMP_FILTER_FLAG_NEW_LISTENER)`; the reason of the failed netns probe is only in the `reason` string for
@@ -24571,8 +24571,8 @@ to 127.0.0.1 port 1. `bench` and `connect` refuse before any connect (EGRESS-3).
 
 ## Premise
 
-- Read: `crates/podnet-netns/src/lib.rs:247` (`warn_unreachable(&args.proxies, ...)`), `crates/podnet-netns/src/lib.rs:530`
-  and `crates/podnet-netns/src/lib.rs:574` (`unreachable_line`: `TcpStream::connect_timeout` with no policy check). The
+- Read: `crates/podnet-netns/src/lib.rs:248` (`warn_unreachable(&args.proxies, ...)`), `crates/podnet-netns/src/lib.rs:531`
+  and `crates/podnet-netns/src/lib.rs:575` (`unreachable_line`: `TcpStream::connect_timeout` with no policy check). The
   netns crate has no call of `permit_fault`; `src/policy.rs:605` (`permit_fault`) is in the root crate.
 - Real: yes; the connect is a real dial that the policy should refuse. The line is wrong under a policy (it names
   ECONNREFUSED, not the decision).

@@ -5070,11 +5070,11 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 **What the documents promise**
 
-- `docs/router.md:177` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
+- `docs/router.md:294` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
-- `docs/router.md:180-181`: "The router drops a packet whose source is outside `net`, whose destination is in
+- `docs/router.md:212-213`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:390-391`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:446-447`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5082,7 +5082,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:390-391`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:446-447`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -5731,7 +5731,7 @@ exit 0
 
 **What the documents promise**
 
-- `docs/route-lifecycle.md:171`: (`--check-bind`) "The ready file follows the rules of the start, and its
+- `docs/route-lifecycle.md:172`: (`--check-bind`) "The ready file follows the rules of the start, and its
   directory must be writable."
 - `docs/route-lifecycle.md:117`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
 - `podnet route --help`, `--check-bind`: "Exit 0 when each is free now, 69 with each busy endpoint."
@@ -6002,7 +6002,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:731-733`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:795-797`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
@@ -6256,7 +6256,7 @@ exit 69
 - `docs/router.md:71-74`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
   error names the key or the line. The check comes before a network comes up and before a door opens."
 - The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
-- `docs/route-lifecycle.md:162-163` (`--check-bind`): "two entries at one address fail here".
+- `docs/route-lifecycle.md:163-164` (`--check-bind`): "two entries at one address fail here".
 - `docs/exit-codes.md:65`: "TEXT is the cause".
 
 **What happened instead**
