@@ -44,8 +44,10 @@ fn secrets() -> &'static Mutex<Vec<String>> {
 
 /// Hide `value` (for example a tunnel token) in each line of the report.
 pub fn hide(value: &str) {
-    if value.len() >= 4 {
-        secrets().lock().unwrap().push(value.to_string());
+    let mut secrets = secrets().lock().unwrap_or_else(|e| e.into_inner());
+    // A network that is down is read again at each try (T-989).
+    if value.len() >= 4 && !secrets.iter().any(|known| known == value) {
+        secrets.push(value.to_string());
     }
 }
 
@@ -663,7 +665,12 @@ mod tests {
 
     #[test]
     fn mask_hides_url_credentials_and_hidden_values() {
+        // The second one takes no place (T-989).
         hide("eyJsecret-token-value");
+        hide("eyJsecret-token-value");
+        let hidden = secrets().lock().unwrap().clone();
+        let same = hidden.iter().filter(|v| *v == "eyJsecret-token-value");
+        assert_eq!(same.count(), 1);
         let line = "dial http://alice:pw1@proxy:3128 with token eyJsecret-token-value";
         let masked = mask(line);
         assert_eq!(

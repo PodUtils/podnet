@@ -590,6 +590,8 @@ no flow to it (T-973):
   time, a new name gets SERVFAIL, with one warning, and the names with an address go on. `fake_names` in `--status` and in the metrics is the number of
   the names with an address; a warning comes when 80 % of the pool have a name. A program of the guest that holds an address for
   more than 24 hours and does not use it can reach another name after that.
+* The table of a guest that did not start for 30 days goes when another guest of the same `state_dir` starts. A guest that
+  comes back after that has a new table.
 * One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
   router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an
   address of the last 16384, then one of the addresses after the mark, from the end. An address after the mark is not

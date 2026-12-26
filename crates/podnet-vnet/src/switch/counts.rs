@@ -15,7 +15,8 @@ pub struct SwitchCounts {
     pub peers: Vec<(u64, PeerCount)>,
     /// The sum of the peers that left.
     pub left: PeerCount,
-    /// The packets with the source address of another peer.
+    /// The packets with the source address of another peer, or from one more
+    /// address than a peer can have.
     pub spoofed: u64,
 }
 

@@ -10496,7 +10496,7 @@ cargo test --test error_words
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10520,6 +10520,18 @@ keeps one entry for each source address of a peer.
 ```sh
 cargo test --lib router
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/guest/names/sweep.rs`: the files of a guest that did not start for 30 days go at the start of another guest.
+  The lock keeps the table of a router that runs.
+- `crates/podnet-core/src/report.rs`: a hidden word is in the list one time.
+- `crates/podnet-vnet/src/switch.rs`: a peer has 4096 source addresses at most. A packet from one more is dropped, and
+  `spoofed` counts it.
+- Tests: `the_table_of_a_guest_that_is_gone_goes`, `mask_hides_url_credentials_and_hidden_values`,
+  `a_peer_has_a_limited_number_of_addresses`.
 
 # T-990: wg: and other networks inside podnet: a flow whose far side vanished does not end
 

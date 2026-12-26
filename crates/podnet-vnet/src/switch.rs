@@ -140,6 +140,10 @@ pub fn packet_addresses(packet: &[u8]) -> Option<(IpAddr, IpAddr)> {
     }
 }
 
+/// The most source addresses of one peer. A packet with one more is dropped: a
+/// peer that sends from random addresses does not fill the memory (T-989).
+const MOST_ADDRESSES: usize = 4096;
+
 /// The forwarding table of a switch.
 #[derive(Default)]
 struct Table {
@@ -148,8 +152,10 @@ struct Table {
     counts: HashMap<u64, PeerCount>,
     left: PeerCount,
     owners: HashMap<IpAddr, u64>,
+    /// The number of the addresses of each peer in `owners`.
+    held: HashMap<u64, usize>,
     /// The packets that were dropped because their source address is of
-    /// another peer.
+    /// another peer, or is one more than [`MOST_ADDRESSES`] of its peer.
     spoofed: u64,
 }
 
@@ -202,6 +208,13 @@ impl Table {
             }
             std::collections::hash_map::Entry::Occupied(_) => {}
             std::collections::hash_map::Entry::Vacant(entry) => {
+                let held = self.held.entry(from).or_default();
+                if *held >= MOST_ADDRESSES {
+                    self.spoofed += 1;
+                    debug!(%src, peer = from, "dropped a packet: the peer has too many source addresses");
+                    return;
+                }
+                *held += 1;
                 entry.insert(from);
             }
         }
@@ -225,6 +238,7 @@ impl Table {
             self.left.sent += count.sent;
             self.left.dropped += count.dropped;
         }
+        self.held.remove(&id);
         self.owners.retain(|_, owner| *owner != id);
     }
 }

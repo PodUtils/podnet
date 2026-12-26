@@ -207,7 +207,7 @@ packet to the peer that owns the destination address, and it sends a packet
 for an unknown address to all other peers.
 
 * A source address is of the first peer that sends from it, until that peer
-  disconnects. The switch drops a packet of another peer with that source
+  disconnects. A peer has 4096 addresses at most. The switch drops a packet of another peer with that source
   address, and counts it.
 * A unix listener takes the same user only (`SO_PEERCRED`).
 * A TCP listener needs a shared token. Set `PODNET_SWITCH_TOKEN`, or give

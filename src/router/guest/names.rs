@@ -35,7 +35,7 @@ use std::fs::File;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::net::Ipv4Addr;
 use std::os::fd::AsRawFd as _;
-use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{FileExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -50,6 +50,7 @@ use super::GuestConfig;
 use crate::router::user_rules::{short_hash, Keep};
 
 mod lines;
+mod sweep;
 use lines::{fits, line_of, mark_line, read_mark, Read, NAMES_HEAD};
 
 /// The addresses at the end of the pool that the mark does not cover.
@@ -363,7 +364,10 @@ pub fn open(what: &str, config: &GuestConfig, keep: &Keep) -> (FakeDns, Option<C
     };
     let text = place.text.clone();
     let table = match Loaded::open(&place, &mut names, &mut notes) {
-        Ok(loaded) => loaded.start(),
+        Ok(loaded) => {
+            sweep::sweep(&place.dir, &place.key);
+            loaded.start()
+        }
         Err(e) => {
             notes.push(format!(
                 "the table is not open ({e:#}), and podnet tries again. Until then, a new name can get another address after a restart"
@@ -599,13 +603,19 @@ fn open_mark(dir: &Path, key: &str) -> Result<File> {
         .custom_flags(libc::O_NOFOLLOW)
         .open(dir.join(format!("{key}.mark")))
         .context("opening the mark")?;
-    take_lock(&mark)?;
+    take_lock(&mark, LOCK_LIMIT)?;
+    // The file went before the lock came (`sweep`): the next try makes it.
+    if mark.metadata().is_ok_and(|m| m.nlink() == 0) {
+        bail!("the table was removed at this moment");
+    }
+    // The age of a table counts from its last start.
+    let _ = mark.set_modified(std::time::SystemTime::now());
     Ok(mark)
 }
 
 /// The lock of the table, until [`Files`] ends.
-fn take_lock(mark: &File) -> Result<()> {
-    let end = Instant::now() + LOCK_LIMIT;
+fn take_lock(mark: &File, limit: Duration) -> Result<()> {
+    let end = Instant::now() + limit;
     loop {
         // SAFETY: flock() on a descriptor that `mark` holds open.
         if unsafe { libc::flock(mark.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {

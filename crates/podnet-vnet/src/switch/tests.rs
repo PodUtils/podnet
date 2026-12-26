@@ -141,6 +141,27 @@ fn a_spoofed_source_address_is_dropped() {
     assert_eq!(table.spoofed, 1);
 }
 
+/// T-989: a peer that sends from random addresses fills no memory. Its first
+/// addresses go on, and another peer still gets its own.
+#[test]
+fn a_peer_has_a_limited_number_of_addresses() {
+    let mut table = Table::default();
+    let packet = |peer: u8, n: usize| {
+        let [.., a, b] = n.to_be_bytes();
+        v4_packet([10, peer, a, b], [10, 9, 9, 9])
+    };
+    for n in 0..MOST_ADDRESSES + 1000 {
+        table.forward(1, packet(1, n));
+    }
+    assert_eq!((table.owners.len(), table.spoofed), (MOST_ADDRESSES, 1000));
+    table.forward(1, packet(1, 0));
+    table.forward(2, packet(2, 0));
+    assert_eq!((table.owners.len(), table.spoofed), (MOST_ADDRESSES + 1, 1000));
+    table.remove(1);
+    table.forward(1, packet(1, 5000));
+    assert_eq!((table.owners.len(), table.held.len()), (2, 2));
+}
+
 /// Issue 309: a TCP switch needs a token. A peer with a wrong first line
 /// gets "refused" and no packet; two stacks with the token talk.
 #[tokio::test]

@@ -581,6 +581,43 @@ fn a_kill_takes_at_most_one_block() {
     assert_eq!(new(state.path(), "one.example"), FIRST + BLOCK);
 }
 
+/// T-989: the table of a guest that did not come back goes after a month. The
+/// table of a guest that runs, or that ran since then, stays.
+#[test]
+fn the_table_of_a_guest_that_is_gone_goes() {
+    let state = tempfile::tempdir().unwrap();
+    let dir = state.path().join("names.d");
+    let guest = |name: &str| config(Some(name), &format!("unix:/run/{name}.sock"));
+    let count = |name: &str| {
+        let files = std::fs::read_dir(&dir).unwrap().flatten();
+        let names = files.map(|f| f.file_name().into_string().unwrap());
+        names.filter(|f| f.starts_with(&format!("{name}-"))).count()
+    };
+    let old = |name: &str| {
+        let path = dir.join(format!("{}.mark", key_of(&guest(name)).0));
+        let mark = File::options().write(true).open(path).unwrap();
+        let time = std::time::SystemTime::now() - sweep::AGE;
+        mark.set_modified(time).unwrap();
+    };
+    for name in ["gone", "back", "late"] {
+        let mut open = Open::at(state.path(), &guest(name));
+        open.give(names(0, 3));
+        open.wait();
+        open.close();
+        old(name);
+    }
+    let runs = Open::at(state.path(), &guest("runs"));
+    runs.wait();
+    old("runs");
+    // A start is a sign of life.
+    Open::at(state.path(), &guest("late")).close();
+    assert_eq!(count("gone"), 0, "removed at the start of another guest");
+    old("late");
+    let late = Open::at(state.path(), &guest("late"));
+    assert_eq!(late.dns.names(), 3, "its own table stays");
+    assert_eq!((count("runs"), count("back")), (3, 0));
+    assert_eq!(count("late"), 3);
+}
 /// Names that the disk refused are tried again, with no new name.
 #[test]
 fn a_name_that_was_not_written_is_tried_again() {
