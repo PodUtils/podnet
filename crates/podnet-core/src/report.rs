@@ -362,6 +362,14 @@ impl Write for TeeStderr {
     }
 }
 
+/// Write `podnet: TEXT` as one line on stderr, in the report and in the log
+/// of a detached start. It is no line of `tracing`: no `RUST_LOG` hides it.
+/// A closed stderr is no error.
+pub fn say(text: &str) {
+    let line = format!("podnet: {}\n", text.replace('\n', " "));
+    let _ = TeeStderr.write(line.as_bytes());
+}
+
 impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for TeeStderr {
     type Writer = TeeStderr;
     fn make_writer(&'a self) -> Self::Writer {

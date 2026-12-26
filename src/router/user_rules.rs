@@ -19,7 +19,10 @@
 //!
 //! A writer can empty the file before it writes it. So a change counts only
 //! after the file stood still for [`SETTLE`]. The router looks at the file at
-//! most one time in each [`LOOK`], when a flow comes or the status is read.
+//! most one time in each [`LOOK`], when a flow comes or the status is read, and
+//! each 3 s with no flow. A
+//! thread of its own looks and reads: a flow takes the rules in force, and a
+//! disk that stands still stops no flow ([`Looks`]).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -29,12 +32,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context as _, Result};
+use podnet_core::report::say;
+use podnet_core::saver::Saver;
 use podnet_netns::rules::{Net, RuleMatch};
 use podnet_vnet::dialer::PodRule;
-use podnet_vnet::routes::{read_lines, rules_of, Line, Stamp};
+use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, Stamp, LOOK};
 use sha2::{Digest as _, Sha256};
 
-use super::saver::Saver;
 use crate::network::{Rules, Way};
 
 /// The most bytes of the file. A larger one is a bad file.
@@ -45,8 +49,6 @@ pub const MAX_NETS_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_COPY: u64 = 64 * 1024 * 1024;
 /// The time that a changed file stands still before the router reads it.
 pub const SETTLE: Duration = Duration::from_millis(500);
-/// The time between two looks at the file.
-pub const LOOK: Duration = Duration::from_millis(250);
 /// The time between two reads of a bad file that does not change: a file
 /// that it names can appear.
 const RETRY: Duration = Duration::from_secs(5);
@@ -156,7 +158,6 @@ struct State {
     judged: Option<(Seen, Instant)>,
     /// A look that differs from it, and the time of the first such look.
     pending: Option<(Seen, Instant)>,
-    looked: Instant,
     /// The bad file and the fault that the log has.
     told: Option<(Seen, Fault)>,
     /// The checksum of the content in force.
@@ -176,6 +177,12 @@ struct Copy {
 
 /// The rules file of a user.
 pub struct UserRules {
+    file: Arc<UserFile>,
+    looks: Looks<Option<HashMap<String, Way>>>,
+}
+
+/// The file of [`UserRules`], for the thread that looks at it.
+struct UserFile {
     path: PathBuf,
     allow_shadowed: bool,
     /// The file of the last good content.
@@ -183,7 +190,11 @@ pub struct UserRules {
     on_disk: Arc<Mutex<Copy>>,
     saver: Option<Saver<Option<Vec<u8>>>>,
     quiet: bool,
+    settle: Duration,
+    /// Only a look holds this lock, also while it reads the disk.
     state: Mutex<State>,
+    /// What the state had after the last look.
+    now: Mutex<InForce>,
 }
 
 impl UserRules {
@@ -227,7 +238,7 @@ impl UserRules {
                                 true => "an older content",
                                 false => "no last good content",
                             };
-                            tracing::warn!(kind = "route.user_rules", "the copy of the last good user rules is not written ({e:#}); podnet tries again. Until then, a restart with a bad file has {has}");
+                            say(&format!("route  user_rules: the copy of the last good content is not written ({e:#}); podnet tries again. Until then, a restart with a bad file has {has}"));
                         }
                         left.0 = Some(bytes);
                         false
@@ -236,24 +247,26 @@ impl UserRules {
             })
         });
         let none = Rules::new(Vec::new(), None).expect("no rule and no way");
-        let mine = UserRules {
+        let none = InForce {
+            rules: Arc::new(none),
+            source: Source::None,
+            count: 0,
+            fault: None,
+            ways: Arc::new([]),
+        };
+        let mine = UserFile {
             path: path.to_path_buf(),
             allow_shadowed,
             copy,
             on_disk,
             saver,
             quiet: keep.is_dry(),
+            settle: SETTLE,
+            now: Mutex::new(none.clone()),
             state: Mutex::new(State {
-                now: InForce {
-                    rules: Arc::new(none),
-                    source: Source::None,
-                    count: 0,
-                    fault: None,
-                    ways: Arc::new([]),
-                },
+                now: none,
                 judged: None,
                 pending: None,
-                looked: Instant::now(),
                 told: None,
                 content: None,
                 left_out: Vec::new(),
@@ -267,40 +280,79 @@ impl UserRules {
         let wait = state.now.source == Source::LastGood && !mine.quiet;
         mine.look(&mut state, wait);
         drop(state);
-        mine
+        let file = Arc::new(mine);
+        let seen = file.clone();
+        let looks = Looks::new(move |ways| seen.again(ways));
+        if !file.quiet {
+            looks.begin();
+        }
+        UserRules { file, looks }
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        &self.file.path
     }
 
+    /// The rules for a new flow.
+    pub fn rules(&self) -> Arc<Rules> {
+        if !self.file.quiet {
+            self.looks.flow();
+        }
+        self.file.now().rules.clone()
+    }
+
+    /// The rules in force and their fault, after a look at the file. A look
+    /// that takes longer than [`LOOK`] counts at the next call.
+    pub fn in_force(&self) -> InForce {
+        if !self.file.quiet {
+            self.looks.now(LOOK, |_| ());
+        }
+        self.file.now().clone()
+    }
+
+    /// Take the ways that the router has now: a network was added or removed.
+    /// The file is judged again, and the lines that were left out count again.
+    pub fn set_ways(&self, ways: &HashMap<String, Way>) {
+        self.looks.now(LOOK, |ask| *ask = Some(ways.clone()));
+    }
+
+    /// True when no copy waits for the disk.
+    pub fn saved(&self) -> bool {
+        self.file.saver.as_ref().is_none_or(Saver::idle)
+    }
+}
+
+impl UserFile {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The rules for a new flow. It looks at the file at most one time in
-    /// each [`LOOK`].
-    pub fn rules(&self) -> Arc<Rules> {
-        let mut state = self.lock();
-        if state.looked.elapsed() >= LOOK {
-            self.look(&mut state, true);
-        }
-        state.now.rules.clone()
+    fn now(&self) -> MutexGuard<'_, InForce> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The rules in force and their fault, after a look at the file.
-    pub fn in_force(&self) -> InForce {
+    /// A look while the router runs, first with the new `ways`.
+    fn again(&self, ways: Option<HashMap<String, Way>>) {
         let mut state = self.lock();
-        if !self.quiet {
-            self.look(&mut state, true);
+        if let Some(ways) = ways {
+            state.ways = ways;
+            if !state.left_out.is_empty() {
+                self.take_copy(&mut state);
+            }
+            state.judged = None;
         }
-        state.now.clone()
+        self.look(&mut state, true);
     }
 
-    /// Look at the file, and read it when it changed. With `wait`, a file
-    /// that did not stand still for [`SETTLE`] waits for a later look.
+    /// Look at the file, and put the result in force. With `wait`, a file
+    /// that did not stand still for `settle` waits for a later look.
     fn look(&self, state: &mut State, wait: bool) {
-        state.looked = Instant::now();
+        self.judge(state, wait);
+        *self.now() = state.now.clone();
+    }
+
+    fn judge(&self, state: &mut State, wait: bool) {
+        let looked = Instant::now();
         let seen = match std::fs::metadata(&self.path) {
             Ok(meta) => Seen::File(Stamp::of(&meta)),
             Err(e) => Seen::Not(e.kind()),
@@ -315,13 +367,13 @@ impl UserRules {
         let known = state.judged.is_some_and(|(judged, _)| judged == seen);
         let since = match state.pending {
             Some((pending, since)) if pending == seen => since,
-            _ => state.looked,
+            _ => looked,
         };
         // A file that is gone changes no rule, so it does not wait.
         let still = known
-            || since.elapsed() >= SETTLE
+            || since.elapsed() >= self.settle
             || match seen {
-                Seen::File(stamp) => stamp.older_than(SETTLE),
+                Seen::File(stamp) => stamp.older_than(self.settle),
                 Seen::Not(_) => true,
             };
         if wait && !still {
@@ -339,7 +391,7 @@ impl UserRules {
             Err(e) => Err(e),
         };
         // A file that was read too early is read again.
-        state.judged = still.then_some((seen, state.looked));
+        state.judged = still.then_some((seen, looked));
         state.pending = None;
         match read {
             Ok(lines) => self.accept(state, lines),
@@ -385,7 +437,11 @@ impl UserRules {
         state.told = None;
         state.left_out = Vec::new();
         if !self.quiet && !same {
-            tracing::info!(kind = "route.user_rules", path = %self.path.display(), rules = state.now.count, "the user rules are in force");
+            say(&format!(
+                "route  user_rules {}: in force, {} rules",
+                self.path.display(),
+                state.now.count
+            ));
         }
         state.content = Some(sum.clone());
         let on_disk = self.on_disk.lock().unwrap_or_else(PoisonError::into_inner);
@@ -395,18 +451,6 @@ impl UserRules {
         if let Some(saver) = self.saver.as_ref().filter(|_| needed) {
             saver.push(|waiting| *waiting = Some(bytes));
         }
-    }
-
-    /// Take the ways that the router has now: a network was added or removed.
-    /// The file is judged again, and the lines that were left out count again.
-    pub fn set_ways(&self, ways: &HashMap<String, Way>) {
-        let mut state = self.lock();
-        state.ways = ways.clone();
-        if !state.left_out.is_empty() {
-            self.take_copy(&mut state);
-        }
-        state.judged = None;
-        self.look(&mut state, true);
     }
 
     fn refuse(&self, state: &mut State, seen: Seen, mut fault: Fault) {
@@ -420,15 +464,17 @@ impl UserRules {
         let told = Some((seen, fault.clone()));
         if !self.quiet && state.told != told {
             let what = match state.now.source {
-                Source::None => "it adds no rule",
-                _ => "the last good content stays in force",
+                Source::None => "it adds no rule".to_string(),
+                _ => format!(
+                    "the last good content stays in force, {} rules",
+                    state.now.count
+                ),
             };
-            tracing::warn!(
-                kind = "route.user_rules",
-                "the user rules of {}: {}; {what}",
+            say(&format!(
+                "route  user_rules {}: {}; {what}",
                 self.path.display(),
                 fault.reason
-            );
+            ));
         }
         state.told = told;
         state.now.fault = Some(fault);
@@ -478,19 +524,13 @@ impl UserRules {
                 state.left_out = out;
             }
             Err(e) if !self.quiet => {
-                tracing::warn!(
-                    kind = "route.user_rules",
-                    "the last good user rules in {} are not used: {e:#}",
+                say(&format!(
+                    "route  user_rules: the last good content in {} is not used: {e:#}",
                     path.display()
-                );
+                ));
             }
             Err(_) => {}
         }
-    }
-
-    /// True when no copy waits for the disk.
-    pub fn saved(&self) -> bool {
-        self.saver.as_ref().is_none_or(Saver::idle)
     }
 }
 

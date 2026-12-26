@@ -56,7 +56,13 @@ fn way(rules: &Rules, target: &str) -> String {
 
 /// The time after which a change counts.
 fn settle() {
-    std::thread::sleep(SETTLE + LOOK + Duration::from_millis(50));
+    std::thread::sleep(SETTLE + Duration::from_millis(50));
+}
+
+/// [`settle`], and one whole look, on a slow host too.
+fn look(rules: &UserRules) {
+    settle();
+    rules.looks.now(Duration::from_secs(60), |_| ());
 }
 
 fn flush(rules: &UserRules) {
@@ -123,12 +129,12 @@ fn a_bad_file_never_counts() {
 
         // Good, then bad again: the good content stays.
         place.write("cidr:1.1.1.1/32=reject\ncidr:1.0.0.0/8=out\n");
-        settle();
+        look(&rules);
         assert_eq!(way(&rules.rules(), "1.1.1.1:443"), "reject", "{what}");
         assert_eq!(rules.in_force().source, Source::File, "{what}");
         assert_eq!(rules.in_force().fault, None, "{what}");
         std::fs::write(&place.path, &bytes).unwrap();
-        settle();
+        look(&rules);
         assert_eq!(way(&rules.rules(), "1.1.1.1:443"), "reject", "{what}");
         assert_eq!(rules.in_force().source, Source::LastGood, "{what}");
         assert_eq!(rules.in_force().fault.unwrap().line, line, "{what}");
@@ -151,7 +157,7 @@ fn a_bad_file_never_counts() {
 /// removes them, also over a restart.
 #[test]
 fn a_file_can_come_and_go() {
-    for what in ["missing", "directory", "fifo"] {
+    for what in ["missing", "directory", "fifo", "byte order mark"] {
         let place = Place::new();
         match what {
             "directory" => std::fs::create_dir(&place.path).unwrap(),
@@ -170,13 +176,18 @@ fn a_file_can_come_and_go() {
             "fifo" => std::fs::remove_file(&place.path).unwrap(),
             _ => {}
         }
-        place.write("domain:a.test=reject\n");
-        settle();
+        let mark = if what == "byte order mark" {
+            "\u{feff}"
+        } else {
+            ""
+        };
+        place.write(&format!("{mark}domain:a.test=reject\n"));
+        look(&rules);
         assert_eq!(way(&rules.rules(), "a.test:1"), "reject", "{what}");
         assert_eq!(rules.in_force().fault, None, "{what}");
 
         std::fs::remove_file(&place.path).unwrap();
-        settle();
+        look(&rules);
         assert_eq!(way(&rules.rules(), "a.test:1"), "reject", "{what}");
         let fault = rules.in_force().fault.unwrap();
         assert!(fault.reason.contains("missing"), "{what}: {fault:?}");
@@ -185,7 +196,7 @@ fn a_file_can_come_and_go() {
         assert_eq!(way(&next.rules(), "a.test:1"), "reject", "{what}");
 
         place.write("");
-        settle();
+        look(&rules);
         assert_eq!(way(&rules.rules(), "a.test:1"), "reject", "{what}");
         let fault = rules.in_force().fault.unwrap();
         assert!(fault.reason.contains("0 bytes"), "{what}: {fault:?}");
@@ -193,7 +204,7 @@ fn a_file_can_come_and_go() {
         assert_eq!(way(&place.open().rules(), "a.test:1"), "reject", "{what}");
 
         place.write("# no rule\n");
-        settle();
+        look(&rules);
         assert_eq!(way(&rules.rules(), "a.test:1"), "-", "{what}");
         assert_eq!(rules.in_force().source, Source::File, "{what}");
         flush(&rules);
@@ -203,21 +214,54 @@ fn a_file_can_come_and_go() {
 }
 
 /// A writer that empties the file and then writes it: the moment between the
-/// two opens nothing. A look in this moment keeps the rules.
+/// two opens nothing. A look in this moment keeps the rules, for each length
+/// of the moment that is shorter than `settle`.
 #[test]
 fn a_half_written_file_waits() {
     let place = Place::new();
     place.write("domain:a.test=reject\n");
+    let UserRules { mut file, looks } = place.open();
+    drop(looks);
+    // The thread of the looks ends.
+    let mut file = loop {
+        match Arc::try_unwrap(file) {
+            Ok(file) => break file,
+            Err(back) => file = back,
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    file.settle = Duration::ZERO;
+    file.again(None);
+    file.settle = Duration::from_secs(24 * 3600);
+    for text in ["", "# a comment\n", "domain:a.test=out\n"] {
+        place.write(text);
+        for _ in 0..3 {
+            file.again(None);
+            assert_eq!(way(&file.now().rules, "a.test:1"), "reject", "{text:?}");
+            assert_eq!(file.now().fault, None, "{text:?}");
+        }
+    }
+    file.settle = Duration::ZERO;
+    file.again(None);
+    assert_eq!(way(&file.now().rules, "a.test:1"), "out");
+}
+
+/// A look that hangs (a disk that stands still) stops no flow: one flow waits
+/// for a short time, and each flow gets the rules in force.
+#[test]
+fn a_look_that_hangs_stops_no_flow() {
+    let place = Place::new();
+    place.write("domain:a.test=reject\n");
     let rules = place.open();
-    settle();
-    assert_eq!(way(&rules.rules(), "a.test:1"), "reject");
-    place.write("");
-    std::thread::sleep(LOOK + Duration::from_millis(20));
-    assert_eq!(way(&rules.rules(), "a.test:1"), "reject");
-    assert_eq!(rules.in_force().count, 1);
-    place.write("domain:a.test=reject\ndomain:b.test=out\n");
-    settle();
-    assert_eq!(way(&rules.rules(), "b.test:1"), "out");
+    look(&rules);
+    let disk = rules.file.lock();
+    let start = Instant::now();
+    for _ in 0..1000 {
+        assert_eq!(way(&rules.rules(), "a.test:1"), "reject");
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    }
+    drop(disk);
 }
 
 /// A change that keeps the time and the size of the file counts.
@@ -235,7 +279,7 @@ fn a_change_with_the_same_time_counts() {
         .open(&place.path)
         .unwrap();
     file.set_modified(time).unwrap();
-    settle();
+    look(&rules);
     assert_eq!(way(&rules.rules(), "a.test:1"), "-");
     assert_eq!(way(&rules.rules(), "b.test:1"), "warp");
 }
@@ -362,45 +406,4 @@ fn a_dry_run_writes_nothing() {
     let rules = place.open_with(&Keep::dry(Some(&state)));
     assert_eq!(way(&rules.rules(), "a.test:1"), "reject");
     assert!(rules.saved() && !state.exists());
-}
-
-/// The log has one line for each change of the file, not one for each look.
-#[test]
-fn one_line_for_each_change() {
-    use std::io::Write;
-    #[derive(Clone)]
-    struct Sink(Arc<Mutex<Vec<u8>>>);
-    impl Write for Sink {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let lines = Sink(Arc::default());
-    let sink = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(move || sink.clone())
-        .with_ansi(false)
-        .finish();
-    let place = Place::new();
-    tracing::subscriber::with_default(subscriber, || {
-        place.write("domain:a.test=nowhere\n");
-        let rules = place.open();
-        for _ in 0..3 {
-            settle();
-            rules.rules();
-            rules.in_force();
-        }
-        place.write("domain:a.test=elsewhere\n");
-        settle();
-        rules.rules();
-        rules.in_force();
-    });
-    let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
-    assert_eq!(text.matches("nowhere").count(), 1, "{text}");
-    assert_eq!(text.matches("elsewhere").count(), 1, "{text}");
-    assert!(text.contains("line 1"), "{text}");
 }

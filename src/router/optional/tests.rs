@@ -4,10 +4,11 @@
 use std::sync::atomic::AtomicUsize;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::time::Instant;
 
 use super::lab::*;
 use super::*;
-use crate::network::{recv_from, send_to, Caps, Ctx, Link, Network};
+use crate::network::{recv_from, send_to, BoxFuture, Caps, Class, Ctx, Link, Network, Target};
 use crate::router::control::Connector;
 use crate::router::guest::guard::Guard;
 use crate::router::guest::kit::{at, names, within};
@@ -181,12 +182,16 @@ async fn a_network_that_carries_bytes_is_not_lost() {
     // The fake check fails at once: a byte must come while it runs.
     lab.slow_checks.store(true, Ordering::SeqCst);
     lab.fails_checks.store(true, Ordering::SeqCst);
-    for _ in 0..90 {
+    // Longer than the time to the next check with traffic.
+    for _ in 0..400 {
         echoes(&mut flow).await;
         sleep(1).await;
     }
     assert_eq!(row(&router, "warp")["state"], "up");
-    until(&router, "down").await;
+    assert!(lab.checks.load(Ordering::SeqCst) >= 2);
+    // The stream stops: that asks for a check.
+    let took = until(&router, "down").await;
+    assert!(took < Duration::from_secs(30), "{took:?}");
 }
 
 /// The host has no network: the control over the fallback fails too, and the
@@ -203,7 +208,11 @@ async fn an_outage_of_the_host_is_no_loss() {
         lab.fails_checks.store(true, Ordering::SeqCst);
         // Row 1: the session stays. Row 2: it closes too.
         lab.dead.store(!session, Ordering::SeqCst);
+        let before = lab.checks.load(Ordering::SeqCst);
+        let stalled = stall(&lab, &router);
         sleep(90).await;
+        assert!(lab.checks.load(Ordering::SeqCst) > before + 3, "no check");
+        drop(stalled);
         lab.host_out.store(false, Ordering::SeqCst);
         // A new session takes some seconds after the outage.
         sleep(1).await;
@@ -392,7 +401,7 @@ async fn a_connect_is_the_check_of_each_other_network() {
         let router = lab.router(&format!("{text}{keys}")).await;
         until(&router, "up").await;
         sleep(1).await;
-        lab.hangs.store(true, Ordering::SeqCst);
+        let stalled = stall(&lab, &router);
         sleep(30).await;
         // A loss lasts: the network is up at once again, and its checks fail.
         for _ in 0..60 {
@@ -401,7 +410,7 @@ async fn a_connect_is_the_check_of_each_other_network() {
             assert_eq!(state, want, "{keys:?} passes {passes}");
             sleep(1).await;
         }
-        lab.hangs.store(false, Ordering::SeqCst);
+        drop(stalled);
         until(&router, "up").await;
         assert_eq!(carrier(&router).await, "proxy");
     }
@@ -456,6 +465,83 @@ async fn udp_follows_the_network_in_use() {
         std::io::ErrorKind::ConnectionReset
     );
     assert!(!dial.carries_udp());
+}
+
+/// A group whose optional member refuses (the fallback `reject`): the other
+/// members take the flows, whatever the weights, and the group refuses none.
+#[tokio::test(start_paused = true)]
+async fn a_member_that_refuses_takes_no_flow_of_its_group() {
+    let text = "networks:\n  out: direct\n  warp: warp\n  wg: socks5h://127.0.0.1:9\ngroups:\n  g: warp*99, out*1\noptional:\n  warp: wg\n  wg: reject\npolicies:\n  g: weighted\nprobe: off\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: g\n";
+    let lab = Lab::new([Act::After(Duration::from_secs(9))]);
+    lab.holds_proxy.store(true, Ordering::SeqCst);
+    let router = lab.router(text).await;
+    let wg = router.control.optional("wg").unwrap();
+    let group = |key: &str| router.status()["groups"][0][key].clone();
+    // Neither is up: the fallback of the fallback refuses.
+    for _ in 0..30 {
+        assert_eq!(carrier(&router).await, "out");
+    }
+    assert_eq!(group("refused"), 0);
+    assert_eq!(group("members")[0]["health"], "down");
+    // The fallback carries flows: the member takes them.
+    lab.holds_proxy.store(false, Ordering::SeqCst);
+    while wg.state() != State::Up {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mut seen = String::new();
+    for _ in 0..30 {
+        seen = carrier(&router).await;
+        if seen == "proxy" {
+            break;
+        }
+    }
+    assert_eq!(seen, "proxy");
+    until(&router, "up").await;
+    assert_eq!(group("members")[0]["health"], "up");
+}
+
+/// A quiet network costs few checks: one each 5 min.
+#[tokio::test(start_paused = true)]
+async fn an_idle_network_gets_few_checks() {
+    let lab = Lab::new([]);
+    let router = lab.router(&file("out")).await;
+    until(&router, "up").await;
+    let (_idle, _) = open(&router).await.unwrap();
+    sleep(3600).await;
+    let checks = lab.checks.load(Ordering::SeqCst);
+    assert!((11..=14).contains(&checks), "{checks}");
+}
+
+/// The tries of a network that stays down do not write the ready file.
+#[tokio::test(start_paused = true)]
+async fn the_tries_alone_write_no_ready_file() {
+    use crate::router::life::start::{start, Options};
+    let dir = tempfile::tempdir().unwrap();
+    let ready = dir.path().join("ready.json");
+    let text = file("out").replace("/tmp/r.sock", &format!("{}/r.sock", dir.path().display()));
+    let fail = Act::Fail(Stage::Warp, Class::Unavailable, "scripted");
+    // The time runs on while a thread writes the file: many tries.
+    let lab = Lab::new(vec![fail; 5000]);
+    let opts = Options {
+        ready_file: Some(ready.clone()),
+        ..Options::default()
+    };
+    let running = start(&parse(&text).unwrap(), opts, lab.connector())
+        .await
+        .unwrap();
+    let seq = || -> u64 {
+        let text = std::fs::read_to_string(&ready).unwrap();
+        serde_json::from_str::<Value>(&text).unwrap()["seq"]
+            .as_u64()
+            .unwrap()
+    };
+    until(&running.router, "down").await;
+    sleep(10).await;
+    let (before, starts) = (seq(), lab.starts());
+    sleep(120).await;
+    assert!(lab.starts() >= starts + 2, "{} tries", lab.starts());
+    assert_eq!(seq(), before);
+    running.stop().await;
 }
 
 /// A group as the fallback: its pick carries the flows.

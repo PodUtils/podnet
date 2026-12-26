@@ -69,7 +69,6 @@ pub mod optional;
 mod probe;
 pub mod resolving;
 pub mod rules_layers;
-mod saver;
 pub mod split_tcp;
 mod up;
 pub mod user_rules;
@@ -585,7 +584,8 @@ impl Router {
                 let way = ways.get(&member).with_context(|| {
                     format!("groups.{name}: {member:?} is not a network of the file")
                 })?;
-                built.push(Member::new(&member, way.clone(), weight));
+                let open = optional::open_gate(&optionals, &member);
+                built.push(Member::new(&member, way.clone(), weight).open_while(open));
             }
             let policy = auto::policy(config, name, &built);
             // A group of links (`peer:FINGERPRINT/SERVICE`, T-288) takes the

@@ -734,3 +734,32 @@ async fn a_receiver_with_no_udp_at_its_open_fails_the_split_closed() {
     assert_eq!(bare.split_status()["fallbacks"], 0);
     assert!(up.pipe.sent.lock().unwrap().is_empty());
 }
+
+/// A member that is not open takes no UDP flow, and it takes the flows again
+/// when it is open. With each member closed, the group refuses.
+#[tokio::test]
+async fn a_closed_member_takes_no_udp_flow() {
+    let (first, second) = (way1("first", true), way1("second", true));
+    let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gate: super::super::Alive = {
+        let open = open.clone();
+        Arc::new(move || open.load(Ordering::Relaxed))
+    };
+    let heavy = Member::new("first", Way::destination(first.clone()), 1000);
+    let light = Member::new("second", Way::destination(second.clone()), 1);
+    let group = Balance::new("g", vec![heavy.open_while(Some(gate.clone())), light]).unwrap();
+    for _ in 0..20 {
+        group.datagrams().await.unwrap();
+    }
+    let opens = |way: &Way1| way.opens.load(Ordering::Relaxed);
+    assert_eq!((opens(&first), opens(&second)), (0, 20));
+    open.store(true, Ordering::Relaxed);
+    for _ in 0..20 {
+        group.datagrams().await.unwrap();
+    }
+    assert!(opens(&first) > 0);
+    open.store(false, Ordering::Relaxed);
+    let alone = Member::new("first", Way::destination(first), 1).open_while(Some(gate));
+    let group = Balance::new("g", vec![alone]).unwrap();
+    assert!(group.datagrams().await.is_err());
+}

@@ -239,6 +239,7 @@ fn a_disk_that_stands_still_holds_no_query() {
         disk,
         saver: Some(saver),
         closed: false,
+        waits: None,
     };
     let start = Instant::now();
     let mut given = HashMap::new();
@@ -282,6 +283,123 @@ fn a_table_that_cannot_be_kept_costs_no_start() {
     assert_eq!(two.give(names(0, 10)), old);
     let new = two.dns.address_for("new.example").unwrap();
     assert!(index_of(new).unwrap() >= KEPT);
+
+    // The other router ends: a later try opens the table, and the names of
+    // both stay over the next start.
+    let last = one.give(names(10, 11));
+    one.close();
+    let end = Instant::now() + Duration::from_secs(60);
+    let mut n = 0;
+    while index_of(two.dns.address_for(&format!("w{n}.example")).unwrap()).unwrap() >= KEPT {
+        assert!(Instant::now() < end, "the table does not open");
+        n += 1;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    two.close();
+    let next = Open::at(state.path(), &vm());
+    assert_eq!(next.dns.name_for(new), Some("new.example"));
+    for (ip, name) in old.iter().chain(&last) {
+        assert_eq!(next.dns.name_for(*ip), Some(name.as_str()));
+    }
+}
+
+/// With no table on the disk and none that opens, a guest has the whole pool,
+/// as with no `state_dir`. A table that another run made limits it to the
+/// addresses after its mark.
+#[test]
+fn a_guest_with_no_table_has_the_pool() {
+    let state = tempfile::tempdir().unwrap();
+    let file = state.path().join("file");
+    std::fs::write(&file, "").unwrap();
+    let place = |state: &Path| {
+        let (key, guest) = key_of(&vm());
+        Place {
+            dir: state.join("names.d"),
+            key,
+            guest,
+            who: Default::default(),
+            text: "the test".into(),
+        }
+    };
+    let none = place(&file).wait().waits.unwrap();
+    assert_eq!((none.floor, none.top), (0, KEPT));
+
+    let one = Open::at(state.path(), &vm());
+    one.wait();
+    let (_, mark) = files(state.path());
+    std::fs::write(&mark, mark_line(KEPT - 2)).unwrap();
+    let mut waits = place(state.path()).wait().waits.unwrap();
+    let first = address_at(KEPT - 1).unwrap();
+    assert_eq!(waits.last(&|ip| ip == first), address_at(KEPT - 2));
+    assert_eq!(waits.last(&|_| false), None);
+}
+
+/// A copy of the descriptor in a child does not hold the lock of a table that
+/// is closed.
+#[test]
+fn a_child_does_not_hold_the_lock() {
+    let state = tempfile::tempdir().unwrap();
+    let one = Open::at(state.path(), &vm());
+    one.wait();
+    let (_, mark) = files(state.path());
+    let copies: Vec<i32> = std::fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .filter(|fd| std::fs::read_link(fd.path()).is_ok_and(|to| to == mark))
+        .map(|fd| fd.file_name().to_str().unwrap().parse().unwrap())
+        // SAFETY: dup() of a descriptor of this process.
+        .map(|fd: i32| unsafe { libc::dup(fd) })
+        .collect();
+    assert!(!copies.is_empty());
+    one.close();
+    let end = Instant::now() + Duration::from_secs(10);
+    while open_mark(&state.path().join("names.d"), &key_of(&vm()).0).is_err() {
+        assert!(Instant::now() < end, "the lock stays");
+    }
+    for fd in copies {
+        // SAFETY: a descriptor that this test made.
+        unsafe { libc::close(fd) };
+    }
+}
+
+/// A guest that gets a new table, because one part of its key changed, gives
+/// one warning. A first table and another guest give none.
+#[test]
+fn a_changed_guest_is_told() {
+    let state = tempfile::tempdir().unwrap();
+    let notes = |config: &GuestConfig| {
+        let (key, guest) = key_of(config);
+        let name = config.name.clone().unwrap_or_default();
+        let place = Place {
+            dir: state.path().join("names.d"),
+            key,
+            guest,
+            who: [name, config.wire.clone(), config.net.clone()],
+            text: "the test".into(),
+        };
+        let mut notes = Vec::new();
+        drop(Loaded::open(&place, &mut Vec::new(), &mut notes).unwrap());
+        notes.join(" ")
+    };
+    assert_eq!(notes(&vm()), "");
+    let one = Open::at(state.path(), &vm());
+    one.wait();
+    one.close();
+    assert_eq!(notes(&vm()), "", "the same guest");
+    for (config, told) in [
+        (config(Some("vm2"), "unix:/run/g.sock"), true),
+        (config(Some("vm"), "unix:/run/h.sock"), true),
+        (config(Some("b"), "unix:/run/b.sock"), false),
+        (config(None, "unix:/run/c.sock"), false),
+    ] {
+        let text = notes(&config);
+        assert_eq!(
+            text.contains("a new table starts"),
+            told,
+            "{config:?}: {text}"
+        );
+        assert_eq!(text.contains("unix:/run/g.sock"), told, "{text}");
+    }
 }
 
 /// The file has a limit, also on the disk: the older half of the names goes,
@@ -391,6 +509,8 @@ fn a_strange_name_does_not_reach_the_file() {
         .unwrap();
     let good = one.dns.address_for("good.example").unwrap();
     one.close();
+    let text = std::fs::read_to_string(files(state.path()).0).unwrap();
+    assert!(!text.contains("b.example"), "{text}");
     let next = Open::at(state.path(), &vm());
     assert_eq!(next.dns.name_for(good), Some("good.example"));
     assert_eq!(next.dns.name_for(strange), None);

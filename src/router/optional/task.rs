@@ -32,6 +32,7 @@ use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::pace::{Pace, QUIET};
 use super::{reason_of, Optional, State, Try, REJECT};
 use crate::network::{
     probe, probe_egress, Addressing, BoxFuture, EgressCheck, ProbeResult, Target, Way,
@@ -45,7 +46,8 @@ pub const STABLE: Duration = Duration::from_secs(30);
 /// The longest time of one try. The registration of a WARP device has its
 /// own, shorter limits: a try that ends here loses no device.
 pub const TRY_LIMIT: Duration = Duration::from_secs(120);
-/// The time between two checks that pass.
+/// The least time between two checks that pass; `super::pace` says when a
+/// check runs. A network that must be stable first gets them at this pace.
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
 /// The checks in a row that fail before the network is lost.
 pub const MISSES: u32 = 3;
@@ -177,8 +179,8 @@ impl Job {
         let mut lost = false;
         loop {
             let work = first.take().unwrap_or_else(|| self.again());
+            // The count of the tries alone writes no ready file.
             self.optional.trying();
-            self.changed.notify_one();
             let link = match tokio::time::timeout(TRY_LIMIT, work).await {
                 Ok(Ok(link)) => link,
                 Ok(Err(e)) => {
@@ -237,7 +239,9 @@ impl Job {
     async fn failed(&self, reason: &str, detail: &str, failures: &mut u32) {
         let before = self.optional.reason();
         self.optional.down(reason);
-        self.changed.notify_one();
+        if before.as_deref() != Some(reason) {
+            self.changed.notify_one();
+        }
         let name = &self.optional.name;
         let detail = crate::router::life::fail::clean(detail, &self.control.spec_texts());
         if before.as_deref() == Some(reason) {
@@ -315,7 +319,7 @@ impl Job {
     /// that never passed runs beside each check until it does.
     fn round(&self) -> Option<BoxFuture<'static, Seen>> {
         let check = self.check()?;
-        let heard = self.optional.heard();
+        let heard = self.optional.flows().heard();
         let (host, proved) = (self.host(), self.control_proved);
         Some(Box::pin(async move {
             let Some(host) = host else {
@@ -348,6 +352,9 @@ impl Job {
         let mut passed: Option<Instant> = None;
         let mut looked = start;
         let mut running: Option<BoxFuture<'static, Seen>> = None;
+        let every = goal.map_or(QUIET, |_| CHECK_EVERY);
+        let flows = self.optional.flows();
+        let mut pace = Pace::new(flows.heard(), flows.spoke());
         loop {
             let now = Instant::now();
             if now - looked >= FROZEN {
@@ -382,10 +389,13 @@ impl Job {
                     next = now;
                 }
             }
+            if pace.look(now, flows.heard(), flows.spoke(), flows.open()) && misses == 0 {
+                next = next.min(ended + CHECK_EVERY);
+            }
             if running.is_none() && now >= next {
                 running = self.round();
                 began = now;
-                next = now + CHECK_EVERY;
+                next = now + every;
             }
             let look = tokio::time::sleep(LOOK.min(match running {
                 Some(_) => LOOK,
@@ -407,11 +417,23 @@ impl Job {
             };
             running = None;
             ended = Instant::now();
-            next = ended + CHECK_EVERY;
+            // A connect and a control count only after they passed: until
+            // then, they run at the short pace for some time.
+            let learns = !self.proved || (self.control_way.is_some() && !self.control_proved);
+            next = ended
+                + match learns && ended - start < QUIET {
+                    true => CHECK_EVERY,
+                    false => every,
+                };
+            // The bytes of the check itself ask for nothing.
+            pace = Pace::new(flows.heard(), flows.spoke());
             let (result, control, heard) = match seen {
                 Seen::Host(true) if dead_since.is_some() => return Err(NO_SESSION),
                 // The host is out: the wait for a session starts again.
-                Seen::Host(_) => continue,
+                Seen::Host(_) => {
+                    next = ended + DOUBT_GAP;
+                    continue;
+                }
                 Seen::Check(result, control, heard) => (result, control, heard),
             };
             let host_out = control == Some(false) && self.control_proved;
@@ -427,7 +449,7 @@ impl Job {
             }
             good_since = ended;
             let failed = matches!(result, ProbeResult::ConnectFailed { .. });
-            if failed && (host_out || self.optional.heard() != heard) {
+            if failed && (host_out || self.optional.flows().heard() != heard) {
                 misses = 0;
                 next = ended + DOUBT_GAP;
                 continue;

@@ -11,13 +11,13 @@ use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
 use podnet_core::network::{
     BoxFuture, Connected, Datagrams, Dial, Failure, Rule, Rules, Target, Way,
 };
-use tokio::time::Instant;
+use podnet_core::saver::Saver;
 
 use crate::dialer::PodRule;
 
@@ -64,7 +64,8 @@ pub fn rules_of(lines: Vec<Line>, default: Option<Way>) -> Result<Rules> {
 }
 
 /// Read each rule of `text`, with the lint of the shadowed rules
-/// ([`parse_with`]). `matcher` reads the part before `=`. An error starts
+/// ([`parse_with`]). A byte order mark at the start is no part of the first
+/// rule. `matcher` reads the part before `=`. An error starts
 /// with the line (`line 3: ...`).
 pub fn read_lines(
     text: &str,
@@ -72,6 +73,8 @@ pub fn read_lines(
     allow_shadowed: bool,
     matcher: &dyn Fn(&str) -> Result<PodRule>,
 ) -> Result<Vec<Line>> {
+    // Editors of Windows write a byte order mark at the start of a file.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = Vec::new();
     let mut places = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -157,24 +160,91 @@ impl Stamp {
     }
 }
 
-/// The rules in force of a [`RulesFile`].
+/// The time between two looks at a rules file.
+pub const LOOK: Duration = Duration::from_millis(250);
+/// The longest time that a flow waits for a look. A disk that stands still
+/// costs it one time: the next flows do not wait for a look that runs.
+pub const LOOK_LIMIT: Duration = Duration::from_millis(20);
+
+/// Looks at a file on a thread of their own, for a flow, and with no flow
+/// each [`podnet_core::saver::AGAIN`]. `T` is what a look has to do besides the look.
+pub struct Looks<T> {
+    saver: Saver<T>,
+    last: Mutex<Instant>,
+}
+
+impl<T: Default + Send + 'static> Looks<T> {
+    pub fn new(look: impl Fn(T) + Send + Sync + 'static) -> Looks<T> {
+        Looks {
+            // False: the thread rests, and looks again after `AGAIN`.
+            saver: Saver::new(move |ask| {
+                look(ask);
+                false
+            }),
+            last: Mutex::new(Instant::now()),
+        }
+    }
+
+    /// Start the looks with no flow.
+    pub fn begin(&self) {
+        self.saver.push(|_| ());
+    }
+
+    /// For a flow: start a look when the last one is [`LOOK`] ago, and wait
+    /// at most [`LOOK_LIMIT`] for it.
+    pub fn flow(&self) {
+        {
+            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            if last.elapsed() < LOOK {
+                return;
+            }
+            *last = Instant::now();
+        }
+        if self.saver.idle() {
+            self.saver.push(|_| ());
+            self.saver.wait(LOOK_LIMIT);
+        }
+    }
+
+    /// Start a look with `add`, and wait at most `limit` for it.
+    pub fn now(&self, limit: Duration, add: impl FnOnce(&mut T)) {
+        self.saver.push(add);
+        self.saver.wait(limit);
+    }
+}
+
+/// What the last read of a [`RulesFile`] saw.
 struct Current {
     stamp: Option<Stamp>,
     /// The file was read less than a tick after its change: a second change
     /// can have the same stamp, so the file is read one time more.
-    again: Option<std::time::Instant>,
+    again: Option<Instant>,
+}
+
+/// The rules in force of a [`RulesFile`], and why the file is not.
+#[derive(Clone)]
+struct InForce {
     rules: Arc<Rules>,
     fault: Option<String>,
 }
 
-/// A rules file that is read again when it changes ([`Stamp`]). A file
-/// that cannot be read or parsed keeps the rules before it, with a warning.
-pub struct RulesFile {
+/// The file of a [`RulesFile`], for the thread that looks at it.
+struct Source {
     path: PathBuf,
     ways: HashMap<String, Way>,
     default: Option<Way>,
     allow_shadowed: bool,
+    /// Only a look holds this lock, also while it reads the disk.
     current: Mutex<Current>,
+    now: Mutex<InForce>,
+}
+
+/// A rules file that is read again when it changes ([`Stamp`]). A file
+/// that cannot be read or parsed keeps the rules before it, with a warning.
+/// No flow waits for the disk ([`Looks`]).
+pub struct RulesFile {
+    source: Arc<Source>,
+    looks: Looks<()>,
 }
 
 impl RulesFile {
@@ -198,7 +268,7 @@ impl RulesFile {
         let (stamp, text) = read(path)?;
         let rules = parse_with(&text, &ways, default.clone(), allow_shadowed)
             .with_context(|| path.display().to_string())?;
-        Ok(RulesFile {
+        let source = Arc::new(Source {
             path: path.to_path_buf(),
             ways,
             default,
@@ -206,70 +276,93 @@ impl RulesFile {
             current: Mutex::new(Current {
                 stamp,
                 again: racy(stamp),
+            }),
+            now: Mutex::new(InForce {
                 rules: Arc::new(rules),
                 fault: None,
             }),
-        })
+        });
+        let seen = source.clone();
+        let looks = Looks::new(move |()| seen.look());
+        looks.begin();
+        Ok(RulesFile { source, looks })
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        &self.source.path
     }
 
     /// Why the file as it is now is not in force, if it is not.
     pub fn fault(&self) -> Option<String> {
-        self.rules();
-        self.lock().fault.clone()
+        self.looks.now(LOOK, |_| ());
+        self.source.now().fault.clone()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Current> {
-        self.current.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// The rules now: the file is read again when it changed.
+    /// The rules now. A change of the file counts after [`LOOK`] at most.
     pub fn rules(&self) -> Arc<Rules> {
-        let mut current = self.lock();
-        let stamp = std::fs::metadata(&self.path).ok().map(|m| Stamp::of(&m));
-        let again = current.again.is_some_and(|at| at.elapsed() >= Stamp::TICK);
-        if stamp.is_some() && (stamp != current.stamp || again) {
-            let changed = stamp != current.stamp;
-            match read(&self.path).and_then(|(stamp, text)| {
-                Ok((
-                    stamp,
-                    parse_with(&text, &self.ways, self.default.clone(), self.allow_shadowed)?,
-                ))
-            }) {
-                Ok((stamp, rules)) => {
-                    if changed {
-                        tracing::info!(path = %self.path.display(), "the rules of the router changed");
-                    }
-                    *current = Current {
-                        stamp,
-                        again: if changed { racy(stamp) } else { None },
-                        rules: Arc::new(rules),
-                        fault: None,
-                    };
-                }
-                Err(e) => {
-                    let fault = format!("{e:#}");
-                    if changed || current.fault.as_ref() != Some(&fault) {
-                        tracing::warn!(path = %self.path.display(), "the rules keep their last form: {fault}");
-                    }
-                    current.stamp = stamp;
-                    current.again = if changed { racy(stamp) } else { None };
-                    current.fault = Some(fault);
-                }
+        self.looks.flow();
+        self.source.now().rules.clone()
+    }
+}
+
+impl Source {
+    fn now(&self) -> std::sync::MutexGuard<'_, InForce> {
+        self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn look(&self) {
+        let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        let stamp = match std::fs::metadata(&self.path) {
+            Ok(meta) => Stamp::of(&meta),
+            Err(e) => {
+                // The file is read again when it comes back.
+                current.stamp = None;
+                self.refuse(format!("the file is not there: {e}"));
+                return;
             }
+        };
+        let changed = Some(stamp) != current.stamp;
+        let again = current.again.is_some_and(|at| at.elapsed() >= Stamp::TICK);
+        if !changed && !again {
+            return;
         }
-        current.rules.clone()
+        let read = read(&self.path).and_then(|(stamp, text)| {
+            let rules = parse_with(&text, &self.ways, self.default.clone(), self.allow_shadowed)?;
+            Ok((stamp, rules))
+        });
+        *current = Current {
+            stamp: read.as_ref().map_or(Some(stamp), |(stamp, _)| *stamp),
+            again: if changed { racy(Some(stamp)) } else { None },
+        };
+        match read {
+            Ok((_, rules)) => {
+                if changed {
+                    tracing::info!(path = %self.path.display(), "the rules of the router changed");
+                }
+                *self.now() = InForce {
+                    rules: Arc::new(rules),
+                    fault: None,
+                };
+            }
+            Err(e) => self.refuse(format!("{e:#}")),
+        }
+    }
+
+    /// The rules stay, with one line for each other `fault`.
+    fn refuse(&self, fault: String) {
+        let mut now = self.now();
+        if now.fault.as_ref() != Some(&fault) {
+            tracing::warn!(path = %self.path.display(), "the rules keep their last form: {fault}");
+            now.fault = Some(fault);
+        }
     }
 }
 
 /// Now, when the change of `stamp` is less than a tick ago.
-fn racy(stamp: Option<Stamp>) -> Option<std::time::Instant> {
+fn racy(stamp: Option<Stamp>) -> Option<Instant> {
     stamp
         .filter(|s| !s.older_than(Stamp::TICK))
-        .map(|_| std::time::Instant::now())
+        .map(|_| Instant::now())
 }
 
 /// The stamp and the text of `path`. The stamp is of the time before the
@@ -282,13 +375,13 @@ fn read(path: &Path) -> Result<(Option<Stamp>, String)> {
 
 impl Dial for RulesFile {
     fn label(&self) -> String {
-        format!("rules of {}", self.path.display())
+        format!("rules of {}", self.path().display())
     }
 
     fn dial<'a>(
         &'a self,
         target: &'a Target,
-        deadline: Instant,
+        deadline: tokio::time::Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move { self.rules().dial(target, deadline).await })
     }
@@ -296,7 +389,7 @@ impl Dial for RulesFile {
     fn dial_http<'a>(
         &'a self,
         target: &'a Target,
-        deadline: Instant,
+        deadline: tokio::time::Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move { self.rules().dial_http(target, deadline).await })
     }

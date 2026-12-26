@@ -334,6 +334,15 @@ fn route_check_shows_the_layers() {
         out.contains("\tcidr:162.159.192.0/20\tout\t-\t-\tuser_rules\n"),
         "{out}"
     );
+    // A rule of a port matches TCP only, and the output says so.
+    std::fs::write(at("user"), "port:53=out\ndomain:x.test=reject\n").unwrap();
+    let (_, out, err) = run(&["--to", "1.1.1.1:53"]);
+    assert!(out.contains("\tport:53\tout\t-\t-\tuser_rules\n"), "{out}");
+    let udp =
+        "guest 0: the table is for TCP; UDP goes by rule cidr:0.0.0.0/0 to warp (layer tailscale)";
+    assert!(err.contains(udp), "{err}");
+    let (_, _, err) = run(&["--to", "1.1.1.1:54"]);
+    assert_eq!(err.matches("UDP").count(), 0, "{err}");
     for (more, want) in [
         (&["--to", "x.test:1"][..], 0),
         (&["--to", "x.test:1", "--guest", "0"], 1),
@@ -349,4 +358,109 @@ fn route_check_shows_the_layers() {
             "{more:?}"
         );
     }
+}
+
+/// The stderr of a router that runs has one line for each change of the user
+/// rules, not for each look, with each `RUST_LOG`: a start with a bad file, a
+/// good file, a bad edit, a file that is gone. A damaged table of the fake
+/// addresses gives one line too.
+#[test]
+fn route_says_each_change_of_the_user_rules() {
+    for level in ["", "off"] {
+        let dir = test_host::private_dir().unwrap();
+        let at = |name: &str| dir.path().join(name).display().to_string();
+        std::fs::write(
+            at("r.yml"),
+            format!(
+                "networks:\n  out: direct\ncontrol: unix:{}\nstate_dir: {}\nguests:\n  - wire: unix:{}\n    name: vm\n    net: 10.66.0.0/24\n    via: out\n    dns: fake\n    user_rules: {}\n",
+                at("ctl"), at("state"), at("g.sock"), at("user")
+            ),
+        )
+        .unwrap();
+        std::fs::write(at("user"), "domain:a.test=reject\nbad\n").unwrap();
+        let start = || {
+            let child = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .args(["route", "--config", &at("r.yml")])
+                .env("HOME", dir.path())
+                .env("RUST_LOG", level)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::fs::File::create(at("log")).unwrap())
+                .spawn()
+                .unwrap();
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            while !status(&at("ctl"), dir.path()).contains("guest ") {
+                assert!(std::time::Instant::now() < end, "the router does not start");
+            }
+            child
+        };
+        let stop = |mut child: std::process::Child| {
+            // SAFETY: kill() of a child that is not reaped yet.
+            unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+            child.wait().unwrap();
+            std::fs::read_to_string(at("log")).unwrap()
+        };
+        // Each step: the new content (`None`: no file), and what the status
+        // has after it.
+        let step = |text: Option<&str>, want: &str| {
+            match text {
+                Some(text) => std::fs::write(at("user"), text).unwrap(),
+                None => std::fs::remove_file(at("user")).unwrap(),
+            }
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            while !status(&at("ctl"), dir.path()).contains(want) {
+                assert!(std::time::Instant::now() < end, "no {want:?} in the status");
+            }
+            // More looks give no more lines.
+            for _ in 0..3 {
+                status(&at("ctl"), dir.path());
+            }
+        };
+        // With no flow and no status, the router looks by itself.
+        let idle = |text: &str, want: &str| {
+            std::fs::write(at("user"), text).unwrap();
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            while !std::fs::read_to_string(at("log")).unwrap().contains(want) {
+                assert!(std::time::Instant::now() < end, "no {want:?} in the log");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        };
+        let child = start();
+        idle("domain:a.test=idle\n", "\"idle\"");
+        step(
+            Some("domain:a.test=reject\ndomain:b.test=out\n"),
+            "  file  rules 2",
+        );
+        step(Some("domain:c.test=nowhere\n"), "nowhere");
+        step(None, "missing");
+        let text = stop(child);
+        let lines: Vec<&str> = text.lines().filter(|l| l.contains("user_rules")).collect();
+        let at_user = format!("podnet: route  user_rules {}: ", at("user"));
+        let want = [
+            "line 2: give MATCH=WAY; it adds no rule",
+            "line 1: the way \"idle\" is not a network or a group of the router; it adds no rule",
+            "in force, 2 rules",
+            "line 1: the way \"nowhere\" is not a network or a group of the router; the last good content stays in force, 2 rules",
+            "the file is missing (a file with only a comment removes the rules); the last good content stays in force, 2 rules",
+        ]
+        .map(|line| format!("{at_user}{line}"));
+        assert_eq!(lines, want, "RUST_LOG={level:?}: {text}");
+
+        // The start with no file, and a table of another version.
+        for entry in std::fs::read_dir(at("state/names.d")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "names") {
+                std::fs::write(path, "other\n").unwrap();
+            }
+        }
+        let text = stop(start());
+        assert_eq!(text.matches(want[4].as_str()).count(), 1, "{text}");
+        assert_eq!(text.matches("another version").count(), 1, "{text}");
+    }
+}
+
+/// The text status of the router at `control`; empty while none answers.
+fn status(control: &str, home: &Path) -> String {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let out = podnet(&["route", "--status", &format!("unix:{control}")], home);
+    String::from_utf8(out.stdout).unwrap()
 }

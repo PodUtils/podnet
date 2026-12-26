@@ -6,9 +6,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::time::Instant;
 
 use super::*;
-use crate::network::{Caps, Ctx, EgressCheck, Link, Network, ProbeResult};
+use crate::network::{
+    BoxFuture, Caps, Class, Connected, Ctx, Datagrams, EgressCheck, Link, Network, ProbeResult,
+    Target,
+};
 use crate::router::control::Connector;
 use crate::router::guest::kit::Fake;
 use crate::router::{parse, Router};
@@ -32,7 +36,11 @@ struct Carrier {
     udp: bool,
     hangs: Arc<AtomicBool>,
     fails: Arc<AtomicBool>,
+    /// The label of each socket that a way of the lab opened.
+    sockets: Sockets,
 }
+
+type Sockets = Arc<Mutex<Vec<&'static str>>>;
 
 impl Dial for Carrier {
     fn label(&self) -> String {
@@ -61,6 +69,7 @@ impl Dial for Carrier {
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        self.sockets.lock().unwrap().push(self.inner.label);
         self.inner.datagrams()
     }
 }
@@ -82,6 +91,13 @@ pub struct Lab {
     pub hangs: Arc<AtomicBool>,
     /// Each dial of the other networks fails.
     pub host_out: Arc<AtomicBool>,
+    /// The other networks carry UDP.
+    pub others_udp: AtomicBool,
+    pub sockets: Sockets,
+    /// The checks of `warp` that began.
+    pub checks: Arc<AtomicUsize>,
+    /// The start of the proxy waits while it is set.
+    pub holds_proxy: AtomicBool,
     /// Each start of the other networks fails.
     pub others_fail: AtomicBool,
     /// `warp` makes an identity that no file holds.
@@ -131,6 +147,7 @@ impl Network for Warp {
                 udp: true,
                 hangs: lab.hangs.clone(),
                 fails: Arc::default(),
+                sockets: lab.sockets.clone(),
             }));
             let (dead, closed) = (lab.dead.clone(), lab.closed.clone());
             Ok(Link::new(Some(way))
@@ -150,9 +167,11 @@ impl Network for Warp {
     fn egress_check(&self) -> Option<EgressCheck> {
         let fails = self.0.fails_checks.clone();
         let slow = self.0.slow_checks.clone();
+        let checks = self.0.checks.clone();
         Some(Arc::new(move |_, _| {
             let fails = fails.load(Ordering::SeqCst);
             let slow = slow.load(Ordering::SeqCst);
+            checks.fetch_add(1, Ordering::SeqCst);
             Box::pin(async move {
                 if slow {
                     sleep(3).await;
@@ -185,9 +204,10 @@ impl Network for Plain {
             }
             Ok(Link::new(Some(Way::destination(Arc::new(Carrier {
                 inner: Fake::new("out"),
-                udp: false,
+                udp: self.0.others_udp.load(Ordering::SeqCst),
                 hangs: Arc::default(),
                 fails: self.0.host_out.clone(),
+                sockets: self.0.sockets.clone(),
             })))))
         })
     }
@@ -212,8 +232,14 @@ impl Network for Proxy {
             udp: false,
             hangs: self.0.hangs.clone(),
             fails: Arc::default(),
+            sockets: Arc::default(),
         }));
-        Box::pin(async move { Ok(Link::new(Some(way))) })
+        Box::pin(async move {
+            while self.0.holds_proxy.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            Ok(Link::new(Some(way)))
+        })
     }
 }
 
@@ -309,4 +335,28 @@ pub async fn until(router: &Router, want: &str) -> Duration {
 
 pub async fn sleep(secs: u64) {
     tokio::time::sleep(Duration::from_secs(secs)).await;
+}
+
+/// A dial of `warp` that gets no answer: a flow that speaks and hears
+/// nothing. It ends with the value.
+pub struct Stalled(Arc<AtomicBool>, tokio::task::JoinHandle<()>);
+
+pub fn stall(lab: &Lab, router: &Router) -> Stalled {
+    lab.hangs.store(true, Ordering::SeqCst);
+    let dial = router.ways["warp"].dial.clone();
+    let task = tokio::spawn(async move {
+        let target: Target = TARGET.parse().unwrap();
+        loop {
+            let _ = dial.dial(&target, Instant::now()).await;
+            sleep(1).await;
+        }
+    });
+    Stalled(lab.hangs.clone(), task)
+}
+
+impl Drop for Stalled {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+        self.1.abort();
+    }
 }

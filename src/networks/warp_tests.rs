@@ -334,6 +334,8 @@ async fn warp_network_carries_tcp_and_a_name_inside_the_tunnel() {
     let link = up(&world, dir.path()).await;
     let way = way_of(&link);
     assert_eq!(way.label(), "WARP");
+    let alive = link.alive.clone().expect("WARP knows its sessions");
+    assert!(alive(), "a session is open");
     assert!(way.dial.names_inside());
     assert_eq!(
         echo(&*way.dial, b"through the tunnel").await,
@@ -348,6 +350,7 @@ async fn warp_network_carries_tcp_and_a_name_inside_the_tunnel() {
         .expect("a name resolved inside the tunnel");
     drop(connected);
     link.close().await;
+    assert!(!alive(), "no session after the close");
 }
 
 // T-099: WARP is a datagram carrier: a UDP datagram goes out through the

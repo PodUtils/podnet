@@ -1,7 +1,7 @@
 //! The tests of a network that can fail in real time: a guest on its wire,
 //! and the start of the command with its ready file.
 
-use tokio::io::AsyncReadExt as _;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::lab::*;
 use super::*;
@@ -54,6 +54,57 @@ async fn a_guest_gets_a_reset_and_its_datagrams_move() {
         .await
         .unwrap();
     assert_eq!(&label, b"spare|");
+    served.abort();
+    for task in tasks {
+        task.abort();
+    }
+}
+
+/// A UDP flow of a guest that began on the fallback moves when the network
+/// comes up: its next datagram opens a socket there, and the guest sees the
+/// same two addresses. A TCP flow and the socket of a door stay.
+#[tokio::test]
+async fn a_udp_flow_leaves_the_fallback_when_the_network_is_up() {
+    let gate = Arc::new(Notify::new());
+    let lab = Lab::new([Act::Gate(gate.clone())]);
+    lab.others_udp.store(true, Ordering::SeqCst);
+    let text = "networks:\n  spare: direct\n  warp: warp\noptional:\n  warp: spare\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: warp\n";
+    let router = lab.router(text).await;
+    let (near, far) = seqpacket_pair().unwrap();
+    let policy = router.live.guests.policy(0);
+    let served = tokio::spawn(
+        router.guests[0]
+            .clone()
+            .serve_with(Opened::Packets(near), policy),
+    );
+    let guest = pod_netstack::NetStack::over_link(guest_config());
+    let tasks = join(&guest, far);
+    let to = at("93.184.216.34", 5353);
+    let door = router.ways["warp"].dial.datagrams().await.unwrap();
+    let mut tcp = within(5, "connect", guest.connect(to)).await.unwrap();
+    let mut label = [0u8; 4];
+    within(5, "label", tcp.read_exact(&mut label))
+        .await
+        .unwrap();
+    let mut udp = guest.bind_udp(at(GUEST, 40000)).await.unwrap();
+    let mut buf = [0u8; 64];
+    udp.send_to(b"one", to).await.unwrap();
+    within(5, "answer", udp.recv_from(&mut buf)).await.unwrap();
+    assert_eq!(*lab.sockets.lock().unwrap(), ["out", "out"]);
+    gate.notify_one();
+    within(5, "up", until(&router, "up")).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    udp.send_to(b"two", to).await.unwrap();
+    let (n, from) = within(5, "answer", udp.recv_from(&mut buf)).await.unwrap();
+    assert_eq!((&buf[..n], from), (&b"two"[..], to));
+    assert_eq!(*lab.sockets.lock().unwrap(), ["out", "out", "warp"]);
+    within(5, "the TCP flow", async {
+        tcp.write_all(b"ping").await.unwrap();
+        tcp.read_exact(&mut label).await.unwrap();
+    })
+    .await;
+    assert_eq!(&label, b"ping");
+    crate::network::send_to(&*door, b"door", to).await.unwrap();
     served.abort();
     for task in tasks {
         task.abort();

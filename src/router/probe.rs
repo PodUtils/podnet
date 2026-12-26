@@ -40,6 +40,9 @@ impl Router {
         let jobs: Vec<(usize, usize)> = (self.groups.iter().enumerate())
             .filter(|(_, (name, _))| covered(name))
             .flat_map(|(g, (_, group))| (0..group.members().len()).map(move |m| (g, m)))
+            // A member that refuses each flow (an optional network that is
+            // not up, with the fallback `reject`) keeps its last health.
+            .filter(|(g, m)| self.groups[*g].1.members()[*m].is_open())
             .collect();
         let checks = jobs.into_iter().map(|(g, m)| {
             let member = &self.groups[g].1.members()[m];

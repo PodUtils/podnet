@@ -23,6 +23,10 @@
 //! No mark covers this part: a hash of the name chooses the address, and only
 //! a lost line and two names with one hash can give it to another name.
 //!
+//! A table that cannot be opened (a lock, a full disk) is tried again until it
+//! opens. Until then, the names get addresses of the last part, then of the
+//! part after the mark, from its end.
+//!
 //! What a SIGKILL loses is what the thread did not write yet. The system has
 //! each write after that. No write waits for the platter: a power cut also ends
 //! the guests of the host, which are the ones that hold the addresses.
@@ -38,10 +42,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context as _, Result};
+use podnet_core::report::say;
+use podnet_core::saver::Saver;
 use podnet_netns::fakedns::{address_at, index_of, Allot, FakeDns, POOL};
 
 use super::GuestConfig;
-use crate::router::saver::Saver;
 use crate::router::user_rules::{short_hash, Keep};
 
 /// The addresses at the end of the pool that the mark does not cover.
@@ -83,6 +88,8 @@ struct Files {
     mark: File,
     /// The guest, for the check of a line.
     guest: String,
+    /// The file that says which guest it is, when it is not there yet.
+    who: Option<(PathBuf, String)>,
     /// What the disk refused; the next try takes it.
     left: Work,
     /// The log has the fault of the disk.
@@ -108,10 +115,29 @@ struct Table {
     /// The log has the end of the pool.
     full: bool,
     disk: Arc<Disk>,
-    /// `None`: no file keeps the table.
+    /// `None`: no file keeps the table now.
     saver: Option<Saver<Work>>,
     closed: bool,
+    /// The tries to open the table, while no file keeps it.
+    waits: Option<Waits>,
 }
+
+/// A table that did not open.
+struct Waits {
+    /// The table, when a later try opened it.
+    opened: Arc<Mutex<Option<Opened>>>,
+    /// The thread that tries.
+    _tries: Saver<()>,
+    /// The names that got an address of the last part.
+    names: Vec<(Ipv4Addr, String)>,
+    /// The end of the free places from `floor` on, below the last part.
+    top: u32,
+    /// No run gave a place from here on with a mark.
+    floor: u32,
+}
+
+/// An open table and the names that it has.
+type Opened = (Loaded, Vec<(Ipv4Addr, String)>);
 
 /// The end of a kept table: the last names and the exact mark go to the disk,
 /// and the lock goes.
@@ -131,24 +157,54 @@ impl Allot for Shared {
 
 impl Table {
     fn allot(&mut self, name: &str, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr> {
-        if let Some(ip) = self.kept(name) {
+        self.adopt();
+        if let Some(ip) = self.kept(name, used) {
             return Some(ip);
         }
-        let Some(ip) = spare(name, used) else {
-            if !std::mem::replace(&mut self.full, true) {
-                tracing::warn!(kind = "route.guest", "each fake address of a guest has a name: a new name gets SERVFAIL. For a new table, stop the guest and give it another name");
+        if let Some(ip) = spare(name, used) {
+            if let Some(waits) = &mut self.waits {
+                waits.names.push((ip, name.to_string()));
+            } else if let Some(saver) = self.saver.as_ref().filter(|_| !self.closed) {
+                saver.push(|work| work.names.push((ip, name.to_string())));
             }
-            return None;
-        };
-        if let Some(saver) = self.saver.as_ref().filter(|_| !self.closed) {
-            saver.push(|work| work.names.push((ip, name.to_string())));
+            return Some(ip);
         }
-        Some(ip)
+        let ip = self.waits.as_mut().and_then(|waits| waits.last(used));
+        if ip.is_none() && !std::mem::replace(&mut self.full, true) {
+            say("route  each fake address of a guest has a name: a new name gets SERVFAIL. For a new table, stop the guest and give it another name");
+        }
+        ip
+    }
+
+    /// Go on with the table that a later try opened.
+    fn adopt(&mut self) {
+        let Some(waits) = &self.waits else { return };
+        let opened = waits
+            .opened
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some((loaded, has)) = opened else { return };
+        let given = self.waits.take().map(|w| w.names).unwrap_or_default();
+        *self = loaded.start();
+        // The file keeps what it has: an address stays with its first name.
+        let ips: std::collections::HashSet<_> = has.iter().map(|(ip, _)| *ip).collect();
+        let names: std::collections::HashSet<_> = has.iter().map(|(_, name)| name).collect();
+        let new = given
+            .into_iter()
+            .filter(|(ip, name)| !ips.contains(ip) && !names.contains(name));
+        if let Some(saver) = &self.saver {
+            saver.push(|work| work.names.extend(new));
+        }
     }
 
     /// The next address before the mark.
-    fn kept(&mut self, name: &str) -> Option<Ipv4Addr> {
+    fn kept(&mut self, name: &str, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr> {
         let saver = self.saver.as_ref().filter(|_| !self.closed)?;
+        // An address that this run gave before the table opened.
+        while self.next < KEPT && address_at(self.next).is_some_and(used) {
+            self.next += 1;
+        }
         let low = self.asked.saturating_sub(self.next) <= BLOCK / 2;
         let mark = (low && self.next < KEPT && self.asked < KEPT).then(|| {
             self.asked = (self.next + BLOCK).min(KEPT);
@@ -176,6 +232,20 @@ impl Table {
     }
 }
 
+impl Waits {
+    /// The last free address below the last part.
+    fn last(&mut self, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr> {
+        while self.top > self.floor {
+            self.top -= 1;
+            let ip = address_at(self.top)?;
+            if !used(ip) {
+                return Some(ip);
+            }
+        }
+        None
+    }
+}
+
 /// An address of the last part of the pool for `name`: its hash chooses the
 /// place, so the name has the same one in most runs.
 fn spare(name: &str, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr> {
@@ -194,6 +264,7 @@ impl Closer {
         if std::mem::replace(&mut table.closed, true) {
             return;
         }
+        table.waits = None;
         if let Some(saver) = &table.saver {
             // No address after `next` was given: the next start skips none.
             saver.push(|work| work.mark = Some(table.next));
@@ -245,33 +316,113 @@ pub fn open(what: &str, config: &GuestConfig, keep: &Keep) -> (FakeDns, Option<C
     let (key, guest) = key_of(config);
     let mut notes = Vec::new();
     let mut names = Vec::new();
-    let table = match Loaded::open(&dir, &key, &guest, &mut names, &mut notes) {
+    let place = Place {
+        text: format!("{what}: the fake addresses in {}", dir.join(&key).display()),
+        dir,
+        key,
+        guest,
+        who: [
+            config.name.clone().unwrap_or_default(),
+            config.wire.clone(),
+            config.net.clone(),
+        ],
+    };
+    let text = place.text.clone();
+    let table = match Loaded::open(&place, &mut names, &mut notes) {
         Ok(loaded) => loaded.start(),
         Err(e) => {
             notes.push(format!(
-                "the table is not kept ({e:#}): a new name can get another address after a restart"
+                "the table is not open ({e:#}), and podnet tries again. Until then, a new name can get another address after a restart"
             ));
-            Table {
-                next: 0,
-                asked: 0,
-                begun: false,
-                full: false,
-                disk: Arc::default(),
-                saver: None,
-                closed: false,
-            }
+            place.wait()
         }
     };
     for note in notes {
-        tracing::warn!(
-            kind = "route.guest",
-            "{what}: the fake addresses in {}: {note}",
-            dir.join(&key).display()
-        );
+        say(&format!("route  {text}: {note}"));
     }
     let table = Arc::new(Mutex::new(table));
     let dns = FakeDns::kept(names, Box::new(Shared(table.clone())));
     (dns, Some(Closer(table)))
+}
+
+/// Where the table of a guest is.
+struct Place {
+    dir: PathBuf,
+    key: String,
+    /// The guest, for the check of a line.
+    guest: String,
+    /// The name, the wire and the net of the guest.
+    who: [String; 3],
+    /// The start of a log line.
+    text: String,
+}
+
+impl Place {
+    fn file(&self, end: &str) -> PathBuf {
+        self.dir.join(format!("{}.{end}", self.key))
+    }
+
+    /// A table with no file, and a thread that tries to open the file.
+    fn wait(self) -> Table {
+        let mark = File::open(self.file("mark"));
+        let floor = match mark.as_ref().map(read_mark) {
+            Ok(Some(mark)) => mark,
+            // No table yet: no run gave an address with a mark.
+            Err(_) if !self.dir.exists() => 0,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !self.file("names").exists() => 0,
+            _ => KEPT,
+        };
+        let opened: Arc<Mutex<Option<Opened>>> = Arc::default();
+        let to = opened.clone();
+        let tries = Saver::new(move |()| {
+            let (mut names, mut notes) = (Vec::new(), Vec::new());
+            let Ok(loaded) = Loaded::open(&self, &mut names, &mut notes) else {
+                return false;
+            };
+            notes.push("the table is open now".into());
+            for note in notes {
+                say(&format!("route  {}: {note}", self.text));
+            }
+            *to.lock().unwrap_or_else(PoisonError::into_inner) = Some((loaded, names));
+            true
+        });
+        tries.push(|()| ());
+        Table {
+            next: 0,
+            asked: 0,
+            begun: false,
+            full: false,
+            disk: Arc::default(),
+            saver: None,
+            closed: false,
+            waits: Some(Waits {
+                opened,
+                _tries: tries,
+                names: Vec::new(),
+                top: KEPT,
+                floor,
+            }),
+        }
+    }
+
+    /// The guest of another table that this guest probably was: it has the
+    /// same name or the same wire. The files `KEY.guest` say it.
+    fn was(&self) -> Option<[String; 3]> {
+        let own = self.file("guest");
+        std::fs::read_dir(&self.dir)
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|e| e == "guest") && *path != own)
+            .take(4096)
+            .filter_map(|path| {
+                let bytes = pod_core::files::read_public(&path, 64 * 1024).ok()?;
+                serde_json::from_slice::<[String; 3]>(&bytes).ok()
+            })
+            .find(|[name, wire, _]| {
+                (!name.is_empty() && *name == self.who[0]) || *wire == self.who[1]
+            })
+    }
 }
 
 /// The files of a table that is open and locked.
@@ -283,15 +434,13 @@ struct Loaded {
 
 impl Loaded {
     fn open(
-        dir: &Path,
-        key: &str,
-        guest: &str,
+        place: &Place,
         names: &mut Vec<(Ipv4Addr, String)>,
         notes: &mut Vec<String>,
     ) -> Result<Loaded> {
-        let names_path = dir.join(format!("{key}.names"));
+        let names_path = place.file("names");
         // The lock is first: another table can still write its last names.
-        let mark = open_mark(dir, key);
+        let mark = open_mark(&place.dir, &place.key);
         // The names count also with no lock.
         let text = match pod_core::files::read_public(&names_path, MAX_BYTES + 4096) {
             Ok(bytes) => Some(bytes),
@@ -302,7 +451,7 @@ impl Loaded {
             }
         };
         let there = text.is_some();
-        let read = Read::of(&text.unwrap_or_default(), guest);
+        let read = Read::of(&text.unwrap_or_default(), &place.guest);
         *names = read.names;
         let mark = mark?;
 
@@ -311,7 +460,12 @@ impl Loaded {
         let end = last.map_or(0, |last| last + 1);
         let next = match read_mark(&mark) {
             Some(mark) if mark >= end => mark,
-            None if !there => 0,
+            None if !there => {
+                if let Some([name, wire, net]) = place.was() {
+                    notes.push(format!("a new table starts, because the name, the wire or the net of the guest changed (before: name {name:?}, wire {wire}, net {net}). An address that the guest has from before can get another name: start the guest again"));
+                }
+                0
+            }
             // The mark is lost. The names say what is given, up to a block.
             _ if last.is_some() && !read.other => {
                 notes.push("the mark is damaged: it is made again from the names".into());
@@ -325,7 +479,7 @@ impl Loaded {
         let mut rewrite = !there;
         let (mut bytes, mut torn) = (read.whole, read.torn);
         if read.other && there {
-            let aside = dir.join(format!("{key}.names.old"));
+            let aside = place.file("names.old");
             let _ = std::fs::rename(&names_path, &aside);
             notes.push(format!("the names are damaged or of another version: they are in {}, and a new table starts", aside.display()));
             rewrite = true;
@@ -350,7 +504,13 @@ impl Loaded {
                 bytes,
                 torn,
                 mark,
-                guest: guest.to_string(),
+                guest: place.guest.clone(),
+                who: (!place.file("guest").exists()).then(|| {
+                    (
+                        place.file("guest"),
+                        serde_json::json!(place.who).to_string(),
+                    )
+                }),
                 left: Work::default(),
                 told: false,
                 big: false,
@@ -384,6 +544,7 @@ impl Loaded {
             disk,
             saver: Some(saver),
             closed: false,
+            waits: None,
         }
     }
 }
@@ -533,6 +694,12 @@ impl Files {
             }
             self.tell("the names are not written", done);
         }
+        if let Some((path, who)) = &self.who {
+            // It serves a warning only.
+            if podnet_core::state::replace_file(path, who.as_bytes(), 0o600).is_ok() {
+                self.who = None;
+            }
+        }
         let names = std::mem::take(&mut self.left.names);
         if !names.is_empty() {
             let done = self.append(&names);
@@ -552,11 +719,10 @@ impl Files {
             Ok(()) => self.told = false,
             Err(e) if !self.told => {
                 self.told = true;
-                tracing::warn!(
-                    kind = "route.guest",
-                    "the fake addresses in {}: {what} ({e:#}); podnet tries again",
+                say(&format!(
+                    "route  the fake addresses in {}: {what} ({e:#}); podnet tries again",
                     self.names_path.display()
-                );
+                ));
             }
             Err(_) => {}
         }
@@ -583,7 +749,7 @@ impl Files {
         if self.bytes + text.len() as u64 > MAX_BYTES {
             // A new try does not help. The next start makes the file smaller.
             if !std::mem::replace(&mut self.big, true) {
-                tracing::warn!(kind = "route.guest", "the fake addresses in {}: the file has its largest size, {MAX_BYTES} bytes: a new name is not kept over a restart", self.names_path.display());
+                say(&format!("route  the fake addresses in {}: the file has its largest size, {MAX_BYTES} bytes: a new name is not kept over a restart", self.names_path.display()));
             }
             return Ok(());
         }

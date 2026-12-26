@@ -503,6 +503,8 @@ fn a_rules_file_with_the_same_time_is_read_again() {
     let time = std::fs::metadata(&path).unwrap().modified().unwrap();
     let rules = crate::routes::RulesFile::open(&path, ways, None).unwrap();
     let has = |host: &str| {
+        // The look before this one can be less than `LOOK` ago.
+        rules.fault();
         let target = Target::new(host, 1);
         matches!(rules.rules().choose(&target), Choice::Way { .. })
     };
@@ -523,4 +525,83 @@ fn a_rules_file_with_the_same_time_is_read_again() {
     write(&path, "domain:d.test=none\n");
     assert!(has("c.test") && !has("d.test"), "a bad file");
     assert!(rules.fault().unwrap().starts_with("line 1"));
+    // A file that is gone keeps the rules, and it is a fault until it is back.
+    write(&path, "domain:c.test=warp\n");
+    assert_eq!(rules.fault(), None);
+    let aside = dir.path().join("aside");
+    std::fs::rename(&path, &aside).unwrap();
+    assert!(has("c.test"), "gone");
+    assert!(rules.fault().unwrap().contains("not there"));
+    std::fs::rename(&aside, &path).unwrap();
+    assert!(has("c.test") && rules.fault().is_none(), "back");
+}
+
+/// A byte order mark is good at the start of a file only: it is no part of the
+/// first rule, and the numbers of the lines stay.
+#[test]
+fn a_byte_order_mark_is_good_at_the_start_only() {
+    let ways = std::collections::HashMap::new();
+    let read = |text: &str| crate::routes::parse(text, &ways, None).map(|_| ());
+    for (text, want) in [
+        ("\u{feff}cidr:10.0.0.0/8=reject\r\n", None),
+        ("\u{feff}# a comment\r\ndomain:a.test=reject\r\n", None),
+        ("\u{feff}", None),
+        ("\u{feff}domain:a.test=reject\nbad\n", Some("line 2")),
+        ("\u{feff}\u{feff}cidr:10.0.0.0/8=reject\n", Some("line 1")),
+        (
+            "domain:a.test=reject\n\u{feff}cidr:10.0.0.0/8=reject\n",
+            Some("line 2"),
+        ),
+    ] {
+        match (read(text), want) {
+            (Ok(()), None) => {}
+            (Err(e), Some(want)) => assert!(format!("{e:#}").starts_with(want), "{e:#}"),
+            (got, want) => panic!("{text:?}: {got:?}, not {want:?}"),
+        }
+    }
+}
+
+/// The looks go on with no flow and no question.
+#[test]
+fn an_idle_router_looks_too() {
+    let (seen, got) = std::sync::mpsc::channel();
+    let looks = crate::routes::Looks::new(move |()| {
+        let _ = seen.send(());
+    });
+    looks.begin();
+    for n in 0..3 {
+        let limit = std::time::Duration::from_secs(60);
+        assert!(got.recv_timeout(limit).is_ok(), "look {n}");
+    }
+    drop(looks);
+    while got.recv_timeout(std::time::Duration::from_secs(60)).is_ok() {}
+    let end = got.recv().unwrap_err();
+    assert_eq!(end, std::sync::mpsc::RecvError, "the thread ends");
+}
+
+/// A look that hangs (a disk that stands still) stops no flow: the first one
+/// waits for `LOOK_LIMIT`, and the next ones take the rules in force at once.
+#[test]
+fn a_look_that_hangs_stops_no_flow() {
+    use std::time::{Duration, Instant};
+
+    use crate::routes::{Looks, LOOK, LOOK_LIMIT};
+
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let looks = Looks::new(move |()| {
+        let _ = gate.lock().unwrap().recv();
+    });
+    std::thread::sleep(LOOK);
+    let start = Instant::now();
+    looks.flow();
+    assert!(start.elapsed() >= LOOK_LIMIT);
+    std::thread::sleep(LOOK);
+    let start = Instant::now();
+    for _ in 0..1000 {
+        looks.flow();
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(2), "{took:?}");
+    }
+    drop(go);
 }

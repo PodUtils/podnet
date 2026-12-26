@@ -72,6 +72,8 @@ pub struct Member {
     tracker: Mutex<Tracker>,
     flows: AtomicU64,
     meter: Arc<Meter>,
+    /// False: the way refuses each flow now, whatever its health.
+    open: Option<super::Alive>,
 }
 
 impl Member {
@@ -84,7 +86,18 @@ impl Member {
             tracker: Mutex::new(Tracker::default()),
             flows: AtomicU64::new(0),
             meter: Arc::new(Meter::default()),
+            open: None,
         }
+    }
+
+    /// The member is `Down` while `open` is false; its probe then waits.
+    pub fn open_while(mut self, open: Option<super::Alive>) -> Member {
+        self.open = open;
+        self
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open.as_ref().is_none_or(|open| open())
     }
 
     /// Add `bytes` of traffic at `now` to the load of the member
@@ -156,6 +169,9 @@ impl Member {
     }
 
     pub fn health(&self) -> Health {
+        if !self.is_open() {
+            return Health::Down;
+        }
         Health::of(self.health.load(Ordering::Relaxed))
     }
 }

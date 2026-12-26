@@ -3,7 +3,8 @@
 //! [`Life::end`] resets each open TCP flow and each datagram socket at
 //! once, and each dial in progress fails: no flow hangs on a dead network.
 //!
-//! A flow costs one atomic read for each poll while its network lives.
+//! A flow costs one atomic read for each poll, and one add for each read and
+//! each write.
 
 use std::collections::HashMap;
 use std::io::{self, IoSlice, IoSliceMut};
@@ -37,6 +38,7 @@ pub struct Life {
     over: Notify,
     next: AtomicU64,
     heard: AtomicU64,
+    spoke: AtomicU64,
     flows: Mutex<HashMap<u64, Arc<Wakers>>>,
     /// Woken by a dial that failed in a way that puts the network in doubt.
     doubt: Arc<Notify>,
@@ -52,6 +54,7 @@ impl Life {
             over: Notify::new(),
             next: AtomicU64::new(0),
             heard: AtomicU64::new(0),
+            spoke: AtomicU64::new(0),
             flows: Mutex::default(),
             doubt,
         })
@@ -66,6 +69,25 @@ impl Life {
     /// grows says that the network carries data.
     pub fn heard(&self) -> u64 {
         self.heard.load(Ordering::Relaxed)
+    }
+
+    /// The count of the dials and of the writes of each flow.
+    pub fn spoke(&self) -> u64 {
+        self.spoke.load(Ordering::Relaxed)
+    }
+
+    /// The flows that are open now.
+    pub fn open(&self) -> usize {
+        self.flows().len()
+    }
+
+    /// `inner` as a flow of this life: the end resets it. The dial that
+    /// opened it is not cut.
+    pub fn socket(self: &Arc<Self>, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
+        Arc::new(CutDatagrams {
+            inner,
+            flow: self.flow(),
+        })
     }
 
     /// Reset each flow. The count of the flows that were open.
@@ -116,6 +138,7 @@ impl Life {
         &self,
         work: impl std::future::Future<Output = Result<R, Failure>>,
     ) -> Result<R, Failure> {
+        self.spoke.fetch_add(1, Ordering::Relaxed);
         let done = tokio::select! {
             biased;
             () = self.over() => {
@@ -191,13 +214,6 @@ impl Cut {
         });
         Ok(conn)
     }
-
-    fn socket(&self, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
-        Arc::new(CutDatagrams {
-            inner,
-            flow: self.life.flow(),
-        })
-    }
 }
 
 impl Dial for Cut {
@@ -245,7 +261,7 @@ impl Dial for Cut {
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(async move {
             let socket = self.life.within(self.inner.datagrams()).await?;
-            Ok(self.socket(socket))
+            Ok(self.life.socket(socket))
         })
     }
 
@@ -255,7 +271,7 @@ impl Dial for Cut {
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
             let (socket, addrs) = self.life.within(self.inner.datagrams_to(target)).await?;
-            Ok((self.socket(socket), addrs))
+            Ok((self.life.socket(socket), addrs))
         })
     }
 }
@@ -291,6 +307,7 @@ impl AsyncWrite for CutIo {
         data: &[u8],
     ) -> Poll<io::Result<usize>> {
         let CutIo { inner, flow } = self.get_mut();
+        flow.life.spoke.fetch_add(1, Ordering::Relaxed);
         flow.poll(&flow.wakers.write, cx, |cx| {
             Pin::new(inner).poll_write(cx, data)
         })
@@ -302,6 +319,7 @@ impl AsyncWrite for CutIo {
         bufs: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let CutIo { inner, flow } = self.get_mut();
+        flow.life.spoke.fetch_add(1, Ordering::Relaxed);
         flow.poll(&flow.wakers.write, cx, |cx| {
             Pin::new(inner).poll_write_vectored(cx, bufs)
         })
@@ -349,7 +367,10 @@ impl Datagrams for CutDatagrams {
     fn try_send(&self, transmit: &Transmit<'_>) -> io::Result<()> {
         match self.flow.life.ended() {
             true => Err(self.flow.life.reset()),
-            false => self.inner.try_send(transmit),
+            false => {
+                self.flow.life.spoke.fetch_add(1, Ordering::Relaxed);
+                self.inner.try_send(transmit)
+            }
         }
     }
 

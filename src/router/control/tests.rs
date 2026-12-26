@@ -676,3 +676,33 @@ fn the_umask_does_not_change_what_podnet_makes() {
         assert!(text.contains("4 passed; 0 failed"), "umask {umask}: {text}");
     }
 }
+
+/// A reconnect whose network is lost between its swap and the store of its
+/// link: the new link closes too, and none stays behind.
+#[tokio::test(start_paused = true)]
+async fn a_loss_after_the_swap_of_a_reconnect_closes_the_new_link() {
+    use crate::router::optional::lab::{file, sleep, until, Lab};
+    let lab = Lab::new([]);
+    let router = lab.router(&file("out")).await;
+    until(&router, "up").await;
+    sleep(1).await;
+    let links = router.control.links.lock().await;
+    let body = br#"{"member":"warp"}"#;
+    let ask = router.handle("POST", "/route/reconnect", body);
+    let lose = async {
+        sleep(1).await;
+        assert_eq!(lab.starts(), 2, "the new link is made");
+        lab.dead.store(true, Ordering::SeqCst);
+        until(&router, "down").await;
+        lab.dead.store(false, Ordering::SeqCst);
+        drop(links);
+    };
+    let (answer, ()) = tokio::join!(ask, lose);
+    assert_eq!(answer.unwrap_err().code, 502);
+    sleep(1).await;
+    assert_eq!(
+        lab.closed.load(Ordering::SeqCst),
+        2,
+        "the old and the new link"
+    );
+}

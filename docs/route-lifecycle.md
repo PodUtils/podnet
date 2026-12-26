@@ -73,7 +73,7 @@ parent waits for its child to end.
 ## The ready file
 
 `--ready-file FILE` writes the ready document (mode 0600) at the commit. The router writes it again when a peer of
-a wire comes or goes, after each change of the control socket, after each change of an optional network, and when
+a wire comes or goes, after each change of the control socket, after each change of an optional network (`tries` alone writes nothing), and when
 the health of a network changes (a pass each 5 s).
 
 The rules of the path:

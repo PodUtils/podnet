@@ -6,7 +6,7 @@
 //! ```
 //!
 //! The start of the router does not wait for such a network. A task of its
-//! own ([`task`]) brings it up in the background and tries again after a
+//! own (`task`) brings it up in the background and tries again after a
 //! failure. While the network is not up, each new flow that names it takes
 //! the fallback, with the rules of the fallback: the guard and the resolver
 //! of a network stay on the dial of that network. A flow never moves.
@@ -16,11 +16,10 @@
 //! * the `Swap` of the control socket (a rotate and a reconnect), with the
 //!   dialer of the link in a [`Cut`];
 //! * around it, the resolver or the guard of the network;
-//! * around both, the `Swap` [`Optional::out`]: it holds that dialer while
+//! * around both, the `Swap` of `Optional::out`: it holds that dialer while
 //!   the network is up, else the dialer of the fallback.
 
 use std::collections::{BTreeMap, HashMap};
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -28,17 +27,18 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 use tokio::sync::Notify;
-use tokio::time::Instant;
 
 use super::Config;
-use crate::network::{
-    parse_group, Addressing, Alive, BoxFuture, Class, Connected, Cut, Datagrams, Dial, Failure,
-    Life, Stage, Swap, Target, Way,
-};
+use crate::network::{parse_group, Addressing, Alive, Cut, Dial, Failure, Life, Stage, Swap, Way};
 
+mod fallback;
+mod pace;
 mod start;
 mod task;
 
+use fallback::{Fallback, Reject};
+
+pub(super) use fallback::moves;
 pub(super) use start::{first, settled, start, Try};
 pub use task::{CHECK_EVERY, LOST_AFTER, MISSES, STABLE, TRY_LIMIT};
 
@@ -91,6 +91,8 @@ struct Record {
     tries: u32,
     /// The flows of the link in place.
     life: Arc<Life>,
+    /// The UDP flows on the fallback that move when the network is up.
+    waiting: Arc<Life>,
     alive: Option<Alive>,
 }
 
@@ -134,6 +136,7 @@ impl Optional {
                 since: now(),
                 tries: 0,
                 life: Life::new(name, doubt.clone()),
+                waiting: Life::new(fallback, Arc::default()),
                 alive: None,
             }),
             hurry: Notify::new(),
@@ -193,9 +196,18 @@ impl Optional {
         self.record().phase = Phase::Trying;
     }
 
-    /// The reads that gave bytes on the link in place.
-    fn heard(&self) -> u64 {
-        self.record().life.heard()
+    /// The flows of the link in place.
+    fn flows(&self) -> Arc<Life> {
+        self.record().life.clone()
+    }
+
+    /// Give new flows the fallback `other`.
+    fn fall_back(&self, record: &mut Record, other: &Arc<dyn Dial>) {
+        record.waiting = Life::new(&self.fallback, Arc::default());
+        self.out.replace(Arc::new(Fallback {
+            inner: other.clone(),
+            life: record.waiting.clone(),
+        }));
     }
 
     /// The life of the flows of the network while it is up.
@@ -263,6 +275,7 @@ impl Optional {
         if let Some(own) = self.own.get() {
             self.out.replace(own.clone());
         }
+        record.waiting.end();
         record.state = State::Up;
         record.reason = None;
         record.since = now();
@@ -274,11 +287,11 @@ impl Optional {
     /// that ended.
     fn down(&self, reason: &str) -> usize {
         let mut record = self.record();
-        if let Some(other) = self.other.get() {
-            self.out.replace(other.clone());
-        }
         match record.state {
             State::Up => {
+                if let Some(other) = self.other.get() {
+                    self.fall_back(&mut record, other);
+                }
                 record.tries = 0;
                 record.since = now();
             }
@@ -310,7 +323,7 @@ impl Optional {
     }
 }
 
-/// The keys of [`Optional::merge`] that a network with no `optional` entry
+/// The keys of the state that a network with no `optional` entry
 /// does not have.
 pub const KEYS: [&str; 6] = [
     "state",
@@ -433,11 +446,26 @@ pub(super) fn arm(all: &Optionals, ways: &HashMap<String, Way>) {
     for optional in all.values() {
         if let Some(way) = ways.get(&optional.fallback) {
             let _ = optional.other.set(way.dial.clone());
-            optional.out.replace(way.dial.clone());
+            optional.fall_back(&mut optional.record(), &way.dial);
         } else {
             let _ = optional.other.set(optional.out.current());
         }
     }
+}
+
+/// Whether the way of the network `name` takes a flow now: false while it is
+/// not up and its fallback refuses. `None`: it never refuses by itself.
+pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Alive> {
+    // The fallback can be an optional network too: the check of the file
+    // refused each cycle.
+    let mut chain = Vec::new();
+    let mut at = name;
+    while let Some(optional) = all.get(at) {
+        chain.push(optional.clone());
+        at = &optional.fallback;
+    }
+    let refuses = !chain.is_empty() && at == REJECT;
+    refuses.then(|| Arc::new(move || chain.iter().any(|o| o.state() == State::Up)) as Alive)
 }
 
 /// True for a fault of the spec or of a file that the spec names. A fault of
@@ -470,54 +498,8 @@ fn reason_of(err: &anyhow::Error) -> String {
     format!("the start failed: {class}")
 }
 
-/// A way that refuses each flow, as a rule with `reject` does.
-struct Reject(String);
-
-impl Reject {
-    fn refusal(&self, what: &str) -> Failure {
-        let text = format!("the network {} is not up: {what} is refused", self.0);
-        Failure::new(Stage::Connect, Class::Policy, text)
-    }
-}
-
-impl Dial for Reject {
-    fn label(&self) -> String {
-        REJECT.to_string()
-    }
-
-    fn dial<'a>(
-        &'a self,
-        target: &'a Target,
-        _deadline: Instant,
-    ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(async move { Err(self.refusal(&target.to_string())) })
-    }
-
-    /// True: the refusal needs no address of the name.
-    fn names_inside(&self) -> bool {
-        true
-    }
-
-    /// True: a UDP flow gets the refusal of a policy, not the error of a way
-    /// with no UDP.
-    fn carries_udp(&self) -> bool {
-        true
-    }
-
-    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move { Err(self.refusal("a UDP flow")) })
-    }
-
-    fn datagrams_to<'a>(
-        &'a self,
-        target: &'a Target,
-    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
-        Box::pin(async move { Err(self.refusal(&target.to_string())) })
-    }
-}
-
 #[cfg(test)]
-mod lab;
+pub(in crate::router) mod lab;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

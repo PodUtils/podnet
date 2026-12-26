@@ -116,6 +116,14 @@ pub(super) fn check_target(
     for i in guests {
         let decision = router.decide_guest(i, &target);
         row(i, &router.guests[i].wire, &decision);
+        if let Some(udp) = router.udp_differs(i, &target) {
+            eprintln!(
+                "podnet: route  guest {i}: the table is for TCP; UDP goes by rule {} to {} (layer {})",
+                udp.rule.as_deref().unwrap_or("default"),
+                udp.way.as_deref().unwrap_or("reject"),
+                udp.layer
+            );
+        }
         // The exit code is of the doors, and of the guest of --guest.
         if guest.is_some() && !decision.passes(&router.groups) {
             return Err(anyhow::anyhow!("the guest {i} refuses {target}"));

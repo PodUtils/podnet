@@ -217,7 +217,8 @@ mod tests {
     #[test]
     fn install_does_not_write_through_a_symlink() {
         let dir = scratch("symlink");
-        std::fs::create_dir_all(&dir).unwrap();
+        // The umask of the host can leave the group the right to write.
+        podnet_core::state::make_dirs(&dir).unwrap();
         let victim = dir.join("victim");
         std::fs::write(&victim, "keep").unwrap();
         for name in ["passwd", "group", "getent", "id"] {

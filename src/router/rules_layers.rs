@@ -430,8 +430,19 @@ impl Router {
         self.decide_with(&self.guests[index].layers, target)
     }
 
+    /// The choice of guest wire `index` for the datagrams to `target`, when
+    /// it is not the choice for TCP: a rule of a port matches TCP only.
+    pub fn udp_differs(&self, index: usize, target: &Target) -> Option<Decision> {
+        let layers = &self.guests[index].layers;
+        let (tcp, udp) = (layers.pick(target, false), layers.pick(target, true));
+        ((tcp.layer, &tcp.rule) != (udp.layer, &udp.rule)).then(|| self.decision(layers, udp))
+    }
+
     fn decide_with(&self, layers: &Layers, target: &Target) -> Decision {
-        let pick = layers.pick(target, false);
+        self.decision(layers, layers.pick(target, false))
+    }
+
+    fn decision(&self, layers: &Layers, pick: Pick) -> Decision {
         let way = pick.way.as_ref().map(|way| match pick.layer {
             VIA => layers.via.clone(),
             _ => self.name_of(way),

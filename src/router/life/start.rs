@@ -509,7 +509,7 @@ impl Made {
         });
         point.pass(ready).await?;
         let updater = self.ready.clone().map(|file| {
-            let last = committed["networks"].clone();
+            let last = steady(&committed["networks"]);
             updater(file, router.clone(), id.clone(), ctx, last)
         });
         let mut doc = start_doc(&router);
@@ -546,6 +546,18 @@ impl Made {
     }
 }
 
+/// The state of the networks with no count of the tries: a network that stays
+/// down does not write the ready file at each try.
+fn steady(networks: &serde_json::Value) -> serde_json::Value {
+    let mut networks = networks.clone();
+    for row in networks.as_array_mut().into_iter().flatten() {
+        if let Some(row) = row.as_object_mut() {
+            row.remove("tries");
+        }
+    }
+    networks
+}
+
 /// The writer of the ready file: after each change of the router, and each
 /// 5 s when the state of a network changed. A write that fails tries again
 /// at the next pass. When another file came to the path, the writer ends
@@ -570,14 +582,14 @@ fn updater(
             // A burst of changes gives one write.
             tokio::time::sleep(Duration::from_millis(50)).await;
             let status = router.status();
-            if !due && status["networks"] == last {
+            if !due && steady(&status["networks"]) == last {
                 continue;
             }
             let wrote = file.write(|seq| ready::document(&status, &id, &ctx, seq), || true);
             match wrote {
                 Ok(()) => {
                     due = false;
-                    last = status["networks"].clone();
+                    last = steady(&status["networks"]);
                 }
                 Err(e) => {
                     eprintln!("podnet: route  {e}");

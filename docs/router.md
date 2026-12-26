@@ -113,11 +113,12 @@ doors:
   `[IPv6]`; `tcp:127.0.0.1:5432=home` sends a CONNECT to that port of the loopback to `home`, and a CONNECT
   to another loopback port does not match). A rule of a port matches a TCP connection only; a UDP flow
   or association has no port for the rules. `WAY` is a network or a
-  group of the router, or `reject` (or `block`). The first rule that matches wins. `#` starts a comment.
+  group of the router, or `reject` (or `block`). The first rule that matches wins. `#` starts a comment. A UTF-8 byte order mark at the
+  start of the file is no fault.
   podnet reads the file again when it changes. A rule that an earlier rule shadows gives a warning; a
   shadowed `reject` rule is an error, and the file does not load unless the door has
   `allow_shadowed_rules: true`. The file must be good at the start (exit 78). A bad file later keeps the rules before
-  it, and `layers` of the status has the `error`. podnet compares the time of change, the size, the inode and the time
+  it, and so does a file that is deleted; `layers` of the status has the `error`. podnet compares the time of change, the size, the inode and the time
   of the inode, so a change that keeps the time counts too. It does not look at the FILE of `cidr:@FILE`: touch the
   rules file after a change of FILE.
 * `user_rules` is a rules file of the user, before `rules` ("The rules of a user" below).
@@ -160,16 +161,21 @@ guests:
 * The router tries the network again in the background, 1 s to 30 s after a failure (with jitter). A try ends after
   120 s. Each try reads the same state directory, so WARP registers one device.
 * `via`, a rule and a group name the network, not the fallback. When the network is up, new flows take it with no
-  restart. A flow never moves: a flow that is open on the fallback goes on there.
-* The router checks the network each 10 s: with the echo endpoint of `health.egress` when the file has one for it,
+  restart. A TCP flow that is open on the fallback goes on there. A UDP flow of a guest moves: its socket on the
+  fallback ends, and its next datagram opens a socket on the network. The guest keeps its addresses; the far end sees
+  a new source. A UDP association of a door stays on the fallback.
+* The router checks the network with the echo endpoint of `health.egress` when the file has one for it,
   else with the check of the network itself (WARP: the trace of 1.1.1.1), else with a TCP connect to
   `health.target`. With no `health` section, the connect goes to `cloudflare.com:443`, and it counts only after it
   passed once. `probe: off` stops the connect. A `peer:` network has no check.
+* A check runs when a flow of the network sends and gets no byte for 3 s, when a long stream stops, and at least each
+  5 min. Two checks that pass are 10 s apart or more. Bytes that arrive take the place of a check.
 * Three failed checks in a row are a loss. So is a WARP network that has had no open session for 12 s. A dial that
-  times out makes the next check come sooner. A failed check does not count while a flow of the network gets bytes (a
+  times out makes the next check come sooner. A network that nobody uses can be out for 5 min before `--status` says
+  it; the first flow then asks for the check. A failed check does not count while a flow of the network gets bytes (a
   loaded uplink). With `PODNET_WARP_EXIT_CHECK=off`, the TCP connect takes the place of the trace.
-* A loss also needs a control: the TCP connect to the same target over the fallback. When it fails too, the
-  host is out: no flow is cut, and the network stays in use. A control that never passed says nothing. `reject`,
+* A loss also needs a control: a TCP connect over the fallback, to `health.target` or `cloudflare.com:443`.
+  When it fails too, the host is out: no flow is cut, and the network stays in use. A control that never passed says nothing. `reject`,
   a `peer:` network and `probe: off` have no control.
 * After a loss, new flows take the fallback. The flows of the network end at once: a guest gets a RST, a UDP flow of a
   guest opens again on the fallback with its next datagram, and a door closes the connection of its client. New flows
@@ -177,8 +183,10 @@ guests:
   time in which the router did not run (a host that stood still) does not count.
 * The flows follow the rules of the way that carries them: a name resolves as it does on that network (`resolvers`,
   "The policy of a guest"), and UDP goes only when that network carries UDP.
-* A group that has an optional network as a member sees the fallback while the network is not up. The probe of a WARP
-  member then finds another egress and takes the member `down`. The renewal by the probe of a group does nothing for
+* A member of a group whose network is not up and whose fallback is `reject` takes no flow: the other members of the
+  group take them, for TCP and UDP. Its health is `down`.
+* With another fallback, a group that has an optional network as a member sees the fallback while the network is not
+  up. The probe of a WARP member then finds another egress and takes the member `down`. The renewal by the probe of a group does nothing for
   an optional network: the router replaces its link after a loss.
 
 The states of an optional network, in `--status` and in the ready file:
@@ -187,7 +195,7 @@ The states of an optional network, in `--status` and in the ready file:
 | --- | --- |
 | `starting` | The first try has not ended. New flows take the fallback. |
 | `up` | New flows take the network. |
-| `down` | The last try failed, the network was lost, or it is up again and not stable yet. New flows take the fallback. |
+| `down` | The last try failed, the network was lost, or it is up again and not up for the 30 s. New flows take the fallback. |
 
 ## Guest wires
 
@@ -404,7 +412,8 @@ start, and none costs the guest its network:
   memory only.
 * A file that appears or changes counts with no restart, less than one second after its last change. podnet waits
   until the file stood still for 0.5 s, because a writer can empty a file before it writes it. A look at the file (one
-  `stat`) comes with a flow or a status, at most one time in each 0.25 s.
+  `stat`) comes with a flow or a status, at most one time in each 0.25 s, and each 3 s with no flow. A thread of its own looks at the file: when
+  the disk stands still, one flow waits 20 ms, and the flows go on with the rules in force. This is the same for `rules`.
 * A file that is deleted is a missing file: its last good rules stay. An editor that replaces the file opens nothing in
   between. To remove the rules, leave only a comment in the file. A file of 0 bytes does not remove them, because a
   full disk leaves such a file.
@@ -412,11 +421,15 @@ start, and none costs the guest its network:
   the next rule. The other rules stay, and `error` names the rule. It counts again when the network is there, also when
   `--add-network` adds it.
 * A write of the copy that fails gives one warning, and podnet tries it again each 3 s.
-* The log has one warning for each change of a bad file, with the path, the line and the reason. The status has them
+* stderr has one line for each change, with the path: `podnet: route  user_rules PATH: line 2: give MATCH=WAY; the last
+  good content stays in force, 3 rules`, and `...: in force, 4 rules` when the file is good. A start with a bad file gives
+  the line too. `RUST_LOG` does not hide it. With no flow, the line comes some seconds after the change. The status has the fault
   in `layers`: `state` (`file`; `last_good`: an older content is in force; `none`: no rule is in force), `rules` (the
   number of the rules in force), `error` and `line`. The text status has a line for each layer under the guest or the
   door.
 * The files of all `cidr:@FILE` rules have at most 4 MiB together.
+* A rule of a port matches TCP only. `--check --to` answers for TCP; when UDP of a guest gets another answer, a line on
+  stderr says it.
 * The start of the router and `--check` exit 0 with a bad `user_rules` file. `--check` prints the fault.
 
 ### Tailscale in a guest
@@ -482,7 +495,8 @@ of the router, and an address never goes to another name:
 
 * `state_dir/names.d/KEY.names` has the names, and `KEY.mark` has the end of the addresses that the router can have
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
-  table, and no guest reads the table of another guest. Give a new table to a guest only when you start the guest again.
+  table, and no guest reads the table of another guest. A warning says it when a new table starts beside a table of the
+  same `name` or the same `wire`: start the guest again then.
 * No query waits for the disk: a thread writes. After a SIGKILL, the names that were not written yet (in most cases
   none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
   skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
@@ -497,7 +511,10 @@ of the router, and an address never goes to another name:
 * The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
   go to no other name. When the pool has no address left (131072), a new name gets SERVFAIL, with one warning, and the
   names with an address go on. For a new table, stop the guest and give it another `name`.
-* One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write.
+* One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
+  router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an
+  address of the last 16384, then one of the addresses after the mark, from the end. An address after the mark is not
+  kept: after a restart it can get another name, after about 100000 other names.
 
 ### Behind a proxy
 

@@ -554,7 +554,9 @@ fn refused(e: Failure) -> (Failure, Option<Refusal>) {
 async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<u8>>, place: Held) {
     let (guest, dst) = key;
     let stats = ctx.guest.stats.clone();
-    let opened = open(&ctx.guest, &ctx.policy, dst).await;
+    // The flow opens again when its socket ends: an optional network that
+    // comes up can end the socket on its fallback.
+    let opened = crate::router::optional::moves(open(&ctx.guest, &ctx.policy, dst)).await;
     let refused = match &opened {
         Err((e, Some(refusal))) => Some((*refusal, Failure::new(e.stage, e.class, e.text()))),
         _ => None,
