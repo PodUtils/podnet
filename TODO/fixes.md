@@ -18929,7 +18929,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:655` promise 64; `docs/router.md:72` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:656` promise 64; `docs/router.md:72` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18950,7 +18950,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:655` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:656` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove

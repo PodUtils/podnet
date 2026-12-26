@@ -5074,7 +5074,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
 - `docs/router.md:212-213`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:446-447`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:447-448`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5082,7 +5082,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:446-447`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:447-448`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -6002,7 +6002,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:795-797`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:796-798`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
