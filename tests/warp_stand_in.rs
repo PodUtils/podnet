@@ -151,18 +151,21 @@ fn warp_status_prints_the_h3_shape_and_the_rotation_schedule() {
     ok(&world.warp(&["register"]), "register");
     for (value, name, congestion) in [
         ("common", "common", "cubic"),
-        // `cubic` is the common shape: pod-warp names both `common`, and
-        // the profile is the part that `--h3-shape` selects.
-        ("cubic", "common", "cubic"),
+        ("cubic", "cubic", "cubic"),
         ("newreno", "newreno", "newreno"),
-        ("bbr", "bbr", "bbr"),
+        ("bbr-no-control", "bbr-no-control", "bbr"),
     ] {
         let out = world.warp(&["--h3-shape", value, "status"]);
         ok(&out, "status");
         let stdout = text(&out.stdout);
+        let sends = if value.ends_with("-no-control") {
+            "no"
+        } else {
+            "yes"
+        };
         assert!(
             stdout.contains(&format!(
-                "h3          h3-shape={name} congestion={congestion}"
+                "h3          h3-shape={name} congestion={congestion} control-stream={sends}"
             )),
             "the shape line of {value}: {stdout}"
         );

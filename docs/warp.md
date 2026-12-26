@@ -302,7 +302,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   the selected shape as an HTTP/3 endpoint on the loopback; `warp status` and `doctor` report the selection. The
   MASQUE client keeps the shape of `pod-warp`.
 * `warp status` prints `h3          h3-shape=SHAPE congestion=PROFILE control-stream=yes|no settings=yes|no`, and
-  the JSON document has the same facts under `h3`, with `cid_rotation`. The status names two states apart (QUIC-5):
+  the JSON document has the same facts under `h3`, with `cid_rotation`. SHAPE is the name that you gave, and the two words
+  say what a server of that shape sends (`no` for `NAME-no-control`). The status names two states apart (QUIC-5):
   `state       enrolment failed: ...` when the provider refuses or does not answer (exit 77 for a refusal, 69 for a
   limit or no answer, 78 for a configuration; JSON `"state": "enrolment failed"`, `"failure_kind": "enrolment"`), and
   `state       transport failed: ...` when the data path of a running `warp up` does not answer (exit 69; JSON

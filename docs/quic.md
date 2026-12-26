@@ -9,13 +9,14 @@ connection ID rotation and the migration fallback. The measurements are from 202
 `NAME-no-control`. The shape is in the HTTP/3 module, `src/warp/h3.rs`; `doctor --quick` prints it:
 
 ```text
-h3-shape  common congestion=cubic control-stream=no settings=no
+h3-shape  common congestion=cubic control-stream=yes settings=yes
 h3-control-stream  not observed (this command runs no HTTP/3 server)
 h3-cid-rotation  480 to 780 s, jitter 200 per 1000, samples 615 s and 629 s
 ```
 
-The line `control-stream=no` is the shape as a value. `doctor` runs no server, so it cannot observe a control stream,
-and it says so.
+The line `h3-shape` is the selection: the name that you gave, and whether a server of that shape sends the control stream
+and its SETTINGS (`no` for `NAME-no-control`). `doctor` runs no server, so it cannot observe a control stream, and the next
+line says so.
 
 The server is `src/warp/h3/serve.rs`. It keeps the HTTP/3 control stream open for the life of the connection and
 serves one request. `src/warp/h3/qlog.rs` writes a qlog trace. The command `podnet warp h3` serves it:
@@ -27,10 +28,10 @@ podnet warp --h3-shape common h3 --listen 127.0.0.1:0 --qlog /tmp/h3.qlog --run-
 ```text
 h3 listen 127.0.0.1:56481
 h3 qlog /tmp/h3.qlog
-h3-shape=common congestion=cubic control-stream=no settings=no
+h3-shape=common congestion=cubic control-stream=yes settings=yes
 ```
 
-The shape line is printed before the first session, so `control-stream=no` there means no session has been observed. The qlog of the run records the control stream and each request.
+The shape line is the selection. The qlog of the run records the control stream and each request.
 
 ### The control stream
 

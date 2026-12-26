@@ -10322,7 +10322,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10342,6 +10342,15 @@ cargo test --lib router
 ```sh
 cargo test --lib warp
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `warp status`, `doctor` and `warp h3` print the name that the user gave and what a server of that shape sends:
+  `control-stream=yes settings=yes`, and `no` for `NAME-no-control`. The JSON keys stay.
+- Tests: `the_report_is_the_selection`, `warp_status_prints_the_h3_shape_and_the_rotation_schedule`. Control: with the
+  observation, the two fail.
 
 # T-983: bug-report hides the commit of podnet
 

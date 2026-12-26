@@ -24,19 +24,61 @@ pub mod serve;
 
 use pod_core::{Class, Failure, Stage, Target};
 use pod_quic::migrate::Schedule;
-use pod_warp::h3::server::ShapeLog;
 use pod_warp::h3::{Shape, ShapeReport};
 use pod_warp::EnrolError;
 
 /// The shape of an HTTP/3 server of this run: a static, set one time at
 /// the start.
-static SHAPE: OnceLock<Shape> = OnceLock::new();
+static SHAPE: OnceLock<Selected> = OnceLock::new();
+
+/// A shape and the name that the user gave.
+struct Selected {
+    name: String,
+    shape: Shape,
+}
+
+impl Selected {
+    fn parse(text: &str) -> Result<Selected, Failure> {
+        let shape = Shape::parse(text)?;
+        let name = match text.trim().to_ascii_lowercase() {
+            text if text.is_empty() => "common".to_string(),
+            text => text,
+        };
+        Ok(Selected { name, shape })
+    }
+
+    fn common() -> Selected {
+        Selected {
+            name: "common".into(),
+            shape: Shape::common(),
+        }
+    }
+
+    /// What a server of this shape sends: the selection, not an observation
+    /// (T-982).
+    fn report(&self) -> ShapeReport {
+        let sends = self.shape.control_stream;
+        let ids = || self.shape.settings.pairs().iter().map(|p| p.0).collect();
+        ShapeReport {
+            shape: self.name.clone(),
+            congestion: self.shape.profile.name().to_string(),
+            alpn_h3: self.shape.alpn.iter().any(|a| a == b"h3"),
+            control_stream: sends,
+            settings: sends,
+            setting_ids: if sends { ids() } else { Vec::new() },
+        }
+    }
+}
 
 /// The shape of an HTTP/3 server of this run: [`Shape::common`] when
 /// `--h3-shape` is absent. `podnet warp h3` serves it; `warp status` and
 /// `doctor` report the selection without a session.
 pub fn shape() -> &'static Shape {
-    SHAPE.get_or_init(Shape::common)
+    &selected().shape
+}
+
+fn selected() -> &'static Selected {
+    SHAPE.get_or_init(Selected::common)
 }
 
 /// Set the shape of an HTTP/3 server of this run from a `--h3-shape` value
@@ -44,18 +86,17 @@ pub fn shape() -> &'static Shape {
 /// configuration failure.
 pub fn set_shape(value: Option<&str>) -> Result<(), Failure> {
     let shape = match value {
-        None => Shape::common(),
-        Some(text) => Shape::parse(text)?,
+        None => Selected::common(),
+        Some(text) => Selected::parse(text)?,
     };
     let _ = SHAPE.set(shape);
     Ok(())
 }
 
-/// The report of the shape: the profile, the ALPN, and whether the control
-/// stream and its SETTINGS were observed. `warp status` and `doctor` observe
-/// no HTTP/3 session, so the two observations are `false`.
+/// The report of the selected shape: its name, the profile, the ALPN, and
+/// whether a server of it sends the control stream and its SETTINGS.
 pub fn report() -> ShapeReport {
-    ShapeReport::of(shape(), &ShapeLog::default())
+    selected().report()
 }
 
 /// The line of `warp status` and of `doctor`.
@@ -246,8 +287,8 @@ mod tests {
     }
 
     /// QUIC-6: the default shape is the common one, and another profile
-    /// comes from `--h3-shape`. The line gives the profile and the
-    /// observations.
+    /// comes from `--h3-shape`. The line gives the profile and what a server
+    /// sends.
     #[test]
     fn the_shape_line_comes_from_the_report() {
         // The default, when no command set one.
@@ -257,8 +298,28 @@ mod tests {
         assert!(report.alpn_h3);
         assert_eq!(
             line(),
-            "h3-shape=common congestion=cubic control-stream=no settings=no"
+            "h3-shape=common congestion=cubic control-stream=yes settings=yes"
         );
+    }
+
+    /// T-982: the report has the name that the user gave, and the control
+    /// stream of the selection.
+    #[test]
+    fn the_report_is_the_selection() {
+        for (given, name, congestion, sends) in [
+            ("", "common", "cubic", true),
+            ("cubic", "cubic", "cubic", true),
+            (" BBR ", "bbr", "bbr", true),
+            ("bbr-no-control", "bbr-no-control", "bbr", false),
+            ("common-no-control", "common-no-control", "cubic", false),
+        ] {
+            let report = Selected::parse(given).unwrap().report();
+            assert_eq!(report.shape, name);
+            assert_eq!(report.congestion, congestion, "{given}");
+            assert_eq!(report.control_stream, sends, "{given}");
+            assert_eq!(report.settings, sends, "{given}");
+            assert_eq!(report.setting_ids.is_empty(), !sends, "{given}");
+        }
     }
 
     /// A value that is no profile is a configuration failure.
@@ -295,8 +356,8 @@ mod tests {
         let doc = doc();
         assert_eq!(doc["shape"], "common");
         assert_eq!(doc["congestion"], "cubic");
-        assert_eq!(doc["control_stream"], false);
-        assert_eq!(doc["settings"], false);
+        assert_eq!(doc["control_stream"], true);
+        assert_eq!(doc["settings"], true);
         assert_eq!(doc["cid_rotation"]["min_s"], 480);
         assert_eq!(doc["cid_rotation"]["max_s"], 780);
         assert_eq!(doc["cid_rotation"]["jitter"], 200);
