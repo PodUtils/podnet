@@ -174,6 +174,8 @@ its device).
 
 * It binds each published listener, each TCP door and each DNS door at the same time, as the router binds them (two
   entries at one address fail here). A DNS door binds UDP first, then TCP on the port of the UDP socket.
+* A TCP door on a loopback address that no client of this host can reach (the loopback has no address) is busy. The
+  start refuses such a door too (69, reason `refused`).
 * A unix path (a wire, a door, the control socket) needs a directory that this user can write. No file at the path
   is free; a file of another kind is busy. The check never connects. A socket file is busy when `/proc/net/unix`
   lists a socket that listens (or a SEQPACKET socket) bound at that path, or bound in a staging directory `.pnb-*` of

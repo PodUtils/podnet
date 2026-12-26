@@ -10274,7 +10274,7 @@ cargo test --test warp_stand_in
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10294,6 +10294,14 @@ clear line.
 ```sh
 cargo test --lib router
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- The start and `--add-door` use the check of `forward` (exit 69, `reason=refused`), and `--check-bind` says `busy`.
+- Test: `a_tcp_door_that_no_client_reaches_does_not_start` (a network namespace whose loopback is down; a unix door starts
+  there). Control: with no check, the start exits 0.
 
 # T-982: warp status: control-stream=no for each --h3-shape
 

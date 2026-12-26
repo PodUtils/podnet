@@ -77,7 +77,12 @@ pub fn check_bind(
             match std::net::TcpListener::bind(addr) {
                 Ok(l) => {
                     ip.push(l);
-                    rows.push(free(Stage::Door, endpoint));
+                    // The start refuses a loopback that no client reaches.
+                    let door = format!("door {addr}");
+                    rows.push(match crate::net::loopback::check(addr.ip(), &door) {
+                        Ok(()) => free(Stage::Door, endpoint),
+                        Err(e) => busy(Stage::Door, endpoint, e.to_string()),
+                    });
                 }
                 Err(e) => rows.push(busy(Stage::Door, endpoint, e.to_string())),
             }

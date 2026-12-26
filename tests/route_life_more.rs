@@ -207,6 +207,60 @@ fn the_checks_leave_a_running_router_alone() {
     assert_eq!(term(&mut child), Some(0));
 }
 
+/// T-981: in a network namespace whose loopback is down, a bind of 127.0.0.1
+/// passes and no client connects. The start of a TCP door there fails with 69,
+/// and `--check-bind` says busy. A unix door starts.
+#[test]
+fn a_tcp_door_that_no_client_reaches_does_not_start() {
+    use std::os::unix::process::CommandExt as _;
+    let dir = test_host::private_dir().unwrap();
+    let run = |listen: &str, last: &[&str]| {
+        let file = dir.path().join("r.yml");
+        let text = format!("networks:\n  a: direct\ndoors:\n  - listen: {listen}\n    via: a\n");
+        std::fs::write(&file, text).unwrap();
+        let mut args = vec!["--config", file.to_str().unwrap()];
+        args.extend_from_slice(last);
+        let mut cmd = route(dir.path(), &args);
+        // SAFETY: one system call between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::unshare(libc::CLONE_NEWNET) == 0
+                    || libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) == 0
+                {
+                    return Ok(());
+                }
+                Err(std::io::Error::last_os_error())
+            });
+        }
+        cmd.output()
+    };
+    let out = match run("127.0.0.1:0", &["--run-for", "1"]) {
+        Ok(out) => out,
+        Err(e) => {
+            eprintln!("skipping, no network namespace here: {e}");
+            return;
+        }
+    };
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(69), "{err}");
+    assert!(
+        err.contains("stage=door") && err.contains("no client can reach the listener"),
+        "{err}"
+    );
+    let out = run("127.0.0.1:1080", &["--check-bind"]).unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(69), "{text}");
+    assert!(text.contains("tcp:127.0.0.1:1080: busy:"), "{text}");
+    let unix = format!("unix:{}", dir.path().join("d.sock").display());
+    let out = run(&unix, &["--run-for", "1"]).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The ready file, the record of `--name` and the document of `--detach`
 /// name the same process. A new file at the path of the program does not
 /// change the digest. After SIGKILL, the identity of the old file does not

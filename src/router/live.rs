@@ -551,6 +551,7 @@ pub(super) async fn bind(
                 .await
                 .with_context(|| format!("door {addr}"))
                 .map_err(crate::net::bind_fault)?;
+            crate::net::loopback::check_listener(&listener, &format!("door {addr}"))?;
             let bound = ProxyListen::Tcp(listener.local_addr()?);
             Ok((bound, Box::pin(door.serve_tcp(listener))))
         }
