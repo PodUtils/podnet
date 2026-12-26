@@ -3,7 +3,7 @@
 
 use std::sync::atomic::AtomicUsize;
 
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::io::AsyncReadExt as _;
 use tokio::time::Instant;
 
 use super::lab::*;
@@ -14,12 +14,12 @@ use crate::router::guest::guard::Guard;
 use crate::router::guest::kit::{at, names, within};
 use crate::router::{parse, Router};
 
-/// The router is ready while the network hangs, with no wait. A try that
-/// never ends is given up, and the next one brings the network up: new
-/// flows take it, and a flow that is open on the fallback goes on.
+/// The router is ready while the network hangs, with no wait. A second try
+/// starts beside the one that hangs, and brings the network up: new flows
+/// take it, and a flow that is open on the fallback goes on.
 #[tokio::test(start_paused = true)]
 async fn the_router_is_ready_while_a_network_hangs() {
-    let lab = Lab::new([Act::Hang, Act::After(Duration::from_secs(20))]);
+    let lab = Lab::new([Act::Hang, Act::After(Duration::from_secs(8))]);
     let start = Instant::now();
     let router = lab.router(&file("out")).await;
     assert_eq!(start.elapsed(), Duration::ZERO, "the start waits");
@@ -33,11 +33,12 @@ async fn the_router_is_ready_while_a_network_hangs() {
         (&first["fallback"], &first["fallback_in_use"]),
         (&json!("out"), &json!(true))
     );
-    until(&router, "down").await;
-    assert_eq!(start.elapsed().as_secs(), TRY_LIMIT.as_secs());
-    let text = row(&router, "warp")["reason"].to_string();
-    assert!(text.contains("no answer in 120 s"), "{text}");
     until(&router, "up").await;
+    let took = start.elapsed();
+    let secs = Duration::from_secs;
+    assert!((secs(18)..=secs(24)).contains(&took), "{took:?}");
+    assert_eq!(lab.starts(), 2);
+    lab.gives_up(1).await;
     assert_eq!(carrier(&router).await, "warp");
     echoes(&mut old).await;
     let up = row(&router, "warp");
@@ -46,6 +47,61 @@ async fn the_router_is_ready_while_a_network_hangs() {
     assert_eq!(up["tries"], 2);
     // A network with no entry keeps its keys.
     assert!(row(&router, "out").get("state").is_none());
+}
+
+/// A network that never answers: three tries at most at the same time, and
+/// each one ends at its limit. A registration has no second try beside it.
+#[tokio::test(start_paused = true)]
+async fn a_network_that_never_answers_gets_few_tries() {
+    for (unsaved, most) in [(false, 3), (true, 1)] {
+        let lab = Lab::new(vec![Act::Hang; 50]);
+        lab.unsaved.store(unsaved, Ordering::SeqCst);
+        let router = lab.router(&file("out")).await;
+        let start = Instant::now();
+        sleep(100).await;
+        assert_eq!(lab.starts(), most, "unsaved {unsaved}");
+        until(&router, "down").await;
+        assert_eq!(start.elapsed().as_secs(), TRY_LIMIT.as_secs());
+        let reason = row(&router, "warp")["reason"].to_string();
+        assert!(reason.ends_with("failed: time limit\""), "{reason}");
+        assert_eq!(reason.contains("registration"), unsaved, "{reason}");
+    }
+}
+
+/// The lines of the lower layers of a try beside or after the first one go
+/// nowhere below the level debug.
+#[tokio::test(start_paused = true)]
+async fn a_later_try_writes_no_line_of_its_lower_layers() {
+    struct Lines(Arc<AtomicUsize>);
+    impl tracing::Subscriber for Lines {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() <= tracing::Level::INFO
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            if event.metadata().target().ends_with("optional::lab") {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+    let lines = Arc::new(AtomicUsize::new(0));
+    let _guard = tracing::subscriber::set_default(Lines(lines.clone()));
+    let lab = Lab::new([]);
+    for (again, want) in [(false, 1), (true, 1)] {
+        let network = Arc::new(Warp(lab.clone()));
+        let work = match again {
+            true => super::again(network, Ctx::default()),
+            false => start(network, Ctx::default(), true),
+        };
+        work.await.unwrap();
+        assert_eq!(lines.load(Ordering::SeqCst), want, "again {again}");
+    }
 }
 
 /// A network that fails is tried again with a wait that grows, always with
@@ -80,177 +136,6 @@ async fn a_failed_network_is_tried_again_with_its_state_directory() {
     assert_eq!(row(&router, "warp")["tries"], 4);
     let starts = lab.starts.lock().unwrap().clone();
     assert_eq!(starts, vec![Some(dir.path().join("warp")); 4]);
-}
-
-/// The loss that the network itself knows: its flows end with a reset at
-/// once, new flows take the fallback, and they go back only after the
-/// network was up with no break for 30 s. The flows of the fallback go on.
-#[tokio::test(start_paused = true)]
-async fn a_lost_network_resets_its_flows_and_comes_back_when_it_is_stable() {
-    let lab = Lab::new([]);
-    let router = lab.router(&file("out")).await;
-    until(&router, "up").await;
-    let (mut flow, label) = open(&router).await.unwrap();
-    assert_eq!(label, "warp");
-    // A session that is replaced in some seconds is no loss.
-    lab.dead.store(true, Ordering::SeqCst);
-    sleep(10).await;
-    lab.dead.store(false, Ordering::SeqCst);
-    sleep(3).await;
-    echoes(&mut flow).await;
-    lab.dead.store(true, Ordering::SeqCst);
-    let took = until(&router, "down").await;
-    assert!(took <= LOST_AFTER + Duration::from_secs(2), "{took:?}");
-    let now = Instant::now();
-    let err = flow.read_u8().await.unwrap_err();
-    assert_eq!(err.kind(), std::io::ErrorKind::ConnectionReset);
-    let err = flow.write_all(b"x").await.unwrap_err();
-    assert_eq!(err.kind(), std::io::ErrorKind::ConnectionReset);
-    assert_eq!(now.elapsed(), Duration::ZERO, "the flow hangs");
-    let (mut kept, label) = open(&router).await.unwrap();
-    assert_eq!(label, "out");
-    assert_eq!(
-        row(&router, "warp")["reason"],
-        "it has no open session; it is up again, not stable yet"
-    );
-    assert_eq!(lab.closed.load(Ordering::SeqCst), 1, "the lost link closes");
-    lab.dead.store(false, Ordering::SeqCst);
-    sleep(20).await;
-    // A break of 1 s starts the 30 s again.
-    lab.dead.store(true, Ordering::SeqCst);
-    sleep(2).await;
-    lab.dead.store(false, Ordering::SeqCst);
-    let again = Instant::now();
-    while again.elapsed() < Duration::from_secs(28) {
-        assert_eq!(carrier(&router).await, "out", "{:?}", again.elapsed());
-        sleep(1).await;
-    }
-    until(&router, "up").await;
-    let back = again.elapsed();
-    assert!(back <= Duration::from_secs(33), "{back:?}");
-    assert_eq!(carrier(&router).await, "warp");
-    echoes(&mut kept).await;
-}
-
-/// A network that sends nothing back and does not know it: three failed
-/// checks are a loss. A dial in progress on it ends too. A network that
-/// comes up and fails its checks does not get the flows.
-#[tokio::test(start_paused = true)]
-async fn failed_checks_are_a_loss() {
-    let lab = Lab::new([]);
-    let router = lab.router(&file("out")).await;
-    until(&router, "up").await;
-    sleep(1).await;
-    router
-        .control
-        .optional("warp")
-        .unwrap()
-        .set_stable(Duration::from_secs(12));
-    lab.fails_checks.store(true, Ordering::SeqCst);
-    lab.hangs.store(true, Ordering::SeqCst);
-    let start = Instant::now();
-    let err = open(&router).await.err().expect("a dial on a dead network");
-    assert_eq!(err.class, Class::Unavailable, "{err}");
-    let took = start.elapsed();
-    assert!(
-        took < CHECK_EVERY + Duration::from_secs(4),
-        "the dial hangs: {took:?}"
-    );
-    assert_eq!(row(&router, "warp")["state"], "down");
-    let reason = row(&router, "warp")["reason"].to_string();
-    assert!(reason.starts_with("\"its checks failed"), "{reason}");
-    lab.hangs.store(false, Ordering::SeqCst);
-    for _ in 0..60 {
-        assert_eq!(carrier(&router).await, "out");
-        sleep(1).await;
-    }
-    assert!(lab.starts() > 2, "a link that is not stable is replaced");
-    lab.fails_checks.store(false, Ordering::SeqCst);
-    let took = until(&router, "up").await;
-    assert!(took >= Duration::from_secs(12), "{took:?}");
-    assert_eq!(carrier(&router).await, "warp");
-}
-
-/// A failed check is no loss while a flow gets bytes: the uplink is loaded,
-/// not dead. With no byte it is a loss.
-#[tokio::test(start_paused = true)]
-async fn a_network_that_carries_bytes_is_not_lost() {
-    let lab = Lab::new([]);
-    let router = lab.router(&file("out")).await;
-    until(&router, "up").await;
-    let (mut flow, _) = open(&router).await.unwrap();
-    // The fake check fails at once: a byte must come while it runs.
-    lab.slow_checks.store(true, Ordering::SeqCst);
-    lab.fails_checks.store(true, Ordering::SeqCst);
-    // Longer than the time to the next check with traffic.
-    for _ in 0..400 {
-        echoes(&mut flow).await;
-        sleep(1).await;
-    }
-    assert_eq!(row(&router, "warp")["state"], "up");
-    assert!(lab.checks.load(Ordering::SeqCst) >= 2);
-    // The stream stops: that asks for a check.
-    let took = until(&router, "down").await;
-    assert!(took < Duration::from_secs(30), "{took:?}");
-}
-
-/// The host has no network: the control over the fallback fails too, and the
-/// network keeps its flows. The loss comes when only the network is out.
-#[tokio::test(start_paused = true)]
-async fn an_outage_of_the_host_is_no_loss() {
-    let lab = Lab::new([]);
-    let router = lab.router(&file("out")).await;
-    until(&router, "up").await;
-    sleep(1).await;
-    let (mut flow, _) = open(&router).await.unwrap();
-    for session in [true, false] {
-        lab.host_out.store(true, Ordering::SeqCst);
-        lab.fails_checks.store(true, Ordering::SeqCst);
-        // Row 1: the session stays. Row 2: it closes too.
-        lab.dead.store(!session, Ordering::SeqCst);
-        let before = lab.checks.load(Ordering::SeqCst);
-        let stalled = stall(&lab, &router);
-        sleep(90).await;
-        assert!(lab.checks.load(Ordering::SeqCst) > before + 3, "no check");
-        drop(stalled);
-        lab.host_out.store(false, Ordering::SeqCst);
-        // A new session takes some seconds after the outage.
-        sleep(1).await;
-        lab.fails_checks.store(false, Ordering::SeqCst);
-        lab.dead.store(false, Ordering::SeqCst);
-        sleep(20).await;
-        assert_eq!(row(&router, "warp")["state"], "up", "session {session}");
-        echoes(&mut flow).await;
-    }
-    lab.dead.store(true, Ordering::SeqCst);
-    until(&router, "down").await;
-}
-
-/// The time of a frozen process is not a time of a stable network. The last
-/// word before new flows go back is a check that passed after the wait.
-#[tokio::test(start_paused = true)]
-async fn the_wait_for_a_stable_network_needs_a_check_after_it() {
-    let lab = Lab::new([]);
-    let router = lab.router(&file("out")).await;
-    let lose = async || {
-        until(&router, "up").await;
-        sleep(1).await;
-        lab.dead.store(true, Ordering::SeqCst);
-        until(&router, "down").await;
-        lab.dead.store(false, Ordering::SeqCst);
-        sleep(3).await;
-    };
-    lose().await;
-    tokio::time::advance(Duration::from_secs(300)).await;
-    let took = until(&router, "up").await;
-    assert!(took >= Duration::from_secs(25), "after a freeze: {took:?}");
-    lose().await;
-    sleep(22).await;
-    lab.fails_checks.store(true, Ordering::SeqCst);
-    for _ in 0..60 {
-        assert_eq!(row(&router, "warp")["state"], "down");
-        sleep(1).await;
-    }
 }
 
 /// `--reconnect` of a network that is not up says what goes on, and it
@@ -380,40 +265,6 @@ fn the_exit_check_of_warp_can_be_off() {
     );
     assert_eq!(kind(choose(None, own.clone(), false, connect)), "connect");
     assert_eq!(kind(choose(None, own, false, None)), "none");
-}
-
-/// A network with no check of its own gets a TCP connect. With no target of
-/// the operator, a connect that never passed is no evidence.
-#[tokio::test(start_paused = true)]
-async fn a_connect_is_the_check_of_each_other_network() {
-    let health = "health:\n  target: 192.0.2.1:443\n";
-    let rows = [
-        // The keys of the file, passed first, lost.
-        ("", true, true),
-        ("", false, false),
-        (health, false, true),
-        ("probe: off\n", true, false),
-    ];
-    for (keys, passes, lost) in rows {
-        let lab = Lab::new([]);
-        lab.hangs.store(!passes, Ordering::SeqCst);
-        let text = file("out").replace("warp: warp", "warp: socks5h://127.0.0.1:9");
-        let router = lab.router(&format!("{text}{keys}")).await;
-        until(&router, "up").await;
-        sleep(1).await;
-        let stalled = stall(&lab, &router);
-        sleep(30).await;
-        // A loss lasts: the network is up at once again, and its checks fail.
-        for _ in 0..60 {
-            let state = row(&router, "warp")["state"].clone();
-            let want = if lost { "down" } else { "up" };
-            assert_eq!(state, want, "{keys:?} passes {passes}");
-            sleep(1).await;
-        }
-        drop(stalled);
-        until(&router, "up").await;
-        assert_eq!(carrier(&router).await, "proxy");
-    }
 }
 
 /// `reject`: each flow is refused as a rule refuses it, TCP and UDP.

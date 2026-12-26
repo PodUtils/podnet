@@ -9289,10 +9289,12 @@ cargo test --lib router::optional
 - A miss counts only when no byte came and the same connect works over the fallback, so an outage of the host is not a
   loss of the network.
 - Tests: `src/router/optional/tests.rs` on a paused clock and `wire_tests.rs` with a guest wire; each behaviour was taken
-  out once, and a test failed (36 steps).
+  out once, and a test failed (59 steps).
 - Measured in a User-Mode Linux guest by the user of the router: ready after 0.07 s with WARP and 0.06 s while WARP
   hangs (`v0.4.0-beta.29`: 1.33 s and 16.6 s, medians, n=5 and more). In 8 outages of 1 to 3 minutes, 1903 of 1903
   connections by name went on.
+- With real WARP: a closed link is `down` after 1.2 s, and no new flow waits longer than 0.5 s. A silent link is `down`
+  after 15 s; only the first flow waits, 4.5 s.
 - When the host has no network for more than 20 s, the session of WARP closes and its flows end.
 
 # T-955: podnet route: one key of a guest sends stock Tailscale through a network
@@ -9781,7 +9783,8 @@ two events for a connection and one for each UDP datagram to a channel with no l
 ## Premise
 
 - Measured: 40,000 short connections and 75 s of rest, three times: 10.4, 17.1 and 23.8 MiB of private memory after each
-  rest (start: 3.3 MiB).
+  rest (start: 3.3 MiB). A UDP datagram into the guest leaves 86 bytes, one from the guest through WARP 79 (with a
+  stand-in of WARP): 100,000 datagrams for each step, two steps and more.
 - Read: `NetStack::new` keeps the receiver until `take_events`, which no code of podnet calls.
 
 ## Approach
@@ -9793,4 +9796,34 @@ two events for a connection and one for each UDP datagram to a channel with no l
 
 ```sh
 cargo test --lib the_stack_of_a_guest_keeps_no_event
+```
+
+# T-970: podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s
+
+**Source:** the author of T-954, by reading, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The control socket gives each request 5 s and then drops it. A `--reconnect` or a `--rotate` of WARP that needs longer is
+stopped in the middle: the caller gets no answer, and the new link is lost.
+
+## Premise
+
+- Read: `src/router/control.rs`. Not reproduced.
+
+## Approach
+
+1. Run the verb in a task of its own that lives past the request. Answer at once that it runs, or wait with a limit that
+   the caller gives.
+2. Test it with a network that comes up after 8 s.
+
+## Prove
+
+```sh
+cargo test --test router_control
 ```

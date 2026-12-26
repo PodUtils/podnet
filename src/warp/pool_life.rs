@@ -16,6 +16,8 @@ use pod_warp::live::{Connect, Live};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use crate::network::Session;
+
 use super::{
     backoff, closed_failure, lock, permanent, Factory, Inner, LaneRef, LaneStack, LaneState,
     LastError, Record, Shared, ATTEMPT, CHECK_EVERY, CHECK_GAP, CLOSED, CONDEMN_AFTER, DRAIN_MAX,
@@ -233,15 +235,26 @@ pub(super) async fn supervise<T: LaneStack>(weak: Weak<Inner<T>>) {
 }
 
 impl<T: LaneStack> super::Pool<T> {
-    /// Number of lanes with an open session that no check condemned: `Ready`
-    /// ones, and `Suspect` ones that a check looks at now.
-    pub fn open_lanes(&self) -> usize {
-        let open = |s: &&super::Slot<T>| {
-            let rec = s.record();
-            matches!(rec.state, LaneState::Ready | LaneState::Suspect)
-                && rec.stack.as_ref().is_some_and(|s| !s.is_closed())
-        };
-        self.inner.slots.iter().filter(open).count()
+    /// The sessions as one state: open while a lane has an open session that
+    /// no check condemned (`Ready`, and `Suspect`, which a check looks at
+    /// now); failed when no lane has one and a new session failed.
+    pub fn session_state(&self) -> Session {
+        let mut state = Session::Reopening;
+        for slot in &self.inner.slots {
+            let rec = slot.record();
+            let takes = matches!(rec.state, LaneState::Ready | LaneState::Suspect);
+            if takes && rec.stack.as_ref().is_some_and(|s| !s.is_closed()) {
+                return Session::Open;
+            }
+            // A new session resets the count.
+            if rec.failures > 0 {
+                state = Session::Failed;
+            }
+        }
+        match self.is_closed() {
+            true => Session::Failed,
+            false => state,
+        }
     }
 }
 

@@ -1,12 +1,16 @@
 //! The task of one optional network ([`super`]): the tries, the checks
 //! while it is up, its loss, and its way back.
 //!
-//! * A try that fails is followed by the next one after a wait of 1 s to
-//!   30 s with jitter ([`pod_core::backoff`]). A try ends at [`TRY_LIMIT`].
-//!   Each try reads the same state directory, as a reconnect does.
+//! * The tries, their waits and their lines in the log are in
+//!   `super::tries`. A try ends at [`TRY_LIMIT`]. Each try reads the same
+//!   state directory, as a reconnect does.
 //! * The first link takes new flows at once.
-//! * A link that is up is lost when the network says for [`LOST_AFTER`] that
-//!   it has no open session ([`crate::network::Link::alive`]), or when
+//! * A network that gives no answer to a check for some seconds, or that has
+//!   no open session, keeps its open flows, and new flows take the fallback
+//!   until a check passes.
+//! * A link that is up is lost when its session is closed and a new one
+//!   failed ([`crate::network::Link::alive`]), when it has no open session for
+//!   [`LOST_AFTER`], or when
 //!   [`MISSES`] checks in a row fail. The check is the one of the operator
 //!   (`health.egress`), else the one of the network itself (WARP: its exit
 //!   trace, unless `PODNET_WARP_EXIT_CHECK` is off), else a TCP connect to
@@ -26,6 +30,7 @@
 //!   for [`STABLE`], and pass one more check then, before new flows take it.
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,9 +38,11 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::pace::{Pace, QUIET};
-use super::{reason_of, Optional, State, Try, REJECT};
+use super::tries::Outage;
+use super::{Optional, State, Try, REJECT};
 use crate::network::{
-    probe, probe_egress, Addressing, BoxFuture, EgressCheck, ProbeResult, Target, Way,
+    as_check, probe, probe_egress, Addressing, BoxFuture, EgressCheck, ProbeResult, Session,
+    Target, Way,
 };
 use crate::router::control::ControlState;
 use crate::router::{auto, Router};
@@ -64,6 +71,13 @@ const RECHECK: Duration = Duration::from_secs(1);
 const DOUBT_GAP: Duration = Duration::from_secs(5);
 /// How often the task asks the network for its own state.
 const LOOK: Duration = Duration::from_secs(1);
+/// The same while a session is closed or a check runs.
+const LOOK_CLOSE: Duration = Duration::from_millis(200);
+/// The time that new flows wait for a new session.
+const REOPEN: Duration = Duration::from_secs(3);
+/// The time that a check can have no answer before new flows take the
+/// fallback; the check itself goes on to its limit.
+const PATIENCE: Duration = Duration::from_secs(2);
 /// The longest time of the close of a lost link.
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
@@ -82,10 +96,10 @@ pub(super) enum Check {
 }
 
 /// The work of the task.
-struct Job {
-    optional: Arc<Optional>,
-    control: Arc<ControlState>,
-    changed: Arc<Notify>,
+pub(super) struct Job {
+    pub(super) optional: Arc<Optional>,
+    pub(super) control: Arc<ControlState>,
+    pub(super) changed: Arc<Notify>,
     check: Check,
     /// The way of the checks: the network, never the fallback.
     way: Way,
@@ -95,6 +109,8 @@ struct Job {
     control_way: Option<(Way, Target)>,
     /// The control passed before: its failure says that the host is out.
     control_proved: bool,
+    /// The time in which the network is not up.
+    pub(super) outage: Option<Outage>,
 }
 
 /// What one round of the checks gave.
@@ -163,6 +179,7 @@ impl Router {
             way,
             control_way: other.map(Way::destination).zip(target),
             control_proved: false,
+            outage: None,
         };
         println!(
             "podnet: route  network {name}  optional, comes up in the background  fallback {}",
@@ -178,23 +195,7 @@ impl Job {
         let mut failures = 0u32;
         let mut lost = false;
         loop {
-            let work = first.take().unwrap_or_else(|| self.again());
-            // The count of the tries alone writes no ready file.
-            self.optional.trying();
-            let link = match tokio::time::timeout(TRY_LIMIT, work).await {
-                Ok(Ok(link)) => link,
-                Ok(Err(e)) => {
-                    self.failed(&reason_of(&e), &format!("{e:#}"), &mut failures)
-                        .await;
-                    continue;
-                }
-                Err(_) => {
-                    let text = format!("no answer in {} s", TRY_LIMIT.as_secs());
-                    self.failed(&format!("the start failed: {text}"), &text, &mut failures)
-                        .await;
-                    continue;
-                }
-            };
+            let link = self.next_link(first.take(), &mut failures).await;
             let name = self.optional.name.clone();
             self.control
                 .place(&name, link, |swap, dial, alive| {
@@ -205,10 +206,7 @@ impl Job {
                 let stable = self.optional.stable();
                 self.optional.unstable();
                 self.changed.notify_one();
-                eprintln!(
-                    "podnet: route  network {name}  up again; new flows go back to it after {} s with no break",
-                    stable.as_secs()
-                );
+                tracing::debug!(network = %name, "the network is up again; it must be stable for {stable:?}");
                 if let Err(why) = self.watch(Some(stable)).await {
                     self.lose(why).await;
                     self.pause(&mut failures).await;
@@ -216,6 +214,7 @@ impl Job {
                 }
             }
             failures = 0;
+            self.outage = None;
             let tries = self.optional.up();
             self.changed.notify_one();
             eprintln!("podnet: route  network {name}  up  tries {tries}");
@@ -226,46 +225,13 @@ impl Job {
         }
     }
 
-    /// The next try, as the control socket makes a link for a reconnect.
-    fn again(&self) -> Try {
-        match self.control.try_of(&self.optional.name) {
-            Ok(work) => work,
-            Err(e) => Box::pin(std::future::ready(Err(e))),
-        }
-    }
-
-    /// A try failed: keep the reason, log the first failure and each new
-    /// reason, and wait for the next try.
-    async fn failed(&self, reason: &str, detail: &str, failures: &mut u32) {
-        let before = self.optional.reason();
-        self.optional.down(reason);
-        if before.as_deref() != Some(reason) {
-            self.changed.notify_one();
-        }
-        let name = &self.optional.name;
-        let detail = crate::router::life::fail::clean(detail, &self.control.spec_texts());
-        if before.as_deref() == Some(reason) {
-            tracing::debug!(network = %name, "the network did not come up: {detail}");
-        } else {
-            eprintln!(
-                "podnet: route  network {name}  down, new flows take the fallback {}: {detail}",
-                self.optional.fallback
-            );
-        }
-        self.pause(failures).await;
-    }
-
-    /// The wait before the next try; `--reconnect` ends it.
-    async fn pause(&self, failures: &mut u32) {
-        *failures = failures.saturating_add(1);
-        let time = pod_core::backoff::backoff(*failures);
-        self.optional.pause(time).await;
-    }
-
     /// The network is lost: the fallback for new flows, a reset for its own
     /// flows, and the end of its link.
-    async fn lose(&self, why: &str) {
+    async fn lose(&mut self, why: &str) {
         let was_up = self.optional.state() == State::Up;
+        if was_up {
+            self.outage = Some(Outage::new());
+        }
         let ended = self.optional.down(why);
         self.changed.notify_one();
         let name = &self.optional.name;
@@ -275,7 +241,7 @@ impl Job {
                 self.optional.fallback
             );
         } else {
-            eprintln!("podnet: route  network {name}  not stable ({why})");
+            tracing::debug!(network = %name, "the network is not stable: {why}");
         }
         if let Some(link) = self.control.take_link(name).await {
             tokio::spawn(async move {
@@ -286,7 +252,7 @@ impl Job {
 
     fn check(&self) -> Option<BoxFuture<'static, ProbeResult>> {
         let way = self.way.clone();
-        Some(match &self.check {
+        let work: BoxFuture<'static, ProbeResult> = match &self.check {
             Check::Echo(echo, expect) => {
                 let (echo, expect) = (echo.clone(), *expect);
                 Box::pin(async move { probe_egress(&way, &echo, expect, CHECK_LIMIT).await })
@@ -304,7 +270,8 @@ impl Job {
                 Box::pin(async move { probe(&way, &target, CHECK_LIMIT).await })
             }
             Check::None => return None,
-        })
+        };
+        Some(Box::pin(as_check(work)))
     }
 
     /// The control: the connect over the fallback.
@@ -315,27 +282,51 @@ impl Job {
         }))
     }
 
-    /// The check, and the control after a failure of the connect. A control
-    /// that never passed runs beside each check until it does.
-    fn round(&self) -> Option<BoxFuture<'static, Seen>> {
-        let check = self.check()?;
+    /// The check with the control beside it. A check that passes does not
+    /// wait for a control that passed before; `host` is set when the control
+    /// passes, also while the check still waits.
+    fn round(&self, host: &Arc<AtomicBool>) -> Option<BoxFuture<'static, Seen>> {
+        let mut check = self.check()?;
         let heard = self.optional.flows().heard();
-        let (host, proved) = (self.host(), self.control_proved);
+        let proved = self.control_proved;
+        let (control, passed) = (self.host(), host.clone());
         Some(Box::pin(async move {
-            let Some(host) = host else {
+            let Some(mut control) = control else {
                 return Seen::Check(check.await, None, heard);
             };
-            if !proved {
-                let (result, host) = tokio::join!(check, host);
-                return Seen::Check(result, Some(host), heard);
-            }
-            let result = check.await;
-            let control = match result {
-                ProbeResult::ConnectFailed { .. } => Some(host.await),
-                _ => None,
+            let mut host = None;
+            let result = loop {
+                tokio::select! {
+                    biased;
+                    result = &mut check => break result,
+                    ok = &mut control, if host.is_none() => {
+                        host = Some(ok);
+                        passed.store(ok, Ordering::SeqCst);
+                    }
+                }
             };
-            Seen::Check(result, control, heard)
+            let failed = matches!(result, ProbeResult::ConnectFailed { .. });
+            if host.is_none() && (failed || !proved) {
+                host = Some(control.await);
+            }
+            Seen::Check(result, host, heard)
         }))
+    }
+
+    /// The network that is up gives no answer: new flows take the fallback
+    /// until a check passes.
+    fn suspect(&self, why: &str) {
+        if self.optional.suspect(why) {
+            self.changed.notify_one();
+            tracing::debug!(network = %self.optional.name, "new flows take the fallback: {why}");
+        }
+    }
+
+    fn trust(&self) {
+        if self.optional.trust() {
+            self.changed.notify_one();
+            tracing::debug!(network = %self.optional.name, "new flows take the network again");
+        }
     }
 
     /// Watch the link in place. `Err`: the network is lost, with the reason.
@@ -345,6 +336,9 @@ impl Job {
         let start = Instant::now();
         let mut good_since = start;
         let mut dead_since: Option<Instant> = None;
+        // The next control for a closed session, and the time to which a new
+        // session that fails is no loss: the host was out just before.
+        let (mut ask_host, mut spared) = (start, start);
         let mut misses = 0;
         let mut next = start;
         let mut began = start;
@@ -352,9 +346,11 @@ impl Job {
         let mut passed: Option<Instant> = None;
         let mut looked = start;
         let mut running: Option<BoxFuture<'static, Seen>> = None;
+        let host_ok = Arc::new(AtomicBool::new(false));
         let every = goal.map_or(QUIET, |_| CHECK_EVERY);
         let flows = self.optional.flows();
         let mut pace = Pace::new(flows.heard(), flows.spoke());
+        let mut heard = flows.heard();
         loop {
             let now = Instant::now();
             if now - looked >= FROZEN {
@@ -366,22 +362,41 @@ impl Job {
                 next = now;
             }
             looked = now;
-            if self.optional.alive() {
-                dead_since = None;
+            let evidence = self.proved && !matches!(self.check, Check::None);
+            let session = self.optional.session();
+            if session == Session::Open {
+                if dead_since.take().is_some() {
+                    next = now;
+                }
+                if !evidence {
+                    self.trust();
+                }
             } else {
                 good_since = now;
-                if now - *dead_since.get_or_insert(now) >= LOST_AFTER {
+                let dead = now - *dead_since.get_or_insert(now);
+                let failed = session == Session::Failed;
+                if failed || dead >= REOPEN {
+                    self.suspect(NO_SESSION);
+                }
+                if dead >= LOST_AFTER || failed || now < spared {
                     let host = self.host().filter(|_| self.control_proved);
                     let Some(host) = host else {
                         return Err(NO_SESSION);
                     };
-                    // The host first: a check waits for a session.
-                    dead_since = Some(now);
-                    running = Some(Box::pin(async move { Seen::Host(host.await) }));
+                    // The host first: a check waits for a session. While the
+                    // host is out, the time after its return starts again
+                    // with each control.
+                    if now >= ask_host {
+                        ask_host = now + DOUBT_GAP;
+                        running = Some(Box::pin(async move { Seen::Host(host.await) }));
+                    }
                 }
             }
+            let waits = running.is_some() && now - began >= PATIENCE && dead_since.is_none();
+            if waits && evidence && host_ok.load(Ordering::SeqCst) && flows.heard() == heard {
+                self.suspect("it gives no answer");
+            }
             if let Some(end) = goal.map(|goal| good_since + goal).filter(|end| now >= *end) {
-                let evidence = self.proved && !matches!(self.check, Check::None);
                 if misses == 0 && (!evidence || passed.is_some_and(|at| at >= end)) {
                     return Ok(());
                 }
@@ -393,14 +408,16 @@ impl Job {
                 next = next.min(ended + CHECK_EVERY);
             }
             if running.is_none() && now >= next {
-                running = self.round();
+                host_ok.store(false, Ordering::SeqCst);
+                heard = flows.heard();
+                running = self.round(&host_ok);
                 began = now;
                 next = now + every;
             }
-            let look = tokio::time::sleep(LOOK.min(match running {
-                Some(_) => LOOK,
-                None => next.saturating_duration_since(now),
-            }));
+            let look = match (session, &running) {
+                (Session::Open, None) => LOOK.min(next.saturating_duration_since(now)),
+                _ => LOOK_CLOSE,
+            };
             let seen = async {
                 match running.as_mut() {
                     Some(work) => work.await,
@@ -408,7 +425,7 @@ impl Job {
                 }
             };
             let seen = tokio::select! {
-                () = look => continue,
+                () = tokio::time::sleep(look) => continue,
                 () = self.optional.doubt.notified() => {
                     next = next.min(ended + DOUBT_GAP);
                     continue;
@@ -427,14 +444,21 @@ impl Job {
                 };
             // The bytes of the check itself ask for nothing.
             pace = Pace::new(flows.heard(), flows.spoke());
-            let (result, control, heard) = match seen {
-                Seen::Host(true) if dead_since.is_some() => return Err(NO_SESSION),
-                // The host is out: the wait for a session starts again.
-                Seen::Host(_) => {
+            let (result, control, before) = match seen {
+                Seen::Host(true) if dead_since.is_some() && ended >= spared => {
+                    return Err(NO_SESSION);
+                }
+                Seen::Host(ok) => {
+                    if !ok {
+                        // The host is out: the wait for a session starts
+                        // again.
+                        dead_since = Some(ended);
+                        spared = ended + LOST_AFTER;
+                    }
                     next = ended + DOUBT_GAP;
                     continue;
                 }
-                Seen::Check(result, control, heard) => (result, control, heard),
+                Seen::Check(result, control, before) => (result, control, before),
             };
             let host_out = control == Some(false) && self.control_proved;
             self.control_proved |= control == Some(true);
@@ -442,6 +466,7 @@ impl Job {
                 self.proved = true;
                 misses = 0;
                 passed = Some(began);
+                self.trust();
                 continue;
             }
             if !self.proved {
@@ -449,11 +474,12 @@ impl Job {
             }
             good_since = ended;
             let failed = matches!(result, ProbeResult::ConnectFailed { .. });
-            if failed && (host_out || self.optional.flows().heard() != heard) {
+            if failed && (host_out || self.optional.flows().heard() != before) {
                 misses = 0;
                 next = ended + DOUBT_GAP;
                 continue;
             }
+            self.suspect("its checks fail");
             misses += 1;
             next = ended + RECHECK;
             if misses >= MISSES {

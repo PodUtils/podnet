@@ -10,8 +10,8 @@ use tokio::time::Instant;
 
 use super::*;
 use crate::network::{
-    BoxFuture, Caps, Class, Connected, Ctx, Datagrams, EgressCheck, Link, Network, ProbeResult,
-    Target,
+    BoxFuture, Caps, Class, Connected, Ctx, Datagrams, EgressCheck, Failure, Link, Network,
+    ProbeResult, Session, Target,
 };
 use crate::router::control::Connector;
 use crate::router::guest::kit::Fake;
@@ -85,6 +85,8 @@ pub struct Lab {
     pub dropped: Arc<AtomicUsize>,
     pub closed: Arc<AtomicUsize>,
     pub dead: Arc<AtomicBool>,
+    /// With `dead`: a new session failed too.
+    pub failed: Arc<AtomicBool>,
     pub fails_checks: Arc<AtomicBool>,
     /// A check takes 3 s.
     pub slow_checks: Arc<AtomicBool>,
@@ -142,6 +144,7 @@ impl Network for Warp {
                 Act::Gate(gate) => gate.notified().await,
             }
             whole.1 = false;
+            tracing::info!("the lower layer of warp has a line");
             let way = Way::destination(Arc::new(Carrier {
                 inner: Fake::new("warp"),
                 udp: true,
@@ -150,8 +153,15 @@ impl Network for Warp {
                 sockets: lab.sockets.clone(),
             }));
             let (dead, closed) = (lab.dead.clone(), lab.closed.clone());
+            let failed = lab.failed.clone();
             Ok(Link::new(Some(way))
-                .with_alive(Arc::new(move || !dead.load(Ordering::SeqCst)))
+                .with_alive(Arc::new(move || {
+                    match (dead.load(Ordering::SeqCst), failed.load(Ordering::SeqCst)) {
+                        (false, _) => Session::Open,
+                        (true, false) => Session::Reopening,
+                        (true, true) => Session::Failed,
+                    }
+                }))
                 .on_close(Box::new(move || {
                     Box::pin(async move {
                         closed.fetch_add(1, Ordering::SeqCst);

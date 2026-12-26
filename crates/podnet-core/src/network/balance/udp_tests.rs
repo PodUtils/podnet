@@ -741,7 +741,7 @@ async fn a_receiver_with_no_udp_at_its_open_fails_the_split_closed() {
 async fn a_closed_member_takes_no_udp_flow() {
     let (first, second) = (way1("first", true), way1("second", true));
     let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let gate: super::super::Alive = {
+    let gate: super::super::Gate = {
         let open = open.clone();
         Arc::new(move || open.load(Ordering::Relaxed))
     };

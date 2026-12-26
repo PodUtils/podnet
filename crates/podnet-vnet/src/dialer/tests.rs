@@ -595,7 +595,11 @@ fn a_look_that_hangs_stops_no_flow() {
     std::thread::sleep(LOOK);
     let start = Instant::now();
     looks.flow();
-    assert!(start.elapsed() >= LOOK_LIMIT);
+    let first = start.elapsed();
+    assert!(
+        first >= LOOK_LIMIT && first < Duration::from_secs(2),
+        "{first:?}"
+    );
     std::thread::sleep(LOOK);
     let start = Instant::now();
     for _ in 0..1000 {

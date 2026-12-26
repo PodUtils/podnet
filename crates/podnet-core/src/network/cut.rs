@@ -13,6 +13,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures::task::AtomicWaker;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -23,6 +24,19 @@ use super::{
     BoxFuture, BoxedIo, Class, Connected, Datagrams, Dial, Failure, RecvMeta, Stage, Target,
     Transmit,
 };
+
+/// The time with no answer to a dial after which the network is in doubt.
+pub const STALL: Duration = Duration::from_millis(2500);
+
+tokio::task_local! {
+    static CHECK: ();
+}
+
+/// Run `work` as a check of the network: its dials end at their own limit,
+/// and they put nothing in doubt.
+pub async fn as_check<F: std::future::Future>(work: F) -> F::Output {
+    CHECK.scope((), work).await
+}
 
 /// The wakers of one flow: its reader and its writer.
 #[derive(Default)]
@@ -36,6 +50,8 @@ pub struct Life {
     name: String,
     ended: AtomicBool,
     over: Notify,
+    /// Ends the dials that have no answer.
+    divert: Notify,
     next: AtomicU64,
     heard: AtomicU64,
     spoke: AtomicU64,
@@ -52,6 +68,7 @@ impl Life {
             name: name.to_string(),
             ended: AtomicBool::new(false),
             over: Notify::new(),
+            divert: Notify::new(),
             next: AtomicU64::new(0),
             heard: AtomicU64::new(0),
             spoke: AtomicU64::new(0),
@@ -88,6 +105,12 @@ impl Life {
             inner,
             flow: self.flow(),
         })
+    }
+
+    /// End each dial that has no answer yet; the open flows go on. A check
+    /// ([`as_check`]) goes on too.
+    pub fn divert(&self) {
+        self.divert.notify_waiters();
     }
 
     /// Reset each flow. The count of the flows that were open.
@@ -138,17 +161,31 @@ impl Life {
         &self,
         work: impl std::future::Future<Output = Result<R, Failure>>,
     ) -> Result<R, Failure> {
+        let is_check = CHECK.try_with(|()| ()).is_ok();
         self.spoke.fetch_add(1, Ordering::Relaxed);
-        let done = tokio::select! {
-            biased;
-            () = self.over() => {
-                let text = format!("the network {} is down", self.name);
-                return Err(Failure::new(Stage::Connect, Class::Unavailable, text));
+        let ended = |what: &str| {
+            let text = format!("the network {} {what}", self.name);
+            Err(Failure::new(Stage::Connect, Class::Unavailable, text))
+        };
+        let late = tokio::time::sleep(STALL);
+        tokio::pin!(work, late);
+        let mut told = is_check;
+        let done = loop {
+            tokio::select! {
+                biased;
+                () = self.over() => return ended("is down"),
+                () = self.divert.notified(), if !is_check => {
+                    return ended("gives no answer; new flows take its fallback");
+                }
+                done = &mut work => break done,
+                () = &mut late, if !told => {
+                    told = true;
+                    self.doubt.notify_one();
+                }
             }
-            done = work => done,
         };
         if let Err(e) = &done {
-            if e.class == Class::Timeout || e.stage == Stage::Warp {
+            if !is_check && (e.class == Class::Timeout || e.stage == Stage::Warp) {
                 self.doubt.notify_one();
             }
         }
@@ -403,5 +440,38 @@ impl Datagrams for CutDatagrams {
 
     fn may_fragment(&self) -> bool {
         self.inner.may_fragment()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fakes::{log, soon, Fake};
+    use super::*;
+
+    /// A dial with no answer puts the network in doubt after [`STALL`], and
+    /// [`Life::divert`] ends it. A check does neither: it has its own limit.
+    #[tokio::test(start_paused = true)]
+    async fn a_check_is_not_cut_with_the_dials_that_wait() {
+        let doubt = Arc::new(Notify::new());
+        let life = Life::new("warp", doubt.clone());
+        let slow = Fake::up("slow", &log()).after(Duration::from_secs(4));
+        let cut = Cut::new(Arc::new(slow), life.clone());
+        let target: Target = "example.com:443".parse().unwrap();
+        let in_doubt = || tokio::time::timeout(Duration::from_secs(3), doubt.notified());
+        for check in [false, true] {
+            let dial = async {
+                match check {
+                    true => as_check(cut.dial(&target, soon())).await,
+                    false => cut.dial(&target, soon()).await,
+                }
+            };
+            let divert = async {
+                let told = in_doubt().await.is_ok();
+                life.divert();
+                told
+            };
+            let (dialed, told) = tokio::join!(dial, divert);
+            assert_eq!((dialed.is_ok(), told), (check, !check));
+        }
     }
 }

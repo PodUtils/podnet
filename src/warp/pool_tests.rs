@@ -1,5 +1,6 @@
 //! The tests of the WARP pool with stand-in lanes and paused time (E9 §2).
 
+use crate::network::Session;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -77,7 +78,16 @@ async fn a_failed_lane_check_makes_only_that_lane_suspect() {
     let lane = pool.inner.slots[1].record().stack.clone().unwrap();
     until("a suspect lane", || pool.states()[1] == LaneState::Suspect).await;
     // Its session is open: a network with only this lane is not down.
-    assert_eq!((pool.ready_lanes(), pool.open_lanes()), (1, 2));
+    pool.inner.slots[0].record().state = LaneState::Starting;
+    assert_eq!(pool.session_state(), Session::Open);
+    // With no open session, the first failure of a new one shows.
+    pool.inner.slots[1].record().state = LaneState::Draining;
+    assert_eq!(pool.session_state(), Session::Reopening);
+    pool.inner.slots[0].record().failures = 1;
+    assert_eq!(pool.session_state(), Session::Failed);
+    pool.inner.slots[0].record().failures = 0;
+    pool.inner.slots[0].record().state = LaneState::Ready;
+    pool.inner.slots[1].record().state = LaneState::Suspect;
     assert_eq!(pool.states()[0], LaneState::Ready);
     until("a new generation", || gen_of(&pool, 1) > first).await;
     assert!(

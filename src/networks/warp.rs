@@ -30,7 +30,7 @@ use tokio::time::Instant;
 use super::secret::{self, Get};
 use crate::network::{
     failed, BoxFuture, Caps, Class, Ctx, Dial, EgressCheck, Failure, Link, Network, ProbeResult,
-    Stage, Way,
+    Session, Stage, Way,
 };
 use crate::warp::exit::Exit;
 use crate::warp::pool::{OneLane, PoolSettings};
@@ -440,8 +440,10 @@ impl WarpNetwork {
             "lanes": pool.target_lanes(),
         });
         let seen = pool.downgrade();
-        let alive: crate::network::Alive =
-            Arc::new(move || seen.upgrade().is_some_and(|pool| pool.open_lanes() > 0));
+        let alive: crate::network::Alive = Arc::new(move || match seen.upgrade() {
+            Some(pool) => pool.session_state(),
+            None => Session::Failed,
+        });
         let ends = pool;
         let close: crate::network::Close = Box::new(move || {
             Box::pin(async move {

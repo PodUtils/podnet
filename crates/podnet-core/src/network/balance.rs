@@ -73,7 +73,7 @@ pub struct Member {
     flows: AtomicU64,
     meter: Arc<Meter>,
     /// False: the way refuses each flow now, whatever its health.
-    open: Option<super::Alive>,
+    open: Option<super::Gate>,
 }
 
 impl Member {
@@ -91,7 +91,7 @@ impl Member {
     }
 
     /// The member is `Down` while `open` is false; its probe then waits.
-    pub fn open_while(mut self, open: Option<super::Alive>) -> Member {
+    pub fn open_while(mut self, open: Option<super::Gate>) -> Member {
         self.open = open;
         self
     }

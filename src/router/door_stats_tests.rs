@@ -95,3 +95,37 @@ async fn a_failed_dial_of_a_door_gives_one_line_a_second() {
         assert_eq!(got.as_deref(), Some(line));
     }
 }
+
+/// A plain HTTP request reaches the HTTP form of the dial of its way (a way
+/// that takes its proxy from `http_proxy`), and it counts as a flow.
+#[tokio::test]
+async fn a_door_keeps_the_http_form_of_a_dial() {
+    struct Http;
+    impl Dial for Http {
+        fn label(&self) -> String {
+            "http".into()
+        }
+        fn dial<'a>(
+            &'a self,
+            _: &'a Target,
+            _: tokio::time::Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Box::pin(async { Err(Failure::new(Stage::Connect, Class::Usage, "not for HTTP")) })
+        }
+        fn dial_http<'a>(
+            &'a self,
+            _: &'a Target,
+            _: tokio::time::Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Box::pin(async { Ok(Connected::new(Box::new(tokio::io::duplex(8).0))) })
+        }
+    }
+    let stats = Arc::new(DoorStats::default());
+    let door = Counting::new(Arc::new(Http), stats.clone());
+    let target: Target = "example.com:80".parse().unwrap();
+    let soon = tokio::time::Instant::now() + Duration::from_secs(5);
+    let conn = door.dial_http(&target, soon).await.unwrap();
+    assert_eq!((stats.flows(), stats.open()), (1, 1));
+    drop(conn);
+    assert_eq!(stats.open(), 0);
+}

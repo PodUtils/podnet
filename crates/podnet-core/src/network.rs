@@ -48,7 +48,7 @@ pub mod swap;
 
 pub use balance::{parse_group, Balance, Health, Member, Selection};
 pub use chain::Chain;
-pub use cut::{Cut, Life};
+pub use cut::{as_check, Cut, Life};
 pub use failover::Failover;
 pub use health::{failed, probe, probe_egress, ProbeResult, Step, Thresholds, Tracker};
 pub use meter::OpenGuard;
@@ -274,10 +274,23 @@ pub struct Check {
     pub tls: bool,
 }
 
-/// True while the network of a link can carry a new flow, as far as the
-/// network itself knows (a WARP network: a session is open and verified). It
-/// sends nothing.
-pub type Alive = Arc<dyn Fn() -> bool + Send + Sync>;
+/// What a network knows of its own session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Session {
+    /// A session is open.
+    Open,
+    /// No session is open, and the first new one is being opened.
+    Reopening,
+    /// No session is open, and a new one failed.
+    Failed,
+}
+
+/// The state of the session of a link now (a WARP network). It sends
+/// nothing.
+pub type Alive = Arc<dyn Fn() -> Session + Send + Sync>;
+
+/// True while a way takes flows.
+pub type Gate = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The function that ends a link.
 pub type Close = Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>;
@@ -308,7 +321,7 @@ impl Link {
         }
     }
 
-    /// Set the function that says whether the network can carry a flow.
+    /// Set the function that gives the state of the session.
     pub fn with_alive(mut self, alive: Alive) -> Link {
         self.alive = Some(alive);
         self

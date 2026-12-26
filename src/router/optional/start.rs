@@ -13,6 +13,7 @@ use std::time::Duration;
 use anyhow::Result;
 use futures::FutureExt as _;
 use tokio::sync::oneshot;
+use tracing::instrument::WithSubscriber as _;
 
 use super::file_fault;
 use crate::network::{BoxFuture, Class, Ctx, Failure, Link, Network, Stage};
@@ -74,6 +75,19 @@ pub(in crate::router) fn start(network: Arc<dyn Network>, ctx: Ctx, checked: boo
     let (give_up, given_up) = oneshot::channel::<Settling>();
     let task = tokio::spawn(run(network, ctx, checked, given_up));
     caller(task, give_up)
+}
+
+/// One more try of an optional network. An outage has many of them, and each
+/// writes some lines of its lower layers: below the level debug they go
+/// nowhere, and the task of the network writes its own lines.
+pub(in crate::router) fn again(network: Arc<dyn Network>, ctx: Ctx) -> Try {
+    if tracing::enabled!(tracing::Level::DEBUG) {
+        return start(network, ctx, true);
+    }
+    let (give_up, given_up) = oneshot::channel::<Settling>();
+    let work = run(network, ctx, true, given_up);
+    let quiet = tracing::subscriber::NoSubscriber::default();
+    caller(tokio::spawn(work.with_subscriber(quiet)), give_up)
 }
 
 fn caller(task: tokio::task::JoinHandle<Result<Link>>, give_up: oneshot::Sender<Settling>) -> Try {

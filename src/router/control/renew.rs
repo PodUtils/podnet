@@ -30,7 +30,16 @@ impl ControlState {
         let spec = lock(&self.specs).get(name).cloned().unwrap_or_default();
         let network = self.connect(&spec)?;
         let ctx = self.ctx_of(name)?;
-        Ok(optional::start(network, ctx, true))
+        Ok(optional::again(network, ctx))
+    }
+
+    /// True while a try of the network `name` can make an identity that no
+    /// file holds.
+    pub(in crate::router) fn unsaved(&self, name: &str) -> bool {
+        match (self.network_of(name), self.ctx_of(name)) {
+            (Some(network), Ok(ctx)) => network.unsaved(&ctx),
+            _ => false,
+        }
     }
 
     /// Keep the new `link` of the optional network `name`; `put` puts its

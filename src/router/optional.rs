@@ -29,17 +29,21 @@ use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 use super::Config;
-use crate::network::{parse_group, Addressing, Alive, Cut, Dial, Failure, Life, Stage, Swap, Way};
+use crate::network::{
+    parse_group, Addressing, Alive, Cut, Dial, Gate, Life, Session, Stage, Swap, Way,
+};
 
 mod fallback;
 mod pace;
 mod start;
 mod task;
+mod tries;
+mod words;
 
 use fallback::{Fallback, Reject};
 
 pub(super) use fallback::moves;
-pub(super) use start::{first, settled, start, Try};
+pub(super) use start::{again, first, settled, start, Try};
 pub use task::{CHECK_EVERY, LOST_AFTER, MISSES, STABLE, TRY_LIMIT};
 
 /// The fallback that refuses each flow.
@@ -53,7 +57,7 @@ const UNSTABLE: &str = "; it is up again, not stable yet";
 pub enum State {
     /// The first try has not ended.
     Starting,
-    /// New flows take the network.
+    /// New flows take the network, except while it gives no answer.
     Up,
     /// The last try failed, or the network was lost. Also a network that is
     /// up again and that has not been up for [`STABLE`].
@@ -89,6 +93,9 @@ struct Record {
     since: i64,
     /// The tries since the start, or since the last loss.
     tries: u32,
+    /// The network is up and gives no answer now: new flows take the
+    /// fallback until a check passes, and the open flows stay.
+    suspect: bool,
     /// The flows of the link in place.
     life: Arc<Life>,
     /// The UDP flows on the fallback that move when the network is up.
@@ -135,6 +142,7 @@ impl Optional {
                 reason: None,
                 since: now(),
                 tries: 0,
+                suspect: false,
                 life: Life::new(name, doubt.clone()),
                 waiting: Life::new(fallback, Arc::default()),
                 alive: None,
@@ -243,10 +251,51 @@ impl Optional {
         record.alive = alive;
     }
 
-    /// False when the network knows that it can carry no flow.
-    fn alive(&self) -> bool {
+    /// What the network knows of its session; open when it knows nothing.
+    fn session(&self) -> Session {
         let alive = self.record().alive.clone();
-        alive.is_none_or(|alive| alive())
+        alive.map_or(Session::Open, |alive| alive())
+    }
+
+    /// True while new flows take the network.
+    fn takes(&self) -> bool {
+        let record = self.record();
+        record.state == State::Up && !record.suspect
+    }
+
+    /// The network that is up gives no answer: new flows take the fallback,
+    /// and the dials with no answer end. True when that is new.
+    fn suspect(&self, reason: &str) -> bool {
+        let mut record = self.record();
+        if record.state != State::Up || record.suspect {
+            return false;
+        }
+        if let Some(other) = self.other.get() {
+            self.fall_back(&mut record, other);
+        }
+        record.suspect = true;
+        record.reason = Some(reason.to_string());
+        record.life.divert();
+        true
+    }
+
+    /// A check passed: new flows take the network again. True when that is
+    /// new.
+    fn trust(&self) -> bool {
+        let mut record = self.record();
+        if !std::mem::take(&mut record.suspect) {
+            return false;
+        }
+        if let Some(own) = self.own.get() {
+            self.out.replace(own.clone());
+        }
+        record.reason = None;
+        record.waiting.end();
+        true
+    }
+
+    fn tries(&self) -> u32 {
+        self.record().tries
     }
 
     fn reason(&self) -> Option<String> {
@@ -289,9 +338,10 @@ impl Optional {
         let mut record = self.record();
         match record.state {
             State::Up => {
-                if let Some(other) = self.other.get() {
+                if let Some(other) = self.other.get().filter(|_| !record.suspect) {
                     self.fall_back(&mut record, other);
                 }
+                record.suspect = false;
                 record.tries = 0;
                 record.since = now();
             }
@@ -319,7 +369,7 @@ impl Optional {
         row["since"] = record.since.into();
         row["tries"] = record.tries.into();
         row["fallback"] = self.fallback.clone().into();
-        row["fallback_in_use"] = (!up).into();
+        row["fallback_in_use"] = (!up || record.suspect).into();
     }
 }
 
@@ -455,7 +505,7 @@ pub(super) fn arm(all: &Optionals, ways: &HashMap<String, Way>) {
 
 /// Whether the way of the network `name` takes a flow now: false while it is
 /// not up and its fallback refuses. `None`: it never refuses by itself.
-pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Alive> {
+pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Gate> {
     // The fallback can be an optional network too: the check of the file
     // refused each cycle.
     let mut chain = Vec::new();
@@ -465,41 +515,20 @@ pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Alive> {
         at = &optional.fallback;
     }
     let refuses = !chain.is_empty() && at == REJECT;
-    refuses.then(|| Arc::new(move || chain.iter().any(|o| o.state() == State::Up)) as Alive)
+    refuses.then(|| Arc::new(move || chain.iter().any(|o| o.takes())) as Gate)
 }
 
 /// True for a fault of the spec or of a file that the spec names. A fault of
 /// the stored WARP device is a failure of that network.
 fn file_fault(err: &anyhow::Error) -> bool {
-    let warp = failure_in(err).is_some_and(|f| f.stage == Stage::Warp);
+    let warp = words::failure_in(err).is_some_and(|f| f.stage == Stage::Warp);
     crate::exit::code_of(err) == crate::exit::CONFIG && !warp
-}
-
-fn failure_in(err: &anyhow::Error) -> Option<&Failure> {
-    err.chain().find_map(|e| e.downcast_ref::<Failure>())
-}
-
-/// The reason of the status document for `err`: words of a fixed list. The
-/// text of an error can name a secret or the address of a relay.
-fn reason_of(err: &anyhow::Error) -> String {
-    use crate::exit::{CONFIG, NO_HOST, NO_PERM, TEMPFAIL, UNAVAILABLE, USAGE};
-    if let Some(f) = failure_in(err) {
-        return format!("the start failed: {} {}", f.stage.name(), f.class.name());
-    }
-    let class = match crate::exit::code_of(err) {
-        USAGE => "usage",
-        NO_HOST => "no host",
-        UNAVAILABLE => "unavailable",
-        TEMPFAIL => "tempfail",
-        NO_PERM => "refused",
-        CONFIG => "config",
-        _ => return "the start failed".to_string(),
-    };
-    format!("the start failed: {class}")
 }
 
 #[cfg(test)]
 pub(in crate::router) mod lab;
+#[cfg(test)]
+mod loss_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

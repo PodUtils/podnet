@@ -130,7 +130,7 @@ The rules of the path:
 
   ```json
   {"name": "warp", "kind": "warp", "health": "down", "up": false, "state": "down",
-   "reason": "the start failed: warp unavailable", "since": 1766300004, "tries": 3,
+   "reason": "the start failed: the proxy answered 502", "since": 1766300004, "tries": 3,
    "fallback": "out", "fallback_in_use": true}
   ```
 

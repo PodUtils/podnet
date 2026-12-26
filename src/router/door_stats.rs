@@ -127,6 +127,35 @@ impl Counting {
 }
 
 impl Counting {
+    /// The stream of `dial` to `target`, counted for the door.
+    async fn carry(
+        &self,
+        target: &Target,
+        dial: BoxFuture<'_, Result<Connected, Failure>>,
+    ) -> Result<Connected, Failure> {
+        self.refuse_at_quota()?;
+        let mut connected = match dial.await {
+            Ok(connected) => connected,
+            Err(failure) => {
+                if let Some(log) = &self.failures {
+                    let way = self.inner.label();
+                    if let Some(line) = log.note(std::time::Instant::now(), target, &way, &failure)
+                    {
+                        tracing::warn!(kind = "route.door", "{line}");
+                    }
+                }
+                return Err(failure);
+            }
+        };
+        connected.io = Box::new(CountedIo {
+            inner: connected.io,
+            stats: self.stats.clone(),
+            _open: self.stats.start(),
+            sleep: None,
+        });
+        Ok(connected)
+    }
+
     /// `inner` with its bytes and its open counted for the door.
     fn counted(&self, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
         Arc::new(CountedDatagrams {
@@ -147,30 +176,15 @@ impl Dial for Counting {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(async move {
-            self.refuse_at_quota()?;
-            let mut connected = match self.inner.dial(target, deadline).await {
-                Ok(connected) => connected,
-                Err(failure) => {
-                    if let Some(log) = &self.failures {
-                        let way = self.inner.label();
-                        if let Some(line) =
-                            log.note(std::time::Instant::now(), target, &way, &failure)
-                        {
-                            tracing::warn!(kind = "route.door", "{line}");
-                        }
-                    }
-                    return Err(failure);
-                }
-            };
-            connected.io = Box::new(CountedIo {
-                inner: connected.io,
-                stats: self.stats.clone(),
-                _open: self.stats.start(),
-                sleep: None,
-            });
-            Ok(connected)
-        })
+        Box::pin(self.carry(target, self.inner.dial(target, deadline)))
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(self.carry(target, self.inner.dial_http(target, deadline)))
     }
 
     fn names_inside(&self) -> bool {

@@ -14,8 +14,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::warp::{Device, Source, Spec, WarpNetwork};
 use crate::network::{
-    BoxFuture, Class, Connected, Ctx, Datagrams, Dial, Failure, Network, ProbeResult, Stage,
-    Target, Way,
+    BoxFuture, Class, Connected, Ctx, Datagrams, Dial, Failure, Network, ProbeResult, Session,
+    Stage, Target, Way,
 };
 use crate::warp::exit::Exit;
 use crate::warp::WarpStack;
@@ -335,7 +335,7 @@ async fn warp_network_carries_tcp_and_a_name_inside_the_tunnel() {
     let way = way_of(&link);
     assert_eq!(way.label(), "WARP");
     let alive = link.alive.clone().expect("WARP knows its sessions");
-    assert!(alive(), "a session is open");
+    assert_eq!(alive(), Session::Open);
     assert!(way.dial.names_inside());
     assert_eq!(
         echo(&*way.dial, b"through the tunnel").await,
@@ -350,7 +350,7 @@ async fn warp_network_carries_tcp_and_a_name_inside_the_tunnel() {
         .expect("a name resolved inside the tunnel");
     drop(connected);
     link.close().await;
-    assert!(!alive(), "no session after the close");
+    assert_ne!(alive(), Session::Open, "after the close");
 }
 
 // T-099: WARP is a datagram carrier: a UDP datagram goes out through the
