@@ -9,6 +9,7 @@
 //!   each byte of the client ([`arrived`]). A half-closed flow whose client is
 //!   there stays.
 
+use std::hash::Hash;
 use std::os::fd::AsRawFd as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use pod_netstack::TcpStream;
 use podnet_netns::door::tail::{self, ANSWER_MOST};
-use podnet_netns::flows::{hung_up, keepalive, Flow, Flows, OnError};
+use podnet_netns::flows::{hung_up, keepalive, Flow, Flows, OnError, Reset as Word};
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::Semaphore;
 
@@ -143,8 +144,13 @@ pub(super) async fn carry(
 ///   ([`super::alive::Limits::gone`]), or at once.
 ///
 /// While the guest is there and its program does not read, the flow waits. When
-/// the places are full, such a flow goes first.
-async fn arrived(stream: &mut TcpStream, flow: &Flow<Tuple>, linger: Duration) -> bool {
+/// the places are full, such a flow goes first. A flow that the guest opened
+/// ends in the same way ([`super::tcp`]).
+pub(super) async fn arrived<K: Eq + Hash + Clone>(
+    stream: &mut TcpStream,
+    flow: &Flow<K>,
+    linger: Duration,
+) -> bool {
     let mut answer = vec![0u8; 16 * 1024];
     let mut left = ANSWER_MOST;
     let (mut open, mut settled) = (true, false);
@@ -169,8 +175,8 @@ async fn arrived(stream: &mut TcpStream, flow: &Flow<Tuple>, linger: Duration) -
     true
 }
 
-/// Look at a packet of the stack to the guest: the FIN of a published flow.
-/// The stack sends it after the guest acknowledged each byte.
+/// Look at a packet of the stack to the guest for a published flow
+/// ([`super::alive::sends`]).
 pub(super) fn sends(packet: &[u8], flows: &Flows<Tuple>) {
     if !flows.has_halves() {
         return;
@@ -179,9 +185,9 @@ pub(super) fn sends(packet: &[u8], flows: &Flows<Tuple>) {
         return;
     };
     let (_, gateway, guest, port) = segment.key;
-    if let Some(end) = segment.fin {
-        if let Some(entry) = flows.get(&(6, guest, port, gateway)) {
-            entry.fin_sent(end);
+    if let Some(entry) = flows.get(&(6, guest, port, gateway)) {
+        if super::alive::note(&segment, &entry) {
+            entry.forget();
         }
     }
 }
@@ -208,19 +214,17 @@ impl super::publish::State {
         let Some(entry) = self.flows.get(&(6, guest, port, gateway)) else {
             return true;
         };
-        entry.hear();
-        if let Some(ack) = segment.ack {
-            entry.acked(ack);
+        match super::alive::word(&segment, &entry) {
+            Word::Open => true,
+            Word::Waits => false,
+            Word::Forgot => {
+                entry.forget();
+                false
+            }
         }
-        if let Some(end) = segment.fin {
-            entry.peer_ended(end);
-        }
-        if segment.reset {
-            entry.forget();
-        }
-        !(segment.reset && entry.is_late(segment.seq))
     }
 }
+
 /// Ends when the client of `host` left before its flow was open. A client
 /// that sent bytes and closed has not left: the guest gets them.
 async fn left(host: &tokio::net::TcpStream) {

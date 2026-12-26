@@ -11216,7 +11216,7 @@ cargo test -p podnet-netns --lib listen
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11242,6 +11242,17 @@ of a neighbour in the net of the guest with a false source address can thus end 
 ```sh
 cargo test --lib router::guest::alive
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- After the copy, the router holds the stream until the guest acknowledged its FIN, as for a published port. The flow keeps
+  its place until then, and it goes first when the places are full. A guest that is gone ends it.
+- The number of a reset of the guest is the rule of T-1012.
+- Test: `a_guest_that_closed_first_and_reads_late_gets_each_byte` (with resets of a neighbour). Control: with no wait, the
+  guest gets 294,912 of 5,292,032 bytes and a reset.
+- Not measured again with a Linux guest and a wait of 90 s.
 
 # T-1007: pods: a test of the early reply compares two times of the clock
 
@@ -11424,7 +11435,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11446,6 +11457,20 @@ one, and then T-1010 is back for this flow.
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-netns/src/flows.rs` (`Entry::reset`, `Entry::acknowledges`), `src/router/guest/alive.rs`, `publish_tcp.rs` and
+  `pump.rs`: the number after a FIN counts when the router acknowledged it. A later FIN with another number changes nothing. A
+  reset counts only with that number. One that comes before the acknowledgement waits for it, and the stack does not get it.
+  The stack looks at each other reset.
+- Tests: `a_number_counts_after_the_stack_acknowledged_it` (six orders of the packets of the guest and of a neighbour),
+  `a_reset_needs_its_number_and_waits_for_the_last_byte` (the published ports), `a_reset_ends_a_half_closed_flow`.
+CONTROL
+- What stays: a false FIN between the real one and its acknowledgement hides the real one. The router sends that
+  acknowledgement itself, some milliseconds later. Not run with a hostile host.
 
 # T-1013: podnet route: two limits of a flow that the guest forgot and that a slow reader still drains
 

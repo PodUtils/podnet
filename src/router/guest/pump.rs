@@ -218,7 +218,7 @@ impl Pump {
         let out = self.link_out.clone();
         let gate = self.udp.gate();
         let departed = self.publish.departed.clone();
-        let published = self.publish.flows.clone();
+        let (published, flows) = (self.publish.flows.clone(), self.tcp.flows.clone());
         // The writer stops with the session, also when `remove-guest`
         // drops the pump at an await (T-633).
         let _writer = Abort({
@@ -235,6 +235,7 @@ impl Pump {
                         packet = out.recv() => match !publish::of_departed(&departed, &packet) && gate.passes(&packet) {
                             true => {
                                 super::publish_tcp::sends(&packet, &published);
+                                super::alive::sends(&packet, &flows);
                                 io.send(&packet).await
                             }
                             false => Ok(()),

@@ -418,6 +418,75 @@ async fn a_reset_after_the_end_of_an_upload_loses_no_byte() {
     bench.until_open(0).await;
 }
 
+/// A guest closes its side, the far side sends its bytes and closes, and the
+/// guest reads later than the linger of the stack: it gets each byte, then a
+/// clean end. The flow keeps its place until then. A reset with a wrong number
+/// from a neighbour does not end it.
+#[tokio::test]
+async fn a_guest_that_closed_first_and_reads_late_gets_each_byte() {
+    let limits = Limits {
+        gone: Duration::from_secs(60),
+        ..SHORT
+    };
+    let bench = Bench::new("    tcp_buffer: 1048576\n", Some(limits));
+    let stack = NetStack::over_link(StackConfig {
+        tcp_buffer: 32 * 1024,
+        ..guest_config()
+    });
+    let fd = wire::connect_seqpacket(&bench.dir.path().join("g.sock")).unwrap();
+    let neighbour = wire::PacketFd::new(fd.try_clone().unwrap()).unwrap();
+    let _wire = Wire(join(&stack, fd));
+    // The bytes that go on their way with no read of the guest: the guest and
+    // the router hold them. Some less, so that the router has the end too.
+    let full = connect(&stack, 443).await;
+    let mut far = bench.far.ends.lock().unwrap().remove(0);
+    let mut most = 0;
+    let piece = [7u8; 4096];
+    while let Ok(Ok(())) =
+        tokio::time::timeout(Duration::from_millis(700), far.write_all(&piece)).await
+    {
+        most += piece.len();
+    }
+    drop((full, far));
+    bench.until_open(0).await;
+    let bytes = most - 400 * 1024;
+    let mut download = connect(&stack, 443).await;
+    download.shutdown();
+    bench.until_open(1).await;
+    let mut far = bench.far.ends.lock().unwrap().remove(0);
+    let sent: Vec<u8> = (0..bytes).map(|n| (n % 251) as u8).collect();
+    within(10, "the answer", far.write_all(&sent))
+        .await
+        .unwrap();
+    drop(far);
+    for number in [1u32, 77_777, 0x8000_0000] {
+        let mut rst = vec![0u8; 40];
+        rst[0] = 0x45;
+        rst[3] = 40;
+        rst[8] = 64;
+        rst[9] = 6;
+        rst[12..16].copy_from_slice(&[10, 66, 0, 4]);
+        rst[16..20].copy_from_slice(&[93, 184, 216, 34]);
+        rst[20..22].copy_from_slice(&download.local_addr().port().to_be_bytes());
+        rst[22..24].copy_from_slice(&443u16.to_be_bytes());
+        rst[24..28].copy_from_slice(&number.to_be_bytes());
+        rst[32] = 5 << 4;
+        rst[33] = 0x04;
+        neighbour.send(&rst).await.unwrap();
+    }
+    ms(2500).await;
+    let waits = bench.open();
+    let mut got = Vec::new();
+    let read = within(10, "the bytes", download.read_to_end(&mut got)).await;
+    assert!(
+        read.is_ok() && got == sent,
+        "{} of {bytes} bytes, {read:?}",
+        got.len()
+    );
+    assert_eq!(waits, 1, "the place while the bytes wait");
+    bench.until_open(0).await;
+}
+
 /// A guest that is gone after its FIN: the stream of the stack shows neither
 /// a reset nor a time-out, and the flow ends at the limit.
 #[tokio::test]

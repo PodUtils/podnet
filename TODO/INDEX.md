@@ -1007,13 +1007,13 @@ M8 Overlays, M9 Later.
 | [T-1003](services.md) | P3 | S | M6 | defect | open | serve: a test of the first start needs a resolver that answers within one second |
 | [T-1004](services.md) | P3 | S | M6 | defect | open | podnet route: small faults of the checks of an optional proxy, and of the dry run |
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
-| [T-1006](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
+| [T-1006](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
 | [T-1007](services.md) | P3 | S | M7 | defect | open | pods: a test of the early reply compares two times of the clock |
 | [T-1008](services.md) | P2 | S | M6 | defect | open | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
 | [T-1009](services.md) | P3 | S | M6 | defect | open | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
 | [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |
 | [T-1011](services.md) | P2 | S | M6 | defect | open | podnet route: a flow that the guest aborts has a clean end at the other side |
-| [T-1012](services.md) | P3 | S | M6 | defect | open | podnet route: a host of the guest net that uses the address of another one can end its flows |
+| [T-1012](services.md) | P3 | S | M6 | defect | done | podnet route: a host of the guest net that uses the address of another one can end its flows |
 | [T-1013](services.md) | P3 | S | M6 | defect | open | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
 | [T-1014](services.md) | P3 | S | M7 | defect | open | Some tests fail at times on a busy host |
 | [T-1015](services.md) | P3 | S | M7 | defect | open | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |

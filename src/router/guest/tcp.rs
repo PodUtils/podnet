@@ -28,6 +28,7 @@ use tokio::time::Instant;
 
 use super::guard::Guard;
 use super::policy::{Pass, Policy};
+use super::publish_tcp::arrived;
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
 use super::{RouterGuest, DIAL_TIMEOUT};
@@ -409,28 +410,39 @@ async fn flow(
             return;
         }
     };
-    let mut client = open.watch(&mut stream, OnError::SendOn);
-    let mut far = open.far(upstream.io);
-    let done = tokio::select! {
-        done = tokio::io::copy_bidirectional_with_sizes(
-            &mut client,
-            &mut far,
-            COPY_BUFFER,
-            COPY_BUFFER,
-        ) => done.is_ok(),
-        // The guest forgot the flow, and the upstream took each byte.
-        () = open.client_gone(None) => {
-            if let Some(far) = far.still_open() {
-                tail::keep(tails, far);
+    let mut done = {
+        let mut client = open.watch(&mut stream, OnError::SendOn);
+        let mut far = open.far(upstream.io);
+        tokio::select! {
+            done = tokio::io::copy_bidirectional_with_sizes(
+                &mut client,
+                &mut far,
+                COPY_BUFFER,
+                COPY_BUFFER,
+            ) => done.is_ok(),
+            // The guest forgot the flow, and the upstream took each byte.
+            () = open.client_gone(None) => {
+                if let Some(far) = far.still_open() {
+                    tail::keep(tails, far);
+                }
+                false
             }
-            false
+            // The guest is gone, or a new flow takes the place.
+            () = open.cut() => false,
         }
-        // The guest is gone, or a new flow takes the place.
-        () = open.cut() => false,
     };
-    // With `done`, the drop of the stream sends each queued byte, then the
-    // FIN. Else the guest reset the flow, the upstream failed or the flow was
-    // cut: reset the guest.
+    // With `done`, both sides ended. The stack can still hold the last bytes for
+    // a guest whose program does not read, and a dropped stream loses them after
+    // 60 s with no progress (T-1006): so wait until the guest has them.
+    if done {
+        done = tokio::select! {
+            all = arrived(&mut stream, open, guest.alive().linger) => all,
+            // The guest forgot the flow.
+            () = open.client_gone(None) => false,
+        };
+    }
+    // The guest reset the flow, the upstream failed or the flow was cut: reset
+    // the guest.
     if !done {
         stream.abort();
     }

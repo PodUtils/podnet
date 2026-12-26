@@ -403,3 +403,52 @@ async fn a_reset_after_both_ends_frees_the_place() {
     io.send(&gone).await.unwrap();
     within(10, "the place", until(&bench, (0, 0))).await;
 }
+
+/// The rules of a reset of the guest after its FIN: it counts only with the number
+/// after a FIN that the stack acknowledged (T-1006), the stack does not get it
+/// (T-1010), and the flow ends only after the client was given each byte (T-971).
+#[tokio::test(start_paused = true)]
+async fn a_reset_needs_its_number_and_waits_for_the_last_byte() {
+    let packet = |guest_sends: bool, seq: u32, ack: u32, flags: u8| {
+        let mut p = vec![0u8; 40];
+        (p[0], p[3], p[9], p[32], p[33]) = (0x45, 40, 6, 5 << 4, flags);
+        let (guest, gateway) = ([10, 66, 0, 4, 0, 22], [10, 66, 0, 1, 0x9c, 0x40]);
+        let (from, to) = match guest_sends {
+            true => (guest, gateway),
+            false => (gateway, guest),
+        };
+        p[12..16].copy_from_slice(&from[..4]);
+        p[16..20].copy_from_slice(&to[..4]);
+        p[20..22].copy_from_slice(&from[4..]);
+        p[22..24].copy_from_slice(&to[4..]);
+        p[24..28].copy_from_slice(&seq.to_be_bytes());
+        p[28..32].copy_from_slice(&ack.to_be_bytes());
+        p
+    };
+    for (number, counts) in [(9, true), (8, false), (10, false), (0, false)] {
+        let state = super::publish::State::new("g");
+        let flow = state.flows.open((6, GUEST.parse().unwrap(), 22, 0x9c40), 0);
+        let ended = || async {
+            tokio::time::timeout(Duration::ZERO, flow.cut())
+                .await
+                .is_ok()
+        };
+        let (near, _far) = tokio::io::duplex(8);
+        let mut client = flow.watch(near, podnet_netns::flows::OnError::SendOn);
+        // The FIN of the guest has the number 8, and the stack acknowledges it. The
+        // FIN of a neighbour before and after that has no effect (T-1012).
+        assert!(state.hears(&packet(true, 70, 50, 0x11)));
+        publish_tcp::sends(&packet(false, 50, 5, 0x10), &state.flows);
+        assert!(state.hears(&packet(true, 8, 50, 0x11)));
+        publish_tcp::sends(&packet(false, 50, 9, 0x10), &state.flows);
+        assert!(state.hears(&packet(true, 80, 50, 0x11)));
+        let to_stack = state.hears(&packet(true, number, 0, 0x04));
+        assert_eq!(
+            to_stack, !counts,
+            "{number}: the stack would drop the bytes"
+        );
+        assert!(!ended().await, "{number}: the client waits for bytes");
+        client.shutdown().await.unwrap();
+        assert_eq!(ended().await, counts, "{number}");
+    }
+}

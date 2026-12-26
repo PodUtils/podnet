@@ -15,7 +15,9 @@
 //! * After the end of its read side, a stream of the stack does not show
 //!   its reset. So the pump looks at the packets of the guest for a flow
 //!   that is half closed (`hears`). The guest that forgot a flow sent each of
-//!   its bytes before: the far side still gets them.
+//!   its bytes before: the far side still gets them. The reset counts only with
+//!   the number after a FIN that the stack acknowledged: a neighbour in the net
+//!   of the guest can write its address, not that number.
 //! * A new peer of the wire can be the same guest (its link went down and up,
 //!   its wire was opened again) or another kernel. The router cannot know it
 //!   from the wire, and it sends no question of its own: the keepalive finds
@@ -26,7 +28,7 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use podnet_netns::flows::{Flows, KEEPALIVE, PEER_GONE};
+use podnet_netns::flows::{Entry, Flows, Reset, KEEPALIVE, PEER_GONE};
 
 use super::pump::SynKey;
 
@@ -108,14 +110,12 @@ pub(super) fn ends(packet: &[u8]) -> bool {
 /// Look at a packet of the guest. A RST says that the guest forgot the flow. A
 /// stream shows no reset after the end of its read side, and the copy can still
 /// have that end before it, behind the bytes of a slow far side: so the word
-/// counts at each time. The flow ends when the far side has each byte. The
-/// stack handles the RST of a flow that is not half closed.
+/// counts from the FIN of the guest on. The flow ends when the far side has
+/// each byte. The stack handles each other RST.
 ///
 /// False: the stack must not get the packet. It is the RST of a guest that
-/// ended the flow before ([`Entry::is_late`]), and the stack would drop what it
+/// ended the flow before ([`Entry::reset`]), and the stack would drop what it
 /// still holds for a slow far side.
-///
-/// [`Entry::is_late`]: podnet_netns::flows::Entry::is_late
 #[must_use]
 pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) -> bool {
     if !flows.has_halves() && !ends(packet) {
@@ -127,15 +127,59 @@ pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) -> bool {
     let Some(entry) = flows.get(&segment.key) else {
         return true;
     };
+    match word(&segment, &entry) {
+        Reset::Open => true,
+        Reset::Waits => false,
+        Reset::Forgot => {
+            entry.lose();
+            false
+        }
+    }
+}
+
+/// Look at a packet of the stack to the guest: the number that it acknowledges,
+/// and its FIN. The stack sends the FIN after the guest acknowledged each byte.
+pub(super) fn sends(packet: &[u8], flows: &Flows<SynKey>) {
+    if !flows.has_halves() {
+        return;
+    }
+    let Some(segment) = segment(packet) else {
+        return;
+    };
+    let (far, far_port, guest, port) = segment.key;
+    if let Some(entry) = flows.get(&(guest, port, far, far_port)) {
+        if note(&segment, &entry) {
+            entry.lose();
+        }
+    }
+}
+
+/// Give `entry` the numbers of the packet `segment` of the guest. The word of its
+/// reset; [`Reset::Open`] for a packet with none.
+pub(super) fn word(segment: &Segment, entry: &Entry) -> Reset {
     entry.hear();
+    if let Some(ack) = segment.ack {
+        entry.acked(ack);
+    }
     if let Some(end) = segment.fin {
         entry.peer_ended(end);
     }
-    if segment.reset {
-        entry.lose();
+    match segment.reset {
+        true => entry.reset(segment.seq),
+        false => Reset::Open,
     }
-    !(segment.reset && entry.is_late(segment.seq))
 }
+
+/// Give `entry` the numbers of the packet `segment` of the stack. True: the guest
+/// forgot the flow, and its reset came before this packet.
+#[must_use]
+pub(super) fn note(segment: &Segment, entry: &Entry) -> bool {
+    if let Some(end) = segment.fin {
+        entry.fin_sent(end);
+    }
+    segment.ack.is_some_and(|ack| entry.acknowledges(ack))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,7 +231,8 @@ mod tests {
     }
 
     /// A RST ends a half-closed flow when the far side has each byte: its
-    /// stream shows no reset. The stack handles the RST of each other flow.
+    /// stream shows no reset. The stack handles the RST of each other flow, and
+    /// one with another number than the one after the FIN (T-1006).
     #[tokio::test(start_paused = true)]
     async fn a_reset_ends_a_half_closed_flow() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -201,13 +246,89 @@ mod tests {
         drop(far);
         let mut near = half.watch(near, OnError::SendOn);
         assert_eq!(near.read(&mut [0u8; 1]).await.unwrap(), 0);
-        for port in [1, 2] {
-            assert!(hears(&packet(&key(port), 9, 0, 0x14, 0), &flows));
+        // The FIN of the guest has the number 8, and the stack acknowledges it.
+        assert!(hears(&packet(&key(2), 8, 50, 0x11, 0), &flows));
+        sends(&reply(&key(2), 50, 9), &flows);
+        for number in [0, 8, 10] {
+            assert!(hears(&packet(&key(2), number, 0, 0x14, 0), &flows));
         }
-        assert!(!ended(&half).await, "the far side does not have each byte");
         let (upstream, _far) = tokio::io::duplex(8);
         half.far(upstream).shutdown().await.unwrap();
+        assert!(!ended(&half).await, "a reset with a wrong number");
+        assert!(hears(&packet(&key(1), 9, 0, 0x14, 0), &flows));
+        assert!(!hears(&packet(&key(2), 9, 0, 0x14, 0), &flows));
         assert!(ended(&half).await);
         assert!(!ended(&whole).await);
+    }
+
+    /// A packet of the stack to the guest of `key`.
+    fn reply(key: &SynKey, seq: u32, ack: u32) -> Vec<u8> {
+        packet(&(key.2, key.3, key.0, key.1), seq, ack, 0x10, 0)
+    }
+
+    /// The FIN and the RST of a neighbour with the address of the guest (T-1012).
+    /// The FIN of the guest has the number 8. Each step is a packet of the guest
+    /// side (flags, number), or the number that the stack acknowledges.
+    #[tokio::test(start_paused = true)]
+    async fn a_number_counts_after_the_stack_acknowledged_it() {
+        use tokio::io::AsyncWriteExt as _;
+        const FIN: u8 = 0x11;
+        const RST: u8 = 0x04;
+        type Step = Result<(u8, u32), u32>;
+        // (the steps, the stack gets the last reset, the flow ends)
+        let rows: [(&str, &[Step], bool, bool); 6] = [
+            (
+                "the guest",
+                &[Ok((FIN, 8)), Err(9), Ok((RST, 9))],
+                false,
+                true,
+            ),
+            // The word waits for the acknowledgement.
+            ("early", &[Ok((FIN, 8)), Ok((RST, 9)), Err(9)], false, true),
+            (
+                "a false end",
+                &[Ok((FIN, 70)), Err(5), Ok((RST, 71)), Err(5)],
+                false,
+                false,
+            ),
+            (
+                "a false end after the real one",
+                &[Ok((FIN, 8)), Err(9), Ok((FIN, 70)), Ok((RST, 9))],
+                false,
+                true,
+            ),
+            (
+                "both of a neighbour after the end",
+                &[Ok((FIN, 8)), Err(9), Ok((FIN, 70)), Ok((RST, 71)), Err(9)],
+                false,
+                false,
+            ),
+            (
+                "an abort",
+                &[Ok((FIN, 70)), Err(5), Ok((RST, 5))],
+                true,
+                false,
+            ),
+        ];
+        for (what, steps, to_stack, ends) in rows {
+            let flows = Flows::new("the test");
+            let flow = flows.open(key(1), 0);
+            let (upstream, _far) = tokio::io::duplex(8);
+            flow.far(upstream).shutdown().await.unwrap();
+            let mut last = true;
+            for step in steps {
+                match step {
+                    Ok((flags, number)) => {
+                        let got = hears(&packet(&key(1), *number, 50, *flags, 0), &flows);
+                        assert!(got || *flags == RST, "{what}: a FIN goes to the stack");
+                        last = got;
+                    }
+                    Err(ack) => sends(&reply(&key(1), 50, *ack), &flows),
+                }
+            }
+            assert_eq!(last, to_stack, "{what}: the stack gets the reset");
+            let gone = tokio::time::timeout(Duration::ZERO, flow.client_gone(None)).await;
+            assert_eq!(gone.is_ok(), ends, "{what}: the flow ends");
+        }
     }
 }

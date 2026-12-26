@@ -55,6 +55,24 @@ pub const KEEPALIVE: Duration = Duration::from_secs(45);
 /// 10 min that a guest can stand still, and half of it more.
 pub const PEER_GONE: Duration = Duration::from_secs(15 * 60);
 
+/// A number of TCP in a word where 0 says that there is none.
+fn mark(number: u32) -> u64 {
+    1 << 32 | u64::from(number)
+}
+
+/// What a reset with the address of the peer says ([`Entry::reset`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reset {
+    /// It has not the number after the FIN of the peer: the stack looks at it.
+    Open,
+    /// It has the number after a FIN that this side did not acknowledge yet. The
+    /// stack must not get it. It counts with [`Entry::acknowledges`].
+    Waits,
+    /// The peer ended its side and forgot the flow. This side has each of its
+    /// bytes, and the stack must not drop them: it must not get this reset.
+    Forgot,
+}
+
 /// The state of one flow.
 pub struct Entry {
     epoch: Instant,
@@ -78,8 +96,13 @@ pub struct Entry {
     /// The number that acknowledges the FIN to the peer, with bit 32 set. 0:
     /// no FIN went.
     fin: AtomicU64,
-    /// The number after the FIN of the peer, with bit 32 set. 0: none came.
+    /// The number after the last FIN on the wire of the peer, with bit 32 set.
+    /// 0: none came.
     peer_fin: AtomicU64,
+    /// The same number after this side acknowledged it: the peer sent this FIN.
+    peer_end: AtomicU64,
+    /// The number of a reset that came before that ([`Reset::Waits`]).
+    claim: AtomicU64,
     settled: Notify,
     /// The flow must end.
     ended: AtomicBool,
@@ -162,30 +185,61 @@ impl Entry {
         }
     }
 
-    /// A FIN of the peer came; `end` is the number after it.
+    /// A FIN came with the address of the peer; `end` is the number after it. It
+    /// counts when this side acknowledges that number ([`Entry::acknowledges`]):
+    /// another host can write the address, not a number that this side takes.
+    /// From now on [`Flows::has_halves`] is true, so that the owner sees that
+    /// packet.
     pub fn peer_ended(&self, end: u32) {
-        self.peer_fin
-            .store(1 << 32 | u64::from(end), Ordering::Relaxed);
+        if self.peer_fin.swap(mark(end), Ordering::SeqCst) == 0 {
+            self.halves.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
-    /// True for a reset with the number `seq` that says only that the peer
-    /// forgot the flow. A kernel gives such a reset the number that the segment
-    /// before it acknowledged. The number after the FIN: the peer sent each byte,
-    /// and this side has them all.
-    pub fn is_late(&self, seq: u32) -> bool {
-        self.peer_fin.load(Ordering::Relaxed) == 1 << 32 | u64::from(seq)
+    /// This side acknowledged each number before `next` to the peer. True when a
+    /// reset waited for it: the peer forgot the flow.
+    #[must_use]
+    pub fn acknowledges(&self, next: u32) -> bool {
+        let next = mark(next);
+        if self.peer_fin.load(Ordering::SeqCst) != next || self.closed(next) {
+            return false;
+        }
+        self.peer_end.store(next, Ordering::SeqCst);
+        self.claim.load(Ordering::SeqCst) == next
+    }
+
+    fn closed(&self, end: u64) -> bool {
+        self.peer_end.load(Ordering::SeqCst) == end
+    }
+
+    /// What a reset with the number `seq` says. A kernel that forgot a flow gives
+    /// its reset the number that the segment before it acknowledged.
+    #[must_use]
+    pub fn reset(&self, seq: u32) -> Reset {
+        let seq = mark(seq);
+        if !self.closed(seq) {
+            if self.peer_fin.load(Ordering::SeqCst) != seq {
+                return Reset::Open;
+            }
+            self.claim.store(seq, Ordering::SeqCst);
+            // The acknowledgement can go out at this moment.
+            if !self.closed(seq) {
+                return Reset::Waits;
+            }
+        }
+        Reset::Forgot
     }
 
     /// A FIN went to the peer; `end` is the number that acknowledges it. For
     /// an owner that sees packets, as [`Entry::acked`].
     pub fn fin_sent(&self, end: u32) {
-        self.fin.store(1 << 32 | u64::from(end), Ordering::Relaxed);
+        self.fin.store(mark(end), Ordering::Relaxed);
     }
 
     /// The peer acknowledged each number before `ack`. The number of the FIN:
     /// the peer has each byte ([`Flow::settled`]).
     pub fn acked(&self, ack: u32) {
-        if self.fin.load(Ordering::Relaxed) == 1 << 32 | u64::from(ack) {
+        if self.fin.load(Ordering::Relaxed) == mark(ack) {
             self.settled.notify_one();
         }
     }
@@ -250,6 +304,8 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             news: Notify::new(),
             fin: AtomicU64::new(0),
             peer_fin: AtomicU64::new(0),
+            peer_end: AtomicU64::new(0),
+            claim: AtomicU64::new(0),
             settled: Notify::new(),
             ended: AtomicBool::new(false),
             cut: Notify::new(),
@@ -288,7 +344,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
         self.map().keys().for_each(f);
     }
 
-    /// True while a flow has a side that ended.
+    /// True while a flow has a side that ended, or a FIN of its peer.
     pub fn has_halves(&self) -> bool {
         self.halves.load(Ordering::Relaxed) > 0
     }
@@ -445,9 +501,9 @@ impl<K: Eq + Hash + Clone> Drop for Flow<K> {
             map.remove(&self.key);
         }
         drop(map);
-        if self.entry.half_closed() {
-            self.flows.halves.fetch_sub(1, Ordering::Relaxed);
-        }
+        let closing = self.entry.peer_fin.load(Ordering::SeqCst) != 0;
+        let marks = usize::from(self.entry.half_closed()) + usize::from(closing);
+        self.flows.halves.fetch_sub(marks, Ordering::Relaxed);
     }
 }
 
