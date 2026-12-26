@@ -207,8 +207,9 @@ guests:
   of a check.
 * A dial that has no answer for 2.5 s asks for a check, and so does a dial that a proxy network fails at once because
   the proxy gives no connection or answers with a 5xx, at most each 10 s. When the check has no
-  answer in 2 s too (4 s for a proxy network), or no session is open for 3 s, new flows take the fallback, and the
-  dials that wait end (a guest gets a RST). The state stays `up`, and `fallback_in_use` is true. The open flows stay.
+  answer in 2 s too (4 s for a proxy network, or 1 s more than its last good answer took), or no session is open for
+  3 s, new flows take the fallback, and so do the dials that wait, one time each (with `reject`, they end, and a guest
+  gets a RST). The state stays `up`, and `fallback_in_use` is true. The open flows stay.
   A check that passes gives new flows the network again at once.
 * Three failed checks in a row are a loss. A WARP network is lost at once when its session is closed and a new one
   fails, else after 12 s with no open session. A network that nobody uses can be out for 5 min before `--status` says

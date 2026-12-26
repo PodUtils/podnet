@@ -6,7 +6,36 @@ use tokio::time::Instant;
 
 use super::lab::*;
 use super::*;
-use crate::network::Class;
+
+/// T-995: the dial that waits when the network is lost takes the fallback at
+/// once. With `reject`, it fails at once with the word of the loss.
+#[tokio::test(start_paused = true)]
+async fn the_dial_that_meets_the_loss_takes_the_fallback() {
+    for fallback in ["out", REJECT] {
+        let lab = Lab::new([]);
+        let router = lab.router(&file(fallback)).await;
+        until(&router, "up").await;
+        sleep(2).await;
+        lab.hangs.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        let close = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            lab.dead.store(true, Ordering::SeqCst);
+            lab.failed.store(true, Ordering::SeqCst);
+        };
+        let (dial, ()) = tokio::join!(open(&router), close);
+        match (fallback, dial) {
+            ("out", Ok((mut io, label))) => {
+                assert_eq!(label, "out");
+                echoes(&mut io).await;
+            }
+            (REJECT, Err(e)) => assert!(e.text().contains("warp"), "{e}"),
+            (_, other) => panic!("{fallback}: {:?}", other.map(|(_, label)| label)),
+        }
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(2), "{fallback}: {took:?}");
+    }
+}
 
 /// The session is closed and a new one failed: that is a loss at once, and
 /// a dial that waits ends then. A new session that comes in time is none.
@@ -39,13 +68,13 @@ async fn a_closed_session_that_does_not_open_again_is_a_loss_at_once() {
         until(&router, "down").await;
     };
     let (dial, ()) = tokio::join!(waits, close);
-    assert!(dial.is_err());
+    assert_eq!(dial.unwrap().1, "out");
     let took = start.elapsed();
     assert!(took < Duration::from_secs(2), "{took:?}");
 }
 
-/// A link that gives no answer: after some seconds the dial that waits ends
-/// and new flows take the fallback, while the open flows stay. A check that
+/// A link that gives no answer: after some seconds the dial that waits and the
+/// new flows take the fallback, while the open flows stay. A check that
 /// passes takes the network back at once. The loss comes later.
 #[tokio::test(start_paused = true)]
 async fn a_silent_network_does_not_hold_new_flows() {
@@ -60,7 +89,7 @@ async fn a_silent_network_does_not_hold_new_flows() {
         lab.fails_checks.store(true, Ordering::SeqCst);
         lab.hangs.store(true, Ordering::SeqCst);
         let start = Instant::now();
-        assert!(open(&router).await.is_err());
+        assert_eq!(carrier(&router).await, "out");
         let took = start.elapsed();
         assert!(took < Duration::from_millis(5_500), "{took:?}");
         lab.hangs.store(false, Ordering::SeqCst);
@@ -135,7 +164,7 @@ async fn a_lost_network_resets_its_flows_and_comes_back_when_it_is_stable() {
 }
 
 /// A network that sends nothing back and does not know it: three failed
-/// checks are a loss. A dial in progress on it ends too. A network that
+/// checks are a loss. A dial in progress on it takes the fallback. A network that
 /// comes up and fails its checks does not get the flows.
 #[tokio::test(start_paused = true)]
 async fn failed_checks_are_a_loss() {
@@ -151,8 +180,7 @@ async fn failed_checks_are_a_loss() {
     lab.fails_checks.store(true, Ordering::SeqCst);
     lab.hangs.store(true, Ordering::SeqCst);
     let start = Instant::now();
-    let err = open(&router).await.err().expect("a dial on a dead network");
-    assert_eq!(err.class, Class::Unavailable, "{err}");
+    assert_eq!(carrier(&router).await, "out");
     let took = start.elapsed();
     assert!(took < Duration::from_secs(6), "the dial hangs: {took:?}");
     let took = until(&router, "down").await;

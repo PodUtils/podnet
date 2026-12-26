@@ -9,7 +9,8 @@
 //! own (`task`) brings it up in the background and tries again after a
 //! failure. While the network is not up, each new flow that names it takes
 //! the fallback, with the rules of the fallback: the guard and the resolver
-//! of a network stay on the dial of that network. A flow never moves.
+//! of a network stay on the dial of that network. A flow never moves. The dial
+//! that meets the loss of the network goes to the fallback, one time.
 //!
 //! The way of an optional network has three parts:
 //!
@@ -40,7 +41,7 @@ mod task;
 mod tries;
 mod words;
 
-use fallback::{Fallback, Reject};
+use fallback::{Fallback, Own, Reject};
 
 pub(super) use fallback::moves;
 pub(super) use start::{again, first, settled, start, Try};
@@ -109,7 +110,10 @@ pub struct Optional {
     /// The name of the fallback, or [`REJECT`].
     pub fallback: String,
     out: Arc<Swap>,
+    /// The way of the network, for its checks.
     own: OnceLock<Arc<dyn Dial>>,
+    /// The same for the flows ([`Own`]).
+    taken: OnceLock<Arc<dyn Dial>>,
     other: OnceLock<Arc<dyn Dial>>,
     /// The DNS server at the far end of the network (`resolvers`).
     upstream: OnceLock<Target>,
@@ -137,6 +141,7 @@ impl Optional {
             fallback: fallback.to_string(),
             out: Arc::new(Swap::new(refuse).labelled(format!("{name} (else {fallback})"))),
             own: OnceLock::new(),
+            taken: OnceLock::new(),
             other: OnceLock::new(),
             upstream: OnceLock::new(),
             record: Mutex::new(Record {
@@ -266,6 +271,18 @@ impl Optional {
         record.state == State::Up && !record.suspect
     }
 
+    /// The way for a dial that the network failed: the fallback, when new flows
+    /// do not take the network now. `None` for `reject`.
+    fn second(&self) -> Option<Fallback> {
+        if self.fallback == REJECT || self.takes() {
+            return None;
+        }
+        Some(Fallback {
+            inner: self.other.get()?.clone(),
+            life: self.record().waiting.clone(),
+        })
+    }
+
     /// The network that is up gives no answer: new flows take the fallback,
     /// and the dials with no answer end. True when that is new.
     fn suspect(&self, reason: &str) -> bool {
@@ -289,8 +306,8 @@ impl Optional {
         if !std::mem::take(&mut record.suspect) {
             return false;
         }
-        if let Some(own) = self.own.get() {
-            self.out.replace(own.clone());
+        if let Some(taken) = self.taken.get() {
+            self.out.replace(taken.clone());
         }
         record.reason = None;
         record.waiting.end();
@@ -324,8 +341,8 @@ impl Optional {
     /// New flows take the network. The count of the tries.
     fn up(&self) -> u32 {
         let mut record = self.record();
-        if let Some(own) = self.own.get() {
-            self.out.replace(own.clone());
+        if let Some(taken) = self.taken.get() {
+            self.out.replace(taken.clone());
         }
         record.waiting.end();
         record.state = State::Up;
@@ -489,7 +506,12 @@ pub(super) fn of(config: &Config) -> Optionals {
 /// it only while the network is up.
 pub(super) fn wrap(all: &Optionals, name: &str, way: &mut Way) {
     if let Some(optional) = all.get(name) {
-        let _ = optional.own.set(way.dial.clone());
+        let inner = way.dial.clone();
+        let _ = optional.own.set(inner.clone());
+        let _ = optional.taken.set(Arc::new(Own {
+            inner,
+            optional: Arc::downgrade(optional),
+        }));
         way.dial = optional.out.clone();
     }
 }

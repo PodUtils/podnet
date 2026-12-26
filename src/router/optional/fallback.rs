@@ -7,14 +7,17 @@
 //! guest opens a socket on the network. The guest keeps its addresses. A UDP
 //! association of a door keeps its socket: its end is the end of the
 //! connection of the client.
+//!
+//! The dial that meets the loss of the network takes the fallback too
+//! ([`Own`]).
 
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use tokio::time::Instant;
 
-use super::REJECT;
+use super::{Optional, REJECT};
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target};
 
 tokio::task_local! {
@@ -96,6 +99,105 @@ impl Dial for Fallback {
             let (socket, addrs) = self.inner.datagrams_to(target).await?;
             Ok((self.socket(socket), addrs))
         })
+    }
+}
+
+/// The way of the network while it is up. The dial of a new flow that fails
+/// because the network was lost meanwhile goes to the fallback, one time: the
+/// flow sent no byte yet (T-995). The dial of the fallback has its own guard
+/// and resolver.
+pub(super) struct Own {
+    pub inner: Arc<dyn Dial>,
+    pub optional: Weak<Optional>,
+}
+
+impl Own {
+    /// `done`, or a second dial over the fallback.
+    async fn or_else<R, F: Future<Output = Result<R, Failure>>>(
+        &self,
+        done: Result<R, Failure>,
+        again: impl FnOnce(Fallback) -> F,
+    ) -> Result<R, Failure> {
+        let e = match done {
+            // The refusal of an address is no loss.
+            Err(e) if e.class != Class::Policy => e,
+            done => return done,
+        };
+        match self.optional.upgrade().and_then(|o| o.second()) {
+            Some(fallback) => {
+                tracing::debug!(
+                    "the network of a dial was lost ({e}): the dial takes its fallback"
+                );
+                again(fallback).await
+            }
+            None => Err(e),
+        }
+    }
+}
+
+impl Dial for Own {
+    fn label(&self) -> String {
+        self.inner.label()
+    }
+
+    fn proxy_label(&self, target: &Target) -> Option<String> {
+        self.inner.proxy_label(target)
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let done = self.inner.dial(target, deadline).await;
+            let again = |to: Fallback| async move { to.dial(target, deadline).await };
+            self.or_else(done, again).await
+        })
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let done = self.inner.dial_http(target, deadline).await;
+            let again = |to: Fallback| async move { to.dial_http(target, deadline).await };
+            self.or_else(done, again).await
+        })
+    }
+
+    fn dial_addrs<'a>(
+        &'a self,
+        host: &'a str,
+        addrs: &'a [SocketAddr],
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let done = self.inner.dial_addrs(host, addrs, deadline).await;
+            let again = |to: Fallback| async move { to.dial_addrs(host, addrs, deadline).await };
+            self.or_else(done, again).await
+        })
+    }
+
+    fn names_inside(&self) -> bool {
+        self.inner.names_inside()
+    }
+
+    fn carries_udp(&self) -> bool {
+        self.inner.carries_udp()
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        self.inner.datagrams()
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        self.inner.datagrams_to(target)
     }
 }
 

@@ -10805,7 +10805,7 @@ cargo test --lib router::guest::udp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10826,6 +10826,17 @@ one takes the fallback. A program sees one refused connection.
 ```sh
 cargo test --lib router::optional
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- When the dial of a flow fails and the network takes no new flow then, the router dials one time over the fallback, with
+  the guard and the resolver of the fallback, in the time that is left. Not with `reject`, and not after a refusal by a
+  policy.
+- Tests: `the_dial_that_meets_the_loss_takes_the_fallback`, `a_silent_network_does_not_hold_new_flows`,
+  `a_closed_session_that_does_not_open_again_is_a_loss_at_once`. Control: with no second dial, the three fail with the
+  error of the lost network.
 
 # T-996: warp tun: the count of the refused packets grew on a host that nobody reached
 
