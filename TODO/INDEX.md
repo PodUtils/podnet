@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**922 entries: 85 open, 7 partial, 15 blocked, 815 done.**
+**957 entries: 104 open, 8 partial, 15 blocked, 830 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 7 | 1 | 2 | 110 | 120 |
-| P2 | 13 | 4 | 6 | 416 | 439 |
-| P3 | 65 | 2 | 7 | 288 | 362 |
-| **All** | 85 | 7 | 15 | 815 | 922 |
+| P1 | 2 | 2 | 2 | 117 | 123 |
+| P2 | 15 | 4 | 6 | 422 | 447 |
+| P3 | 80 | 2 | 7 | 290 | 379 |
+| **All** | 104 | 8 | 15 | 830 | 957 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -982,22 +982,22 @@ M8 Overlays, M9 Later.
 | [T-978](services.md) | P3 | S | M6 | defect | open | podnet route: a value of a wrong type gives an error with no key and no line |
 | [T-979](services.md) | P3 | S | M6 | defect | open | podnet route: a WARP member of a group on the relay path stays down with the default probe |
 | [T-980](services.md) | P3 | M | M6 | defect | open | warp nc: a second run at once after the first one gets no answer on one relay host |
-| [T-981](services.md) | P4 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |
-| [T-982](services.md) | P4 | S | M6 | defect | open | warp status: control-stream=no for each --h3-shape |
-| [T-983](services.md) | P4 | S | M6 | defect | open | bug-report hides the commit of podnet |
-| [T-984](services.md) | P4 | S | M6 | defect | open | Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel |
+| [T-981](services.md) | P3 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |
+| [T-982](services.md) | P3 | S | M6 | defect | open | warp status: control-stream=no for each --h3-shape |
+| [T-983](services.md) | P3 | S | M6 | defect | open | bug-report hides the commit of podnet |
+| [T-984](services.md) | P3 | S | M6 | defect | open | Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel |
 | [T-985](services.md) | P3 | S | M6 | defect | open | podnet route: an optional process network whose proxy is dead from the start counts as up |
 | [T-986](services.md) | P2 | S | M6 | defect | done | podnet route: after the update from a version with no table, a fake address goes to another name |
 | [T-987](services.md) | P3 | S | M6 | defect | open | --detach --replace keeps the old program after an update of the binary |
-| [T-988](services.md) | P4 | S | M6 | defect | open | warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address |
+| [T-988](services.md) | P3 | S | M6 | defect | open | warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address |
 | [T-989](services.md) | P3 | M | M6 | defect | open | podnet route: small growths of a router that runs for months |
 | [T-990](services.md) | P3 | S | M6 | defect | open | wg: and other networks inside podnet: a flow whose far side vanished does not end |
 | [T-991](services.md) | P3 | S | M6 | defect | open | podnet pod: datagrams to a slow proxy wait in a queue with no limit |
 | [T-992](services.md) | P2 | M | M6 | defect | open | The egress policy of the process does not see the target of a flow that goes through the relay |
-| [T-993](services.md) | P4 | S | M6 | defect | open | Four tests of the life of route fail at times on a loaded host |
+| [T-993](services.md) | P3 | S | M6 | defect | open | Four tests of the life of route fail at times on a loaded host |
 | [T-994](services.md) | P2 | S | M6 | defect | done | podnet route: a full table of UDP flows refuses each new flow for up to two minutes, and no number shows the open ones |
 | [T-995](services.md) | P3 | S | M6 | defect | open | podnet route: the flow that meets the loss of an optional network is refused, though no byte was sent |
-| [T-996](services.md) | P4 | S | M6 | defect | open | warp tun: the count of the refused packets grew on a host that nobody reached |
+| [T-996](services.md) | P3 | S | M6 | defect | open | warp tun: the count of the refused packets grew on a host that nobody reached |
 | [T-997](services.md) | P3 | M | M6 | defect | open | podnet route: the router ends with an abort when the host limits its address space |
 | [T-998](services.md) | P1 | S | M6 | defect | done | A hostile TCP peer can stop a stack of pod-netstack with one segment |
 | [T-999](services.md) | P2 | S | M6 | defect | done | podnet route: a request to a guest in two small writes waits 40 ms for an ACK |

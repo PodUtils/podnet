@@ -18,14 +18,8 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 
 - Committed in the release branch: the guest network of `dot_bridge` (T-953 to T-958), the relay repairs (T-963, T-965),
   the fake-name table that begins above the first addresses after an update (T-986), the UDP table that makes room
-  (T-994), and the guard against a hostile TCP segment that stopped a stack (T-998; `window_buffer`). Each `StackConfig`
-  of podnet gives its buffer a size of 65535 shifted left.
-- Three repairs are not merged yet. `warp tun` DNS in a namespace (T-974): reviewed, each finding repaired, ready. The
-  dead flows (T-971): the code is done, and a review found two flows that must not end (a client that sent all its bytes
-  and closed; a new wire of the same guest that kills its container flows); repair both before the merge. The optional
-  proxy that is dead from the start (T-975): in its last checks.
-- One restart test of the fake names failed once under load (9176 against 9192); run it on a quiet machine before the
-  release.
+  (T-994), and the guard of the TCP window (T-998; `window_buffer`).
+- Two repairs are in work: the dead flows (T-971) and the optional proxy that is dead from the start (T-975).
 
 ## Next step
 

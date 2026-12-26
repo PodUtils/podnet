@@ -5646,7 +5646,7 @@ exit 78
 
 - `docs/egress.md:51-52`: "`warp:lanes=N` sets the number of parallel sessions of the device that carry new TCP
   flows (1 to 16, default 1; ...)".
-- `docs/warp.md:518`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
+- `docs/warp.md:539`: "`--lanes N` (`PODNET_WARP_LANES`; `warp:lanes=N` for a network of the registry)".
 
 **What happened instead**
 
@@ -10178,7 +10178,7 @@ cargo test --test warp_stand_in
 **Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10206,7 +10206,7 @@ cargo test --lib router
 **Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10234,7 +10234,7 @@ cargo test --lib warp
 **Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10262,7 +10262,7 @@ cargo test --lib report
 **Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10389,7 +10389,7 @@ cargo test --test detach
 **Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10538,7 +10538,7 @@ cargo test --test forward
 **Source:** the work on T-963 and T-965, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
@@ -10635,7 +10635,7 @@ cargo test --lib router::optional
 **Source:** the test of the candidate by ToolKit, 2026-12-25.
 **Category:** defect
 **Milestone:** M6
-**Priority:** P4
+**Priority:** P3
 **Effort:** S
 **Status:** open
 
