@@ -9212,7 +9212,7 @@ unshare -rn sh -c 'ip link set lo up; cargo test --offline --test error_words'
 **Milestone:** M6
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9237,6 +9237,17 @@ string (`not_api_managed`) in `account.managed`; `Account.managed` of `pod-warp`
 cargo test --test warp_register
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- podnet takes podcrates `v0.97.0` (T-137): `Account.managed` is a text, and a field of an unknown form costs that field
+  and not the device.
+- Tests: `tests/warp_team.rs` uses the names and the types of a real answer (`serve_team` of `pod-testkit`), and
+  `a_field_of_an_unknown_form_never_costs_the_device` changes four fields. With the `pod-warp` of `v0.96.0`, three of
+  the four tests fail with the line of the issue.
+- Not tested: a registration with the token of a real organization.
+
 # T-954: podnet route: a network of the file can be optional, with a stated fallback
 
 **Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N2).
@@ -9244,7 +9255,7 @@ cargo test --test warp_register
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9269,6 +9280,21 @@ networks work. The caller must start the router again with another file.
 cargo test --lib router::optional
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/optional.rs` and `src/router/optional/`: the key `optional`, the task that tries a network again, the check
+  of its loss, and the way back after 30 s. `crates/podnet-core/src/network/cut.rs` ends the flows of a lost network.
+- A miss counts only when no byte came and the same connect works over the fallback, so an outage of the host is not a
+  loss of the network.
+- Tests: `src/router/optional/tests.rs` on a paused clock and `wire_tests.rs` with a guest wire; each behaviour was taken
+  out once, and a test failed (36 steps).
+- Measured in a User-Mode Linux guest by the user of the router: ready after 0.07 s with WARP and 0.06 s while WARP
+  hangs (`v0.4.0-beta.29`: 1.33 s and 16.6 s, medians, n=5 and more). In 8 outages of 1 to 3 minutes, 1903 of 1903
+  connections by name went on.
+- When the host has no network for more than 20 s, the session of WARP closes and its flows end.
+
 # T-955: podnet route: one key of a guest sends stock Tailscale through a network
 
 **Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N3; Azathothas/ToolKit#153).
@@ -9276,7 +9302,7 @@ cargo test --lib router::optional
 **Milestone:** M6
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9299,6 +9325,16 @@ rules by hand: two names, the pool of the fake addresses, and each other address
 cargo test --lib router::guest
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/rules_layers.rs`: the key `tailscale: NETWORK` of a guest gives the four rules after the rules files and
+  before `via`. The file is refused without `dns: fake`.
+- Tests: `src/router/rules_layers_tests.rs` checks each rule for TCP and UDP; `tests/router_config.rs` checks the refusals.
+- Measured in a guest by the user of the router: names go to `out`, real addresses go through WARP, and `tailscale
+  netcheck` has UDP. A sign-in of tailscaled with this key was not tested.
+
 # T-956: podnet route: a rules file of the user beside the built-in rules, which never costs the network
 
 **Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N7).
@@ -9306,7 +9342,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9330,6 +9366,18 @@ missing file ends the start of the router.
 cargo test --lib router::guest
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/user_rules.rs`: the key `user_rules` of a guest and of a door. The last good content is in
+  `state_dir/rules.d`. A look each 3 s finds a change, also with no flow, and does not run in the pump of the guest.
+- A file of 0 bytes is a fault; a file with only a comment removes the rules. A copy that names a network that is gone
+  keeps its other lines. A write that failed is tried again.
+- The line of a fault goes to stderr as each line of `route`; `RUST_LOG` does not hide it.
+- Tests: `src/router/user_rules_tests.rs`, `tests/router_config.rs`. In a guest: a broken line, an empty file and a
+  missing file kept the last good rules, also after a restart.
+
 # T-957: podnet route: the fake addresses of a guest are lost at a restart, and an address can then name another host
 
 **Source:** the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (found for N3).
@@ -9337,7 +9385,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9360,6 +9408,17 @@ still holds an address of 198.18.0.0/15 is refused, or, after new queries, its f
 cargo test --lib router::guest::policy
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/guest/names.rs`: the table of each guest is in `state_dir/names.d`. Blocks of 64 addresses are taken from
+  the pool before they are given, so a SIGKILL gives no address a second name. A full pool gives SERVFAIL and one warning.
+- Two cases can still give an address a second name: a lost line of the last 16384 addresses with two names of one hash,
+  and a mark and a table that are both damaged. `docs/router.md` says so.
+- Tests: `a_name_keeps_its_address_over_a_restart`, `a_damaged_table_moves_no_address` and
+  `a_disk_that_stands_still_holds_no_query` in `src/router/guest/names_tests.rs`. In a guest: 40 of 40 names worked after a SIGKILL with no new query.
+
 # T-958: warp tun: a new session is reachable at once, and new inbound flows are closed (GitHub #1075, last section)
 
 **Source:** GitHub #1075, last section; the owner's order for ToolKit's `dot_bridge`, 2026-12-25 (N5).
@@ -9367,7 +9426,7 @@ cargo test --lib router::guest::policy
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9392,6 +9451,22 @@ open TCP connections.
 ```sh
 cargo test --test warp_tun
 ```
+
+## Done
+
+2026-12-25, this commit.
+
+- The first probe goes out at the start of a session (`pod-warp` of podcrates `v0.97.0`): 5 to 160 ms after it with a
+  stand-in.
+- `src/warp/tun/firewall.rs` and `firewall/`: closed for new inbound flows; `--allow-in` opens a port of the addresses of
+  the tunnel only. A packet costs 125 to 180 ns.
+- `src/warp/tun/renew.rs`, `keep.rs` and `outside.rs`: a planned renewal waits for a moment with no open TCP connection.
+  With default routes, each door of the record and each relay host stay outside the tunnel.
+- Cloudflare resets the open TCP connections at a new session, also when the old one is still open (tested with one
+  device). `docs/warp.md` says so.
+- Tests: `src/warp/tun/firewall/tests.rs`, `tests/warp_tun.rs` (a network namespace, `#[ignore]`: it needs root). 29 parts were
+  taken out once, and a test failed for each.
+- Not tested: two devices of one organization, and `--default-route` on a live host.
 
 # T-959: Two machines of one owner reach each other by name with only HTTPS out
 
@@ -9631,4 +9706,60 @@ cores.
 
 ```sh
 sh scripts/bench-group.sh
+```
+
+# T-967: relay node --seal: the refusal of a session past the limit has the exit code of a refused key
+
+**Source:** a test of the relay between two hosts, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With 16 sealed sessions at one time, the node refuses one, and `relay connect` exits 77. 77 is the code of a refused
+key, so a script does not try again. The line is `this node keeps as many sessions as its budget allows`.
+
+## Premise
+
+- Measured: one of 16 sessions in 6 of 6 runs with `v0.4.0-beta.29`.
+
+## Approach
+
+1. Exit 75 (try again) for this refusal, and name the limit in `docs/relay.md`.
+
+## Prove
+
+```sh
+cargo test --test relay_resume
+```
+
+# T-968: warp tun --default-route: a front door that no record named at the start goes into the tunnel
+
+**Source:** the review of T-958, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+When the record is read again after a key mismatch, or when the name in `--masque-endpoint` gets a new address, the new
+door has no route outside the TUN. The default routes capture it when they come back.
+
+## Premise
+
+- Read: `Routes::setup` takes the addresses at the start only.
+
+## Approach
+
+1. podcrates adds `Routes::exempt` (asked on 2026-12-25). podnet calls it between the connect and `up()`.
+
+## Prove
+
+```sh
+cargo test --test warp_tun -- --ignored
 ```

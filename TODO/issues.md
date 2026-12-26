@@ -739,6 +739,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | open (a finding of the QA pass of 0.4.0-beta.29) | T-939 |
 | #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
 | #1074 | COORD-199: podnet v0.4.0-beta.29 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
-| #1075 | `warp register --team-token` fails with a real organization: `account.managed` is a string, not a bool | open | T-953, T-958 |
+| #1075 | `warp register --team-token` fails with a real organization: `account.managed` is a string, not a bool | closed (T-953 and T-958 done, this commit) | T-953, T-958 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026 and #1046 (Dependabot) are closed; they are pull requests.

@@ -406,7 +406,7 @@ start, and none costs the guest its network:
 
 * A file that is missing, that cannot be read, that has more than 1 MiB, or that has one bad line, is not used. No
   part of it counts, because a `reject` line that is left out opens what the user closed. The last good content stays in
-  force as a whole. With no good content yet, the file adds no rule, and the other layers decide.
+  force as a whole. When no good content was ever there, the file adds no rule, and the other layers decide.
 * The last good content is also in force after a restart: `state_dir/rules.d/HASH.last` (mode 0600) has it, with a
   checksum and with the prefixes of each `cidr:@FILE`. HASH is of the path. With no `state_dir`, podnet keeps it in
   memory only.
@@ -497,7 +497,7 @@ of the router, and an address never goes to another name:
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
   table, and no guest reads the table of another guest. A warning says it when a new table starts beside a table of the
   same `name` or the same `wire`: start the guest again then.
-* No query waits for the disk: a thread writes. After a SIGKILL, the names that were not written yet (in most cases
+* No query waits for the disk: a thread writes. After a SIGKILL, the names that the thread did not write (in most cases
   none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
   skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
   again. A clean stop loses no name and skips no address.

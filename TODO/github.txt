@@ -773,4 +773,4 @@
 1072 issue open
 1073 issue open
 1074 issue open
-1075 issue open
+1075 issue closed
