@@ -39,6 +39,10 @@ pub(crate) async fn net_proxy(args: ProxyArgs) -> Result<()> {
     // T-193: one resolver for the door, the gateway (10.66.0.1:53) and the
     // stack; a bad entry is a usage error before anything starts.
     let defaults = podnet::vnet::StackConfig::default();
+    let defaults = podnet::vnet::StackConfig {
+        tcp_buffer: podnet::vnet::stack::window_buffer(defaults.tcp_buffer),
+        ..defaults
+    };
     let names = podnet::vnet::dns::Resolver::from_maps(
         &args.maps,
         &args.map_files,

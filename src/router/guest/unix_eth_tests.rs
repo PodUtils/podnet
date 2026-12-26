@@ -267,10 +267,10 @@ fn point_to_point_frames_hold_a_packet_until_the_guest_answers() {
 #[test]
 fn the_default_tcp_buffer_grows_with_the_mtu() {
     use super::default_tcp_buffer;
-    assert_eq!(default_tcp_buffer(1500), 64 * 1024);
-    assert_eq!(default_tcp_buffer(9000), 144_000);
-    assert_eq!(default_tcp_buffer(65520), 16 * 65520);
-    assert_eq!(default_tcp_buffer(1 << 20), 1024 * 1024);
+    assert_eq!(default_tcp_buffer(1500), 65_535);
+    assert_eq!(default_tcp_buffer(9000), 4 * 65_535);
+    assert_eq!(default_tcp_buffer(65520), 16 * 65_535);
+    assert_eq!(default_tcp_buffer(1 << 20), 16 * 65_535);
 }
 
 /// The first connection to a published port of a guest that has sent no

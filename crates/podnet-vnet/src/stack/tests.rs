@@ -87,3 +87,21 @@ async fn acl_refuses_connections() {
     assert_eq!(net.stats().refused, 1);
     net.shutdown().await;
 }
+
+/// The first window of a connection, at the scale of the buffer, is never
+/// past the end of the buffer. The size stays near the one that was asked.
+#[test]
+fn a_window_is_never_larger_than_its_buffer() {
+    let mut sizes: Vec<usize> = (14..=24).map(|n| 1 << n).collect();
+    sizes.extend([1, 36_000, 65_535, 65_537, 144_000, 262_080, 1_048_320]);
+    sizes.extend((0..4096).map(|n| 16_384 + n * 4099));
+    for asked in sizes {
+        let buffer = window_buffer(asked);
+        let bits = usize::BITS - buffer.leading_zeros();
+        let first = buffer.min(65_535) << bits.saturating_sub(16);
+        assert!(first <= buffer, "{asked}: a window of {first} for {buffer}");
+        assert!(buffer >= asked - asked / 65_536, "{asked}: {buffer}");
+        assert!(buffer <= asked * 2, "{asked}: {buffer}");
+        assert_eq!(window_buffer(buffer), buffer, "{asked}");
+    }
+}

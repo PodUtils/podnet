@@ -384,13 +384,13 @@ fn guest_wire_tun_opens_or_the_host_refuses_it() {
 #[test]
 fn tcp_buffer_boundaries() {
     for (mtu, requested, want) in [
-        (65520, Some(65536), 262080),
-        (65520, Some(262080), 262080),
-        (65520, Some(1048576), 1048576),
-        (65520, None, 1048320),
-        (1500, Some(65536), 65536),
+        (65520, Some(65536), 262140),
+        (65520, Some(262080), 262140),
+        (65520, Some(1048576), 1048560),
+        (65520, None, 1048560),
+        (1500, Some(65536), 65535),
         (1500, Some(16384), 16384),
-        (1500, None, 65536),
+        (1500, None, 65535),
         (9000, Some(16384), 36000),
     ] {
         assert_eq!(
@@ -410,11 +410,11 @@ fn tcp_buffer_boundaries() {
     let mut ways = std::collections::HashMap::new();
     ways.insert("a".to_string(), Fake::new("A").way());
     for (mtu, buffer, want, warns) in [
-        (65520, "    tcp_buffer: 65536\n", 262080, true),
-        (65520, "    tcp_buffer: 262080\n", 262080, false),
-        (65520, "    tcp_buffer: 1048576\n", 1048576, false),
-        (65520, "", 1048320, false),
-        (1500, "    tcp_buffer: 65536\n", 65536, false),
+        (65520, "    tcp_buffer: 65536\n", 262140, true),
+        (65520, "    tcp_buffer: 262080\n", 262140, false),
+        (65520, "    tcp_buffer: 1048576\n", 1048560, false),
+        (65520, "", 1048560, false),
+        (1500, "    tcp_buffer: 65536\n", 65535, false),
     ] {
         let config = crate::router::parse(&file(mtu, buffer)).unwrap();
         let lines = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
@@ -431,7 +431,7 @@ fn tcp_buffer_boundaries() {
         assert_eq!(stack, want, "{buffer}");
         assert_eq!(guest.status()["tcp_buffer"], want, "{buffer}");
         let log = String::from_utf8(lines.lock().unwrap().clone()).unwrap();
-        let line = "guests[0].tcp_buffer: 65536 bytes is less than 4 segments of the MTU 65520; the guest uses 262080 bytes";
+        let line = "guests[0].tcp_buffer: 65536 bytes is less than 4 segments of the MTU 65520; the guest uses 262140 bytes";
         assert_eq!(log.contains(line), warns, "{buffer}: {log}");
         assert_eq!(
             log.matches("tcp_buffer").count(),

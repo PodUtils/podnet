@@ -23,6 +23,8 @@ use std::time::{Instant, SystemTime};
 
 use pod_core::datagrams::{recv_from, send_to};
 use pod_netstack::{NetStack, StackConfig, Subnet};
+
+use crate::vnet::stack::window_buffer;
 use pod_wg::{Cookie, Keys, Received, Stamps, Tunnel, REKEY_TIMEOUT};
 use podnet_vnet::wg_quick;
 use tokio::time::Instant as Deadline;
@@ -333,6 +335,7 @@ pub(super) async fn up(
         },
         local_v4,
         mtu: config.mtu,
+        tcp_buffer: window_buffer(StackConfig::default().tcp_buffer),
         ..StackConfig::default()
     };
     if let Some(v6) = config.v6 {

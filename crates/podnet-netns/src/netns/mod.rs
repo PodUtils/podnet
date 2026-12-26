@@ -24,7 +24,9 @@ pub(crate) const TUN_ADDR: Ipv4Addr = Ipv4Addr::new(10, 66, 255, 255);
 pub(crate) const TUN_GW: Ipv4Addr = Ipv4Addr::new(10, 66, 255, 254);
 pub(crate) const TUN_PREFIX: u8 = 31;
 pub(crate) const TUN_MTU: usize = 1500;
-pub(crate) const TCP_BUF: usize = 64 * 1024;
+/// The first window of a connection has no scale: with 65535 it is the buffer
+/// and not more (`podnet_vnet::stack::window_buffer`).
+pub(crate) const TCP_BUF: usize = 65535;
 pub(crate) const DNS_PORT: u16 = 53;
 /// The longest wait of the netns stack loop between two passes.
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(5);

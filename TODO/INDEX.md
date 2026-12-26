@@ -999,3 +999,4 @@ M8 Overlays, M9 Later.
 | [T-995](services.md) | P3 | S | M6 | defect | open | podnet route: the flow that meets the loss of an optional network is refused, though no byte was sent |
 | [T-996](services.md) | P4 | S | M6 | defect | open | warp tun: the count of the refused packets grew on a host that nobody reached |
 | [T-997](services.md) | P3 | M | M6 | defect | open | podnet route: the router ends with an abort when the host limits its address space |
+| [T-998](services.md) | P1 | S | M6 | defect | done | A hostile TCP peer can stop a stack of pod-netstack with one segment |

@@ -33,6 +33,23 @@ pub fn without_events(mut stack: NetStack) -> NetStack {
     stack
 }
 
+/// The size of a TCP buffer that the stack uses for `bytes`: 65535 shifted by
+/// the scale of the window, the next one to `bytes`, or `bytes` up to 65535.
+/// The first window of a connection has no scale. With such a size, it is the
+/// buffer and not more, so no peer can send data past the end of the buffer.
+/// Each [`StackConfig::tcp_buffer`] of podnet goes through this function.
+pub const fn window_buffer(bytes: usize) -> usize {
+    let mut scale = 0;
+    while (65536 << scale) < bytes && scale < 14 {
+        scale += 1;
+    }
+    if scale == 0 && bytes < 65535 {
+        bytes
+    } else {
+        65535 << scale
+    }
+}
+
 fn from_smoltcp(ip: IpAddress) -> IpAddr {
     IpAddr::from(ip)
 }

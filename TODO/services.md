@@ -10673,3 +10673,47 @@ at about 450 connections, and each guest loses its network.
 ```sh
 cargo test --lib router::guest
 ```
+
+# T-998: A hostile TCP peer can stop a stack of pod-netstack with one segment
+
+**Source:** the review of netstack-2, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The first window of a TCP connection is not scaled, but smoltcp 0.14 checks an incoming segment against the scaled
+window. With a buffer that is not 65535 shifted left, the scaled window is larger than the buffer, so data past the
+buffer is accepted and an assert ends the reactor. Each connection of that stack ends. It is in v0.4.0-beta.29 and
+each version that uses pod-netstack.
+
+## Premise
+
+- Read in smoltcp 0.14Found by the review of netstack-2 (podcrates); read in smoltcp 0.14. podnet default buffers
+  (144000 at MTU 9000, 1048320 at 65520) are such sizes.
+
+## Approach
+
+1. Give each StackConfig of podnet a buffer of 65535 shifted left (`window_buffer`): guests, WARP, wg:, the pods, net
+   proxy. pod-hold and pod-warp take the size from podnet. podcrates v0.98.1 repairs the crate for a caller of
+   `StackConfig::default()`.
+
+## Prove
+
+```sh
+cargo test -p podnet-vnet --lib stack
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-vnet/src/stack.rs`: `window_buffer(bytes)` gives the next size of 65535 shifted left, or `bytes` up to
+  65535. Each `StackConfig` of podnet uses it: guests (`src/router/guest.rs`), WARP (`src/warp/ip.rs`), `wg:`
+  (`src/networks/wg.rs`), the pods (`crates/podnet-netns/src/netns/mod.rs`), `net proxy` (`src/cli/cmd/net/proxy.rs`).
+- Test: `a_window_is_never_larger_than_its_buffer`. Proven on a guest with a hand-made segment against the candidate:
+  the router went on (new flows worked) at each tried size, MTU 1500 and 9000.
+- podcrates `v0.98.1` repairs pod-netstack itself for a caller of `StackConfig::default()`.

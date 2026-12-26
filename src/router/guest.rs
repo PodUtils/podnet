@@ -35,6 +35,7 @@ use serde::Deserialize;
 use super::rules_layers::{self, Layers};
 use super::user_rules::Keep;
 use crate::network::{Class, Dial, Failure, Stage, Target, Way};
+use crate::vnet::stack::window_buffer;
 
 pub mod guard;
 pub mod hot;
@@ -87,11 +88,11 @@ pub const DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The MTU of a guest wire when the file gives none.
 pub const DEFAULT_MTU: usize = 1500;
 /// The TCP buffers of the stack of a guest when the file gives none: 16
-/// segments of the MTU, from 64 KiB to 1 MiB (T-858): 1048320 at MTU 65520. A buffer
-/// of a few segments stops a flow at each delayed ACK of the guest: at MTU
+/// segments of the MTU, from 64 KiB to 1 MiB (T-858), at a size of
+/// [`window_buffer`]: 65535 at MTU 1500, 1048560 at MTU 65520. A buffer of a few segments stops a flow at each delayed ACK of the guest: at MTU
 /// 65520, 64 KiB is one segment.
 pub fn default_tcp_buffer(mtu: usize) -> usize {
-    (16 * mtu).clamp(64 * 1024, 1024 * 1024)
+    window_buffer((16 * mtu).clamp(64 * 1024, 1024 * 1024))
 }
 
 /// The fewest segments of the MTU that a TCP buffer of the stack holds. A
@@ -99,10 +100,11 @@ pub fn default_tcp_buffer(mtu: usize) -> usize {
 pub const TCP_BUFFER_SEGMENTS: usize = 4;
 
 /// The TCP buffer that the stack of a guest uses: `requested`, raised to
-/// [`TCP_BUFFER_SEGMENTS`] segments of the MTU, else [`default_tcp_buffer`].
+/// [`TCP_BUFFER_SEGMENTS`] segments of the MTU and at a size of
+/// [`window_buffer`], else [`default_tcp_buffer`].
 pub fn effective_tcp_buffer(mtu: usize, requested: Option<usize>) -> usize {
     match requested {
-        Some(bytes) => bytes.max(TCP_BUFFER_SEGMENTS * mtu),
+        Some(bytes) => window_buffer(bytes.max(TCP_BUFFER_SEGMENTS * mtu)),
         None => default_tcp_buffer(mtu),
     }
 }
@@ -563,7 +565,9 @@ impl RouterGuest {
         let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
         let dial = layers.dial();
         let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
-        if let Some(requested) = config.tcp_buffer.filter(|n| *n < tcp_buffer) {
+        if let Some(requested) = config
+            .tcp_buffer
+            .filter(|n| *n < TCP_BUFFER_SEGMENTS * mtu) {
             tracing::warn!(
                 kind = "route.guest",
                 "{what}.tcp_buffer: {requested} bytes is less than {TCP_BUFFER_SEGMENTS} segments of the MTU {mtu}; the guest uses {tcp_buffer} bytes"

@@ -224,7 +224,7 @@ pub fn net_settings() -> pod_warp::NetSettings {
         None
     });
     pod_warp::NetSettings {
-        tcp_buffer,
+        tcp_buffer: crate::vnet::stack::window_buffer(tcp_buffer),
         congestion_control: cc(),
         tcp_burst,
         link_stats: Some(LINK_STATS.clone()),
