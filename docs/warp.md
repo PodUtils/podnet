@@ -113,6 +113,12 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
   `CF-Access-Jwt-Assertion` (`pod-warp`, `Api::with_team`). The enrolment
   of the MASQUE key and the later calls use the token of the device. A
   refusal of the API exits 69 (HTTP 429: 75).
+* podnet keeps the device when the answer has its `id`. A session needs also
+  the address of the device, and the address and the key of the front door.
+  Each other field with a form that podnet does not know gives a warning with
+  its name and its JSON type, never its value, and the registration goes on
+  (GitHub #1075). When the enrolment of the key fails, the next run goes on
+  with the same device.
 * With a saved device in the identity file, the team flags have no
   effect, and podnet reads no token (`-v` shows one debug line).
 * The identity file records `"team": {"domain": DOMAIN, "enrolled_at":

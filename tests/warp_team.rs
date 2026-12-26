@@ -15,6 +15,8 @@ use pod_testkit::stand;
 
 const ASSERTION: &str = "cf-access-jwt-assertion";
 const DOMAIN: &str = "team-a.cloudflareaccess.com";
+/// The key of the front door in each record. No test opens a session.
+const DOOR_KEY: &str = "-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----\n";
 
 /// `METHOD PATH` of each request, and the value of its assertion header.
 type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
@@ -32,7 +34,14 @@ struct World {
 
 impl World {
     fn new() -> World {
-        let api = stand::warp::Api::new("", "192.0.2.1", "2001:db8::1");
+        World::changed("", "")
+    }
+
+    /// The stand-in with `from` replaced by `to` in each answer.
+    fn changed(from: &'static str, to: &'static str) -> World {
+        let api = stand::warp::Api::new(DOOR_KEY, "192.0.2.1", "2001:db8::1");
+        // The names and the types of a real answer for a team (T-953).
+        api.serve_team("Example Org");
         let seen: Seen = Arc::default();
         let refuse = Arc::new(AtomicBool::new(false));
         let inner = api.handler();
@@ -44,7 +53,12 @@ impl World {
             if request.method == "POST" && no.load(Ordering::SeqCst) {
                 return stand::Answer::new(403, r#"{"success":false,"errors":[{"code":1000}]}"#);
             }
-            inner(request)
+            let mut answer = inner(request);
+            if !from.is_empty() {
+                let body = String::from_utf8_lossy(&answer.body).replace(from, to);
+                answer.body = body.into_bytes();
+            }
+            answer
         })
         .unwrap();
         let dir = test_host::private_dir().unwrap();
@@ -175,6 +189,11 @@ fn a_team_token_goes_on_the_post_of_a_new_device_only() {
     assert_eq!(stored["team"]["domain"], DOMAIN);
     assert!(stored["team"]["enrolled_at"].as_u64().unwrap() > 0);
     assert!(stored["device"]["tunnel_type"] == "masque");
+    let account = &stored["device"]["account"];
+    assert_eq!(account["managed"], "not_api_managed");
+    assert_eq!(account["organization"], "Example Org");
+    // The answer holds a code that lifts the policy of the team.
+    assert!(!format!("{stdout}{stderr}").contains("stand-in-override-code"));
 
     // The second run: the saved device; the token has no effect, and no
     // request carries it. status keeps the record and shows it.
@@ -246,6 +265,30 @@ fn a_team_token_of_the_variable_or_a_file_enrols_and_the_sni_is_kept() {
     let stored: serde_json::Value =
         serde_json::from_slice(&std::fs::read(world.identity()).unwrap()).unwrap();
     assert_eq!(stored["team"]["sni"], "door.example.net");
+}
+
+/// T-953 (GitHub #1075): a field of the answer that podnet does not need
+/// costs a warning and never the device, which the service holds already.
+#[test]
+fn a_field_of_an_unknown_form_never_costs_the_device() {
+    test_host::need_loopback!();
+    for (from, to) in [
+        (r#""managed":"not_api_managed""#, r#""managed":true"#),
+        (r#""managed":"not_api_managed""#, r#""managed":{"by":7}"#),
+        (r#""ports":[443,500,1701,4500]"#, r#""ports":"any""#),
+        (r#""organization":"Example Org""#, r#""organization":null"#),
+    ] {
+        let world = World::changed(from, to);
+        let secret = token(later());
+        let out = world.warp(&["register", "--team-token", &secret], &[]);
+        let stderr = text(&out.stderr);
+        assert_eq!(code(&out), Some(0), "{to}: {stderr}");
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(world.identity()).unwrap()).unwrap();
+        assert_eq!(stored["device"]["id"], "stand-in-device-1", "{to}");
+        assert_eq!(world.api.devices(), 1, "{to}: one device");
+        assert!(!stderr.contains("stand-in-token"), "{to}: {stderr}");
+    }
 }
 
 fn set_mode(path: &Path, mode: u32) {
