@@ -7,6 +7,8 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+mod test_host;
+
 /// The program: connect to HOST PORT two times; print one word for each
 /// try (ok, refused, reset, or the errno); exit 0.
 const CLIENT: &str = r#"
@@ -507,43 +509,6 @@ fn timed_pod(
     (words, longest, lines, out.status.code())
 }
 
-/// A TCP upstream on the loopback that does not answer: a listener with a
-/// backlog of 0 and a full accept queue. The kernel drops each next SYN,
-/// so a connect times out. `None` where the host gives no such listener.
-fn silent_upstream() -> Option<(std::os::fd::OwnedFd, Vec<std::net::TcpStream>, u16)> {
-    use std::os::fd::{FromRawFd, OwnedFd};
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        return None;
-    }
-    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-    let raw = std::os::fd::AsRawFd::as_raw_fd(&fd);
-    let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-    addr.sin_family = libc::AF_INET as libc::sa_family_t;
-    addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
-    let len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-    let ptr = &mut addr as *mut libc::sockaddr_in as *mut libc::sockaddr;
-    if unsafe { libc::bind(raw, ptr, len) } != 0 || unsafe { libc::listen(raw, 0) } != 0 {
-        return None;
-    }
-    let mut got = len;
-    if unsafe { libc::getsockname(raw, ptr, &mut got) } != 0 {
-        return None;
-    }
-    let port = u16::from_be(addr.sin_port);
-    let at = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
-    let limit = Duration::from_millis(300);
-    let mut fillers = Vec::new();
-    for _ in 0..4 {
-        match std::net::TcpStream::connect_timeout(&at, limit) {
-            Ok(s) => fillers.push(s),
-            Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Some((fd, fillers, port)),
-            Err(_) => return None,
-        }
-    }
-    None
-}
-
 /// T-699 (GitHub #835): an upstream that timed out at the start makes each
 /// connect through it fail at once (`ECONNREFUSED`, or a reset on
 /// netns-kernel), and the warning of the start is the one line. Before, each
@@ -560,7 +525,7 @@ fn a_silent_upstream_refuses_each_connect_at_once() {
         eprintln!("skip: no pod backend on this host");
         return;
     }
-    let Some((_listener, _fillers, port)) = silent_upstream() else {
+    let Some((_listener, _fillers, port)) = test_host::silent_upstream() else {
         eprintln!("skip: no silent listener on the loopback of this host");
         return;
     };
@@ -713,7 +678,7 @@ fn a_chain_whose_first_hop_is_silent_warns_at_the_start() {
         eprintln!("skip: no pod backend on this host");
         return;
     }
-    let Some((_listener, _fillers, port)) = silent_upstream() else {
+    let Some((_listener, _fillers, port)) = test_host::silent_upstream() else {
         eprintln!("skip: no silent listener on the loopback of this host");
         return;
     };

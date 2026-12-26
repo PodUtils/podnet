@@ -51,11 +51,16 @@ async fn direct_fetch(address: &str, request: &[u8]) -> Vec<u8> {
 }
 
 /// The wall time of a direct fetch of `request`, outside the cache.
+/// The shortest of five direct fetches: a busy host makes one fetch slow.
 async fn direct_delay(address: &str, request: &[u8]) -> Duration {
-    let start = Instant::now();
-    let out = direct_fetch(address, request).await;
-    assert!(!out.is_empty(), "the direct fetch returned no bytes");
-    start.elapsed()
+    let mut shortest = Duration::MAX;
+    for _ in 0..5 {
+        let start = Instant::now();
+        let out = direct_fetch(address, request).await;
+        assert!(!out.is_empty(), "the direct fetch returned no bytes");
+        shortest = shortest.min(start.elapsed());
+    }
+    shortest
 }
 
 #[tokio::test]
@@ -348,20 +353,17 @@ async fn a_response_carries_a_control_stream_inside_the_http_profile() {
 
     let second = defer.serve(REQUEST).await.unwrap();
     assert!(second.timing.replayed());
-    let direct_timing = direct_delay(&addr, REQUEST).await;
-    println!(
-        "carrier replay {:?}, direct fetch {direct_timing:?}",
-        second.timing.delay()
+    // The replay waits for half of the live fetch before it: that fetch is
+    // the control, not a later one (a busy host makes the two differ).
+    let (live, replay) = (first.timing.delay(), second.timing.delay());
+    println!("carrier replay {replay:?}, live fetch {live:?}");
+    assert!(
+        replay <= live,
+        "the carrier replay was slower than the live fetch: {replay:?} against {live:?}"
     );
     assert!(
-        second.timing.delay() <= direct_timing,
-        "the carrier replay was slower than a direct fetch: {:?} against {direct_timing:?}",
-        second.timing.delay()
-    );
-    assert!(
-        second.timing.delay() >= direct_timing / 4,
-        "the carrier replay was instant, not a plausible half of the origin: {:?} against {direct_timing:?}",
-        second.timing.delay()
+        replay >= live / 4,
+        "the carrier replay was instant, not half of the live fetch: {replay:?} against {live:?}"
     );
     let second_end = second
         .bytes

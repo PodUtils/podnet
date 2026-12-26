@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// Make `dir` with the mode 0700. With the umask 0002, `create_dir_all`
+/// gives 0775, and `--inbound-dir` refuses it (T-944).
+fn private_dir_at(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
 #[test]
 fn seccomp_backend_accepts_inbound() {
     test_host::need_loopback!();
@@ -11,7 +19,7 @@ fn seccomp_backend_accepts_inbound() {
     }
     let dir = std::env::temp_dir().join(format!("podnet-netns-inbound-{}", std::process::id()));
     let inbound = dir.join("in");
-    std::fs::create_dir_all(&inbound).unwrap();
+    private_dir_at(&inbound);
     let proxy = dir.join("socks.sock");
     let listener = UnixListener::bind(&proxy).unwrap();
     let (tx, _rx) = mpsc::channel();
@@ -214,7 +222,7 @@ fn seccomp_inbound_wakes_epoll_and_accept_does_not_block_the_child() {
     }
     let dir = std::env::temp_dir().join(format!("podnet-netns-epoll-{}", std::process::id()));
     let inbound = dir.join("in");
-    std::fs::create_dir_all(&inbound).unwrap();
+    private_dir_at(&inbound);
     let proxy = dir.join("socks.sock");
     let listener = UnixListener::bind(&proxy).unwrap();
     let (tx, _rx) = mpsc::channel();

@@ -3,7 +3,7 @@
 The manual is the output of `podnet man --no-pager`.
 
 ```text
-podnet 0.4.0-beta.29 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
+podnet 0.4.0-beta.30 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
 
 SYNOPSIS
   podnet COMMAND [OPTIONS]
@@ -22578,8 +22578,10 @@ guests:
 * The start does not wait for an optional network, also when it never answers. The other networks come up at the same
   time, and the start waits for each of them. A fault of the spec, or of a file that the spec names, that shows
   before the network waits for something still ends the start with 78. Each later failure is a failed try.
-* The router tries the network again in the background, 1 s to 30 s after a failure (with jitter). A try ends after
-  120 s. Each try reads the same state directory, so WARP registers one device.
+* The router tries the network again in the background. The wait after a failure grows from 1 s; it is 10 s to 15 s at
+  most in the first 10 min of an outage, then 15 s to 45 s. When a try has no end after 10 s to 15 s, a new one starts
+  beside it (3 at the same time at most), and the first link counts. A try ends after 120 s. Each try reads the same
+  state directory, and a registration has no second try beside it, so WARP registers one device.
 * `via`, a rule and a group name the network, not the fallback. When the network is up, new flows take it with no
   restart. A TCP flow that is open on the fallback goes on there. A UDP flow of a guest moves: its socket on the
   fallback ends, and its next datagram opens a socket on the network. The guest keeps its addresses; the far end sees
@@ -22590,13 +22592,17 @@ guests:
   passed once. `probe: off` stops the connect. A `peer:` network has no check.
 * A check runs when a flow of the network sends and gets no byte for 3 s, when a long stream stops, and at least each
   5 min. Two checks that pass are 10 s apart or more. Bytes that arrive take the place of a check.
-* Three failed checks in a row are a loss. So is a WARP network that has had no open session for 12 s. A dial that
-  times out makes the next check come sooner. A network that nobody uses can be out for 5 min before `--status` says
+* A dial that has no answer for 2.5 s asks for a check. When the check has no answer in 2 s too, or no session is open
+  for 3 s, new flows take the fallback, and the dials that wait end (a guest gets a RST). The state stays `up`, and
+  `fallback_in_use` is true. The open flows stay. A check that passes gives new flows the network again at once.
+* Three failed checks in a row are a loss. A WARP network is lost at once when its session is closed and a new one
+  fails, else after 12 s with no open session. A network that nobody uses can be out for 5 min before `--status` says
   it; the first flow then asks for the check. A failed check does not count while a flow of the network gets bytes (a
   loaded uplink). With `PODNET_WARP_EXIT_CHECK=off`, the TCP connect takes the place of the trace.
 * A loss also needs a control: a TCP connect over the fallback, to `health.target` or `cloudflare.com:443`.
-  When it fails too, the host is out: no flow is cut, and the network stays in use. A control that never passed says nothing. `reject`,
-  a `peer:` network and `probe: off` have no control.
+  When it fails too, the host is out: the router cuts no flow, and the network stays `up`. A MASQUE session of WARP
+  ends by itself after 20 s with no answer, and its flows end with it, also when the host was out. A control that never
+  passed says nothing. `reject`, a `peer:` network and `probe: off` have no control.
 * After a loss, new flows take the fallback. The flows of the network end at once: a guest gets a RST, a UDP flow of a
   guest opens again on the fallback with its next datagram, and a door closes the connection of its client. New flows
   go back to the network when it was up for 30 s with no break and no failed check, and one more check passed then. A
@@ -22609,13 +22615,16 @@ guests:
   up. The probe of a WARP member then finds another egress and takes the member `down`. The renewal by the probe of a group does nothing for
   an optional network: the router replaces its link after a loss.
 
+The log has one line when the network goes down, is lost or is up, and at most one line in 10 min during an outage,
+with the count of the tries. The lines of each later try are at the level `debug` only.
+
 The states of an optional network, in `--status` and in the ready file:
 
 | State | Meaning |
 | --- | --- |
 | `starting` | The first try has not ended. New flows take the fallback. |
-| `up` | New flows take the network. |
-| `down` | The last try failed, the network was lost, or it is up again and not up for the 30 s. New flows take the fallback. |
+| `up` | New flows take the network. With `fallback_in_use` true, it gives no answer now, and a check runs. |
+| `down` | The last try failed, the network was lost, or it is up again for less than 30 s. New flows take the fallback. |
 
 ## Guest wires
 
@@ -22826,7 +22835,7 @@ start, and none costs the guest its network:
 
 * A file that is missing, that cannot be read, that has more than 1 MiB, or that has one bad line, is not used. No
   part of it counts, because a `reject` line that is left out opens what the user closed. The last good content stays in
-  force as a whole. With no good content yet, the file adds no rule, and the other layers decide.
+  force as a whole. When no good content was ever there, the file adds no rule, and the other layers decide.
 * The last good content is also in force after a restart: `state_dir/rules.d/HASH.last` (mode 0600) has it, with a
   checksum and with the prefixes of each `cidr:@FILE`. HASH is of the path. With no `state_dir`, podnet keeps it in
   memory only.
@@ -22917,7 +22926,7 @@ of the router, and an address never goes to another name:
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
   table, and no guest reads the table of another guest. A warning says it when a new table starts beside a table of the
   same `name` or the same `wire`: start the guest again then.
-* No query waits for the disk: a thread writes. After a SIGKILL, the names that were not written yet (in most cases
+* No query waits for the disk: a thread writes. After a SIGKILL, the names that the thread did not write (in most cases
   none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
   skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
   again. A clean stop loses no name and skips no address.
@@ -23265,7 +23274,9 @@ The document of `--status --json` has `pid`, `podnet` (the version line), `netwo
 and, for each door and each guest, `layers` (each layer of its rules in order, with `layer`, `path` or `network`, and
 the fault of a file), and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
 `publish` stays a list of strings. An optional network also has `state` (`starting`, `up` or `down`), `reason` (words
-of a fixed list, with no address and no secret, or `null`), `since` (the time of the last change of the state, in
+of a fixed list, with no address and no secret, or `null`; for a failed start: `time limit`, `the proxy answered 502`,
+`the proxy refused`, `TLS`, `the name does not resolve`, `rate limit`, `the credential was refused` or a class of a
+failure; `the registration failed` in place of `the start failed` while no device is saved), `since` (the time of the last change of the state, in
 seconds since the epoch), `tries` (since the start or the last loss), `fallback` and `fallback_in_use` (true while new
 flows take the fallback). Its `up` is false in each state but `up`. The text of `--status` has one line for it. The router logs one line at info for each peer that leaves the wire (`the guest
 left the wire: ...`).

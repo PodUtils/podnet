@@ -5,9 +5,10 @@
 //! exit code.
 //!
 //! The causes are local: a dead proxy (127.0.0.1:1), a refused port, a name
-//! under `.invalid`, the address 192.0.2.1 (TEST-NET-1: no answer, or no
-//! route), and a quick-tunnel service that answers with a page that is not
-//! its API (a stand-in on 127.0.0.1). No row needs the network outside.
+//! under `.invalid`, a listener on 127.0.0.1 with a full queue (no answer;
+//! some hosts have a gateway that answers for each address, also 192.0.2.1),
+//! and a quick-tunnel service that answers with a page that is not its API (a
+//! stand-in on 127.0.0.1). No row needs the network outside.
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
@@ -153,6 +154,10 @@ fn each_error_line_names_its_cause_once_and_says_what_to_do() {
     test_host::need_loopback!();
     let home = test_host::private_dir().unwrap();
     let service = page_service();
+    // A host with no such listener takes a refused port: the same hop.
+    let silent = test_host::silent_upstream();
+    let silent_port = silent.as_ref().map_or(1, |(_, _, port)| *port);
+    let silent_url = format!("http://127.0.0.1:{silent_port}/");
     let sock = home.path().join("w.sock");
     let warp_listen = format!("unix:{}", sock.display());
     let dead = ["--proxy", "http://127.0.0.1:1"];
@@ -304,7 +309,7 @@ fn each_error_line_names_its_cause_once_and_says_what_to_do() {
                 "1",
                 "--timeout",
                 "2",
-                "http://192.0.2.1/",
+                silent_url.as_str(),
             ],
             1,
             CONNECT,
