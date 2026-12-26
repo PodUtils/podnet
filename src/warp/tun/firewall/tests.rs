@@ -657,6 +657,30 @@ fn the_last_refused_packet_names_its_rule() {
     }
 }
 
+/// T-996: the count of the refused packets says what they were.
+#[test]
+fn a_refused_packet_has_a_kind() {
+    let quote = v4(HOST4, PEER4, UDP, &udp(5, 6));
+    let echo = |kind| v4(PEER4, HOST4, ICMP, &icmp(kind, 7, &[]));
+    for (kind, packet) in [
+        ("tcp", v4(PEER4, HOST4, TCP, &tcp(1, 22, SYN))),
+        ("late", v4(PEER4, HOST4, TCP, &tcp(443, 5000, FIN))),
+        ("late", echo(0)),
+        ("udp", v4(PEER4, HOST4, UDP, &udp(1, 53))),
+        ("ping", echo(8)),
+        ("icmp", v4(PEER4, HOST4, ICMP, &icmp(3, 0, &quote))),
+        ("icmp", v4(PEER4, HOST4, ICMP, &icmp(5, 0, &quote))),
+        ("other", v4(PEER4, HOST4, 47, &[0; 8])),
+        ("malformed", v4(PEER4, HOST4, TCP, &[0; 3])),
+        ("fragment", v4f(PEER4, HOST4, UDP, 9, &[0; 8])),
+    ] {
+        let firewall = firewall(&[]);
+        assert!(!firewall.inbound(&packet), "{kind}");
+        let by = serde_json::Value::from(firewall.refused().by_kind());
+        assert_eq!(by, serde_json::json!({ kind: 1 }), "{packet:?}");
+        assert_eq!(firewall.refused().inbound(), 1);
+    }
+}
 /// The log tells what is new, one time.
 #[test]
 fn the_news_are_told_one_time() {

@@ -61,6 +61,34 @@ pub struct Refused {
     /// New flows of the host with no place in the table.
     pub full: u64,
     last: Option<Last>,
+    /// The inbound packets of each of [`KINDS`].
+    kinds: [u64; KINDS.len()],
+}
+
+/// What a refused packet was. `late`: a TCP packet that opens no flow, or the
+/// answer to an echo, with no flow of this host that waits for it.
+const KINDS: [&str; 8] = [
+    "tcp",
+    "udp",
+    "ping",
+    "late",
+    "icmp",
+    "other",
+    "malformed",
+    "fragment",
+];
+
+fn kind_of(why: Why, packet: Option<&What<'_>>) -> &'static str {
+    match (why, packet) {
+        (Why::Fragment, _) => "fragment",
+        (Why::Malformed, _) | (_, None) => "malformed",
+        (_, Some(What::Tcp { flags, .. })) if flags & (SYN | ACK) == SYN => "tcp",
+        (_, Some(What::Tcp { .. } | What::Echo { reply: true, .. })) => "late",
+        (_, Some(What::Udp { .. })) => "udp",
+        (_, Some(What::Echo { .. })) => "ping",
+        (_, Some(What::Error(_) | What::Icmp)) => "icmp",
+        (_, Some(What::Other | What::Later(_))) => "other",
+    }
 }
 
 /// The last packet that opens a flow to a closed port: its rule, and its
@@ -98,6 +126,12 @@ impl Refused {
     /// The inbound packets that were dropped.
     pub fn inbound(&self) -> u64 {
         self.closed + self.malformed + self.fragments
+    }
+
+    /// The refused inbound packets of each kind that came.
+    pub fn by_kind(&self) -> serde_json::Map<String, serde_json::Value> {
+        let came = KINDS.iter().zip(self.kinds).filter(|(_, n)| *n > 0);
+        came.map(|(kind, n)| (kind.to_string(), n.into())).collect()
     }
 
     /// The value of `--allow-in` that opens the last closed port that a
@@ -330,6 +364,10 @@ impl Firewall {
         };
         if self.open {
             return true;
+        }
+        let kind = kind_of(why, parsed.as_ref().ok().map(|p| &p.what));
+        for (name, n) in KINDS.iter().zip(&mut state.refused.kinds) {
+            *n += u64::from(*name == kind);
         }
         match why {
             Why::Closed => state.refused.closed += 1,

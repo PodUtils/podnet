@@ -10747,7 +10747,7 @@ cargo test --lib router::optional
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10767,6 +10767,15 @@ cargo test --lib router::optional
 ```sh
 cargo test --lib warp::tun
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/warp/tun/firewall.rs`: `refused_by` in the ready document and in `warp status --json` counts the refused packets by
+  kind. What the six packets of the source were is not known: they were not kept.
+- An ICMP error for a flow of this host gets in: `a_new_inbound_flow_is_closed_and_an_answer_passes` has it for IPv4 and IPv6.
+- Test: `a_refused_packet_has_a_kind`.
 
 # T-997: podnet route: the router ends with an abort when the host limits its address space
 

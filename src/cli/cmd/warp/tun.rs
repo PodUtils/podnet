@@ -50,6 +50,7 @@ async fn tell_refused(firewall: &Firewall) {
             podnet::detach::update_record(|record| {
                 if let Some(doc) = record.ready.as_mut() {
                     doc["refused"] = now.inbound().into();
+                    doc["refused_by"] = now.by_kind().into();
                 }
             });
         }
@@ -180,6 +181,7 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                 "dns": dns,
                 "allow_in": firewall.rules(),
                 "refused": 0,
+                "refused_by": {},
                 "rp_filter": podnet::warp::tun::rp_filter::apply(&tun.name),
             }));
             // The TUN stays; a session that ends is opened again (issue 75).

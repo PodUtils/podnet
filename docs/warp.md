@@ -535,8 +535,10 @@ podnet warp up --tun --allow-in tcp:22                   # the same flag
 * The firewall is in podnet, before the kernel gets the packet. It needs no nftables, and it also covers the ports
   that Docker publishes. It does not cover the other interfaces of the host.
 * The line `podnet: inbound` at the start says what is open. The ready document has `allow_in` (an empty list: closed)
-  and `refused` (the count of the refused packets, written again each 5 s). `podnet warp status` shows both for
-  `podnet warp up --tun`. The log names the last refused port and its source, one line in 5 minutes at most.
+  and `refused` (the count of the refused packets, written again each 5 s). `refused_by` counts them by kind: `tcp`, `udp`
+  and `ping` are new flows; `late` is a TCP packet or an answer to an echo that no flow of this host waits for; `icmp` is an
+  error or another ICMP message (a router of the tunnel can send one); `other`, `malformed` and `fragment` are the rest.
+  `podnet warp status` shows them for `podnet warp up --tun`. The log names the last refused port and its source, one line in 5 minutes at most.
 * A refused packet gets no answer: the other device waits until its own time limit.
 * An answer passes while its flow lives: TCP 24 h after the last packet, 130 s with no answer, 60 s after both ends
   closed, 10 s after a reset; UDP and other protocols 300 s, or 60 s with no answer. A later packet of the host makes
