@@ -1,0 +1,386 @@
+//! `Cut`: a dialer whose flows end together. A router gives each flow of a
+//! network that can be lost to one [`Life`]. When the network is lost,
+//! [`Life::end`] resets each open TCP flow and each datagram socket at
+//! once, and each dial in progress fails: no flow hangs on a dead network.
+//!
+//! A flow costs one atomic read for each poll while its network lives.
+
+use std::collections::HashMap;
+use std::io::{self, IoSlice, IoSliceMut};
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+
+use futures::task::AtomicWaker;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::Notify;
+use tokio::time::Instant;
+
+use super::{
+    BoxFuture, BoxedIo, Class, Connected, Datagrams, Dial, Failure, RecvMeta, Stage, Target,
+    Transmit,
+};
+
+/// The wakers of one flow: its reader and its writer.
+#[derive(Default)]
+struct Wakers {
+    read: AtomicWaker,
+    write: AtomicWaker,
+}
+
+/// The common life of the flows of one network.
+pub struct Life {
+    name: String,
+    ended: AtomicBool,
+    over: Notify,
+    next: AtomicU64,
+    heard: AtomicU64,
+    flows: Mutex<HashMap<u64, Arc<Wakers>>>,
+    /// Woken by a dial that failed in a way that puts the network in doubt.
+    doubt: Arc<Notify>,
+}
+
+impl Life {
+    /// A life for the flows of the network `name`. `doubt` gets a wake for
+    /// each dial that ended in a time-out or in a failure of WARP itself.
+    pub fn new(name: &str, doubt: Arc<Notify>) -> Arc<Life> {
+        Arc::new(Life {
+            name: name.to_string(),
+            ended: AtomicBool::new(false),
+            over: Notify::new(),
+            next: AtomicU64::new(0),
+            heard: AtomicU64::new(0),
+            flows: Mutex::default(),
+            doubt,
+        })
+    }
+
+    /// True after [`Life::end`].
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
+    /// The count of the reads that gave bytes, of each flow: a count that
+    /// grows says that the network carries data.
+    pub fn heard(&self) -> u64 {
+        self.heard.load(Ordering::Relaxed)
+    }
+
+    /// Reset each flow. The count of the flows that were open.
+    pub fn end(&self) -> usize {
+        self.ended.store(true, Ordering::SeqCst);
+        self.over.notify_waiters();
+        let flows = std::mem::take(&mut *self.flows());
+        for wakers in flows.values() {
+            wakers.read.wake();
+            wakers.write.wake();
+        }
+        flows.len()
+    }
+
+    fn flows(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Arc<Wakers>>> {
+        self.flows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Ends when the life ends.
+    async fn over(&self) {
+        let over = self.over.notified();
+        tokio::pin!(over);
+        // The waiter is in the list before the look at the flag.
+        over.as_mut().enable();
+        if !self.ended() {
+            over.await;
+        }
+    }
+
+    fn reset(&self) -> io::Error {
+        let text = format!("the network {} is down; its flows end", self.name);
+        io::Error::new(io::ErrorKind::ConnectionReset, text)
+    }
+
+    fn flow(self: &Arc<Self>) -> Flow {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let wakers = Arc::new(Wakers::default());
+        self.flows().insert(id, wakers.clone());
+        Flow {
+            life: self.clone(),
+            id,
+            wakers,
+        }
+    }
+
+    /// `work` (a dial), cut at the end of the life.
+    async fn within<R>(
+        &self,
+        work: impl std::future::Future<Output = Result<R, Failure>>,
+    ) -> Result<R, Failure> {
+        let done = tokio::select! {
+            biased;
+            () = self.over() => {
+                let text = format!("the network {} is down", self.name);
+                return Err(Failure::new(Stage::Connect, Class::Unavailable, text));
+            }
+            done = work => done,
+        };
+        if let Err(e) = &done {
+            if e.class == Class::Timeout || e.stage == Stage::Warp {
+                self.doubt.notify_one();
+            }
+        }
+        done
+    }
+}
+
+/// One flow of a life; its drop removes it.
+struct Flow {
+    life: Arc<Life>,
+    id: u64,
+    wakers: Arc<Wakers>,
+}
+
+impl Flow {
+    /// `poll` of the read or the write side, with the end of the life.
+    fn poll<R>(
+        &self,
+        waker: &AtomicWaker,
+        cx: &mut Context<'_>,
+        poll: impl FnOnce(&mut Context<'_>) -> Poll<io::Result<R>>,
+    ) -> Poll<io::Result<R>> {
+        if self.life.ended() {
+            return Poll::Ready(Err(self.life.reset()));
+        }
+        let polled = poll(cx);
+        if polled.is_pending() {
+            waker.register(cx.waker());
+            // An end between the poll and the register woke nobody.
+            if self.life.ended() {
+                return Poll::Ready(Err(self.life.reset()));
+            }
+        }
+        polled
+    }
+}
+
+impl Drop for Flow {
+    fn drop(&mut self) {
+        self.life.flows().remove(&self.id);
+    }
+}
+
+/// A dialer whose flows belong to a [`Life`].
+pub struct Cut {
+    inner: Arc<dyn Dial>,
+    life: Arc<Life>,
+}
+
+impl Cut {
+    pub fn new(inner: Arc<dyn Dial>, life: Arc<Life>) -> Cut {
+        Cut { inner, life }
+    }
+
+    async fn stream(
+        &self,
+        work: BoxFuture<'_, Result<Connected, Failure>>,
+    ) -> Result<Connected, Failure> {
+        let mut conn = self.life.within(work).await?;
+        conn.io = Box::new(CutIo {
+            inner: conn.io,
+            flow: self.life.flow(),
+        });
+        Ok(conn)
+    }
+
+    fn socket(&self, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
+        Arc::new(CutDatagrams {
+            inner,
+            flow: self.life.flow(),
+        })
+    }
+}
+
+impl Dial for Cut {
+    fn label(&self) -> String {
+        self.inner.label()
+    }
+
+    fn proxy_label(&self, target: &Target) -> Option<String> {
+        self.inner.proxy_label(target)
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(self.stream(self.inner.dial(target, deadline)))
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(self.stream(self.inner.dial_http(target, deadline)))
+    }
+
+    fn dial_addrs<'a>(
+        &'a self,
+        host: &'a str,
+        addrs: &'a [SocketAddr],
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(self.stream(self.inner.dial_addrs(host, addrs, deadline)))
+    }
+
+    fn names_inside(&self) -> bool {
+        self.inner.names_inside()
+    }
+
+    fn carries_udp(&self) -> bool {
+        self.inner.carries_udp()
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        Box::pin(async move {
+            let socket = self.life.within(self.inner.datagrams()).await?;
+            Ok(self.socket(socket))
+        })
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        Box::pin(async move {
+            let (socket, addrs) = self.life.within(self.inner.datagrams_to(target)).await?;
+            Ok((self.socket(socket), addrs))
+        })
+    }
+}
+
+/// A stream of a [`Cut`].
+struct CutIo {
+    inner: BoxedIo,
+    flow: Flow,
+}
+
+impl AsyncRead for CutIo {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let CutIo { inner, flow } = self.get_mut();
+        let before = buf.filled().len();
+        let polled = flow.poll(&flow.wakers.read, cx, |cx| {
+            Pin::new(inner).poll_read(cx, buf)
+        });
+        if buf.filled().len() > before {
+            flow.life.heard.fetch_add(1, Ordering::Relaxed);
+        }
+        polled
+    }
+}
+
+impl AsyncWrite for CutIo {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let CutIo { inner, flow } = self.get_mut();
+        flow.poll(&flow.wakers.write, cx, |cx| {
+            Pin::new(inner).poll_write(cx, data)
+        })
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let CutIo { inner, flow } = self.get_mut();
+        flow.poll(&flow.wakers.write, cx, |cx| {
+            Pin::new(inner).poll_write_vectored(cx, bufs)
+        })
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.inner.is_write_vectored()
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let CutIo { inner, flow } = self.get_mut();
+        flow.poll(&flow.wakers.write, cx, |cx| Pin::new(inner).poll_flush(cx))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let CutIo { inner, flow } = self.get_mut();
+        flow.poll(&flow.wakers.write, cx, |cx| {
+            Pin::new(inner).poll_shutdown(cx)
+        })
+    }
+}
+
+/// A datagram socket of a [`Cut`].
+struct CutDatagrams {
+    inner: Arc<dyn Datagrams>,
+    flow: Flow,
+}
+
+impl std::fmt::Debug for CutDatagrams {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CutDatagrams")
+            .field("inner", &self.inner)
+            .field("ended", &self.flow.life.ended())
+            .finish()
+    }
+}
+
+impl Datagrams for CutDatagrams {
+    fn poll_writable(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.flow.poll(&self.flow.wakers.write, cx, |cx| {
+            self.inner.poll_writable(cx)
+        })
+    }
+
+    fn try_send(&self, transmit: &Transmit<'_>) -> io::Result<()> {
+        match self.flow.life.ended() {
+            true => Err(self.flow.life.reset()),
+            false => self.inner.try_send(transmit),
+        }
+    }
+
+    fn poll_recv(
+        &self,
+        cx: &mut Context<'_>,
+        bufs: &mut [IoSliceMut<'_>],
+        meta: &mut [RecvMeta],
+    ) -> Poll<io::Result<usize>> {
+        let polled = self.flow.poll(&self.flow.wakers.read, cx, |cx| {
+            self.inner.poll_recv(cx, bufs, meta)
+        });
+        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
+            self.flow.life.heard.fetch_add(1, Ordering::Relaxed);
+        }
+        polled
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.inner.local_addr()
+    }
+
+    fn max_transmit_segments(&self) -> usize {
+        self.inner.max_transmit_segments()
+    }
+
+    fn max_receive_segments(&self) -> usize {
+        self.inner.max_receive_segments()
+    }
+
+    fn may_fragment(&self) -> bool {
+        self.inner.may_fragment()
+    }
+}

@@ -1,0 +1,161 @@
+//! The links that the control socket and the task of an optional network
+//! replace: a rotate, a reconnect, and the link of a new try.
+
+use std::sync::Arc;
+
+use anyhow::Result;
+use tokio::time::Instant;
+
+use super::{lock, Answer, ControlState};
+use crate::network::{Alive, Cut, Dial, Link, Swap};
+use crate::router::optional::{self, Optional};
+
+/// The refusal of a rotate of an optional network that is not up.
+fn not_up(name: &str, optional: &Optional) -> Answer {
+    let state = optional.state().word();
+    let text =
+        format!("{name}: the network is not up (its state is {state}): try again when it is up");
+    Answer::new(409, text)
+}
+
+impl ControlState {
+    /// The spec of each network: the words that a line hides.
+    pub(in crate::router) fn spec_texts(&self) -> Vec<String> {
+        lock(&self.specs).values().cloned().collect()
+    }
+
+    /// One more try of the optional network `name`, with its state
+    /// directory.
+    pub(in crate::router) fn try_of(&self, name: &str) -> Result<optional::Try> {
+        let spec = lock(&self.specs).get(name).cloned().unwrap_or_default();
+        let network = self.connect(&spec)?;
+        let ctx = self.ctx_of(name)?;
+        Ok(optional::start(network, ctx, true))
+    }
+
+    /// Keep the new `link` of the optional network `name`; `put` puts its
+    /// dialer behind the swap of the network.
+    pub(in crate::router) async fn place(
+        &self,
+        name: &str,
+        mut link: Link,
+        put: impl FnOnce(&Swap, Arc<dyn Dial>, Option<Alive>),
+    ) {
+        let swap = lock(&self.swaps).get(name).cloned();
+        if let (Some(swap), Some(way)) = (swap, link.way.take()) {
+            put(&swap, way.dial, link.alive.take());
+        }
+        self.observe(name, &link);
+        let old = self.links.lock().await.insert(name.to_string(), link);
+        self.drain_link(old);
+    }
+
+    /// Take the link of the lost network `name`, to close it.
+    pub(in crate::router) async fn take_link(&self, name: &str) -> Option<Link> {
+        self.links.lock().await.remove(name)
+    }
+
+    /// Make a new link of the network `name` and give it to the new flows
+    /// (make before break). The old link ends after the drain time. With
+    /// `rotate`, the network makes a new identity; it keeps its state
+    /// directory either way. Rotations of one network keep a gap, and each
+    /// attempt is logged.
+    ///
+    /// An optional network that is not up has no link to replace: a
+    /// reconnect ends the wait for its next try and says what goes on (the
+    /// note), and a rotate is refused (409).
+    pub(super) async fn renew(&self, name: &str, rotate: bool) -> Result<Option<String>, Answer> {
+        let swap = lock(&self.swaps)
+            .get(name)
+            .cloned()
+            .ok_or_else(|| Answer::new(404, format!("{name:?} is not a network of the file")))?;
+        let optional = self.optional(name);
+        let life = match optional.as_ref().map(|o| (o, o.life())) {
+            None => None,
+            Some((_, Some(life))) => Some(life),
+            Some((o, None)) if !rotate => {
+                let note = format!("{name}: {}", o.try_now());
+                eprintln!("podnet: route  reconnect {note}");
+                return Ok(Some(note));
+            }
+            Some((o, None)) => return Err(not_up(name, o)),
+        };
+        let _one_at_a_time = self.busy.lock().await;
+        // The wait can be long: the network can be lost since.
+        if let Some(o) = optional
+            .as_ref()
+            .filter(|_| life.as_ref().is_some_and(|l| l.ended()))
+        {
+            return Err(not_up(name, o));
+        }
+        if rotate {
+            let gap = *self.rotate_gap.lock().unwrap_or_else(|e| e.into_inner());
+            let mut last = self.last_rotate.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(wait) = last
+                .get(name)
+                .and_then(|at| gap.checked_sub(at.elapsed()))
+                .filter(|w| !w.is_zero())
+            {
+                return Err(Answer::new(
+                    429,
+                    format!(
+                        "{name}: rotated lately; try again in {} s",
+                        wait.as_secs() + 1
+                    ),
+                ));
+            }
+            last.insert(name.to_string(), Instant::now());
+        }
+        let ctx = self.ctx_of(name)?;
+        let connector = self
+            .connector
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let spec = lock(&self.specs).get(name).cloned().unwrap_or_default();
+        let network =
+            connector(&spec).map_err(|e| Answer::new(502, format!("{name}: {}", e.text())))?;
+        let up = if rotate {
+            network.rotate(&ctx).await
+        } else {
+            network.up(&ctx).await
+        };
+        let mut link = up.map_err(|e| Answer::new(502, format!("{name}: {e:#}")))?;
+        let Some(way) = link.way.take() else {
+            link.close().await;
+            return Err(Answer::new(
+                502,
+                format!("{name}: the network gives no way out"),
+            ));
+        };
+        let went_down = || Answer::new(502, format!("{name}: the network went down first"));
+        match (&optional, &life) {
+            // The flows of the new link end with those of the old one when
+            // the network is lost.
+            (Some(optional), Some(life)) => {
+                let dial = Arc::new(Cut::new(way.dial, life.clone()));
+                let put = || drop(swap.replace(dial));
+                if !optional.renewed(life, link.alive.take(), put) {
+                    link.close().await;
+                    return Err(went_down());
+                }
+            }
+            _ => drop(swap.replace(way.dial)),
+        }
+        self.observe(name, &link);
+        let old = {
+            let mut links = self.links.lock().await;
+            // A loss after the swap took the old link: this one goes too.
+            if life.as_ref().is_some_and(|life| life.ended()) {
+                drop(links);
+                link.close().await;
+                return Err(went_down());
+            }
+            links.insert(name.to_string(), link)
+        };
+        let what = if rotate { "rotate" } else { "reconnect" };
+        eprintln!("podnet: route  {what} {name}");
+        self.drain_link(old);
+        Ok(None)
+    }
+}

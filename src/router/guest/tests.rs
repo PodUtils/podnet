@@ -424,7 +424,7 @@ fn tcp_buffer_boundaries() {
             .with_ansi(false)
             .finish();
         let guest = tracing::subscriber::with_default(subscriber, || {
-            RouterGuest::build("guests[0]", &config.guests[0], &ways).unwrap()
+            RouterGuest::build("guests[0]", &config.guests[0], &ways, &Default::default()).unwrap()
         });
         // The pump gives the stack `tcp_buffer`, or the default of the MTU.
         let stack = guest.tcp_buffer.unwrap_or(default_tcp_buffer(mtu));

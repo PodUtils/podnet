@@ -124,6 +124,7 @@ impl Undo {
                 guest.life.quiet(until).await;
             }
         }
+        crate::router::optional::settled().await;
         if let Some(plan) = self.kernel.take() {
             if let Err(e) = kernel::remove(&plan) {
                 eprintln!("podnet: route  kernel: {e:#}");

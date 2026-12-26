@@ -75,7 +75,7 @@ A detached parent (`--detach`) exits with the code of its child.
 | control | 69, 64 | in-use, refused, not-a-socket | a socket at the path that another process has, or can have (69), a file of another kind at the path (64) |
 | door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a file of another kind at the path (64) |
 | publish | 69 | in-use, refused | a published listener that cannot bind |
-| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69) |
+| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69). A network of the key `optional` that does not come up does not end the start |
 | kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |
 | ready | 78, 69, 75 | invalid, unwritable, deadline | a ready file at the config file, in the run or a state directory, at the path of another endpoint, or a path that is not a regular file of this user with one name (78); a directory of the ready file that cannot be read (a permission or an I/O fault), a ready file that cannot be written, a door or a pump that failed before the commit point (no ready file is renamed), or a process with no whole identity (69); a write of the ready file that has not passed the commit point at `--start-timeout`, or a start that is not done at the deadline and 2 s more (the watchdog) (75, reason `deadline`) |
 | any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit |

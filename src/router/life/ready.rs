@@ -1,10 +1,10 @@
 //! The identity of the router and its ready file (P1).
 //!
 //! `route --ready-file PATH` writes one JSON document when the router is
-//! ready: each network is up, each listener is bound, each pump runs and
-//! the kernel mode is set. A guest peer can come later. The router writes
-//! the file again when a peer comes or goes, after each change of the
-//! control socket and when the state of a network changes.
+//! ready: each network that is not optional is up, each listener is bound,
+//! each pump runs and the kernel mode is set. A guest peer can come later.
+//! The router writes the file again when a peer comes or goes, after each
+//! change of the control socket and when the state of a network changes.
 //!
 //! At the path there is no file, or a regular file of this user with one
 //! name; each other thing stays and fails the start (78). Each write goes
@@ -172,6 +172,16 @@ pub fn document(status: &Value, id: &Identity, ctx: &Context, seq: u64) -> Value
             .unwrap_or_default()
             .into()
     };
+    // Only an optional network has the keys of its state.
+    let mut networks = list("networks", &["name", "kind", "up", "health"]);
+    let rows = networks.as_array_mut().into_iter().flatten();
+    for (row, of) in rows.zip(status["networks"].as_array().into_iter().flatten()) {
+        for key in crate::router::optional::KEYS {
+            if let Some(value) = of.get(key) {
+                row[key] = value.clone();
+            }
+        }
+    }
     let mut doc = serde_json::Map::new();
     if let Value::Object(identity) = id.json() {
         doc.extend(identity);
@@ -189,7 +199,7 @@ pub fn document(status: &Value, id: &Identity, ctx: &Context, seq: u64) -> Value
             "name", "wire", "peer", "peer_changes", "last_peer_change", "publish", "publish_listeners",
         ]),
         "doors": list("doors", &["listen"]),
-        "networks": list("networks", &["name", "kind", "up", "health"]),
+        "networks": networks,
     });
     if let Value::Object(extra) = extra {
         doc.extend(extra);

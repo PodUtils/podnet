@@ -9,6 +9,10 @@ use podnet_netns::listen::ProxyListen;
 use crate::cli::opts::DetachArgs;
 use crate::cli::signals::sleep_or_signal;
 
+mod check;
+
+use check::{check_target, print_faults, print_layers};
+
 #[derive(Args, Debug)]
 #[command(group = clap::ArgGroup::new("change").args(["select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
 pub(crate) struct RouteArgs {
@@ -57,9 +61,9 @@ pub(crate) struct RouteArgs {
     #[arg(long, value_name = "SECONDS", requires = "control", conflicts_with_all = ["select", "rotate", "reconnect"])]
     pub(crate) interval: Option<u64>,
     /// With --control: add a door while the router runs. DOOR holds its keys as
-    /// YAML (listen, via, rules, allow_shadowed_rules, dns, dns_upstream) or
-    /// as a JSON object. The door listens at once. Exit 64 when the router
-    /// refuses it
+    /// YAML (listen, via, user_rules, rules, allow_shadowed_rules, dns,
+    /// dns_upstream) or as a JSON object. The door listens at once. Exit 64
+    /// when the router refuses it
     #[arg(long, value_name = "DOOR", requires = "control")]
     pub(crate) add_door: Option<String>,
     /// With --control: stop the door that listens on LISTEN (as the file
@@ -77,7 +81,7 @@ pub(crate) struct RouteArgs {
     pub(crate) remove_network: Option<String>,
     /// With --control: add a guest wire while the router runs. GUEST holds
     /// the keys of a guest of the file as YAML (wire, net, via, name, rules,
-    /// ...) or as a JSON object. The wire opens at once; the other guests
+    /// user_rules, tailscale, ...) or as a JSON object. The wire opens at once; the other guests
     /// are not cut. Exit 64 when the router refuses it
     #[arg(long, value_name = "GUEST", requires = "control")]
     pub(crate) add_guest: Option<String>,
@@ -128,13 +132,18 @@ pub(crate) struct RouteArgs {
     #[arg(long, value_name = "FORMAT", value_parser = ["mwan-json"], conflicts_with_all = ["check", "status"])]
     pub(crate) export: Option<String>,
     /// With --check: a dry run for the target HOST:PORT. Print the rule, the
-    /// network or the group, and the member of each door, with no dial. Exit
-    /// 1 when a door refuses the target or its group has no member up
+    /// network or the group, and the member of each door and each guest, with
+    /// no dial. The last column is the layer of the rules that decided. Exit 1
+    /// when a door refuses the target or its group has no member up
     #[arg(long, value_name = "HOST:PORT", requires = "check")]
     pub(crate) to: Option<String>,
     /// With --to: only the door at this position of the file (from 0)
     #[arg(long, value_name = "INDEX", requires = "to")]
     pub(crate) door: Option<usize>,
+    /// With --to: only the guest at this position of the file (from 0). Exit
+    /// 1 when it refuses the target
+    #[arg(long, value_name = "INDEX", requires = "to", conflicts_with = "door")]
+    pub(crate) guest: Option<usize>,
     /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     pub(crate) run_for: Option<u64>,
@@ -227,7 +236,8 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         false => config_fault(e),
     })?;
     if let Some(to) = &args.to {
-        return check_target(&dry, to, args.door);
+        print_faults(&dry);
+        return check_target(&dry, to, args.door, args.guest);
     }
     if args.check || args.check_bind {
         println!(
@@ -242,6 +252,10 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
                 "podnet: route  guest {i}: wire {} net {} via {}",
                 guest.wire, guest.net, guest.via
             );
+        }
+        print_layers(&dry);
+        for (name, fallback) in &config.optional {
+            println!("podnet: route  network {name}: optional, fallback {fallback}");
         }
         if let Some(kernel) = &config.kernel {
             println!("podnet: route  kernel: {} WANs", kernel.wans.len());
@@ -407,53 +421,6 @@ fn check_bind(
     }
 }
 
-/// `route --check --to HOST:PORT` (T-177): the choice of each door, with the
-/// same function as the router and no dial.
-fn check_target(router: &podnet::router::Router, to: &str, only: Option<usize>) -> Result<()> {
-    let target: podnet::network::Target = to
-        .parse()
-        .map_err(|_| anyhow::anyhow!("--to {to:?}: give HOST:PORT"))
-        .fault(Fault::Usage)?;
-    let doors: Vec<usize> = match only {
-        Some(i) if i >= router.doors.len() => {
-            return Err(anyhow::anyhow!(
-                "--door {i}: the file has {} doors (0 to {})",
-                router.doors.len(),
-                router.doors.len() - 1
-            ))
-            .fault(Fault::Usage);
-        }
-        Some(i) => vec![i],
-        None => (0..router.doors.len()).collect(),
-    };
-    let mut refused = Vec::new();
-    println!("door\tlisten\trule\tway\tmember\thealth");
-    for i in doors {
-        let decision = router.decide(i, &target);
-        let (member, health) = decision
-            .member
-            .clone()
-            .unwrap_or_else(|| ("-".to_string(), "-".to_string()));
-        println!(
-            "{i}\t{}\t{}\t{}\t{member}\t{health}",
-            router.doors[i].listen,
-            decision.rule.as_deref().unwrap_or("default"),
-            decision.way.as_deref().unwrap_or("reject"),
-        );
-        if !decision.passes(&router.groups) {
-            refused.push(i.to_string());
-        }
-    }
-    match refused.as_slice() {
-        [] => Ok(()),
-        [one] => Err(anyhow::anyhow!("the door {one} refuses {target}")),
-        many => Err(anyhow::anyhow!(
-            "the doors {} refuse {target}",
-            many.join(", ")
-        )),
-    }
-}
-
 /// `route --control unix:/PATH --select|--rotate|--reconnect|--interval`
 /// (T-180): one write to a running router, then its new state.
 async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
@@ -592,6 +559,9 @@ fn print_state(status: &serde_json::Value, json: bool) {
         println!("{status:#}");
         return;
     }
+    if let Some(note) = status["note"].as_str() {
+        println!("note: {note}");
+    }
     if let Some(seconds) = status["interval"].as_u64() {
         println!("probe every {seconds} s");
     }
@@ -604,6 +574,7 @@ fn print_state(status: &serde_json::Value, json: bool) {
             door["open"],
             door["bytes"]
         );
+        print_status_layers(&door["layers"]);
     }
     for guest in status["guests"].as_array().into_iter().flatten() {
         let name = guest["name"]
@@ -617,6 +588,25 @@ fn print_state(status: &serde_json::Value, json: bool) {
             guest["via"].as_str().unwrap_or("?"),
             guest["counters"]["tcp_open"],
             guest["counters"]["udp_flows"]
+        );
+        print_status_layers(&guest["layers"]);
+    }
+    for network in status["networks"].as_array().into_iter().flatten() {
+        // Only an optional network has a state.
+        let Some(state) = network["state"].as_str() else {
+            continue;
+        };
+        let name = network["name"].as_str().unwrap_or("?");
+        let fallback = network["fallback"].as_str().unwrap_or("?");
+        let carrier = match network["fallback_in_use"].as_bool() {
+            Some(true) => fallback,
+            _ => name,
+        };
+        println!(
+            "network {name}  state {state}  since {}  tries {}  fallback {fallback}  new flows take {carrier}  reason {}",
+            network["since"],
+            network["tries"],
+            network["reason"].as_str().unwrap_or("-")
         );
     }
     for group in status["groups"].as_array().into_iter().flatten() {
@@ -645,6 +635,13 @@ fn print_state(status: &serde_json::Value, json: bool) {
                 m["weight"]
             );
         }
+    }
+}
+
+/// The layers of a door or a guest under its line.
+fn print_status_layers(layers: &serde_json::Value) {
+    for line in podnet::router::rules_layers::status_lines(layers) {
+        println!("  {line}");
     }
 }
 

@@ -76,6 +76,8 @@ async fn a_failed_lane_check_makes_only_that_lane_suspect() {
     Ctl::set(&ctl.check, 1, Act::Fail(Stage::Warp, Class::Unavailable));
     let lane = pool.inner.slots[1].record().stack.clone().unwrap();
     until("a suspect lane", || pool.states()[1] == LaneState::Suspect).await;
+    // Its session is open: a network with only this lane is not down.
+    assert_eq!((pool.ready_lanes(), pool.open_lanes()), (1, 2));
     assert_eq!(pool.states()[0], LaneState::Ready);
     until("a new generation", || gen_of(&pool, 1) > first).await;
     assert!(

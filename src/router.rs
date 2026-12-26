@@ -25,6 +25,8 @@
 //!     proxy: 203.0.113.9:7=198.51.100.4
 //! resolvers:           # optional: NETWORK: HOST:PORT, a DNS server at the far end (T-098)
 //!   proxy: 10.0.0.53:53
+//! optional:            # optional: NETWORK: FALLBACK, a network that can fail
+//!   proxy: home        # a network, a group or reject; see `optional`
 //! kernel:              # optional: tables, rules and a multipath route (T-119)
 //!   wans:              # see `kernel` for the keys; needs CAP_NET_ADMIN
 //!     - {name: a, dev: tun0}
@@ -33,6 +35,7 @@
 //! doors:               # SOCKS5 (CONNECT and UDP ASSOCIATE) and HTTP CONNECT doors (T-061)
 //!   - listen: unix:/run/r.sock
 //!     via: egress      # a network or a group
+//!     user_rules: /home/u/net.rules  # optional: the rules of the user, before `rules`
 //!     rules: /etc/r.rules   # optional: the rules of T-098
 //!     allow_shadowed_rules: false  # true loads a file with a shadowed reject
 //!     dns: 127.0.0.1:5353   # optional: a DNS door (UDP and TCP) over the same way
@@ -62,15 +65,19 @@ pub mod kernel;
 pub mod life;
 pub mod live;
 pub mod metrics;
+pub mod optional;
 mod probe;
 pub mod resolving;
+pub mod rules_layers;
+mod saver;
 pub mod split_tcp;
+mod up;
+pub mod user_rules;
 
 pub use control::{read_metrics, read_status};
+pub use rules_layers::Decision;
 
-use crate::network::{
-    parse_group, Balance, Choice, Dial, Member, Policy, Selection, Target, Thresholds, Way,
-};
+use crate::network::{parse_group, Balance, Dial, Member, Policy, Target, Thresholds, Way};
 
 /// The config file.
 #[derive(Debug, Deserialize)]
@@ -94,6 +101,9 @@ pub struct Config {
     /// does (a proxy that takes names does it at the far end).
     #[serde(default)]
     pub resolvers: BTreeMap<String, String>,
+    /// The networks that can fail: `NETWORK: FALLBACK` ([`optional`]).
+    #[serde(default)]
+    pub optional: BTreeMap<String, String>,
     #[serde(default)]
     pub health: Option<Health>,
     /// `auto` (the default) or `off`: with no `health` section, `auto`
@@ -211,6 +221,9 @@ pub struct DoorConfig {
     /// A rules file (T-098): its rules go first; `via` is the default.
     #[serde(default)]
     pub rules: Option<PathBuf>,
+    /// A rules file of the user, before `rules` ([`user_rules`]).
+    #[serde(default)]
+    pub user_rules: Option<PathBuf>,
     /// Load a rules file in which an earlier rule shadows a later `reject`
     /// (T-242; as `pod --allow-shadowed-rules`). The lint still warns.
     #[serde(default)]
@@ -329,6 +342,7 @@ pub fn parse(text: &str) -> Result<Config> {
     for name in config.resolvers.keys() {
         resolver_of(&config, name)?;
     }
+    optional::check(&config)?;
     for (i, door) in config.doors.iter().enumerate() {
         if !config.networks.contains_key(&door.via) && !config.groups.contains_key(&door.via) {
             bail!(
@@ -392,13 +406,13 @@ pub struct RouterDoor {
     pub via: String,
     /// The rules file of the door, if any.
     pub rules: Option<Arc<RulesFile>>,
+    /// The rules, by their layers, and the way of `via` after them.
+    pub layers: Arc<rules_layers::Layers>,
     /// The DNS door over the same dial: its address and its upstream.
     pub dns: Option<(std::net::SocketAddr, Target)>,
     /// The dial of the door (its rules, or the way of `via`), with the
     /// counters of the door (T-327).
     pub dial: Arc<dyn Dial>,
-    /// The path of the rules file, if any.
-    pub rules_path: Option<PathBuf>,
     /// The flows and the bytes of the door.
     pub stats: Arc<door_stats::DoorStats>,
 }
@@ -413,27 +427,17 @@ impl RouterDoor {
         door: &DoorConfig,
         ways: &HashMap<String, Way>,
         usage: Option<PathBuf>,
+        keep: &user_rules::Keep,
     ) -> Result<RouterDoor> {
-        let way = ways
-            .get(&door.via)
-            .with_context(|| format!("{what}.via: {:?} is not a network or a group", door.via))?
-            .clone();
-        let rules = match &door.rules {
-            Some(path) => Some(Arc::new(
-                RulesFile::open_with(
-                    path,
-                    ways.clone(),
-                    Some(way.clone()),
-                    door.allow_shadowed_rules,
-                )
-                .with_context(|| format!("{what}.rules"))?,
-            )),
-            None => None,
+        let keys = rules_layers::Keys {
+            user_rules: door.user_rules.as_deref(),
+            rules: door.rules.as_deref(),
+            allow_shadowed: door.allow_shadowed_rules,
+            tailscale: None,
+            via: &door.via,
         };
-        let inner: Arc<dyn Dial> = match &rules {
-            Some(rules) => rules.clone(),
-            None => way.dial,
-        };
+        let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
+        let inner = layers.dial();
         let label = inner.label();
         let limits = door.limits(what)?;
         let stats = Arc::new(if limits.is_none() {
@@ -456,12 +460,12 @@ impl RouterDoor {
             door: Arc::new(udp_door),
             label,
             via: door.via.clone(),
-            rules,
+            rules: layers.rules().cloned(),
+            layers,
             dns: door
                 .dns(0)
                 .map_err(|e| anyhow::anyhow!("{}", e.to_string().replace("doors[0]", what)))?,
             dial,
-            rules_path: door.rules.clone(),
             stats,
         })
     }
@@ -480,35 +484,13 @@ pub struct Router {
     /// The egress checks of the networks (`health.egress`, T-097).
     pub egress: HashMap<String, (Target, IpAddr)>,
     /// The write side of the control socket (T-180).
-    pub control: control::ControlState,
+    pub control: Arc<control::ControlState>,
     /// The doors and the networks that run, with the counters (T-327).
     pub live: Arc<live::Live>,
     /// The TCP split of each group that has one (T-611).
     pub tcp_splits: Vec<(String, Arc<split_tcp::TcpSplit>)>,
-}
-
-/// The choice of a door for one target (T-177): the rule, the way and the
-/// member of a group. The router dials with the same choice.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Decision {
-    /// The label of the rule that matched; `None` for the default (`via`).
-    pub rule: Option<String>,
-    /// The network or the group; `None` when the rules refuse the target.
-    pub way: Option<String>,
-    /// The member that the pick of the group gives, and its health; `None`
-    /// for a network, or when no member of the group takes flows.
-    pub member: Option<(String, String)>,
-}
-
-impl Decision {
-    /// True when a flow to the target can go: a network, or a member that
-    /// takes flows.
-    pub fn passes(&self, groups: &[(String, Arc<Balance>)]) -> bool {
-        match &self.way {
-            None => false,
-            Some(way) => !groups.iter().any(|(g, _)| g == way) || self.member.is_some(),
-        }
-    }
+    /// False with `probe: off`: no check connects to a target.
+    connects: bool,
 }
 
 /// A way that names a network and does not dial: the ways of a dry run.
@@ -543,46 +525,6 @@ impl Router {
         Router::up_with(config, control::registry()).await
     }
 
-    /// [`Router::up`] with the networks of `connect`. A renew of the control
-    /// uses the same connector.
-    pub async fn up_with(config: &Config, connect: control::Connector) -> Result<Router> {
-        let mut ways = HashMap::new();
-        let mut links = HashMap::new();
-        for (name, spec) in &config.networks {
-            let at = || life::fail::NetworkAt(name.clone());
-            let network =
-                connect(spec).map_err(|e| anyhow::anyhow!("{}", e.text()).context(at()))?;
-            // The context that a renew gives: the name of the network (its
-            // settings with the suffix of the name: TURN, the roads of
-            // T-126) and its directory `state_dir/NAME` (its identity, so
-            // that a restart of the router registers no new WARP device,
-            // T-636).
-            let ctx = control::ctx_in(config.state_dir.as_deref(), name)
-                .map_err(|e| anyhow::anyhow!("state_dir: {e}").context(at()))?;
-            let link = network.up(&ctx).await.context(at())?;
-            let way = link
-                .way
-                .clone()
-                .context("the network gives no way out")
-                .context(at())?;
-            ways.insert(name.clone(), way);
-            links.insert(name.clone(), link);
-        }
-        let router = Router::build(config, ways)?;
-        router.control.set_connector(connect);
-        router.control.keep(links).await;
-        if !router.tcp_splits.is_empty() {
-            // The key of this install proves the router to the far host.
-            let dir = crate::identity::default_dir()?;
-            let me = Arc::new(crate::identity::create(&dir).context("splits")?);
-            for (_, split) in &router.tcp_splits {
-                split.check()?;
-                split.start(me.clone());
-            }
-        }
-        Ok(router)
-    }
-
     /// The router of `config` with no network up and no dial: each network
     /// is a way that only names it (`route --check --to`, T-177). The specs
     /// are parsed. `route` builds it before each start and in `--check`:
@@ -598,22 +540,27 @@ impl Router {
                 Way::destination(Arc::new(Named(name.clone()))),
             );
         }
-        Router::build_in(config, ways, None)
+        let keep = user_rules::Keep::dry(config.state_dir.as_deref());
+        Router::build_in(config, ways, None, &keep)
     }
 
     fn build(config: &Config, ways: HashMap<String, Way>) -> Result<Router> {
         let usage = door_limit::usage_file(config.state_dir.as_deref());
-        Router::build_in(config, ways, usage)
+        let keep = user_rules::Keep::new(config.state_dir.as_deref());
+        Router::build_in(config, ways, usage, &keep)
     }
 
-    /// [`Router::build`] with the usage file `usage` of the doors.
+    /// [`Router::build`] with the usage file `usage` of the doors, and the
+    /// place `keep` of the files of the guests.
     fn build_in(
         config: &Config,
         mut ways: HashMap<String, Way>,
         usage: Option<PathBuf>,
+        keep: &user_rules::Keep,
     ) -> Result<Router> {
         // Each network sits behind a `Swap`: a reconnect or a rotate (T-180)
         // reaches each group, each rule and each door.
+        let optionals = optional::of(config);
         let mut swaps = HashMap::new();
         for (name, way) in ways.iter_mut() {
             let swap = Arc::new(crate::network::Swap::new(way.dial.clone()));
@@ -626,6 +573,7 @@ impl Router {
                 way.dial = guest::guard::wrap(spec, way.dial.clone());
             }
             swaps.insert(name.clone(), swap);
+            optional::wrap(&optionals, name, way);
         }
         let mut groups = Vec::new();
         let mut tcp_splits = Vec::new();
@@ -674,18 +622,19 @@ impl Router {
             ways.insert(name.clone(), way);
             groups.push((name.clone(), group));
         }
+        optional::arm(&optionals, &ways);
         let doors = config
             .doors
             .iter()
             .enumerate()
-            .map(|(i, door)| RouterDoor::build(&format!("doors[{i}]"), door, &ways, usage.clone()))
+            .map(|(i, d)| RouterDoor::build(&format!("doors[{i}]"), d, &ways, usage.clone(), keep))
             .collect::<Result<Vec<_>>>()?;
         let guests = config
             .guests
             .iter()
             .enumerate()
             .map(|(i, g)| {
-                guest::RouterGuest::build(&format!("guests[{i}]"), g, &ways).map(Arc::new)
+                guest::RouterGuest::build(&format!("guests[{i}]"), g, &ways, keep).map(Arc::new)
             })
             .collect::<Result<Vec<_>>>()?;
         let (health, probed) = match &config.health {
@@ -706,9 +655,10 @@ impl Router {
             config.state_dir.clone(),
             health.as_ref().map(|(_, t)| t.interval),
         );
+        let control = Arc::new(control.with_optional(optionals));
         let live = Arc::new(live::Live::new(&doors));
         for (i, (g, c)) in guests.iter().zip(&config.guests).enumerate() {
-            let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests)?;
+            let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests, keep)?;
             live.guests.insert(g.clone(), spec);
         }
         Ok(Router {
@@ -722,48 +672,8 @@ impl Router {
             control,
             live,
             tcp_splits,
+            connects: config.probe.as_deref() != Some("off"),
         })
-    }
-
-    /// The choice of door `index` for `target`, with the rules of now and the
-    /// pick of the group (T-177). A pick counts as a flow of the member.
-    pub fn decide(&self, index: usize, target: &Target) -> Decision {
-        let door = &self.doors[index];
-        self.decide_with(&door.via, door.rules.as_deref(), target)
-    }
-
-    /// The choice of guest wire `index` for `target` (T-248): the same
-    /// function as a door.
-    pub fn decide_guest(&self, index: usize, target: &Target) -> Decision {
-        let guest = &self.guests[index];
-        self.decide_with(&guest.via, guest.rules.as_deref(), target)
-    }
-
-    fn decide_with(&self, via: &str, rules: Option<&RulesFile>, target: &Target) -> Decision {
-        let (rule, way) = match rules {
-            Some(rules) => match rules.rules().choose(target) {
-                Choice::Way { way, rule } => (rule, Some(self.name_of(way))),
-                Choice::Refuse { rule } => (rule, None),
-            },
-            None => (None, Some(via.to_string())),
-        };
-        let member = way.as_ref().and_then(|way| {
-            let (_, group) = self.groups.iter().find(|(g, _)| g == way)?;
-            match group.pick() {
-                Selection::One(m) => Some((m.name.clone(), m.health().name().to_string())),
-                Selection::None => None,
-            }
-        });
-        Decision { rule, way, member }
-    }
-
-    /// The name of `way` in the file: the way with the same dial.
-    fn name_of(&self, way: &Way) -> String {
-        let at = Arc::as_ptr(&way.dial) as *const ();
-        self.ways
-            .iter()
-            .find(|(_, w)| Arc::as_ptr(&w.dial) as *const () == at)
-            .map_or_else(|| way.label(), |(name, _)| name.clone())
     }
 }
 

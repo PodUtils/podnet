@@ -8,9 +8,10 @@
 //! `block`); `#` starts a comment.
 
 use std::collections::HashMap;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{bail, Context, Result};
 use podnet_core::network::{
@@ -34,19 +35,56 @@ pub fn parse_with(
     default: Option<Way>,
     allow_shadowed: bool,
 ) -> Result<Rules> {
-    let mut rules = Vec::new();
-    let mut lint = Vec::new();
+    rules_of(
+        read_lines(text, ways, allow_shadowed, &PodRule::parse)?,
+        default,
+    )
+}
+
+/// One rule of a rules file.
+pub struct Line {
+    pub rule: PodRule,
+    /// The way as the file writes it: a name, `reject` or `block`.
+    pub action: String,
+    /// The way of the router; `None` refuses the target.
+    pub way: Option<Way>,
+}
+
+/// The rules of `lines`, with the way `default` of a target that no rule
+/// matches.
+pub fn rules_of(lines: Vec<Line>, default: Option<Way>) -> Result<Rules> {
+    let rules = lines
+        .into_iter()
+        .map(|line| Rule {
+            matcher: Arc::new(line.rule),
+            way: line.way,
+        })
+        .collect();
+    Ok(Rules::new(rules, default)?)
+}
+
+/// Read each rule of `text`, with the lint of the shadowed rules
+/// ([`parse_with`]). `matcher` reads the part before `=`. An error starts
+/// with the line (`line 3: ...`).
+pub fn read_lines(
+    text: &str,
+    ways: &HashMap<String, Way>,
+    allow_shadowed: bool,
+    matcher: &dyn Fn(&str) -> Result<PodRule>,
+) -> Result<Vec<Line>> {
+    let mut lines = Vec::new();
+    let mut places = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
             continue;
         }
-        let (matcher, way) = line
+        let (rule, way) = line
             .rsplit_once('=')
             .with_context(|| format!("line {}: give MATCH=WAY", n + 1))?;
-        let matcher = PodRule::parse(matcher.trim()).with_context(|| format!("line {}", n + 1))?;
-        let way_text = way;
-        let way = match way.trim() {
+        let rule = matcher(rule.trim()).with_context(|| format!("line {}", n + 1))?;
+        let action = way.trim();
+        let way = match action {
             "reject" | "block" => None,
             name => match ways.get(name) {
                 Some(way) => Some(way.clone()),
@@ -56,42 +94,87 @@ pub fn parse_with(
                 ),
             },
         };
-        lint.push((
-            n + 1,
-            matcher.matcher().clone(),
-            podnet_netns::rules::shadow::action_key(way_text),
-            line.to_string(),
-        ));
-        rules.push(Rule {
-            matcher: Arc::new(matcher),
+        places.push((n + 1, line));
+        lines.push(Line {
+            rule,
+            action: action.to_string(),
             way,
         });
     }
-    let items: Vec<_> = lint
+    let items: Vec<_> = lines
         .iter()
-        .map(
-            |(n, matcher, action, spec)| podnet_netns::rules::shadow::LintItem {
-                matcher,
-                action: action.clone(),
-                place: format!("line {n}"),
-                spec: spec.clone(),
-            },
-        )
+        .zip(&places)
+        .map(|(line, (n, spec))| podnet_netns::rules::shadow::LintItem {
+            matcher: line.rule.matcher(),
+            action: podnet_netns::rules::shadow::action_key(&line.action),
+            place: format!("line {n}"),
+            spec: spec.to_string(),
+        })
         .collect();
     for warning in podnet_netns::rules::shadow::check(&items, allow_shadowed)? {
         tracing::warn!("{warning}");
     }
-    Ok(Rules::new(rules, default)?)
+    drop(items);
+    Ok(lines)
 }
 
-/// A rules file that is read again when its time of change moves. A file
+/// What tells one state of a file from another one. The time of change alone
+/// does not: a copy can keep it (`cp -p`), and two writes can have one tick
+/// of the clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    file: (u64, u64),
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl Stamp {
+    /// Longer than one tick of the clock of a file system.
+    const TICK: Duration = Duration::from_millis(50);
+
+    pub fn of(meta: &std::fs::Metadata) -> Stamp {
+        Stamp {
+            file: (meta.dev(), meta.ino()),
+            size: meta.size(),
+            modified: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+        }
+    }
+
+    /// True when the last change of the file is `age` or more ago. A change
+    /// in the future (the clock went back) is not.
+    pub fn older_than(&self, age: Duration) -> bool {
+        let at = Duration::new(
+            u64::try_from(self.changed.0).unwrap_or(0),
+            u32::try_from(self.changed.1).unwrap_or(0),
+        );
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .ok()
+            .and_then(|now| now.checked_sub(at))
+            .is_some_and(|gone| gone >= age)
+    }
+}
+
+/// The rules in force of a [`RulesFile`].
+struct Current {
+    stamp: Option<Stamp>,
+    /// The file was read less than a tick after its change: a second change
+    /// can have the same stamp, so the file is read one time more.
+    again: Option<std::time::Instant>,
+    rules: Arc<Rules>,
+    fault: Option<String>,
+}
+
+/// A rules file that is read again when it changes ([`Stamp`]). A file
 /// that cannot be read or parsed keeps the rules before it, with a warning.
 pub struct RulesFile {
     path: PathBuf,
     ways: HashMap<String, Way>,
     default: Option<Way>,
     allow_shadowed: bool,
-    current: Mutex<(Option<SystemTime>, Arc<Rules>)>,
+    current: Mutex<Current>,
 }
 
 impl RulesFile {
@@ -120,17 +203,36 @@ impl RulesFile {
             ways,
             default,
             allow_shadowed,
-            current: Mutex::new((stamp, Arc::new(rules))),
+            current: Mutex::new(Current {
+                stamp,
+                again: racy(stamp),
+                rules: Arc::new(rules),
+                fault: None,
+            }),
         })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Why the file as it is now is not in force, if it is not.
+    pub fn fault(&self) -> Option<String> {
+        self.rules();
+        self.lock().fault.clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Current> {
+        self.current.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The rules now: the file is read again when it changed.
     pub fn rules(&self) -> Arc<Rules> {
-        let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
-        let stamp = std::fs::metadata(&self.path)
-            .and_then(|m| m.modified())
-            .ok();
-        if stamp.is_some() && stamp != current.0 {
+        let mut current = self.lock();
+        let stamp = std::fs::metadata(&self.path).ok().map(|m| Stamp::of(&m));
+        let again = current.again.is_some_and(|at| at.elapsed() >= Stamp::TICK);
+        if stamp.is_some() && (stamp != current.stamp || again) {
+            let changed = stamp != current.stamp;
             match read(&self.path).and_then(|(stamp, text)| {
                 Ok((
                     stamp,
@@ -138,22 +240,43 @@ impl RulesFile {
                 ))
             }) {
                 Ok((stamp, rules)) => {
-                    tracing::info!(path = %self.path.display(), "the rules of the router changed");
-                    *current = (stamp, Arc::new(rules));
+                    if changed {
+                        tracing::info!(path = %self.path.display(), "the rules of the router changed");
+                    }
+                    *current = Current {
+                        stamp,
+                        again: if changed { racy(stamp) } else { None },
+                        rules: Arc::new(rules),
+                        fault: None,
+                    };
                 }
                 Err(e) => {
-                    tracing::warn!(path = %self.path.display(), "the rules keep their last form: {e:#}");
-                    current.0 = stamp;
+                    let fault = format!("{e:#}");
+                    if changed || current.fault.as_ref() != Some(&fault) {
+                        tracing::warn!(path = %self.path.display(), "the rules keep their last form: {fault}");
+                    }
+                    current.stamp = stamp;
+                    current.again = if changed { racy(stamp) } else { None };
+                    current.fault = Some(fault);
                 }
             }
         }
-        current.1.clone()
+        current.rules.clone()
     }
 }
 
-fn read(path: &Path) -> Result<(Option<SystemTime>, String)> {
+/// Now, when the change of `stamp` is less than a tick ago.
+fn racy(stamp: Option<Stamp>) -> Option<std::time::Instant> {
+    stamp
+        .filter(|s| !s.older_than(Stamp::TICK))
+        .map(|_| std::time::Instant::now())
+}
+
+/// The stamp and the text of `path`. The stamp is of the time before the
+/// read: a change during the read gives another stamp at the next look.
+fn read(path: &Path) -> Result<(Option<Stamp>, String)> {
+    let stamp = std::fs::metadata(path).ok().map(|m| Stamp::of(&m));
     let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let stamp = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     Ok((stamp, text))
 }
 

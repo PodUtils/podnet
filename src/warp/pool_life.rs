@@ -232,6 +232,19 @@ pub(super) async fn supervise<T: LaneStack>(weak: Weak<Inner<T>>) {
     }
 }
 
+impl<T: LaneStack> super::Pool<T> {
+    /// Number of lanes with an open session that no check condemned: `Ready`
+    /// ones, and `Suspect` ones that a check looks at now.
+    pub fn open_lanes(&self) -> usize {
+        let open = |s: &&super::Slot<T>| {
+            let rec = s.record();
+            matches!(rec.state, LaneState::Ready | LaneState::Suspect)
+                && rec.stack.as_ref().is_some_and(|s| !s.is_closed())
+        };
+        self.inner.slots.iter().filter(open).count()
+    }
+}
+
 impl<T: LaneStack> Inner<T> {
     pub(super) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)

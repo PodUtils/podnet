@@ -643,6 +643,10 @@ impl Network for SpecNetwork {
         })
     }
 
+    fn unsaved(&self, ctx: &Ctx) -> bool {
+        self.warp().is_some_and(|network| network.unsaved(ctx))
+    }
+
     fn renews(&self) -> bool {
         self.warp().is_some_and(|network| network.renews())
     }

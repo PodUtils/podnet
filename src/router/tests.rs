@@ -1,4 +1,5 @@
 use super::*;
+use crate::network::Selection;
 
 const GOOD: &str = "networks:\n  home: direct\n  other: direct\ngroups:\n  egress: home*2, other*1\nhealth:\n  target: 192.0.2.1:443\n  interval: 5\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: egress\n";
 

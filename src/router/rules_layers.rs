@@ -1,0 +1,466 @@
+//! The layers of the rules of a door or a guest, and the choice of a way.
+//! The first layer that has a rule for a target decides, in this order:
+//!
+//! 1. `user_rules`: the rules file of the user ([`super::user_rules`]);
+//! 2. `rules`: the rules file of the operator;
+//! 3. `tailscale`: the rules for a stock Tailscale in the guest;
+//! 4. `via`: the way of each other target.
+//!
+//! The lint of shadowed rules reads one file. A rule of a user that is before
+//! a rule of a later layer is intended.
+//!
+//! The rules of `tailscale: NETWORK`, with `dns: fake`:
+//!
+//! ```text
+//! domain:tailscale.com=NETWORK
+//! domain:.tailscale.com=NETWORK
+//! cidr:198.18.0.0/15=VIA
+//! cidr:0.0.0.0/0=NETWORK
+//! ```
+//!
+//! tailscaled calls the DERP servers and its peers by address. The fake-IP
+//! DNS gives each name an address of 198.18.0.0/15, so a name keeps its way,
+//! and only a real address goes over NETWORK.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::{Context as _, Result};
+use podnet_vnet::dialer::PodRule;
+use podnet_vnet::routes::RulesFile;
+use serde_json::{json, Value};
+use tokio::time::Instant;
+
+use super::user_rules::{InForce, Keep, UserRules};
+use super::Router;
+use crate::network::{
+    Balance, BoxFuture, Choice, Class, Connected, Datagrams, Dial, Failure, Rule, Rules, Selection,
+    Stage, Target, Way,
+};
+
+/// The names of the layers.
+pub const USER_RULES: &str = "user_rules";
+pub const RULES: &str = "rules";
+pub const TAILSCALE: &str = "tailscale";
+pub const VIA: &str = "via";
+
+/// The keys of a door or a guest that make its layers.
+pub struct Keys<'a> {
+    pub user_rules: Option<&'a Path>,
+    pub rules: Option<&'a Path>,
+    pub allow_shadowed: bool,
+    pub tailscale: Option<&'a str>,
+    pub via: &'a str,
+}
+
+/// The rules of `tailscale: NETWORK`.
+struct Tailscale {
+    network: String,
+    rules: Rules,
+}
+
+impl Tailscale {
+    fn new(network: &str, way: &Way, via: &Way) -> Result<Tailscale> {
+        let rules = [
+            ("domain:tailscale.com", way),
+            ("domain:.tailscale.com", way),
+            ("cidr:198.18.0.0/15", via),
+            ("cidr:0.0.0.0/0", way),
+        ]
+        .into_iter()
+        .map(|(spec, way)| {
+            Ok(Rule {
+                matcher: Arc::new(PodRule::parse(spec)?),
+                way: Some(way.clone()),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+        Ok(Tailscale {
+            network: network.to_string(),
+            rules: Rules::new(rules, None)?,
+        })
+    }
+}
+
+/// The layers of one door or guest.
+pub struct Layers {
+    user: Option<UserRules>,
+    /// The rules file of the operator, with the way of `via` as its default.
+    rules: Option<Arc<RulesFile>>,
+    tailscale: Option<Tailscale>,
+    via: String,
+    default: Way,
+}
+
+/// The layer that decided, its rule, and the way (`None`: refused).
+pub struct Pick {
+    pub layer: &'static str,
+    pub rule: Option<String>,
+    pub way: Option<Way>,
+}
+
+impl Layers {
+    /// The layers of `keys` over the `ways`. `what` names the door or the
+    /// guest in an error.
+    pub(super) fn build(
+        what: &str,
+        keys: &Keys,
+        ways: &HashMap<String, Way>,
+        keep: &Keep,
+    ) -> Result<Layers> {
+        let way = |key: &str, name: &str| {
+            ways.get(name).cloned().with_context(|| {
+                format!("{what}.{key}: {name:?} is not a network or a group of the router")
+            })
+        };
+        let default = way(VIA, keys.via)?;
+        let tailscale = match keys.tailscale {
+            Some(name) => Some(
+                Tailscale::new(name, &way(TAILSCALE, name)?, &default)
+                    .with_context(|| format!("{what}.tailscale"))?,
+            ),
+            None => None,
+        };
+        let rules = match keys.rules {
+            Some(path) => Some(Arc::new(
+                RulesFile::open_with(
+                    path,
+                    ways.clone(),
+                    Some(default.clone()),
+                    keys.allow_shadowed,
+                )
+                .with_context(|| format!("{what}.rules"))?,
+            )),
+            None => None,
+        };
+        let user = keys
+            .user_rules
+            .map(|path| UserRules::open(path, ways.clone(), keys.allow_shadowed, keep));
+        Ok(Layers {
+            user,
+            rules,
+            tailscale,
+            via: keys.via.to_string(),
+            default,
+        })
+    }
+
+    /// Only the way `default`, with the name `via`.
+    pub fn via(via: &str, default: Way) -> Layers {
+        Layers {
+            user: None,
+            rules: None,
+            tailscale: None,
+            via: via.to_string(),
+            default,
+        }
+    }
+
+    /// Take the ways that the router has now ([`UserRules::set_ways`]).
+    pub(super) fn set_ways(&self, ways: &HashMap<String, Way>) {
+        if let Some(user) = &self.user {
+            user.set_ways(ways);
+        }
+    }
+
+    /// The rules file of the operator.
+    pub fn rules(&self) -> Option<&Arc<RulesFile>> {
+        self.rules.as_ref()
+    }
+
+    /// The dial over the layers. With no user rules and no `tailscale`, it is
+    /// the rules file, or the way of `via`.
+    pub fn dial(self: &Arc<Self>) -> Arc<dyn Dial> {
+        match &self.rules {
+            _ if self.layered() => self.clone(),
+            Some(rules) => rules.clone(),
+            None => self.default.dial.clone(),
+        }
+    }
+
+    fn layered(&self) -> bool {
+        self.user.is_some() || self.tailscale.is_some()
+    }
+
+    /// The layer that decides for `target`: a TCP flow, or the datagrams of
+    /// a flow (no rule of a port matches them).
+    pub fn pick(&self, target: &Target, datagram: bool) -> Pick {
+        let user = self.user.as_ref().map(UserRules::rules);
+        let rules = self.rules.as_ref().map(|file| file.rules());
+        let layers = [
+            (USER_RULES, user.as_deref()),
+            (RULES, rules.as_deref()),
+            (TAILSCALE, self.tailscale.as_ref().map(|t| &t.rules)),
+        ];
+        for (layer, rules) in layers {
+            let choice = match (rules, datagram) {
+                (None, _) => continue,
+                (Some(rules), false) => rules.choose(target),
+                (Some(rules), true) => rules.choose_datagram(target),
+            };
+            // No rule: the default of the layer. The next layer decides.
+            match choice {
+                Choice::Way { way, rule } if rule.is_some() => {
+                    return Pick {
+                        layer,
+                        rule,
+                        way: Some(way.clone()),
+                    }
+                }
+                Choice::Refuse { rule } if rule.is_some() => {
+                    return Pick {
+                        layer,
+                        rule,
+                        way: None,
+                    }
+                }
+                _ => {}
+            }
+        }
+        Pick {
+            layer: VIA,
+            rule: None,
+            way: Some(self.default.clone()),
+        }
+    }
+
+    fn way_for(&self, target: &Target, datagram: bool) -> Result<Way, Failure> {
+        let pick = self.pick(target, datagram);
+        let rule = pick.rule.unwrap_or_default();
+        match pick.way {
+            Some(way) => {
+                tracing::debug!(%target, layer = pick.layer, rule, way = %way.label(), "a layer chose a way");
+                Ok(way)
+            }
+            None => Err(Failure::new(
+                Stage::Connect,
+                Class::Policy,
+                format!("the rule {rule} of {} refuses {target}", pick.layer),
+            )),
+        }
+    }
+
+    /// The user rules in force, if the door or the guest has the key.
+    pub fn user(&self) -> Option<(&Path, InForce)> {
+        self.user.as_ref().map(|u| (u.path(), u.in_force()))
+    }
+
+    /// True when a layer sends flows to the way `name`. A rules file that
+    /// is not in force yet counts too.
+    pub fn uses(&self, name: &str) -> bool {
+        let in_file = |path: &Path| {
+            std::fs::read_to_string(path).is_ok_and(|text| {
+                text.lines()
+                    .map(|l| l.split('#').next().unwrap_or(""))
+                    .filter_map(|l| l.rsplit_once('='))
+                    .any(|(_, way)| way.trim() == name)
+            })
+        };
+        self.via == name
+            || self.tailscale.as_ref().is_some_and(|t| t.network == name)
+            || self.rules.as_ref().is_some_and(|r| in_file(r.path()))
+            || self
+                .user
+                .as_ref()
+                .is_some_and(|u| u.in_force().ways.iter().any(|way| way == name))
+    }
+
+    /// The layers for the status document, in their order.
+    pub fn json(&self) -> Value {
+        let mut list = Vec::new();
+        if let Some((path, user)) = self.user() {
+            list.push(json!({
+                "layer": USER_RULES,
+                "path": path.display().to_string(),
+                "state": user.source.word(),
+                "rules": user.count,
+                "error": user.fault.as_ref().map(|f| f.reason.clone()),
+                "line": user.fault.as_ref().and_then(|f| f.line),
+            }));
+        }
+        if let Some(rules) = &self.rules {
+            list.push(json!({
+                "layer": RULES,
+                "path": rules.path().display().to_string(),
+                "error": rules.fault(),
+            }));
+        }
+        if let Some(tailscale) = &self.tailscale {
+            list.push(json!({"layer": TAILSCALE, "network": tailscale.network}));
+        }
+        list.push(json!({"layer": VIA, "network": self.via}));
+        list.into()
+    }
+
+    /// True when no copy of the user rules waits for the disk.
+    pub(super) fn saved(&self) -> bool {
+        self.user.as_ref().is_none_or(UserRules::saved)
+    }
+}
+
+/// The lines of the text status for the layers of a door or a guest of the
+/// status document: none when the rules file and `via` are the only layers.
+pub fn status_lines(layers: &Value) -> Vec<String> {
+    let layers = layers.as_array().map(Vec::as_slice).unwrap_or_default();
+    let new = |layer: &Value| layer["layer"] == USER_RULES || layer["layer"] == TAILSCALE;
+    if !layers.iter().any(new) {
+        return Vec::new();
+    }
+    let word = |value: &Value| value.as_str().unwrap_or("?").to_string();
+    layers
+        .iter()
+        .map(|layer| {
+            let mut line = word(&layer["layer"]);
+            for key in ["path", "network"] {
+                if layer[key].is_string() {
+                    line += &format!("  {}", word(&layer[key]));
+                }
+            }
+            if layer["state"].is_string() {
+                line += &format!("  {}  rules {}", word(&layer["state"]), layer["rules"]);
+            }
+            if layer["error"].is_string() {
+                line += &format!("  error: {}", word(&layer["error"]).replace('\n', " "));
+            }
+            line
+        })
+        .collect()
+}
+
+impl Dial for Layers {
+    fn label(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(user) = &self.user {
+            parts.push(format!("user rules of {}", user.path().display()));
+        }
+        if let Some(rules) = &self.rules {
+            parts.push(rules.label());
+        }
+        if let Some(tailscale) = &self.tailscale {
+            parts.push(format!("tailscale over {}", tailscale.network));
+        }
+        parts.push(self.default.label());
+        parts.join(", ")
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let way = self.way_for(target, false)?;
+            way.dial.dial(target, deadline).await
+        })
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let way = self.way_for(target, false)?;
+            way.dial.dial_http(target, deadline).await
+        })
+    }
+
+    /// True: a rule of a name matches only a name.
+    fn names_inside(&self) -> bool {
+        true
+    }
+
+    /// The answer of `via`: a socket with no target takes it.
+    fn carries_udp(&self) -> bool {
+        self.default.dial.carries_udp()
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        self.default.dial.datagrams()
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+        Box::pin(async move {
+            let way = self.way_for(target, true)?;
+            way.dial.datagrams_to(target).await
+        })
+    }
+}
+
+/// The choice of a door for one target (T-177): the layer, the rule, the way
+/// and the member of a group. The router dials with the same choice.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Decision {
+    /// The layer that decided ([`Pick`]).
+    pub layer: &'static str,
+    /// The label of the rule that matched; `None` for the default (`via`).
+    pub rule: Option<String>,
+    /// The network or the group; `None` when the rules refuse the target.
+    pub way: Option<String>,
+    /// The member that the pick of the group gives, and its health; `None`
+    /// for a network, or when no member of the group takes flows.
+    pub member: Option<(String, String)>,
+}
+
+impl Decision {
+    /// True when a flow to the target can go: a network, or a member that
+    /// takes flows.
+    pub fn passes(&self, groups: &[(String, Arc<Balance>)]) -> bool {
+        match &self.way {
+            None => false,
+            Some(way) => !groups.iter().any(|(g, _)| g == way) || self.member.is_some(),
+        }
+    }
+}
+
+impl Router {
+    /// The choice of door `index` for `target`, with the rules of now and the
+    /// pick of the group (T-177). A pick counts as a flow of the member.
+    pub fn decide(&self, index: usize, target: &Target) -> Decision {
+        self.decide_with(&self.doors[index].layers, target)
+    }
+
+    /// The choice of guest wire `index` for `target` (T-248): the same
+    /// function as a door.
+    pub fn decide_guest(&self, index: usize, target: &Target) -> Decision {
+        self.decide_with(&self.guests[index].layers, target)
+    }
+
+    fn decide_with(&self, layers: &Layers, target: &Target) -> Decision {
+        let pick = layers.pick(target, false);
+        let way = pick.way.as_ref().map(|way| match pick.layer {
+            VIA => layers.via.clone(),
+            _ => self.name_of(way),
+        });
+        let member = way.as_ref().and_then(|way| {
+            let (_, group) = self.groups.iter().find(|(g, _)| g == way)?;
+            match group.pick() {
+                Selection::One(m) => Some((m.name.clone(), m.health().name().to_string())),
+                Selection::None => None,
+            }
+        });
+        Decision {
+            layer: pick.layer,
+            rule: pick.rule,
+            way,
+            member,
+        }
+    }
+
+    /// The name of `way` in the file: the way with the same dial.
+    fn name_of(&self, way: &Way) -> String {
+        let at = Arc::as_ptr(&way.dial) as *const ();
+        self.ways
+            .iter()
+            .find(|(_, w)| Arc::as_ptr(&w.dial) as *const () == at)
+            .map_or_else(|| way.label(), |(name, _)| name.clone())
+    }
+}
+
+#[cfg(test)]
+#[path = "rules_layers_tests.rs"]
+mod tests;

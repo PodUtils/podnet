@@ -304,9 +304,11 @@ pub async fn serve_on(
         mtu: file.mtu,
         tcp_buffer: None,
         via: way.dial.label(),
-        rules: None,
         dial: way.dial.clone(),
-        default: way,
+        layers: Arc::new(crate::router::rules_layers::Layers::via(
+            &way.dial.label(),
+            way,
+        )),
         stats: Arc::new(GuestStats::default()),
         shares: Shares::new(
             Arc::new(PeerGroups {

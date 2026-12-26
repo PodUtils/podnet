@@ -9,7 +9,9 @@
 //!   - wire: unix:/run/g.sock    # unix:/PATH (SOCK_SEQPACKET), tun:NAME or veth:NAME
 //!     net: 10.66.0.0/24         # the guest net; the router is its first host
 //!     via: egress               # a network or a group of the file
+//!     user_rules: /home/u/net.rules  # optional: the rules of the user, before `rules`
 //!     rules: /etc/r.rules       # optional: rules that go before `via`
+//!     tailscale: warp           # optional: a network or a group for Tailscale in the guest
 //!     allow_shadowed_rules: false
 //!     mtu: 1500                 # optional (576 to 9000)
 //! ```
@@ -27,16 +29,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
-use podnet_vnet::routes::RulesFile;
+use anyhow::{bail, Result};
 use serde::Deserialize;
 
-use crate::network::{Choice, Class, Dial, Failure, Stage, Target, Way};
+use super::rules_layers::{self, Layers};
+use super::user_rules::Keep;
+use crate::network::{Class, Dial, Failure, Stage, Target, Way};
 
 pub mod guard;
 pub mod hot;
 pub mod icmp;
 pub mod life;
+pub mod names;
 pub mod policy;
 pub mod publish;
 pub mod pump;
@@ -55,7 +59,7 @@ mod hot_tests;
 #[cfg(test)]
 mod icmp_tests;
 #[cfg(test)]
-mod kit;
+pub(in crate::router) mod kit;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
@@ -125,6 +129,14 @@ pub struct GuestConfig {
     /// A rules file: its rules go first; `via` is the default.
     #[serde(default)]
     pub rules: Option<PathBuf>,
+    /// A rules file of the user of the guest: its rules go before `rules`.
+    /// No content of it ends the start ([`super::user_rules`]).
+    #[serde(default)]
+    pub user_rules: Option<PathBuf>,
+    /// A network or a group of the file for a stock Tailscale in the guest
+    /// ([`super::rules_layers`]): needs `dns: fake`.
+    #[serde(default)]
+    pub tailscale: Option<String>,
     /// Load a rules file in which an earlier rule shadows a later `reject`.
     #[serde(default)]
     pub allow_shadowed_rules: bool,
@@ -212,7 +224,10 @@ impl GuestConfig {
                 bail!("{what}.tcp_buffer: give 16384 to 16777216");
             }
         }
-        policy::Keys::parse(what, self)?;
+        let keys = policy::Keys::parse(what, self)?;
+        if self.tailscale.is_some() && !keys.fake_dns() {
+            bail!("{what}.tailscale: it needs dns: fake (else each name of the guest is an address, and all goes over that network)");
+        }
         Ok((wire, net))
     }
 }
@@ -229,6 +244,9 @@ pub fn check_file(guests: &[GuestConfig], is_way: impl Fn(&str) -> bool) -> Resu
                 "{what}.via: {:?} is not a network or a group of the file",
                 guest.via
             );
+        }
+        if let Some(name) = guest.tailscale.as_ref().filter(|name| !is_way(name)) {
+            bail!("{what}.tailscale: {name:?} is not a network or a group of the file");
         }
         let (wire, _) = guest.check(&what)?;
         if !wires.insert(wire.to_string()) {
@@ -485,12 +503,10 @@ pub struct RouterGuest {
     pub tcp_buffer: Option<usize>,
     /// The network or the group of `via`.
     pub via: String,
-    /// The rules file, if any.
-    pub rules: Option<Arc<RulesFile>>,
-    /// The dial of TCP: the rules, or the way of `via`.
+    /// The rules, by their layers, and the way of `via` after them.
+    pub layers: Arc<Layers>,
+    /// The dial of TCP over the layers.
     pub dial: Arc<dyn Dial>,
-    /// The way of a target that no rule matches.
-    pub default: Way,
     pub stats: Arc<GuestStats>,
     /// The limits of the flows, and the flows of each group of sources.
     pub shares: Arc<Shares>,
@@ -514,6 +530,7 @@ impl RouterGuest {
         what: &str,
         config: &GuestConfig,
         ways: &std::collections::HashMap<String, Way>,
+        keep: &Keep,
     ) -> Result<RouterGuest> {
         let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
@@ -526,31 +543,15 @@ impl RouterGuest {
             1,
         )
         .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
-        let default = ways
-            .get(&config.via)
-            .with_context(|| {
-                format!(
-                    "{what}.via: {:?} is not a network or a group of the router",
-                    config.via
-                )
-            })?
-            .clone();
-        let rules = match &config.rules {
-            Some(path) => Some(Arc::new(
-                RulesFile::open_with(
-                    path,
-                    ways.clone(),
-                    Some(default.clone()),
-                    config.allow_shadowed_rules,
-                )
-                .with_context(|| format!("{what}.rules"))?,
-            )),
-            None => None,
+        let keys = rules_layers::Keys {
+            user_rules: config.user_rules.as_deref(),
+            rules: config.rules.as_deref(),
+            allow_shadowed: config.allow_shadowed_rules,
+            tailscale: config.tailscale.as_deref(),
+            via: &config.via,
         };
-        let dial: Arc<dyn Dial> = match &rules {
-            Some(rules) => rules.clone(),
-            None => default.dial.clone(),
-        };
+        let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
+        let dial = layers.dial();
         let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
         if let Some(requested) = config.tcp_buffer.filter(|n| *n < tcp_buffer) {
             tracing::warn!(
@@ -564,9 +565,8 @@ impl RouterGuest {
             mtu,
             tcp_buffer: config.tcp_buffer.map(|_| tcp_buffer),
             via: config.via.clone(),
-            rules,
+            layers,
             dial,
-            default,
             stats: Arc::new(GuestStats::default()),
             shares: Shares::new(Arc::new(share::BySource), limits),
             resolve: std::sync::OnceLock::new(),
@@ -605,21 +605,17 @@ impl RouterGuest {
     /// The way for the datagrams of `target`: the rule that matches, else
     /// `via`. A rule that rejects the target is an error.
     pub fn way_for(&self, target: &Target) -> Result<Way, Failure> {
-        let Some(rules) = &self.rules else {
-            return Ok(self.default.clone());
-        };
-        let rules = rules.rules();
-        match rules.choose_datagram(target) {
-            Choice::Way { way, .. } => Ok(way.clone()),
-            Choice::Refuse { rule } => Err(Failure::new(
+        let pick = self.layers.pick(target, true);
+        pick.way.ok_or_else(|| {
+            Failure::new(
                 Stage::Connect,
                 Class::Policy,
                 format!(
                     "{target} is refused by {}",
-                    rule.as_deref().unwrap_or("the rules")
+                    pick.rule.as_deref().unwrap_or("the rules")
                 ),
-            )),
-        }
+            )
+        })
     }
 
     /// The label of the way, for a log line.
@@ -634,6 +630,7 @@ impl RouterGuest {
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
             "via": self.label(),
+            "layers": self.layers.json(),
             "publish": self
                 .publish
                 .iter()

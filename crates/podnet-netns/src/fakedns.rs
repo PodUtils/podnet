@@ -13,6 +13,27 @@ pub fn in_pool(ip: Ipv4Addr) -> bool {
     u32::from(ip).wrapping_sub(FAKE_IP_BASE) < FAKE_IP_COUNT
 }
 
+/// The number of the addresses of the pool.
+pub const POOL: u32 = FAKE_IP_COUNT;
+
+/// The place of `ip` in the pool, from 0.
+pub fn index_of(ip: Ipv4Addr) -> Option<u32> {
+    in_pool(ip).then(|| u32::from(ip).wrapping_sub(FAKE_IP_BASE))
+}
+
+/// The address at the place `index` of the pool.
+pub fn address_at(index: u32) -> Option<Ipv4Addr> {
+    (index < FAKE_IP_COUNT).then(|| Ipv4Addr::from(FAKE_IP_BASE + index))
+}
+
+/// The owner of a table that outlives the process: it chooses the address
+/// of each new name ([`FakeDns::kept`]).
+pub trait Allot: Send {
+    /// The address of the new name `name`. `used` is true for an address
+    /// that has a name. `None`: no address is left.
+    fn allot(&mut self, name: &str, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr>;
+}
+
 pub struct FakeDns {
     pub(crate) by_ip: HashMap<Ipv4Addr, String>,
     pub(crate) by_name: HashMap<String, Ipv4Addr>,
@@ -23,6 +44,8 @@ pub struct FakeDns {
     /// The table that the pods of a session share (T-110): one line
     /// `ADDRESS NAME` for each fake address, under `flock`.
     pub(crate) shared: Option<std::path::PathBuf>,
+    /// The owner of the addresses of a kept table; `None` takes the next one.
+    allot: Option<Box<dyn Allot>>,
 }
 
 impl FakeDns {
@@ -80,7 +103,26 @@ impl FakeDns {
             next: 0,
             v6: false,
             shared: None,
+            allot: None,
         }
+    }
+
+    /// A table with `names`, whose new addresses come from `allot`. The
+    /// first name of an address and the first address of a name stay.
+    pub fn kept(
+        names: impl IntoIterator<Item = (Ipv4Addr, String)>,
+        allot: Box<dyn Allot>,
+    ) -> Self {
+        let mut dns = Self::new();
+        for (ip, name) in names {
+            let name = crate::dns::normalize(&name);
+            if in_pool(ip) && !dns.by_ip.contains_key(&ip) && !dns.by_name.contains_key(&name) {
+                dns.by_name.insert(name.clone(), ip);
+                dns.by_ip.insert(ip, name);
+            }
+        }
+        dns.allot = Some(allot);
+        dns
     }
 
     /// Read the shared table under its lock, and give the open file (still
@@ -165,6 +207,13 @@ impl FakeDns {
         let mut shared = self.sync();
         if let Some(ip) = self.by_name.get(&name) {
             return Some(*ip);
+        }
+        if let Some(allot) = self.allot.as_mut() {
+            let by_ip = &self.by_ip;
+            let ip = allot.allot(&name, &|ip| by_ip.contains_key(&ip))?;
+            self.by_name.insert(name.clone(), ip);
+            self.by_ip.insert(ip, name);
+            return Some(ip);
         }
         if self.next >= FAKE_IP_COUNT {
             return None;

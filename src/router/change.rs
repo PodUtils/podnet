@@ -61,7 +61,8 @@ impl Router {
             ));
         }
         let usage = super::door_limit::usage_file(self.control.state_dir());
-        let door = RouterDoor::build("door", &config, &self.ways_now(), usage)
+        let keep = super::user_rules::Keep::new(self.control.state_dir());
+        let door = RouterDoor::build("door", &config, &self.ways_now(), usage, &keep)
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         if self.live.has_door(&door.listen.to_string()) {
             return Err(Answer::new(
@@ -170,6 +171,7 @@ impl Router {
             },
         );
         self.control.add_network(name, spec, swap, link).await;
+        self.live.set_ways(&self.ways_now());
         eprintln!("podnet: route  add-network {name}");
         Ok(())
     }
@@ -194,7 +196,16 @@ impl Router {
         if let Some(user) = self.live.user_of(name) {
             return Err(Answer::new(409, format!("{name}: {user} uses it")));
         }
+        if let Some(user) = self.control.falls_back_to(name) {
+            return Err(Answer::new(
+                409,
+                format!("{name}: it is the fallback of the network {user}"),
+            ));
+        }
         self.live.drop_net(name);
+        // The try of an optional network that runs ends first.
+        self.live.end_job(name).await;
+        self.live.set_ways(&self.ways_now());
         self.control.remove_network(name).await;
         eprintln!("podnet: route  remove-network {name}");
         Ok(())

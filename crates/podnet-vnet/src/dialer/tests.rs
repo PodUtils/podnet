@@ -483,3 +483,44 @@ fn router_shadowed_reject_is_an_error() {
     let warn = "domain:.example.com=reject\ndomain:a.example.com=warp\n";
     assert!(crate::routes::parse(warn, &ways, None).is_ok());
 }
+
+/// A change of a rules file that keeps its time of change and its size
+/// counts: a file that is written in place, and a file that replaces it. A
+/// bad file keeps the rules before it and gives its fault.
+#[test]
+fn a_rules_file_with_the_same_time_is_read_again() {
+    use std::collections::HashMap;
+
+    use podnet_core::network::{Choice, Way};
+
+    let way = Way::destination(Arc::new(
+        UpstreamChain::parse(&["socks5://127.0.0.1:1"]).unwrap(),
+    ));
+    let ways = HashMap::from([("warp".to_string(), way)]);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rules");
+    std::fs::write(&path, "domain:a.test=warp\n").unwrap();
+    let time = std::fs::metadata(&path).unwrap().modified().unwrap();
+    let rules = crate::routes::RulesFile::open(&path, ways, None).unwrap();
+    let has = |host: &str| {
+        let target = Target::new(host, 1);
+        matches!(rules.rules().choose(&target), Choice::Way { .. })
+    };
+    let write = |path: &Path, text: &str| {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        std::fs::write(path, text).unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    assert!(has("a.test"));
+    write(&path, "domain:b.test=warp\n");
+    assert!(has("b.test") && !has("a.test"), "in place");
+    let new = dir.path().join("new");
+    write(&new, "domain:c.test=warp\n");
+    std::fs::rename(&new, &path).unwrap();
+    assert!(has("c.test") && !has("b.test"), "replaced");
+    assert_eq!(rules.fault(), None);
+    write(&path, "domain:d.test=none\n");
+    assert!(has("c.test") && !has("d.test"), "a bad file");
+    assert!(rules.fault().unwrap().starts_with("line 1"));
+}

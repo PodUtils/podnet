@@ -22,9 +22,11 @@
 //!   counted (`udp_oversize`). With the feature `ipv4-fragmentation` of
 //!   `pod-netstack` (`Cargo.toml`) the limit is 65507 bytes.
 //! * A flow ends after [`IDLE`] with no datagram, and when its way takes no
-//!   datagram in [`SEND_LIMIT`] (the datagram is counted in `dropped`). A
-//!   flow whose way fails or refuses keeps its place for [`FAIL_HOLD`] and
-//!   drops (and counts) its datagrams. A flow that the policy or a rule
+//!   datagram in [`SEND_LIMIT`] (the datagram is counted in `dropped`). It
+//!   ends at once when its socket is lost: the next datagram of the guest
+//!   opens a new flow, on the way that the rules choose then. A flow whose
+//!   way fails or refuses keeps its place for [`FAIL_HOLD`] and drops (and
+//!   counts) its datagrams. A flow that the policy or a rule
 //!   refuses, or whose way carries no UDP, is refused at its first
 //!   datagram, with an ICMP error ([`super::icmp`]).
 //! * One [`State`] holds the UDP work of one peer of the wire: its ports,
@@ -574,7 +576,7 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
             // A flow counts when its socket opens: a refused flow is none.
             stats.add(&stats.udp_flows);
             let last = Arc::new(AtomicU64::new(ctx.now_ms()));
-            let _down = Abort(tokio::spawn(answers(
+            let mut down = Abort(tokio::spawn(answers(
                 ctx.clone(),
                 socket.clone(),
                 (guest, dst),
@@ -582,7 +584,15 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
                 last.clone(),
             )));
             loop {
-                match tokio::time::timeout(IDLE, inbox.recv()).await {
+                let got = tokio::select! {
+                    biased;
+                    // The answers end when the socket is lost (its network
+                    // went down): the next datagram opens a new flow, on the
+                    // way of now.
+                    _ = &mut down.0 => break,
+                    got = tokio::time::timeout(IDLE, inbox.recv()) => got,
+                };
+                match got {
                     Ok(Some(_)) if !ctx.live() => break,
                     Ok(Some(data)) => {
                         last.store(ctx.now_ms(), Ordering::Relaxed);

@@ -33,6 +33,7 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use tokio::time::Instant;
 
+use super::optional::{Optional, Optionals};
 use super::Router;
 use crate::network::{Ctx, Failure, Link, Network, Swap};
 
@@ -88,6 +89,8 @@ pub struct ControlState {
     /// The state that the link of each network gave at its start (the
     /// login state of a tailnet daemon), for the status document.
     observed: Mutex<HashMap<String, String>>,
+    /// The networks that can fail.
+    optional: Mutex<Optionals>,
     busy: tokio::sync::Mutex<()>,
     last_rotate: Mutex<HashMap<String, Instant>>,
     last_renew: Mutex<HashMap<String, Instant>>,
@@ -119,6 +122,7 @@ impl ControlState {
             state_dir,
             links: Default::default(),
             observed: Default::default(),
+            optional: Default::default(),
             busy: Default::default(),
             last_rotate: Default::default(),
             last_renew: Default::default(),
@@ -129,6 +133,35 @@ impl ControlState {
             connector: Mutex::new(registry()),
             interval: AtomicU64::new(interval.map_or(0, |d| d.as_secs())),
             wake: Default::default(),
+        }
+    }
+
+    /// The state with the optional networks of the file.
+    pub(super) fn with_optional(self, optional: Optionals) -> ControlState {
+        *lock(&self.optional) = optional;
+        self
+    }
+
+    /// The optional network `name`; `None` for each other network.
+    pub fn optional(&self, name: &str) -> Option<Arc<Optional>> {
+        lock(&self.optional).get(name).cloned()
+    }
+
+    /// An optional network whose fallback is `name`.
+    pub(super) fn falls_back_to(&self, name: &str) -> Option<String> {
+        let optional = lock(&self.optional);
+        let user = optional.values().find(|o| o.fallback == name);
+        user.map(|o| o.name.clone())
+    }
+
+    /// End `old` after the drain time.
+    fn drain_link(&self, old: Option<Link>) {
+        if let Some(old) = old {
+            let drain = *lock(&self.drain);
+            tokio::spawn(async move {
+                tokio::time::sleep(drain).await;
+                old.close().await;
+            });
         }
     }
 
@@ -175,14 +208,9 @@ impl ControlState {
         lock(&self.last_renew).remove(name);
         lock(&self.kinds).remove(name);
         lock(&self.observed).remove(name);
+        lock(&self.optional).remove(name);
         let old = self.links.lock().await.remove(name);
-        if let Some(old) = old {
-            let drain = *lock(&self.drain);
-            tokio::spawn(async move {
-                tokio::time::sleep(drain).await;
-                old.close().await;
-            });
-        }
+        self.drain_link(old);
     }
 
     /// The name and the spec of each network now.
@@ -251,7 +279,13 @@ impl ControlState {
     /// Renew the network `name` because its health asks for it: a new link,
     /// with the same state directory (make before break). The false answer:
     /// the network was renewed less than the gap ago, so nothing was done.
+    ///
+    /// The task of an optional network does its own checks and makes its own
+    /// links: nothing is done for it here.
     pub(super) async fn renew_for_health(&self, name: &str) -> Result<bool, Answer> {
+        if self.optional(name).is_some() {
+            return Ok(false);
+        }
         {
             let gap = *lock(&self.renew_gap);
             let mut last = lock(&self.last_renew);
@@ -273,72 +307,6 @@ impl ControlState {
     /// Set the time that an old link lives after a swap.
     pub fn set_drain(&self, drain: Duration) {
         *self.drain.lock().unwrap_or_else(|e| e.into_inner()) = drain;
-    }
-
-    /// Make a new link of the network `name` and give it to the new flows
-    /// (make before break). The old link ends after the drain time. With
-    /// `rotate`, the network makes a new identity; it keeps its state
-    /// directory either way. Rotations of one network keep a gap, and each
-    /// attempt is logged.
-    async fn renew(&self, name: &str, rotate: bool) -> Result<(), Answer> {
-        let swap = lock(&self.swaps)
-            .get(name)
-            .cloned()
-            .ok_or_else(|| Answer::new(404, format!("{name:?} is not a network of the file")))?;
-        let _one_at_a_time = self.busy.lock().await;
-        if rotate {
-            let gap = *self.rotate_gap.lock().unwrap_or_else(|e| e.into_inner());
-            let mut last = self.last_rotate.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(wait) = last
-                .get(name)
-                .and_then(|at| gap.checked_sub(at.elapsed()))
-                .filter(|w| !w.is_zero())
-            {
-                return Err(Answer::new(
-                    429,
-                    format!(
-                        "{name}: rotated lately; try again in {} s",
-                        wait.as_secs() + 1
-                    ),
-                ));
-            }
-            last.insert(name.to_string(), Instant::now());
-        }
-        let ctx = self.ctx_of(name)?;
-        let connector = self
-            .connector
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        let spec = lock(&self.specs).get(name).cloned().unwrap_or_default();
-        let network =
-            connector(&spec).map_err(|e| Answer::new(502, format!("{name}: {}", e.text())))?;
-        let up = if rotate {
-            network.rotate(&ctx).await
-        } else {
-            network.up(&ctx).await
-        };
-        let mut link = up.map_err(|e| Answer::new(502, format!("{name}: {e:#}")))?;
-        let Some(way) = link.way.take() else {
-            link.close().await;
-            return Err(Answer::new(
-                502,
-                format!("{name}: the network gives no way out"),
-            ));
-        };
-        swap.replace(way.dial);
-        self.observe(name, &link);
-        let old = self.links.lock().await.insert(name.to_string(), link);
-        let what = if rotate { "rotate" } else { "reconnect" };
-        eprintln!("podnet: route  {what} {name}");
-        if let Some(old) = old {
-            let drain = *self.drain.lock().unwrap_or_else(|e| e.into_inner());
-            tokio::spawn(async move {
-                tokio::time::sleep(drain).await;
-                old.close().await;
-            });
-        }
-        Ok(())
     }
 
     /// Set the seconds between two probes.
@@ -514,6 +482,7 @@ impl Router {
         // A verb that changes the router runs only between the commit of
         // its start and its stop; its stop waits for it (E21).
         let _ticket = self.live.enter()?;
+        let mut note = None;
         match route {
             "/route/select" => {
                 let group = string_of(&body, "group")?;
@@ -534,15 +503,10 @@ impl Router {
                     .map_err(|e| Answer::new(404, e.text().to_string()))?;
                 eprintln!("podnet: route  select {group} {}", member.unwrap_or("auto"));
             }
-            "/route/rotate" => {
-                self.control
-                    .renew(&string_of(&body, "member")?, true)
-                    .await?
-            }
-            "/route/reconnect" => {
-                self.control
-                    .renew(&string_of(&body, "member")?, false)
-                    .await?
+            "/route/rotate" | "/route/reconnect" => {
+                let member = string_of(&body, "member")?;
+                let rotate = route == "/route/rotate";
+                note = self.control.renew(&member, rotate).await?;
             }
             "/route/add-door" => self.add_door(body).await?,
             "/route/remove-door" => self.remove_door(&string_of(&body, "listen")?).await?,
@@ -562,7 +526,11 @@ impl Router {
         }
         // The ready file follows each change.
         self.live.changed().notify_one();
-        Ok(self.status())
+        let mut status = self.status();
+        if let Some(note) = note {
+            status["note"] = note.into();
+        }
+        Ok(status)
     }
 }
 
@@ -679,6 +647,8 @@ async fn exchange(
     let line = format!("{} {}", answer.status, answer.reason);
     Ok((answer.status, line, answer.body))
 }
+
+mod renew;
 
 #[cfg(test)]
 mod tests;

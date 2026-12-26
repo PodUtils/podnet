@@ -1,0 +1,132 @@
+//! The output of `podnet route --check` and `--check --to`: the layers of the
+//! rules of each door and each guest, and the choice for one target.
+
+use anyhow::Result;
+use podnet::exit::{Fault, ResultExt};
+
+/// Each door and each guest of the file, with the layers of its rules.
+fn layers_of(
+    router: &podnet::router::Router,
+) -> Vec<(String, &podnet::router::rules_layers::Layers)> {
+    let doors = router.doors.iter().enumerate();
+    let guests = router.guests.iter().enumerate();
+    doors
+        .map(|(i, d)| (format!("door {i}"), &*d.layers))
+        .chain(guests.map(|(i, g)| (format!("guest {i}"), &*g.layers)))
+        .collect()
+}
+
+/// `route --check`: the layers of each door and guest that has user rules or
+/// the rules of Tailscale, in the order in which they decide.
+pub(super) fn print_layers(router: &podnet::router::Router) {
+    for (what, layers) in layers_of(router) {
+        for (n, line) in podnet::router::rules_layers::status_lines(&layers.json())
+            .iter()
+            .enumerate()
+        {
+            println!("podnet: route  {what}: layer {}: {line}", n + 1);
+        }
+    }
+}
+
+/// `route --check --to`: a warning for each file of user rules that is not in
+/// force. The start does not fail for it.
+pub(super) fn print_faults(router: &podnet::router::Router) {
+    for (what, layers) in layers_of(router) {
+        if let Some((path, user)) = layers.user() {
+            if let Some(fault) = &user.fault {
+                eprintln!(
+                    "podnet: route  {what}: warning: user_rules {}: {} (in force: {})",
+                    path.display(),
+                    fault.reason,
+                    user.source.word()
+                );
+            }
+        }
+    }
+}
+
+/// The positions of the doors or the guests to print: `only`, or each one.
+fn positions(flag: &str, count: usize, only: Option<usize>) -> Result<Vec<usize>> {
+    match only {
+        Some(i) if i >= count => Err(anyhow::anyhow!(
+            "--{flag} {i}: the file has {count} {flag}s (counted from 0)"
+        ))
+        .fault(Fault::Usage),
+        Some(i) => Ok(vec![i]),
+        None => Ok((0..count).collect()),
+    }
+}
+
+/// `route --check --to HOST:PORT` (T-177): the choice of each door and each
+/// guest, with the same function as the router and no dial.
+pub(super) fn check_target(
+    router: &podnet::router::Router,
+    to: &str,
+    door: Option<usize>,
+    guest: Option<usize>,
+) -> Result<()> {
+    let target: podnet::network::Target = to
+        .parse()
+        .map_err(|_| anyhow::anyhow!("--to {to:?}: give HOST:PORT"))
+        .fault(Fault::Usage)?;
+    let doors = match guest {
+        Some(_) => Vec::new(),
+        None => positions("door", router.doors.len(), door)?,
+    };
+    let guests = match door {
+        Some(_) => Vec::new(),
+        None => positions("guest", router.guests.len(), guest)?,
+    };
+    let row = |i: usize, listen: &dyn std::fmt::Display, d: &podnet::router::Decision| {
+        let (member, health) = d
+            .member
+            .clone()
+            .unwrap_or_else(|| ("-".to_string(), "-".to_string()));
+        println!(
+            "{i}\t{listen}\t{}\t{}\t{member}\t{health}\t{}",
+            d.rule.as_deref().unwrap_or("default"),
+            d.way.as_deref().unwrap_or("reject"),
+            d.layer
+        );
+        // A note on stderr: the table on stdout keeps its columns.
+        let carrier = d.member.as_ref().map(|(m, _)| m.as_str());
+        let carrier = carrier.or(d.way.as_deref()).unwrap_or_default();
+        if let Some(optional) = router.control.optional(carrier) {
+            eprintln!(
+                "podnet: route  {listen}: the network {carrier} is optional; its fallback is {}",
+                optional.fallback
+            );
+        }
+    };
+    let mut refused = Vec::new();
+    if guest.is_none() {
+        println!("door\tlisten\trule\tway\tmember\thealth\tlayer");
+    }
+    for i in doors {
+        let decision = router.decide(i, &target);
+        row(i, &router.doors[i].listen, &decision);
+        if !decision.passes(&router.groups) {
+            refused.push(i.to_string());
+        }
+    }
+    if !guests.is_empty() {
+        println!("guest\twire\trule\tway\tmember\thealth\tlayer");
+    }
+    for i in guests {
+        let decision = router.decide_guest(i, &target);
+        row(i, &router.guests[i].wire, &decision);
+        // The exit code is of the doors, and of the guest of --guest.
+        if guest.is_some() && !decision.passes(&router.groups) {
+            return Err(anyhow::anyhow!("the guest {i} refuses {target}"));
+        }
+    }
+    match refused.as_slice() {
+        [] => Ok(()),
+        [one] => Err(anyhow::anyhow!("the door {one} refuses {target}")),
+        many => Err(anyhow::anyhow!(
+            "the doors {} refuse {target}",
+            many.join(", ")
+        )),
+    }
+}

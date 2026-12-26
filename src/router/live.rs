@@ -4,7 +4,6 @@
 //! [`super::change`].
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -27,8 +26,8 @@ pub struct Entry {
     pub label: String,
     /// The network or the group of `via`.
     pub via: String,
-    /// The rules file of the door, if any.
-    pub rules: Option<PathBuf>,
+    /// The layers of the rules of the door.
+    pub layers: Arc<super::rules_layers::Layers>,
     pub stats: Arc<DoorStats>,
     pub(super) tasks: Vec<JoinHandle<()>>,
     /// The UDP socket of its DNS door: its flows hold it too.
@@ -145,6 +144,8 @@ pub struct Live {
     gone: Mutex<HashSet<String>>,
     /// The guest wires that run (T-633).
     pub(super) guests: super::guest::hot::Guests,
+    /// The tasks of the optional networks, by name.
+    jobs: Mutex<HashMap<String, JoinHandle<()>>>,
     failed: Arc<Failed>,
     gate: Arc<GateCell>,
     commit: Commit,
@@ -163,6 +164,7 @@ impl Live {
             nets: Default::default(),
             gone: Default::default(),
             guests: Default::default(),
+            jobs: Default::default(),
             failed: Default::default(),
             commit: Commit::default(),
             gate: Arc::new(GateCell {
@@ -191,7 +193,7 @@ impl Live {
             listen: d.listen.to_string(),
             label: d.label.clone(),
             via: d.via.clone(),
-            rules: d.rules_path.clone(),
+            layers: d.layers.clone(),
             stats: d.stats.clone(),
             tasks: Vec::new(),
             dns: None,
@@ -309,6 +311,9 @@ impl Live {
             halted.tasks.extend(e.tasks);
         }
         halted.tasks.extend(self.guests.halt());
+        halted
+            .tasks
+            .extend(lock(&self.jobs).drain().map(|(_, job)| job));
         for task in &halted.tasks {
             task.abort();
         }
@@ -363,6 +368,7 @@ impl Live {
                 let mut v = e.stats.json();
                 v["listen"] = e.listen.clone().into();
                 v["via"] = e.label.clone().into();
+                v["layers"] = e.layers.json();
                 v
             })
             .collect()
@@ -370,26 +376,37 @@ impl Live {
 
     /// What uses the network `name`: a door or a guest, as text.
     pub(super) fn user_of(&self, name: &str) -> Option<String> {
-        let names = |path: &Option<PathBuf>| -> bool {
-            path.as_ref()
-                .and_then(|p| std::fs::read_to_string(p).ok())
-                .is_some_and(|text| {
-                    text.lines()
-                        .map(|l| l.split('#').next().unwrap_or(""))
-                        .filter_map(|l| l.rsplit_once('='))
-                        .any(|(_, way)| way.trim() == name)
-                })
-        };
-        for e in lock(&self.doors).iter() {
-            if e.via == name || names(&e.rules) {
-                return Some(format!("the door {}", e.listen));
-            }
+        let door = lock(&self.doors)
+            .iter()
+            .find(|e| e.layers.uses(name))
+            .map(|e| format!("the door {}", e.listen));
+        door.or_else(|| {
+            let wire = self.guests.user_of(name)?;
+            Some(format!("the guest {wire}"))
+        })
+    }
+
+    /// Keep the task of the optional network `name`: it ends at the halt.
+    pub(super) fn keep_job(&self, name: &str, job: JoinHandle<()>) {
+        lock(&self.jobs).insert(name.to_string(), job);
+    }
+
+    /// End the task of the optional network `name`.
+    pub(super) async fn end_job(&self, name: &str) {
+        let job = lock(&self.jobs).remove(name);
+        if let Some(job) = job {
+            job.abort();
+            let _ = job.await;
         }
-        self.guests
-            .users()
-            .into_iter()
-            .find(|(_, via, rules)| via == name || names(rules))
-            .map(|(wire, ..)| format!("the guest {wire}"))
+    }
+
+    /// Give the user rules of each door and guest the ways of now.
+    pub(super) fn set_ways(&self, ways: &HashMap<String, Way>) {
+        let doors: Vec<_> = lock(&self.doors).iter().map(|e| e.layers.clone()).collect();
+        let guests = self.guests.list();
+        for layers in doors.iter().chain(guests.iter().map(|g| &g.layers)) {
+            layers.set_ways(ways);
+        }
     }
 
     pub(super) fn add_net(&self, name: &str, way: Way) {
@@ -457,6 +474,15 @@ impl Live {
                 }
             }
         })
+    }
+}
+
+impl Drop for Live {
+    /// A router that is dropped with no halt leaves no try behind.
+    fn drop(&mut self) {
+        for job in lock(&self.jobs).values() {
+            job.abort();
+        }
     }
 }
 

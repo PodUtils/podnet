@@ -1,0 +1,397 @@
+use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
+
+use super::*;
+
+fn config(name: Option<&str>, wire: &str) -> GuestConfig {
+    serde_json::from_value(serde_json::json!({
+        "wire": wire,
+        "name": name,
+        "net": "10.66.0.0/24",
+        "via": "a",
+        "dns": "fake",
+    }))
+    .unwrap()
+}
+
+fn vm() -> GuestConfig {
+    config(Some("vm"), "unix:/run/g.sock")
+}
+
+/// A table that is open, as the policy of a guest holds it.
+struct Open {
+    dns: FakeDns,
+    closer: Closer,
+}
+
+impl Open {
+    fn at(state: &Path, config: &GuestConfig) -> Open {
+        let (dns, closer) = open("guests[0]", config, &Keep::new(Some(state)));
+        Open {
+            dns,
+            closer: closer.expect("a table of a state_dir"),
+        }
+    }
+
+    fn give(&mut self, names: impl IntoIterator<Item = String>) -> HashMap<Ipv4Addr, String> {
+        names
+            .into_iter()
+            .map(|name| (self.dns.address_for(&name).expect("an address"), name))
+            .collect()
+    }
+
+    /// [`Open::give`], at the speed of the disk.
+    fn give_slowly(
+        &mut self,
+        names: impl IntoIterator<Item = String>,
+    ) -> HashMap<Ipv4Addr, String> {
+        let names: Vec<_> = names.into_iter().collect();
+        let mut all = HashMap::new();
+        for some in names.chunks(BLOCK as usize / 4) {
+            all.extend(self.give(some.iter().cloned()));
+            self.wait();
+        }
+        all
+    }
+
+    fn wait(&self) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !self.closer.done() {
+            assert!(Instant::now() < end, "the disk has not all");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn close(self) {
+        self.closer.close();
+        self.wait();
+    }
+}
+
+fn names(from: usize, to: usize) -> impl Iterator<Item = String> {
+    (from..to).map(|n| format!("n{n}.example"))
+}
+
+fn files(state: &Path) -> (PathBuf, PathBuf) {
+    let (key, _) = key_of(&vm());
+    let dir = state.join("names.d");
+    (
+        dir.join(format!("{key}.names")),
+        dir.join(format!("{key}.mark")),
+    )
+}
+
+/// The files as they are now, in a new state directory: what a start after a
+/// SIGKILL finds.
+fn killed(state: &Path) -> tempfile::TempDir {
+    let copy = tempfile::tempdir().unwrap();
+    std::fs::create_dir(copy.path().join("names.d")).unwrap();
+    let ((n, m), (to_n, to_m)) = (files(state), files(copy.path()));
+    std::fs::copy(n, to_n).unwrap();
+    std::fs::copy(m, to_m).unwrap();
+    copy
+}
+
+/// Each address of `old` has its name of before, or no name. The new run
+/// gives 600 new names, more than two blocks.
+fn no_address_changes_its_name(what: &str, old: &HashMap<Ipv4Addr, String>, now: &mut Open) {
+    let mut given = now.give_slowly(names(5000, 5600));
+    given.extend(now.give_slowly(old.values().cloned()));
+    for (ip, name) in &given {
+        let before = old.get(ip).unwrap_or(name);
+        assert_eq!(before, name, "{what}: {ip} changed its name");
+    }
+    for (ip, name) in old {
+        let now = now.dns.name_for(*ip).unwrap_or(name);
+        assert_eq!(now, name, "{what}: {ip}");
+    }
+}
+
+/// A name keeps its address over a restart, with no gap after a clean end. A
+/// renamed guest, a guest of another wire and a dry run do not see the table.
+#[test]
+fn a_name_keeps_its_address_over_a_restart() {
+    let state = tempfile::tempdir().unwrap();
+    let mut one = Open::at(state.path(), &vm());
+    let old = one.give_slowly(names(0, 1000));
+    one.close();
+    for _ in 0..3 {
+        let mut next = Open::at(state.path(), &vm());
+        for (ip, name) in &old {
+            assert_eq!(next.dns.name_for(*ip), Some(name.as_str()));
+        }
+        assert_eq!(next.give(names(0, 1000)), old);
+        next.close();
+    }
+    let mut next = Open::at(state.path(), &vm());
+    let new = next.dns.address_for("new.example").unwrap();
+    assert_eq!(index_of(new), Some(1000), "no gap after a clean end");
+    // Names that come faster than the disk keep their addresses too.
+    let fast = next.give(names(1000, 4000));
+    next.close();
+    let mut next = Open::at(state.path(), &vm());
+    assert_eq!(next.give(names(1000, 4000)), fast);
+
+    for other in [
+        config(Some("vm2"), "unix:/run/g.sock"),
+        config(None, "unix:/run/g.sock"),
+        config(Some("vm"), "unix:/run/h.sock"),
+    ] {
+        let other = Open::at(state.path(), &other);
+        for ip in old.keys() {
+            assert_eq!(other.dns.name_for(*ip), None);
+        }
+    }
+    let (dry, closer) = open("guests[0]", &vm(), &Keep::dry(Some(state.path())));
+    assert!(closer.is_none() && old.keys().all(|ip| dry.name_for(*ip).is_none()));
+}
+
+/// Each damage of the files costs a warning. The table starts, and no address
+/// that was given goes to another name. `keeps`: each name keeps its address.
+#[test]
+fn a_damaged_table_moves_no_address() {
+    type Damage = fn(&Path, &Path);
+    fn edit(path: &Path, f: impl FnOnce(&mut Vec<u8>)) {
+        let mut bytes = std::fs::read(path).unwrap();
+        f(&mut bytes);
+        std::fs::write(path, bytes).unwrap();
+    }
+    let rows: [(&str, bool, Damage); 11] = [
+        ("a kill", true, |_, _| {}),
+        ("the last 100 lines are lost", false, |names, _| {
+            edit(names, |b| {
+                let lines: Vec<_> = b.split_inclusive(|c| *c == b'\n').collect();
+                *b = lines[..lines.len() - 100].concat();
+            })
+        }),
+        ("a torn last line", false, |names, _| {
+            edit(names, |b| b.truncate(b.len() - 9))
+        }),
+        ("a part of a new line", true, |names, _| {
+            edit(names, |b| b.extend(b"198.18.9.9 exam"))
+        }),
+        ("a changed name", false, |names, _| {
+            edit(names, |b| b[60] = b'z')
+        }),
+        ("zeros in the middle", false, |names, _| {
+            edit(names, |b| b[4000..8000].fill(0))
+        }),
+        ("another version", false, |names, _| {
+            edit(names, |b| b[18] = b'2')
+        }),
+        ("no names", false, |names, _| {
+            std::fs::remove_file(names).unwrap()
+        }),
+        ("no mark", true, |_, mark| {
+            std::fs::remove_file(mark).unwrap()
+        }),
+        ("an old mark", true, |_, mark| {
+            std::fs::write(mark, mark_line(BLOCK)).unwrap()
+        }),
+        ("no mark and other names", false, |names, mark| {
+            std::fs::write(mark, "x").unwrap();
+            std::fs::write(names, "x").unwrap();
+        }),
+    ];
+    let state = tempfile::tempdir().unwrap();
+    let mut one = Open::at(state.path(), &vm());
+    let old = one.give_slowly(names(0, 1000));
+    for (what, keeps, damage) in rows {
+        let state = killed(state.path());
+        let (names_path, mark) = files(state.path());
+        damage(&names_path, &mark);
+        let mut next = Open::at(state.path(), &vm());
+        no_address_changes_its_name(what, &old, &mut next);
+        if keeps {
+            assert_eq!(next.give(names(0, 1000)), old, "{what}");
+        }
+        // The file is good again: the next start keeps the table of this one.
+        let now = next.give(names(0, 1000));
+        next.close();
+        let mut last = Open::at(state.path(), &vm());
+        assert_eq!(last.give(names(0, 1000)), now, "{what}: the next start");
+    }
+}
+
+/// A disk that stands still holds no query. The addresses up to the mark go,
+/// then the addresses that no file keeps, and each run gives these the same
+/// way. When the disk goes on, the kept addresses go on.
+#[test]
+fn a_disk_that_stands_still_holds_no_query() {
+    let disk = Arc::new(Disk::default());
+    disk.mark.store(BLOCK, Ordering::Release);
+    let stuck = Arc::new(AtomicBool::new(true));
+    let (hold, said) = (stuck.clone(), disk.clone());
+    let saver = Saver::new(move |work: Work| {
+        while hold.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if let Some(mark) = work.mark {
+            said.mark.store(mark, Ordering::Release);
+        }
+        true
+    });
+    let mut table = Table {
+        next: 0,
+        asked: BLOCK,
+        begun: true,
+        full: false,
+        disk,
+        saver: Some(saver),
+        closed: false,
+    };
+    let start = Instant::now();
+    let mut given = HashMap::new();
+    for name in names(0, 2000) {
+        let ip = table
+            .allot(&name, &|ip| given.contains_key(&ip))
+            .expect("an address");
+        assert_eq!(given.insert(ip, name), None, "{ip} has two names");
+    }
+    assert!(start.elapsed() < Duration::from_secs(2));
+    let kept = |ip: &&Ipv4Addr| index_of(**ip).unwrap() < KEPT;
+    assert_eq!(given.keys().filter(kept).count(), BLOCK as usize);
+    let (ip, name) = given.iter().find(|(ip, _)| !kept(ip)).unwrap();
+    assert!(index_of(*ip).unwrap() >= KEPT, "{name}");
+    stuck.store(false, Ordering::Release);
+    while !table.saver.as_ref().unwrap().idle() {
+        std::thread::yield_now();
+    }
+    let next = table.allot("late.example", &|ip| given.contains_key(&ip));
+    assert_eq!(next.and_then(index_of), Some(BLOCK));
+}
+
+/// A state directory that cannot be written, and a table that another router
+/// has: the guest gets its addresses, and the names that the file has keep
+/// theirs. A new name has the same address in each run.
+#[test]
+fn a_table_that_cannot_be_kept_costs_no_start() {
+    let state = tempfile::tempdir().unwrap();
+    let file = state.path().join("file");
+    std::fs::write(&file, "").unwrap();
+    let runs: Vec<_> = (0..2)
+        .map(|_| Open::at(&file, &vm()).give(names(0, 5)))
+        .collect();
+    assert_eq!(runs[0], runs[1]);
+    assert!(runs[0].keys().all(|ip| index_of(*ip).unwrap() >= KEPT));
+
+    let mut one = Open::at(state.path(), &vm());
+    let old = one.give(names(0, 10));
+    one.wait();
+    let mut two = Open::at(state.path(), &vm());
+    assert_eq!(two.give(names(0, 10)), old);
+    let new = two.dns.address_for("new.example").unwrap();
+    assert!(index_of(new).unwrap() >= KEPT);
+}
+
+/// The file has a limit, also on the disk: the older half of the names goes,
+/// and its addresses go to no other name. A pool that is almost at its end
+/// starts again.
+#[test]
+fn the_table_has_a_limit() {
+    let state = tempfile::tempdir().unwrap();
+    Open::at(state.path(), &vm()).close();
+    let (names_path, mark) = files(state.path());
+    let guest = key_of(&vm()).1;
+    let long = "x".repeat(60);
+    let mut text = format!("{NAMES_HEAD}\n");
+    let mut old = HashMap::new();
+    let mut n = 0;
+    while (text.len() as u64) < MAX_BYTES - 1000 {
+        let name = format!("n{n}.{long}.{long}.{long}");
+        let ip = address_at(n).unwrap();
+        text += &line_of(&guest, ip, &name);
+        old.insert(ip, name);
+        n += 1;
+    }
+    std::fs::write(&names_path, text).unwrap();
+    std::fs::write(&mark, mark_line(n)).unwrap();
+    let mut open = Open::at(state.path(), &vm());
+    let has = |open: &Open, index| open.dns.name_for(address_at(index).unwrap()).is_some();
+    assert!(!has(&open, 0) && has(&open, n - 1));
+    no_address_changes_its_name("a large file", &old, &mut open);
+    open.close();
+    let size = std::fs::metadata(&names_path).unwrap().len();
+    assert!(size < MAX_BYTES, "{size}");
+
+    // The end of the pool: a new name gets no address, and no address of
+    // before goes to it. The names with an address keep it.
+    std::fs::write(&mark, mark_line(KEPT - 10)).unwrap();
+    let mut open = Open::at(state.path(), &vm());
+    let held = |i: &u32| open.dns.name_for(address_at(*i).unwrap()).is_some();
+    let free = 10 + SPARE as usize - (KEPT..POOL).filter(held).count();
+    let mut given = HashMap::new();
+    let mut n = 0;
+    while let Some(ip) = open.dns.address_for(&format!("end{n}.example")) {
+        assert!(index_of(ip).unwrap() >= KEPT - 10, "{ip}");
+        assert_eq!(given.insert(ip, n), None, "{ip} has two names");
+        n += 1;
+    }
+    assert_eq!(n, free, "each free address has one name");
+    assert!(open.dns.address_for("end0.example").is_some());
+}
+
+/// A start takes no address, so each number of kills with no new name leaves
+/// the pool as it is. A kill after a new name skips at most one block.
+#[test]
+fn a_kill_takes_at_most_one_block() {
+    let mut state = tempfile::tempdir().unwrap();
+    let mut open = Open::at(state.path(), &vm());
+    open.give(names(0, 1));
+    open.wait();
+    let new = |state: &Path, name: &str| {
+        let mut open = Open::at(state, &vm());
+        let index = index_of(open.dns.address_for(name).unwrap()).unwrap();
+        open.wait();
+        index
+    };
+    for _ in 0..30 {
+        let next = killed(state.path());
+        let open = Open::at(next.path(), &vm());
+        assert!(open.dns.name_for(address_at(0).unwrap()).is_some());
+        open.wait();
+        state = killed(next.path());
+    }
+    assert_eq!(new(state.path(), "one.example"), BLOCK);
+}
+
+/// Names that the disk refused are tried again, with no new name.
+#[test]
+fn a_name_that_was_not_written_is_tried_again() {
+    let state = tempfile::tempdir().unwrap();
+    Open::at(state.path(), &vm()).close();
+    let (names_path, _) = files(state.path());
+    let aside = state.path().join("aside");
+    let mut open = Open::at(state.path(), &vm());
+    std::fs::rename(&names_path, &aside).unwrap();
+    std::fs::create_dir(&names_path).unwrap();
+    let given = open.give(names(0, 3));
+    open.wait();
+    std::fs::remove_dir(&names_path).unwrap();
+    std::fs::rename(&aside, &names_path).unwrap();
+    let end = Instant::now() + Duration::from_secs(30);
+    let has_all = || {
+        let text = std::fs::read_to_string(&names_path).unwrap();
+        given.values().all(|name| text.contains(name.as_str()))
+    };
+    while !has_all() {
+        assert!(Instant::now() < end, "no new try");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// A name with a space or a new line makes no line of its own in the file.
+#[test]
+fn a_strange_name_does_not_reach_the_file() {
+    let state = tempfile::tempdir().unwrap();
+    let mut one = Open::at(state.path(), &vm());
+    let strange = one
+        .dns
+        .address_for("a.example 1\n198.18.0.9 b.example")
+        .unwrap();
+    let good = one.dns.address_for("good.example").unwrap();
+    one.close();
+    let next = Open::at(state.path(), &vm());
+    assert_eq!(next.dns.name_for(good), Some("good.example"));
+    assert_eq!(next.dns.name_for(strange), None);
+}

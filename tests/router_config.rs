@@ -262,3 +262,91 @@ fn podnet_accepts_what_it_made_with_each_umask() {
         }
     }
 }
+
+/// `--check` and `--check --to` name the layer that decided for each door
+/// and each guest. A bad `user_rules` file is a line, not a fault; the exit
+/// code is of the doors, and of the guest of `--guest`.
+#[test]
+fn route_check_shows_the_layers() {
+    let dir = test_host::private_dir().unwrap();
+    let at = |name: &str| dir.path().join(name).display().to_string();
+    let config = at("r.yml");
+    std::fs::write(
+        &config,
+        format!(
+            "networks:\n  out: direct\n  warp: direct\ndoors:\n  - listen: unix:{}\n    via: out\n    user_rules: {}\nguests:\n  - wire: unix:{}\n    net: 10.66.0.0/24\n    via: out\n    dns: fake\n    tailscale: warp\n    user_rules: {}\n",
+            at("d.sock"),
+            at("missing"),
+            at("g.sock"),
+            at("user")
+        ),
+    )
+    .unwrap();
+    let run = |more: &[&str]| {
+        let mut args = vec!["route", "--config", &config, "--check"];
+        args.extend(more);
+        let out = podnet(&args, dir.path());
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let mesh = ["--to", "162.159.193.5:443"];
+
+    std::fs::write(at("user"), "cidr:162.159.192.0/20=out\ndomain:x=nowhere\n").unwrap();
+    let (code, out, _) = run(&[]);
+    assert_eq!(code, 0, "{out}");
+    for line in [
+        format!(
+            "door 0: layer 1: user_rules  {}  none  rules 0  error: the file is missing",
+            at("missing")
+        ),
+        format!(
+            "guest 0: layer 1: user_rules  {}  none  rules 0  error: line 2: ",
+            at("user")
+        ),
+        "guest 0: layer 2: tailscale  warp\n".to_string(),
+        "guest 0: layer 3: via  out\n".to_string(),
+    ] {
+        assert!(out.contains(&line), "{line:?} is not in {out}");
+    }
+    let (code, out, err) = run(&mesh);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("\tdefault\tout\t-\t-\tvia\n"), "{out}");
+    assert!(
+        out.contains("\tcidr:0.0.0.0/0\twarp\t-\t-\ttailscale\n"),
+        "{out}"
+    );
+    assert!(
+        err.contains("guest 0: warning: user_rules") && err.contains("line 2"),
+        "{err}"
+    );
+
+    std::fs::write(
+        at("user"),
+        "cidr:162.159.192.0/20=out\ndomain:x.test=reject\n",
+    )
+    .unwrap();
+    let (code, out, _) = run(&mesh);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("\tcidr:162.159.192.0/20\tout\t-\t-\tuser_rules\n"),
+        "{out}"
+    );
+    for (more, want) in [
+        (&["--to", "x.test:1"][..], 0),
+        (&["--to", "x.test:1", "--guest", "0"], 1),
+        (&["--to", "y.test:1", "--guest", "0"], 0),
+        (&["--to", "y.test:1", "--guest", "1"], 64),
+        (&["--to", "x.test:1", "--door", "0"], 0),
+    ] {
+        let (code, out, err) = run(more);
+        assert_eq!(code, want, "{more:?}: {out}{err}");
+        assert_eq!(
+            out.contains("guest\t"),
+            want < 64 && !more.contains(&"--door"),
+            "{more:?}"
+        );
+    }
+}

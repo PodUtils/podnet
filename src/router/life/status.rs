@@ -5,7 +5,8 @@
 //! network: its name, the kind of its spec, its health and whether it is
 //! up), and for
 //! each guest `peer`, `peer_changes`, `last_peer_change` and
-//! `publish_listeners`.
+//! `publish_listeners`. A network of the key `optional` also has the keys of
+//! [`crate::router::optional::KEYS`].
 
 use serde_json::{json, Value};
 
@@ -26,7 +27,13 @@ impl Router {
                 status
             })
             .collect();
-        let networks = networks(&self.control.specs(), &groups, &self.control.observed());
+        let mut networks = networks(&self.control.specs(), &groups, &self.control.observed());
+        for row in &mut networks {
+            let name = row["name"].as_str().unwrap_or_default();
+            if let Some(optional) = self.control.optional(name) {
+                optional.merge(row);
+            }
+        }
         json!({
             "doors": self.live.doors_json(),
             "groups": groups,

@@ -3310,9 +3310,9 @@ podnet route
         needs a health section.
     --add-door DOOR
         With --control: add a door while the router runs. DOOR holds its keys
-        as YAML (listen, via, rules, allow_shadowed_rules, dns, dns_upstream)
-        or as a JSON object. The door listens at once. Exit 64 when the router
-        refuses it.
+        as YAML (listen, via, user_rules, rules, allow_shadowed_rules, dns,
+        dns_upstream) or as a JSON object. The door listens at once. Exit 64
+        when the router refuses it.
     --remove-door LISTEN
         With --control: stop the door that listens on LISTEN (as the file
         writes it). Its open flows end at their own end; the other doors are
@@ -3325,9 +3325,9 @@ podnet route
         group uses it.
     --add-guest GUEST
         With --control: add a guest wire while the router runs. GUEST holds the
-        keys of a guest of the file as YAML (wire, net, via, name, rules, ...)
-        or as a JSON object. The wire opens at once; the other guests are not
-        cut. Exit 64 when the router refuses it.
+        keys of a guest of the file as YAML (wire, net, via, name, rules,
+        user_rules, tailscale, ...) or as a JSON object. The wire opens at
+        once; the other guests are not cut. Exit 64 when the router refuses it.
     --host-gateway NAME:PORT=unix:/PATH
         With --add-guest: a pinhole of the guest to a unix socket of the host,
         NAME:PORT=unix:/PATH (the key host_gateway). Only NAME:PORT, and the
@@ -3369,10 +3369,14 @@ podnet route
         78 when the file has no kernel section. Values: mwan-json.
     --to HOST:PORT
         With --check: a dry run for the target HOST:PORT. Print the rule, the
-        network or the group, and the member of each door, with no dial. Exit 1
+        network or the group, and the member of each door and each guest, with
+        no dial. The last column is the layer of the rules that decided. Exit 1
         when a door refuses the target or its group has no member up.
     --door INDEX
         With --to: only the door at this position of the file (from 0).
+    --guest INDEX
+        With --to: only the guest at this position of the file (from 0). Exit 1
+        when it refuses the target.
     --run-for SECONDS
         Stop this many seconds after the start (a start not done then exits
         124).
@@ -3506,6 +3510,8 @@ podnet route
 
     Give only one of --export, --status.
 
+    Give only one of --door, --guest.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -3537,6 +3543,8 @@ podnet route
     --to needs --check.
 
     --door needs --to.
+
+    --guest needs --to.
 
 podnet ssh-relay
   Publish a unix socket through an SSH relay (a remote forward on port 443),
@@ -19218,7 +19226,7 @@ podnet man                                      # the manual
 | Pods | `pod`, `pod doctor`, `pod --report`, `pod --backend netns\|netns-kernel\|seccomp`, `pod --allow-raw icmp` | Run a program with all its traffic sent through a proxy chain, with rules, audit and a JSON report. | [pods](https://github.com/PodUtils/podnet/blob/main/docs/pods.md) |
 | Virtual networks | `net proxy`, `switch`, `shim`, `doctor`, `doctor --network` | IP addresses for programs on a host that refuses `AF_INET` binds. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
 | Overlays | `net tailscale`, `net socksify`, `netbird:`, `wg:`, `wg serve` | Tailscale, NetBird and WireGuard on a host with no TUN; a userspace WireGuard server for a list of peers. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
-| Router | `route --config`, `--check --to`, `--status`, `--control`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway), kernel mode, WARP members (the egress check, renewal), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
+| Router | `route --config`, `--check --to`, `--status`, `--control`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
 | Forwards | `forward -L`, `forward --dns`, `forward --name`, `forward --network warp` | TCP and UDP forwards and a DNS door through a network; names on 127.0.0.0/8 for a client that takes only HOST:PORT. | [forward](https://github.com/PodUtils/podnet/blob/main/docs/forward.md) |
 | Exit on stdio | `exit --stdio` | One SOCKS5 session (CONNECT, and UDP in frames) on stdin and stdout, with no listener, for a pipe such as ssh. | [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
 | Relays | `relay pair`, `node`, `connect`, `--resume`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, sessions past the limits of the relay (`--resume`), sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
@@ -22286,11 +22294,14 @@ health:                   # the probe of the members of each group
     proxy: 203.0.113.9:7=198.51.100.4
 resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the far end of the network
   proxy: 10.0.0.53:53
+optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
+  proxy: home             # a network, a group or `reject`
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
-state_dir: /var/lib/r     # optional: DIR/NETWORK holds the identity of a network
+state_dir: /var/lib/r     # optional: DIR/NETWORK holds the identity of a network; see also "The rules of a user"
 doors:
   - listen: unix:/run/r.sock    # HOST:PORT, tcp://HOST:PORT or unix:/PATH
     via: egress                 # a network or a group of the file
+    user_rules: /home/u/r.rules # optional: the rules of the user, before `rules`
     rules: /etc/r.rules         # optional: rules that go before `via`
     allow_shadowed_rules: false
     dns: 127.0.0.1:5353         # optional: a DNS door over the same way
@@ -22342,7 +22353,11 @@ doors:
   group of the router, or `reject` (or `block`). The first rule that matches wins. `#` starts a comment.
   podnet reads the file again when it changes. A rule that an earlier rule shadows gives a warning; a
   shadowed `reject` rule is an error, and the file does not load unless the door has
-  `allow_shadowed_rules: true`.
+  `allow_shadowed_rules: true`. The file must be good at the start (exit 78). A bad file later keeps the rules before
+  it, and `layers` of the status has the `error`. podnet compares the time of change, the size, the inode and the time
+  of the inode, so a change that keeps the time counts too. It does not look at the FILE of `cidr:@FILE`: touch the
+  rules file after a change of FILE.
+* `user_rules` is a rules file of the user, before `rules` ("The rules of a user" below).
 * `dns` and `dns_upstream` start a DNS door (UDP and TCP) on `dns`. It sends each query over the same
   way as the door, to the resolver `dns_upstream` at the far end of the way. The router names no resolver
   of its own, so give both keys or none.
@@ -22353,6 +22368,63 @@ doors:
   cannot resolve is an error: there is no fallback to the host. A network whose far end resolves names
   (a `socks5h://` proxy, `relay`) gets the name as it is, and needs no entry. A flow that has an address
   needs no query.
+
+## Optional networks
+
+A network of the file must come up before the router is ready, and one that does not come up ends the start (69).
+The key `optional` names a network that can fail, with its fallback:
+
+```yaml
+networks:
+  out: process
+  warp: warp
+optional:
+  warp: out               # NETWORK: FALLBACK
+state_dir: /var/lib/r     # keeps the device of `warp`
+guests:
+  - wire: unix-eth:/run/vm/net.sock
+    net: 192.168.127.0/24
+    via: warp             # new flows take warp while it is up, else out
+```
+
+* The fallback is a network, a group or `reject` (each flow is refused, as a rule with `reject` does). The file exits
+  78 and names the key when NETWORK is not a network of the file, when the fallback is not known, when a network is
+  its own fallback, when the fallback leads back to the network (through a group or another optional network), and
+  when one of the two dials a peer (`peer:FINGERPRINT/SERVICE`) and the other one a destination.
+* The start does not wait for an optional network, also when it never answers. The other networks come up at the same
+  time, and the start waits for each of them. A fault of the spec, or of a file that the spec names, that shows
+  before the network waits for something still ends the start with 78. Each later failure is a failed try.
+* The router tries the network again in the background, 1 s to 30 s after a failure (with jitter). A try ends after
+  120 s. Each try reads the same state directory, so WARP registers one device.
+* `via`, a rule and a group name the network, not the fallback. When the network is up, new flows take it with no
+  restart. A flow never moves: a flow that is open on the fallback goes on there.
+* The router checks the network each 10 s: with the echo endpoint of `health.egress` when the file has one for it,
+  else with the check of the network itself (WARP: the trace of 1.1.1.1), else with a TCP connect to
+  `health.target`. With no `health` section, the connect goes to `cloudflare.com:443`, and it counts only after it
+  passed once. `probe: off` stops the connect. A `peer:` network has no check.
+* Three failed checks in a row are a loss. So is a WARP network that has had no open session for 12 s. A dial that
+  times out makes the next check come sooner. A failed check does not count while a flow of the network gets bytes (a
+  loaded uplink). With `PODNET_WARP_EXIT_CHECK=off`, the TCP connect takes the place of the trace.
+* A loss also needs a control: the TCP connect to the same target over the fallback. When it fails too, the
+  host is out: no flow is cut, and the network stays in use. A control that never passed says nothing. `reject`,
+  a `peer:` network and `probe: off` have no control.
+* After a loss, new flows take the fallback. The flows of the network end at once: a guest gets a RST, a UDP flow of a
+  guest opens again on the fallback with its next datagram, and a door closes the connection of its client. New flows
+  go back to the network when it was up for 30 s with no break and no failed check, and one more check passed then. A
+  time in which the router did not run (a host that stood still) does not count.
+* The flows follow the rules of the way that carries them: a name resolves as it does on that network (`resolvers`,
+  "The policy of a guest"), and UDP goes only when that network carries UDP.
+* A group that has an optional network as a member sees the fallback while the network is not up. The probe of a WARP
+  member then finds another egress and takes the member `down`. The renewal by the probe of a group does nothing for
+  an optional network: the router replaces its link after a loss.
+
+The states of an optional network, in `--status` and in the ready file:
+
+| State | Meaning |
+| --- | --- |
+| `starting` | The first try has not ended. New flows take the fallback. |
+| `up` | New flows take the network. |
+| `down` | The last try failed, the network was lost, or it is up again and not stable yet. New flows take the fallback. |
 
 ## Guest wires
 
@@ -22366,8 +22438,10 @@ guests:
     name: b1                  # optional: the name of the guest (the id of a box)
     net: 10.66.0.0/24         # the guest net
     via: egress               # a network or a group of the file
+    user_rules: /home/u/net.rules  # optional: the rules of the user, before `rules`
     rules: /etc/r.rules       # optional: rules that go before `via`
     allow_shadowed_rules: false
+    tailscale: warp           # optional: a network or a group for Tailscale in the guest (needs dns: fake)
     mtu: 1500                 # optional, 576 to 9000
     flows: 2048               # optional: the TCP flows of the guest
     udp_flows: 512            # optional: the UDP flows of the guest
@@ -22393,7 +22467,8 @@ guests:
 | `wire` | `unix:/PATH`: the router listens on a `SOCK_SEQPACKET` socket (mode 0600). Each message is one IPv4 packet. `unix-eth:/PATH`: the same socket, but each message is one Ethernet frame (below). One guest is connected at a time; a new connection replaces the old one. Each guest has its own socket: two guests cannot have the same wire. `tun:NAME`: the router opens the TUN device `NAME`, which must exist or be allowed (`CAP_NET_ADMIN`). The operator sets its address and routes. `veth:NAME`: the router reads the Ethernet frames of the interface `NAME` (needs `CAP_NET_RAW` and `CAP_NET_ADMIN`). See below. |
 | `name` | Optional: 1 to 64 letters, digits, `-` and `_`. `--remove-guest NAME` names the guest with it. Two guests cannot have the same name. |
 | `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
-| `via`, `rules`, `allow_shadowed_rules` | As for a door. |
+| `via`, `user_rules`, `rules`, `allow_shadowed_rules` | As for a door. |
+| `tailscale` | A network or a group of the file: a stock Tailscale in the guest goes over it ("Tailscale in a guest" below). It needs `dns: fake`. A way that the file does not have, or a guest with no `dns: fake`, exits 78. |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
 | `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (64 KiB at MTU 1500, 144000 at 9000, 1048320 at 65520). A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262080 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
@@ -22510,6 +22585,9 @@ it. The checks, in this order:
 | `fixed:mapped` | `::ffff:0:0/96` (an IPv4 address that a block holds keeps the rule of that block) |
 | `fixed:nat64` | `64:ff9b::/96`, `64:ff9b:1::/48` (the same) |
 
+With `state_dir`, the table of the fake addresses stays over a restart of the router ("The fake addresses over a
+restart" below).
+
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
 for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest). The guest
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
@@ -22535,7 +22613,128 @@ A name goes to the network of the flow (T-654):
 * A network with an entry of `resolvers`: the router checks each address of the answer of the far resolver the same
   way.
 
-The status of each guest has `name` and `policy` (the keys of the policy).
+The status of each guest has `name`, `policy` (the keys of the policy) and `layers` (the layers of its rules).
+
+### The layers of the rules
+
+The first layer that has a rule for the target of a flow decides:
+
+1. `user_rules`: the rules file of the user.
+2. `rules`: the rules file of the operator.
+3. `tailscale`: the rules of the key `tailscale` (guests only).
+4. `via`: the way of each other target.
+
+A rule of the user can come before a rule of a later layer: this is intended, and it gives no warning. The lint of
+shadowed rules reads one file at a time. The policy of a guest (above) comes before all layers: no rule opens what the
+policy refuses. `--check`, `--check --to` and `--status` show the layers.
+
+### The rules of a user
+
+`user_rules` is a file that belongs to the user of the guest. It has the form of `rules`. No content of it ends the
+start, and none costs the guest its network:
+
+* A file that is missing, that cannot be read, that has more than 1 MiB, or that has one bad line, is not used. No
+  part of it counts, because a `reject` line that is left out opens what the user closed. The last good content stays in
+  force as a whole. With no good content yet, the file adds no rule, and the other layers decide.
+* The last good content is also in force after a restart: `state_dir/rules.d/HASH.last` (mode 0600) has it, with a
+  checksum and with the prefixes of each `cidr:@FILE`. HASH is of the path. With no `state_dir`, podnet keeps it in
+  memory only.
+* A file that appears or changes counts with no restart, less than one second after its last change. podnet waits
+  until the file stood still for 0.5 s, because a writer can empty a file before it writes it. A look at the file (one
+  `stat`) comes with a flow or a status, at most one time in each 0.25 s.
+* A file that is deleted is a missing file: its last good rules stay. An editor that replaces the file opens nothing in
+  between. To remove the rules, leave only a comment in the file. A file of 0 bytes does not remove them, because a
+  full disk leaves such a file.
+* A rule of the last good content whose network the router does not have is left out: the targets of this rule go to
+  the next rule. The other rules stay, and `error` names the rule. It counts again when the network is there, also when
+  `--add-network` adds it.
+* A write of the copy that fails gives one warning, and podnet tries it again each 3 s.
+* The log has one warning for each change of a bad file, with the path, the line and the reason. The status has them
+  in `layers`: `state` (`file`; `last_good`: an older content is in force; `none`: no rule is in force), `rules` (the
+  number of the rules in force), `error` and `line`. The text status has a line for each layer under the guest or the
+  door.
+* The files of all `cidr:@FILE` rules have at most 4 MiB together.
+* The start of the router and `--check` exit 0 with a bad `user_rules` file. `--check` prints the fault.
+
+### Tailscale in a guest
+
+A stock Tailscale in the guest needs its control server, its DERP servers and its peers. A proxy that refuses them
+stops it. With `tailscale: NETWORK`, these flows go over NETWORK (a `warp` network, for example), and each other name
+keeps `via`:
+
+```yaml
+networks:
+  out: http://proxy.corp.example:3128
+  warp: warp
+state_dir: /var/lib/r
+guests:
+  - wire: unix:/run/g.sock
+    name: vm
+    net: 10.66.0.0/24
+    via: out
+    dns: fake
+    tailscale: warp
+    user_rules: /home/u/net.rules
+```
+
+The key adds these rules after `rules` and before `via`:
+
+```text
+domain:tailscale.com=warp
+domain:.tailscale.com=warp
+cidr:198.18.0.0/15=out        # the way of `via`
+cidr:0.0.0.0/0=warp
+```
+
+* tailscaled calls the DERP servers and its peers by address, so the names alone are not enough. The fake-IP DNS gives
+  each name an address of `198.18.0.0/15`, so a name keeps its way. Only a flow to a real address goes over NETWORK:
+  also one of another program of the guest that does not use the DNS of the router.
+* A guest with `egress: restricted` needs the names and the nets of Tailscale in `allow_domains` and `allow_cidrs` too.
+* NETWORK must carry UDP for direct paths to the peers. With no UDP, Tailscale uses its DERP servers.
+* With a proxy that inspects TLS, start tailscaled after the root CA of the proxy is in the trust store of the guest.
+  tailscaled reads the trust store at its start.
+* A door has no key `tailscale`: it gets the names and the addresses that its client sends and gives no fake address, so
+  the last rule would take each client that resolves names itself. Write the rules that you need in `rules`.
+
+Cloudflare Mesh (the WARP client) in the same guest calls its edge by address, so the last rule sends it through the
+WARP network: a tunnel in a tunnel. A line in the file of the user gives it the direct way, because `user_rules` comes
+first:
+
+```text
+# /home/u/net.rules
+cidr:162.159.192.0/20=out
+```
+
+```console
+$ podnet route --config router.yml --check --to 162.159.193.5:443
+door	listen	rule	way	member	health	layer
+guest	wire	rule	way	member	health	layer
+0	unix:/run/g.sock	cidr:162.159.192.0/20	out	-	-	user_rules
+```
+
+### The fake addresses over a restart
+
+A guest can keep an address longer than the router runs. With `state_dir`, a name keeps its fake address over a restart
+of the router, and an address never goes to another name:
+
+* `state_dir/names.d/KEY.names` has the names, and `KEY.mark` has the end of the addresses that the router can have
+  given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
+  table, and no guest reads the table of another guest. Give a new table to a guest only when you start the guest again.
+* No query waits for the disk: a thread writes. After a SIGKILL, the names that were not written yet (in most cases
+  none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
+  skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
+  again. A clean stop loses no name and skips no address.
+* When the disk stands still for more than 32 to 64 new names, or refuses the writes, a new name gets an address of
+  the last 16384 of the pool. A hash of the name chooses it, so the name has the same one in most runs. Only here can an
+  address get another name: when its line was lost (a SIGKILL before its write, a damaged line), and two names have the
+  same hash. podnet tries a failed write again each 3 s.
+* A damaged file, a file of another version and a full disk give a warning, not an error. A damaged line is not used, and
+  its address goes to no other name. When both files are damaged, nothing says which addresses were given: the table
+  starts in the middle of the pool, with a warning.
+* The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
+  go to no other name. When the pool has no address left (131072), a new name gets SERVFAIL, with one warning, and the
+  names with an address go on. For a new table, stop the guest and give it another `name`.
+* One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write.
 
 ### Behind a proxy
 
@@ -22830,14 +23029,25 @@ parser of the start, and it reads each group, door, rules file and guest. It exi
 78 with the key that is wrong (`networks.a: bogus://x: ...`). The start of the same file exits 78 with the same
 text in its line of a start failure (stage `config`).
 
+For a door or a guest with `user_rules` or `tailscale`, `--check` prints a line for each layer, in the order in which
+they decide. It also prints the fault of a `user_rules` file; the exit code stays 0.
+
 `--check --to HOST:PORT` adds a dry run for one target. It prints, for each door (`--door INDEX` selects
-one, counted from 0), the rule, the network or the group, the member and its health, and it dials
-nothing. It exits 1 when a door refuses the target or when its group has no member that is up.
+one, counted from 0), the rule, the network or the group, the member, its health and the layer that decided
+(`user_rules`, `rules`, `tailscale` or `via`), and it dials nothing. It exits 1 when a door refuses the target or when
+its group has no member that is up.
 
 ```text
-door	listen	rule	way	member	health
-0	unix:/run/r.sock	default	egress	home	up
+door	listen	rule	way	member	health	layer
+0	unix:/run/r.sock	default	egress	home	up	via
 ```
+
+The same table for the guests follows, when the file has guests. A guest that refuses the target does not change the
+exit code, except with `--guest INDEX`: it prints only that guest, and exits 1 when the guest refuses the target. The
+dry run reads the layers, not the policy of the guest. Give the name of a target, not its fake address.
+
+The table names an optional network by its own name. A line on stderr then gives its fallback. `--check` prints one
+line for each optional network. A dry run cannot say whether the network is up.
 
 ## State: `--status`
 
@@ -22852,8 +23062,12 @@ the ready file. `--json` with `--config` and no `--detach` exits 64.
 
 The document of `--status --json` has `pid`, `podnet` (the version line), `networks` (each network: `name`, `kind`,
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)
-and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
-`publish` stays a list of strings. The router logs one line at info for each peer that leaves the wire (`the guest
+and, for each door and each guest, `layers` (each layer of its rules in order, with `layer`, `path` or `network`, and
+the fault of a file), and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
+`publish` stays a list of strings. An optional network also has `state` (`starting`, `up` or `down`), `reason` (words
+of a fixed list, with no address and no secret, or `null`), `since` (the time of the last change of the state, in
+seconds since the epoch), `tries` (since the start or the last loss), `fallback` and `fallback_in_use` (true while new
+flows take the fallback). Its `up` is false in each state but `up`. The text of `--status` has one line for it. The router logs one line at info for each peer that leaves the wire (`the guest
 left the wire: ...`).
 
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
@@ -22916,16 +23130,16 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | --- | --- |
 | `--select GROUP=MEMBER` | Pins the group to one member. Each new flow takes it, whatever the policy says. A pinned member that is down refuses the flows: the group does not fall back to another member or to direct. |
 | `--select GROUP=auto` | Gives the choice back to the policy. |
-| `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. |
-| `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. |
+| `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. An optional network that is not up cannot rotate: exit 64. |
+| `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. For an optional network that is not up, it ends the wait for the next try. The answer has a line `note` (JSON: the key `note`) that says what goes on: the next try starts now, a try runs now, or the network is up again and must be stable first. |
 | `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The router needs a probe: a `health` section, or the auto probe of a group. |
-| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
+| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
-| `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `rules`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
+| `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
 | `--host-gateway NAME:PORT=unix:/PATH` | With `--add-guest`: a pinhole of the guest (an item of the key `host_gateway`). Repeat the flag for more pinholes. |
 | `--remove-guest WIRE\|NAME` | Removes the guest with the wire `WIRE` (`unix:/PATH`, `tun:NAME`, `veth:NAME`) or the name `NAME`. Its pump stops, its flows end, and the socket file of a `unix:` wire goes. The other guests are not cut. A guest of the file can be removed too. |
-| `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via` or in its rules file. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. |
+| `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via`, in `tailscale`, in its rules file or in the user rules in force. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. The fallback of an optional network is in use (exit 64). The removal of an optional network ends its tries. |
 
 A `MEMBER` is a network of the file. A rotate or a reconnect reaches each group, rule and door that
 uses the network. The networks of the registry (`direct`, a proxy, the relay) have no identity, so a
@@ -22956,7 +23170,8 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 A write answers with the status document of the new state. An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
 unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
-listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest or a group uses),
+listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest, a group or an
+optional network uses; a rotate of an optional network that is not up),
 429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
 not bind, or the wire of the guest did not open; the router stays as it was) or 505 (a request that is
 not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
@@ -26891,7 +27106,7 @@ A detached parent (`--detach`) exits with the code of its child.
 | control | 69, 64 | in-use, refused, not-a-socket | a socket at the path that another process has, or can have (69), a file of another kind at the path (64) |
 | door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a file of another kind at the path (64) |
 | publish | 69 | in-use, refused | a published listener that cannot bind |
-| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69) |
+| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69). A network of the key `optional` that does not come up does not end the start |
 | kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |
 | ready | 78, 69, 75 | invalid, unwritable, deadline | a ready file at the config file, in the run or a state directory, at the path of another endpoint, or a path that is not a regular file of this user with one name (78); a directory of the ready file that cannot be read (a permission or an I/O fault), a ready file that cannot be written, a door or a pump that failed before the commit point (no ready file is renamed), or a process with no whole identity (69); a write of the ready file that has not passed the commit point at `--start-timeout`, or a start that is not done at the deadline and 2 s more (the watchdog) (75, reason `deadline`) |
 | any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit |

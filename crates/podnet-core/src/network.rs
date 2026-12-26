@@ -26,7 +26,9 @@
 //! * the combinators (T-058): [`Chain`] (an outer network carries an inner
 //!   one), [`Rules`] (a way for each target), [`Race`] (staggered
 //!   attempts) and [`Failover`] (the next way after an error);
-//! * [`Balance`] (T-096): a group of ways with weights and a kill switch.
+//! * [`Balance`] (T-096): a group of ways with weights and a kill switch;
+//! * [`Swap`] (T-180): a way that can be replaced, and [`Cut`]: a way whose
+//!   flows end together.
 
 use std::fmt;
 use std::ops::BitOr;
@@ -34,6 +36,7 @@ use std::sync::Arc;
 
 pub mod balance;
 pub mod chain;
+pub mod cut;
 pub mod failover;
 pub mod health;
 pub mod meter;
@@ -45,6 +48,7 @@ pub mod swap;
 
 pub use balance::{parse_group, Balance, Health, Member, Selection};
 pub use chain::Chain;
+pub use cut::{Cut, Life};
 pub use failover::Failover;
 pub use health::{failed, probe, probe_egress, ProbeResult, Step, Thresholds, Tracker};
 pub use meter::OpenGuard;
@@ -270,6 +274,11 @@ pub struct Check {
     pub tls: bool,
 }
 
+/// True while the network of a link can carry a new flow, as far as the
+/// network itself knows (a WARP network: a session is open and verified). It
+/// sends nothing.
+pub type Alive = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The function that ends a link.
 pub type Close = Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>;
 
@@ -282,6 +291,8 @@ pub struct Link {
     pub exports: Vec<Export>,
     /// The part of the network in the ready document (`--json`).
     pub status: serde_json::Value,
+    /// What the network knows of its own state; `None`: nothing.
+    pub alive: Option<Alive>,
     close: Option<Close>,
 }
 
@@ -292,8 +303,15 @@ impl Link {
             way,
             exports: Vec::new(),
             status: serde_json::Value::Null,
+            alive: None,
             close: None,
         }
+    }
+
+    /// Set the function that says whether the network can carry a flow.
+    pub fn with_alive(mut self, alive: Alive) -> Link {
+        self.alive = Some(alive);
+        self
     }
 
     /// Add an export.
@@ -359,6 +377,14 @@ pub trait Network: Send + Sync {
     /// identity (a WARP device) replaces it.
     fn rotate<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         self.up(ctx)
+    }
+
+    /// True while a start with `ctx` can make an identity at its service that
+    /// no file holds yet (the registration of a WARP device). A caller that
+    /// gives up such a start lets it go on for a short time, so that the
+    /// identity is kept. The default: false.
+    fn unsaved(&self, _ctx: &Ctx) -> bool {
+        false
     }
 
     /// True when a member of this network gets a new link, with its stored

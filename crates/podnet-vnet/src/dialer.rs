@@ -285,6 +285,20 @@ impl PodRule {
             rule: RuleMatch::parse(spec)?,
         })
     }
+
+    /// The rule `rule` with the text `spec`: a `cidr:@FILE` whose prefixes
+    /// the caller has.
+    pub fn of(spec: &str, rule: RuleMatch) -> PodRule {
+        PodRule {
+            spec: spec.to_string(),
+            rule,
+        }
+    }
+
+    /// The text of the rule.
+    pub fn spec(&self) -> &str {
+        &self.spec
+    }
 }
 
 impl PodRule {

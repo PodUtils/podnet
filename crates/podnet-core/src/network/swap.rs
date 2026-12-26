@@ -3,6 +3,7 @@
 //! the new one. The router puts each network behind a `Swap`, so that a
 //! reconnect or a rotate reaches each group, each rule and each door.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 
 use tokio::time::Instant;
@@ -12,13 +13,23 @@ use super::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target
 /// A dialer that forwards to a dialer that can be replaced.
 pub struct Swap {
     inner: RwLock<Arc<dyn Dial>>,
+    /// The label at each time; `None`: the label of the dialer now.
+    label: Option<String>,
 }
 
 impl Swap {
     pub fn new(inner: Arc<dyn Dial>) -> Swap {
         Swap {
             inner: RwLock::new(inner),
+            label: None,
         }
+    }
+
+    /// The same swap with one label for each dialer that it holds: a door
+    /// keeps the label that its way had when the door was made.
+    pub fn labelled(mut self, label: impl Into<String>) -> Swap {
+        self.label = Some(label.into());
+        self
     }
 
     /// The dialer now.
@@ -36,7 +47,14 @@ impl Swap {
 
 impl Dial for Swap {
     fn label(&self) -> String {
-        self.current().label()
+        match &self.label {
+            Some(label) => label.clone(),
+            None => self.current().label(),
+        }
+    }
+
+    fn proxy_label(&self, target: &Target) -> Option<String> {
+        self.current().proxy_label(target)
     }
 
     fn dial<'a>(
@@ -46,6 +64,25 @@ impl Dial for Swap {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         let inner = self.current();
         Box::pin(async move { inner.dial(target, deadline).await })
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        let inner = self.current();
+        Box::pin(async move { inner.dial_http(target, deadline).await })
+    }
+
+    fn dial_addrs<'a>(
+        &'a self,
+        host: &'a str,
+        addrs: &'a [SocketAddr],
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        let inner = self.current();
+        Box::pin(async move { inner.dial_addrs(host, addrs, deadline).await })
     }
 
     fn names_inside(&self) -> bool {
@@ -74,7 +111,7 @@ impl Dial for Swap {
     fn datagrams_to<'a>(
         &'a self,
         target: &'a Target,
-    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<std::net::SocketAddr>), Failure>> {
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         let inner = self.current();
         Box::pin(async move {
             if !inner.carries_udp() {
@@ -103,5 +140,76 @@ mod tests {
         assert_eq!(swap.label(), "new");
         let second = swap.dial(&target, soon()).await.unwrap();
         assert_eq!(carrier(second).await, "new");
+        assert_eq!(swap.labelled("one of them").label(), "one of them");
+    }
+
+    /// A way that tells its dial forms apart.
+    struct Forms;
+
+    impl Forms {
+        fn failed<'a>(text: String) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Box::pin(async move { Err(Failure::new(Stage::Connect, Class::Usage, text)) })
+        }
+    }
+
+    impl Dial for Forms {
+        fn label(&self) -> String {
+            "forms".into()
+        }
+
+        fn proxy_label(&self, target: &Target) -> Option<String> {
+            Some(format!("proxy of {target}"))
+        }
+
+        fn dial<'a>(
+            &'a self,
+            target: &'a Target,
+            _deadline: Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Forms::failed(format!("dial {target}"))
+        }
+
+        fn dial_http<'a>(
+            &'a self,
+            target: &'a Target,
+            _deadline: Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Forms::failed(format!("http {target}"))
+        }
+
+        fn dial_addrs<'a>(
+            &'a self,
+            host: &'a str,
+            addrs: &'a [SocketAddr],
+            _deadline: Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Forms::failed(format!("addrs {host} {}", addrs.len()))
+        }
+    }
+
+    /// Each form of a dial reaches the same form of the dialer: a default
+    /// of the trait loses the scheme, the name and the proxy.
+    #[tokio::test]
+    async fn swap_gives_each_form_of_a_dial_to_the_dialer() {
+        let swap = Swap::new(Arc::new(Forms));
+        let target: Target = "example.com:80".parse().unwrap();
+        let addrs = [SocketAddr::from(([192, 0, 2, 1], 80))];
+        let text = |r: Result<Connected, Failure>| r.unwrap_err().text().to_string();
+        assert_eq!(
+            text(swap.dial(&target, soon()).await),
+            "dial example.com:80"
+        );
+        assert_eq!(
+            text(swap.dial_http(&target, soon()).await),
+            "http example.com:80"
+        );
+        assert_eq!(
+            text(swap.dial_addrs("example.com", &addrs, soon()).await),
+            "addrs example.com 1"
+        );
+        assert_eq!(
+            swap.proxy_label(&target).as_deref(),
+            Some("proxy of example.com:80")
+        );
     }
 }

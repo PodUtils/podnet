@@ -28,7 +28,7 @@ use pod_core::deny::{DenyList, NameRule, Net};
 use podnet_netns::dns;
 use podnet_netns::fakedns::{self, FakeDns};
 
-use super::{GuestConfig, GuestNet};
+use super::{names, GuestConfig, GuestNet};
 use crate::network::{Class, Failure, Stage, Target};
 
 /// The blocks that apply also with `default_blocks: false`: the loopback
@@ -165,6 +165,11 @@ fn host_port(text: &str) -> Result<(&str, Option<u16>)> {
 }
 
 impl Keys {
+    /// True when the DNS of the guest is the fake-IP DNS.
+    pub fn fake_dns(&self) -> bool {
+        self.dns
+    }
+
     /// The policy keys of `config`. `what` names the guest in an error.
     pub fn parse(what: &str, config: &GuestConfig) -> Result<Keys> {
         let lists = !config.allow_domains.is_empty() || !config.allow_cidrs.is_empty();
@@ -273,6 +278,8 @@ pub struct Policy {
     gateway: Ipv4Addr,
     /// The fake-IP DNS of the guest (`dns: fake`): a table of its own.
     fake: Option<Mutex<FakeDns>>,
+    /// The end of the table when a file keeps it ([`names`]).
+    kept: Option<names::Closer>,
     nets: Arc<GuestNets>,
 }
 
@@ -286,13 +293,34 @@ fn refuse(target: &str, rule: &str) -> Failure {
 
 impl Policy {
     pub fn new(keys: Keys, net: GuestNet, nets: Arc<GuestNets>) -> Policy {
-        let fake = keys.dns.then(|| Mutex::new(FakeDns::new()));
+        Policy::with(keys, net, nets, || (FakeDns::new(), None))
+    }
+
+    /// [`Policy::new`] with the table of the fake addresses that `open`
+    /// gives ([`names::open`]). A guest with no fake-IP DNS opens none.
+    pub fn with(
+        keys: Keys,
+        net: GuestNet,
+        nets: Arc<GuestNets>,
+        open: impl FnOnce() -> (FakeDns, Option<names::Closer>),
+    ) -> Policy {
+        let (fake, kept) = keys.dns.then(open).unzip();
         Policy {
             keys,
             gateway: net.gateway(),
-            fake,
+            fake: fake.map(Mutex::new),
+            kept: kept.flatten(),
             nets,
         }
+    }
+
+    /// Write the rest of the table of the fake addresses, with no wait. True
+    /// when the disk has all.
+    pub fn close(&self) -> bool {
+        self.kept.as_ref().is_none_or(|kept| {
+            kept.close();
+            kept.done()
+        })
     }
 
     /// The policy of a guest with no policy keys and no default blocks (a
@@ -303,6 +331,7 @@ impl Policy {
             keys: Keys::default(),
             gateway: Ipv4Addr::UNSPECIFIED,
             fake: None,
+            kept: None,
             nets: Arc::default(),
         }
     }

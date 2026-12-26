@@ -97,6 +97,9 @@ impl Running {
         for guest in &guests {
             closed &= guest.life.quiet(until).await;
         }
+        live.guests.save(until).await;
+        // The try of an optional network that registers a device saves it.
+        crate::router::optional::settled().await;
         if let Some(plan) = self.kernel.take() {
             if let Err(e) = kernel::remove(&plan) {
                 eprintln!("podnet: route  kernel: {e:#}");

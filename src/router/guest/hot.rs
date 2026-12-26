@@ -13,29 +13,30 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use super::policy::{GuestNets, Keys, Policy};
-use super::{GuestConfig, Opened, RouterGuest, WireSpec};
+use super::{names, GuestConfig, Opened, RouterGuest, WireSpec};
 use crate::router::control::Answer;
+use crate::router::user_rules::Keep;
 use crate::router::Router;
 
-/// What the registry keeps of the keys of a guest: its name, the path of
-/// its rules file and its policy (T-634).
+/// What the registry keeps of the keys of a guest: its name and its policy
+/// (T-634).
 #[derive(Clone)]
 pub struct Spec {
     pub name: Option<String>,
-    pub rules: Option<std::path::PathBuf>,
     pub policy: Arc<Policy>,
 }
 
 impl Spec {
     /// The spec of `config` in the registry `guests`. `what` names the
-    /// guest in an error.
-    pub fn new(what: &str, config: &GuestConfig, guests: &Guests) -> Result<Spec> {
+    /// guest in an error. `keep` is the place of its fake addresses.
+    pub fn new(what: &str, config: &GuestConfig, guests: &Guests, keep: &Keep) -> Result<Spec> {
         let (_, net) = config.check(what)?;
         let keys = Keys::parse(what, config)?;
         Ok(Spec {
             name: config.name.clone(),
-            rules: config.rules.clone(),
-            policy: Arc::new(Policy::new(keys, net, guests.nets.clone())),
+            policy: Arc::new(Policy::with(keys, net, guests.nets.clone(), || {
+                names::open(what, config, keep)
+            })),
         })
     }
 }
@@ -151,15 +152,25 @@ impl Guests {
         lock(&self.list).iter().map(|e| e.guest.clone()).collect()
     }
 
-    /// The wire, the `via` and the rules file of each guest.
-    pub(in crate::router) fn users(&self) -> Vec<(String, String, Option<std::path::PathBuf>)> {
-        lock(&self.list)
+    /// The wire of the first guest with a layer that names the way `name`.
+    pub(in crate::router) fn user_of(&self, name: &str) -> Option<String> {
+        let guests = self.list();
+        let user = guests.iter().find(|g| g.layers.uses(name))?;
+        Some(user.wire.to_string())
+    }
+
+    /// Write what is left of the files of each guest (its fake addresses, the
+    /// copy of its user rules), at most until `until`.
+    pub(in crate::router) async fn save(&self, until: tokio::time::Instant) {
+        let guests: Vec<_> = lock(&self.list)
             .iter()
-            .map(|e| {
-                let g = &e.guest;
-                (g.wire.to_string(), g.via.clone(), e.spec.rules.clone())
-            })
-            .collect()
+            .map(|e| (e.guest.clone(), e.spec.policy.clone()))
+            .collect();
+        for (guest, policy) in guests {
+            while !(policy.close() & guest.layers.saved()) && tokio::time::Instant::now() < until {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        }
     }
 
     /// The status document of each guest, with its name.
@@ -275,10 +286,11 @@ impl Router {
                 return Err(Answer::new(409, format!("{name}: a guest has this name")));
             }
         }
-        let guest = RouterGuest::build("guest", &config, &self.ways_now())
+        let keep = Keep::new(self.control.state_dir());
+        let guest = RouterGuest::build("guest", &config, &self.ways_now(), &keep)
             .map(Arc::new)
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
-        let spec = Spec::new("guest", &config, &self.live.guests)
+        let spec = Spec::new("guest", &config, &self.live.guests, &keep)
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         // The published listeners first, then the wire (P2): a port that
         // another process holds refuses the guest.

@@ -14,7 +14,10 @@ kernel mode goes.
 1. The ready file (`--ready-file`), when the command has one: see "The ready file". A path that is not good fails the
    start with 78, before any bind.
 2. The published listeners of each guest, all or none.
-3. Each network.
+3. Each network. They come up at the same time; when more than one fails, the line names the first one by name. An
+   optional network ([router.md](router.md), "Optional networks") starts here and goes on in the background: the start
+   does not wait for it, and a stop ends its try. A start that registers a WARP device beside a network that
+   failed, or at a stop, goes on until the device is saved (3 s at most): a restart then registers no second device.
 4. The doors and their DNS doors (UDP and TCP), the guest wires and the control socket. Each pump starts; the start
    waits until each one serves its wire and its published listeners. A door or a pump that fails or panics before
    the commit fails the start. The control socket is bound here and serves after the commit: a client waits in its
@@ -70,8 +73,8 @@ parent waits for its child to end.
 ## The ready file
 
 `--ready-file FILE` writes the ready document (mode 0600) at the commit. The router writes it again when a peer of
-a wire comes or goes, after each change of the control socket, and when the health of a network changes (a pass
-each 5 s).
+a wire comes or goes, after each change of the control socket, after each change of an optional network, and when
+the health of a network changes (a pass each 5 s).
 
 The rules of the path:
 
@@ -122,6 +125,15 @@ The rules of the path:
   With no group, a network whose link gave a state other than `Running` at its start (a tailnet daemon that is not
   logged in) is `down`; else `unknown`: no probe observes it. `up` is true for `up`, false for each other health, and
   null for `unknown`.
+* An optional network also has `state`, `reason`, `since`, `tries`, `fallback` and `fallback_in_use` ([router.md](router.md),
+  "State: `--status`"). `state: ready` of the document does not say that an optional network is up:
+
+  ```json
+  {"name": "warp", "kind": "warp", "health": "down", "up": false, "state": "down",
+   "reason": "the start failed: warp unavailable", "since": 1766300004, "tries": 3,
+   "fallback": "out", "fallback_in_use": true}
+  ```
+
 * The document holds no network spec and no secret: `kind` is a word of a fixed list (`direct`, `process`, `proxy`,
   `warp`, `tailscale`, `chain`, ...).
 

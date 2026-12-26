@@ -439,6 +439,9 @@ impl WarpNetwork {
             "identity": path.map(|p| p.display().to_string()),
             "lanes": pool.target_lanes(),
         });
+        let seen = pool.downgrade();
+        let alive: crate::network::Alive =
+            Arc::new(move || seen.upgrade().is_some_and(|pool| pool.open_lanes() > 0));
         let ends = pool;
         let close: crate::network::Close = Box::new(move || {
             Box::pin(async move {
@@ -447,6 +450,7 @@ impl WarpNetwork {
         });
         Ok(Link::new(Some(Way::destination(dial)))
             .with_status(status)
+            .with_alive(alive)
             .on_close(close))
     }
 }
@@ -569,6 +573,11 @@ impl Network for WarpNetwork {
             );
             self.link(device, Some(&path)).await
         })
+    }
+
+    /// The first remote call of a registration writes the identity file.
+    fn unsaved(&self, ctx: &Ctx) -> bool {
+        matches!(self.identity(ctx), Ok(Some(path)) if !path.exists())
     }
 
     fn renews(&self) -> bool {
