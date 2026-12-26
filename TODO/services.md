@@ -10692,7 +10692,7 @@ each version that uses pod-netstack.
 
 ## Premise
 
-- Read in smoltcp 0.14Found by the review of netstack-2 (podcrates); read in smoltcp 0.14. podnet default buffers
+- Found by the review of netstack-2 (podcrates); read in smoltcp 0.14. podnet default buffers
   (144000 at MTU 9000, 1048320 at 65520) are such sizes.
 
 ## Approach
@@ -10717,3 +10717,84 @@ cargo test -p podnet-vnet --lib stack
 - Test: `a_window_is_never_larger_than_its_buffer`. Proven on a guest with a hand-made segment against the candidate:
   the router went on (new flows worked) at each tried size, MTU 1500 and 9000.
 - podcrates `v0.98.1` repairs pod-netstack itself for a caller of `StackConfig::default()`.
+
+# T-999: podnet route: a request to a guest in two small writes waits 40 ms for an ACK
+
+**Source:** a measurement of the guest path against passt (T-961), 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A client of a published port that sends a request in two small writes (a head, then a body) waits about 47 ms for the
+answer. The stack of the guest wire holds the second write until the ACK of the first (the algorithm of Nagle), and a
+Linux guest delays that ACK by 40 ms.
+
+## Premise
+
+- Measured on a guest: 47 ms for one request in two writes, 1.6 ms with `nodelay`.
+- Not measured: `wg:` (`src/networks/wg.rs`) and the pods (`crates/podnet-netns`). They keep the wait.
+
+## Approach
+
+1. Set `nodelay` in the `StackConfig` of the guest wire (`src/router/guest/pump.rs`).
+
+## Prove
+
+```sh
+cargo test --lib router::guest::small_writes_tests
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/guest/pump.rs`: the stack of a guest wire has `nodelay`.
+- Test: `a_second_small_write_does_not_wait_for_the_ack_of_the_first` (`src/router/guest/small_writes_tests.rs`): three
+  small writes reach a guest that sends no ACK. Control: with `nodelay` off, the second write does not come and the
+  test fails.
+- `cargo test --lib router::guest`: 76 passed.
+- `wg:` and the pods keep the wait: nobody measured them.
+
+# T-1000: The tests of the kept fake addresses fail when the disk needs more than 20 ms for the first mark
+
+**Source:** the full tests of `v0.4.0-beta.30`, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`a_name_keeps_its_address_over_a_restart` failed one time with 9176 in place of 9192. `a_kill_takes_at_most_one_block`
+has the same assumption: the first new name of a run gets an address before the mark.
+
+## Premise
+
+- Run: the test alone on a quiet guest failed in 2 of 40 runs, with 9176 and with 115972.
+- Read: the first new name waits `FIRST_MARK` (20 ms) for its mark on the disk. When the disk needs longer, the names
+  get addresses of the last part of the pool, as the module says. Each name keeps its address, and no address has two
+  names. The code is right; the tests expect exact numbers.
+
+## Approach
+
+1. The tests take the place of the first name that gets an address before the mark.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::names
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/guest/names_tests.rs`: `next_kept` gives names until one gets an address before the mark. Both tests use
+  it, `a_name_keeps_its_address_over_a_restart` and `a_kill_takes_at_most_one_block`.
+- Control: the test before the change failed in 2 of 40 runs. After it, 60 of 60 runs of each test pass, and 60 of 60
+  with `FIRST_MARK` at zero, where the disk is late in each run.
