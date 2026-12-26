@@ -964,9 +964,9 @@ M8 Overlays, M9 Later.
 | [T-960](services.md) | P2 | L | M6 | feature | open | podnet route: a new version takes over while the guests run |
 | [T-961](services.md) | P1 | M | M6 | measurement | open | Measure podnet route against passt on one guest, and be ahead on each line |
 | [T-962](services.md) | P2 | M | M6 | feature | open | relay: a new pair speaks the resumable layer by default, and a pair can travel as a file |
-| [T-963](services.md) | P2 | S | M6 | defect | open | relay connect --resume --seal: ssh hangs when the target closes at once |
+| [T-963](services.md) | P2 | S | M6 | defect | done | relay connect --resume --seal: ssh hangs when the target closes at once |
 | [T-964](services.md) | P2 | S | M6 | defect | open | relay connect: a node that is offline for a moment ends the command at once |
-| [T-965](services.md) | P2 | S | M6 | defect | open | forward --network relay: a name goes to the relay as an address that only this host knows |
+| [T-965](services.md) | P2 | S | M6 | defect | done | forward --network relay: a name goes to the relay as an address that only this host knows |
 | [T-966](services.md) | P2 | M | M6 | measurement | open | relay --seal: the node uses 1.1 cores at 5.2 MB/s |
 | [T-967](services.md) | P3 | S | M6 | defect | open | relay node --seal: the refusal of a session past the limit has the exit code of a refused key |
 | [T-968](services.md) | P3 | S | M6 | defect | open | warp tun --default-route: a front door that no record named at the start goes into the tunnel |
@@ -975,3 +975,15 @@ M8 Overlays, M9 Later.
 | [T-971](services.md) | P1 | M | M6 | defect | open | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
 | [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
 | [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
+| [T-974](services.md) | P2 | M | M6 | defect | open | warp tun: in a network namespace it changes the DNS of the host |
+| [T-975](services.md) | P2 | S | M6 | defect | open | podnet route: an optional proxy that is dead from the start counts as up |
+| [T-976](services.md) | P3 | S | M6 | defect | open | podnet route: a door on a busy address gives reason=refused, not in-use |
+| [T-977](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port |
+| [T-978](services.md) | P3 | S | M6 | defect | open | podnet route: a value of a wrong type gives an error with no key and no line |
+| [T-979](services.md) | P3 | S | M6 | defect | open | podnet route: a WARP member of a group on the relay path stays down with the default probe |
+| [T-980](services.md) | P3 | M | M6 | defect | open | warp nc: a second run at once after the first one gets no answer on one relay host |
+| [T-981](services.md) | P4 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |
+| [T-982](services.md) | P4 | S | M6 | defect | open | warp status: control-stream=no for each --h3-shape |
+| [T-983](services.md) | P4 | S | M6 | defect | open | bug-report hides the commit of podnet |
+| [T-984](services.md) | P4 | S | M6 | defect | open | Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel |
+| [T-985](services.md) | P3 | S | M6 | defect | open | podnet route: an optional process network whose proxy is dead from the start counts as up |

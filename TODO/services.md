@@ -9600,7 +9600,7 @@ cargo test --test relay_pair_layer
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9622,6 +9622,15 @@ connection at once. Seen one time.
 ```sh
 cargo test --test relay_resume
 ```
+
+## Done
+
+2026-12-25, this commit.
+
+- `src/relay_reverse/stdout.rs`: the output of `relay connect` closes when the target ends, also when standard output and
+  standard input are one socket, as `ssh` gives them. `derp connect` and `podnet e2e` use the same code.
+- Tests: `each_end_of_the_target_ends_the_command` in `tests/relay_reverse/ends.rs` runs four ends of the target and
+  each end of the input, with `--resume`, with and without `--seal`. `a_socket_that_is_the_input_too_ends_its_output_only` in `src/relay_reverse/stdout.rs`.
 
 # T-964: relay connect: a node that is offline for a moment ends the command at once
 
@@ -9659,7 +9668,7 @@ cargo test --test relay_connect
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9681,6 +9690,17 @@ guest with the fake-IP DNS the address is one of 198.18.0.0/15, and the relay re
 cargo test --test forward
 ```
 
+## Done
+
+2026-12-25, this commit.
+
+- `src/dialers/relay.rs`, `src/ws_relay.rs`: the relay gets the name of the target. An address goes to it only when the
+  user gives one (`--resolve`) or when a relay does not know the name. `src/forwards/udp.rs` does the same for UDP.
+- `docs/forward.md` lists the networks that take names.
+- Tests: `dialer_relay_sends_a_name_and_an_address_only_when_it_must` and
+  `dialer_relay_keeps_the_deadline_and_blames_a_relay_that_is_gone` in `src/dialers/tests.rs`;
+  `forward_udp_takes_the_answer_of_a_network_that_resolves_names` in `src/forwards/udp_tests.rs`.
+
 # T-966: relay --seal: the node uses 1.1 cores at 5.2 MB/s
 
 **Source:** the comparison of the ways of T-959, 2026-12-25.
@@ -9699,10 +9719,16 @@ cores.
 
 - Measured one time on a guest with 4 CPUs, 200 MB.
 
+- Measured 2026-12-25, one source with two allocators, 140 ms round trip, 40 MB, five runs in alternation. CPU of the
+  sealed node in ms for each MB, musl then mimalloc: a guest 120 and 24 (the node sends), 77 and 18 (it receives); a
+  plain host 32 and 14, 28 and 16. The cause is the allocator: 154 `mmap` and 1900 page faults for each MB. The cipher
+  takes 1.4 ms, TLS 0.5 ms and the copies 3.2 ms. The memory of the process was not measured.
+
 ## Approach
 
-1. Profile the node and the operator: the size of the records, the copies, the wakeups, the system calls.
-2. Send the causes in the shared crates to podcrates. Correct those of podnet.
+1. Choose the allocator of the release builds together with podcrates and podssh (`docs/decisions.md`, 2026-12-25). The
+   owner decides. Compare the memory and the start time too.
+2. Then measure again. Fewer large buffers for each message are the work of podcrates.
 
 ## Prove
 
@@ -9923,4 +9949,353 @@ on the disk says that the addresses are given. Today the user must stop the gues
 
 ```sh
 cargo test --lib router::guest::names
+```
+
+# T-974: warp tun: in a network namespace it changes the DNS of the host
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`warp up --tun` and `warp tun --default-route` in a network namespace change the resolver of the host: through the
+D-Bus of systemd-resolved, or, with no `resolvectl`, through `/etc/resolv.conf`. The namespace gets no DNS, and no
+line says so. After a kill the host keeps the wrong resolver.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, in 3 of 3 runs. A clean stop put the host back.
+
+## Approach
+
+1. Change a resolver only when podnet can prove that it serves this network namespace. Else change nothing, and say
+   what to do. Give each changed file its own record, so that a later start can put it back.
+
+## Prove
+
+```sh
+cargo test --lib warp::tun
+```
+
+# T-975: podnet route: an optional proxy that is dead from the start counts as up
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`optional: proxy: home` with a proxy that refuses each connection from the start, and no `health:`: `--status` says
+`up`, and each flow fails. The fallback is not used. A proxy that answers 503 from the start is the same case. With
+`health: target:`, a proxy that answers 403 for the target counts as lost.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`: 7 of 7 flows failed in 78 s, with an HTTP and with a SOCKS5
+  proxy. WARP as the optional network worked in each case.
+
+## Approach
+
+1. A proxy network is up when the proxy answered. An answer 4xx to the CONNECT (not 407, 408 or 429) says that the
+   proxy lives.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
+```
+
+# T-976: podnet route: a door on a busy address gives reason=refused, not in-use
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The start error of a door on an address of another process has `reason=refused`. A script that waits for `in-use` does
+not see it. A published port gives the right word.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, 2 of 2. `docs/exit-codes.md` lists `in-use` for the stage `door`.
+
+## Approach
+
+1. Give `in-use` for `EADDRINUSE` at each stage that binds.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+# T-977: podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The router drops an old reply for 5 s after a change of the peer. It also drops the answer to a new query of the new
+peer from the same port. A guest that connects again each few seconds gets no answer from that port.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, 2 of 2. `docs/router.md` says that the new peer is served at
+  once.
+
+## Approach
+
+1. Keep the drop for replies of the old peer only: the first datagram of the new peer on a pair ends it.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-978: podnet route: a value of a wrong type gives an error with no key and no line
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`optional:` with a list, `interval: ten`, or a door with no `via` give `invalid type: ...` with no name of the key and
+no line.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`. `docs/router.md` says that the error names the key or the line.
+
+## Approach
+
+1. Name the path of the key (`doors[2].via`) in each error of the file.
+
+## Prove
+
+```sh
+cargo test --lib router::file
+```
+
+# T-979: podnet route: a WARP member of a group on the relay path stays down with the default probe
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The default probe has 800 ms. WARP over a relay needs about 500 ms and more for the first one. The member stays
+`down`, and no line gives the cause. The flows never take WARP.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`: 3 of 3 starts, 5 looks in 30 s each. A door of the same network
+  worked. With a timeout of 5 s the member was up.
+
+## Approach
+
+1. Choose the default limit by the kind of the network, with a measurement. Say the cause of a member that is down in
+   `--status`.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+# T-980: warp nc: a second run at once after the first one gets no answer on one relay host
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`warp probe` or `warp nc` with no pause after a run with the same device: the session opens, and no packet comes back.
+`ProxyCommand='podnet warp nc %h %p'` for git fails in this way.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`: 7 of 7 with no pause on one host, 0 of 10 on another; 3 of 3
+  worked after a pause of 10 s.
+
+## Approach
+
+1. Find out who keeps the old session: the relay host, the edge or the device. Then try a second session before the
+   command fails.
+
+## Prove
+
+```sh
+cargo test --test warp_stand_in
+```
+
+# T-981: podnet route: a TCP door on a host with no loopback is ready, but no client reaches it
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`--check-bind` says `free`, and the start is ready with no warning. `forward` and `warp proxy` refuse this with a
+clear line.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, in the lab `no-loopback`.
+
+## Approach
+
+1. Use the check of `forward` for each TCP door on a loopback address.
+
+## Prove
+
+```sh
+cargo test --lib router
+```
+
+# T-982: warp status: control-stream=no for each --h3-shape
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`warp status` and `doctor` print `control-stream=no settings=no` for each shape, and `no-control` for
+`bbr-no-control`. `docs/warp.md` says that the default sends a control stream.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`.
+
+## Approach
+
+1. Print the selection, not an observation. Print the name that the user gave.
+
+## Prove
+
+```sh
+cargo test --lib warp
+```
+
+# T-983: bug-report hides the commit of podnet
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet bug-report` prints `<hidden>` for the commit. A report from a test build cannot be told from a release. The
+error of a refused team token has a hidden key name.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`.
+
+## Approach
+
+1. Do not hide the commit of podnet. Hide a value, not the name of a key.
+
+## Prove
+
+```sh
+cargo test --lib report
+```
+
+# T-984: Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The error of a shadowed rule of `route` names `--allow-shadowed-rules`, a flag that `route` does not have; its key is
+`allow_shadowed_rules`. A period is missing. A quick tunnel that the service refuses (403) gets the advice of a failed
+registration with the edge.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`.
+
+## Approach
+
+1. Name the key for the router. Give a refused quick tunnel its own line: a named tunnel, or `podnet expose --via
+   relay`.
+
+## Prove
+
+```sh
+cargo test --test error_words
+```
+
+# T-985: podnet route: an optional process network whose proxy is dead from the start counts as up
+
+**Source:** the repair of T-975, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`optional: out: home` with `out: process` and a proxy in `HTTPS_PROXY` that refuses each connection: `--status` says
+`up`, and the flows fail. It is the fault of T-975 on another kind of network.
+
+## Premise
+
+- The candidate `ebcd4424`. Read in the source and reported with the repair of T-975; the QA pass did not test this
+  kind.
+
+## Approach
+
+1. Use the rule of T-975 for the proxy of the environment.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
 ```

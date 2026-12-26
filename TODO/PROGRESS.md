@@ -18,7 +18,10 @@
   (T-906), `warp delete` (T-911) and the event `unverified` (T-913). Split from them: T-909, T-910, T-912 and T-914.
   The QA pass gave T-915 to T-920 (done) and the P3 entries T-921 to T-943 and T-945 to T-950 and T-952 (open). T-944
   (the mode of a new state directory) and T-951 (the unix path of a link door) are done.
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.96.0` (T-137):
+- `v0.4.0-beta.30` holds the take of podcrates `v0.97.0` and the network of the guests of ToolKit's `dot_bridge` (GitHub
+  #1075): T-953 to T-958, T-963 and T-965 are done, T-969 is partial (the WARP side waits for `v0.98.0`). Open from
+  this work: T-959 to T-962, T-964, T-966 to T-968, T-970, T-972 and T-973.
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.97.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
@@ -48,7 +51,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.96.0` is taken; the next tag after `v0.96.0` is the next take.
+   tag `v0.97.0` is taken; the next tag after `v0.97.0` is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
