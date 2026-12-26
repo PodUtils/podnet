@@ -1034,14 +1034,15 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `POST /route/add-guest` | the keys of a guest: `{"wire": "unix:/run/b2.sock", "name": "b2", "net": "10.66.0.0/24", "via": "egress"}` |
 | `POST /route/remove-guest` | `{"wire": "unix:/run/b2.sock"}` or `{"name": "b2"}` |
 
-A write answers with the status document of the new state. An error answers `{"error": TEXT}` with
+A write answers with the status document of the new state. The answer comes when the change is done: a new link of a
+network can need some seconds, 120 s at most. The change goes on when the caller leaves before. An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
 unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
 listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest, a group or an
 optional network uses; a rotate of an optional network that is not up),
 429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
-not bind, or the wire of the guest did not open; the router stays as it was) or 505 (a request that is
-not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
+not bind, or the wire of the guest did not open; the router stays as it was), 503 (the router starts or stops), 504 (no
+result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
 
 ## Kernel mode
 

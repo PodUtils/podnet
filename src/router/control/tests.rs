@@ -38,6 +38,8 @@ struct Identity {
     log: Log,
     count: Arc<AtomicU32>,
     fail: bool,
+    /// The time of each start.
+    slow: Duration,
 }
 
 impl Identity {
@@ -73,7 +75,10 @@ impl Network for Identity {
     }
 
     fn up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
-        Box::pin(async move { self.link("up", ctx) })
+        Box::pin(async move {
+            tokio::time::sleep(self.slow).await;
+            self.link("up", ctx)
+        })
     }
 
     fn rotate<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
@@ -82,6 +87,10 @@ impl Network for Identity {
 }
 
 fn identity_router(dir: &Path, fail: bool) -> (Arc<Router>, Log) {
+    slow_router(dir, fail, Duration::ZERO)
+}
+
+fn slow_router(dir: &Path, fail: bool, slow: Duration) -> (Arc<Router>, Log) {
     let text = format!("{FILE}state_dir: {}\n", dir.display());
     let router = Router::plan(&parse(&text).unwrap()).unwrap();
     let log: Log = Default::default();
@@ -91,6 +100,7 @@ fn identity_router(dir: &Path, fail: bool) -> (Arc<Router>, Log) {
             log: l.clone(),
             count: count.clone(),
             fail,
+            slow,
         }) as Arc<dyn Network>)
     }));
     router.control.set_drain(Duration::ZERO);
@@ -705,4 +715,43 @@ async fn a_loss_after_the_swap_of_a_reconnect_closes_the_new_link() {
         2,
         "the old and the new link"
     );
+}
+
+/// T-970: a new link that needs more than 5 s comes, and the caller gets the
+/// answer. A caller that leaves does not stop it.
+#[tokio::test]
+async fn a_slow_reconnect_gives_its_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (router, log) = slow_router(&dir.path().join("state"), false, Duration::from_secs(6));
+    let path = serve(&router, dir.path()).await;
+    let body = serde_json::json!({"member": "home"});
+    let ask = || request(&path, "POST", "/route/reconnect", Some(&body));
+    let left = tokio::time::timeout(Duration::from_secs(1), ask()).await;
+    assert!(left.is_err(), "the start needs 6 s");
+    // The second one waits for the first one.
+    ask().await.unwrap();
+    assert_eq!(way_of(&router, "home"), "gen2");
+    let ups = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.starts_with("up"))
+        .count();
+    assert_eq!(ups, 2);
+}
+
+/// T-970: a stop does not wait for a slow verb to its end.
+#[tokio::test]
+async fn a_stop_ends_a_slow_verb() {
+    let dir = tempfile::tempdir().unwrap();
+    let (router, _) = slow_router(&dir.path().join("state"), false, Duration::from_secs(60));
+    let path = serve(&router, dir.path()).await;
+    let body = serde_json::json!({"member": "home"});
+    let ask =
+        tokio::spawn(async move { request(&path, "POST", "/route/reconnect", Some(&body)).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    router.live.set_phase(crate::router::live::Phase::Closing);
+    let until = Instant::now() + Duration::from_secs(5);
+    assert!(router.live.drained(until).await, "the verb still runs");
+    assert_eq!(answer_of(&ask.await.unwrap().unwrap_err()).code, 503);
 }

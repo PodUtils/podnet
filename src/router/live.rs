@@ -227,6 +227,20 @@ impl Live {
         }
     }
 
+    /// Ends when the router begins to stop.
+    pub(super) async fn closing(&self) {
+        loop {
+            let wait = self.gate.wake.notified();
+            tokio::pin!(wait);
+            // The waiter is in the list before the look at the phase.
+            wait.as_mut().enable();
+            if matches!(lock(&self.gate.gate).phase, Phase::Closing) {
+                return;
+            }
+            wait.await;
+        }
+    }
+
     /// Wait until no verb runs, at most until `until`. True when none runs.
     pub async fn drained(&self, until: tokio::time::Instant) -> bool {
         loop {

@@ -9833,7 +9833,7 @@ cargo test --lib the_stack_of_a_guest_keeps_no_event
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9855,6 +9855,15 @@ stopped in the middle: the caller gets no answer, and the new link is lost.
 ```sh
 cargo test --test router_control
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/control.rs`: the request and the answer have 5 s each, and a verb has 120 s (`VERB_LIMIT`). It goes on when its
+  caller leaves. It ends 2.5 s after the router began to stop (503). `--reconnect` and the other writes wait for the answer.
+- Tests: `a_slow_reconnect_gives_its_link` and `a_stop_ends_a_slow_verb`. Control: with the limit of before, the network of
+  the first one never changes.
 
 # T-971: podnet route: a router stops to take new flows after some hours, because dead flows keep their places
 

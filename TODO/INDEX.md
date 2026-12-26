@@ -971,7 +971,7 @@ M8 Overlays, M9 Later.
 | [T-967](services.md) | P3 | S | M6 | defect | open | relay node --seal: the refusal of a session past the limit has the exit code of a refused key |
 | [T-968](services.md) | P3 | S | M6 | defect | open | warp tun --default-route: a front door that no record named at the start goes into the tunnel |
 | [T-969](services.md) | P1 | S | M6 | defect | partial | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |
-| [T-970](services.md) | P2 | S | M6 | defect | open | podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s |
+| [T-970](services.md) | P2 | S | M6 | defect | done | podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s |
 | [T-971](services.md) | P1 | M | M6 | defect | done | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
 | [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
 | [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |

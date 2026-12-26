@@ -500,7 +500,16 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
         ))
         .fault(Fault::Usage);
     };
-    let status = match podnet::router::control::request(&path, method, route, Some(&body)).await {
+    let work = podnet::router::control::request(&path, method, route, Some(&body));
+    tokio::pin!(work);
+    let answer = tokio::select! {
+        answer = &mut work => answer,
+        () = tokio::time::sleep(std::time::Duration::from_secs(3)) => {
+            eprintln!("podnet: route  the router works on it (120 s at most); it goes on when this command ends");
+            work.await
+        }
+    };
+    let status = match answer {
         Ok(status) => status,
         Err(e) => {
             let fault = match e.downcast_ref::<podnet::router::control::Answer>() {

@@ -37,8 +37,12 @@ use super::optional::{Optional, Optionals};
 use super::Router;
 use crate::network::{Ctx, Failure, Link, Network, Swap};
 
-/// The time limit of one exchange on the control socket.
+/// The time limit of the request and of the answer on the control socket, and
+/// of a verb that still runs when the router stops.
 const CONTROL_LIMIT: Duration = Duration::from_secs(5);
+/// The longest time of a verb: a new link of a network can need it. The verb
+/// goes on when its caller leaves.
+pub const VERB_LIMIT: Duration = Duration::from_secs(120);
 /// The most bytes of a request body: a guest with its allow lists fits.
 const BODY_LIMIT: usize = 64 * 1024;
 /// The least time between two rotations of one network.
@@ -368,6 +372,8 @@ fn reason(code: u16) -> &'static str {
         409 => "Conflict",
         429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
+        503 => "Service Unavailable",
+        504 => "Gateway Timeout",
         505 => "HTTP Version Not Supported",
         _ => "Bad Gateway",
     }
@@ -407,21 +413,46 @@ impl Router {
             let allow = allow.clone();
             tokio::spawn(async move {
                 let permitted = stream.peer_cred().map(|c| allow(c.uid())).unwrap_or(false);
-                let answer = router.answer(&mut stream, permitted);
-                let _ = tokio::time::timeout(CONTROL_LIMIT, answer).await;
+                // The request is read in each case: a close with unread bytes
+                // resets the connection and the peer loses the answer.
+                let request = read_request(&mut stream);
+                let Ok(request) = tokio::time::timeout(CONTROL_LIMIT, request).await else {
+                    return;
+                };
+                let reply = router.answer(request, permitted).await;
+                let send = async {
+                    use tokio::io::AsyncWriteExt as _;
+                    stream.write_all(reply.as_bytes()).await?;
+                    stream.shutdown().await
+                };
+                let _ = tokio::time::timeout(CONTROL_LIMIT, send).await;
             });
         }
     }
 
+    /// [`Router::handle`] in [`VERB_LIMIT`], and in [`CONTROL_LIMIT`] after the
+    /// router began to stop: the stop waits for the verb.
+    async fn within(&self, method: &str, route: &str, body: &[u8]) -> Result<Value, Answer> {
+        let stops = async {
+            self.live.closing().await;
+            tokio::time::sleep(CONTROL_LIMIT / 2).await;
+        };
+        let late = |code, text: &str| Err(Answer::new(code, format!("{route}: {text}")));
+        tokio::select! {
+            biased;
+            done = self.handle(method, route, body) => done,
+            () = stops => late(503, "the router stops"),
+            () = tokio::time::sleep(VERB_LIMIT) => late(504, "no result in 120 s"),
+        }
+    }
+
+    /// The HTTP answer to `request`.
     async fn answer(
         &self,
-        stream: &mut tokio::net::UnixStream,
+        request: Result<(String, String, Vec<u8>), Answer>,
         permitted: bool,
-    ) -> std::io::Result<()> {
-        use tokio::io::AsyncWriteExt as _;
-        // The request is read in each case: a close with unread bytes resets
-        // the connection and the peer loses the answer.
-        let result = match read_request(stream).await {
+    ) -> String {
+        let result = match request {
             Ok(_) if !permitted => Err(Answer::new(
                 403,
                 "this user may not use the control socket".into(),
@@ -433,7 +464,7 @@ impl Router {
                     Err(Answer::new(405, "/route/metrics: use GET".into()))
                 }
             }
-            Ok((method, route, body)) => self.handle(&method, &route, &body).await.map(Reply::Json),
+            Ok((method, route, body)) => self.within(&method, &route, &body).await.map(Reply::Json),
             Err(e) => Err(e),
         };
         let (code, kind, body) = match result {
@@ -445,13 +476,11 @@ impl Router {
                 serde_json::json!({"error": a.text}).to_string(),
             ),
         };
-        let reply = format!(
+        format!(
             "HTTP/1.0 {code} {}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\r\n{body}",
             reason(code),
             body.len()
-        );
-        stream.write_all(reply.as_bytes()).await?;
-        stream.shutdown().await
+        )
     }
 
     /// One request: the new status document, or the error answer.
@@ -636,14 +665,18 @@ async fn exchange(
             .await
             .context("the control socket gave no HTTP answer")
     };
-    let answer = tokio::time::timeout(CONTROL_LIMIT, exchange)
-        .await
-        .map_err(|_| {
-            anyhow::anyhow!(
-                "the control socket unix:{} gave no answer in 5 s",
-                path.display()
-            )
-        })??;
+    // A read answers at once; a verb can wait for a network.
+    let limit = match method {
+        "GET" => CONTROL_LIMIT,
+        _ => VERB_LIMIT + 2 * CONTROL_LIMIT,
+    };
+    let answer = tokio::time::timeout(limit, exchange).await.map_err(|_| {
+        anyhow::anyhow!(
+            "the control socket unix:{} gave no answer in {} s",
+            path.display(),
+            limit.as_secs()
+        )
+    })??;
     let line = format!("{} {}", answer.status, answer.reason);
     Ok((answer.status, line, answer.body))
 }
