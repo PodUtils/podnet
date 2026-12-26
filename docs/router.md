@@ -392,7 +392,8 @@ guests:
   `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
-  `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.
+  `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire. `fake_names` is the
+  number of the names that have a fake address.
 * `--check` prints a line for each guest.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
@@ -429,7 +430,7 @@ With `state_dir`, the table of the fake addresses stays over a restart of the ro
 restart" below).
 
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
-for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`). The guest
+for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`) and no address was idle for 24 hours (below). The guest
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
@@ -560,7 +561,8 @@ guest	wire	rule	way	member	health	layer
 ### The fake addresses over a restart
 
 A guest can keep an address longer than the router runs. With `state_dir`, a name keeps its fake address over a restart
-of the router, and an address never goes to another name:
+of the router. An address goes to another name only at the end of the pool, and only after 24 hours with no query of its name and
+no flow to it (T-973):
 
 * `state_dir/names.d/KEY.names` has the names, and `KEY.mark` has the end of the addresses that the router can have
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
@@ -581,8 +583,13 @@ of the router, and an address never goes to another name:
   its address goes to no other name. When both files are damaged, nothing says which addresses were given: the table
   starts in the middle of the pool, with a warning.
 * The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
-  go to no other name. When the pool has no address left (122880 names), a new name gets SERVFAIL, with one warning, and the
-  names with an address go on. For a new table, stop the guest and give it another `name`.
+  go to no other name.
+* When the pool has no new address left (122880 names, 131072 with no `state_dir`), a new name gets the address that was idle
+  for the longest time. It must have had no query of its name, no new flow and no open flow for 24 hours; a start of the router
+  counts as a use of each address. With `state_dir`, the disk forgets the old name first. When no address is idle for that
+  time, a new name gets SERVFAIL, with one warning, and the names with an address go on. `fake_names` in `--status` and in the metrics is the number of
+  the names with an address; a warning comes when 80 % of the pool have a name. A program of the guest that holds an address for
+  more than 24 hours and does not use it can reach another name after that.
 * One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
   router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an
   address of the last 16384, then one of the addresses after the mark, from the end. An address after the mark is not

@@ -290,6 +290,16 @@ impl State {
         }
     }
 
+    /// The address that each open flow goes to.
+    pub(super) fn targets(&self) -> Vec<std::net::Ipv4Addr> {
+        let table = lock(&self.flows);
+        let ips = table.map.keys().filter_map(|(_, dst)| match dst.ip() {
+            IpAddr::V4(ip) => Some(ip),
+            IpAddr::V6(_) => None,
+        });
+        ips.collect()
+    }
+
     /// True when the flow of `guest` to `dst` is open.
     pub(super) fn has_flow(&self, guest: SocketAddr, dst: SocketAddr) -> bool {
         lock(&self.flows).map.contains_key(&(guest, dst))

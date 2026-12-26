@@ -9960,7 +9960,7 @@ cargo test --test turn_network
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9988,6 +9988,22 @@ on the disk says that the addresses are given. Today the user must stop the gues
 ```sh
 cargo test --lib router::guest::names
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-netns/src/fakedns/reuse.rs`: when no new address is left, the address that was idle for the longest time
+  goes to the new name. It had no query, no new flow and no open flow for 24 hours. The time is one day because the answers of
+  the DNS have a TTL of seconds, and a guest that sleeps for a night must keep its addresses. A start counts as a use.
+- `src/router/guest/names.rs`: with `state_dir`, the file loses the old names first, and only then an address goes to a new
+  name. The last 16384 addresses, which a hash gives, are not used again.
+- `src/router/guest/pump.rs` marks the addresses of the open flows each hour. `fake_names` is in `--status` and the metrics,
+  and a warning comes at 80 % of the pool.
+- Tests: `a_long_lived_table_gives_an_idle_address_again`, `an_idle_address_goes_to_a_new_name` (with a disk that refuses, and
+  with a kill at some moments).
+- A program of the guest that holds an address for more than 24 hours with no use can reach the newer name. `docs/router.md`
+  says it.
 
 # T-974: warp tun: in a network namespace it changes the DNS of the host
 

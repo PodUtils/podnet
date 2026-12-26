@@ -49,6 +49,9 @@ use podnet_netns::fakedns::{address_at, index_of, Allot, FakeDns, POOL};
 use super::GuestConfig;
 use crate::router::user_rules::{short_hash, Keep};
 
+mod lines;
+use lines::{fits, line_of, mark_line, read_mark, Read, NAMES_HEAD};
+
 /// The addresses at the end of the pool that the mark does not cover.
 const SPARE: u32 = 16 * 1024;
 /// The addresses that the mark covers.
@@ -69,9 +72,6 @@ const FIRST_MARK: Duration = Duration::from_millis(20);
 /// it ends at this moment.
 const LOCK_LIMIT: Duration = Duration::from_millis(500);
 
-const NAMES_HEAD: &str = "podnet-fake-names 1";
-const MARK_HEAD: &str = "podnet-fake-mark 1 ";
-
 /// What the thread of the disk does next.
 #[derive(Default)]
 struct Work {
@@ -79,6 +79,8 @@ struct Work {
     rewrite: Option<Vec<(Ipv4Addr, String)>>,
     names: Vec<(Ipv4Addr, String)>,
     mark: Option<u32>,
+    /// The number of the `rewrite` that took names away ([`Allot::keep`]).
+    round: u32,
 }
 
 /// The files of the table. Only the thread of the disk uses them.
@@ -107,6 +109,8 @@ struct Files {
 struct Disk {
     /// The addresses before this place can go to a name.
     mark: AtomicU32,
+    /// The last round of [`Allot::keep`] that is on the disk.
+    round: AtomicU32,
 }
 
 /// The addresses of the new names of one guest.
@@ -114,6 +118,8 @@ struct Table {
     next: u32,
     /// The mark that the thread of the disk got last.
     asked: u32,
+    /// The last round of [`Allot::keep`].
+    round: u32,
     /// A new name asked for a mark in this run.
     begun: bool,
     /// The log has the end of the pool.
@@ -157,6 +163,38 @@ impl Allot for Shared {
             .unwrap_or_else(PoisonError::into_inner)
             .allot(name, used)
     }
+
+    fn low(&self) -> Option<u32> {
+        let table = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // Only the part with a mark: a hash gives the last part again, also
+        // after a restart.
+        (table.next >= KEPT && table.saver.is_some() && !table.closed).then_some(KEPT)
+    }
+
+    fn keep(&mut self, names: Vec<(Ipv4Addr, String)>) {
+        let mut table = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        table.round += 1;
+        let round = table.round;
+        if let Some(saver) = &table.saver {
+            saver.push(|work| {
+                work.names.clear();
+                work.rewrite = Some(names);
+                work.round = round;
+            });
+        }
+    }
+
+    fn has_kept(&self) -> bool {
+        let table = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        table.disk.round.load(Ordering::Acquire) == table.round
+    }
+
+    fn gave(&mut self, ip: Ipv4Addr, name: &str) {
+        let table = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(saver) = &table.saver {
+            saver.push(|work| work.names.push((ip, name.to_string())));
+        }
+    }
 }
 
 impl Table {
@@ -175,7 +213,7 @@ impl Table {
         }
         let ip = self.waits.as_mut().and_then(|waits| waits.last(used));
         if ip.is_none() && !std::mem::replace(&mut self.full, true) {
-            say("route  each fake address of a guest has a name: a new name gets SERVFAIL. For a new table, stop the guest and give it another name");
+            say("route  each fake address of a guest was in use in the last 24 hours: a new name gets SERVFAIL until one is idle for that time");
         }
         ip
     }
@@ -302,20 +340,12 @@ fn key_of(config: &GuestConfig) -> (String, String) {
     (format!("{shown}-{}", &hash[..16]), hash)
 }
 
-fn check_of(guest: &str, ip: Ipv4Addr, name: &str) -> String {
-    short_hash(&[guest.as_bytes(), &ip.octets(), name.as_bytes()], 4)
-}
-
-fn line_of(guest: &str, ip: Ipv4Addr, name: &str) -> String {
-    format!("{ip} {name} {}\n", check_of(guest, ip, name))
-}
-
 /// The fake-IP DNS of the guest of `config`. With a `state_dir`, its table
 /// comes from the disk; a fault of the disk is a warning, not an error.
 /// `what` names the guest in a log line.
 pub fn open(what: &str, config: &GuestConfig, keep: &Keep) -> (FakeDns, Option<Closer>) {
     let Some(dir) = keep.dir("names.d").filter(|_| !keep.is_dry()) else {
-        return (FakeDns::new(), None);
+        return (FakeDns::long(), None);
     };
     let (key, guest) = key_of(config);
     let mut notes = Vec::new();
@@ -396,6 +426,7 @@ impl Place {
         Table {
             next: 0,
             asked: 0,
+            round: 0,
             begun: false,
             full: false,
             disk: Arc::default(),
@@ -545,6 +576,7 @@ impl Loaded {
         Table {
             next: self.next,
             asked: self.next,
+            round: 0,
             begun: false,
             full: false,
             disk,
@@ -590,80 +622,6 @@ fn take_lock(mark: &File) -> Result<()> {
     }
 }
 
-fn read_mark(file: &File) -> Option<u32> {
-    let mut bytes = [0u8; 64];
-    let n = file.read_at(&mut bytes, 0).ok()?;
-    let rest = std::str::from_utf8(&bytes[..n])
-        .ok()?
-        .strip_prefix(MARK_HEAD)?;
-    let (mark, check) = rest.strip_suffix('\n')?.split_once(' ')?;
-    (check == short_hash(&[mark.as_bytes()], 4))
-        .then(|| mark.parse().ok())
-        .flatten()
-        .filter(|mark| *mark <= KEPT)
-}
-
-/// A name of a query can hold each byte. One that does not fit in a line has
-/// no address after a restart.
-fn fits(name: &str) -> bool {
-    name.bytes().all(|b| b.is_ascii_graphic())
-}
-
-fn mark_line(mark: u32) -> String {
-    let mark = format!("{mark:08}");
-    format!("{MARK_HEAD}{mark} {}\n", short_hash(&[mark.as_bytes()], 4))
-}
-
-/// What a file of names holds.
-struct Read {
-    names: Vec<(Ipv4Addr, String)>,
-    /// The lines that are damaged, or of another guest.
-    bad: usize,
-    /// The first line is not the one of this version.
-    other: bool,
-    /// The file ends with a part of a line.
-    torn: bool,
-    bytes: u64,
-    /// The bytes up to the last whole line.
-    whole: u64,
-}
-
-impl Read {
-    fn of(bytes: &[u8], guest: &str) -> Read {
-        let whole = bytes
-            .iter()
-            .rposition(|b| *b == b'\n')
-            .map_or(0, |at| at + 1);
-        let mut lines = bytes[..whole].split(|b| *b == b'\n');
-        let other = lines.next() != Some(NAMES_HEAD.as_bytes());
-        let mut read = Read {
-            names: Vec::new(),
-            bad: 0,
-            other,
-            torn: whole < bytes.len(),
-            bytes: bytes.len() as u64,
-            whole: whole as u64,
-        };
-        if other {
-            return read;
-        }
-        for line in lines.filter(|line| !line.is_empty()) {
-            let name = std::str::from_utf8(line).ok().and_then(|line| {
-                let mut words = line.split(' ');
-                let (ip, name, check) = (words.next()?, words.next()?, words.next()?);
-                let ip: Ipv4Addr = ip.parse().ok()?;
-                (words.next().is_none() && check == check_of(guest, ip, name))
-                    .then(|| (ip, name.to_string()))
-            });
-            match name {
-                Some(name) => read.names.push(name),
-                None => read.bad += 1,
-            }
-        }
-        read
-    }
-}
-
 impl Drop for Files {
     /// A child that another thread started can have a copy of the descriptor
     /// for a moment. The close alone would leave the lock with it.
@@ -680,6 +638,7 @@ impl Files {
         self.left.names.extend(work.names);
         self.left.rewrite = work.rewrite.or(self.left.rewrite.take());
         self.left.mark = work.mark.or(self.left.mark);
+        self.left.round = self.left.round.max(work.round);
         if let Some(mark) = self.left.mark {
             let done = self
                 .mark
@@ -695,8 +654,9 @@ impl Files {
         if let Some(mut names) = self.left.rewrite.take() {
             names.append(&mut self.left.names);
             let done = self.rewrite(&names);
-            if done.is_err() {
-                self.left.rewrite = Some(names);
+            match done.is_ok() {
+                true => disk.round.store(self.left.round, Ordering::Release),
+                false => self.left.rewrite = Some(names),
             }
             self.tell("the names are not written", done);
         }
@@ -737,6 +697,10 @@ impl Files {
     fn rewrite(&mut self, names: &[(Ipv4Addr, String)]) -> Result<()> {
         let mut text = format!("{NAMES_HEAD}\n");
         for (ip, name) in names.iter().filter(|(_, name)| fits(name)) {
+            // The room that is left is for new names.
+            if text.len() as u64 > MAX_BYTES / 4 * 3 {
+                break;
+            }
             text += &line_of(&self.guest, *ip, name);
         }
         podnet_core::state::replace_file(&self.names_path, text.as_bytes(), 0o600)?;

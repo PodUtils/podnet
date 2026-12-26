@@ -319,7 +319,8 @@ impl FromStr for GuestNet {
 }
 
 /// The counters of a guest. A counter only grows, except the gauges
-/// `tcp_open`, `publish_waiting`, `publish_open` and `udp_open`.
+/// `tcp_open`, `publish_waiting`, `publish_open`, `udp_open` and
+/// `fake_names`.
 #[derive(Debug, Default)]
 pub struct GuestStats {
     /// Dials started for a held SYN.
@@ -366,11 +367,13 @@ pub struct GuestStats {
     pub stack_udp_oversize: AtomicU64,
     /// Datagrams to a published UDP port while no peer was on the wire.
     pub publish_udp_no_peer: AtomicU64,
+    /// The names that have a fake address (`dns: fake`).
+    pub fake_names: AtomicU64,
 }
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 22] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 23] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -503,6 +506,12 @@ pub const COUNTERS: [(&str, &str, &str, &str); 22] = [
         "counter",
         "Datagrams to a published UDP port that no peer of the wire could take.",
     ),
+    (
+        "fake_names",
+        "podnet_route_guest_fake_names",
+        "gauge",
+        "Names of the guest that have a fake address.",
+    ),
 ];
 
 impl GuestStats {
@@ -529,6 +538,7 @@ impl GuestStats {
             "stack_udp_tx_dropped" => &self.stack_udp_tx_dropped,
             "stack_udp_oversize" => &self.stack_udp_oversize,
             "publish_udp_no_peer" => &self.publish_udp_no_peer,
+            "fake_names" => &self.fake_names,
             _ => &self.dropped,
         }
     }

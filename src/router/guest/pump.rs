@@ -7,11 +7,13 @@
 use std::net::Ipv4Addr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
 use pod_netstack::smoltcp::phy::{Checksum, ChecksumCapabilities};
 use pod_netstack::{NetStack, PacketQueue, StackConfig, Subnet};
+use podnet_core::report::say;
+use podnet_netns::fakedns::{IDLE, POOL};
 use tokio::time::MissedTickBehavior;
 
 use super::policy::Policy;
@@ -48,6 +50,10 @@ pub struct Pump {
     pub(super) guest: Arc<RouterGuest>,
     /// The policy of the guest (T-634).
     pub(super) policy: Arc<Policy>,
+    /// The last time that the fake addresses of the open flows were marked.
+    marked: Instant,
+    /// The log has the pool of fake addresses that is almost full.
+    told: bool,
     pub(super) stack: NetStack,
     pub(super) link_in: PacketQueue,
     pub(super) link_out: PacketQueue,
@@ -108,6 +114,8 @@ impl Pump {
             icmp: icmp::State::default(),
             guest,
             policy,
+            marked: Instant::now(),
+            told: false,
         })
     }
 
@@ -315,6 +323,25 @@ impl Pump {
             .store(stack.udp_oversize, Ordering::Relaxed);
         self.tcp_housekeeping();
         self.udp_housekeeping();
+        if self.policy.fake_dns() {
+            self.fake_housekeeping();
+        }
+    }
+
+    fn fake_housekeeping(&mut self) {
+        // An address goes to another name after `IDLE` with no use (T-973).
+        if self.marked.elapsed() >= IDLE / 24 {
+            self.marked = Instant::now();
+            let mut open = self.udp.targets();
+            self.tcp.flows.each_key(|key| open.push(key.2));
+            self.policy.in_use(open);
+        }
+        let names = self.policy.fake_names();
+        let stats = &self.guest.stats;
+        stats.fake_names.store(names as u64, Ordering::Relaxed);
+        if names > POOL as usize / 10 * 8 && !std::mem::replace(&mut self.told, true) {
+            say(&format!("route  the guest {}: {names} of the {POOL} fake addresses have a name. At the end, a new name gets an address that was idle for 24 hours, and SERVFAIL when there is none", self.guest.wire));
+        }
     }
 
     /// The number of the TCP flows now: the held SYNs and the open flows.

@@ -5,6 +5,11 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 use std::net::Ipv6Addr;
+use std::time::Duration;
+
+mod reuse;
+use reuse::Reuse;
+pub use reuse::IDLE;
 
 // ── fake-IP DNS ─────────────────────────────────────────────────────────────
 
@@ -32,6 +37,21 @@ pub trait Allot: Send {
     /// The address of the new name `name`. `used` is true for an address
     /// that has a name. `None`: no address is left.
     fn allot(&mut self, name: &str, used: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr>;
+
+    /// When few new addresses are left: the end of the places whose idle
+    /// addresses can go to another name.
+    fn low(&self) -> Option<u32>;
+
+    /// Some addresses lost their names. `names` is what is left, the name that
+    /// was used last first.
+    fn keep(&mut self, names: Vec<(Ipv4Addr, String)>);
+
+    /// True when the owner has what [`Allot::keep`] gave: only then can an
+    /// address go to another name.
+    fn has_kept(&self) -> bool;
+
+    /// The address `ip`, which lost its name, has the name `name` now.
+    fn gave(&mut self, ip: Ipv4Addr, name: &str);
 }
 
 pub struct FakeDns {
@@ -46,6 +66,8 @@ pub struct FakeDns {
     pub(crate) shared: Option<std::path::PathBuf>,
     /// The owner of the addresses of a kept table; `None` takes the next one.
     allot: Option<Box<dyn Allot>>,
+    /// The use of each address, for a table that lives long ([`FakeDns::long`]).
+    reuse: Option<Reuse>,
 }
 
 impl FakeDns {
@@ -104,7 +126,67 @@ impl FakeDns {
             v6: false,
             shared: None,
             allot: None,
+            reuse: None,
         }
+    }
+
+    /// A table for a guest that can run for weeks: at the end of the pool, an
+    /// address that was idle for [`IDLE`] goes to a new name (T-973).
+    pub fn long() -> Self {
+        Self {
+            reuse: Some(Reuse::new()),
+            ..Self::new()
+        }
+    }
+
+    /// A query or a flow uses `ip` now.
+    pub fn touch(&mut self, ip: Ipv4Addr) {
+        if let Some(reuse) = self.reuse.as_mut().filter(|_| in_pool(ip)) {
+            reuse.touch(ip);
+        }
+    }
+
+    /// The number of the names that have an address.
+    pub fn names(&self) -> usize {
+        self.by_ip.len()
+    }
+
+    /// Let `time` pass for the use of the addresses: for a test.
+    #[doc(hidden)]
+    pub fn pass(&mut self, time: Duration) {
+        if let Some(reuse) = &mut self.reuse {
+            reuse.pass(time);
+        }
+    }
+
+    /// An idle address for the new name `name`, when few new ones are left.
+    fn reused(&mut self, name: &str) -> Option<Ipv4Addr> {
+        let reuse = self.reuse.as_mut()?;
+        let end = match &self.allot {
+            Some(allot) => allot.low()?,
+            None => (self.next >= FAKE_IP_COUNT).then_some(FAKE_IP_COUNT)?,
+        };
+        let found = reuse.search(end);
+        if !found.is_empty() {
+            for ip in found {
+                if let Some(old) = self.by_ip.remove(ip) {
+                    self.by_name.remove(&old);
+                }
+            }
+            if let Some(allot) = &mut self.allot {
+                let mut names: Vec<_> = self.by_ip.iter().map(|(ip, n)| (*ip, n.clone())).collect();
+                reuse.newest_first(&mut names);
+                allot.keep(names);
+            }
+        }
+        if self.allot.as_ref().is_some_and(|allot| !allot.has_kept()) {
+            return None;
+        }
+        let ip = reuse.take()?;
+        if let Some(allot) = &mut self.allot {
+            allot.gave(ip, name);
+        }
+        Some(ip)
     }
 
     /// A table with `names`, whose new addresses come from `allot`. The
@@ -113,7 +195,7 @@ impl FakeDns {
         names: impl IntoIterator<Item = (Ipv4Addr, String)>,
         allot: Box<dyn Allot>,
     ) -> Self {
-        let mut dns = Self::new();
+        let mut dns = Self::long();
         for (ip, name) in names {
             let name = crate::dns::normalize(&name);
             if in_pool(ip) && !dns.by_ip.contains_key(&ip) && !dns.by_name.contains_key(&name) {
@@ -196,8 +278,15 @@ impl FakeDns {
     /// The address of `name` (no case): its pin, its pool address, else the
     /// next pool address. `None` at the end of the pool: the pool does not
     /// wrap, because a reused address would send the flows of an older name
-    /// to the newer name (T-145).
+    /// to the newer name (T-145). A table that lives long gives an address
+    /// again that was idle for [`IDLE`].
     pub fn address_for(&mut self, name: &str) -> Option<Ipv4Addr> {
+        let ip = self.find_or_give(name)?;
+        self.touch(ip);
+        Some(ip)
+    }
+
+    fn find_or_give(&mut self, name: &str) -> Option<Ipv4Addr> {
         let name = crate::dns::normalize(name);
         if let Some(ip) = self.by_name.get(&name) {
             return Some(*ip);
@@ -207,6 +296,11 @@ impl FakeDns {
         let mut shared = self.sync();
         if let Some(ip) = self.by_name.get(&name) {
             return Some(*ip);
+        }
+        if let Some(ip) = self.reused(&name) {
+            self.by_name.insert(name.clone(), ip);
+            self.by_ip.insert(ip, name);
+            return Some(ip);
         }
         if let Some(allot) = self.allot.as_mut() {
             let by_ip = &self.by_ip;
@@ -315,6 +409,43 @@ mod tests {
         assert_eq!(dns.name_for(first), Some("n0.example"));
         assert_eq!(dns.address_for("n0.example"), Some(first));
         assert_eq!(dns.by_ip.len(), FAKE_IP_COUNT as usize);
+    }
+
+    /// T-973: at the end of the pool of a long-lived table, a new name gets the
+    /// address that was idle for the longest time, a day at least. A query of
+    /// the name and a flow to the address are a use.
+    #[test]
+    fn a_long_lived_table_gives_an_idle_address_again() {
+        let hours = |n: u64| Duration::from_secs(n * 60 * 60);
+        let mut dns = FakeDns::long();
+        let ips: Vec<_> = (0..FAKE_IP_COUNT)
+            .map(|n| dns.address_for(&format!("n{n}.example")).unwrap())
+            .collect();
+        dns.pass(hours(12));
+        dns.touch(ips[0]);
+        assert_eq!(dns.address_for("n1.example"), Some(ips[1]));
+        dns.pass(hours(11));
+        assert_eq!(dns.address_for("early.example"), None);
+        dns.pass(hours(2));
+        // More than one search.
+        for n in 2..10_000 {
+            let name = format!("new{n}.example");
+            let ip = dns.address_for(&name).unwrap();
+            assert_eq!(dns.name_for(ip), Some(name.as_str()));
+            assert!(ip != ips[0] && ip != ips[1], "{ip} was in use");
+        }
+        for n in [0, 1] {
+            let name = format!("n{n}.example");
+            assert_eq!(dns.address_for(&name), Some(ips[n]));
+        }
+        assert!(dns.names() <= FAKE_IP_COUNT as usize);
+        // A flow to an address that lost its name: the guest holds it still.
+        let lost = ips.iter().rev().find(|ip| dns.name_for(**ip).is_none());
+        let lost = *lost.expect("an address of the last search");
+        dns.touch(lost);
+        for n in 0..5_000 {
+            assert_ne!(dns.address_for(&format!("last{n}.example")), Some(lost));
+        }
     }
 
     /// T-110: two pods of one session give a name the same address, and

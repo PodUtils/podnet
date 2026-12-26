@@ -452,11 +452,30 @@ impl Policy {
         if !fakedns::in_pool(ip) {
             return Ok(None);
         }
-        let fake = fake.lock().unwrap_or_else(|e| e.into_inner());
+        let mut fake = fake.lock().unwrap_or_else(|e| e.into_inner());
+        // Also with no name: the guest holds the address (T-973).
+        fake.touch(ip);
         match fake.name_for(ip) {
             Some(name) => Ok(Some(name.to_string())),
             None => Err(refuse(&format!("{ip}:{port}"), "guest:fake-ip")),
         }
+    }
+
+    /// Say that the flows to `ips` are open: a fake address of an open flow
+    /// goes to no other name (T-973).
+    pub fn in_use(&self, ips: impl IntoIterator<Item = Ipv4Addr>) {
+        if let Some(fake) = &self.fake {
+            let mut fake = fake.lock().unwrap_or_else(|e| e.into_inner());
+            ips.into_iter().for_each(|ip| fake.touch(ip));
+        }
+    }
+
+    /// The number of the names that have a fake address.
+    pub fn fake_names(&self) -> usize {
+        let fake = self.fake.as_ref();
+        fake.map_or(0, |fake| {
+            fake.lock().unwrap_or_else(|e| e.into_inner()).names()
+        })
     }
 
     /// True when a name can get a fake address: a pinhole, or a name that

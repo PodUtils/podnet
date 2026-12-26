@@ -256,6 +256,7 @@ fn a_disk_that_stands_still_holds_no_query() {
     let mut table = Table {
         next: 0,
         asked: BLOCK,
+        round: 0,
         begun: true,
         full: false,
         disk,
@@ -469,6 +470,73 @@ fn the_table_has_a_limit() {
     }
     assert_eq!(n, free, "each free address has one name");
     assert!(open.dns.address_for("end0.example").is_some());
+}
+
+/// T-973: at the end of the pool, an address that was idle for a day goes to a
+/// new name, when the disk forgot its old name. A kill at each moment gives no
+/// address an older name.
+#[test]
+fn an_idle_address_goes_to_a_new_name() {
+    let state = tempfile::tempdir().unwrap();
+    Open::at(state.path(), &vm()).close();
+    let (names_path, mark) = files(state.path());
+    let guest = key_of(&vm()).1;
+    let mut text = format!("{NAMES_HEAD}\n");
+    for n in FIRST..KEPT {
+        text += &line_of(&guest, address_at(n).unwrap(), &format!("o{n}.example"));
+    }
+    assert!((text.len() as u64) < MAX_BYTES, "each name is in the file");
+    std::fs::write(&names_path, text).unwrap();
+    std::fs::write(&mark, mark_line(KEPT)).unwrap();
+    let mut open = Open::at(state.path(), &vm());
+    let place = |ip: Option<Ipv4Addr>| index_of(ip.unwrap()).unwrap();
+    assert!(place(open.dns.address_for("early.example")) >= KEPT);
+    open.dns.pass(podnet_netns::fakedns::IDLE);
+    let used: Vec<_> = (KEPT - 50..KEPT).filter_map(address_at).collect();
+    used.iter().for_each(|ip| open.dns.touch(*ip));
+
+    // The disk refuses: no address goes to another name.
+    open.wait();
+    let aside = state.path().join("aside");
+    std::fs::rename(&names_path, &aside).unwrap();
+    std::fs::create_dir(&names_path).unwrap();
+    std::fs::write(names_path.join("x"), "").unwrap();
+    for n in 0..20 {
+        assert!(place(open.dns.address_for(&format!("a{n}.example"))) >= KEPT);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::fs::remove_dir_all(&names_path).unwrap();
+    std::fs::rename(&aside, &names_path).unwrap();
+    open.wait();
+
+    let mut given = HashMap::new();
+    for n in 0..6_000 {
+        let name = format!("new{n}.example");
+        let ip = open.dns.address_for(&name).unwrap();
+        assert!(!used.contains(&ip), "{ip} was in use");
+        match place(Some(ip)) < KEPT {
+            true => drop(given.insert(ip, name)),
+            // The disk writes the names that are left.
+            false => open.wait(),
+        }
+        if n % 1_500 == 0 {
+            let next = killed(state.path());
+            let next = Open::at(next.path(), &vm());
+            for (ip, name) in &given {
+                let now = next.dns.name_for(*ip).unwrap_or(name);
+                assert_eq!(now, name, "{ip} has an older name after a kill");
+            }
+        }
+    }
+    assert!(given.len() > 5_000, "{} idle addresses", given.len());
+    open.close();
+    let next = Open::at(state.path(), &vm());
+    for (ip, name) in &given {
+        assert_eq!(next.dns.name_for(*ip), Some(name.as_str()));
+    }
+    for ip in used {
+        assert!(next.dns.name_for(ip).is_some(), "{ip} was in use");
+    }
 }
 
 /// The update from a router with no table (`v0.4.0-beta.29`): a program of the
