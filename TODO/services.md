@@ -10586,3 +10586,90 @@ cargo test --lib router::guest::udp
   once. The wait of a flow counts from its last datagram, up or down.
 - `udp_open` is in `--status`, in the metrics (`podnet_route_guest_udp_open`) and in the line of a guest.
 - Test: `a_full_table_takes_the_place_of_a_silent_flow`.
+
+# T-995: podnet route: the flow that meets the loss of an optional network is refused, though no byte was sent
+
+**Source:** the test of the candidate by ToolKit, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+When WARP is lost, the flow that is dialed at that time gets a RST after 1.0 s (closed) or 4.9 s (silent). The next
+one takes the fallback. A program sees one refused connection.
+
+## Premise
+
+- Measured with the candidate `ebcd4424`: one refused flow for each program, three rounds each.
+
+## Approach
+
+1. The SYN of the guest waits until the dial ends. When the dial fails because the optional network was lost, dial one
+   time over the fallback, before the RST. Keep the policy check for the fallback, and do not do it for `reject`.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
+```
+
+# T-996: warp tun: the count of the refused packets grew on a host that nobody reached
+
+**Source:** the test of the candidate by ToolKit, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`warp status` showed `refused 6` on a device that no other device could reach. What the packets were is not known.
+
+## Premise
+
+- Measured with the candidate `ebcd4424`, with two free devices.
+
+## Approach
+
+1. Count by kind (TCP, UDP, ICMP, other), and show the kinds in `warp status --json`. Check that an ICMP error for a
+   flow of this host gets in.
+
+## Prove
+
+```sh
+cargo test --lib warp::tun
+```
+
+# T-997: podnet route: the router ends with an abort when the host limits its address space
+
+**Source:** the comparison of the allocators, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Each TCP flow of a guest reserves about 2 MiB of buffers. With `ulimit -v` or `RLIMIT_DATA` of 1 GiB, the router ends
+at about 450 connections, and each guest loses its network.
+
+## Premise
+
+- Measured with the release branch of `v0.4.0-beta.30`: `memory allocation of 1048576 bytes failed` at 446 and 468
+  connections with 1 GiB, at 90 with 256 MiB. With no limit, 1000 connections use 65 MiB of real memory.
+
+## Approach
+
+1. Let a buffer grow with the flow, from a small start. Refuse a new flow before the limit of the process is reached,
+   and say so in one line. Measure a cgroup with little memory too.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
