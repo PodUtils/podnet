@@ -53,6 +53,10 @@ use crate::router::user_rules::{short_hash, Keep};
 const SPARE: u32 = 16 * 1024;
 /// The addresses that the mark covers.
 const KEPT: u32 = POOL - SPARE;
+/// The place of the first address of a new table. A router with no table
+/// (`v0.4.0-beta.29`, or no `state_dir`) gives addresses from the start of the
+/// pool, and a guest can still hold them. They must get no other name.
+const FIRST: u32 = 8 * 1024;
 /// The addresses between the last given address and a new mark. A start
 /// after a SIGKILL skips at most this number.
 const BLOCK: u32 = 64;
@@ -368,8 +372,10 @@ impl Place {
         let floor = match mark.as_ref().map(read_mark) {
             Ok(Some(mark)) => mark,
             // No table yet: no run gave an address with a mark.
-            Err(_) if !self.dir.exists() => 0,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !self.file("names").exists() => 0,
+            Err(_) if !self.dir.exists() => FIRST,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !self.file("names").exists() => {
+                FIRST
+            }
             _ => KEPT,
         };
         let opened: Arc<Mutex<Option<Opened>>> = Arc::default();
@@ -464,7 +470,7 @@ impl Loaded {
                 if let Some([name, wire, net]) = place.was() {
                     notes.push(format!("a new table starts, because the name, the wire or the net of the guest changed (before: name {name:?}, wire {wire}, net {net}). An address that the guest has from before can get another name: start the guest again"));
                 }
-                0
+                FIRST
             }
             // The mark is lost. The names say what is given, up to a block.
             _ if last.is_some() && !read.other => {

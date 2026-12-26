@@ -125,7 +125,11 @@ fn a_name_keeps_its_address_over_a_restart() {
     }
     let mut next = Open::at(state.path(), &vm());
     let new = next.dns.address_for("new.example").unwrap();
-    assert_eq!(index_of(new), Some(1000), "no gap after a clean end");
+    assert_eq!(
+        index_of(new),
+        Some(FIRST + 1000),
+        "no gap after a clean end"
+    );
     // Names that come faster than the disk keep their addresses too.
     let fast = next.give(names(1000, 4000));
     next.close();
@@ -303,8 +307,8 @@ fn a_table_that_cannot_be_kept_costs_no_start() {
     }
 }
 
-/// With no table on the disk and none that opens, a guest has the whole pool,
-/// as with no `state_dir`. A table that another run made limits it to the
+/// With no table on the disk and none that opens, a guest has the pool after
+/// the first addresses of a router with no table. A table that another run made limits it to the
 /// addresses after its mark.
 #[test]
 fn a_guest_with_no_table_has_the_pool() {
@@ -322,7 +326,7 @@ fn a_guest_with_no_table_has_the_pool() {
         }
     };
     let none = place(&file).wait().waits.unwrap();
-    assert_eq!((none.floor, none.top), (0, KEPT));
+    assert_eq!((none.floor, none.top), (FIRST, KEPT));
 
     let one = Open::at(state.path(), &vm());
     one.wait();
@@ -449,6 +453,24 @@ fn the_table_has_a_limit() {
     assert!(open.dns.address_for("end0.example").is_some());
 }
 
+/// The update from a router with no table (`v0.4.0-beta.29`): a program of the
+/// guest still holds the addresses of before. No new name gets one of them, so
+/// a flow to it is refused, and the guest asks its DNS again.
+#[test]
+fn a_new_table_leaves_the_addresses_of_a_router_with_none() {
+    let mut before = FakeDns::new();
+    let old: Vec<_> = names(0, 3000)
+        .map(|name| before.address_for(&name).unwrap())
+        .collect();
+    let state = tempfile::tempdir().unwrap();
+    let mut open = Open::at(state.path(), &vm());
+    let given = open.give_slowly(names(5000, 8000));
+    for ip in old {
+        assert_eq!(given.get(&ip), None, "{ip} has another name");
+        assert_eq!(open.dns.name_for(ip), None);
+    }
+}
+
 /// A start takes no address, so each number of kills with no new name leaves
 /// the pool as it is. A kill after a new name skips at most one block.
 #[test]
@@ -466,11 +488,11 @@ fn a_kill_takes_at_most_one_block() {
     for _ in 0..30 {
         let next = killed(state.path());
         let open = Open::at(next.path(), &vm());
-        assert!(open.dns.name_for(address_at(0).unwrap()).is_some());
+        assert!(open.dns.name_for(address_at(FIRST).unwrap()).is_some());
         open.wait();
         state = killed(next.path());
     }
-    assert_eq!(new(state.path(), "one.example"), BLOCK);
+    assert_eq!(new(state.path(), "one.example"), FIRST + BLOCK);
 }
 
 /// Names that the disk refused are tried again, with no new name.

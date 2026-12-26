@@ -10299,3 +10299,98 @@ cargo test --test error_words
 ```sh
 cargo test --lib router::optional
 ```
+
+# T-986: podnet route: after the update from a version with no table, a fake address goes to another name
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`v0.4.0-beta.29` keeps no table of the fake addresses. After the update, a program of a guest still holds an address
+of before. The new table began at the same address, so the flow went to another host. No line said so.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`: `a.example` had 198.18.0.0 before the update, and `other.example`
+  had it after.
+
+## Approach
+
+1. Begin a new table after the addresses that a router with no table gives first. A flow to an old address is then
+   refused, and the guest asks its DNS again.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::names
+```
+
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/guest/names.rs`: a new table begins 8192 addresses after the start of the pool. The router refuses a flow to
+  an address of before (`guest:fake-ip`). A guest with more than 8192 names before the update can still meet the fault.
+- Test: `a_new_table_leaves_the_addresses_of_a_router_with_none`. It fails with the start at 0.
+- `docs/router.md`, "The fake addresses over a restart", and the release notes say what a guest sees at the update.
+
+# T-987: --detach --replace keeps the old program after an update of the binary
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With the same arguments, `--detach --replace` leaves the running instance, also when the file of the program is
+another version now. The command exits 0, and nothing names the version.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, 1 of 1. `docs/background.md` says that the arguments decide.
+
+## Approach
+
+1. Compare the version and the build too. With `--replace`, start the new one. With no `--replace`, say in one line
+   that an older version runs.
+
+## Prove
+
+```sh
+cargo test --test detach
+```
+
+# T-988: warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address
+
+**Source:** the black-box QA pass of `v0.4.0-beta.30`, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P4
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet warp nc nope.invalid 80` prints `no such name (NXDOMAIN)` two times and exits 69. The other commands exit 68.
+
+## Premise
+
+- Seen by the QA pass with the candidate `ebcd4424`, 1 of 1.
+
+## Approach
+
+1. Name each cause one time, and exit 68. Add the command to the table of `tests/error_words.rs`.
+
+## Prove
+
+```sh
+cargo test --test error_words
+```

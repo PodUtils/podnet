@@ -370,7 +370,7 @@ With `state_dir`, the table of the fake addresses stays over a restart of the ro
 restart" below).
 
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
-for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest). The guest
+for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`). The guest
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
@@ -507,6 +507,9 @@ of the router, and an address never goes to another name:
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
   table, and no guest reads the table of another guest. A warning says it when a new table starts beside a table of the
   same `name` or the same `wire`: start the guest again then.
+* A new table begins 8192 addresses after the start of the pool. A router with no table (`v0.4.0-beta.29`, or a file with
+  no `state_dir`) gives the addresses from the start, and a program of the guest can still hold them. A flow to such an
+  address is refused, and the guest asks its DNS again.
 * No query waits for the disk: a thread writes. After a SIGKILL, the names that the thread did not write (in most cases
   none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
   skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
@@ -519,7 +522,7 @@ of the router, and an address never goes to another name:
   its address goes to no other name. When both files are damaged, nothing says which addresses were given: the table
   starts in the middle of the pool, with a warning.
 * The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
-  go to no other name. When the pool has no address left (131072), a new name gets SERVFAIL, with one warning, and the
+  go to no other name. When the pool has no address left (122880 names), a new name gets SERVFAIL, with one warning, and the
   names with an address go on. For a new table, stop the guest and give it another `name`.
 * One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
   router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an
