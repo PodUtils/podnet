@@ -986,7 +986,7 @@ M8 Overlays, M9 Later.
 | [T-982](services.md) | P3 | S | M6 | defect | open | warp status: control-stream=no for each --h3-shape |
 | [T-983](services.md) | P3 | S | M6 | defect | done | bug-report hides the commit of podnet |
 | [T-984](services.md) | P3 | S | M6 | defect | done | Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel |
-| [T-985](services.md) | P3 | S | M6 | defect | open | podnet route: an optional process network whose proxy is dead from the start counts as up |
+| [T-985](services.md) | P3 | S | M6 | defect | done | podnet route: an optional process network whose proxy is dead from the start counts as up |
 | [T-986](services.md) | P2 | S | M6 | defect | done | podnet route: after the update from a version with no table, a fake address goes to another name |
 | [T-987](services.md) | P3 | S | M6 | defect | done | --detach --replace keeps the old program after an update of the binary |
 | [T-988](services.md) | P3 | S | M6 | defect | done | warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address |

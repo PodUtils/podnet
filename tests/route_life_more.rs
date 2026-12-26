@@ -261,6 +261,74 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
     );
 }
 
+/// T-985: the optional network `process` with a proxy in `HTTPS_PROXY` is up
+/// only after the proxy gave an answer. A proxy that refuses the target lives.
+/// With no proxy, or with the target in `NO_PROXY`, the network is up at once.
+#[test]
+fn an_optional_process_network_needs_a_proxy_that_answers() {
+    use std::io::{Read as _, Write as _};
+    test_host::need_loopback!();
+    // Nobody serves this port.
+    let dead = "http://127.0.0.1:1".to_string();
+    let refuses = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let lives = format!("http://{}", refuses.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for client in refuses.incoming().flatten() {
+            let mut client = client;
+            let _ = client.read(&mut [0u8; 1024]);
+            let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+        }
+    });
+    for (what, proxy, no_proxy, want) in [
+        ("dead", Some(&dead), None, "down"),
+        ("lives", Some(&lives), None, "up"),
+        ("not for the target", Some(&dead), Some("192.0.2.1"), "up"),
+        ("none", None, None, "up"),
+    ] {
+        let dir = test_host::private_dir().unwrap();
+        let ctl = dir.path().join("r.ctl");
+        let file = dir.path().join("r.yml");
+        let text = format!(
+            "networks:\n  home: direct\n  out: process\noptional:\n  out: home\ncontrol: unix:{}\nhealth:\n  target: 192.0.2.1:443\ndoors:\n  - listen: unix:{}\n    via: out\n",
+            ctl.display(),
+            dir.path().join("d.sock").display()
+        );
+        std::fs::write(&file, text).unwrap();
+        let mut cmd = route(dir.path(), &["--config", file.to_str().unwrap()]);
+        for name in [
+            "ALL_PROXY",
+            "all_proxy",
+            "NO_PROXY",
+            "no_proxy",
+            "PODNET_PROXY",
+        ] {
+            cmd.env_remove(name);
+        }
+        cmd.envs(proxy.map(|url| ("HTTPS_PROXY", url)))
+            .envs(no_proxy.map(|list| ("NO_PROXY", list)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = KillOnDrop(cmd.spawn().unwrap());
+        let end = Instant::now() + Duration::from_secs(20);
+        let row = loop {
+            assert!(Instant::now() < end, "{what}: no state");
+            std::thread::sleep(Duration::from_millis(50));
+            if !ctl.exists() {
+                continue;
+            }
+            let now = status(&ctl);
+            let rows = now["networks"].as_array().cloned().unwrap_or_default();
+            match rows.into_iter().find(|r| r["name"] == "out") {
+                Some(row) if row["state"] != "starting" => break row,
+                _ => {}
+            }
+        };
+        assert_eq!(row["state"], want, "{what}: {row}");
+        assert_eq!(row["fallback_in_use"], want == "down", "{what}: {row}");
+        assert_eq!(term(&mut child), Some(0), "{what}");
+    }
+}
+
 /// The ready file, the record of `--name` and the document of `--detach`
 /// name the same process. A new file at the path of the program does not
 /// change the digest. After SIGKILL, the identity of the old file does not

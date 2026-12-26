@@ -26,6 +26,8 @@
 //!   no proxy (405, 501, 3xx), a 503 and a refused login (407) fail the try, and
 //!   they are misses that count also when no check passed before. A proxy with a
 //!   `health.egress` gives its first answer to a connect to the echo endpoint.
+//!   The network `process` is a proxy too when the process has one for the
+//!   target of the check (`--proxy`, `HTTPS_PROXY`, `NO_PROXY`).
 //! * A failed check does not count while a flow of the network gets bytes (a
 //!   loaded uplink). A loss also needs the control: the same connect over the
 //!   fallback. When it fails too, the host is out, and nothing is lost. A
@@ -120,8 +122,10 @@ pub(super) struct Job {
     way: Way,
     /// A failed check counts.
     proved: bool,
-    /// The network is a proxy URL.
+    /// The network is a proxy URL, or `process` with a proxy.
     proxy: bool,
+    /// The name of the proxy of `process`: the label of that way has more words.
+    of_process: Option<String>,
     /// The check of this round said that the proxy is down: it counts also
     /// when no check passed before.
     proxy_down: Arc<AtomicBool>,
@@ -236,10 +240,11 @@ fn missed(e: &Failure) -> ProbeResult {
     }
 }
 
-/// A connect to `target` through the proxy `way`. `down` is set when the
-/// proxy itself is down.
+/// A connect to `target` through the proxy `own` of `way`. `down` is set when
+/// the proxy itself is down.
 async fn probe_proxy(
     way: &Way,
+    own: &str,
     target: &Target,
     limit: Duration,
     down: &AtomicBool,
@@ -247,7 +252,7 @@ async fn probe_proxy(
     let start = Instant::now();
     match tokio::time::timeout(limit, way.dial.dial(target, start + limit)).await {
         Ok(Ok(_)) => ProbeResult::Ok(start.elapsed()),
-        Ok(Err(e)) => match says(&e, target, &way.dial.label()) {
+        Ok(Err(e)) => match says(&e, target, own) {
             Says::Lives => ProbeResult::Ok(start.elapsed()),
             Says::Down => {
                 down.store(true, Ordering::SeqCst);
@@ -265,18 +270,25 @@ async fn probe_proxy(
 /// The first link of a proxy network: a proxy has no session that opens, so
 /// it is up when it gave an answer to a connect. No answer within the limit
 /// of a check is a failure of the try. With `upstream`, a name of the target
-/// resolves as that of a flow does (`resolvers`), never on this host.
-async fn answers(link: Link, target: Target, upstream: Option<Target>) -> anyhow::Result<Link> {
+/// resolves as that of a flow does (`resolvers`), never on this host. `own` is
+/// the name of the proxy, else the label of the way names it.
+async fn answers(
+    link: Link,
+    target: Target,
+    upstream: Option<Target>,
+    own: Option<String>,
+) -> anyhow::Result<Link> {
     let Some(mut way) = link.way.clone() else {
         return Ok(link);
     };
+    let own = own.unwrap_or_else(|| way.dial.label());
     if let Some(upstream) = upstream {
         way.dial = Arc::new(Resolving::new(way.dial, upstream));
     }
     let dial = way.dial.dial(&target, Instant::now() + CHECK_LIMIT);
     let failed = match tokio::time::timeout(CHECK_LIMIT, dial).await {
         Ok(Ok(_)) => None,
-        Ok(Err(e)) if answered(&e, &target, &way.dial.label()) => None,
+        Ok(Err(e)) if answered(&e, &target, &own) => None,
         Ok(Err(e)) => Some(e),
         Err(_) => {
             let text = format!("the proxy gave no answer in {} s", CHECK_LIMIT.as_secs());
@@ -295,6 +307,17 @@ impl Router {
         let specs = self.control.specs();
         let spec = specs.iter().find(|(n, _)| n == name);
         spec.is_some_and(|(_, spec)| matches!(crate::networks::kind_word(spec), "proxy" | "via"))
+    }
+
+    /// The proxy of the network `process` for `target`, when the network `name`
+    /// is of that kind.
+    fn process_proxy(&self, name: &str, target: &Target) -> Option<String> {
+        let specs = self.control.specs();
+        let (_, spec) = specs.iter().find(|(n, _)| n == name)?;
+        if crate::networks::kind_word(spec) != "process" {
+            return None;
+        }
+        crate::egress::proxy_for(&target.host(), target.port()).map(|proxy| proxy.label())
     }
 
     /// Start the task of the optional network `name` with its first try.
@@ -321,7 +344,9 @@ impl Router {
             .and_then(|network| network.egress_check());
         let trace = crate::warp::pool::exit_check_on().unwrap_or(true);
         let echo = self.egress.get(name).cloned();
-        let proxy = self.is_proxy(name);
+        let asked = echo.as_ref().map(|(echo, _)| echo).or(target.as_ref());
+        let of_process = asked.and_then(|asked| self.process_proxy(name, asked));
+        let proxy = of_process.is_some() || self.is_proxy(name);
         let check = match choose(echo, own_check, trace, target.clone()) {
             Check::Connect(target) if proxy => Check::Proxy(target),
             other => other,
@@ -335,6 +360,7 @@ impl Router {
         let job = Job {
             proved: by_operator || !matches!(check, Check::Connect(_) | Check::Proxy(_)),
             proxy,
+            of_process,
             proxy_down: Arc::default(),
             optional,
             control: self.control.clone(),
@@ -375,7 +401,8 @@ impl Job {
             _ => return work,
         };
         let (target, upstream) = (target.clone(), self.optional.upstream.get().cloned());
-        Box::pin(async move { answers(work.await?, target, upstream).await })
+        let own = self.of_process.clone();
+        Box::pin(async move { answers(work.await?, target, upstream, own).await })
     }
 
     async fn run(mut self, first: Try) {
@@ -460,7 +487,9 @@ impl Job {
             Check::Proxy(target) => {
                 let target = target.clone();
                 let down = self.proxy_down.clone();
-                Box::pin(async move { probe_proxy(&way, &target, CHECK_LIMIT, &down).await })
+                let own = self.of_process.clone();
+                let own = own.unwrap_or_else(|| way.dial.label());
+                Box::pin(async move { probe_proxy(&way, &own, &target, CHECK_LIMIT, &down).await })
             }
             Check::None => return None,
         };

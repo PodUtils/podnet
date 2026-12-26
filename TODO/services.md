@@ -10416,7 +10416,7 @@ cargo test --test error_words
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10437,6 +10437,16 @@ cargo test --test error_words
 ```sh
 cargo test --lib router::optional
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `process` takes the first connect and the checks of a proxy network when the process has a proxy for the target of the
+  check (`--proxy`, `HTTPS_PROXY`, `ALL_PROXY`, a tool file, `NO_PROXY`).
+- Test: `an_optional_process_network_needs_a_proxy_that_answers` in `tests/route_life_more.rs` (a dead proxy, one that
+  refuses the target, `NO_PROXY`, none): the environment of a process needs the binary. Control: with no proxy of the
+  process, the state of the dead one is `up`.
 
 # T-986: podnet route: after the update from a version with no table, a fake address goes to another name
 

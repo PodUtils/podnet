@@ -184,7 +184,9 @@ guests:
 * A proxy network (`http://`, `https://`, `socks5h://`, `socks5://`) has no session that opens. It is up only after the
   proxy gave an answer to this connect; until then its state is `starting`, and each new flow takes the fallback, also
   the first one (a proxy that lives answers in the time of one connect). With `health.egress`, the first connect goes to
-  the echo endpoint.
+  the echo endpoint. `process` is such a network when the process has a proxy for the target of the connect (`--proxy`,
+  `HTTPS_PROXY`, `ALL_PROXY`, a tool file, and `NO_PROXY`). While it is `down`, each new flow takes the fallback, also
+  one to a target of `NO_PROXY`.
   * `up`: a connection, and a refusal of the target by a 4xx (SOCKS5: not allowed), because the rules of a proxy can
     let only some nets go. A 400 and a 404 count as alive too: a web server that is no proxy can give them.
   * `down`, with the reason in `--status`: no connection to the proxy, its name does not resolve, no answer in 5 s, a
