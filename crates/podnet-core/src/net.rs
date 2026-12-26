@@ -277,7 +277,9 @@ pub fn bind_fault_of(listener: Listener, err: anyhow::Error) -> anyhow::Error {
     if text.contains(step) {
         return fault(Fault::Unavailable, err);
     }
-    fault(Fault::Unavailable, anyhow::anyhow!("{text}; {step}"))
+    // The kind stays in the error: a caller can tell an address in use.
+    let said = std::io::Error::new(kind, format!("{text}; {step}"));
+    fault(Fault::Unavailable, said.into())
 }
 
 /// The step of a TCP carrier of `link listen` whose host refuses each TCP

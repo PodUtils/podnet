@@ -179,6 +179,42 @@ async fn a_busy_published_port_fails_before_the_wire() {
     assert!(!dir.path().join("ready.json").exists());
 }
 
+/// T-976: a door and its DNS door (UDP and TCP) at an address of another
+/// process have the reason of a published port, `in-use`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_door_at_a_busy_address_is_in_use() {
+    crate::test_host::need_loopback!();
+    let dir = tempfile::tempdir().unwrap();
+    let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let tcp_port = tcp.local_addr().unwrap().port();
+    // egress-exempt: a socket of the test that holds the port.
+    let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let udp_port = udp.local_addr().unwrap().port();
+    let _unix = std::os::unix::net::UnixListener::bind(dir.path().join("d.sock")).unwrap();
+    let door = |listen: &str, dns: &str| {
+        format!("networks:\n  a: direct\ndoors:\n  - listen: {listen}\n    via: a\n{dns}")
+    };
+    let dns = |port: u16| format!("    dns: 127.0.0.1:{port}\n    dns_upstream: 192.0.2.1:53\n");
+    let free = format!("unix:{}", dir.path().join("free.sock").display());
+    let busy = format!("unix:{}", dir.path().join("d.sock").display());
+    for (what, text) in [
+        ("tcp", door(&format!("127.0.0.1:{tcp_port}"), "")),
+        ("dns over udp", door(&free, &dns(udp_port))),
+        ("dns over tcp", door(&free, &dns(tcp_port))),
+        ("unix", door(&busy, "")),
+    ] {
+        let config = parse(&text).unwrap();
+        let Err(err) = start(&config, Options::default(), registry()).await else {
+            panic!("{what}: the start passed");
+        };
+        assert_eq!(
+            (err.stage, err.code, err.reason),
+            (Stage::Door, 69, reason::IN_USE),
+            "{what}: {err}"
+        );
+    }
+}
+
 /// The clean stop removes the ready file and leaves the socket files (as
 /// v0.4.0-beta.27); a new router starts at once and removes the stale
 /// sockets. A ready file that another file replaced before the stop

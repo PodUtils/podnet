@@ -10113,7 +10113,7 @@ cargo test --lib router::optional
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10133,6 +10133,14 @@ not see it. A published port gives the right word.
 ```sh
 cargo test --lib router
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- The error of a refused bind keeps its kind (`crates/podnet-core/src/net.rs`, `bind_fault_of`), and the start reads it
+  below the class of the exit code. A door on TCP or a unix socket and its DNS door over UDP and TCP give `in-use`.
+- Test: `a_door_at_a_busy_address_is_in_use`. Control: with the old look at the chain, the reason is `refused`.
 
 # T-977: podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port
 

@@ -648,9 +648,15 @@ fn endpoint_failure(
     if let Some(f) = super::fail::of(&err) {
         return f.clone();
     }
-    let in_use = err.chain().any(|e| {
+    // The source of a `Faulted` skips its inner error: read that one too.
+    let busy = |e: &(dyn std::error::Error + 'static)| {
         e.downcast_ref::<std::io::Error>()
             .is_some_and(|e| e.kind() == std::io::ErrorKind::AddrInUse)
+    };
+    let in_use = err.chain().any(|e| {
+        busy(e)
+            || e.downcast_ref::<crate::exit::Faulted>()
+                .is_some_and(|f| f.inner().chain().any(busy))
     });
     // The claim of a socket path (`net::claim_socket_path`, as in
     // v0.4.0-beta.27): a socket that answers, or a file of another kind.
