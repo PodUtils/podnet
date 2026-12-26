@@ -10195,9 +10195,10 @@ podnet warp tun
         The interface name. Default: podnet0.
     --default-route
         Send the whole host through WARP: host routes keep the MASQUE
-        connection outside, default routes go to the TUN (IPv4 and IPv6), DNS
-        goes to 1.1.1.1. The default routes go away while the session is down;
-        each change is put back at the end.
+        connection outside, default routes go to the TUN (IPv4 and IPv6). DNS
+        goes to 1.1.1.1 when the resolver serves this network namespace. The
+        default routes go away while the session is down; each change is put
+        back at the end.
     --keep-rp-filter
         Keep the rp_filter of the interface. Without it, podnet writes 0.
     --mark N
@@ -21360,7 +21361,7 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   none, so a host with no default route works when its proxy is there; an
   address with no route at all is refused with its name. `0.0.0.0/1`,
   `128.0.0.0/1`, `::/1` and `8000::/1` go to the TUN; DNS goes to 1.1.1.1
-  (`resolvectl` on the TUN, else `/etc/resolv.conf` with a copy kept). The
+  (systemd-resolved, else `/etc/resolv.conf` with a copy kept; see "The names of `--default-route`" below). The
   default routes go away while the session is down, so traffic fails fast.
   The end (Ctrl-C, SIGTERM, `podnet stop`) puts back each route and the
   resolver. The changes are ioctls; no script runs as root.
@@ -21377,6 +21378,27 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
   (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
   take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
+
+### The names of `--default-route`
+
+* podnet changes a resolver only when it is the one of its own network namespace. The start prints what it changed
+  (`podnet: dns`), and the ready document has it as `dns`: `resolved`, the path of a file, or `unchanged`.
+* systemd-resolved gets the servers for the TUN when it runs in this network namespace: `/proc/self/net/unix` has the
+  socket on which it listens, or its process has the same `ns/net`. `resolvectl` alone proves nothing: from each namespace of
+  the host it speaks to the resolver of the host, which would take the number of the TUN for another link.
+* Else podnet writes the resolver file, when PID 1 has this network namespace too (the host, a container), or when PID 1
+  has another file at `/etc/resolv.conf`.
+* Else nothing changes: with `unshare --net`, and with `ip netns exec` and no file for the namespace,
+  `/etc/resolv.conf` is the file of the host. It also stays when podnet cannot compare its network namespace with the
+  one of PID 1, or cannot read the files of PID 1 (`docker run --pid=host` with no more rights than `NET_ADMIN`), and
+  when the file of the host is bound into another root. The routes of the TUN work, and a line says what to do for names: write `nameserver 1.1.1.1` to
+  `/etc/netns/NAME/resolv.conf`, and start podnet and each program with `ip netns exec NAME`; or give the address of a
+  name (`curl --resolve`).
+* A sandbox with a PID 1 of its own over the `/etc` of the host (`unshare --net --pid --fork --mount-proc`) looks like a
+  container. podnet leaves its resolver file when it is one of systemd-resolved. It cannot tell another shared file from
+  the file of a container, and writes it: give such a sandbox a file of its own first (`mount --bind`).
+* After a kill, the next start with the same state directory puts the file back, and so does `podnet warp down`. For the
+  file of a namespace, run it in that namespace. systemd-resolved forgets the TUN when the TUN goes.
 
 ### The firewall of `warp tun`
 
@@ -22670,7 +22692,7 @@ guests:
 | `via`, `user_rules`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `tailscale` | A network or a group of the file: a stock Tailscale in the guest goes over it ("Tailscale in a guest" below). It needs `dns: fake`. A way that the file does not have, or a guest with no `dns: fake`, exits 78. |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
-| `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (64 KiB at MTU 1500, 144000 at 9000, 1048320 at 65520). A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262080 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
+| `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (65535 at MTU 1500, 262140 at 9000, 1048560 at 65520). The router takes the next size of 65535, 131070, 262140 and so on, each two times the one before; a value up to 65535 stays as it is. A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262140 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. |
 | `egress` | `open` or `restricted`. Default: `restricted` when the guest has `allow_domains` or `allow_cidrs`, else `open`. A restricted guest reaches only the names of `allow_domains` and the nets of `allow_cidrs`; `open` with an allow list is an error. |
 | `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
@@ -22700,7 +22722,8 @@ guests:
   the SYN waits. At `flows` a new SYN is dropped, and the guest sends it again.
 * UDP: each flow (guest address and target) has one socket from `Dial::datagrams` of the way that the rules
   choose, and takes one member of a group. A flow has a queue of 32 datagrams; a datagram for a full queue is
-  dropped and counted. A flow ends after 60 s with no datagram, and when its way takes no datagram in 5 s (the
+  dropped and counted. When each place is taken, a new flow takes the place of the one that is silent for the longest time,
+  if that is 5 s or more. A flow ends after 60 s with no datagram, and when its way takes no datagram in 5 s (the
   datagram counts in `dropped`): its socket and its place go back. At most `udp_flows` flows and 256 ports. IPv4
   fragmentation (the feature `ipv4-fragmentation` of `pod-netstack`) carries a datagram over the MTU, up to
   65507 bytes.
@@ -22724,7 +22747,8 @@ guests:
   drops such a reply to an address pair of an old flow, but not a later fragment of it, and not after the new peer opens
   a flow of the same pair. The late result of an open of the old peer gives no error to the new
   one.
-  `udp_flows` counts the flows whose socket opened. A QUIC client of
+  `udp_flows` counts the flows whose socket opened since the start, and never falls. `udp_open` is the number of the flows
+  that have a place now. A QUIC client of
   the guest can go back to TCP at once; the time of a given client is not measured here.
 * A group gives a UDP flow only to a member that carries UDP, among the members that its policy would choose
   (`protect`: the members that are `up`, when one is). A pin keeps its rule: the pinned member takes the flow when
@@ -22749,7 +22773,7 @@ guests:
   the member cannot resolve gets no error: the flow keeps its place for 5 s. A `race` or a `failover` gives the name
   to the first way that carries UDP only: when that way fails, the flow fails, and no other way gets the name.
 * `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
-  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_up`,
+  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
   `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.
@@ -22789,7 +22813,7 @@ With `state_dir`, the table of the fake addresses stays over a restart of the ro
 restart" below).
 
 The fake-IP DNS answers an A query with a fake address, and each other type with no address. It answers NXDOMAIN
-for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest). The guest
+for a name that the policy refuses, and SERVFAIL when the table is full (131072 names for each guest, 122880 with `state_dir`). The guest
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
@@ -22926,6 +22950,9 @@ of the router, and an address never goes to another name:
   given. A start with no new name writes no mark. KEY is of the `name`, the `wire` and the `net` of the guest: a guest that has another one of them has a new
   table, and no guest reads the table of another guest. A warning says it when a new table starts beside a table of the
   same `name` or the same `wire`: start the guest again then.
+* A new table begins 8192 addresses after the start of the pool. A router with no table (`v0.4.0-beta.29`, or a file with
+  no `state_dir`) gives the addresses from the start, and a program of the guest can still hold them. A flow to such an
+  address is refused, and the guest asks its DNS again.
 * No query waits for the disk: a thread writes. After a SIGKILL, the names that the thread did not write (in most cases
   none) get a new address. Their old addresses go to no other name: the next start goes on after the mark, and it
   skips at most 64 addresses. A flow to such an old address is refused (`guest:fake-ip`), and the guest asks its DNS
@@ -22938,7 +22965,7 @@ of the router, and an address never goes to another name:
   its address goes to no other name. When both files are damaged, nothing says which addresses were given: the table
   starts in the middle of the pool, with a warning.
 * The file of the names has at most 4 MiB. From 3 MiB on, a start forgets the older half of the names; their addresses
-  go to no other name. When the pool has no address left (131072), a new name gets SERVFAIL, with one warning, and the
+  go to no other name. When the pool has no address left (122880 names), a new name gets SERVFAIL, with one warning, and the
   names with an address go on. For a new table, stop the guest and give it another `name`.
 * One router at a time has the table (a lock on `KEY.mark`). A second one reads the names, and does not write. A
   router that cannot open its table gives a warning, and tries again each 3 s. Until the table opens, a new name gets an

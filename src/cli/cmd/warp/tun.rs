@@ -160,14 +160,24 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                         outside
                     }
                 );
+                match routes.no_names() {
+                    // On stderr: `warp up --tun` shows it too.
+                    Some(why) => eprintln!("podnet: dns      {why}"),
+                    None => println!("podnet: dns      {}", routes.resolver()),
+                }
                 Some(std::sync::Mutex::new(routes))
             } else {
                 None
             };
+            let dns = routes.as_ref().map(|routes| {
+                let routes = routes.lock().unwrap_or_else(|e| e.into_inner());
+                routes.resolver()
+            });
             podnet::detach::ready(serde_json::json!({
                 "tun": tun.name,
                 "address": address.to_string(),
                 "default_route": default_route,
+                "dns": dns,
                 "allow_in": firewall.rules(),
                 "refused": 0,
                 "rp_filter": podnet::warp::tun::rp_filter::apply(&tun.name),

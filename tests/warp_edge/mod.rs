@@ -409,6 +409,13 @@ struct Ends {
 /// The address of the other device of a [`Network`].
 pub const MEMBER: Ipv4Addr = Ipv4Addr::new(100, 96, 0, 7);
 
+/// Sources of raw packets ([`Network::send`]): two in the net of the team, and
+/// two outside it.
+pub const NEAR: Ipv4Addr = Ipv4Addr::new(100, 96, 0, 9);
+pub const NEAR6: Ipv6Addr = Ipv6Addr::new(0xfd00, 0x66, 0, 0, 0, 0, 0, 9);
+pub const FAR: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 9);
+pub const FAR6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 5, 0, 0, 0, 0, 9);
+
 /// The far end of each session of [`Edge::start_network`].
 #[derive(Clone)]
 pub struct Network {
@@ -417,9 +424,27 @@ pub struct Network {
     /// Another device of the team, at [`MEMBER`].
     pub member: Arc<NetStack>,
     device: Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>,
+    /// The packets to the sources of the raw packets.
+    raw: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl Network {
+    /// Send one raw packet to the device.
+    pub async fn send(&self, packet: Vec<u8>) {
+        let session = self
+            .device
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        session.unwrap().send(packet).await.unwrap();
+    }
+
+    /// The packets of the device to the sources of the raw packets, since the
+    /// last call.
+    pub fn take(&self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut *self.raw.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     /// A network that takes each address.
     pub fn new() -> Network {
         let stack = Arc::new(NetStack::over_link(any_address()));
@@ -441,6 +466,7 @@ impl Network {
             stack,
             member,
             device,
+            raw: Arc::default(),
         }
     }
 
@@ -452,7 +478,14 @@ impl Network {
                 watch.first_packets.fetch_add(1, Ordering::SeqCst);
                 *self.device.lock().unwrap_or_else(PoisonError::into_inner) = own.take();
             }
-            let to = match packet.get(16..20) == Some(&MEMBER.octets()[..]) {
+            let is_to = |v4: Ipv4Addr| packet[0] >> 4 == 4 && packet[16..20] == v4.octets();
+            let is_to6 = |v6: Ipv6Addr| packet[0] >> 4 == 6 && packet[24..40] == v6.octets();
+            if is_to(NEAR) || is_to(FAR) || is_to6(NEAR6) || is_to6(FAR6) {
+                let mut raw = self.raw.lock().unwrap_or_else(PoisonError::into_inner);
+                raw.push(packet);
+                continue;
+            }
+            let to = match is_to(MEMBER) {
                 true => &self.member,
                 false => &self.stack,
             };

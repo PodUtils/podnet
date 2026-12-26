@@ -9960,7 +9960,7 @@ cargo test --lib router::guest::names
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9980,8 +9980,22 @@ line says so. After a kill the host keeps the wrong resolver.
 ## Prove
 
 ```sh
-cargo test --lib warp::tun
+cargo test --lib warp::route
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/warp/route/place.rs` finds the resolver of the own network namespace: systemd-resolved when it listens there, else
+  the file, when PID 1 has the same network namespace or another file. A file of the host stays, also one that is bound
+  into another root. The start line and the ready document say what changed (`dns`).
+- Tests: `src/warp/route/place/tests.rs`, and `the_resolver_of_another_namespace_stays` (`tests/warp_tun/names.rs`) on
+  real mounts. Control: with each repair undone, one library test fails.
+- Run on a guest: `cargo test --lib warp::route`, and `tests/warp_tun.rs` and `tests/warp_routes.rs` in
+  `unshare --net --mount`. With Docker (a default container, PID 1 of another user, `--pid=host --privileged`), a kill
+  and then `warp down` gave the file back.
+- Not run: `--default-route` against a systemd-resolved that is no stand-in; Kubernetes and gVisor.
 
 # T-975: podnet route: an optional proxy that is dead from the start counts as up
 

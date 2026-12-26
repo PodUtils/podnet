@@ -721,7 +721,8 @@ pub(crate) enum WarpCommand {
         interface: String,
         /// Send the whole host through WARP: host routes keep the
         /// MASQUE connection outside, default routes go to the TUN (IPv4 and
-        /// IPv6), DNS goes to 1.1.1.1. The default routes go away while the
+        /// IPv6). DNS goes to 1.1.1.1 when the resolver serves this network
+        /// namespace. The default routes go away while the
         /// session is down; each change is put back at the end.
         #[arg(long)]
         default_route: bool,

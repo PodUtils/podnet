@@ -975,7 +975,7 @@ M8 Overlays, M9 Later.
 | [T-971](services.md) | P1 | M | M6 | defect | open | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
 | [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
 | [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
-| [T-974](services.md) | P2 | M | M6 | defect | open | warp tun: in a network namespace it changes the DNS of the host |
+| [T-974](services.md) | P2 | M | M6 | defect | done | warp tun: in a network namespace it changes the DNS of the host |
 | [T-975](services.md) | P2 | S | M6 | defect | open | podnet route: an optional proxy that is dead from the start counts as up |
 | [T-976](services.md) | P3 | S | M6 | defect | open | podnet route: a door on a busy address gives reason=refused, not in-use |
 | [T-977](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port |

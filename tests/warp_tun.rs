@@ -11,6 +11,10 @@
 //!
 //! It skips when the host does not allow it.
 
+#[path = "warp_tun/closed.rs"]
+mod closed;
+#[path = "warp_tun/names.rs"]
+mod names;
 mod test_host;
 #[allow(dead_code)]
 mod warp_edge;
@@ -199,6 +203,9 @@ fn sh(script: &str) -> Option<String> {
 struct Killed(Child);
 impl Drop for Killed {
     fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(Some(_))) {
+            return;
+        }
         let _ = Command::new("kill").arg(self.0.id().to_string()).status();
         std::thread::sleep(Duration::from_millis(300));
         let _ = self.0.kill();
@@ -215,21 +222,27 @@ struct Host {
 impl Host {
     /// `None`: this host has no mount namespace of its own.
     fn new(served: &stand::Stand) -> Option<Host> {
-        let dir = test_host::private_dir().unwrap();
-        for name in ["state", "run"] {
-            podnet::state::make_dirs(&dir.path().join(name)).unwrap();
-        }
+        let host = Host::at(served);
         // The default routes change the resolver file, and a test the names.
         for (name, text) in [
             ("resolv.conf", "nameserver 192.0.2.53\n"),
             ("hosts", "127.0.0.1 localhost door.test\n"),
         ] {
-            let path = dir.path().join(name);
+            let path = host.dir.path().join(name);
             std::fs::write(&path, text).unwrap();
             sh(&format!("mount --bind {} /etc/{name}", path.display()))?;
         }
+        Some(host)
+    }
+
+    /// The host with the files of its namespace.
+    fn at(served: &stand::Stand) -> Host {
+        let dir = test_host::private_dir().unwrap();
+        for name in ["state", "run"] {
+            podnet::state::make_dirs(&dir.path().join(name)).unwrap();
+        }
         let api = format!("http://{}", served.addr());
-        Some(Host { api, dir })
+        Host { api, dir }
     }
 
     fn podnet(&self, door: &str, args: &[&str]) -> Command {
@@ -294,7 +307,8 @@ async fn is_closed_and_keeps_its_connections(default_route: bool) -> bool {
         return false;
     };
     let door = edge.addr.to_string();
-    let mut args = vec!["tun", "--name", "warp-tun", "--allow-in", "tcp:7022"];
+    let mut args = vec!["tun", "--name", "warp-tun"];
+    args.extend(closed::RULES.iter().flat_map(|rule| ["--allow-in", rule]));
     args.extend(default_route.then_some("--default-route"));
     let child = host.start(&door, &args);
     first_packet(&edge, 1).await;
@@ -302,8 +316,11 @@ async fn is_closed_and_keeps_its_connections(default_route: bool) -> bool {
         sh(&format!("ip route add {SERVER}/32 dev podnet0")).unwrap();
     }
     let told = host.log();
-    let line = "podnet: inbound  open for tcp:7022; closed for each other new flow";
-    assert!(told.contains(line), "{told}");
+    let line = format!(
+        "podnet: inbound  open for {}; closed for each other new flow",
+        closed::RULES.join(", ")
+    );
+    assert!(told.contains(&line), "{told}");
 
     // The servers of the host on each address, as Docker publishes them.
     let servers = [7022, 7023].map(|port| {
@@ -324,6 +341,7 @@ async fn is_closed_and_keeps_its_connections(default_route: bool) -> bool {
         server.abort();
         let _ = server.await;
     }
+    closed::each_flow_meets_its_rule(&network).await;
 
     let server: SocketAddr = (SERVER, ECHO).into();
     let mut stream = tokio::net::TcpStream::connect(server).await.unwrap();

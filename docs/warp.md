@@ -475,7 +475,7 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   none, so a host with no default route works when its proxy is there; an
   address with no route at all is refused with its name. `0.0.0.0/1`,
   `128.0.0.0/1`, `::/1` and `8000::/1` go to the TUN; DNS goes to 1.1.1.1
-  (`resolvectl` on the TUN, else `/etc/resolv.conf` with a copy kept). The
+  (systemd-resolved, else `/etc/resolv.conf` with a copy kept; see "The names of `--default-route`" below). The
   default routes go away while the session is down, so traffic fails fast.
   The end (Ctrl-C, SIGTERM, `podnet stop`) puts back each route and the
   resolver. The changes are ioctls; no script runs as root.
@@ -492,6 +492,27 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
   (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
   take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
+
+### The names of `--default-route`
+
+* podnet changes a resolver only when it is the one of its own network namespace. The start prints what it changed
+  (`podnet: dns`), and the ready document has it as `dns`: `resolved`, the path of a file, or `unchanged`.
+* systemd-resolved gets the servers for the TUN when it runs in this network namespace: `/proc/self/net/unix` has the
+  socket on which it listens, or its process has the same `ns/net`. `resolvectl` alone proves nothing: from each namespace of
+  the host it speaks to the resolver of the host, which would take the number of the TUN for another link.
+* Else podnet writes the resolver file, when PID 1 has this network namespace too (the host, a container), or when PID 1
+  has another file at `/etc/resolv.conf`.
+* Else nothing changes: with `unshare --net`, and with `ip netns exec` and no file for the namespace,
+  `/etc/resolv.conf` is the file of the host. It also stays when podnet cannot compare its network namespace with the
+  one of PID 1, or cannot read the files of PID 1 (`docker run --pid=host` with no more rights than `NET_ADMIN`), and
+  when the file of the host is bound into another root. The routes of the TUN work, and a line says what to do for names: write `nameserver 1.1.1.1` to
+  `/etc/netns/NAME/resolv.conf`, and start podnet and each program with `ip netns exec NAME`; or give the address of a
+  name (`curl --resolve`).
+* A sandbox with a PID 1 of its own over the `/etc` of the host (`unshare --net --pid --fork --mount-proc`) looks like a
+  container. podnet leaves its resolver file when it is one of systemd-resolved. It cannot tell another shared file from
+  the file of a container, and writes it: give such a sandbox a file of its own first (`mount --bind`).
+* After a kill, the next start with the same state directory puts the file back, and so does `podnet warp down`. For the
+  file of a namespace, run it in that namespace. systemd-resolved forgets the TUN when the TUN goes.
 
 ### The firewall of `warp tun`
 

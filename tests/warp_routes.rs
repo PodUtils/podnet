@@ -1,8 +1,9 @@
 //! `warp tun --default-route` in a network namespace (T-240). It needs
-//! CAP_NET_ADMIN and `ip`. Run it on a disposable host:
+//! CAP_NET_ADMIN and `ip`, and root of the host, so that podnet can read the
+//! namespaces of PID 1. Run it on a disposable host:
 //!
 //! ```sh
-//! unshare --user --map-root-user --net --mount \
+//! sudo unshare --net --mount \
 //!   cargo test -p podnet --test warp_routes -- --ignored routes_lifecycle
 //! ```
 //!
@@ -20,7 +21,7 @@ fn sh(script: &str) -> Option<String> {
 }
 
 #[test]
-#[ignore = "needs CAP_NET_ADMIN, ip and a mount namespace (unshare --user --map-root-user --net --mount)"]
+#[ignore = "needs CAP_NET_ADMIN, ip and a mount namespace (sudo unshare --net --mount)"]
 fn routes_lifecycle() {
     let ready = sh("command -v ip >/dev/null \
         && ip link add t240a type dummy \
