@@ -11105,7 +11105,9 @@ take the last bytes in the 10 s after that, it can lose them, with a clean end: 
 - Measured with a Linux guest, an MTU of 1500 and podcrates `v0.97.0`. A stall of 150 s: 22 of 144 downloads of all sizes, and
   40 of 72 within 100 KB of what the buffers hold; the most lost by one was 63,602 bytes. A stall of 13 s and of 20 s: 0 of
   96. A client that reads slowly for 110 s with no stall: 0 of 9. `v0.4.0-beta.29` loses bytes (3 of 24).
-- podcrates with its repair (`next-99`, before its tag): 0 of 144, 0 of 72, 0 of 96 and 0 of 9.
+- An MTU of 65520 has a buffer of 1 MiB. A stall of 15 s: 65 of 72 downloads of 4.3 to 4.9 MB lost 380,476 to 1,023,296 bytes;
+  `v0.4.0-beta.29` 65 of 72. Near 300 KB with small kernel buffers: 54 of 400, and 61 of 400 with `v0.4.0-beta.29`.
+- podcrates with its repair (`next-99`, before its tag): 0 of 144, 0 of 72, 0 of 96 and 0 of 9; at 65520, 0 of 192.
 - Measured: a log of the packets of the guest shows that the router acknowledged each byte and the FIN, with no reset.
 - Read: smoltcp ends TIME-WAIT after 10 s with a reset of the socket, which clears the receive buffer
   (`vendor/smoltcp/src/socket/tcp.rs` of PodUtils/podcrates). The application then reads a clean end. Each stream of the stack
