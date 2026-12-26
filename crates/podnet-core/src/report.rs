@@ -42,11 +42,28 @@ fn secrets() -> &'static Mutex<Vec<String>> {
     SECRETS.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// Hide `value` (for example a tunnel token) in each line of the report.
+/// The words of a key whose value is a secret.
+pub const SECRET_KEYS: [&str; 10] = [
+    "token",
+    "key",
+    "secret",
+    "password",
+    "passwd",
+    "pass",
+    "auth",
+    "sig",
+    "signature",
+    "credential",
+];
+
+/// Hide `value` (for example a tunnel token) in each line of the report. A
+/// value that is the name of a key ([`SECRET_KEYS`]) stays: the lines of
+/// podnet hold that word, and a hidden word would tell the value.
 pub fn hide(value: &str) {
+    let name = SECRET_KEYS.iter().any(|k| value.eq_ignore_ascii_case(k));
     let mut secrets = secrets().lock().unwrap_or_else(|e| e.into_inner());
     // A network that is down is read again at each try (T-989).
-    if value.len() >= 4 && !secrets.iter().any(|known| known == value) {
+    if value.len() >= 4 && !name && !secrets.iter().any(|known| known == value) {
         secrets.push(value.to_string());
     }
 }
@@ -263,7 +280,7 @@ fn hide_bearer(line: &str) -> String {
 /// key, a token, an account id) -> `<hidden>`. A shorter run stays. The
 /// name of a pair of the relay (`p-` and 32 hexadecimal characters, a
 /// whole word) stays: `podnet relay pair` prints it, and it is no secret
-/// (T-772).
+/// (T-772). The commit of a podnet stays too ([`is_commit`]).
 fn hide_hex(line: &str) -> String {
     let bytes = line.as_bytes();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
@@ -280,7 +297,11 @@ fn hide_hex(line: &str) -> String {
                 && i >= 2
                 && &bytes[i - 2..i] == b"p-"
                 && (i == 2 || !word(bytes[i - 3]));
-            if j - i >= 32 && (j == bytes.len() || !word(bytes[j])) && !pair_name {
+            if j - i >= 32
+                && (j == bytes.len() || !word(bytes[j]))
+                && !pair_name
+                && !is_commit(bytes, i, j)
+            {
                 out.push_str(&line[at..i]);
                 out.push_str(HIDDEN);
                 at = j;
@@ -292,6 +313,32 @@ fn hide_hex(line: &str) -> String {
     }
     out.push_str(&line[at..]);
     out
+}
+
+/// True when `line[from..to]` is the commit of a podnet: the commit of this
+/// build, or 40 characters in the form of the version line, `X.Y.Z (COMMIT)`.
+fn is_commit(line: &[u8], from: usize, to: usize) -> bool {
+    if &line[from..to] == crate::build::COMMIT.as_bytes() {
+        return true;
+    }
+    let Some(version) = line[..from].strip_suffix(b" (") else {
+        return false;
+    };
+    let start = version
+        .iter()
+        .rposition(|b| !(b.is_ascii_alphanumeric() || b".-+".contains(b)))
+        .map_or(0, |at| at + 1);
+    let mut numbers = version[start..].splitn(3, |b| *b == b'.');
+    let number = |part: Option<&[u8]>| {
+        part.is_some_and(|p| !p.is_empty() && p.iter().all(u8::is_ascii_digit))
+    };
+    to - from == 40
+        && line.get(to) == Some(&b')')
+        && number(numbers.next())
+        && number(numbers.next())
+        && numbers
+            .next()
+            .is_some_and(|p| p.first().is_some_and(u8::is_ascii_digit))
 }
 
 /// Keep `line` for the report.

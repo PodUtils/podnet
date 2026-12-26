@@ -153,7 +153,11 @@ fn hex(line: &str, spans: &mut Vec<Range<usize>>) {
                 && i >= 2
                 && &bytes[i - 2..i] == b"p-"
                 && (i == 2 || !word(bytes[i - 3]));
-            if j - i >= 32 && (j == bytes.len() || !word(bytes[j])) && !pair_name {
+            if j - i >= 32
+                && (j == bytes.len() || !word(bytes[j]))
+                && !pair_name
+                && !super::is_commit(bytes, i, j)
+            {
                 spans.push(i..j);
             }
             i = j;

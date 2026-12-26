@@ -984,7 +984,7 @@ M8 Overlays, M9 Later.
 | [T-980](services.md) | P3 | M | M6 | defect | open | warp nc: a second run at once after the first one gets no answer on one relay host |
 | [T-981](services.md) | P3 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |
 | [T-982](services.md) | P3 | S | M6 | defect | open | warp status: control-stream=no for each --h3-shape |
-| [T-983](services.md) | P3 | S | M6 | defect | open | bug-report hides the commit of podnet |
+| [T-983](services.md) | P3 | S | M6 | defect | done | bug-report hides the commit of podnet |
 | [T-984](services.md) | P3 | S | M6 | defect | open | Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel |
 | [T-985](services.md) | P3 | S | M6 | defect | open | podnet route: an optional process network whose proxy is dead from the start counts as up |
 | [T-986](services.md) | P2 | S | M6 | defect | done | podnet route: after the update from a version with no table, a fake address goes to another name |

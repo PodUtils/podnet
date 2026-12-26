@@ -37,6 +37,20 @@ fn a_good_token_gives_the_domain_the_audiences_and_the_expiry() {
     assert_eq!(Token::parse(&one, NOW).unwrap().audiences, ["x"]);
 }
 
+/// T-983: a refused token that is the name of a key does not hide that name in
+/// the line.
+#[test]
+fn a_token_that_is_a_word_of_the_line_hides_no_name() {
+    for bad in ["token", "TOKEN", "secret"] {
+        let err = Token::parse(bad, NOW).unwrap_err();
+        let line = crate::report::error_line(&err);
+        assert!(
+            line.starts_with("podnet: the team token cannot be used: "),
+            "{line}"
+        );
+    }
+}
+
 // Each malformed or expired token is a configuration error (exit 78) with
 // the reason, and the line holds no part of the token.
 #[test]

@@ -203,6 +203,33 @@ mod tests {
         );
     }
 
+    /// T-983: the version line of a podnet keeps its commit, in the report,
+    /// in a ready document and in a line of a log. Another run of 40
+    /// hexadecimal characters is hidden.
+    #[test]
+    fn the_commit_of_podnet_is_shown() {
+        let commit = "ebcd4424ebcd4424ebcd4424ebcd4424ebcd4424";
+        for shown in [
+            format!("podnet 0.4.0-beta.31 ({commit})"),
+            format!("  \"podnet\": \"0.4.0 ({commit})\","),
+        ] {
+            assert_eq!(scrub(&shown), shown);
+            assert!(crate::report::mask_spans(&shown).is_empty(), "{shown}");
+        }
+        for hidden in [
+            format!("key {commit}"),
+            format!("({commit})"),
+            format!("the peer ({commit})"),
+            format!("4.0 ({commit})"),
+            format!("0.4.0 ({commit}"),
+            format!("0.4.0 ({commit}00)"),
+        ] {
+            let out = scrub(&hidden);
+            assert!(!out.contains("ebcd4424"), "{out}");
+            assert_eq!(crate::report::mask_spans(&hidden).len(), 1, "{hidden}");
+        }
+    }
+
     // Issue 459: a byte that is not UTF-8 does not hide the log.
     #[test]
     fn tail_reads_a_log_with_an_invalid_byte() {

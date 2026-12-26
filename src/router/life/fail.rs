@@ -275,20 +275,9 @@ fn whole_token(text: &str, r: &std::ops::Range<usize>) -> bool {
     !before.is_some_and(path_char) && !after.is_some_and(path_char)
 }
 
-/// The words of a key whose value is a secret, in `KEY=VALUE` or
-/// `KEY: VALUE`.
-const SECRET_KEYS: [&str; 10] = [
-    "token",
-    "key",
-    "secret",
-    "password",
-    "passwd",
-    "pass",
-    "auth",
-    "sig",
-    "signature",
-    "credential",
-];
+// The words of a key whose value is a secret, in `KEY=VALUE` or
+// `KEY: VALUE`.
+use crate::report::SECRET_KEYS;
 
 /// A character of a key.
 fn key_char(c: char) -> bool {

@@ -10322,7 +10322,7 @@ cargo test --lib warp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10342,6 +10342,16 @@ error of a refused team token has a hidden key name.
 ```sh
 cargo test --lib report
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- The mask leaves the commit of the version line (`X.Y.Z (COMMIT)`) and the commit of this build. It hides each other run
+  of 32 hexadecimal characters or more.
+- A given secret that is the name of a key (`token`) hides no word of a line: the hidden word told the value.
+- Tests: `the_commit_of_podnet_is_shown`, `a_token_that_is_a_word_of_the_line_hides_no_name`. Control: with the old mask,
+  the two fail with `<hidden>`.
 
 # T-984: Two error lines name the wrong thing: a shadowed rule and a refused quick tunnel
 
