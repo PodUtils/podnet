@@ -385,7 +385,16 @@ fn route_door_shadowed_reject_needs_the_key() {
         rules.display()
     );
     let err = Router::plan(&parse(&text).unwrap()).err().unwrap();
-    assert!(format!("{err:#}").contains("doors[0].rules"), "{err:#}");
+    let line = crate::router::life::fail::clean(&format!("{err:#}"), &[]);
+    assert!(line.contains("doors[0].rules"), "{line}");
+    // T-984: the line names the key of the file, not a flag of another
+    // command, and its sentences end.
+    assert!(
+        line.ends_with(
+            "matches first. Move the narrow rule above the broad rule, or give the key allow_shadowed_rules: true."
+        ),
+        "{line}"
+    );
     let allowed = text + "    allow_shadowed_rules: true\n";
     Router::plan(&parse(&allowed).unwrap()).unwrap();
 }

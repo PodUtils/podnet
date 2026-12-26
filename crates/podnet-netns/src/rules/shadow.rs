@@ -222,9 +222,15 @@ impl<'a> DomainIndex<'a> {
     }
 }
 
+/// What lets a command load a shadowed `reject`.
+pub const FLAG: &str = "--allow-shadowed-rules";
+/// [`FLAG`] for the file of `podnet route`.
+pub const KEY: &str = "the key allow_shadowed_rules: true";
+
 /// The lint: one warning text for each shadowed rule. A shadowed `reject`
-/// is an error, unless `allow` is set.
-pub fn check(items: &[LintItem], allow: bool) -> Result<Vec<String>> {
+/// is an error, unless `allow` is set. The error names `how` to set it
+/// ([`FLAG`] or [`KEY`]).
+pub fn check(items: &[LintItem], allow: bool, how: &str) -> Result<Vec<String>> {
     let mut warnings = Vec::new();
     let mut refusals = Vec::new();
     for (j, i) in shadowed(items) {
@@ -241,8 +247,8 @@ pub fn check(items: &[LintItem], allow: bool) -> Result<Vec<String>> {
     }
     if !refusals.is_empty() {
         bail!(
-            "{}\nMove the narrow rule above the broad rule, or give --allow-shadowed-rules.",
-            refusals.join("\n")
+            "{}.\nMove the narrow rule above the broad rule, or give {how}.",
+            refusals.join(".\n")
         );
     }
     Ok(warnings)

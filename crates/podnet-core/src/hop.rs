@@ -233,6 +233,17 @@ pub fn quick_service_answer(err: &anyhow::Error) -> bool {
     })
 }
 
+/// The HTTP status of a quick-tunnel service that refused to make the tunnel,
+/// or that did not work: no registration with the edge ran (T-984).
+pub fn quick_service_status(err: &anyhow::Error) -> Option<u16> {
+    use pod_cloudflare::quicktunnel::ProvisionError;
+    err.chain()
+        .find_map(|e| match e.downcast_ref::<ProvisionError>() {
+            Some(ProvisionError::Status { code, .. }) => Some(*code),
+            _ => None,
+        })
+}
+
 /// The hop of a failure of a crate: a TLS handshake timeout is
 /// [`Hop::TlsTimeout`]; else [`of_stage`] of its stage.
 pub fn of_failure(failure: &pod_core::Failure) -> Option<Hop> {

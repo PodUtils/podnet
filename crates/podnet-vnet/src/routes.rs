@@ -104,17 +104,18 @@ pub fn read_lines(
             way,
         });
     }
+    use podnet_netns::rules::shadow;
     let items: Vec<_> = lines
         .iter()
         .zip(&places)
-        .map(|(line, (n, spec))| podnet_netns::rules::shadow::LintItem {
+        .map(|(line, (n, spec))| shadow::LintItem {
             matcher: line.rule.matcher(),
-            action: podnet_netns::rules::shadow::action_key(&line.action),
+            action: shadow::action_key(&line.action),
             place: format!("line {n}"),
             spec: spec.to_string(),
         })
         .collect();
-    for warning in podnet_netns::rules::shadow::check(&items, allow_shadowed)? {
+    for warning in shadow::check(&items, allow_shadowed, shadow::KEY)? {
         tracing::warn!("{warning}");
     }
     drop(items);

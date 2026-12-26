@@ -86,6 +86,14 @@ pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
             "\npodnet: the quick-tunnel service did not answer with its API: a proxy or a gateway on the way can answer with its own page; check the proxy and its allow-list for the host of the service ({} or the host of --service-url); a named tunnel (--token) does not use this service",
             quick_service_host()
         ));
+    } else if let Some(status) = crate::hop::quick_service_status(err) {
+        let why = match status {
+            500.. => format!("does not work now (HTTP {status}); try again later"),
+            _ => format!("refused the tunnel (HTTP {status}), and a retry does not change that"),
+        };
+        line.push_str(&format!(
+            "\npodnet: the quick-tunnel service {why}; a named tunnel (--token) or `podnet expose --via relay` does not use this service"
+        ));
     } else if let Some(issuer) = crate::hop::door_issuer(&format!("{err:#}")) {
         // GitHub #715: the key of MASQUE is pinned; the issuer of the
         // certificate that the door showed tells the cause.
@@ -403,6 +411,25 @@ mod tests {
             );
             assert!(!line.contains("edge-register"), "{line}");
             assert!(!line.contains("credentials"), "{line}");
+        }
+    }
+
+    /// T-984: a status of the quick-tunnel service has its own hint: no
+    /// registration with the edge ran.
+    #[test]
+    fn a_status_of_the_quick_tunnel_service_has_its_own_hint() {
+        for (code, has) in [(403, "refused the tunnel"), (503, "try again later")] {
+            let failure =
+                pod_core::Failure::from(pod_cloudflare::quicktunnel::ProvisionError::Status {
+                    code,
+                    body: String::new(),
+                    retry_after: None,
+                });
+            let line = error_line(&anyhow::Error::new(failure).context("starting the tunnel"));
+            let hint = line.lines().nth(1).unwrap_or_default();
+            assert!(hint.contains(has), "{line}");
+            assert!(hint.contains("podnet expose --via relay"), "{line}");
+            assert!(!line.contains("edge-register"), "{line}");
         }
     }
 

@@ -10368,7 +10368,7 @@ cargo test --lib report
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10390,6 +10390,16 @@ registration with the edge.
 ```sh
 cargo test --test error_words
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- The router names `allow_shadowed_rules: true`; `pod` and `warp` name their flag. Each sentence has its period.
+- A status of the quick-tunnel service has its own line: a named tunnel or `podnet expose --via relay`. The exit codes stay.
+- Tests: `route_door_shadowed_reject_needs_the_key`, `a_status_of_the_quick_tunnel_service_has_its_own_hint`,
+  `each_error_line_names_its_cause_once_and_says_what_to_do` (a service that answers 403). Control: with the old words, the
+  three fail.
 
 # T-985: podnet route: an optional process network whose proxy is dead from the start counts as up
 

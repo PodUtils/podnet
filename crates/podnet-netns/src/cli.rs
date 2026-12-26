@@ -522,7 +522,8 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Args> {
             spec: r.spec.clone(),
         })
         .collect();
-    for warning in crate::rules::shadow::check(&lint, allow_shadowed)? {
+    use crate::rules::shadow;
+    for warning in shadow::check(&lint, allow_shadowed, shadow::FLAG)? {
         crate::log::warn(&format!("warning: {warning}"));
     }
     // T-157: a target that no rule matches is refused: a last rule that

@@ -50,7 +50,7 @@ fn lint(items: &[LintItem<'_>], allow: bool) -> std::result::Result<Vec<String>,
             })
         })
         .collect();
-    shadow::check(&items, allow).map_err(|err| format!("{err:#}"))
+    shadow::check(&items, allow, shadow::FLAG).map_err(|err| format!("{err:#}"))
 }
 
 /// Set the rules of the proxies of this process.

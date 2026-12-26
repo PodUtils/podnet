@@ -33,6 +33,7 @@ const PROXY: &str = "podnet: the proxy hop failed; ";
 const DNS: &str = "podnet: the dns hop failed; ";
 const CONNECT: &str = "podnet: the connect hop failed; ";
 const SERVICE: &str = "podnet: the quick-tunnel service did not answer with its API";
+const REFUSED: &str = "podnet: the quick-tunnel service refused the tunnel (HTTP 403)";
 
 /// One command and one cause.
 struct Row {
@@ -92,8 +93,8 @@ fn podnet(args: &[String], home: &std::path::Path) -> Command {
 }
 
 /// A quick-tunnel service that answers each request with 200 and a page
-/// that is not JSON, as the proxy of #695 did.
-fn page_service() -> String {
+/// that is not JSON, as the proxy of #695 did; or with another `status`.
+fn page_service(status: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -104,7 +105,7 @@ fn page_service() -> String {
             let body = "pod-lab stand-in";
             let _ = write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
         }
@@ -153,7 +154,8 @@ fn faults_of_words(line: &str, once: &[&str]) -> Vec<String> {
 fn each_error_line_names_its_cause_once_and_says_what_to_do() {
     test_host::need_loopback!();
     let home = test_host::private_dir().unwrap();
-    let service = page_service();
+    let service = page_service("200 OK");
+    let refusing = page_service("403 Forbidden");
     // A host with no such listener takes a refused port: the same hop.
     let silent = test_host::silent_upstream();
     let silent_port = silent.as_ref().map_or(1, |(_, _, port)| *port);
@@ -329,6 +331,22 @@ fn each_error_line_names_its_cause_once_and_says_what_to_do() {
             ],
             69,
             SERVICE,
+            &[],
+        ),
+        row(
+            "tunnel, a service that refuses",
+            &[
+                "--no-proxy",
+                "tunnel",
+                "--service-url",
+                refusing.as_str(),
+                "--url",
+                "http://127.0.0.1:1",
+                "--run-for",
+                "5",
+            ],
+            69,
+            REFUSED,
             &[],
         ),
     ];

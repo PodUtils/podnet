@@ -26,7 +26,7 @@ fn shadowed_rule_is_reported() {
         "domain:admin.example.com=socks5://127.0.0.1:1",
     ]);
     assert_eq!(shadowed(&items(&rules)), vec![(1, 0)]);
-    let warnings = check(&items(&rules), false).unwrap();
+    let warnings = check(&items(&rules), false, FLAG).unwrap();
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].contains("-r 2") && warnings[0].contains("-r 1"));
     let cidr = parse(&[
@@ -48,13 +48,13 @@ fn shadowed_reject_is_an_error() {
         "domain:.example.com=direct",
         "domain:admin.example.com=reject",
     ]);
-    let err = check(&items(&rules), false).unwrap_err().to_string();
+    let err = check(&items(&rules), false, FLAG).unwrap_err().to_string();
     assert!(err.contains("-r 2") && err.contains("-r 1"), "{err}");
     assert!(err.contains("--allow-shadowed-rules"), "{err}");
     // The flag turns the error into a warning.
-    assert_eq!(check(&items(&rules), true).unwrap().len(), 1);
+    assert_eq!(check(&items(&rules), true, FLAG).unwrap().len(), 1);
     let cidr = parse(&["cidr:10.0.0.0/8=direct", "cidr:10.1.0.0/16=block"]);
-    assert!(check(&items(&cidr), false).is_err());
+    assert!(check(&items(&cidr), false, FLAG).is_err());
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn reversed_order_gives_no_report() {
         "domain:.example.com=direct",
     ]);
     assert!(shadowed(&items(&rules)).is_empty());
-    assert!(check(&items(&rules), false).unwrap().is_empty());
+    assert!(check(&items(&rules), false, FLAG).unwrap().is_empty());
     let cidr = parse(&["cidr:10.1.0.0/16=reject", "cidr:10.0.0.0/8=direct"]);
     assert!(shadowed(&items(&cidr)).is_empty());
 }
@@ -91,7 +91,7 @@ fn exact_rule_does_not_cover_a_subdomain() {
         "domain:10.1.1.1=reject",
     ]);
     assert!(shadowed(&items(&rules)).is_empty());
-    assert!(check(&items(&rules), false).unwrap().is_empty());
+    assert!(check(&items(&rules), false, FLAG).unwrap().is_empty());
 }
 
 // The lint and the lookup agree: a rule is reported when the lookup never
@@ -221,6 +221,6 @@ fn rules_port_shadow_check_covers_port_and_tcp_rules() {
     assert!(shadow(&["domain:a.example=direct", "tcp:10.0.0.1:80=reject"]).is_empty());
     assert!(shadow(&["port:80=direct", "tcp:a.example:80=direct"]).is_empty());
     let rules = parse(&["port:8000-8100=direct", "port:8080=reject"]);
-    let err = check(&items(&rules), false).unwrap_err().to_string();
+    let err = check(&items(&rules), false, FLAG).unwrap_err().to_string();
     assert!(err.contains("-r 2") && err.contains("-r 1"), "{err}");
 }
