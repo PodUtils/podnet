@@ -29,8 +29,9 @@ pub(crate) enum UdpRelay {
     },
     /// The datagrams go as frames on the control connection (issue 84):
     /// no kernel UDP socket. A writer task owns the write half.
+    /// It takes at most [`IN_STREAM`] datagrams that wait.
     Stream {
-        tx: tokio::sync::mpsc::UnboundedSender<Vec<u8>>,
+        tx: tokio::sync::mpsc::Sender<Vec<u8>>,
     },
 }
 
@@ -38,6 +39,10 @@ pub(crate) enum UdpRelay {
 /// the supervisor loop. A full queue stops the readers; the socketpair then
 /// fills, and the `write` of the program waits.
 pub(crate) const WRITES: usize = 256;
+
+/// The most datagrams that wait for a proxy that takes them in the stream. One
+/// more is lost, as in a network that is slower than the program (T-991).
+const IN_STREAM: usize = 256;
 
 /// A datagram that the program wrote on the socket `key`, and the address
 /// of `connect` at that time.
@@ -183,7 +188,7 @@ pub(crate) async fn ensure_udp_relay(
         .await
         {
             let (mut read, mut write) = tokio::io::split(control);
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(IN_STREAM);
             // The writer ends when the entry drops its sender.
             tokio::spawn(async move {
                 while let Some(datagram) = rx.recv().await {
@@ -276,12 +281,15 @@ pub(crate) async fn relay_datagram(
         }) => {
             udp.send_to(&wrapped, *relay_addr).await?;
         }
-        Some(UdpRelay::Stream { tx }) if tx.send(wrapped).is_err() => {
-            // The association ended: the next datagram opens a new one.
-            udp.relay = None;
-            bail!("the UDP association in the stream ended");
+        Some(UdpRelay::Stream { tx }) => {
+            use tokio::sync::mpsc::error::TrySendError;
+            if let Err(TrySendError::Closed(_)) = tx.try_send(wrapped) {
+                // The association ended: the next datagram opens a new one.
+                udp.relay = None;
+                bail!("the UDP association in the stream ended");
+            }
         }
-        _ => {}
+        None => {}
     }
     Ok(())
 }
@@ -374,5 +382,62 @@ pub(crate) async fn relay_written(
                 "a datagram written on a UDP socket is dropped: {error}"
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    /// T-991: a proxy that reads nothing. The datagrams of the program over the
+    /// queue are lost, and the ones in it arrive in their order.
+    #[tokio::test]
+    async fn a_slow_proxy_holds_a_limited_number_of_datagrams() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("proxy.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let (go, wait) = tokio::sync::oneshot::channel::<()>();
+        let proxy = tokio::spawn(async move {
+            let (mut io, _) = listener.accept().await.unwrap();
+            let mut head = [0u8; 2];
+            io.read_exact(&mut head).await.unwrap();
+            io.read_exact(&mut vec![0; head[1].into()]).await.unwrap();
+            io.write_all(&[5, 0]).await.unwrap();
+            // The request 0x83 with an IPv4 address.
+            io.read_exact(&mut [0u8; 10]).await.unwrap();
+            io.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            wait.await.unwrap();
+            let mut got = Vec::new();
+            while let Ok(Some(frame)) = pod_proxy::udp::read_frame(&mut io).await {
+                let (_, off) = crate::inbox::udp_source(&frame).unwrap();
+                got.push(u32::from_be_bytes(frame[off..off + 4].try_into().unwrap()));
+            }
+            got
+        });
+        let proxies = [Proxy::parse(&format!("unix:{}", path.display())).unwrap()];
+        let (ours, theirs) = std::os::unix::net::UnixDatagram::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        let pair = Arc::new(tokio::net::UnixDatagram::from_std(ours).unwrap());
+        let inbox = Arc::new(Inbox::new(theirs, false));
+        let (writes, _writes) = tokio::sync::mpsc::channel(WRITES);
+        let key = Key::default();
+        let mut map = HashMap::new();
+        map.insert(key, Sock::Datagram(Udp::new(pair, inbox, (key, &writes))));
+        let to = (IpAddr::from([192, 0, 2, 1]), None, 9);
+        for n in 0..5_000u32 {
+            let payload = [&n.to_be_bytes()[..], &[0; 1_196]].concat();
+            relay_datagram(&mut map, key, &proxies[0], &payload, to.clone())
+                .await
+                .unwrap();
+        }
+        go.send(()).unwrap();
+        // The proxy reads all, then the end of the association.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        drop(map);
+        let got = proxy.await.unwrap();
+        // The queue, and what the socket held.
+        assert!((IN_STREAM..2_000).contains(&got.len()), "{}", got.len());
+        assert!((0..).zip(&got).all(|(n, got)| n == *got), "{got:?}");
     }
 }

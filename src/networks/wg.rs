@@ -25,6 +25,7 @@ use pod_core::datagrams::{recv_from, send_to};
 use pod_netstack::{NetStack, StackConfig, Subnet};
 
 use crate::vnet::stack::window_buffer;
+use podnet_netns::flows::{KEEPALIVE, PEER_GONE};
 use pod_wg::{Cookie, Keys, Received, Stamps, Tunnel, REKEY_TIMEOUT};
 use podnet_vnet::wg_quick;
 use tokio::time::Instant as Deadline;
@@ -306,6 +307,18 @@ async fn carrier(
     Ok(Arc::new(socket))
 }
 
+/// `config` with the end of a flow whose far side vanished: the keepalive of a
+/// guest of the router (T-990). The tunnel itself can stay up when a host behind
+/// the peer is gone.
+fn flows_end(config: StackConfig) -> StackConfig {
+    StackConfig {
+        tcp_buffer: window_buffer(config.tcp_buffer),
+        tcp_keepalive: Some(KEEPALIVE),
+        tcp_timeout: Some(PEER_GONE),
+        ..config
+    }
+}
+
 /// Bring the network up: the handshake, the stack, and the tasks of the tunnel.
 pub(super) async fn up(
     path: &Path,
@@ -335,8 +348,7 @@ pub(super) async fn up(
         },
         local_v4,
         mtu: config.mtu,
-        tcp_buffer: window_buffer(StackConfig::default().tcp_buffer),
-        ..StackConfig::default()
+        ..flows_end(StackConfig::default())
     };
     if let Some(v6) = config.v6 {
         stack_config.local_v6 = v6;

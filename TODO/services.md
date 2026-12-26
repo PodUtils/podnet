@@ -10528,7 +10528,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10547,8 +10547,19 @@ stay. The sockets of podnet to a far side have no keepalive either. It is the fa
 ## Prove
 
 ```sh
-cargo test --lib router
+cargo test --lib dialers
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/networks/wg.rs`: the stack of a `wg:` network asks a silent far side each 45 s, and ends the flow after 15 min with no
+  answer, as the stack of a guest does (T-971).
+- `src/dialers/direct.rs`: the TCP socket of the network `direct` has the keepalive of a door, with the same times.
+- Test: `dialer_direct_has_a_keepalive`. The end of a flow of the stack is a test of `pod-netstack`.
+- Not covered: a socket that `pod-proxy` opens (a proxy, and the way `process`). It gives no descriptor to podnet, so the
+  keepalive belongs there.
 
 # T-991: podnet pod: datagrams to a slow proxy wait in a queue with no limit
 
@@ -10557,7 +10568,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10577,8 +10588,17 @@ a second.
 ## Prove
 
 ```sh
-cargo test --test pod_seccomp
+cargo test -p podnet-netns --lib udp
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `crates/podnet-netns/src/udp.rs`: the queue to a proxy that takes the datagrams in the stream (`warp proxy`, the door of a
+  pod) has 256 places. One more datagram is lost, as in a network that is slower than the program.
+- `docs/pods.md` gives the size of the flow log. podnet does not cut it: the file belongs to the user.
+- Test: `a_slow_proxy_holds_a_limited_number_of_datagrams`.
 
 # T-992: The egress policy of the process does not see the target of a flow that goes through the relay
 
@@ -10617,7 +10637,8 @@ cargo test --test policy_networks
 
 - `src/networks/asked.rs`: with a policy, the dialer of each network asks it for the target of a TCP flow, of a plain HTTP
   request and of a UDP flow, and then dials. The connection of the network to its own far end asks as before.
-- Before the change, `direct`, `process` and a proxy of the process asked for the target; `relay`, a chain and `wg:` did not (read).
+- Before the change, a plain dial of `direct`, `process` and a proxy of the process asked for the target. `relay`, a chain and
+  `wg:` did not (read), and `direct` did not when the caller gave the addresses.
 - Test: `each_network_asks_the_policy_for_its_target`, one row for each kind of network that comes up with no server.
 - `docs/host-runtime.md` says what the policy does not see: the commands of `podnet warp`, `peer:`, and an address that the
   far end of the way resolves.

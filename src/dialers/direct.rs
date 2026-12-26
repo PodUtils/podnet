@@ -2,6 +2,7 @@
 //! of the system.
 
 use std::net::SocketAddr;
+use std::os::fd::AsRawFd as _;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -12,7 +13,8 @@ use crate::network::{
 
 /// TCP with no proxy ([`crate::egress::dial_direct`]: the resolver chain of
 /// podnet, and the race of the addresses), and UDP on an IPv4 socket of
-/// the system.
+/// the system. The TCP socket has a keepalive: a far side that vanished ends
+/// its flow after 15 min of silence (T-990).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Direct;
 
@@ -31,6 +33,7 @@ impl Dial for Direct {
             let stream = crate::egress::dial_direct(&target.host(), target.port(), limit)
                 .await
                 .map_err(|e| super::failure(e, Stage::Connect))?;
+            podnet_netns::flows::keepalive(stream.as_raw_fd());
             let peer = stream.peer_addr().ok();
             let local = stream.local_addr().ok();
             Ok(Connected {

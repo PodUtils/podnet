@@ -79,6 +79,20 @@ async fn dialer_direct_carries_tcp_and_udp_on_the_loopback() {
     assert_eq!(&buf[..n], b"answer");
 }
 
+/// T-990: the kernel asks a silent far side, so a flow whose far side vanished
+/// ends. The timer 2 of `/proc/net/tcp` is the one of the keepalive.
+#[tokio::test]
+async fn dialer_direct_has_a_keepalive() {
+    crate::test_host::need_loopback!();
+    let addr = echo_server().await;
+    let mut conn = Direct.dial(&Target::Addr(addr), soon()).await.unwrap();
+    ping(&mut conn).await;
+    let port = format!(":{:04X}", conn.local.unwrap().port());
+    let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
+    let mut rows = table.lines().map(|l| l.split_whitespace().collect::<Vec<_>>());
+    let row = rows.find(|row| row[1].ends_with(&port)).expect("the socket");
+    assert!(row[5].starts_with("02:"), "{row:?}");
+}
 #[tokio::test]
 async fn dialer_direct_gives_a_refusal_at_the_stage_connect() {
     crate::test_host::need_loopback!();

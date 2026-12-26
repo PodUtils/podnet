@@ -165,7 +165,9 @@ podnet pod -x socks5://127.0.0.1:1080 \
 ## Audit
 
 * `--flow-log FILE` appends one JSON line to FILE for each decision (time, target, rule or default, chain,
-  verdict) and one at the close of each relayed TCP flow (`bytes_out`, `bytes_in`).
+  verdict) and one at the close of each relayed TCP flow (`bytes_out`, `bytes_in`). podnet never cuts the file. A line has
+  about 200 to 400 bytes: 10 connections a second write 170 to 350 MB a day. Rotate it with `copytruncate` of
+  `logrotate`, or start the pod again with a new file.
 * `--learn FILE` writes each destination of the run to FILE, one `PROTO TARGET` line each. A flow that a
   rule refuses goes through the `-x` chain.
 * `--fail-on-violation FILE` refuses each destination that is not in FILE (a file of `--learn`). A learned
