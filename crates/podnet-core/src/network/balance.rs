@@ -409,9 +409,9 @@ impl Balance {
             .members
             .iter()
             .map(|m| {
-                let (rtt, floor) = {
+                let (rtt, floor, reason) = {
                     let t = m.tracker.lock().unwrap_or_else(|e| e.into_inner());
-                    (t.rtt(), t.rtt_floor())
+                    (t.rtt(), t.rtt_floor(), t.reason())
                 };
                 let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
                 serde_json::json!({
@@ -419,6 +419,7 @@ impl Balance {
                     "way": m.way.label(),
                     "weight": m.weight,
                     "health": m.health().name(),
+                    "reason": reason,
                     "rtt_ms": rtt.map(ms),
                     "rtt_floor_ms": floor.map(ms),
                     "bytes": m.bytes(),

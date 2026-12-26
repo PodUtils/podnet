@@ -1,4 +1,49 @@
+use std::sync::atomic::Ordering;
+
+use super::optional::lab::Lab;
 use super::*;
+
+/// T-979: the auto probe gives a WARP member the time for its exit trace, and
+/// each other member 800 ms. The status names the cause of a miss.
+#[tokio::test(start_paused = true)]
+async fn the_auto_probe_gives_a_warp_member_more_time() {
+    let lab = Lab::new([]);
+    // The trace of the member takes 3 s.
+    lab.slow_checks.store(true, Ordering::SeqCst);
+    let text = "networks:\n  home: direct\n  w: warp\ngroups:\n  g: w*1, home*1\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: g\n";
+    let router = lab.router(text).await;
+    let member = |i: usize| router.status()["groups"][0]["members"][i].clone();
+    router.probe_round().await;
+    for i in [0, 1] {
+        let now = member(i);
+        assert_eq!(now["health"], "up", "{now}");
+        assert!(now["reason"].is_null(), "{now}");
+    }
+    lab.others_hang.store(true, Ordering::SeqCst);
+    lab.fails_checks.store(true, Ordering::SeqCst);
+    let start = Instant::now();
+    router.probe_round().await;
+    let took = start.elapsed();
+    assert!(took < Duration::from_millis(3200), "{took:?}");
+    for i in [0, 1] {
+        let now = member(i);
+        assert_eq!(now["reason"], "the probe had no answer in time", "{now}");
+        assert_ne!(now["health"], "up", "{now}");
+    }
+    let ms = Duration::from_millis;
+    for (kind, floor, want) in [
+        ("warp", None, 5000),
+        ("chain", None, 5000),
+        ("warp", Some(100), 800),
+        ("warp", Some(700), 2800),
+        ("warp", Some(3000), 5000),
+        ("proxy", None, 800),
+        ("direct", Some(700), 800),
+    ] {
+        let got = super::probe::auto_limit(kind, floor.map(ms), ms(800));
+        assert_eq!(got, ms(want), "{kind} {floor:?}");
+    }
+}
 
 /// A TCP echo endpoint of the operator: it writes the address that it sees
 /// for the peer, and closes.

@@ -227,6 +227,8 @@ pub struct Tracker {
     rtt: Option<Duration>,
     /// The last passing probe times, the oldest first (`Thresholds::rtt_window`).
     window: VecDeque<Duration>,
+    /// The last probe, when it did not pass.
+    miss: Option<ProbeResult>,
 }
 
 /// The result of one step: the new health, and whether to renew the
@@ -246,6 +248,7 @@ impl Default for Tracker {
             since: None,
             rtt: None,
             window: VecDeque::new(),
+            miss: None,
         }
     }
 }
@@ -258,6 +261,17 @@ impl Tracker {
     /// The time of the last probe that passed.
     pub fn rtt(&self) -> Option<Duration> {
         self.rtt
+    }
+
+    /// Why the last probe did not pass, in words; `None` when it passed.
+    pub fn reason(&self) -> Option<&'static str> {
+        Some(match self.miss? {
+            ProbeResult::Ok(_) => return None,
+            ProbeResult::ConnectFailed { clean: true } => "the probe failed",
+            ProbeResult::ConnectFailed { clean: false } => "the probe had no answer in time",
+            ProbeResult::WrongEgress => "the probe left by another egress",
+            ProbeResult::AuthExpired => "the credential was refused",
+        })
     }
 
     /// The least of the window of passing probe times; the last passing
@@ -290,6 +304,7 @@ impl Tracker {
         now: Instant,
         t: &Thresholds,
     ) -> Step {
+        self.miss = (!result.ok()).then_some(result);
         if let ProbeResult::Ok(rtt) = result {
             self.rtt = Some(rtt);
             if t.rtt_window == 0 {

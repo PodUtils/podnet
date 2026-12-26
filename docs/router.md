@@ -724,7 +724,11 @@ A group of two members or more that are not links has these defaults:
   while another member is `up`. One member, or a group of links, keeps `weighted`.
 * With no `health` section, the router probes each member of such a group with the auto values: a TCP connect to
   `cloudflare.com:443` each second, 800 ms for each probe, `down_after` 3, `up_after` 2, a cooldown of 2 s and a
-  window of 8. `probe: off` stops the auto probe. With a `health` section, the router uses its values.
+  window of 8. The probe of a WARP member and of a chain (`TOP over BELOW`) also waits for the exit trace, so it has
+  5 s, and after it passed, four times its shortest time (800 ms to 5 s). `probe: off` stops the auto probe. With a
+  `health` section, the router uses its values.
+* `--status` names the cause of the last probe of a member that did not pass (`reason`; JSON: null after one that
+  passed).
 * A pin (`--select GROUP=MEMBER`) takes each new flow, as before.
 
 A change of health changes the member of new flows only. An open TCP flow and a UDP flow keep their member; a flow

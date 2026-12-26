@@ -10214,7 +10214,7 @@ cargo test --lib router::file
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10236,6 +10236,18 @@ The default probe has 800 ms. WARP over a relay needs about 500 ms and more for 
 ```sh
 cargo test --lib router
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- With no `health` section, a WARP member and a chain have 5 s for a probe (a connect and an exit trace), and after a probe
+  that passed four times the shortest time of late, 800 ms to 5 s. Each other member keeps 800 ms.
+- `--status` has the cause of the last probe that did not pass (`reason`).
+- Measured with a direct WARP session and a debug build: the exit trace alone took 530 ms to 640 ms of the 800 ms, and the
+  first probe had no answer in time.
+- Test: `the_auto_probe_gives_a_warp_member_more_time`. Control: with 800 ms for each member, it fails: no answer in time.
+- Not tested over a real relay.
 
 # T-980: warp nc: a second run at once after the first one gets no answer on one relay host
 

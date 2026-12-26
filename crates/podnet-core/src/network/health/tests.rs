@@ -232,6 +232,7 @@ fn router_status_json_keys() {
             "health",
             "name",
             "opens",
+            "reason",
             "rtt_floor_ms",
             "rtt_ms",
             "way",

@@ -636,8 +636,11 @@ fn print_state(status: &serde_json::Value, json: bool) {
             let floor = m["rtt_floor_ms"]
                 .as_f64()
                 .map_or("-".to_string(), |ms| format!("{ms:.1} ms"));
+            let reason = m["reason"]
+                .as_str()
+                .map_or(String::new(), |why| format!("  reason {why}"));
             println!(
-                "  {}  {}  rtt {rtt}  floor {floor}  flows {}  bytes {}  weight {}",
+                "  {}  {}  rtt {rtt}  floor {floor}  flows {}  bytes {}  weight {}{reason}",
                 m["name"].as_str().unwrap_or("?"),
                 m["health"].as_str().unwrap_or("?"),
                 m["flows"],

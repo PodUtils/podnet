@@ -302,6 +302,7 @@ async fn router_status_json_keys_over_the_control_socket() {
                 "health",
                 "name",
                 "opens",
+                "reason",
                 "rtt_floor_ms",
                 "rtt_ms",
                 "way",

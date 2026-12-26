@@ -2,6 +2,8 @@
 //! of each group, the egress check, and the renewal of a member that asks
 //! for it.
 
+use std::time::Duration;
+
 use futures::StreamExt as _;
 use tokio::time::Instant;
 
@@ -10,6 +12,21 @@ use crate::network::{probe, probe_egress, ProbeResult};
 
 /// The most probes of the router at the same time.
 pub const PROBES_AT_ONCE: usize = 8;
+
+/// The longest limit of the auto probe of a WARP member or a chain. Its probe is
+/// a connect and an exit trace inside a session: some round trips, each of
+/// 100 ms to 500 ms over a relay.
+const AUTO_LONG: Duration = Duration::from_secs(5);
+
+/// The limit of one auto probe of a member of the kind `kind`, whose fastest
+/// probe of late took `floor`. A member that hangs holds up the round, so the
+/// limit follows that time once it is known.
+pub(super) fn auto_limit(kind: &str, floor: Option<Duration>, common: Duration) -> Duration {
+    match kind {
+        "warp" | "chain" => floor.map_or(AUTO_LONG, |t| (t * 4).clamp(common, AUTO_LONG)),
+        _ => common,
+    }
+}
 
 impl Router {
     /// Probe each member of each group, each interval, until the end.
@@ -27,7 +44,8 @@ impl Router {
     /// (each group with a `health` section; the groups of the auto probe
     /// with none). The checks of all groups share at most
     /// `PROBES_AT_ONCE` at the same time, and one check (the connect and
-    /// the egress check) has one limit, `timeout`. The control of a group
+    /// the egress check) has one limit, `timeout`; the auto probe takes it by
+    /// the kind of the member (`auto_limit`). The control of a group
     /// passes when one member or more reached the target: a failure of each
     /// member is an outage of the host. A member with an egress check
     /// (`health.egress`) also asks the echo endpoint for its address. The
@@ -44,8 +62,17 @@ impl Router {
             // not up, with the fallback `reject`) keeps its last health.
             .filter(|(g, m)| self.groups[*g].1.members()[*m].is_open())
             .collect();
+        let specs = self.control.specs();
+        let kind = |name: &str| {
+            let spec = specs.iter().find(|(n, _)| n == name);
+            spec.map_or("", |(_, spec)| crate::networks::kind_word(spec))
+        };
         let checks = jobs.into_iter().map(|(g, m)| {
             let member = &self.groups[g].1.members()[m];
+            let limit = match self.probed {
+                Some(_) => auto_limit(kind(&member.name), member.rtt_floor(), thresholds.timeout),
+                None => thresholds.timeout,
+            };
             let target = target.clone();
             let egress = self.egress.get(&member.name).cloned();
             let check = self
@@ -54,12 +81,12 @@ impl Router {
                 .and_then(|n| n.egress_check());
             async move {
                 let start = Instant::now();
-                let mut result = probe(&member.way, &target, thresholds.timeout).await;
+                let mut result = probe(&member.way, &target, limit).await;
                 if matches!(result, ProbeResult::Ok(_)) && (egress.is_some() || check.is_some()) {
                     // The check of the operator goes first; else the check
                     // of the network itself (a WARP member: its exit trace),
                     // in the time that the connect left.
-                    let left = thresholds.timeout.saturating_sub(start.elapsed());
+                    let left = limit.saturating_sub(start.elapsed());
                     result = if left.is_zero() {
                         ProbeResult::ConnectFailed { clean: false }
                     } else if let Some((echo, expect)) = egress {
