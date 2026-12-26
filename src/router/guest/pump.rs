@@ -81,6 +81,9 @@ impl Pump {
             any_ip: true,
             max_connections: guest.shares.limits().tcp + 64,
             checksum,
+            // A small write goes at once: the guest delays the ACK of the
+            // write before it by 40 ms.
+            nodelay: true,
             ..StackConfig::default()
         };
         let config = StackConfig {

@@ -68,6 +68,8 @@ mod proxy_tests;
 #[cfg(test)]
 mod publish_udp_tests;
 #[cfg(test)]
+mod small_writes_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod udp_tests;
@@ -565,9 +567,7 @@ impl RouterGuest {
         let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
         let dial = layers.dial();
         let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
-        if let Some(requested) = config
-            .tcp_buffer
-            .filter(|n| *n < TCP_BUFFER_SEGMENTS * mtu) {
+        if let Some(requested) = config.tcp_buffer.filter(|n| *n < TCP_BUFFER_SEGMENTS * mtu) {
             tracing::warn!(
                 kind = "route.guest",
                 "{what}.tcp_buffer: {requested} bytes is less than {TCP_BUFFER_SEGMENTS} segments of the MTU {mtu}; the guest uses {tcp_buffer} bytes"
