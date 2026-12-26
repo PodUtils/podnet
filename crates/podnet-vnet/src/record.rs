@@ -376,8 +376,8 @@ mod tests {
     /// packet of each direction.
     #[test]
     fn the_recorder_taps_a_recording_device() {
-        use smoltcp::phy::{Device, RxToken, TxToken};
-        use smoltcp::time::Instant;
+        use pod_netstack::smoltcp::phy::{Device, RxToken, TxToken};
+        use pod_netstack::smoltcp::time::Instant;
 
         let recorder = Recorder::new();
         let device = crate::device::LinkDevice::loopback(1280);

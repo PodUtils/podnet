@@ -70,7 +70,7 @@ impl ProofReport {
 
 /// Run the §9.1 proof with the crate's own device and no external link.
 pub fn loopback_proof() -> ProofReport {
-    use smoltcp::wire::Ipv4Address;
+    use pod_netstack::smoltcp::wire::Ipv4Address;
 
     let mut device = LinkDevice::loopback(1500);
     let mut config = IfaceConfig::new(HardwareAddress::Ip);

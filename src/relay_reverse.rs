@@ -397,10 +397,7 @@ async fn node<H: Handler>(
         trust: &trust,
         ctx: relay.ctx(),
         timeout: TIMEOUT,
-        settings: road::Settings {
-            half_close: Some(HALF_CLOSE_IDLE),
-            ..road::Settings::default()
-        },
+        settings: pairfile::node_settings(),
         repair: None,
         wire: relay.wire(),
         say: Some(&say),

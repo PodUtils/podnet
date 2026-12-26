@@ -8,6 +8,7 @@ use std::time::Duration;
 use crate::{CONNECT_TOKEN, NAME, NODE_TOKEN};
 
 use futures::{SinkExt as _, StreamExt as _};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
@@ -69,7 +70,7 @@ fn count(state: &Mutex<State>, id: &str, bytes: usize) -> bool {
 
 /// A relay on loopback with the reverse protocol of tcp.ssh.relay.ajam.dev:
 /// `/v1/node/NAME` (token NODE_TOKEN) and `/v1/connect/NAME` (token
-/// CONNECT_TOKEN).
+/// CONNECT_TOKEN). It renews each pair for an hour (`POST /v1/renew/NAME`).
 pub(crate) async fn fake_relay(drop_first_after: Option<u64>) -> (String, Arc<Mutex<State>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -91,8 +92,24 @@ pub(crate) async fn fake_relay(drop_first_after: Option<u64>) -> (String, Arc<Mu
 }
 
 #[allow(clippy::result_large_err)] // the callback type of tungstenite
-async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: String) {
+async fn serve(mut socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: String) {
     use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+    let mut head = [0u8; 15];
+    if socket.peek(&mut head).await.is_ok() && &head == b"POST /v1/renew/" {
+        let _ = socket.read(&mut [0u8; 4096]).await;
+        let end = std::time::SystemTime::now() + Duration::from_secs(3600);
+        let end = end
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let body = format!(r#"{{"expires":{end}}}"#);
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = socket.write_all(answer.as_bytes()).await;
+        return;
+    }
     let path = Arc::new(Mutex::new(String::new()));
     let seen = path.clone();
     let check = move |request: &Request, response: Response| {

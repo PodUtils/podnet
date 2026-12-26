@@ -12,10 +12,12 @@
 use std::io;
 use std::net::IpAddr;
 
-use smoltcp::iface::{Config as IfaceConfig, Interface, SocketSet};
-use smoltcp::socket::tcp;
-use smoltcp::time::Instant as SmolInstant;
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint};
+use pod_netstack::smoltcp::iface::{Config as IfaceConfig, Interface, SocketSet};
+use pod_netstack::smoltcp::socket::tcp;
+use pod_netstack::smoltcp::time::Instant as SmolInstant;
+use pod_netstack::smoltcp::wire::{
+    HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint,
+};
 
 use crate::addr::VirtAddr;
 use crate::device::LinkDevice;
@@ -24,10 +26,10 @@ use crate::device::LinkDevice;
 pub use pod_netstack::stack::UdpDatagrams as VnetDatagrams;
 pub use pod_netstack::stack::*;
 
-/// `stack` with no reader of its events. A [`NetStack`] of podcrates `v0.97.0`
-/// keeps each event (two for a connection, one for a datagram) until somebody
-/// reads it, so the memory of a stack that lives for days grows with no
-/// limit. With its receiver gone, the stack drops each event at once.
+/// `stack` with no reader of its events, for its whole life. A [`NetStack`]
+/// keeps no event before the first `take_events`, and each event after it until
+/// somebody reads it (two for a connection, one for a datagram). With its
+/// receiver taken and gone, no later call can start a queue that nobody reads.
 pub fn without_events(mut stack: NetStack) -> NetStack {
     drop(stack.take_events());
     stack

@@ -8,11 +8,11 @@
 
 use std::collections::VecDeque;
 
+use pod_netstack::smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
+use pod_netstack::smoltcp::socket::tcp;
+use pod_netstack::smoltcp::time::Instant;
+use pod_netstack::smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
 use podnet::vnet::device::LinkDevice;
-use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
-use smoltcp::socket::tcp;
-use smoltcp::time::Instant;
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
 
 const MTU: usize = 1280;
 const BUFFER: usize = 512 * 1024;

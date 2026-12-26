@@ -139,6 +139,19 @@ pub fn load(dir: &Path, name: Option<&str>) -> Result<Pair> {
     read(&file_of(dir, &label)?)
 }
 
+/// The settings of the road of a node. A node of podnet ends at the end of
+/// its pair, or takes the next stored pair there (`docs/relay.md`), and its
+/// warnings, its ready document and its operators name that end. So the road
+/// does not renew the pair: with a later end, the node would stop at the old
+/// one and take no next pair.
+pub(super) fn node_settings() -> pod_relay::reverse::Settings {
+    pod_relay::reverse::Settings {
+        half_close: Some(super::HALF_CLOSE_IDLE),
+        renew: false,
+        ..pod_relay::reverse::Settings::default()
+    }
+}
+
 /// The stored pair that a node takes at the expiry of `ending`: one that
 /// expires later and has time left.
 pub(super) fn next(dir: &Path, ending: &pod_relay::pair::Pair) -> Option<Pair> {
