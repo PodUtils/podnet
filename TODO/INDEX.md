@@ -1002,3 +1002,4 @@ M8 Overlays, M9 Later.
 | [T-998](services.md) | P1 | S | M6 | defect | done | A hostile TCP peer can stop a stack of pod-netstack with one segment |
 | [T-999](services.md) | P2 | S | M6 | defect | done | podnet route: a request to a guest in two small writes waits 40 ms for an ACK |
 | [T-1000](services.md) | P3 | S | M6 | defect | done | The tests of the kept fake addresses fail when the disk needs more than 20 ms for the first mark |
+| [T-1001](services.md) | P3 | S | M6 | defect | done | The tests of an enrolment depend on their order |

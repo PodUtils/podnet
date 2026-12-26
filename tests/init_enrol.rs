@@ -142,17 +142,27 @@ fn body_of(request: &str) -> serde_json::Value {
     serde_json::from_str(&request[split + 4..]).expect("a JSON body")
 }
 
+/// The roots of this test process are the CA of the registrar alone. The
+/// first enrolment reads the roots, and they stay for the process: each test
+/// calls this first.
+fn trust_the_registrar() {
+    static ROOTS: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let ca_file = dir.path().join("ca.pem");
+        std::fs::write(&ca_file, certificates().2).expect("the CA file");
+        std::env::set_var("SSL_CERT_FILE", &ca_file);
+        dir
+    });
+}
+
 /// INIT-2: an `https` relay is enrolled over TLS, and the identity, the
 /// allow list, the relay registration and the configuration are written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_https_enrolment_registers_with_a_local_registrar() {
     test_host::need_loopback!();
     let root = tempfile::tempdir().expect("a temp dir");
-    let (_, _, ca) = certificates();
-    let ca_file = root.path().join("ca.pem");
-    std::fs::write(&ca_file, ca).expect("the CA file");
-    // The roots of this test process: the CA of the registrar alone.
-    std::env::set_var("SSL_CERT_FILE", &ca_file);
+    trust_the_registrar();
 
     let (addr, seen) = registrar(true, 201).await;
     let relay = format!("https://127.0.0.1:{}", addr.port());
@@ -206,6 +216,7 @@ async fn an_https_enrolment_registers_with_a_local_registrar() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_enrolment_leaves_no_partial_state() {
     test_host::need_loopback!();
+    trust_the_registrar();
     let root = tempfile::tempdir().expect("a temp dir");
     let (addr, seen) = registrar(false, 500).await;
     let relay = format!("http://127.0.0.1:{}", addr.port());

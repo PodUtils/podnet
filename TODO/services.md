@@ -10812,3 +10812,39 @@ cargo test --lib router::guest::names
   it, `a_name_keeps_its_address_over_a_restart` and `a_kill_takes_at_most_one_block`.
 - Control: the test before the change failed in 2 of 40 runs. After it, 60 of 60 runs of each test pass, and 60 of 60
   with `FIRST_MARK` at zero, where the disk is late in each run.
+
+# T-1001: The tests of an enrolment depend on their order
+
+**Source:** the full tests of `v0.4.0-beta.30`, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`an_https_enrolment_registers_with_a_local_registrar` failed one time with `UnknownIssuer`. The roots of a process are
+read one time. When the other test of the file enrols first, they are not the CA of this test.
+
+## Premise
+
+- Run on a guest: 200 of 200 runs with one test thread fail, 0 of 200 with two. The code is right.
+
+## Approach
+
+1. Each test of the file sets the roots before its first enrolment.
+
+## Prove
+
+```sh
+cargo test --test init_enrol -- --test-threads=1
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `tests/init_enrol.rs`: `trust_the_registrar` sets the CA of the registrar one time for the process.
+- Test: `an_https_enrolment_registers_with_a_local_registrar`. Control: 200 of 200 runs with one thread failed before the
+  change; after it, 0 of 200 with one thread and 0 of 200 with two.
