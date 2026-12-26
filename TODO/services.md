@@ -11117,3 +11117,34 @@ take the last bytes in the 10 s after that, it can lose them, with a clean end: 
 ```sh
 cargo test --lib router::guest::publish_tcp
 ```
+
+# T-1009: relay connect: in the plain mode, a copy that writes at once is refused before the node is ready
+
+**Source:** the measurement of the relay between two machines, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The operator reads its input before the node says `ready`. With more than 1 MiB it ends the session: exit 69, `more than
+1048576 bytes of input came before the node was ready`.
+
+## Premise
+
+- Measured with the release build: 36 of 63 uploads that write at once, at 4 and at 16 streams. With `--resume`, 126 of 126
+  transfers were complete.
+- Read: `PodUtils/podcrates:crates/pod-relay/src/reverse/operator.rs`.
+
+## Approach
+
+1. podcrates repairs it for `v0.99.0`: the operator stops to read, and the rest waits at the caller. Take it with
+   that tag (T-137).
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
