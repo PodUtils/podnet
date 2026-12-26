@@ -47,7 +47,10 @@ or a container that kills each process of its run also ends it.
 
 * A second start with the same name and the same arguments prints the same
   document and starts nothing. Other arguments exit 69; `--replace` stops
-  the instance and starts the new one. `link listen` and `link connect`
+  the instance and starts the new one. When the instance runs another
+  version or another build of podnet (for example after `podnet update`), a
+  start with the same arguments says so in one line on stderr, and
+  `--replace` starts the new program. `link listen` and `link connect`
   exit 64 for a name that a live link instance holds, also with the same
   arguments ([link.md](link.md), "Names for live links").
 * Without `--name`, the name is the command and a hash of its arguments.

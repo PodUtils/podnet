@@ -127,3 +127,63 @@ fn background_commands() {
     }
     assert!(!connects(&fsock), "the forward stopped");
 }
+
+/// T-987: a second start with the same arguments from another build of the
+/// program. With no `--replace`, the instance stays and one line names the
+/// other build. With `--replace`, the new program runs. The same bytes at
+/// another path are the same program.
+#[test]
+fn replace_after_an_update_starts_the_new_program() {
+    let env = Env::new();
+    let switch = env.switch();
+    let bin = Path::new(env!("CARGO_BIN_EXE_podnet"));
+    let same = env.run.with_file_name("podnet-same");
+    std::fs::copy(bin, &same).unwrap();
+    let new = env.run.with_file_name("podnet-new");
+    std::fs::copy(bin, &new).unwrap();
+    // A byte after the end of an ELF file changes no behaviour.
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&new)
+        .unwrap()
+        .write_all(b"\n")
+        .unwrap();
+    let start = |program: &Path, last: &[&str]| {
+        let mut cmd = Command::new(program);
+        cmd.args(["net", "switch", "--listen", &switch])
+            .args(["--detach", "--name", "up"])
+            .args(last)
+            .env("PODNET_RUN_DIR", &env.run)
+            .env_remove("RUST_LOG")
+            .env_remove("PODNET_ERROR_PROGRAM");
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{err}");
+        (ready_doc(&out)["pid"].as_i64().unwrap(), err)
+    };
+    let told = |err: &str| err.matches("the instance up runs ").count();
+    let (first, err) = start(bin, &[]);
+    assert_eq!(told(&err), 0, "{err}");
+    for last in [&[][..], &["--replace"]] {
+        let (pid, err) = start(&same, last);
+        assert_eq!((pid, told(&err)), (first, 0), "{last:?}: {err}");
+    }
+    let (pid, err) = start(&new, &[]);
+    assert_eq!((pid, told(&err)), (first, 1), "{err}");
+    assert!(err.contains("another build of podnet"), "{err}");
+    let (second, err) = start(&new, &["--replace"]);
+    assert_eq!(told(&err), 0, "{err}");
+    assert_ne!(second, first, "the old program still runs");
+    // An instance of another version: its ready document names it.
+    let record = env.run.join("up.json");
+    let text = std::fs::read_to_string(&record).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    doc["ready"]["podnet"] = "0.0.1 (old)".into();
+    std::fs::write(&record, doc.to_string()).unwrap();
+    let (pid, err) = start(&new, &[]);
+    assert_eq!((pid, told(&err)), (second, 1), "{err}");
+    assert!(err.contains("runs podnet 0.0.1 (old)"), "{err}");
+    let (pid, _) = start(&new, &["--replace"]);
+    assert_ne!(pid, second);
+}

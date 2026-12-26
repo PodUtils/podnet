@@ -469,8 +469,15 @@ fn start_inner(command: &str, options: &Options) -> Result<i32> {
     if instances::is_alive(&dir, &name) {
         let record = instances::read(&dir, &name);
         let same = record.as_ref().is_some_and(|r| r.hash == hash);
-        if same {
+        let other = record.as_ref().and_then(program::other);
+        if same && !(options.replace && other.is_some()) {
             let doc = wait_ready_record(&dir, &name, options.ready_timeout)?;
+            if let Some(other) = other {
+                eprintln!(
+                    "podnet: --detach: the instance {name} runs {other}, and this program is podnet {}; use --replace to start this one",
+                    crate::build::version()
+                );
+            }
             println!("{doc}");
             return Ok(0);
         }
@@ -761,6 +768,8 @@ pub fn previous_of(path: &Path) -> PathBuf {
 mod copy;
 pub mod foreground;
 pub use foreground::register;
+/// Whether an instance runs another program than this one (T-987).
+mod program;
 pub mod progress;
 /// The supervisor of a detached child (issue 73). It has no async runtime.
 mod supervise;

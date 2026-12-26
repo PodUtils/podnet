@@ -10448,7 +10448,7 @@ cargo test --lib router::guest::names
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10469,6 +10469,16 @@ another version now. The command exits 0, and nothing names the version.
 ```sh
 cargo test --test detach
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- A start compares the version in the ready document, and the bytes of the two programs (`/proc/PID/exe`). With
+  `--replace`, another program starts. With no `--replace`, the instance stays, and one line on stderr names the version
+  that runs. What cannot be read is no difference.
+- Tests: `replace_after_an_update_starts_the_new_program`, `two_files_differ_by_their_bytes`,
+  `a_record_of_this_program_is_no_other_one`. Control: with no comparison, the first one fails: no line.
 
 # T-988: warp nc: the line names the same cause two times, and the exit code is 69 for a name with no address
 
