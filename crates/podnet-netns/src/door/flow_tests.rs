@@ -67,6 +67,14 @@ async fn open<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S) -> S {
     stream
 }
 
+/// The end of `clients`. Another test of this process can start a child at this
+/// moment: the child has a copy of each socket until its `exec`, and the socket
+/// is not closed until then. The paused clock does not wait for that.
+fn close<T>(clients: T) {
+    drop(clients);
+    std::thread::sleep(Duration::from_millis(100));
+}
+
 async fn secs(n: u64) {
     tokio::time::sleep(Duration::from_secs(n)).await;
 }
@@ -80,7 +88,7 @@ async fn a_closed_client_frees_its_place_and_a_half_closed_one_stays() {
     let mut half = client(&path).await;
     half.shutdown().await.unwrap();
     let closed = client(&path).await;
-    drop(closed);
+    close(closed);
     let _whole = client(&path).await;
     assert_eq!(door.flows.len(), 3);
     secs(21).await;
@@ -248,16 +256,15 @@ async fn a_slow_far_side_gets_each_byte_of_a_client_that_is_gone() {
 async fn a_far_side_with_no_client_ends_at_its_limit() {
     let (door, far, path, _dir) = door(8);
     for _ in 0..2 {
-        client(&path)
-            .await
-            .write_all(b"the last bytes")
-            .await
-            .unwrap();
+        let mut client = client(&path).await;
+        client.write_all(b"the last bytes").await.unwrap();
+        close(client);
     }
     // The clock of the test can go to the next look before a socket says
     // something: the place comes free at one of the first looks.
     secs(1).await;
     for _ in 0..5 {
+        std::thread::sleep(Duration::from_millis(20));
         tokio::time::sleep(LOOK_HALF).await;
         if door.flows.is_empty() {
             break;

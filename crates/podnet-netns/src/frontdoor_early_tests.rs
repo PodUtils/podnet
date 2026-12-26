@@ -185,8 +185,12 @@ async fn first_echo(early: bool, delay: Duration) -> Duration {
 async fn early_reply_cuts_the_round_trips() {
     pod_testkit::need_loopback!();
     let delay = Duration::from_millis(100);
-    let off = first_echo(false, delay).await;
-    let on = first_echo(true, delay).await;
+    // A busy host makes a time longer, never shorter: the shortest one counts.
+    let (mut off, mut on) = (Duration::MAX, Duration::MAX);
+    for _ in 0..3 {
+        off = off.min(first_echo(false, delay).await);
+        on = on.min(first_echo(true, delay).await);
+    }
     // About 6 D against 2 D; the margin is for a slow host.
     assert!(
         off.as_secs_f64() > 2.0 * on.as_secs_f64(),
