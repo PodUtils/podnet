@@ -30,7 +30,7 @@ use tokio::sync::Notify;
 
 use super::Config;
 use crate::network::{
-    parse_group, Addressing, Alive, Cut, Dial, Gate, Life, Session, Stage, Swap, Way,
+    parse_group, Addressing, Alive, Cut, Dial, Gate, Life, Session, Stage, Swap, Target, Way,
 };
 
 mod fallback;
@@ -111,6 +111,8 @@ pub struct Optional {
     out: Arc<Swap>,
     own: OnceLock<Arc<dyn Dial>>,
     other: OnceLock<Arc<dyn Dial>>,
+    /// The DNS server at the far end of the network (`resolvers`).
+    upstream: OnceLock<Target>,
     record: Mutex<Record>,
     /// Woken by `--reconnect`: the next try starts now.
     hurry: Notify,
@@ -136,6 +138,7 @@ impl Optional {
             out: Arc::new(Swap::new(refuse).labelled(format!("{name} (else {fallback})"))),
             own: OnceLock::new(),
             other: OnceLock::new(),
+            upstream: OnceLock::new(),
             record: Mutex::new(Record {
                 state: State::Starting,
                 phase: Phase::Trying,
@@ -491,6 +494,14 @@ pub(super) fn wrap(all: &Optionals, name: &str, way: &mut Way) {
     }
 }
 
+/// The network `name` resolves its names with the DNS server `upstream`: the
+/// first connect to a proxy does it too, before the link is in place.
+pub(super) fn resolves(all: &Optionals, name: &str, upstream: &Target) {
+    if let Some(optional) = all.get(name) {
+        let _ = optional.upstream.set(upstream.clone());
+    }
+}
+
 /// Give each optional network the way of its fallback.
 pub(super) fn arm(all: &Optionals, ways: &HashMap<String, Way>) {
     for optional in all.values() {
@@ -529,6 +540,8 @@ fn file_fault(err: &anyhow::Error) -> bool {
 pub(in crate::router) mod lab;
 #[cfg(test)]
 mod loss_tests;
+#[cfg(test)]
+mod proxy_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -258,21 +258,26 @@ async fn the_wait_for_a_stable_network_needs_a_check_after_it() {
 }
 
 /// A network with no check of its own gets a TCP connect. With no target of
-/// the operator, a connect that never passed is no evidence.
+/// the operator, a connect that never passed is no evidence, except for a proxy:
+/// it is not up before it answered (`proxy_tests`).
 #[tokio::test(start_paused = true)]
 async fn a_connect_is_the_check_of_each_other_network() {
     let health = "health:\n  target: 192.0.2.1:443\n";
     let rows = [
-        // The keys of the file, passed first, lost.
-        ("", true, true),
-        ("", false, false),
-        (health, false, true),
-        ("probe: off\n", true, false),
+        // The network, the keys of the file, passed first, lost.
+        (RELAY, "", true, true),
+        (RELAY, "", false, false),
+        (RELAY, health, false, true),
+        (RELAY, "probe: off\n", true, false),
+        (PROXY, "", true, true),
+        (PROXY, health, true, true),
+        (PROXY, "probe: off\n", true, false),
+        (PROXY, "probe: off\n", false, false),
     ];
-    for (keys, passes, lost) in rows {
+    for (spec, keys, passes, lost) in rows {
         let lab = Lab::new([]);
         lab.hangs.store(!passes, Ordering::SeqCst);
-        let text = file("out").replace("warp: warp", "warp: socks5h://127.0.0.1:9");
+        let text = file("out").replace("warp: warp", &format!("warp: {spec}"));
         let router = lab.router(&format!("{text}{keys}")).await;
         until(&router, "up").await;
         sleep(1).await;
@@ -282,11 +287,124 @@ async fn a_connect_is_the_check_of_each_other_network() {
         for _ in 0..60 {
             let state = row(&router, "warp")["state"].clone();
             let want = if lost { "down" } else { "up" };
-            assert_eq!(state, want, "{keys:?} passes {passes}");
+            assert_eq!(state, want, "{spec} {keys:?} passes {passes}");
             sleep(1).await;
         }
         drop(stalled);
         until(&router, "up").await;
         assert_eq!(carrier(&router).await, "proxy");
+    }
+}
+
+const PROXY: &str = "socks5h://127.0.0.1:9";
+
+/// A proxy that answers 503 for a target that is down serves each other target.
+/// Its failed dials ask for a check 10 s after the last one, not at once.
+#[tokio::test(start_paused = true)]
+async fn the_dials_that_a_proxy_fails_at_once_ask_for_a_check_each_10_s() {
+    let lab = Lab::new([]);
+    let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+    let router = lab.router(&text).await;
+    until(&router, "up").await;
+    // The short pace of the first checks is over.
+    sleep(400).await;
+    lab.refuses[1].store(503, Ordering::SeqCst);
+    let before = lab.probed.load(Ordering::SeqCst);
+    for _ in 0..60 {
+        assert!(open(&router).await.is_err());
+        sleep(1).await;
+    }
+    let checks = lab.probed.load(Ordering::SeqCst) - before;
+    assert!((5..=7).contains(&checks), "{checks} checks in 60 s");
+    assert_eq!(row(&router, "warp")["fallback_in_use"], false);
+    // One dial of a proxy that is down for each target asks too.
+    sleep(20).await;
+    lab.refuses[0].store(503, Ordering::SeqCst);
+    assert!(open(&router).await.is_err());
+    sleep(3).await;
+    assert_eq!(row(&router, "warp")["fallback_in_use"], true);
+}
+
+/// A round of the checks that ended with a stop of the process leaves no word
+/// about the proxy for the next one.
+#[tokio::test(start_paused = true)]
+async fn a_dropped_round_says_nothing_about_a_proxy() {
+    let lab = Lab::new([]);
+    lab.refuses[0].store(502, Ordering::SeqCst);
+    let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+    let router = lab.router(&text).await;
+    until(&router, "up").await;
+    // After the stop, the end of the round and the look of the task are due at
+    // the same time, and either one can come first: so there are some stops.
+    for stop in 0..12 {
+        // The check says 503, and its round waits for the control.
+        lab.others_hang.store(true, Ordering::SeqCst);
+        lab.refuses[0].store(503, Ordering::SeqCst);
+        let before = lab.probed.load(Ordering::SeqCst);
+        while lab.probed.load(Ordering::SeqCst) == before {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        lab.refuses[0].store(502, Ordering::SeqCst);
+        lab.others_hang.store(false, Ordering::SeqCst);
+        tokio::time::advance(Duration::from_secs(6)).await;
+        for _ in 0..80 {
+            let now = row(&router, "warp");
+            assert_eq!(now["fallback_in_use"], false, "stop {stop}: {now}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+}
+
+/// A stop of the process is no answer: a proxy in doubt gets no flow after it
+/// before a check says something.
+#[tokio::test(start_paused = true)]
+async fn a_stop_of_the_process_gives_a_proxy_in_doubt_no_flow() {
+    let lab = Lab::new([]);
+    lab.refuses[0].store(502, Ordering::SeqCst);
+    let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+    let router = lab.router(&text).await;
+    until(&router, "up").await;
+    sleep(1).await;
+    lab.refuses[0].store(503, Ordering::SeqCst);
+    while row(&router, "warp")["fallback_in_use"] == false {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // The checks after the stop get no answer.
+    lab.hangs.store(true, Ordering::SeqCst);
+    lab.refuses[0].store(0, Ordering::SeqCst);
+    tokio::time::advance(Duration::from_secs(6)).await;
+    for _ in 0..40 {
+        let now = row(&router, "warp");
+        assert_eq!(now["fallback_in_use"], true, "{now}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// A proxy that no check passed before, and that is down now: new flows stay on
+/// the fallback from the first check that fails to the loss. An answer that can
+/// come from the target gives them back.
+#[tokio::test(start_paused = true)]
+async fn a_proxy_in_doubt_gets_no_flow_before_it_answers() {
+    for (then, state) in [(503, "down"), (502, "up")] {
+        let lab = Lab::new([]);
+        lab.refuses[0].store(502, Ordering::SeqCst);
+        let text = file("out").replace("warp: warp", &format!("warp: {PROXY}"));
+        let router = lab.router(&text).await;
+        until(&router, "up").await;
+        sleep(1).await;
+        lab.refuses[0].store(503, Ordering::SeqCst);
+        while row(&router, "warp")["fallback_in_use"] == false {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        for _ in 0..15 {
+            let now = row(&router, "warp");
+            assert_eq!(now["fallback_in_use"], true, "{now}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        lab.refuses[0].store(then, Ordering::SeqCst);
+        sleep(4).await;
+        let now = row(&router, "warp");
+        assert_eq!(now["state"], state, "{now}");
+        assert_eq!(now["fallback_in_use"], state == "down", "{now}");
     }
 }

@@ -293,3 +293,80 @@ async fn the_control_socket_takes_the_keys() {
         assert!(code == 409 && text.contains("uses it"), "{name}: {text}");
     }
 }
+
+/// The dry run of a guest gives what the router does: the policy refuses a
+/// target before a rule can choose its way, also when a rule names it.
+#[tokio::test]
+async fn the_dry_run_of_a_guest_has_its_policy() {
+    let keys = "    user_rules: DIR/user\n    rules: DIR/rules\n    tailscale: warp\n    host_gateway:\n      - gw.test:4000=unix:/run/gw.sock\n";
+    let user = "cidr:100.64.0.0/10=out\ncidr:10.0.0.0/8=out\ndomain:localhost=out\n";
+    let bed = bed(&[("user", user), ("rules", OPERATOR)], keys);
+    let guest = &bed.router.guests[0];
+    let policy = bed.router.live.guests.policy(0);
+    let rows = [
+        ("100.100.7.7:443", POLICY, "fixed:cgnat", "-"),
+        ("10.1.2.3:443", POLICY, "fixed:private", "-"),
+        ("127.0.0.1:443", POLICY, "fixed:loopback", "-"),
+        ("169.254.169.254:80", POLICY, "fixed:metadata", "-"),
+        ("100.100.100.200:80", POLICY, "fixed:metadata", "-"),
+        ("10.66.0.9:22", POLICY, "guest:guest-net", "-"),
+        ("10.66.0.1:22", POLICY, "guest:gateway", "-"),
+        (
+            "10.66.0.1:4000",
+            POLICY,
+            "host_gateway",
+            "unix:/run/gw.sock",
+        ),
+        ("gw.test:4000", POLICY, "host_gateway", "unix:/run/gw.sock"),
+        ("gw.test:4001", POLICY, "guest:gateway", "-"),
+        ("localhost:80", POLICY, "fixed:loopback", "-"),
+        ("93.184.216.34:443", TAILSCALE, "cidr:0.0.0.0/0", "warp"),
+        ("9.9.9.9:443", RULES, "cidr:9.9.9.0/24", "out"),
+        ("example.com:443", VIA, "-", "out"),
+    ];
+    for (to, layer, rule, way) in rows {
+        let target: Target = to.parse().unwrap();
+        let got = bed.router.decide_guest(0, &target);
+        let shown = (
+            got.layer,
+            got.rule.as_deref().unwrap_or("-"),
+            got.way.as_deref().unwrap_or("-"),
+        );
+        assert_eq!(shown, (layer, rule, way), "{to}");
+        // The router itself, for a target that the guest calls by address.
+        if let Target::Addr(SocketAddr::V4(v4)) = target {
+            let goes = policy.tcp(*v4.ip(), v4.port()).is_ok();
+            assert_eq!(goes, way != "-", "{to}");
+            let udp = icmp::decide(guest, &policy, v4.into()).is_ok();
+            assert_eq!(udp, way != "-" && !way.starts_with("unix:"), "udp {to}");
+        }
+    }
+    // A pinhole is for TCP only, and the note about UDP says it.
+    let hole = "gw.test:4000".parse().unwrap();
+    let udp = bed.router.udp_differs(0, &hole).unwrap();
+    assert_eq!(
+        (udp.layer, udp.rule.as_deref()),
+        (POLICY, Some("guest:gateway"))
+    );
+    let blocked = "10.1.2.3:443".parse().unwrap();
+    assert_eq!(bed.router.udp_differs(0, &blocked), None);
+}
+
+/// The look at the way of the datagrams takes no turn of a group: the dry run
+/// of the next target has the member that the router takes next.
+#[test]
+fn the_note_about_udp_takes_no_turn_of_a_group() {
+    let text = "networks:\n  a: direct\n  b: direct\ngroups:\n  both: a*1, b*1\npolicies:\n  both: rr\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: both\n";
+    let router = Router::plan(&parse(text).unwrap()).unwrap();
+    let target: Target = "93.184.216.34:443".parse().unwrap();
+    let members: Vec<String> = (0..4)
+        .map(|_| {
+            let decision = router.decide_guest(0, &target);
+            assert_eq!(router.udp_differs(0, &target), None);
+            decision.member.unwrap().0
+        })
+        .collect();
+    assert_eq!(members[0], members[2]);
+    assert_eq!(members[1], members[3]);
+    assert_ne!(members[0], members[1], "{members:?}");
+}

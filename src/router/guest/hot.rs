@@ -141,6 +141,13 @@ impl Guests {
             .map(|e| e.id)
     }
 
+    /// The policy of `guest`; `None` when it is not in the registry now.
+    pub fn policy_of(&self, guest: &Arc<RouterGuest>) -> Option<Arc<Policy>> {
+        let list = lock(&self.list);
+        let entry = list.iter().find(|e| Arc::ptr_eq(&e.guest, guest))?;
+        Some(entry.spec.policy.clone())
+    }
+
     /// The policy of the guest at `index` of the registry (the tests).
     #[cfg(test)]
     pub fn policy(&self, index: usize) -> Arc<Policy> {

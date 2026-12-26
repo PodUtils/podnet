@@ -733,7 +733,7 @@ mod turn_mock;
 #[cfg(test)]
 mod turn_tests;
 #[cfg(test)]
-mod via_tests;
+pub(crate) mod via_tests;
 #[cfg(test)]
 pub(crate) mod warp_tests;
 #[cfg(test)]

@@ -10004,7 +10004,7 @@ cargo test --lib warp::route
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10027,6 +10027,23 @@ cargo test --lib warp::route
 ```sh
 cargo test --lib router::optional
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/router/optional/task.rs`: a proxy network is up after its first answer to a connect (`answers`). A refusal of the
+  target says that the proxy lives; no connection, silence, a close with no answer, 3xx, 405, 407, 501 and 503 say that it is
+  down, also when no check passed before. A dial that the proxy fails at once asks for a check, each 10 s at most.
+- `crates/podnet-core/src/network/cut.rs`: the bytes that a check reads do not say that the network carries data.
+- `route --check --to` applies the policy of the guest (`src/router/guest/policy.rs`, `Policy::verdict`), and its look at the
+  datagrams takes no turn of a group.
+- Tests: `a_proxy_that_never_answered_is_not_up`, `a_proxy_that_refuses_the_target_of_the_check_lives`,
+  `the_first_connect_resolves_through_the_network`, `a_dead_proxy_with_an_egress_check_is_not_up`,
+  `a_stop_of_the_process_gives_a_proxy_in_doubt_no_flow`, `the_bytes_of_a_check_do_not_count`,
+  `the_dry_run_of_a_guest_has_its_policy` and `the_note_about_udp_takes_no_turn_of_a_group`.
+- Control: with each repair undone, one of these tests or a test beside it fails.
+- `HOST:PORT` with no scheme, `unix:/PATH` and a chain have no first check: `docs/router.md` says it. T-1004 has the rest.
 
 # T-976: podnet route: a door on a busy address gives reason=refused, not in-use
 
@@ -10908,4 +10925,39 @@ needs more than 1 s, the exit code is 69 (a time limit) and not 68, and the test
 
 ```sh
 cargo test -p podnet-serve relay::supervise
+```
+
+# T-1004: podnet route: small faults of the checks of an optional proxy, and of the dry run
+
+**Source:** the second review of T-975, by reading, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. With no `health` section, the first connect of a proxy that passed does not count as a check that passed. A proxy that
+   answers 200 one time and then only 502 stays `up`.
+2. A proxy that needs more than 4 s to refuse the target loses the new flows for the last part of each check.
+3. With `resolvers`, a refusal of the DNS server counts as a refusal of the target when both have the same port.
+4. `--check --to` with an IPv6 address prints a way for a guest, whose wire carries IPv4 only.
+5. `HOST:PORT`, `unix:/PATH` and a chain have no first check.
+
+## Premise
+
+- Read: `src/router/optional/task.rs` (`answers`, `watch`, `is_target`), `src/router/guest/policy.rs` (`verdict`). Not
+  reproduced.
+
+## Approach
+
+1. Give the result of the first connect to `watch`. Read the status of a refusal before its text.
+2. Name the lookup in the error of `src/router/resolving.rs`, so that its refusal is no refusal of the target.
+3. Refuse an IPv6 literal in the dry run of a guest, with a rule of its own.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
 ```

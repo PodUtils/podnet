@@ -400,6 +400,36 @@ impl Policy {
         self.address(ip, port)
     }
 
+    /// What the policy says of a flow to `target`, for a dry run: nothing, the
+    /// socket of a pinhole, or the rule that refuses it. A fake address is not
+    /// judged: a dry run has no table of them.
+    pub fn verdict(&self, target: &Target, datagram: bool) -> Result<Option<PathBuf>, String> {
+        let pass = match target {
+            Target::Name { host, port } => self.name(dns::normalize(host), *port),
+            Target::Addr(SocketAddr::V4(v4)) => {
+                let (ip, port) = (*v4.ip(), v4.port());
+                if self.fake.is_some() && fakedns::in_pool(ip) {
+                    return Ok(None);
+                }
+                match datagram {
+                    false => self.tcp(ip, port),
+                    true => self.udp(ip, port).map(Pass::Out),
+                }
+            }
+            Target::Addr(SocketAddr::V6(_)) => return Ok(None),
+        };
+        match pass {
+            Ok(Pass::Pinhole(_)) if datagram => Err("guest:gateway".into()),
+            Ok(Pass::Pinhole(path)) => Ok(Some(path)),
+            Ok(Pass::Out(_)) => Ok(None),
+            // `refuse` puts the rule in brackets at the end.
+            Err(e) => {
+                let text = e.text().trim_end_matches(')');
+                Err(text.rsplit('(').next().unwrap_or_default().to_string())
+            }
+        }
+    }
+
     /// The answer of the fake-IP DNS to the query `message`; `None` with no
     /// fake-IP DNS, or for a message that is not a query.
     pub fn answer(&self, message: &[u8]) -> Option<Vec<u8>> {

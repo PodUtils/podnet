@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize};
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::time::Instant;
@@ -93,6 +93,13 @@ pub struct Lab {
     pub hangs: Arc<AtomicBool>,
     /// Each dial of the other networks fails.
     pub host_out: Arc<AtomicBool>,
+    /// Each dial of the other networks hangs.
+    pub others_hang: Arc<AtomicBool>,
+    /// The status with which the proxy refuses the target of the auto probe,
+    /// and each other target; 0: it takes the dial.
+    pub refuses: [AtomicU16; 2],
+    /// The dials to the target of the auto probe through the proxy.
+    pub probed: AtomicUsize,
     /// The other networks carry UDP.
     pub others_udp: AtomicBool,
     pub sockets: Sockets,
@@ -215,7 +222,7 @@ impl Network for Plain {
             Ok(Link::new(Some(Way::destination(Arc::new(Carrier {
                 inner: Fake::new("out"),
                 udp: self.0.others_udp.load(Ordering::SeqCst),
-                hangs: Arc::default(),
+                hangs: self.0.others_hang.clone(),
                 fails: self.0.host_out.clone(),
                 sockets: self.0.sockets.clone(),
             })))))
@@ -223,9 +230,44 @@ impl Network for Plain {
     }
 }
 
+/// A spec of a network that is no proxy; the lab gives it a [`Proxy`] too.
+pub const RELAY: &str = "relay:https://relay.example";
+
 /// A network that is always up, knows nothing of its own state and has no
 /// check, as a proxy. Its dials hang while `hangs` of the lab is set.
 struct Proxy(Arc<Lab>);
+
+/// The way of [`Proxy`]: it refuses as `refuses` of the lab says.
+struct Refuses(Carrier, Arc<Lab>);
+
+impl Dial for Refuses {
+    fn label(&self) -> String {
+        self.0.label()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        let other = target.to_string() != crate::router::auto::AUTO_TARGET;
+        if !other {
+            self.1.probed.fetch_add(1, Ordering::SeqCst);
+        }
+        match self.1.refuses[usize::from(other)].load(Ordering::SeqCst) {
+            0 => self.0.dial(target, deadline),
+            status => {
+                let refused = pod_proxy::DialError::ProxyRefused {
+                    proxy: self.label(),
+                    target: target.to_string(),
+                    status,
+                    reason: "scripted".into(),
+                };
+                Box::pin(async move { Err(refused.into()) })
+            }
+        }
+    }
+}
 
 impl Network for Proxy {
     fn scheme(&self) -> &'static str {
@@ -237,13 +279,14 @@ impl Network for Proxy {
     }
 
     fn up<'a>(&'a self, _: &'a Ctx) -> BoxFuture<'a, Result<Link>> {
-        let way = Way::destination(Arc::new(Carrier {
+        let inner = Carrier {
             inner: Fake::new("proxy"),
             udp: false,
             hangs: self.0.hangs.clone(),
             fails: Arc::default(),
             sockets: Arc::default(),
-        }));
+        };
+        let way = Way::destination(Arc::new(Refuses(inner, self.0.clone())));
         Box::pin(async move {
             while self.0.holds_proxy.load(Ordering::SeqCst) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -266,7 +309,7 @@ impl Lab {
         Arc::new(move |spec| {
             Ok(match spec {
                 "warp" => Arc::new(Warp(lab.clone())) as Arc<dyn Network>,
-                "socks5h://127.0.0.1:9" => Arc::new(Proxy(lab.clone())),
+                "socks5h://127.0.0.1:9" | RELAY => Arc::new(Proxy(lab.clone())),
                 _ => Arc::new(Plain(lab.clone())),
             })
         })

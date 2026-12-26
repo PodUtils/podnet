@@ -73,7 +73,7 @@ impl Job {
     /// Try until the network gives a link.
     pub(super) async fn next_link(&mut self, first: Option<Try>, failures: &mut u32) -> Link {
         let mut tries = FuturesUnordered::new();
-        tries.push(limited(first.unwrap_or_else(|| self.again())));
+        tries.push(limited(self.tested(first.unwrap_or_else(|| self.again()))));
         // The count of the tries alone writes no ready file.
         self.optional.trying();
         let mut beside = Instant::now() + cap();
@@ -97,7 +97,7 @@ impl Job {
                     }
                 }
             }
-            tries.push(limited(self.again()));
+            tries.push(limited(self.tested(self.again())));
             self.optional.trying();
             beside = Instant::now() + cap();
         }
@@ -125,7 +125,9 @@ impl Job {
     /// changes or when the last line is old.
     fn failed(&mut self, err: &anyhow::Error) {
         let name = self.optional.name.clone();
-        let reason = reason_of(err, self.control.unsaved(&name));
+        let mut reason = reason_of(err, self.control.unsaved(&name));
+        let hint = self.hint(&reason);
+        reason.push_str(&hint);
         let before = self.optional.reason();
         let starting = self.optional.state() == State::Starting;
         self.optional.down(&reason);
@@ -133,7 +135,10 @@ impl Job {
             self.changed.notify_one();
         }
         let specs = self.control.spec_texts();
-        let detail = crate::router::life::fail::clean(&format!("{err:#}"), &specs);
+        let mut detail = crate::router::life::fail::clean(&format!("{err:#}"), &specs);
+        if !hint.is_empty() {
+            detail = format!("{detail} ({reason})");
+        }
         let outage = self.outage.get_or_insert_with(Outage::new);
         if starting {
             eprintln!(

@@ -55,6 +55,8 @@ pub struct Life {
     next: AtomicU64,
     heard: AtomicU64,
     spoke: AtomicU64,
+    /// The dials that a proxy failed at once.
+    unserved: AtomicU64,
     flows: Mutex<HashMap<u64, Arc<Wakers>>>,
     /// Woken by a dial that failed in a way that puts the network in doubt.
     doubt: Arc<Notify>,
@@ -72,6 +74,7 @@ impl Life {
             next: AtomicU64::new(0),
             heard: AtomicU64::new(0),
             spoke: AtomicU64::new(0),
+            unserved: AtomicU64::new(0),
             flows: Mutex::default(),
             doubt,
         })
@@ -83,7 +86,9 @@ impl Life {
     }
 
     /// The count of the reads that gave bytes, of each flow: a count that
-    /// grows says that the network carries data.
+    /// grows says that the network carries data. The reads of a check
+    /// ([`as_check`]) do not count: a check with a DNS query reads bytes also
+    /// when it fails.
     pub fn heard(&self) -> u64 {
         self.heard.load(Ordering::Relaxed)
     }
@@ -91,6 +96,14 @@ impl Life {
     /// The count of the dials and of the writes of each flow.
     pub fn spoke(&self) -> u64 {
         self.spoke.load(Ordering::Relaxed)
+    }
+
+    /// The count of the dials that failed because a proxy is down or cannot
+    /// serve ([`Stage::Proxy`], [`Class::Unavailable`]). It wakes nobody: such
+    /// a dial can also fail for its target alone, so the owner of the life
+    /// chooses the pace of the checks.
+    pub fn unserved(&self) -> u64 {
+        self.unserved.load(Ordering::Relaxed)
     }
 
     /// The flows that are open now.
@@ -188,6 +201,9 @@ impl Life {
             if !is_check && (e.class == Class::Timeout || e.stage == Stage::Warp) {
                 self.doubt.notify_one();
             }
+            if !is_check && e.stage == Stage::Proxy && e.class == Class::Unavailable {
+                self.unserved.fetch_add(1, Ordering::Relaxed);
+            }
         }
         done
     }
@@ -248,6 +264,7 @@ impl Cut {
         conn.io = Box::new(CutIo {
             inner: conn.io,
             flow: self.life.flow(),
+            is_check: CHECK.try_with(|()| ()).is_ok(),
         });
         Ok(conn)
     }
@@ -317,6 +334,8 @@ impl Dial for Cut {
 struct CutIo {
     inner: BoxedIo,
     flow: Flow,
+    /// A check opened it.
+    is_check: bool,
 }
 
 impl AsyncRead for CutIo {
@@ -325,12 +344,16 @@ impl AsyncRead for CutIo {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        let CutIo { inner, flow } = self.get_mut();
+        let CutIo {
+            inner,
+            flow,
+            is_check,
+        } = self.get_mut();
         let before = buf.filled().len();
         let polled = flow.poll(&flow.wakers.read, cx, |cx| {
             Pin::new(inner).poll_read(cx, buf)
         });
-        if buf.filled().len() > before {
+        if !*is_check && buf.filled().len() > before {
             flow.life.heard.fetch_add(1, Ordering::Relaxed);
         }
         polled
@@ -343,7 +366,7 @@ impl AsyncWrite for CutIo {
         cx: &mut Context<'_>,
         data: &[u8],
     ) -> Poll<io::Result<usize>> {
-        let CutIo { inner, flow } = self.get_mut();
+        let CutIo { inner, flow, .. } = self.get_mut();
         flow.life.spoke.fetch_add(1, Ordering::Relaxed);
         flow.poll(&flow.wakers.write, cx, |cx| {
             Pin::new(inner).poll_write(cx, data)
@@ -355,7 +378,7 @@ impl AsyncWrite for CutIo {
         cx: &mut Context<'_>,
         bufs: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        let CutIo { inner, flow } = self.get_mut();
+        let CutIo { inner, flow, .. } = self.get_mut();
         flow.life.spoke.fetch_add(1, Ordering::Relaxed);
         flow.poll(&flow.wakers.write, cx, |cx| {
             Pin::new(inner).poll_write_vectored(cx, bufs)
@@ -367,12 +390,12 @@ impl AsyncWrite for CutIo {
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let CutIo { inner, flow } = self.get_mut();
+        let CutIo { inner, flow, .. } = self.get_mut();
         flow.poll(&flow.wakers.write, cx, |cx| Pin::new(inner).poll_flush(cx))
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let CutIo { inner, flow } = self.get_mut();
+        let CutIo { inner, flow, .. } = self.get_mut();
         flow.poll(&flow.wakers.write, cx, |cx| {
             Pin::new(inner).poll_shutdown(cx)
         })
@@ -445,8 +468,80 @@ impl Datagrams for CutDatagrams {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{log, soon, Fake};
+    use super::super::fakes::{carrier, log, soon, Fake};
     use super::*;
+
+    /// A way whose dials fail at once with one failure.
+    struct Fails(Stage, Class);
+
+    impl Dial for Fails {
+        fn label(&self) -> String {
+            "fails".into()
+        }
+
+        fn dial<'a>(
+            &'a self,
+            _: &'a Target,
+            _: Instant,
+        ) -> BoxFuture<'a, Result<Connected, Failure>> {
+            Box::pin(async move { Err(Failure::new(self.0, self.1, "scripted")) })
+        }
+    }
+
+    /// A dial that fails at once asks for a check when the network can be the
+    /// cause: a time limit, a WARP session. A proxy that is down or that cannot
+    /// serve is counted. A refusal of the target does neither, and a check
+    /// never does.
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_dial_can_put_the_network_in_doubt() {
+        let target: Target = "example.com:443".parse().unwrap();
+        for (stage, class, want, counts) in [
+            (Stage::Proxy, Class::Unavailable, false, 1),
+            (Stage::Proxy, Class::Refused, false, 0),
+            (Stage::Proxy, Class::Timeout, true, 0),
+            (Stage::Connect, Class::Unavailable, false, 0),
+            (Stage::Connect, Class::Timeout, true, 0),
+            (Stage::Warp, Class::Unavailable, true, 0),
+        ] {
+            for check in [false, true] {
+                let doubt = Arc::new(Notify::new());
+                let life = Life::new("road", doubt.clone());
+                let cut = Cut::new(Arc::new(Fails(stage, class)), life.clone());
+                let failed = match check {
+                    true => as_check(cut.dial(&target, soon())).await,
+                    false => cut.dial(&target, soon()).await,
+                };
+                assert!(failed.is_err());
+                let told = tokio::time::timeout(Duration::from_secs(1), doubt.notified());
+                let told = told.await.is_ok();
+                assert_eq!(told, want && !check, "{stage:?} {class:?} check {check}");
+                let counted = if check { 0 } else { counts };
+                assert_eq!(
+                    life.unserved(),
+                    counted,
+                    "{stage:?} {class:?} check {check}"
+                );
+            }
+        }
+    }
+
+    /// The bytes that a check reads do not say that the network carries data.
+    #[tokio::test(start_paused = true)]
+    async fn the_bytes_of_a_check_do_not_count() {
+        let life = Life::new("road", Arc::default());
+        let cut = Cut::new(Arc::new(Fake::up("road", &log())), life.clone());
+        let target: Target = "example.com:443".parse().unwrap();
+        for check in [true, false] {
+            let before = life.heard();
+            let read = async { carrier(cut.dial(&target, soon()).await.unwrap()).await };
+            let text = match check {
+                true => as_check(read).await,
+                false => read.await,
+            };
+            assert_eq!(text, "road");
+            assert_eq!(life.heard() > before, !check, "check {check}");
+        }
+    }
 
     /// A dial with no answer puts the network in doubt after [`STALL`], and
     /// [`Life::divert`] ends it. A check does neither: it has its own limit.

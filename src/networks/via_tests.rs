@@ -117,6 +117,38 @@ async fn up_road(
     }
 }
 
+/// The network `https://` with the trust of the stands and no credentials, for
+/// a router of a test.
+pub(crate) struct Trusted(pub SpecNetwork);
+
+impl Trusted {
+    pub fn new(spec: &str) -> Trusted {
+        Trusted(parse(spec).unwrap())
+    }
+}
+
+impl crate::network::Network for Trusted {
+    fn scheme(&self) -> &'static str {
+        "https"
+    }
+
+    fn caps(&self) -> crate::network::Caps {
+        self.0.caps()
+    }
+
+    fn up<'a>(
+        &'a self,
+        _: &'a crate::network::Ctx,
+    ) -> crate::network::BoxFuture<'a, anyhow::Result<Link>> {
+        Box::pin(async move { Ok(up_road(&self.0.spec, &HashMap::new(), None).await?) })
+    }
+}
+
+/// The TLS of a server that [`Trusted`] takes.
+pub(crate) fn acceptor() -> tokio_rustls::TlsAcceptor {
+    stand::server_config().into()
+}
+
 pub(super) fn vars(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs
         .iter()

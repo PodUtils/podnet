@@ -976,7 +976,7 @@ M8 Overlays, M9 Later.
 | [T-972](services.md) | P3 | S | M6 | defect | open | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
 | [T-973](services.md) | P2 | M | M6 | defect | open | podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name |
 | [T-974](services.md) | P2 | M | M6 | defect | done | warp tun: in a network namespace it changes the DNS of the host |
-| [T-975](services.md) | P2 | S | M6 | defect | open | podnet route: an optional proxy that is dead from the start counts as up |
+| [T-975](services.md) | P2 | S | M6 | defect | done | podnet route: an optional proxy that is dead from the start counts as up |
 | [T-976](services.md) | P3 | S | M6 | defect | open | podnet route: a door on a busy address gives reason=refused, not in-use |
 | [T-977](services.md) | P3 | S | M6 | defect | open | podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port |
 | [T-978](services.md) | P3 | S | M6 | defect | open | podnet route: a value of a wrong type gives an error with no key and no line |
@@ -1005,3 +1005,4 @@ M8 Overlays, M9 Later.
 | [T-1001](services.md) | P3 | S | M6 | defect | done | The tests of an enrolment depend on their order |
 | [T-1002](services.md) | P3 | S | M6 | defect | open | link: a hop that does not answer in time is named as a hop with no stream to give |
 | [T-1003](services.md) | P3 | S | M6 | defect | open | serve: a test of the first start needs a resolver that answers within one second |
+| [T-1004](services.md) | P3 | S | M6 | defect | open | podnet route: small faults of the checks of an optional proxy, and of the dry run |

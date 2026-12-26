@@ -251,7 +251,7 @@ fn the_exit_check_of_warp_can_be_off() {
     let kind = |check| match check {
         Check::Echo(..) => "echo",
         Check::Own(_) => "own",
-        Check::Connect(_) => "connect",
+        Check::Connect(_) | Check::Proxy(_) => "connect",
         Check::None => "none",
     };
     let connect = Some(target);

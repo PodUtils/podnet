@@ -22610,11 +22610,30 @@ guests:
   a new source. A UDP association of a door stays on the fallback.
 * The router checks the network with the echo endpoint of `health.egress` when the file has one for it,
   else with the check of the network itself (WARP: the trace of 1.1.1.1), else with a TCP connect to
-  `health.target`. With no `health` section, the connect goes to `cloudflare.com:443`, and it counts only after it
-  passed once. `probe: off` stops the connect. A `peer:` network has no check.
+  `health.target`. With no `health` section, the connect goes to `cloudflare.com:443`. For a network that is no
+  proxy, that connect counts only after it passed once. `probe: off` stops the connect. A `peer:` network has no check.
+* A proxy network (`http://`, `https://`, `socks5h://`, `socks5://`) has no session that opens. It is up only after the
+  proxy gave an answer to this connect; until then its state is `starting`, and each new flow takes the fallback, also
+  the first one (a proxy that lives answers in the time of one connect). With `health.egress`, the first connect goes to
+  the echo endpoint.
+  * `up`: a connection, and a refusal of the target by a 4xx (SOCKS5: not allowed), because the rules of a proxy can
+    let only some nets go. A 400 and a 404 count as alive too: a web server that is no proxy can give them.
+  * `down`, with the reason in `--status`: no connection to the proxy, its name does not resolve, no answer in 5 s, a
+    close with no answer, an answer that is not of a proxy (also 405, 501 and each 3xx: it takes no `CONNECT`), a 503,
+    and a 407. With a wrong login each flow would fail, so correct the login in the file: the router sends it again
+    with each try, and a proxy can lock an account for that.
+  * Another answer (502, 504, 408, 429, another SOCKS5 error) can come from the target: the proxy is up. With a `health`
+    section these answers count as misses at once, else only after a check passed.
+  * A private proxy that does not reach `cloudflare.com:443` can answer 503, close the connection or be silent. Then it
+    is `down`, and the reason says it: give `health.target` a target that it reaches, or set `probe: off` (then the
+    proxy is up with no check).
+  * `HOST:PORT` with no scheme, `unix:/PATH` and a chain (`TOP over BELOW`) do not have this first check: such a network is
+    `up` when it starts, also when the proxy is dead. Write `socks5h://HOST:PORT` or `socks5h+unix:/PATH`.
 * A check runs when a flow of the network sends and gets no byte for 3 s, when a long stream stops, and at least each
-  5 min. Two checks that pass are 10 s apart or more. Bytes that arrive take the place of a check.
-* A dial that has no answer for 2.5 s asks for a check. When the check has no answer in 2 s too, or no session is open
+  5 min. Two checks that pass are 10 s apart or more, or 5 s when a dial had no answer. Bytes that arrive take the place
+  of a check.
+* A dial that has no answer for 2.5 s asks for a check, and so does a dial that a proxy network fails at once because
+  the proxy gives no connection or answers 500 or 503 (not 502 and 504, which name the target). When the check has no answer in 2 s too (4 s for a proxy network), or no session is open
   for 3 s, new flows take the fallback, and the dials that wait end (a guest gets a RST). The state stays `up`, and
   `fallback_in_use` is true. The open flows stay. A check that passes gives new flows the network again at once.
 * Three failed checks in a row are a loss. A WARP network is lost at once when its session is closed and a new one
@@ -23280,7 +23299,9 @@ door	listen	rule	way	member	health	layer
 
 The same table for the guests follows, when the file has guests. A guest that refuses the target does not change the
 exit code, except with `--guest INDEX`: it prints only that guest, and exits 1 when the guest refuses the target. The
-dry run reads the layers, not the policy of the guest. Give the name of a target, not its fake address.
+policy of the guest comes first, as in the router: a target that it refuses has the way `reject`, the layer `policy`
+and the rule that refuses (`fixed:private`), and a pinhole has the rule `host_gateway`. Give the name of a target, not
+its fake address.
 
 The table names an optional network by its own name. A line on stderr then gives its fallback. `--check` prints one
 line for each optional network. A dry run cannot say whether the network is up.

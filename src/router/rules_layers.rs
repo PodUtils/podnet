@@ -44,6 +44,8 @@ pub const USER_RULES: &str = "user_rules";
 pub const RULES: &str = "rules";
 pub const TAILSCALE: &str = "tailscale";
 pub const VIA: &str = "via";
+/// The policy of a guest, before all layers (`--check --to`).
+pub const POLICY: &str = "policy";
 
 /// The keys of a door or a guest that make its layers.
 pub struct Keys<'a> {
@@ -424,18 +426,57 @@ impl Router {
         self.decide_with(&self.doors[index].layers, target)
     }
 
-    /// The choice of guest wire `index` for `target` (T-248): the same
-    /// function as a door.
+    /// The choice of guest wire `index` for `target` (T-248): its policy
+    /// first, then the same function as a door.
     pub fn decide_guest(&self, index: usize, target: &Target) -> Decision {
-        self.decide_with(&self.guests[index].layers, target)
+        self.decide_guest_flow(index, target, false)
+    }
+
+    fn decide_guest_flow(&self, index: usize, target: &Target, datagram: bool) -> Decision {
+        match self.guest_choice(index, target, datagram) {
+            Ok(pick) => self.decision(&self.guests[index].layers, pick),
+            Err(decision) => decision,
+        }
+    }
+
+    /// The layer that decides for a flow of guest wire `index`, or, as the
+    /// error, the decision of its policy. No group picks a member.
+    fn guest_choice(
+        &self,
+        index: usize,
+        target: &Target,
+        datagram: bool,
+    ) -> Result<Pick, Decision> {
+        let by_policy = |rule: String, way: Option<String>| Decision {
+            layer: POLICY,
+            rule: Some(rule),
+            way,
+            member: None,
+        };
+        // A guest that went has no policy: its layers alone say the way.
+        let policy = self.live.guests.policy_of(&self.guests[index]);
+        match policy.map_or(Ok(None), |p| p.verdict(target, datagram)) {
+            Ok(None) => Ok(self.guests[index].layers.pick(target, datagram)),
+            Ok(Some(hole)) => Err(by_policy(
+                "host_gateway".into(),
+                Some(format!("unix:{}", hole.display())),
+            )),
+            Err(rule) => Err(by_policy(rule, None)),
+        }
     }
 
     /// The choice of guest wire `index` for the datagrams to `target`, when
     /// it is not the choice for TCP: a rule of a port matches TCP only.
     pub fn udp_differs(&self, index: usize, target: &Target) -> Option<Decision> {
-        let layers = &self.guests[index].layers;
-        let (tcp, udp) = (layers.pick(target, false), layers.pick(target, true));
-        ((tcp.layer, &tcp.rule) != (udp.layer, &udp.rule)).then(|| self.decision(layers, udp))
+        // A pick of a group counts as a flow: only a row that shows takes one.
+        let [tcp, udp] = [false, true].map(|d| self.guest_choice(index, target, d));
+        let same = match (&tcp, &udp) {
+            (Ok(tcp), Ok(udp)) => (tcp.layer, &tcp.rule) == (udp.layer, &udp.rule),
+            (Err(tcp), Err(udp)) => tcp == udp,
+            _ => false,
+        };
+        let shown = |pick| self.decision(&self.guests[index].layers, pick);
+        (!same).then(|| udp.map_or_else(|decision| decision, shown))
     }
 
     fn decide_with(&self, layers: &Layers, target: &Target) -> Decision {

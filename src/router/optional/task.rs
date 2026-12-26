@@ -18,6 +18,14 @@
 //!   target of the auto probe, and it counts only after it passed once: a
 //!   network with no way to that target (a private one) is not lost by it.
 //!   `probe: off` stops the connect.
+//! * A proxy (`http://`, `https://`, `socks5h://`, `socks5://`) that answers
+//!   the connect with a refusal of the target lives: its rules can let only
+//!   some nets go. So this check passes, and it counts from then on. A proxy
+//!   has no session: a try is good only when it gave some answer. Nobody at its
+//!   address, silence, a close with no answer, an answer that says that it is
+//!   no proxy (405, 501, 3xx), a 503 and a refused login (407) fail the try, and
+//!   they are misses that count also when no check passed before. A proxy with a
+//!   `health.egress` gives its first answer to a connect to the echo endpoint.
 //! * A failed check does not count while a flow of the network gets bytes (a
 //!   loaded uplink). A loss also needs the control: the same connect over the
 //!   fallback. When it fails too, the host is out, and nothing is lost. A
@@ -29,11 +37,12 @@
 //! * After a loss, a new link must be up with no failed check and no break
 //!   for [`STABLE`], and pass one more check then, before new flows take it.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use pod_proxy::DialError;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
@@ -41,10 +50,11 @@ use super::pace::{Pace, QUIET};
 use super::tries::Outage;
 use super::{Optional, State, Try, REJECT};
 use crate::network::{
-    as_check, probe, probe_egress, Addressing, BoxFuture, EgressCheck, ProbeResult, Session,
-    Target, Way,
+    as_check, failed, probe, probe_egress, Addressing, BoxFuture, Class, EgressCheck, Failure,
+    Link, ProbeResult, Session, Stage, Target, Way,
 };
 use crate::router::control::ControlState;
+use crate::router::resolving::Resolving;
 use crate::router::{auto, Router};
 
 /// The time that a network must be up again with no break, after a loss,
@@ -78,6 +88,9 @@ const REOPEN: Duration = Duration::from_secs(3);
 /// The time that a check can have no answer before new flows take the
 /// fallback; the check itself goes on to its limit.
 const PATIENCE: Duration = Duration::from_secs(2);
+/// The same for a proxy. `pod-proxy` waits up to 2 s for the text of a refusal
+/// that has no length on a connection that stays open: that proxy lives.
+const PROXY_PATIENCE: Duration = Duration::from_secs(4);
 /// The longest time of the close of a lost link.
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
@@ -92,6 +105,8 @@ pub(super) enum Check {
     Own(EgressCheck),
     /// A TCP connect.
     Connect(Target),
+    /// The same through a proxy: a refusal of the target passes.
+    Proxy(Target),
     None,
 }
 
@@ -105,6 +120,11 @@ pub(super) struct Job {
     way: Way,
     /// A failed check counts.
     proved: bool,
+    /// The network is a proxy URL.
+    proxy: bool,
+    /// The check of this round said that the proxy is down: it counts also
+    /// when no check passed before.
+    proxy_down: Arc<AtomicBool>,
     /// The way and the target of the control; `None`: there is none.
     control_way: Option<(Way, Target)>,
     /// The control passed before: its failure says that the host is out.
@@ -138,7 +158,145 @@ pub(super) fn choose(
     }
 }
 
+/// What a failed connect to a target through a proxy says of the proxy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Says {
+    /// It refuses this target by its rules, so it lives.
+    Lives,
+    /// Each flow through it fails: nobody answers at its address, it does
+    /// not speak its protocol, it takes no CONNECT (405, 501, 3xx), it cannot
+    /// serve (503), or it does not take the login (407).
+    Down,
+    /// It answered, and the cause can be the target or the moment.
+    Nothing,
+}
+
+/// True when `asked`, the target of a refusal, is `want`, or an address of the
+/// name `want`: with `resolvers`, a proxy that takes no names gets an address.
+fn is_target(asked: &str, want: &Target) -> bool {
+    let address = || asked.parse::<SocketAddr>().ok();
+    match want {
+        _ if asked == want.to_string() => true,
+        Target::Name { port, .. } => address().is_some_and(|a| a.port() == *port),
+        Target::Addr(_) => false,
+    }
+}
+
+/// What the failure `e` of a connect to `want` through the proxy with the
+/// label `own` says. A proxy before this one can refuse the address of this
+/// one: then this one is out of reach.
+fn says(e: &Failure, want: &Target, own: &str) -> Says {
+    match DialError::of_failure(e) {
+        Some(DialError::ProxyRefused {
+            proxy,
+            target,
+            status,
+            ..
+        }) => match status {
+            _ if proxy != own => Says::Down,
+            300..=399 | 405 | 407 | 501 | 503 => Says::Down,
+            408 | 429 => Says::Nothing,
+            400..=499 if is_target(target, want) => Says::Lives,
+            _ => Says::Nothing,
+        },
+        Some(dial) if dial.at_proxy() => Says::Down,
+        // The way of an `https://` proxy: only the proxy gets a connection.
+        Some(DialError::Connect { .. }) => Says::Down,
+        // Its own name, not the one of the target.
+        Some(DialError::Resolve { host, .. }) if !matches!(want, Target::Name { host: h, .. } if h == host) => {
+            Says::Down
+        }
+        // The whole dial had no end in its time (an `https://` proxy).
+        None if (e.stage, e.class) == (Stage::Connect, Class::Timeout) => Says::Down,
+        _ => Says::Nothing,
+    }
+}
+
+/// True when the failure `e` of the first connect to `want` holds an answer
+/// of the proxy `own` that lets it serve. A time limit holds none, also the
+/// one of a DNS query (`resolvers`).
+fn answered(e: &Failure, want: &Target, own: &str) -> bool {
+    let refused = matches!(
+        DialError::of_failure(e),
+        Some(DialError::ProxyRefused { .. })
+    );
+    says(e, want, own) != Says::Down && (refused || e.class != Class::Timeout)
+}
+
+/// The result of a check that failed with `e`: only a 407 is about a
+/// credential.
+fn missed(e: &Failure) -> ProbeResult {
+    let login = matches!(
+        DialError::of_failure(e),
+        Some(DialError::ProxyRefused { status: 407, .. })
+    );
+    match failed(e) {
+        ProbeResult::AuthExpired if !login => ProbeResult::ConnectFailed { clean: true },
+        result => result,
+    }
+}
+
+/// A connect to `target` through the proxy `way`. `down` is set when the
+/// proxy itself is down.
+async fn probe_proxy(
+    way: &Way,
+    target: &Target,
+    limit: Duration,
+    down: &AtomicBool,
+) -> ProbeResult {
+    let start = Instant::now();
+    match tokio::time::timeout(limit, way.dial.dial(target, start + limit)).await {
+        Ok(Ok(_)) => ProbeResult::Ok(start.elapsed()),
+        Ok(Err(e)) => match says(&e, target, &way.dial.label()) {
+            Says::Lives => ProbeResult::Ok(start.elapsed()),
+            Says::Down => {
+                down.store(true, Ordering::SeqCst);
+                missed(&e)
+            }
+            Says::Nothing => missed(&e),
+        },
+        Err(_) => {
+            down.store(true, Ordering::SeqCst);
+            ProbeResult::ConnectFailed { clean: false }
+        }
+    }
+}
+
+/// The first link of a proxy network: a proxy has no session that opens, so
+/// it is up when it gave an answer to a connect. No answer within the limit
+/// of a check is a failure of the try. With `upstream`, a name of the target
+/// resolves as that of a flow does (`resolvers`), never on this host.
+async fn answers(link: Link, target: Target, upstream: Option<Target>) -> anyhow::Result<Link> {
+    let Some(mut way) = link.way.clone() else {
+        return Ok(link);
+    };
+    if let Some(upstream) = upstream {
+        way.dial = Arc::new(Resolving::new(way.dial, upstream));
+    }
+    let dial = way.dial.dial(&target, Instant::now() + CHECK_LIMIT);
+    let failed = match tokio::time::timeout(CHECK_LIMIT, dial).await {
+        Ok(Ok(_)) => None,
+        Ok(Err(e)) if answered(&e, &target, &way.dial.label()) => None,
+        Ok(Err(e)) => Some(e),
+        Err(_) => {
+            let text = format!("the proxy gave no answer in {} s", CHECK_LIMIT.as_secs());
+            Some(Failure::new(Stage::Proxy, Class::Timeout, text))
+        }
+    };
+    let Some(e) = failed else { return Ok(link) };
+    link.close().await;
+    Err(e.into())
+}
+
 impl Router {
+    /// True when the network `name` is a proxy URL. `HOST:PORT`, `unix:/PATH`
+    /// and a chain are not: their failures do not say what the proxy answered.
+    fn is_proxy(&self, name: &str) -> bool {
+        let specs = self.control.specs();
+        let spec = specs.iter().find(|(n, _)| n == name);
+        spec.is_some_and(|(_, spec)| matches!(crate::networks::kind_word(spec), "proxy" | "via"))
+    }
+
     /// Start the task of the optional network `name` with its first try.
     pub(in crate::router) fn start_optional(&self, name: &str, first: Try) {
         let Some(optional) = self.control.optional(name) else {
@@ -163,7 +321,11 @@ impl Router {
             .and_then(|network| network.egress_check());
         let trace = crate::warp::pool::exit_check_on().unwrap_or(true);
         let echo = self.egress.get(name).cloned();
-        let check = choose(echo, own_check, trace, target.clone());
+        let proxy = self.is_proxy(name);
+        let check = match choose(echo, own_check, trace, target.clone()) {
+            Check::Connect(target) if proxy => Check::Proxy(target),
+            other => other,
+        };
         let other = match optional.fallback == REJECT {
             true => None,
             false => optional.other.get().cloned(),
@@ -171,7 +333,9 @@ impl Router {
         // The auto probe of a group has no target of the operator.
         let by_operator = self.health.is_some() && self.probed.is_none();
         let job = Job {
-            proved: by_operator || !matches!(check, Check::Connect(_)),
+            proved: by_operator || !matches!(check, Check::Connect(_) | Check::Proxy(_)),
+            proxy,
+            proxy_down: Arc::default(),
             optional,
             control: self.control.clone(),
             changed: self.live.changed(),
@@ -190,6 +354,30 @@ impl Router {
 }
 
 impl Job {
+    /// What to add to the `reason` of a failed try: a proxy that reaches private
+    /// targets only can say 503 for the target of the check, close with no
+    /// answer, or be silent.
+    pub(super) fn hint(&self, reason: &str) -> String {
+        const ENDS: [&str; 3] = [" 503", " proxy protocol", " time limit"];
+        match &self.check {
+            Check::Proxy(target) if ENDS.iter().any(|end| reason.ends_with(end)) => format!(
+                " for {target}; if it reaches private targets only, set health.target or probe: off"
+            ),
+            _ => String::new(),
+        }
+    }
+
+    /// `work` with the first answer of a proxy.
+    pub(super) fn tested(&self, work: Try) -> Try {
+        let target = match &self.check {
+            Check::Proxy(target) => target,
+            Check::Echo(echo, _) if self.proxy => echo,
+            _ => return work,
+        };
+        let (target, upstream) = (target.clone(), self.optional.upstream.get().cloned());
+        Box::pin(async move { answers(work.await?, target, upstream).await })
+    }
+
     async fn run(mut self, first: Try) {
         let mut first = Some(first);
         let mut failures = 0u32;
@@ -269,6 +457,11 @@ impl Job {
                 let target = target.clone();
                 Box::pin(async move { probe(&way, &target, CHECK_LIMIT).await })
             }
+            Check::Proxy(target) => {
+                let target = target.clone();
+                let down = self.proxy_down.clone();
+                Box::pin(async move { probe_proxy(&way, &target, CHECK_LIMIT, &down).await })
+            }
             Check::None => return None,
         };
         Some(Box::pin(as_check(work)))
@@ -286,6 +479,8 @@ impl Job {
     /// wait for a control that passed before; `host` is set when the control
     /// passes, also while the check still waits.
     fn round(&self, host: &Arc<AtomicBool>) -> Option<BoxFuture<'static, Seen>> {
+        // A round that was dropped can have left its word.
+        self.proxy_down.store(false, Ordering::SeqCst);
         let mut check = self.check()?;
         let heard = self.optional.flows().heard();
         let proved = self.control_proved;
@@ -351,6 +546,7 @@ impl Job {
         let flows = self.optional.flows();
         let mut pace = Pace::new(flows.heard(), flows.spoke());
         let mut heard = flows.heard();
+        let mut unserved = flows.unserved();
         loop {
             let now = Instant::now();
             if now - looked >= FROZEN {
@@ -368,7 +564,8 @@ impl Job {
                 if dead_since.take().is_some() {
                     next = now;
                 }
-                if !evidence {
+                // Only an answer gives a proxy in doubt its flows back.
+                if !evidence && !self.proxy {
                     self.trust();
                 }
             } else {
@@ -392,7 +589,11 @@ impl Job {
                     }
                 }
             }
-            let waits = running.is_some() && now - began >= PATIENCE && dead_since.is_none();
+            let patience = match self.check {
+                Check::Proxy(_) => PROXY_PATIENCE,
+                _ => PATIENCE,
+            };
+            let waits = running.is_some() && now - began >= patience && dead_since.is_none();
             if waits && evidence && host_ok.load(Ordering::SeqCst) && flows.heard() == heard {
                 self.suspect("it gives no answer");
             }
@@ -405,6 +606,12 @@ impl Job {
                 }
             }
             if pace.look(now, flows.heard(), flows.spoke(), flows.open()) && misses == 0 {
+                next = next.min(ended + CHECK_EVERY);
+            }
+            // A proxy that fails a dial at once can be down. It can also serve
+            // each other target, so these dials ask at the pace of silence.
+            if self.proxy && running.is_none() && flows.unserved() != unserved {
+                unserved = flows.unserved();
                 next = next.min(ended + CHECK_EVERY);
             }
             if running.is_none() && now >= next {
@@ -469,7 +676,11 @@ impl Job {
                 self.trust();
                 continue;
             }
-            if !self.proved {
+            if !self.proxy_down.swap(false, Ordering::SeqCst) && !self.proved {
+                misses = 0;
+                if self.proxy {
+                    self.trust();
+                }
                 continue;
             }
             good_since = ended;
@@ -492,3 +703,7 @@ impl Job {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "task_tests.rs"]
+mod tests;

@@ -143,6 +143,25 @@ async fn guest_wires_add_and_remove_keep_the_stream_of_another_guest() {
     );
 }
 
+/// The dry run reads the policy of its own guest: another guest that comes
+/// after a guest that went does not take its place, and nothing panics.
+#[tokio::test]
+async fn the_dry_run_of_a_guest_that_went_has_no_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (router, ..) = router(dir.path());
+    let to = |text: &str| router.decide_guest(0, &text.parse().unwrap()).layer;
+    assert_eq!(to("10.66.0.1:22"), "policy");
+    assert_eq!(to("1.1.1.1:443"), "via");
+    post(&router, "/route/remove-guest", json!({"name": "b1"}))
+        .await
+        .unwrap();
+    assert_eq!(to("10.66.0.1:22"), "via");
+    let wire = format!("unix:{}", dir.path().join("g2.sock").display());
+    let other = json!({"wire": wire, "name": "b2", "net": "10.67.0.0/24", "via": "b"});
+    post(&router, "/route/add-guest", other).await.unwrap();
+    assert_eq!(to("10.67.0.1:22"), "via");
+}
+
 /// Each refusal of `add-guest` and `remove-guest` has its code, and the
 /// router stays as it was.
 #[tokio::test]
