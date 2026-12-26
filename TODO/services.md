@@ -10587,7 +10587,7 @@ cargo test --test pod_seccomp
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10608,8 +10608,19 @@ that refuses a host does not refuse it on this way. A user of a policy does not 
 ## Prove
 
 ```sh
-cargo test --test forward
+cargo test --test policy_networks
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `src/networks/asked.rs`: with a policy, the dialer of each network asks it for the target of a TCP flow, of a plain HTTP
+  request and of a UDP flow, and then dials. The connection of the network to its own far end asks as before.
+- Before the change, `direct`, `process` and a proxy of the process asked for the target; `relay`, a chain and `wg:` did not (read).
+- Test: `each_network_asks_the_policy_for_its_target`, one row for each kind of network that comes up with no server.
+- `docs/host-runtime.md` says what the policy does not see: the commands of `podnet warp`, `peer:`, and an address that the
+  far end of the way resolves.
 
 # T-993: Four tests of the life of route fail at times on a loaded host
 

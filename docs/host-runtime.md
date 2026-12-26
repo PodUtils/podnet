@@ -142,6 +142,15 @@ give the step of a failed connect: podnet made no connection.
 configuration whose `egress` object is the policy. The process installs the
 policy before the first dial. A file that cannot be read or parsed exits 78.
 
+The policy decides for the target of a flow and for the far end of the way
+(T-992). A flow through a network (`--network`, a network of `podnet route`:
+`relay`, a proxy, `wg:`, `turn://`, `warp` and the others) asks it for the
+target first, and the connection to the relay, the proxy or the server asks it
+for that host. So a policy with the default `refuse` needs a rule for each of the
+two. A name is judged as a name: an address that the far end of the way
+resolves is not seen. `peer:` has no target. A command of `podnet warp` does not
+ask it for a target.
+
 With neither variable set, no policy is installed and `policy::permit`
 allows every destination: the default is allow-all, not refuse. The broker
 is active only when a policy is installed. Set one in a deployment that

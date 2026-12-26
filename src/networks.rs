@@ -32,6 +32,7 @@ use crate::network::{
 };
 use crate::ws_relay::Relay;
 
+mod asked;
 pub mod chain;
 pub mod cloudflare_access;
 mod devtunnel;
@@ -500,42 +501,9 @@ impl SpecNetwork {
             }
         })
     }
-}
 
-impl Network for SpecNetwork {
-    fn scheme(&self) -> &'static str {
-        match self.kind {
-            Kind::Direct => "direct",
-            Kind::Process => "process",
-            Kind::Proxy(_) | Kind::Hop { tailscale: false } => "proxy",
-            Kind::Hop { tailscale: true } => "tailscale",
-            Kind::Relay(_) => "relay",
-            Kind::Netbird(_) => "netbird",
-            Kind::Wg(_) => "wg",
-            Kind::Turn(_) => "turn",
-            Kind::Devtunnel(_) => "devtunnel",
-            Kind::Via(_) => "https",
-            Kind::CfAccess(_) => "cfaccess",
-            Kind::Wstunnel(_) => "wstunnel",
-            Kind::Server(ref spec) => spec.scheme(),
-            Kind::Warp(_) => "warp",
-            Kind::Peer { .. } => "peer",
-            Kind::Chain(_) => "chain",
-        }
-    }
-
-    fn caps(&self) -> Caps {
-        match &self.kind {
-            Kind::Chain(layers) => chain::caps(layers),
-            _ => self.row().caps,
-        }
-    }
-
-    /// The way of the spec. These networks dial from this host: a way
-    /// below them (`ctx.below`) is refused, not ignored. `wg:FILE` and
-    /// `turn://` send their UDP over the datagrams of that way (`turns://`
-    /// opens its TCP connection over it).
-    fn up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
+    /// [`Network::up`] with no question to the egress policy for a target.
+    fn bring_up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             if let Some(network) = self.warp() {
                 return network.up(ctx).await;
@@ -631,13 +599,52 @@ impl Network for SpecNetwork {
             Ok(Link::new(Some(way)).with_status(status))
         })
     }
+}
+
+impl Network for SpecNetwork {
+    fn scheme(&self) -> &'static str {
+        match self.kind {
+            Kind::Direct => "direct",
+            Kind::Process => "process",
+            Kind::Proxy(_) | Kind::Hop { tailscale: false } => "proxy",
+            Kind::Hop { tailscale: true } => "tailscale",
+            Kind::Relay(_) => "relay",
+            Kind::Netbird(_) => "netbird",
+            Kind::Wg(_) => "wg",
+            Kind::Turn(_) => "turn",
+            Kind::Devtunnel(_) => "devtunnel",
+            Kind::Via(_) => "https",
+            Kind::CfAccess(_) => "cfaccess",
+            Kind::Wstunnel(_) => "wstunnel",
+            Kind::Server(ref spec) => spec.scheme(),
+            Kind::Warp(_) => "warp",
+            Kind::Peer { .. } => "peer",
+            Kind::Chain(_) => "chain",
+        }
+    }
+
+    fn caps(&self) -> Caps {
+        match &self.kind {
+            Kind::Chain(layers) => chain::caps(layers),
+            _ => self.row().caps,
+        }
+    }
+
+    /// The way of the spec. These networks dial from this host: a way
+    /// below them (`ctx.below`) is refused, not ignored. `wg:FILE` and
+    /// `turn://` send their UDP over the datagrams of that way (`turns://`
+    /// opens its TCP connection over it). Its dialer asks the egress policy of
+    /// the process for each target (T-992).
+    fn up<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
+        Box::pin(async move { self.bring_up(ctx).await.map(asked::link) })
+    }
 
     /// A WARP network makes a new MASQUE key for its stored device; each
     /// other network makes a new link.
     fn rotate<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, anyhow::Result<Link>> {
         Box::pin(async move {
             match self.warp() {
-                Some(network) => network.rotate(ctx).await,
+                Some(network) => network.rotate(ctx).await.map(asked::link),
                 None => self.up(ctx).await,
             }
         })
