@@ -121,6 +121,8 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+mod filter;
+pub use filter::rust_log;
 mod spans;
 pub use spans::{each_place, mask_spans};
 

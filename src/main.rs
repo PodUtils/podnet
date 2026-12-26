@@ -325,21 +325,24 @@ fn main() {
         // SAFETY: signal() with SIG_DFL, before any thread starts.
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }
-    let level = if cli.quiet {
-        podnet::report::log_filter("warn")
-    } else {
-        match cli.verbose {
-            0 => podnet::report::log_filter("info"),
-            1 => podnet::report::log_filter("debug"),
-            _ => podnet::report::log_filter("trace"),
-        }
+    let word = match (cli.quiet, cli.verbose) {
+        (true, _) => "warn",
+        (false, 0) => "info",
+        (false, 1) => "debug",
+        (false, _) => "trace",
     };
+    let level = podnet::report::log_filter(word);
     let filter = match std::env::var("RUST_LOG") {
-        Ok(value) if !value.is_empty() => EnvFilter::try_new(&value).unwrap_or_else(|e| {
-            // Before, a bad RUST_LOG gave the default level with no word.
-            eprintln!("podnet: RUST_LOG={value:?} does not parse ({e}); the log level is {level}");
-            EnvFilter::new(&level)
-        }),
+        Ok(value) if !value.is_empty() => {
+            let own = podnet::report::rust_log(&value, word);
+            EnvFilter::try_new(own).unwrap_or_else(|e| {
+                // Before, a bad RUST_LOG gave the default level with no word.
+                eprintln!(
+                    "podnet: RUST_LOG={value:?} does not parse ({e}); the log level is {level}"
+                );
+                EnvFilter::new(&level)
+            })
+        }
         _ => EnvFilter::new(&level),
     };
     // Colours only on a terminal: a log file or a pipe gets plain text.

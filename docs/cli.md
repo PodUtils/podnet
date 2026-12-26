@@ -14,7 +14,7 @@ is not global: it goes after `warp`.
 | `--proxy URL`, `--no-proxy` | The proxy of each connection, or none ([proxies.md](proxies.md)). |
 | `--egress SPEC` | The way out, as a network spec ([egress.md](egress.md)). |
 | `--resolve HOST=IP` | Addresses for names in place of DNS ([proxies.md](proxies.md)). |
-| `-q`, `-v`, `-vv` | Warnings and errors only; debug; trace. `RUST_LOG` takes priority. |
+| `-q`, `-v`, `-vv` | Warnings and errors only; debug; trace. `RUST_LOG` takes priority, except a value that names only other programs (`some_server=info,error`): podnet then keeps its own level. |
 | `--color auto\|always\|never` | Colours in the log. |
 | `--log-format text\|json` | The log on stderr as text, or as one JSON object for each line. |
 
