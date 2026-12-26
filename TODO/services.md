@@ -11313,6 +11313,7 @@ These tests depend on the time of the host. Each one passes alone:
 - `dialer::tests::router_rules_pick_the_network`: the time of a file, with a margin of 0.1 s.
 - `net::claim::tests::a_socket_that_a_process_has_is_in_use`,
   `net::tests::a_socket_that_a_forked_child_holds_until_its_exec_is_stale`, and the program `e2e` (its limit of 900 s).
+- `the_script_reproduces_the_cover_that_was_measured` in `tests/cover.rs`: gaps of 300 microseconds.
 
 ## Premise
 
@@ -11356,4 +11357,34 @@ each byte. So they do not find a return of the fault.
 
 ```sh
 cargo test --lib a_reset_after
+```
+
+# T-1016: A quick tunnel whose name has one more level is refused
+
+**Source:** the run of `live.yml` for `v0.4.0-beta.30`, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The quick-tunnel service gave a name of the form `A.B.trycloudflare.com`. podnet takes one label before `trycloudflare.com`, so the
+command ends: `quick tunnel hostname label is invalid`. A new start gets a new name.
+
+## Premise
+
+- Seen one time, in run 51953500962. The log of CI hides `B.trycloudflare.com`. Three requests after it, and the runs before
+  it, gave one label.
+- Read: `validate_quick_hostname` in `PodUtils/podcrates:crates/pod-cloudflare/src/quicktunnel.rs`.
+
+## Approach
+
+1. Find whether such a name works: its certificate, its DNS and its edge. podcrates then takes it, or asks for another name.
+
+## Prove
+
+```sh
+cargo test --test quick_tunnel_standin
 ```
