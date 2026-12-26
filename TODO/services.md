@@ -9620,7 +9620,7 @@ connection at once. Seen one time.
 ## Prove
 
 ```sh
-cargo test --test relay_resume
+cargo test --test relay_reverse ends
 ```
 
 ## Done
@@ -9687,7 +9687,7 @@ guest with the fake-IP DNS the address is one of 198.18.0.0/15, and the relay re
 ## Prove
 
 ```sh
-cargo test --test forward
+cargo test --lib dialers
 ```
 
 ## Done
