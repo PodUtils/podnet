@@ -281,7 +281,8 @@ guests:
   the SYN waits. At `flows` a new SYN is dropped, and the guest sends it again.
 * UDP: each flow (guest address and target) has one socket from `Dial::datagrams` of the way that the rules
   choose, and takes one member of a group. A flow has a queue of 32 datagrams; a datagram for a full queue is
-  dropped and counted. A flow ends after 60 s with no datagram, and when its way takes no datagram in 5 s (the
+  dropped and counted. When each place is taken, a new flow takes the place of the one that is silent for the longest time,
+  if that is 5 s or more. A flow ends after 60 s with no datagram, and when its way takes no datagram in 5 s (the
   datagram counts in `dropped`): its socket and its place go back. At most `udp_flows` flows and 256 ports. IPv4
   fragmentation (the feature `ipv4-fragmentation` of `pod-netstack`) carries a datagram over the MTU, up to
   65507 bytes.
@@ -305,7 +306,8 @@ guests:
   drops such a reply to an address pair of an old flow, but not a later fragment of it, and not after the new peer opens
   a flow of the same pair. The late result of an open of the old peer gives no error to the new
   one.
-  `udp_flows` counts the flows whose socket opened. A QUIC client of
+  `udp_flows` counts the flows whose socket opened since the start, and never falls. `udp_open` is the number of the flows
+  that have a place now. A QUIC client of
   the guest can go back to TCP at once; the time of a given client is not measured here.
 * A group gives a UDP flow only to a member that carries UDP, among the members that its policy would choose
   (`protect`: the members that are `up`, when one is). A pin keeps its rule: the pinned member takes the flow when
@@ -330,7 +332,7 @@ guests:
   the member cannot resolve gets no error: the flow keeps its place for 5 s. A `race` or a `failover` gives the name
   to the first way that carries UDP only: when that way fails, the flow fails, and no other way gets the name.
 * `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
-  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_up`,
+  `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
   `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire.

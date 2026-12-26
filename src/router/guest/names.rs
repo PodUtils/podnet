@@ -17,9 +17,9 @@
 //! KEY is a hash of the name, the wire and the net of the guest: a guest that
 //! is renamed or a second guest has a table of its own.
 //!
-//! No query waits for the disk ([`Saver`]). The mark is [`BLOCK`] addresses
+//! No query waits for the disk ([`Saver`]). The mark is `BLOCK` addresses
 //! ahead. When the disk stands still for longer than that, or it refuses the
-//! mark, a new name gets an address of the last part of the pool ([`SPARE`]).
+//! mark, a new name gets an address of the last part of the pool (`SPARE`).
 //! No mark covers this part: a hash of the name chooses the address, and only
 //! a lost line and two names with one hash can give it to another name.
 //!

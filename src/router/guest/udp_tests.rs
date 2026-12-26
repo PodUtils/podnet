@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::kit::*;
-use super::udp::{FAIL_HOLD, QUEUE, SEND_LIMIT};
+use super::udp::{FAIL_HOLD, GIVES_WAY, QUEUE, SEND_LIMIT};
 
 const DST: &str = "93.184.216.34";
 
@@ -251,4 +251,48 @@ fn guest_wire_share_logs_one_line_for_each_group_in_each_interval() {
     assert!(FlowLimits::with(Some(0), None, None, None, 1).is_err());
     assert!(FlowLimits::with(Some(100_000), None, None, None, 1).is_err());
     assert!(FlowLimits::with(Some(10), None, Some(11), None, 1).is_err());
+}
+
+/// A full table takes a new flow: the one that is silent for the longest time
+/// gives way. A flow with datagrams keeps its place. `udp_open` counts the
+/// places, and `udp_flows` only grows.
+#[tokio::test]
+async fn a_full_table_takes_the_place_of_a_silent_flow() {
+    let (_dir, text) = rules_file();
+    let text = format!("{text}    udp_flows: 4\n");
+    let rig = Rig::new(&text, Fake::new("A"), Fake::new("B")).await;
+    let stat = |key: &str| rig.stats().json()[key].as_u64().unwrap();
+    let mut buf = vec![0u8; 2048];
+    let mut flows = Vec::new();
+    for port in 0..4 {
+        flows.push(rig.guest.bind_udp(at(GUEST, 40000 + port)).await.unwrap());
+    }
+    for flow in &mut flows {
+        flow.send_to(b"one", at(DST, 5353)).await.unwrap();
+        let answer = within(5, "answer", flow.recv_from(&mut buf)).await;
+        answer.unwrap();
+    }
+    // Each place has a flow with a datagram of now: a new one is refused.
+    let new = rig.guest.bind_udp(at(GUEST, 41000)).await.unwrap();
+    new.send_to(b"new", at(DST, 5353)).await.unwrap();
+    count("refused", &rig.stats().udp_refused, 1).await;
+    assert_eq!((stat("udp_open"), stat("udp_flows")), (4, 4));
+
+    tokio::time::sleep(GIVES_WAY + Duration::from_millis(100)).await;
+    flows[0].send_to(b"two", at(DST, 5353)).await.unwrap();
+    let answer = within(5, "answer", flows[0].recv_from(&mut buf)).await;
+    answer.unwrap();
+    for port in 0..3 {
+        let mut new = rig.guest.bind_udp(at(GUEST, 42000 + port)).await.unwrap();
+        new.send_to(b"new", at(DST, 5353)).await.unwrap();
+        let answer = within(5, "an answer for a new flow", new.recv_from(&mut buf)).await;
+        answer.unwrap();
+        assert_eq!(stat("udp_open"), 4);
+    }
+    // The flow with the datagram kept its place, and its socket.
+    flows[0].send_to(b"three", at(DST, 5353)).await.unwrap();
+    let answer = within(5, "answer", flows[0].recv_from(&mut buf)).await;
+    answer.unwrap();
+    assert_eq!((stat("udp_open"), stat("udp_flows")), (4, 7));
+    assert_eq!(rig.stats().udp_refused.load(Ordering::Relaxed), 1);
 }

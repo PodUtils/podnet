@@ -582,11 +582,12 @@ fn print_state(status: &serde_json::Value, json: bool) {
             .map(|n| format!("  name {n}"))
             .unwrap_or_default();
         println!(
-            "guest {}{name}  net {}  via {}  tcp_open {}  udp_flows {}",
+            "guest {}{name}  net {}  via {}  tcp_open {}  udp_open {}  udp_flows {} since the start",
             guest["wire"].as_str().unwrap_or("?"),
             guest["net"].as_str().unwrap_or("?"),
             guest["via"].as_str().unwrap_or("?"),
             guest["counters"]["tcp_open"],
+            guest["counters"]["udp_open"],
             guest["counters"]["udp_flows"]
         );
         print_status_layers(&guest["layers"]);

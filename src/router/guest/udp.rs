@@ -21,6 +21,8 @@
 //! * A datagram to the guest over `UdpSocket::max_datagram` is dropped and
 //!   counted (`udp_oversize`). With the feature `ipv4-fragmentation` of
 //!   `pod-netstack` (`Cargo.toml`) the limit is 65507 bytes.
+//! * When each place is taken, a new flow takes the place of the one that is
+//!   silent for the longest time, if that is [`GIVES_WAY`] or more.
 //! * A flow ends after [`IDLE`] with no datagram, and when its way takes no
 //!   datagram in [`SEND_LIMIT`] (the datagram is counted in `dropped`). It
 //!   ends at once when its socket is lost: the next datagram of the guest
@@ -70,6 +72,9 @@ pub const MAX_FLOWS: usize = 512;
 pub const MAX_PORTS: usize = 256;
 /// The time with no datagram after which a flow ends.
 pub const IDLE: Duration = Duration::from_secs(60);
+/// The time with no datagram after which a flow gives its place to a new one,
+/// when each place is taken.
+pub const GIVES_WAY: Duration = Duration::from_secs(5);
 /// The time that a flow with a failed way drops its datagrams.
 pub const FAIL_HOLD: Duration = Duration::from_secs(5);
 /// The time that one send of a flow can take. A way that takes no datagram
@@ -84,6 +89,33 @@ type Flows = Arc<Mutex<FlowTable>>;
 struct FlowTable {
     open: bool,
     map: HashMap<Key, Flow>,
+    /// No flow can give way before this time, in ms: no search until then.
+    none_until: u64,
+}
+
+impl FlowTable {
+    /// End the flow that is silent for the longest time, if that is
+    /// [`GIVES_WAY`] or more. Its place is free at once.
+    fn make_room(&mut self, now: u64) {
+        if now < self.none_until {
+            return;
+        }
+        let last = |flow: &Flow| flow.last.load(Ordering::Relaxed);
+        let Some((key, at)) = self
+            .map
+            .iter()
+            .map(|(key, flow)| (*key, last(flow)))
+            .min_by_key(|(_, at)| *at)
+        else {
+            return;
+        };
+        let end = at + GIVES_WAY.as_millis() as u64;
+        if now < end {
+            self.none_until = end;
+        } else if let Some(flow) = self.map.remove(&key) {
+            flow.task.abort();
+        }
+    }
 }
 
 /// One flow in the table: the queue of its datagrams, and its task (the
@@ -92,6 +124,32 @@ struct FlowTable {
 struct Flow {
     queue: mpsc::Sender<Vec<u8>>,
     task: tokio::task::AbortHandle,
+    /// The time of the last datagram, in ms since the start of the state.
+    last: Arc<AtomicU64>,
+    /// The place in the share of the source. It ends with this entry.
+    _place: Held,
+    _open: Open,
+}
+
+/// One flow in the count `udp_open`.
+struct Open(Arc<super::GuestStats>);
+
+impl Open {
+    fn new(stats: &Arc<super::GuestStats>) -> Open {
+        stats.udp_open.fetch_add(1, Ordering::Relaxed);
+        Open(stats.clone())
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.udp_open.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// The time until a flow with its last datagram at `last` ends.
+fn rest(now: u64, last: u64) -> Duration {
+    IDLE.saturating_sub(Duration::from_millis(now.saturating_sub(last)))
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -174,6 +232,7 @@ impl State {
             flows: Arc::new(Mutex::new(FlowTable {
                 open: true,
                 map: HashMap::new(),
+                none_until: 0,
             })),
             epoch: Instant::now(),
             done_tx,
@@ -433,8 +492,7 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>, admission
     if !table.open {
         return;
     }
-    let flows = &mut table.map;
-    if let Some(flow) = flows.get(&key) {
+    if let Some(flow) = table.map.get(&key) {
         match flow.queue.try_send(data) {
             Ok(()) => return,
             Err(mpsc::error::TrySendError::Full(_)) => {
@@ -443,15 +501,15 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>, admission
             }
             // The flow ended: make it again below.
             Err(mpsc::error::TrySendError::Closed(returned)) => {
-                flows.remove(&key);
-                return deliver_new(ctx, flows, key, returned, admission);
+                table.map.remove(&key);
+                return deliver_new(ctx, &mut table, key, returned, admission);
             }
         }
     }
-    deliver_new(ctx, flows, key, data, admission);
+    deliver_new(ctx, &mut table, key, data, admission);
 }
 
-fn deliver_new(ctx: &Ctx, flows: &mut HashMap<Key, Flow>, key: Key, data: Vec<u8>, admission: u64) {
+fn deliver_new(ctx: &Ctx, table: &mut FlowTable, key: Key, data: Vec<u8>, admission: u64) {
     let stats = &ctx.guest.stats;
     // A flow that is not made ends its admission: the pump drops the quote
     // of that admission (and of no other one).
@@ -462,7 +520,11 @@ fn deliver_new(ctx: &Ctx, flows: &mut HashMap<Key, Flow>, key: Key, data: Vec<u8
             refused: None,
         });
     };
-    if flows.len() >= ctx.guest.shares.limits().udp {
+    let limit = ctx.guest.shares.limits().udp;
+    if table.map.len() >= limit {
+        table.make_room(ctx.now_ms());
+    }
+    if table.map.len() >= limit {
         stats.add(&stats.udp_refused);
         return not_made();
     }
@@ -478,8 +540,16 @@ fn deliver_new(ctx: &Ctx, flows: &mut HashMap<Key, Flow>, key: Key, data: Vec<u8
     ctx.gate.renewed(&key);
     let (queue, inbox) = mpsc::channel(QUEUE);
     let _ = queue.try_send(data);
-    let task = tokio::spawn(flow(ctx.clone(), key, admission, inbox, place)).abort_handle();
-    flows.insert(key, Flow { queue, task });
+    let last = Arc::new(AtomicU64::new(ctx.now_ms()));
+    let work = flow(ctx.clone(), key, admission, inbox, last.clone());
+    let flow = Flow {
+        queue,
+        task: tokio::spawn(work).abort_handle(),
+        last,
+        _place: place,
+        _open: Open::new(stats),
+    };
+    table.map.insert(key, flow);
 }
 
 /// The socket of a flow to `dst`, and the address that its datagrams go
@@ -550,8 +620,14 @@ fn refused(e: Failure) -> (Failure, Option<Refusal>) {
 /// One flow: send its datagrams out, and bring the answers of `dst` back.
 /// The drop of the state of its peer aborts it at its next wait (an open,
 /// a send, a receive), and its [`Abort`] guard aborts the task of its
-/// answers; its place goes with the pool of that state.
-async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<u8>>, place: Held) {
+/// answers; its place goes with its entry in the table.
+async fn flow(
+    ctx: Ctx,
+    key: Key,
+    admission: u64,
+    mut inbox: mpsc::Receiver<Vec<u8>>,
+    last: Arc<AtomicU64>,
+) {
     let (guest, dst) = key;
     let stats = ctx.guest.stats.clone();
     // The flow opens again when its socket ends: an optional network that
@@ -577,7 +653,7 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
         Ok((socket, far)) => {
             // A flow counts when its socket opens: a refused flow is none.
             stats.add(&stats.udp_flows);
-            let last = Arc::new(AtomicU64::new(ctx.now_ms()));
+            last.store(ctx.now_ms(), Ordering::Relaxed);
             let mut down = Abort(tokio::spawn(answers(
                 ctx.clone(),
                 socket.clone(),
@@ -586,13 +662,15 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
                 last.clone(),
             )));
             loop {
+                // An answer counts too: the wait goes on from the last one.
+                let idle = rest(ctx.now_ms(), last.load(Ordering::Relaxed));
                 let got = tokio::select! {
                     biased;
                     // The answers end when the socket is lost (its network
                     // went down): the next datagram opens a new flow, on the
                     // way of now.
                     _ = &mut down.0 => break,
-                    got = tokio::time::timeout(IDLE, inbox.recv()) => got,
+                    got = tokio::time::timeout(idle, inbox.recv()) => got,
                 };
                 match got {
                     Ok(Some(_)) if !ctx.live() => break,
@@ -615,8 +693,7 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
                     }
                     Ok(None) => break,
                     Err(_) => {
-                        let idle = ctx.now_ms().saturating_sub(last.load(Ordering::Relaxed));
-                        if idle >= IDLE.as_millis() as u64 {
+                        if rest(ctx.now_ms(), last.load(Ordering::Relaxed)).is_zero() {
                             break;
                         }
                     }
@@ -636,7 +713,6 @@ async fn flow(ctx: Ctx, key: Key, admission: u64, mut inbox: mpsc::Receiver<Vec<
             table.map.remove(&key);
         }
     }
-    drop(place);
 }
 
 /// The datagrams that come back from `far`, for the guest of the flow

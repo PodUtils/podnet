@@ -10546,3 +10546,43 @@ load.
 ```sh
 cargo test --test route_life
 ```
+
+# T-994: podnet route: a full table of UDP flows refuses each new flow for up to two minutes, and no number shows the open ones
+
+**Source:** the test of the candidate by ToolKit, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A guest has 512 UDP flows at most. After a burst, each new flow was refused until the old ones ended, and a flow ended
+60 to 120 s after its last datagram. `--status` shows `udp_flows`, a count since the start, beside `tcp_open`: a
+tester read it as a leak.
+
+## Premise
+
+- Measured with the candidate `ebcd4424`: 612 flows in all, 512 open, 10 of 10 new ones refused; all places free after
+  127 s. One `tailscale netcheck` opens 52 flows.
+
+## Approach
+
+1. Give the place of the flow that is silent for the longest time (5 s or more) to a new one. End a flow 60 s after
+   its last datagram. Add `udp_open`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::udp
+```
+
+## Done
+
+2026-12-25, this commit.
+
+- `src/router/guest/udp.rs`: `FlowTable::make_room` ends the most silent flow when each place is taken; the place is free at
+  once. The wait of a flow counts from its last datagram, up or down.
+- `udp_open` is in `--status`, in the metrics (`podnet_route_guest_udp_open`) and in the line of a guest.
+- Test: `a_full_table_takes_the_place_of_a_silent_flow`.

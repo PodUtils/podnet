@@ -308,7 +308,8 @@ impl FromStr for GuestNet {
     }
 }
 
-/// The counters of a guest. A counter only grows, except `tcp_open`.
+/// The counters of a guest. A counter only grows, except `tcp_open` and
+/// `udp_open`.
 #[derive(Debug, Default)]
 pub struct GuestStats {
     /// Dials started for a held SYN.
@@ -321,6 +322,8 @@ pub struct GuestStats {
     pub tcp_open: AtomicU64,
     /// UDP flows made.
     pub udp_flows: AtomicU64,
+    /// UDP flows that have a place now.
+    pub udp_open: AtomicU64,
     /// Datagrams sent out, and datagrams sent to the guest.
     pub udp_up: AtomicU64,
     pub udp_down: AtomicU64,
@@ -350,7 +353,7 @@ pub struct GuestStats {
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 17] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 18] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -379,7 +382,13 @@ pub const COUNTERS: [(&str, &str, &str, &str); 17] = [
         "udp_flows",
         "podnet_route_guest_udp_flows_total",
         "counter",
-        "UDP flows of the guest.",
+        "UDP flows of the guest since the start.",
+    ),
+    (
+        "udp_open",
+        "podnet_route_guest_udp_open",
+        "gauge",
+        "UDP flows of the guest that are open.",
     ),
     (
         "udp_up",
@@ -463,6 +472,7 @@ impl GuestStats {
             "tcp_syn_dropped" => &self.tcp_syn_dropped,
             "tcp_open" => &self.tcp_open,
             "udp_flows" => &self.udp_flows,
+            "udp_open" => &self.udp_open,
             "udp_up" => &self.udp_up,
             "udp_down" => &self.udp_down,
             "udp_queue_dropped" => &self.udp_queue_dropped,

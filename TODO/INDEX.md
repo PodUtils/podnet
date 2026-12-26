@@ -995,3 +995,4 @@ M8 Overlays, M9 Later.
 | [T-991](services.md) | P3 | S | M6 | defect | open | podnet pod: datagrams to a slow proxy wait in a queue with no limit |
 | [T-992](services.md) | P2 | M | M6 | defect | open | The egress policy of the process does not see the target of a flow that goes through the relay |
 | [T-993](services.md) | P4 | S | M6 | defect | open | Four tests of the life of route fail at times on a loaded host |
+| [T-994](services.md) | P2 | S | M6 | defect | done | podnet route: a full table of UDP flows refuses each new flow for up to two minutes, and no number shows the open ones |
