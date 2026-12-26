@@ -1149,8 +1149,10 @@ request. Exit 69 when no route comes, the node has no such service, or the path 
 * A node that gets it: is the destination (it serves the service as if the request came direct), or has `HOPS` 0 (answer 3, hop
   limit), or is in `VISITED` (answer 5, no route: the loop rule), or tries the usable routes to `DEST`, best first, skipping a
   next hop that is in `VISITED`. For each route it opens a stream to the next hop with `HOPS - 1` and itself in `VISITED`, and
-  waits 30 s for the answer. A stream that cannot be opened, the answer 4 (the hop has no stream to give), the answer 5 and the
-  timeout make it try the next route. Any other answer goes back to the previous hop. With the answer 0 it answers 0 and
+  waits for the answer: 30 s at the first node, and about 1 s less at each later one. A stream that cannot be opened, the
+  answer 4, the answer 5 and the timeout make it try the next route. The answer 4 can have one more byte: 1 (a hop did not
+  answer in time) or 2 (the link to a hop ended); with no such byte, the hop has no stream to give. A node of an older version
+  reads the 4 only. Any other answer goes back to the previous hop. With the answer 0 it answers 0 and
   copies the bytes both ways. The credit windows of the links give back-pressure hop by hop.
 * The answers of a service request: 0 open, 1 no such service, 2 the origin did not answer, 3 hop limit used up, 4 no stream to
   give (resource limit), 5 no route.

@@ -22,13 +22,19 @@
 //! * is in `VISITED` (a loop): it answers [`service::NO_ROUTE`].
 //! * else it tries the usable routes to `DEST`, best first, skipping a next
 //!   hop that is in `VISITED`. For each it opens a stream to the next hop with
-//!   `HOPS - 1` and itself added to `VISITED`, and waits [`OPEN_LIMIT`] for the
-//!   answer. The answers [`service::RESOURCE_LIMIT`] and
+//!   `HOPS - 1` and itself added to `VISITED`, and waits for the answer:
+//!   [`OPEN_LIMIT`] at the first node, and a little less at each later one, so
+//!   that the node next to the fault names it. The answers
+//!   [`service::RESOURCE_LIMIT`] and
 //!   [`service::NO_ROUTE`], a stream that cannot be opened and the timeout
 //!   make it try the next route. Any other answer goes back to the previous
 //!   hop as it is. When it has no route left it answers the last error. At
 //!   the answer 0 it answers 0 and copies the bytes both ways. The credit
 //!   windows of the links give the back-pressure hop by hop.
+//!
+//! The answer [`service::RESOURCE_LIMIT`] can have one more byte: `LATE` (a
+//! hop did not answer in time) or `LOST` (a link ended). A node of an older
+//! version reads the first byte only, and tries the next route.
 //!
 //! The bytes between the ends are sealed end to end when the ends run the
 //! record layer ([`crate::link_record`], T-298): a hop sees records only.
@@ -53,8 +59,16 @@ pub const DEFAULT_HOPS: u8 = 8;
 /// The most links that a stream may cross.
 pub const MAX_HOPS: u8 = 16;
 
-/// The time that a hop waits for the answer of the next hop.
+/// The time that the first node waits for the answer of the next hop.
 pub const OPEN_LIMIT: Duration = Duration::from_secs(30);
+
+/// The byte after [`service::RESOURCE_LIMIT`]: a hop did not answer in time.
+const LATE: u8 = 1;
+/// The byte after [`service::RESOURCE_LIMIT`]: the link to a hop ended.
+const LOST: u8 = 2;
+/// The time that the byte after [`service::RESOURCE_LIMIT`] can take. A node of
+/// an older version ends the stream in its place.
+const MORE_LIMIT: Duration = Duration::from_secs(1);
 
 const TAG: &str = "PNFWD1 ";
 
@@ -136,8 +150,12 @@ impl Header {
 pub enum ForwardError {
     /// The hop limit is used up before the destination.
     HopsExceeded,
-    /// A node has no stream to give, or did not answer in time.
+    /// A node has no stream to give.
     ResourceLimit,
+    /// A hop did not answer in time.
+    Late,
+    /// The link to a hop ended before the answer.
+    Lost,
     /// No usable route leads to the destination, or the route is a loop.
     NoRoute,
     /// The destination has no such service.
@@ -167,7 +185,9 @@ impl ForwardError {
     pub fn answer(self) -> u8 {
         match self {
             ForwardError::HopsExceeded => service::HOPS_EXCEEDED,
-            ForwardError::ResourceLimit => service::RESOURCE_LIMIT,
+            ForwardError::ResourceLimit | ForwardError::Late | ForwardError::Lost => {
+                service::RESOURCE_LIMIT
+            }
             ForwardError::NoService => service::NO_SERVICE,
             ForwardError::NoOrigin => service::NO_ORIGIN,
             ForwardError::Forbidden => service::FORBIDDEN,
@@ -175,9 +195,47 @@ impl ForwardError {
         }
     }
 
+    /// The byte after the answer, when there is one.
+    fn more(self) -> Option<u8> {
+        match self {
+            ForwardError::Late => Some(LATE),
+            ForwardError::Lost => Some(LOST),
+            _ => None,
+        }
+    }
+
     /// Whether the next route may work.
     fn retry(self) -> bool {
-        matches!(self, ForwardError::ResourceLimit | ForwardError::NoRoute)
+        matches!(
+            self,
+            ForwardError::ResourceLimit
+                | ForwardError::NoRoute
+                | ForwardError::Late
+                | ForwardError::Lost
+        )
+    }
+}
+
+/// Send the answer of `why` to the previous hop.
+async fn refuse(stream: &mut Stream, why: ForwardError) -> anyhow::Result<()> {
+    match why.more() {
+        // One write: the previous hop reads both, or the first one only.
+        Some(more) => Ok(stream.write_all(&[why.answer(), more]).await?),
+        None => service::reply(stream, why.answer()).await,
+    }
+}
+
+/// The error of the answer `byte` that came on `stream`.
+async fn refused(stream: &mut Stream, byte: u8) -> ForwardError {
+    let why = ForwardError::from_answer(byte);
+    if why != ForwardError::ResourceLimit {
+        return why;
+    }
+    let mut more = [0u8; 1];
+    match tokio::time::timeout(MORE_LIMIT, stream.read_exact(&mut more)).await {
+        Ok(Ok(_)) if more[0] == LATE => ForwardError::Late,
+        Ok(Ok(_)) if more[0] == LOST => ForwardError::Lost,
+        _ => why,
     }
 }
 
@@ -186,6 +244,8 @@ impl fmt::Display for ForwardError {
         match self {
             ForwardError::HopsExceeded => f.write_str("the hop limit is used up"),
             ForwardError::ResourceLimit => f.write_str("a hop has no stream to give"),
+            ForwardError::Late => f.write_str("a hop did not answer in time"),
+            ForwardError::Lost => f.write_str("the link to a hop ended before the answer"),
             ForwardError::NoRoute => f.write_str("no route leads to the destination"),
             ForwardError::NoService => f.write_str("the destination has no such service"),
             ForwardError::NoOrigin => f.write_str("the origin of the service did not answer"),
@@ -217,23 +277,39 @@ async fn open_one(
     stream
         .write_all(request.as_bytes())
         .await
-        .map_err(|_| ForwardError::ResourceLimit)?;
+        .map_err(|_| ForwardError::Lost)?;
     let mut answer = [0u8; 1];
     stream
         .read_exact(&mut answer)
         .await
-        .map_err(|_| ForwardError::ResourceLimit)?;
+        .map_err(|_| ForwardError::Lost)?;
     match answer[0] {
         service::OPEN => Ok((stream, false)),
         service::OPEN_SEALED => Ok((stream, true)),
-        other => Err(ForwardError::from_answer(other)),
+        other => Err(refused(&mut stream, other).await),
     }
+}
+
+/// The time that the node after `passed` other ones waits for an answer, when
+/// the first node waits `limit`: the longest path leaves the last one a half.
+fn limit_after(limit: Duration, passed: usize) -> Duration {
+    let steps = passed.min(usize::from(MAX_HOPS)) as u32;
+    limit - limit / (2 * u32::from(MAX_HOPS)) * steps
 }
 
 /// Open the stream of `header` through the best route and return it, open.
 /// `header.visited` lists the nodes before this one. This node is added for
 /// the next hop. A direct neighbour gets the plain request for the service.
 pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Opened, ForwardError> {
+    forward_open_in(mesh, header, OPEN_LIMIT).await
+}
+
+/// [`forward_open`] with the limit `limit` in place of [`OPEN_LIMIT`].
+pub async fn forward_open_in(
+    mesh: &Arc<Mesh>,
+    header: &Header,
+    limit: Duration,
+) -> Result<Opened, ForwardError> {
     let me = mesh.public();
     if header.hops == 0 {
         return Err(ForwardError::HopsExceeded);
@@ -245,14 +321,15 @@ pub async fn forward_open(mesh: &Arc<Mesh>, header: &Header) -> Result<Opened, F
     let mut next = header.clone();
     next.hops -= 1;
     next.visited.push(me);
+    let limit = limit_after(limit, header.visited.len());
     let mut last = ForwardError::NoRoute;
     for (peer, link) in ways {
         let direct = peer == header.dest;
-        match tokio::time::timeout(OPEN_LIMIT, open_one(&link, direct, &next)).await {
+        match tokio::time::timeout(limit, open_one(&link, direct, &next)).await {
             Ok(Ok(opened)) => return Ok(opened),
             Ok(Err(why)) if why.retry() => last = why,
             Ok(Err(why)) => return Err(why),
-            Err(_) => last = ForwardError::ResourceLimit,
+            Err(_) => last = ForwardError::Late,
         }
     }
     Err(last)
@@ -359,8 +436,28 @@ pub async fn accept_with(
         }
         Err(why) => {
             tracing::warn!(error = %why, "forward: a stream is refused");
-            service::reply(stream, why.answer()).await?;
+            refuse(stream, why).await?;
         }
     }
     Ok(Arrived::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each node of the longest path waits for less time than the node before
+    /// it, and the last one still has a half.
+    #[test]
+    fn a_later_hop_waits_for_less_time() {
+        let limits: Vec<Duration> = (0..=usize::from(MAX_HOPS))
+            .map(|passed| limit_after(OPEN_LIMIT, passed))
+            .collect();
+        assert_eq!(limits[0], OPEN_LIMIT);
+        for pair in limits.windows(2) {
+            assert!(pair[0] - pair[1] > Duration::from_millis(900), "{pair:?}");
+        }
+        assert!(limits[usize::from(MAX_HOPS)] >= OPEN_LIMIT / 2);
+        assert_eq!(limit_after(OPEN_LIMIT, 99), limits[usize::from(MAX_HOPS)]);
+    }
 }

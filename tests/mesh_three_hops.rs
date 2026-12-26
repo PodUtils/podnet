@@ -329,8 +329,60 @@ async fn a_closed_middle_link_fails_one_stream_not_the_process() {
     };
     assert!(matches!(
         failure,
-        ForwardError::NoRoute | ForwardError::ResourceLimit
+        ForwardError::NoRoute | ForwardError::Lost
     ));
+}
+
+/// T-1002: a hop that does not answer in time and a stream that ends with no
+/// answer have words of their own, also when a node between reports them. A node
+/// of an older version reads one byte, the refusal that it can try again.
+#[tokio::test]
+async fn a_late_hop_and_a_lost_link_have_their_own_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut a, mut b, c) = (
+        node(dir.path(), "a"),
+        node(dir.path(), "b"),
+        node(dir.path(), "c"),
+    );
+    let (la, _lb) = join(&mut a, &mut b, 1).await;
+    has_route(&a, &b, 1).await;
+    // C is a stub behind B: it holds each stream, or ends it with no answer.
+    let (to_c, at_c) = link::unix_pair(Settings::default()).unwrap();
+    let (tx, _rx) = tokio::sync::mpsc::channel(1);
+    b.mesh.attach_link(c.id.public(), Arc::new(to_c), tx);
+    let now = announce::now_ms();
+    let for_b = c.mesh.make(now, &b.id.public()).unwrap();
+    let via_b = wire::append_hop(&for_b, b.id.key(), 1, &a.id.public()).unwrap();
+    b.mesh.receive(&c.id.public(), 1, &for_b, now).unwrap();
+    a.mesh.receive(&b.id.public(), 1, &via_b, now).unwrap();
+    let holds = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let held = holds.clone();
+    tokio::spawn(async move {
+        let mut streams = Vec::new();
+        while let Ok(mut stream) = at_c.accept().await {
+            let _ = service::accept(&mut stream).await;
+            if held.load(Ordering::SeqCst) {
+                streams.push(stream);
+            }
+        }
+    });
+    let header = Header {
+        dest: c.id.public(),
+        hops: 8,
+        service: "echo".into(),
+        visited: Vec::new(),
+    };
+    let late = forward::forward_open_in(&b.mesh, &header, Duration::from_millis(300)).await;
+    assert_eq!(late.err(), Some(ForwardError::Late));
+    holds.store(false, Ordering::SeqCst);
+    let lost = forward::open(&a.mesh, &c.id.public(), "echo", 8).await;
+    assert_eq!(lost.err(), Some(ForwardError::Lost), "the word of B");
+    let mut stream = la.open().unwrap();
+    let request = format!("PNSVC1 {}\n{}", forward::NAME, header.line());
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut answer = [0u8; 1];
+    stream.read_exact(&mut answer).await.unwrap();
+    assert_eq!(answer[0], service::RESOURCE_LIMIT, "an older node");
 }
 
 /// A peer of A that answers each forwarded stream with `answer`, or, with

@@ -11084,7 +11084,7 @@ cargo test --test init_enrol -- --test-threads=1
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11109,6 +11109,17 @@ nobody reached. Each hop of a chain waits with the same limit, so the first one 
 ```sh
 cargo test --test mesh_three_hops
 ```
+
+## Done
+
+2026-12-26, this commit.
+
+- `ForwardError::Late` ("a hop did not answer in time") and `ForwardError::Lost` ("the link to a hop ended before the
+  answer"). The answer to the hop before is 4 and one more byte. A node of an older version reads the 4 only and tries the
+  next route.
+- The first node waits 30 s, and each later one about 1 s less.
+- Tests: `a_late_hop_and_a_lost_link_have_their_own_words`, `a_later_hop_waits_for_less_time`. Control: with the old error
+  and one limit for each hop, the two fail.
 
 # T-1003: serve: a test of the first start needs a resolver that answers within one second
 
