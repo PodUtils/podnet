@@ -10848,3 +10848,64 @@ cargo test --test init_enrol -- --test-threads=1
 - `tests/init_enrol.rs`: `trust_the_registrar` sets the CA of the registrar one time for the process.
 - Test: `an_https_enrolment_registers_with_a_local_registrar`. Control: 200 of 200 runs with one thread failed before the
   change; after it, 0 of 200 with one thread and 0 of 200 with two.
+
+# T-1002: link: a hop that does not answer in time is named as a hop with no stream to give
+
+**Source:** the try of podcrates `v0.98.1`, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`ForwardError::ResourceLimit` ("a hop has no stream to give") also stands for a next hop that did not answer in
+`OPEN_LIMIT` (30 s), and for each failed write and read of the request. On a slow host the user looks for a limit that
+nobody reached. Each hop of a chain waits with the same limit, so the first one gives up first.
+
+## Premise
+
+- Run: `the_default_hop_limit_refuses_a_nine_link_path` on a host that was 3 to 5 times slower gave `ResourceLimit` in
+  place of `HopsExceeded`, with podcrates `v0.97.0` and with `v0.98.1`. On another host both pass in 1 to 2 s.
+- Read: `src/link_forward.rs` (`open_one`, `forward_open`).
+
+## Approach
+
+1. Give the time limit and the lost link a word of their own, in the error and in the answer to the hop before. A node of
+   an older version must read the new answer as a refusal that it can try again.
+2. Give a later hop less time than the hop before it.
+
+## Prove
+
+```sh
+cargo test --test mesh_three_hops
+```
+
+# T-1003: serve: a test of the first start needs a resolver that answers within one second
+
+**Source:** the try of podcrates `v0.98.1`, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`a_first_start_that_fails_ends_with_the_exit_code` asks the resolver of the host for `nothing.invalid`. When the answer
+needs more than 1 s, the exit code is 69 (a time limit) and not 68, and the test fails.
+
+## Premise
+
+- Run: failed one time with three test programs side by side on a slow host; passed 3 of 3 times alone.
+
+## Approach
+
+1. The test uses a resolver of its own that answers at once.
+
+## Prove
+
+```sh
+cargo test -p podnet-serve relay::supervise
+```
