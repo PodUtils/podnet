@@ -9,4 +9,4 @@ license = "0BSD"
 publish = false
 
 [dependencies]
-pod-todo = { git = "https://github.com/PodUtils/podcrates", rev = "ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8" }
+pod-todo = { git = "https://github.com/PodUtils/podcrates", tag = "v0.97.0" }
