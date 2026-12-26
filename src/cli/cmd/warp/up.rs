@@ -519,6 +519,11 @@ pub(crate) fn warp_up_tun_args(args: &WarpArgs, ready_timeout: u64, replace: boo
     if replace {
         argv.push("--replace".into());
     }
+    if let WarpCommand::Up { allow_in, .. } = &args.command {
+        for rule in allow_in {
+            argv.extend(["--allow-in".into(), rule.to_string()]);
+        }
+    }
     argv
 }
 

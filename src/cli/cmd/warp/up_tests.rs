@@ -23,6 +23,27 @@ fn warp_up_tun_args_replace_only_when_set() {
     assert!(parsed.is_ok(), "the argv parses");
 }
 
+/// The firewall of `warp tun`: `warp up --tun` gives each rule to it, and the
+/// proxy mode takes none.
+#[test]
+fn warp_up_tun_keeps_the_rules_of_allow_in() {
+    let rules = ["tcp:22", "udp:5000-5100@100.96.0.0/12", "icmp"];
+    let flags = rules.map(|r| ["--allow-in", r]).concat();
+    let args = warp_args(&[&["--tun"], &flags[..]].concat()).unwrap();
+    let argv = warp_up_tun_args(&args, 30, false);
+    let parsed = Cli::try_parse_from(std::iter::once("podnet".to_string()).chain(argv));
+    let Command::Warp(args) = parsed.unwrap().command else {
+        panic!("not warp")
+    };
+    let WarpCommand::Tun { allow_in, .. } = args.command else {
+        panic!("not tun")
+    };
+    let given: Vec<String> = allow_in.iter().map(ToString::to_string).collect();
+    assert_eq!(given, rules);
+    assert!(warp_args(&["--allow-in", "tcp:22"]).is_err());
+    assert!(warp_args(&["--tun", "--allow-in", "tcp:0"]).is_err());
+}
+
 #[test]
 fn warp_up_tun_refuses_the_proxy_flags() {
     for flags in [

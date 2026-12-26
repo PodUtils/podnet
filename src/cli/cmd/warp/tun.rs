@@ -10,6 +10,8 @@ use podnet::exit::{Fault, ResultExt};
 use super::{WarpArgs, WarpCommand};
 #[cfg(target_os = "linux")]
 use crate::cli::signals::shutdown_signal;
+#[cfg(target_os = "linux")]
+use podnet::warp::tun::firewall::Firewall;
 
 /// The carrier mark and device of the process (`--mark`, `--bind-dev`;
 /// GitHub #1005 ask 1): each socket of the carrier takes them
@@ -32,6 +34,42 @@ pub(crate) fn carrier(mark: Option<u32>, dev: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// Write the count of the refused packets to the record of the instance, and
+/// to the log: the first at once, then one line in five minutes at most.
+#[cfg(target_os = "linux")]
+async fn tell_refused(firewall: &Firewall) {
+    const LOOK: std::time::Duration = std::time::Duration::from_secs(5);
+    const LOG: std::time::Duration = std::time::Duration::from_secs(300);
+    let (mut told, mut logged) = (firewall.refused(), None::<tokio::time::Instant>);
+    let mut in_log = told;
+    loop {
+        tokio::time::sleep(LOOK).await;
+        let now = firewall.refused();
+        if now != told {
+            told = now;
+            podnet::detach::update_record(|record| {
+                if let Some(doc) = record.ready.as_mut() {
+                    doc["refused"] = now.inbound().into();
+                }
+            });
+        }
+        let (full, last) = now.news(&in_log);
+        if (full.is_none() && last.is_none()) || logged.is_some_and(|at| at.elapsed() < LOG) {
+            continue;
+        }
+        (in_log, logged) = (now, Some(tokio::time::Instant::now()));
+        if let Some(packets) = full {
+            tracing::warn!(
+                packets,
+                "the table of flows is full of open connections: new flows of this host were dropped"
+            );
+        }
+        if let Some((rule, source)) = last {
+            tracing::info!(refused = now.inbound(), last = %rule, %source, "new inbound flows were refused (--allow-in opens a port)");
+        }
+    }
+}
+
 /// `podnet warp tun`.
 pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Result<()> {
     match args.command {
@@ -40,6 +78,7 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             interface: name,
             default_route,
             keep_rp_filter,
+            allow_in,
             ..
         } => {
             podnet::warp::tun::rp_filter::set_keep(keep_rp_filter);
@@ -68,6 +107,10 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                     }
                 }
             }
+            let ipv6 = client.device().ipv6().map(std::net::IpAddr::V6);
+            let own = [Some(address.into()), ipv6].into_iter().flatten().collect();
+            let firewall = std::sync::Arc::new(Firewall::new(allow_in, own));
+            println!("podnet: inbound  {}", firewall.line());
             println!(
                 "podnet: masque   {endpoint} (do not route this address into {})",
                 tun.name
@@ -92,33 +135,9 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
             // --default-route (issue 77): the addresses of the MASQUE
             // connection stay outside the tunnel.
             let routes = if default_route {
-                // The front door of the session (or its proxy) must stay
-                // outside the TUN; the relay of a later session should,
-                // where a route to it exists.
-                let session_host = match podnet::egress::proxy_for(&endpoint, 443) {
-                    Some(proxy) => proxy.host,
-                    None => endpoint.clone(),
-                };
-                let mut relay_host = String::new();
-                if !args.no_relay {
-                    if let Ok(relay) = podnet::ws_relay::Relay::from_env(None) {
-                        // Issue 105: a relay that is reached through the
-                        // proxy needs no route of its own.
-                        relay_host = match podnet::egress::proxy_for(relay.host(), relay.port()) {
-                            Some(proxy) => proxy.host,
-                            None => relay.host().to_string(),
-                        };
-                    }
-                }
-                let addresses = |host: String| async move {
-                    if host.is_empty() {
-                        return Vec::new();
-                    }
-                    podnet::resolve::resolve(&host).await.unwrap_or_default()
-                };
-                let required = addresses(session_host).await;
-                let mut optional = addresses(relay_host).await;
-                optional.retain(|ip| !required.contains(ip));
+                let door = args.masque_endpoint.as_ref();
+                let (required, optional) =
+                    podnet::warp::tun::outside::addresses(&client, door, !args.no_relay).await;
                 let routes = podnet::warp::route::Routes::setup(
                     &tun.name,
                     required,
@@ -149,59 +168,21 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                 "tun": tun.name,
                 "address": address.to_string(),
                 "default_route": default_route,
+                "allow_in": firewall.rules(),
+                "refused": 0,
                 "rp_filter": podnet::warp::tun::rp_filter::apply(&tun.name),
             }));
             // The TUN stays; a session that ends is opened again (issue 75).
-            let tun_ref = &tun;
-            let client_ref = &client;
-            let routes_ref = &routes;
-            let keep = async move {
-                let mut session = Some(session);
-                // The waits of pod_core::backoff (1 s to 30 s, with jitter;
-                // T-473).
-                let mut retry = 0u32;
-                loop {
-                    let current = match session.take() {
-                        Some(s) => s,
-                        None => match client_ref.connect_raw().await {
-                            Ok(s) => {
-                                tracing::info!("a new WARP session is open");
-                                retry = 0;
-                                s
-                            }
-                            Err(err) => {
-                                retry += 1;
-                                let delay = pod_core::backoff::backoff(retry);
-                                tracing::warn!(error = %format!("{err:#}"), next_try_ms = delay.as_millis() as u64, "a new WARP session failed");
-                                tokio::time::sleep(delay).await;
-                                continue;
-                            }
-                        },
-                    };
-                    // The default routes only while a session is up.
-                    if let Some(routes) = routes_ref {
-                        let up = routes.lock().unwrap_or_else(|e| e.into_inner()).up();
-                        if let Err(err) = up {
-                            // #278: no session with half of the default
-                            // routes; up() removed the half that was in.
-                            retry += 1;
-                            let delay = pod_core::backoff::backoff(retry);
-                            tracing::error!(error = %format!("{err:#}"), next_try_ms = delay.as_millis() as u64, "no default routes on the TUN; podnet tries again");
-                            drop(current);
-                            tokio::time::sleep(delay).await;
-                            continue;
-                        }
-                    }
-                    if let Err(err) = podnet::warp::tun::run(tun_ref, current).await {
-                        tracing::warn!(error = %format!("{err:#}"), "the WARP session ended; opening a new one");
-                    }
-                    if let Some(routes) = routes_ref {
-                        routes.lock().unwrap_or_else(|e| e.into_inner()).down();
-                    }
-                }
-            };
+            let keep = podnet::warp::tun::keep::keep(
+                &tun,
+                session,
+                || client.connect_raw(),
+                routes.as_ref(),
+                &firewall,
+            );
             tokio::select! {
                 _ = keep => {}
+                _ = tell_refused(&firewall) => {}
                 _ = shutdown_signal() => {}
             }
             // Dropped: the routes and the resolver are put back.

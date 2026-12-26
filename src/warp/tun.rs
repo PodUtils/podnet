@@ -1,11 +1,19 @@
 //! A TUN interface over a WARP session (`podnet warp tun`, `podnet warp
 //! run`): `pod-warp`'s TUN and its loop, with podnet's `--probe`,
-//! `--session-max-age` and `--keep-rp-filter`.
+//! `--session-max-age` and `--keep-rp-filter`. `warp tun` adds the firewall
+//! of `--allow-in` ([`firewall`]) and keeps a session open ([`keep`]).
+
+use std::sync::Arc;
 
 use anyhow::Result;
 
 use super::MasqueSession;
 use super::Warped as _;
+
+pub mod firewall;
+pub mod keep;
+pub mod outside;
+mod renew;
 
 pub use pod_warp::tun::{probe, Tun, TunSettings, KEEPALIVE};
 
@@ -18,6 +26,19 @@ pub fn settings() -> TunSettings {
         report: super::report(),
         ..TunSettings::default()
     }
+}
+
+/// [`run`] with the firewall of `warp tun`.
+pub async fn run_behind(
+    tun: &Tun,
+    session: MasqueSession,
+    firewall: &Arc<firewall::Firewall>,
+) -> Result<()> {
+    let settings = TunSettings {
+        filter: Some(firewall.clone()),
+        ..settings()
+    };
+    pod_warp::tun::run(tun, session, &settings).await.warped()
 }
 
 /// Move packets between `tun` and `session` until one of them ends: the

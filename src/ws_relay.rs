@@ -145,6 +145,14 @@ fn settings(token: Option<String>, prefer_split: bool) -> Settings {
     }
 }
 
+/// The time after which the relay in use ends a session: its own
+/// `max_session_ms`, else the 12 h of the default relay.
+pub(crate) fn session_cap() -> std::time::Duration {
+    let cap = pod_relay::relay::session_time_cap();
+    let own = context().in_use().max_session_ms.filter(|ms| *ms > 0);
+    own.map_or(cap, |ms| std::time::Duration::from_millis(ms).min(cap))
+}
+
 /// Count the bytes of `io` against the budget of one session through the
 /// relay in use: spent at its bytes or at its age. A MASQUE session through
 /// the relay is replaced when it is spent (the owner ruling of 2026-11-04).
@@ -321,6 +329,12 @@ impl Relay {
             .iter()
             .map(|h| url_of(h, self.plain))
             .collect()
+    }
+
+    /// The host and the port of each of [`Relay::urls`].
+    pub(crate) fn host_ports(&self) -> Vec<(String, u16)> {
+        let hosts = self.hosts().hosts;
+        hosts.into_iter().map(|h| (h.host, h.port)).collect()
     }
 
     /// The TCP port of the relay.

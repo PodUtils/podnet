@@ -22,7 +22,8 @@ podnet warp proxy                   # local SOCKS5 and HTTP CONNECT proxy
 podnet warp forward -L 5432=db.internal:5432   # as ssh -L, through WARP
 podnet warp forward --list          # the forwards of the detached instances
 podnet warp run -- curl https://cloudflare.com/cdn-cgi/trace
-podnet warp tun --interface podnet0        # TUN interface (needs CAP_NET_ADMIN)
+podnet warp tun --interface podnet0        # TUN interface (needs CAP_NET_ADMIN), closed for new inbound flows
+podnet warp tun --allow-in tcp:22@100.96.0.0/12   # the same, with SSH open for the devices of the team
 podnet warp up                      # a proxy in the background for this sandbox
 eval "$(podnet warp env)"           # a shell joins it
 podnet warp exec -- git clone ...   # a program under the pod of the proxy
@@ -64,14 +65,16 @@ podnet warp down                    # stop it
   session at that age and opens a new one, with a new egress address, for
   `warp proxy`, `forward`, `run`, `up` and `tun`. The TCP flows of the old
   session end. Default: off. The log gives the cause of each close of a
-  session.
+  session. `warp tun` opens the new session before the old one ends ("A new
+  session of `warp tun`" below).
 * `--probe IP:PORT` (default `1.1.1.1:443`) is the TCP probe of the data
   path. A session that carries TCP passes it, and a session that stops
   carrying TCP fails it. Each 30 s podnet connects to the target through
   the session (`warp tun`: one SYN from the tunnel address and port 61999;
   the answer does not go to the TUN). After 3 failures in a row, a new
   session takes the new flows (the log names `reason=tcp-probe`).
-  `--probe off` stops it.
+  `--probe off` stops it. `warp tun` also sends the SYN at the start of each
+  session ("The other devices of a team" below).
 * New devices: the WARP service limits the registrations of each address.
   Observed: HTTP 429 (error 1015) after about 10 new devices in 90 minutes,
   cleared after about 30 minutes. podnet then says so. A saved identity,
@@ -489,6 +492,80 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
   (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
   take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
+
+### The firewall of `warp tun`
+
+Each device of a Zero Trust team can send packets to each port of the address of this device, over IPv4 and IPv6. So
+`warp tun` is closed for new inbound flows. The answers to the flows of this host pass.
+
+```sh
+podnet warp tun                                          # closed
+podnet warp tun --allow-in tcp:22 --allow-in icmp        # SSH and ping
+podnet warp tun --allow-in tcp:22@100.96.0.0/12 --allow-in udp:5000-5100
+podnet warp tun --allow-in all                           # each port and each protocol
+podnet warp up --tun --allow-in tcp:22                   # the same flag
+```
+
+* `--allow-in SPEC` is repeatable. `SPEC` is `tcp:PORT`, `udp:PORT`, a range `tcp:FIRST-LAST`, `icmp` (an echo request)
+  or `all`. `@NET` after it (an address, or a net such as `100.96.0.0/12` or `fd00::/8`) lets in only the sources of
+  that net. With no `@NET`, a rule is for IPv4 and IPv6. A `SPEC` that does not parse exits 64.
+* A rule opens the addresses of the tunnel only: a packet to a container, to a net behind this host, to the loopback or
+  to a multicast group is refused, also on an open port. `all` with no `@NET` passes each packet to each address.
+* The firewall is in podnet, before the kernel gets the packet. It needs no nftables, and it also covers the ports
+  that Docker publishes. It does not cover the other interfaces of the host.
+* The line `podnet: inbound` at the start says what is open. The ready document has `allow_in` (an empty list: closed)
+  and `refused` (the count of the refused packets, written again each 5 s). `podnet warp status` shows both for
+  `podnet warp up --tun`. The log names the last refused port and its source, one line in 5 minutes at most.
+* A refused packet gets no answer: the other device waits until its own time limit.
+* An answer passes while its flow lives: TCP 24 h after the last packet, 130 s with no answer, 60 s after both ends
+  closed, 10 s after a reset; UDP and other protocols 300 s, or 60 s with no answer. A later packet of the host makes
+  the flow again.
+* A connection that is older than the start of podnet goes on after the next packet of this host. Before that packet,
+  the packets of the other end are refused. A SYN+ACK of this host does not open such a flow.
+* An ICMP error (unreachable, too big, time exceeded, bad parameter) passes when it quotes a packet of such a flow or
+  of an open port. So the discovery of the path MTU works. A redirect and each other ICMP message are refused.
+* A fragment passes after its first fragment passed; one that comes before it is refused, and the sender sends the
+  packet again. The first one must hold the whole TCP, UDP or ICMP header. A packet that is too short, or that has more
+  than 8 IPv6 extension headers, is refused.
+* The table holds 50000 flows. Only a packet of this host makes a flow, so a flood from outside takes no place. In a
+  full table, the flows with no answer for 10 s, the UDP and ICMP flows that are idle for 30 s and the closed
+  connections go, then the flows with the longest idle time. An open TCP connection stays. When each place is an open
+  TCP connection, a new flow of this host is dropped, and the log says so.
+* `podnet warp run` has no such firewall: the program in the pod gets each inbound packet with `--backend netns-raw`.
+
+### The other devices of a team
+
+* Another device reaches this one only after this one had a TCP connection through its new session. An ICMP packet, or
+  a connect with no answer, is not sufficient. Before that, Cloudflare answers with `host unreachable`. So `warp tun`
+  sends the SYN of `--probe` at the start of each session, then each second until an answer comes, for 30 s at most.
+* With `--probe off`, with an IPv6 target, or with a target that does not answer, the device stays unreachable until a
+  program of this host opens a TCP connection through the TUN.
+* The addresses of a team are in `100.96.0.0/12` by default. Add the route:
+  `ip route add 100.96.0.0/12 dev podnet0`.
+* Tailscale on the same host drops each packet from `100.64.0.0/10` that comes from another interface, also the answers
+  to this host. The addresses of the team are in that net. Accept them before the chain of Tailscale:
+  `iptables -I INPUT 1 -i podnet0 -s 100.96.0.0/12 -j ACCEPT`. Tailscale puts its chain first again when it starts, so
+  write the rule again after that. The firewall of podnet still decides which ports are open.
+
+### A new session of `warp tun`
+
+* The interface, its addresses and its routes stay. With `--default-route`, the default routes go away between two
+  sessions when the old one ended first.
+* With `--default-route`, the front door in use, each other door of the device record and each host of the relay keep
+  a route outside the TUN. A planned renewal takes a new session only when its carrier goes outside. Else, and with
+  HTTP/3 or WireGuard, the old session ends first.
+* **Cloudflare resets the open TCP connections at a new session**, also when the new session opens while the old one is
+  still open (measured here, 2026-12-25, one consumer device: the first packet of an open connection in the new session
+  got a RST through the tunnel; a tester saw the same between two devices of a team). podnet cannot keep them. Use a
+  copy that can go on, for example `rsync --partial --append-verify` in a loop, and `tmux` for a shell.
+* When podnet knows the end before it comes, the new session opens first and the old one closes after it. With
+  `--session-max-age`, podnet takes a moment with no open TCP connection in the last fifth of the age; with none, it
+  renews 10 s before the age (a tenth of the age when that is less). A connection that one end closed counts as open
+  until it is idle for 5 min.
+* A relay ends a session after its `max_session_ms` (12 h for a relay that publishes none). podnet renews in the same
+  way in the last 30 min of that time (the last fifth of a shorter one), and 10 s before its end in each case. After the
+  byte budget of the relay (`PODNET_RELAY_SESSION_BUDGET`), podnet waits for a moment with no open TCP connection and
+  cuts none: a large copy goes on until the relay ends the session.
 
 ## Sessions, relay and the registration API
 

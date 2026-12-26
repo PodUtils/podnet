@@ -163,8 +163,9 @@ pub(crate) struct WarpArgs {
     )]
     pub(crate) tuic: Option<String>,
     /// Close each MASQUE session on purpose at this age, and open a new one
-    /// (a new egress address). The TCP flows of the old session end.
-    /// Default: off.
+    /// (a new egress address). The TCP flows of the old session end. warp tun
+    /// opens the new session first, near the end of the age, at a moment with
+    /// no open TCP connection when there is one. Default: off.
     #[arg(
         long,
         value_name = "SECS",
@@ -175,6 +176,8 @@ pub(crate) struct WarpArgs {
     pub(crate) session_max_age: Option<u64>,
     /// The TCP probe of the data path: IP:PORT or off (default 1.1.1.1:443). After 3
     /// failed connects (one each 30 s), a new session takes the new flows (warp tun: a SYN).
+    /// warp tun with off, or with a target that does not answer: the other
+    /// devices do not reach this one until it has a TCP connection through WARP.
     #[arg(long, value_name = "SPEC", global = true, value_parser = parse_probe_spec)]
     pub(crate) probe: Option<ProbeSpec>,
     /// Do not try the WebSocket relay (--relay, PODNET_RELAY) when the direct
@@ -578,6 +581,10 @@ pub(crate) enum WarpCommand {
         /// tun --default-route (instance warp-tun), in place of the proxy.
         #[arg(long, conflicts_with = "persist")]
         tun: bool,
+        /// With --tun: let new inbound flows in, as --allow-in of warp tun
+        /// (tcp:22, udp:5000-5100@NET, icmp, all). The default is closed.
+        #[arg(long, value_name = "SPEC", requires = "tun")]
+        allow_in: Vec<podnet::warp::tun::firewall::AllowIn>,
         /// Stop a running warp up with other arguments (another --port),
         /// and start this one.
         #[arg(long)]
@@ -732,6 +739,13 @@ pub(crate) enum WarpCommand {
         /// for example the uplink eth0. Needs CAP_NET_ADMIN
         #[arg(long, value_name = "DEV")]
         bind_dev: Option<String>,
+        /// Let new inbound flows in through the TUN. The default is closed: only
+        /// the answers to the flows of this host pass. Repeatable: tcp:PORT,
+        /// udp:PORT, tcp:FIRST-LAST, icmp (echo), each with @NET for the sources
+        /// of one net (tcp:22@100.96.0.0/12). all opens each port and each
+        /// protocol. The rules also cover the ports that Docker publishes.
+        #[arg(long, value_name = "SPEC")]
+        allow_in: Vec<podnet::warp::tun::firewall::AllowIn>,
         #[command(flatten)]
         detach: DetachArgs,
     },

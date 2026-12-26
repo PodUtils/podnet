@@ -90,6 +90,8 @@ pub fn instance_state_in(dir: &Path, name: &str) -> Value {
                 "listens": ready("listens"),
                 "data_path": ready("data_path"),
                 "last_probe": ready("last_probe"),
+                "allow_in": ready("allow_in"),
+                "refused": ready("refused"),
             })
         }
         _ => json!({"running": false}),
@@ -145,6 +147,16 @@ fn instance_line_at(state: &Value, now: u64) -> String {
             None => "-".into(),
         };
         line.push_str(&format!(", data path {path}, last probe {probe}"));
+    }
+    // The firewall of `warp tun` (`--allow-in`).
+    if let Some(rules) = state["allow_in"].as_array() {
+        let rules: Vec<&str> = rules.iter().filter_map(Value::as_str).collect();
+        let open = match rules.is_empty() {
+            true => "closed".to_string(),
+            false => format!("open for {}", rules.join(" ")),
+        };
+        let refused = state["refused"].as_u64().unwrap_or(0);
+        line.push_str(&format!(", inbound {open}, refused {refused}"));
     }
     line
 }
@@ -212,6 +224,20 @@ mod tests {
         let both = instances_line(&only_proxy, &tun);
         assert!(both.starts_with("proxy: ready, pid 1"), "{both}");
         assert!(both.contains("tunnel (warp-tun): ready, pid 7"), "{both}");
+        // The firewall of the tunnel, from its ready document.
+        for (rules, text) in [
+            (json!([]), ", inbound closed, refused 3 ("),
+            (
+                json!(["tcp:22", "icmp"]),
+                ", inbound open for tcp:22 icmp, refused 3 (",
+            ),
+        ] {
+            let mut record = record.clone();
+            record.ready = Some(json!({"allow_in": rules, "refused": 3}));
+            instances::write(at, &record).unwrap();
+            let line = instances_line(&none, &instance_state_in(at, "warp-tun"));
+            assert!(line.contains(text), "{line}");
+        }
     }
 
     /// A session whose TCP probe fails when `tcp` is false.

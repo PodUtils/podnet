@@ -61,6 +61,11 @@ pub struct Watch {
     pub udp: Mutex<Vec<(IpAddr, SocketAddr)>>,
     /// The packets of the client of each family: IPv4, IPv6.
     pub families: [AtomicUsize; 2],
+    /// The connections that came while the one before was still open.
+    pub overlaps: AtomicUsize,
+    /// The sessions of one network that sent a packet
+    /// ([`Edge::start_network`]).
+    pub first_packets: AtomicUsize,
 }
 
 impl Watch {
@@ -245,12 +250,20 @@ impl Edge {
     /// record (the static adapter) passes the same session test as the
     /// Cloudflare adapter.
     pub async fn start_open(api: ApiStandIn, routes: Vec<Route>) -> Edge {
-        Edge::start_inner(api, routes, vec![], false).await
+        Edge::start_inner(api, routes, vec![], false, None).await
+    }
+
+    /// [`Edge::start`] with one far end for all sessions: a TCP connection
+    /// lives on in the next session. The far end sends to the session that
+    /// sent its first packet last, as WARP gives a device no packet before
+    /// that.
+    pub async fn start_network(api: ApiStandIn, network: Network) -> Edge {
+        Edge::start_inner(api, vec![], vec![], true, Some(network)).await
     }
 
     /// [`Edge::start`] with the UDP routes `udp` inside.
     pub async fn start_with_udp(api: ApiStandIn, routes: Vec<Route>, udp: Vec<Route>) -> Edge {
-        Edge::start_inner(api, routes, udp, true).await
+        Edge::start_inner(api, routes, udp, true, None).await
     }
 
     async fn start_inner(
@@ -258,6 +271,7 @@ impl Edge {
         routes: Vec<Route>,
         udp: Vec<Route>,
         client_auth: bool,
+        network: Option<Network>,
     ) -> Edge {
         let provider = Arc::new(pod_tls::crypto::ring_classical());
         let shown = Arc::new(Shown {
@@ -293,15 +307,18 @@ impl Edge {
         let task = tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
                 let (acceptor, routes, seen) = (acceptor.clone(), routes.clone(), counted.clone());
-                let watch = watched.clone();
+                let (watch, network) = (watched.clone(), network.clone());
                 let Ok(tcp) = tcp.into_std() else { continue };
                 let Ok(second) = tcp.try_clone() else {
                     continue;
                 };
-                served
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(second);
+                {
+                    let mut served = served.lock().unwrap_or_else(PoisonError::into_inner);
+                    if served.last().is_some_and(is_open) {
+                        watch.overlaps.fetch_add(1, Ordering::SeqCst);
+                    }
+                    served.push(second);
+                }
                 let Ok(tcp) = tokio::net::TcpStream::from_std(tcp) else {
                     continue;
                 };
@@ -311,14 +328,14 @@ impl Edge {
                     };
                     let (to_far, from_client) = mpsc::channel(256);
                     let (to_client, from_far) = mpsc::channel(256);
-                    let far = tokio::spawn(far_end(
-                        Ends {
-                            from_client,
-                            to_client,
-                        },
-                        routes,
-                        watch,
-                    ));
+                    let ends = Ends {
+                        from_client,
+                        to_client,
+                    };
+                    let far = match network {
+                        Some(network) => tokio::spawn(network.session(ends, watch)),
+                        None => tokio::spawn(far_end(ends, routes, watch)),
+                    };
                     pod_testkit::masque::serve(tls, Far { to_far, from_far }, seen).await;
                     far.abort();
                 });
@@ -375,19 +392,88 @@ impl Edge {
     }
 }
 
+/// Whether the client did not close `tcp`, a socket that does not block.
+fn is_open(tcp: &std::net::TcpStream) -> bool {
+    match tcp.peek(&mut [0]) {
+        Ok(n) => n > 0,
+        Err(err) => err.kind() == std::io::ErrorKind::WouldBlock,
+    }
+}
+
 /// The packets of one tunnel, each way.
 struct Ends {
     from_client: mpsc::Receiver<Vec<u8>>,
     to_client: mpsc::Sender<Vec<u8>>,
 }
 
-/// The far end of one tunnel: a stack that takes each address.
-async fn far_end(ends: Ends, routes: Arc<(Vec<Route>, Vec<Route>)>, watch: Arc<Watch>) {
-    let Ends {
-        mut from_client,
-        to_client,
-    } = ends;
-    let config = StackConfig {
+/// The address of the other device of a [`Network`].
+pub const MEMBER: Ipv4Addr = Ipv4Addr::new(100, 96, 0, 7);
+
+/// The far end of each session of [`Edge::start_network`].
+#[derive(Clone)]
+pub struct Network {
+    /// The servers, on each address.
+    pub stack: Arc<NetStack>,
+    /// Another device of the team, at [`MEMBER`].
+    pub member: Arc<NetStack>,
+    device: Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>,
+}
+
+impl Network {
+    /// A network that takes each address.
+    pub fn new() -> Network {
+        let stack = Arc::new(NetStack::over_link(any_address()));
+        let member = Arc::new(NetStack::over_link(one_address(MEMBER)));
+        let device: Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>> = Arc::default();
+        for out in [stack.link_out(), member.link_out()] {
+            let to = device.clone();
+            tokio::spawn(async move {
+                loop {
+                    let packet = out.recv().await;
+                    let session = to.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    if let Some(session) = session {
+                        let _ = session.send(packet).await;
+                    }
+                }
+            });
+        }
+        Network {
+            stack,
+            member,
+            device,
+        }
+    }
+
+    async fn session(self, mut ends: Ends, watch: Arc<Watch>) {
+        let mut own = Some(ends.to_client);
+        while let Some(packet) = ends.from_client.recv().await {
+            watch.note(&packet);
+            if own.is_some() {
+                watch.first_packets.fetch_add(1, Ordering::SeqCst);
+                *self.device.lock().unwrap_or_else(PoisonError::into_inner) = own.take();
+            }
+            let to = match packet.get(16..20) == Some(&MEMBER.octets()[..]) {
+                true => &self.member,
+                false => &self.stack,
+            };
+            to.link_in().push(packet);
+        }
+    }
+}
+
+/// The settings of a stack that has the address `ip` and reaches each other
+/// one.
+pub fn one_address(ip: Ipv4Addr) -> StackConfig {
+    StackConfig {
+        local_v4: ip,
+        any_ip: false,
+        ..any_address()
+    }
+}
+
+/// The settings of a stack that takes each address.
+fn any_address() -> StackConfig {
+    StackConfig {
         subnet: Subnet {
             v4: Ipv4Addr::new(198, 18, 0, 0),
             v4_prefix: 0,
@@ -398,8 +484,16 @@ async fn far_end(ends: Ends, routes: Arc<(Vec<Route>, Vec<Route>)>, watch: Arc<W
         local_v6: Ipv6Addr::new(0xfd00, 0x66, 0, 0, 0, 0, 0, 1),
         any_ip: true,
         ..StackConfig::default()
-    };
-    let stack = NetStack::over_link(config);
+    }
+}
+
+/// The far end of one tunnel: a stack that takes each address.
+async fn far_end(ends: Ends, routes: Arc<(Vec<Route>, Vec<Route>)>, watch: Arc<Watch>) {
+    let Ends {
+        mut from_client,
+        to_client,
+    } = ends;
+    let stack = NetStack::over_link(any_address());
     let (link_in, link_out) = (stack.link_in(), stack.link_out());
     let up = tokio::spawn(async move {
         loop {
