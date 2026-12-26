@@ -48,13 +48,24 @@ pub fn private_dir(dir: &std::path::Path) -> Result<()> {
             .create(parent)
             .with_context(|| format!("making the directory {}", parent.display()))?;
     }
-    match std::fs::DirBuilder::new().mode(0o700).create(dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e).with_context(|| format!("making the directory {}", dir.display())),
-    }
-    let meta = std::fs::symlink_metadata(dir)
-        .with_context(|| format!("reading the directory {}", dir.display()))?;
+    let mut tries = 0;
+    let meta = loop {
+        match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => {
+                return Err(e).with_context(|| format!("making the directory {}", dir.display()))
+            }
+        }
+        match std::fs::symlink_metadata(dir) {
+            // The end of another pod removes the empty directory, also
+            // between these two steps (T-1005).
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && tries < 100 => tries += 1,
+            read => {
+                break read.with_context(|| format!("reading the directory {}", dir.display()))?
+            }
+        }
+    };
     // SAFETY: geteuid() has no precondition.
     let uid = unsafe { libc::geteuid() };
     if !meta.is_dir() {
@@ -641,6 +652,26 @@ mod tests {
             let err = format!("{:#}", private_dir(&foreign).unwrap_err());
             assert!(err.contains("not of this user"), "{err}");
         }
+    }
+
+    /// T-1005: another pod that ends removes the shared directory at the same
+    /// time. The start of this one makes it again.
+    #[test]
+    fn a_directory_that_another_pod_removes_is_made_again() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let base = tempfile::tempdir().unwrap();
+        let dir = base.path().join("inbound");
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let _ = std::fs::remove_dir(&dir);
+                }
+            });
+            let failed = (0..20_000).find_map(|_| private_dir(&dir).err());
+            done.store(true, Ordering::Relaxed);
+            assert!(failed.is_none(), "{:#}", failed.unwrap());
+        });
     }
 
     /// Issue 306: the default inbound directory is not one name for all

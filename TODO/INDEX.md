@@ -1006,3 +1006,4 @@ M8 Overlays, M9 Later.
 | [T-1002](services.md) | P3 | S | M6 | defect | open | link: a hop that does not answer in time is named as a hop with no stream to give |
 | [T-1003](services.md) | P3 | S | M6 | defect | open | serve: a test of the first start needs a resolver that answers within one second |
 | [T-1004](services.md) | P3 | S | M6 | defect | open | podnet route: small faults of the checks of an optional proxy, and of the dry run |
+| [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |

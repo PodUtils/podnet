@@ -10961,3 +10961,39 @@ cargo test -p podnet-serve relay::supervise
 ```sh
 cargo test --lib router::optional
 ```
+
+# T-1005: podnet pod: a pod that starts while another one ends can fail on the shared inbound directory
+
+**Source:** a run of the tests side by side, 2026-12-26.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The pods of the seccomp backend share the directory `podnet-netns-inbound`. The end of a pod removes it when it is empty.
+A pod that starts at that time prints `reading the directory ...: No such file or directory` and exits 3.
+
+## Premise
+
+- Seen one time: `a_program_that_cannot_run_exits_3_with_one_line` beside other tests of pods.
+- Read: `crates/podnet-netns/src/listen.rs` (`private_dir`) makes the directory, then reads its owner and its mode.
+
+## Approach
+
+1. Make the directory again when it went between the two steps.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib listen
+```
+
+## Done
+
+2026-12-26, this commit.
+
+- `private_dir` makes the directory again, 100 times at most.
+- Test: `a_directory_that_another_pod_removes_is_made_again`. Control: with one try only, it fails.
