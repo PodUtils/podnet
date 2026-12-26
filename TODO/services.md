@@ -9827,3 +9827,100 @@ stopped in the middle: the caller gets no answer, and the new link is lost.
 ```sh
 cargo test --test router_control
 ```
+
+# T-971: podnet route: a router stops to take new flows after some hours, because dead flows keep their places
+
+**Source:** an audit of memory that only grows, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Three kinds of flows never end: a TCP flow of a guest that vanished, or that the guest closed while the far side stays
+silent; a connection to a published port whose guest does not answer; a client of a door that left while the far side
+stays silent. Each one keeps its place. At 2048 flows of a guest, or 1024 clients of a door, each new one is refused.
+
+## Premise
+
+- Measured with loops of 700 flows, three passes: `tcp_open` 700, 1400, 2048, with no fall after 75 s. `v0.4.0-beta.29`
+  has the same code.
+- Read: `src/router/guest/tcp.rs`, `src/router/guest/publish.rs`, `crates/podnet-netns/src/door.rs`.
+
+## Approach
+
+1. Ask the other end with a keepalive, in place of a hard limit for a silent flow. A guest can stand still for 10 minutes.
+2. End the wait for a guest that does not answer a published connection, and when the client leaves.
+3. When the places are full, the flow that is silent for the longest time goes first. One log line and a counter say so.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-972: net: the TURN network opens its TCP relays one after the other, from a queue with no limit
+
+**Source:** an audit of memory that only grows, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+One worker opens the relays, and a job whose caller gave up still runs. With a server that accepts and stays silent, 4000
+abandoned dials stayed in the queue (about 1.4 KiB each), and a new dial failed after 30 s.
+
+## Premise
+
+- Measured with a stand-in server. Read: `src/networks/turn.rs`.
+
+## Approach
+
+1. Skip a job whose caller left. Give the queue a limit, and open some relays side by side.
+
+## Prove
+
+```sh
+cargo test --test turn_network
+```
+
+# T-973: podnet route: a guest that asked for 131072 different names gets SERVFAIL for each new name
+
+**Source:** a measurement of memory, 2026-12-25.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+With `dns: fake`, a name keeps its fake address for ever. A guest that runs for weeks and asks for many random names
+uses the whole pool. Then each new name gets SERVFAIL. With `state_dir`, a restart of the router does not help: the mark
+on the disk says that the addresses are given. Today the user must stop the guest and give it another `name`.
+
+## Premise
+
+- Measured: 100000 different names cost 14.8 MiB, about 155 bytes each. No address came back. The end of the pool was
+  read, not run.
+- Read: `src/router/guest/names.rs` (`Table::allot`), `crates/podnet-netns/src/fakedns.rs` (`address_for`).
+  `docs/router.md` ("The fake addresses over a restart") gives the limit. A reused address can send a flow of an
+  older name to the newer name (T-145): that is the reason for the rule of today.
+
+## Approach
+
+1. Near the end of the pool, give the address again that was idle for the longest time: no query and no flow for some
+   days, and no open flow. Choose the time with a reason; the answers of the DNS have a short TTL.
+2. The files keep the rule over a restart: the old line goes before the new name gets the address.
+3. `--status` and the metrics say how much of the pool is used. A warning comes before the end, not at the end.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::names
+```
