@@ -411,6 +411,9 @@ pub(crate) fn outcome_error(name: &str, outcome: Outcome) -> Option<anyhow::Erro
         Outcome::NeverReady { reason, .. } if reach::says_offline(&reason) => {
             Some(offline_error(name, &reason))
         }
+        Outcome::NeverReady { reason, .. } if no_place(&reason) => Some(no_place_error(
+            anyhow::anyhow!("the node {name} refused the session: {reason}"),
+        )),
         Outcome::NeverReady { code, reason } => match (reason.is_empty(), code) {
             (false, _) => unavailable(format!("the node {name} refused the session: {reason}")),
             (true, Some(code)) => unavailable(format!(
@@ -473,6 +476,21 @@ fn offline_error(name: &str, words: &str) -> anyhow::Error {
             anyhow::anyhow!(why),
         ),
     )
+}
+
+/// Whether a node ended or refused a session because it has no place for it:
+/// the words of its socket (`pod_relay::reverse::serve`), of the layer
+/// (`pod_session::budget`) and of the channel.
+fn no_place(why: &str) -> bool {
+    why == road::node::NO_ROOM
+        || (why.starts_with("the node has its ") && why.ends_with(" sessions"))
+        || (why.starts_with("this node keeps ") && why.contains("replay buffers"))
+}
+
+/// The error of a node with no place: a later try can get in.
+fn no_place_error(err: anyhow::Error) -> anyhow::Error {
+    let step = "try again when another session of the node ended (exit 75)";
+    fault(Fault::TempFail, crate::hop::with_step(step, err))
 }
 
 /// The error of an operator socket that did not open.

@@ -116,7 +116,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 
   | Code | Cause | What helps |
   | --- | --- | --- |
-  | 75 | The node is offline or does not answer, or the relay limits requests (429) | A try soon |
+  | 75 | The node is offline or does not answer, the relay limits requests (429), or the node is at its limit of sessions | A try soon |
   | 69 | The relay is away: it refuses the dial, or it does not answer | Another way, or a try later |
   | 77 | A key that one end of `--seal` does not allow | The allow list |
   | 78 | The relay refuses the token (the pair ended or was stopped), or the two ends do not agree on the layer | A new pair, or another flag |
@@ -191,7 +191,7 @@ loss of a leg. The two ends need no flag.
   minutes, and the connection to the target stays open. A session that waits
   keeps its place. A node has a place for each of the 64 sessions that a relay
   lets it carry, with a replay buffer of 4 MiB: at most 256 MiB, when each buffer
-  is full. The node refuses a session past that. A `podrelay` answers
+  is full. A session past that exits 75 at the operator. A `podrelay` answers
   with the same words for a node that is offline and for one with 64 sessions,
   so `relay connect` waits for the time of `--wait` first.
 * Each end of `relay connect` ends the session at the node too, and its place is
@@ -251,6 +251,9 @@ ssh -o ProxyCommand='podnet relay connect NAME --seal --peer NODE-FINGERPRINT' U
   than one) or `--allow FILE` before it proves its own key. The node checks
   the key of the operator against its `--allow FILE`. A file has the form of
   `link listen --allow` (one key on each line, default deny).
+* A node keeps a limited number of sealed sessions at one time. One more exits
+  75 at the operator, with the words "this node keeps as many sessions as its
+  budget allows": try again when another session ended.
 * A key that the other end does not allow exits 77 at the operator. The node
   dials the target only after it lets the operator in: a refused operator
   costs no connection to the target and no replay memory of the layer. The

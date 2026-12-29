@@ -199,10 +199,22 @@ fn cause(channel: pod_e2e::Error, layer: Result<(), CarryError>) -> CarryError {
 }
 
 /// The exit class of a failure of `pod-e2e`: 78 for a suite that does not
-/// match, 77 for a refused key, 124 for a timeout, 69 for the others. The
-/// sealed streams of the link use it too.
+/// match, 77 for a refused key, 75 for a node at its limit of sessions, 124
+/// for a timeout, 69 for the others. The sealed streams of the link use it
+/// too.
 pub fn e2e_fault(error: pod_e2e::Error) -> anyhow::Error {
     use pod_core::Class;
+    // T-967: a node at its limit of sessions refuses no key; a later try can
+    // get in.
+    let full = matches!(
+        &error,
+        pod_e2e::Error::Refused(pod_e2e::Refusal::Other(why)) if why == pod_relay::reverse::node::NO_ROOM
+    );
+    if full {
+        let step = "try again when another session of the node ended (exit 75)";
+        let full = crate::hop::with_step(step, anyhow::anyhow!("{error}"));
+        return exit::fault(Fault::TempFail, full);
+    }
     let failure: pod_core::Failure = error.into();
     let how = match failure.class {
         Class::Config => Fault::Config,
@@ -211,4 +223,26 @@ pub fn e2e_fault(error: pod_e2e::Error) -> anyhow::Error {
         _ => Fault::Unavailable,
     };
     exit::fault(how, anyhow::anyhow!("{failure}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pod_e2e::{Error, Refusal};
+
+    /// T-967: a refusal for the limit of the node is not one for the key.
+    #[test]
+    fn a_full_node_is_a_later_try_and_a_refused_key_is_not() {
+        let full = pod_relay::reverse::node::NO_ROOM;
+        for (error, code) in [
+            (Error::Refused(Refusal::Other(full.into())), 75),
+            (Error::Refused(Refusal::NotAllowed), 77),
+            (Error::Refused(Refusal::Other("another cause".into())), 77),
+        ] {
+            let words = error.to_string();
+            let err = e2e_fault(error);
+            assert_eq!(exit::code_of(&err), code, "{words}");
+            assert!(format!("{err:#}").contains(&words), "{err:#}");
+        }
+    }
 }

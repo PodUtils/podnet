@@ -36,7 +36,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use super::legs::{open_first, Farewell, Legs, LEAVES_AFTER, LEAVES_WITHIN, LEG_WAIT};
 use super::seal::{seal_on, Seal};
 use super::{
-    limits, local_handler, offline_error, outcome_error, outcome_offline,
+    limits, local_handler, no_place, no_place_error, offline_error, outcome_error, outcome_offline,
     run_node_with, FlushEach, Handler, Hangup, Pair, Published, Reach, Target,
 };
 use crate::exit::{fault, Fault};
@@ -462,8 +462,12 @@ where
             Err(fault(Fault::Config, anyhow::anyhow!(why)))
         }
         Err(e @ CarryError::Refused(_)) => {
+            let full = matches!(&e, CarryError::Refused(why) if no_place(why));
             let e = anyhow::Error::new(e).context(format!("the session to {name}"));
-            Err(fault(Fault::Unavailable, e))
+            Err(match full {
+                true => no_place_error(e),
+                false => fault(Fault::Unavailable, e),
+            })
         }
         // 77 for a key that is refused at either end, 78 for no shared
         // suite.

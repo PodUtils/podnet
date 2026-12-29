@@ -1,5 +1,6 @@
 //! The places of a node (T-962): an operator that ends gives its place back at
-//! once, whatever ends it. The operator is the binary; the node runs in the test, which reads
+//! once, whatever ends it, and a node with no place says so with its own exit
+//! code. The operator is the binary; the node runs in the test, which reads
 //! the sessions that it keeps.
 
 mod test_host;
@@ -339,6 +340,58 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
     }
     let sockets = rig.state.lock().unwrap().operator_sockets;
     assert!(sockets > 24 * 4 * 2, "the sessions moved: {sockets} legs");
+}
+
+/// A node with no place for a session exits 75 at the operator: also when the
+/// limit is the one of the node socket, and in the plain mode.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_with_no_place_is_a_later_try() {
+    test_host::need_loopback!();
+    let rig = Rig::new(false).await;
+    // The node reads the limit at its next socket.
+    rig.state.lock().unwrap().max_sessions = Some(2);
+    let sockets = rig.state.lock().unwrap().node_sockets;
+    let node = rig.state.lock().unwrap().node.take().unwrap();
+    let close = tokio_tungstenite::tungstenite::Message::Close(None);
+    node.send(close).unwrap();
+    until("the next node socket", || {
+        rig.state.lock().unwrap().node_sockets > sockets
+    })
+    .await;
+    let _first = rig.session(b"echo ", 5).await;
+    let second = rig.session(b"echo ", 5).await;
+    for more in [&["--wait", "0"][..], &[]] {
+        let out = rig.connect(more).stderr(Stdio::piped()).output().await;
+        let out = out.unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(75), "{more:?}: {said}");
+        assert!(said.contains("2 sessions"), "{more:?}: {said}");
+    }
+    drop(second);
+}
+
+/// A node has 64 places. Operators that go with no word (SIGKILL) keep them,
+/// and one more session exits 75 with the reason of the node, with and without
+/// `--seal`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_has_64_places_and_lost_operators_keep_them() {
+    test_host::need_loopback!();
+    for sealed in [false, true] {
+        let rig = Rig::new(sealed).await;
+        for _ in 0..8 {
+            let children = (0..8).map(|_| rig.session(b"echo ", 5));
+            for mut child in futures::future::join_all(children).await {
+                child.kill().await.unwrap();
+            }
+        }
+        assert_eq!((rig.kept)(), 64, "sealed {sealed}");
+        let out = rig.connect(&[]).stderr(Stdio::piped()).output().await;
+        let out = out.unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(75), "sealed {sealed}: {said}");
+        assert!(said.contains("this node keeps "), "sealed {sealed}: {said}");
+        assert!(out.stdout.is_empty());
+    }
 }
 
 /// A target that sends [`DOWN`] bytes with no question, and closes.

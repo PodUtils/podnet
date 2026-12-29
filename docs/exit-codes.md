@@ -56,8 +56,8 @@ failed. 69 is for the command that needs the service, for example
 A program that has more than one way to a host reads the code to choose the
 next step:
 
-- 75: the same command soon can work. The node is offline or does not answer, or
-  the relay limits requests (HTTP 429).
+- 75: the same command soon can work. The node is offline or does not answer,
+  the relay limits requests (HTTP 429), or the node is at its limit of sessions.
 - 69: take another way. The relay is away, a hop on the way refuses the
   connection, or the session was cut.
 - 77: look at the allow list. One end of `--seal` does not allow the key of
