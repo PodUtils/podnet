@@ -82,7 +82,7 @@ async fn echo() -> String {
     addr
 }
 
-/// A node that starts 1.5 s after the operator gets the session, with the
+/// A node that starts after the operator said that it waits gets the session, with the
 /// bytes of the input that came before, in the layer and in the plain mode.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_comes_back_soon_gets_the_session() {
@@ -113,7 +113,15 @@ async fn a_node_that_comes_back_soon_gets_the_session() {
             .unwrap();
         let mut stdin = child.stdin.take().unwrap();
         stdin.write_all(b"early bytes").await.unwrap();
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let mut stderr = child.stderr.take().unwrap();
+        let mut said = Vec::new();
+        let waits = async {
+            while !String::from_utf8_lossy(&said).contains("is offline") {
+                assert_ne!(stderr.read_buf(&mut said).await.unwrap(), 0, "its end");
+            }
+        };
+        let waits = tokio::time::timeout(LIMIT, waits).await;
+        waits.expect("the line of a node that is offline");
         let _node = host.node(&to);
         let mut got = [0u8; 11];
         let read = child.stdout.as_mut().unwrap().read_exact(&mut got);
@@ -121,9 +129,8 @@ async fn a_node_that_comes_back_soon_gets_the_session() {
         assert!(matches!(read, Ok(Ok(_))), "layered {layered}: {read:?}");
         assert_eq!(&got, b"early bytes", "layered {layered}");
         child.kill().await.unwrap();
-        let mut said = String::new();
-        let mut stderr = child.stderr.take().unwrap();
-        stderr.read_to_string(&mut said).await.unwrap();
+        stderr.read_to_end(&mut said).await.unwrap();
+        let said = String::from_utf8_lossy(&said);
         assert_eq!(said.matches("is offline").count(), 1, "{said}");
     }
 }
