@@ -96,9 +96,24 @@ pub struct GuestLife {
     attached: tokio::sync::watch::Sender<bool>,
     /// The router writes its ready file again on each change.
     changed: OnceLock<Arc<tokio::sync::Notify>>,
-    /// Each task that holds a published listener holds a copy: the
-    /// listeners are closed when only this one is left.
+    /// Each published listener that is open has a copy ([`Held`]): they are
+    /// closed when only this one is left.
     tasks: Arc<()>,
+}
+
+/// A published listener of a task. The task can end on another thread, so the
+/// token goes after the listener is closed: the fields drop in their order.
+pub(super) struct Held<S> {
+    socket: S,
+    _token: Arc<()>,
+}
+
+impl<S> std::ops::Deref for Held<S> {
+    type Target = S;
+
+    fn deref(&self) -> &S {
+        &self.socket
+    }
 }
 
 impl Default for GuestLife {
@@ -126,9 +141,12 @@ fn now_ms() -> u64 {
 }
 
 impl GuestLife {
-    /// A copy of the token of the tasks that hold a published listener.
-    pub fn token(&self) -> Arc<()> {
-        self.tasks.clone()
+    /// `socket` with the token that [`GuestLife::quiet`] waits for.
+    pub(super) fn held<S>(&self, socket: S) -> Held<S> {
+        Held {
+            socket,
+            _token: self.tasks.clone(),
+        }
     }
 
     /// Wait until no task holds a published listener, at most until
@@ -246,5 +264,43 @@ impl GuestLife {
             ("last_peer_change", peer.last_ms.into()),
             ("publish_listeners", listeners.into()),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A listener that notes at its close how many tokens there are.
+    struct Listener(Arc<()>, std::sync::mpsc::Sender<usize>);
+
+    impl Drop for Listener {
+        fn drop(&mut self) {
+            // This one, the one of the guest and the one of the listener.
+            let _ = self.1.send(Arc::strong_count(&self.0));
+        }
+    }
+
+    /// A task that is aborted closes its listener before its token goes, before
+    /// its first step too: [`GuestLife::quiet`] never says that an open listener is
+    /// closed.
+    #[tokio::test]
+    async fn a_listener_closes_before_its_token_goes() {
+        for steps in [0, 1] {
+            let life = GuestLife::default();
+            let (says, said) = std::sync::mpsc::channel();
+            let listener = life.held(Listener(life.tasks.clone(), says));
+            let task = tokio::spawn(async move {
+                std::future::pending::<()>().await;
+                drop(listener);
+            });
+            for _ in 0..steps {
+                tokio::task::yield_now().await;
+            }
+            task.abort();
+            let _ = task.await;
+            assert_eq!(said.recv().unwrap(), 3, "{steps} steps");
+            assert_eq!(Arc::strong_count(&life.tasks), 1);
+        }
     }
 }

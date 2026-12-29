@@ -15,11 +15,7 @@ use crate::router::control::registry;
 use crate::router::parse;
 
 fn free_udp() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
 }
 
 /// A file with a TCP door and its DNS door at `dns`, and a guest wire

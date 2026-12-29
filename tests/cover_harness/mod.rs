@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use pod_cover::Switch;
 use podnet::cover::{self, Config, Cover};
@@ -356,8 +356,12 @@ pub async fn measure_cover(fixture: &Fixture, ca: &Ca) -> Measured {
     for _ in 0..MEASURED_RUNS {
         let tee = tee(addr).await;
         let mut tls = connect(tee.addr, ca).await;
-        // Drop the handshake records: the measurement is of the responses.
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        // Drop the handshake records: the measurement is of the responses. The
+        // last of them (the session tickets) come before the first response.
+        tls.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .await
+            .unwrap();
+        let _ = response(&mut tls).await;
         tee.s2c.lock().unwrap().clear();
         for path in ["/", "/robots.txt", "/missing"] {
             let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n");

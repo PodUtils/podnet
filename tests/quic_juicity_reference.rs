@@ -53,8 +53,7 @@ fn reference(var: &str, what: &str) -> Option<PathBuf> {
 
 /// A free local port of the loopback: a bound socket that is then closed.
 fn free_port() -> u16 {
-    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-    socket.local_addr().unwrap().port()
+    crate::test_host::own_port()
 }
 
 /// The certificate and the key of the server, as PEM files.

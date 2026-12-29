@@ -32,8 +32,7 @@ fn key(dir: &Path) -> podnet::identity::Identity {
 
 /// A UDP port of the loopback that nothing holds now.
 fn free_port() -> u16 {
-    let socket = UdpSocket::bind("127.0.0.1:0").expect("a socket");
-    socket.local_addr().expect("an address").port()
+    crate::test_host::own_port()
 }
 
 #[test]

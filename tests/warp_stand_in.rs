@@ -341,11 +341,7 @@ mod through_the_edge {
     const ECHO_TCP: u16 = 9007;
 
     pub(super) fn free_port() -> u16 {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
+        crate::test_host::own_port()
     }
 
     /// The port after `127.0.0.1:` in the first line of stdout of `child`

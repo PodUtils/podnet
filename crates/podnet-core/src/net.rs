@@ -717,39 +717,6 @@ mod tests {
         }
     }
 
-    /// T-534: a forked child keeps a copy of the listener of its parent
-    /// until its exec. A socket that its server closed is stale, also while
-    /// such a child holds it for a short time: the claim takes it. A socket
-    /// that its server keeps answers each probe: exit 69.
-    #[test]
-    fn a_socket_that_a_forked_child_holds_until_its_exec_is_stale() {
-        use std::os::unix::process::CommandExt as _;
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("held.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        // spawn() returns after the exec of the child: spawn on a thread.
-        let child = std::thread::spawn(|| {
-            let mut command = std::process::Command::new("true");
-            // SAFETY: the closure only sleeps (nanosleep) between the fork
-            // and the exec; it takes no lock and allocates nothing.
-            unsafe {
-                command.pre_exec(|| {
-                    std::thread::sleep(std::time::Duration::from_millis(40));
-                    Ok(())
-                });
-            }
-            command.status()
-        });
-        std::thread::sleep(std::time::Duration::from_millis(15));
-        drop(listener);
-        let claim = claim_socket_path(&path, false);
-        assert!(child.join().unwrap().unwrap().success());
-        assert!(claim.is_ok(), "{:#}", claim.unwrap_err());
-        assert!(!path.exists());
-        let _live = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        assert!(socket_answers(&path));
-    }
-
     #[tokio::test]
     async fn a_second_bind_on_one_port_exits_69() {
         pod_testkit::need_loopback!();

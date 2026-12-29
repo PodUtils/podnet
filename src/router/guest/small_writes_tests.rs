@@ -55,9 +55,7 @@ fn syn_ack(port: u16, seq: u32) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_small_write_does_not_wait_for_the_ack_of_the_first() {
     crate::test_host::need_loopback!();
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
+    let port = crate::test_host::own_port();
     let config = parse(&format!(
         "networks:\n  a: direct\nguests:\n  - wire: unix:/held\n    net: 192.168.127.0/24\n    via: a\n    publish:\n      - 127.0.0.1:{port}=192.168.127.2:22\n"
     ))

@@ -18,11 +18,7 @@ use super::{publish_tcp, wire};
 /// A bench whose guest has the published port 22 of `ip`, and its port on the
 /// host.
 pub(super) fn published(ip: &str, limits: Option<Limits>) -> (Bench, u16) {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = crate::test_host::own_port();
     let keys = format!("    publish:\n      - 127.0.0.1:{port}={ip}:22\n");
     (Bench::new(&keys, limits), port)
 }
@@ -280,6 +276,26 @@ async fn a_download_that_the_client_left_ends_at_once() {
     }
 }
 
+/// The bytes of `client` and its end that the router did not read: the kernel
+/// drops them at a reset of the client.
+fn unread(client: &TcpStream) -> u64 {
+    let hex = |addr: std::net::SocketAddr| match addr.ip() {
+        std::net::IpAddr::V4(ip) => {
+            let ip = u32::from_ne_bytes(ip.octets());
+            format!("{ip:08X}:{:04X}", addr.port())
+        }
+        std::net::IpAddr::V6(_) => unreachable!("an IPv4 client"),
+    };
+    let own = [client.peer_addr(), client.local_addr()].map(|a| hex(a.unwrap()));
+    let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
+    let row = table
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .find(|row| row.get(1..3).is_some_and(|ends| ends == own))
+        .expect("the socket of the router");
+    u64::from_str_radix(row[4].split(':').nth(1).unwrap(), 16).unwrap()
+}
+
 /// A guest that is gone with bytes of a client that is gone on their way: the
 /// flow ends at the limit.
 #[tokio::test]
@@ -299,7 +315,12 @@ async fn a_lost_guest_frees_the_flow_of_a_client_that_is_gone() {
         .await
         .unwrap();
     client.shutdown().await.unwrap();
-    ms(200).await;
+    within(20, "the router to read the upload", async {
+        while unread(&client) != 0 {
+            ms(5).await;
+        }
+    })
+    .await;
     reset(client);
     ms(1500).await;
     assert_eq!(counts(&bench), (0, 1), "the guest is there");

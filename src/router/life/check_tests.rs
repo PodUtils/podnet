@@ -4,11 +4,7 @@ use super::*;
 use crate::router::parse;
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
 }
 
 fn file(dir: &Path, wire: &str, publish: &[String]) -> Config {

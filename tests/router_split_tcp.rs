@@ -153,11 +153,7 @@ impl Dial for Counter {
 
 /// A free TCP port of the loopback.
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
 }
 
 /// A target that reads [`REQUEST`] bytes and answers [`RESPONSE`] bytes.

@@ -11649,7 +11649,7 @@ cargo test --lib router::guest
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11678,6 +11678,39 @@ These tests depend on the time of the host. Each one passes alone:
 ```sh
 cargo test --workspace
 ```
+
+## Correction
+
+2026-12-29. `router::life::e21_tests::ready_waits_for_each_bind_and_each_pump` failed too (`the published port is free`, address in use).
+Its cause is not another test that takes the port, but the program (below).
+
+## Done
+
+2026-12-29, this commit. "Before" and "after" are runs with the same load, on a machine with 5 CPUs.
+
+- A failed start and a stop of `podnet route` could return before a published listener was closed: the task gave its token back
+  before it closed the listener. `Held` in `src/router/guest/life.rs` closes the listener (TCP and UDP) first. Before: 1 of 400 runs
+  of the test failed, and 20 of 20 with a listener that closes 20 ms late. After: 0 of 400 and 0 of 20. Test:
+  `a_listener_closes_before_its_token_goes`.
+- `tests/test_host/mod.rs`: `own_port` gives a port that no other test gets. The tests that gave the port of a bind to port 0 to a
+  router or to a child take it from there. Test: `a_port_of_a_test_has_one_owner`.
+- `router_rules_pick_the_network`: a flow waits 20 ms for the look at the rules file, and then takes the rules in force. This is the
+  rule of the program (`docs/router.md`), so the test was wrong. Control: with a look of 30 ms, 20 of 20 runs failed; with the same look
+  and a wait of 2 s, 0 of 20. With 60 busy programs: before 15 of 200, with a wait of 2 s 0 of 200, after 0 of 200. A new test,
+  `a_flow_starts_a_look`, holds that a flow starts the look.
+- `a_rules_file_with_the_same_time_is_read_again` had the same fault (1 of 200 with 60 busy programs). It waits for the state now.
+- `a_far_side_with_no_client_ends_at_its_limit` and `a_closed_client_frees_its_place_and_a_half_closed_one_stays` shut the socket down
+  before they close it, which counts for each copy. `a_socket_that_a_process_has_is_in_use` tries the claim again. In
+  `a_socket_that_a_forked_child_holds_until_its_exec_is_stale`, the child says when it holds the copy. With children that need
+  300 ms for their `exec`: before 2 of 20 (`podnet-netns`) and 12 of 20 (`podnet-core`), after 0 of 20 each. Control of the last test: it
+  fails when the claim probes one time only.
+- `a_lost_guest_frees_the_flow_of_a_client_that_is_gone` waits until the router read the upload. With 200 busy programs: before 10 of
+  60, after 0 of 60.
+- `the_script_reproduces_the_cover_that_was_measured`: the records of the handshake could come after the 20 ms that the test gave
+  them. It reads one response first, and a busy host gets more rounds for the time between the records. With 20 busy programs: before
+  5 of 100, after 0 of 100.
+- `e2e` has no limit of 900 s in this repository. It carries 1 GiB in a debug build: 493 s with two
+  other test programs beside it, and the limit of the test is 1,800 s.
 
 # T-1015: podnet route: the wire tests of a late reset pass also without the repair of T-1010
 

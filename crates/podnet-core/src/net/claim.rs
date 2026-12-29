@@ -200,12 +200,65 @@ mod tests {
             assert!(path.exists(), "{name}: the live socket stays");
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
             drop(held);
-            claim_socket_path(&path, false).expect(name);
+            // A child of another test can hold a copy of the socket until its
+            // exec, on a busy host for longer than the probes last.
+            let end = std::time::Instant::now() + Duration::from_secs(60);
+            while let Err(e) = claim_socket_path(&path, false) {
+                assert!(std::time::Instant::now() < end, "{name}: {e:#}");
+            }
             assert!(!path.exists(), "{name}: the stale socket goes");
             let _held = bound(kind, &path);
             claim_socket_path(&path, true).expect(name);
         }
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// T-534: a forked child keeps a copy of the listener of its parent
+    /// until its exec. A socket that its server closed is stale, also while
+    /// such a child holds it for a short time: the claim takes it. A socket
+    /// that its server keeps answers each probe: exit 69.
+    ///
+    /// The child says when it holds the copy, so the first probe finds it. On a
+    /// busy host its exec can come after the last probe: then the next child shows
+    /// it.
+    #[test]
+    fn a_socket_that_a_forked_child_holds_until_its_exec_is_stale() {
+        use std::io::{Read as _, Write as _};
+        use std::os::unix::process::CommandExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("held.sock");
+        let mut claim = Ok(());
+        for _ in 0..20 {
+            let _ = std::fs::remove_file(&path);
+            let listener = UnixListener::bind(&path).unwrap();
+            let (mut holds, says) = std::io::pipe().unwrap();
+            // spawn() returns after the exec of the child: spawn on a thread.
+            let child = std::thread::spawn(move || {
+                let mut command = std::process::Command::new("true");
+                // SAFETY: the closure only writes to a pipe and sleeps
+                // (nanosleep) between the fork and the exec; it takes no lock and
+                // allocates nothing.
+                unsafe {
+                    command.pre_exec(move || {
+                        (&says).write_all(&[1])?;
+                        std::thread::sleep(Duration::from_millis(40));
+                        Ok(())
+                    });
+                }
+                command.status()
+            });
+            holds.read_exact(&mut [0]).unwrap();
+            drop(listener);
+            claim = claim_socket_path(&path, false);
+            assert!(child.join().unwrap().unwrap().success());
+            if claim.is_ok() {
+                break;
+            }
+        }
+        assert!(claim.is_ok(), "{:#}", claim.unwrap_err());
+        assert!(!path.exists());
+        let _live = UnixListener::bind(&path).unwrap();
+        assert!(super::super::socket_answers(&path));
     }
 
     /// Two starts on one stale file: the second one does not remove the

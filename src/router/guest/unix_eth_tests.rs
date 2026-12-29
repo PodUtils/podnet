@@ -139,11 +139,7 @@ fn unix_eth_answers_arp_and_opens_a_published_port() {
     crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("net.sock");
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = crate::test_host::own_port();
     let extra = format!("    publish:\n      - 127.0.0.1:{port}=192.168.127.2:22\n");
     let config = parse(&file(&format!("unix-eth:{}", sock.display()), &extra)).unwrap();
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -282,11 +278,7 @@ fn unix_eth_holds_the_first_syn_until_the_guest_answers_arp() {
     crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("net.sock");
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = crate::test_host::own_port();
     let extra = format!("    publish:\n      - 127.0.0.1:{port}=192.168.127.2:22\n");
     let config = parse(&file(&format!("unix-eth:{}", sock.display()), &extra)).unwrap();
     let rt = tokio::runtime::Builder::new_multi_thread()

@@ -53,11 +53,7 @@ fn password_file(dir: &tempfile::TempDir, password: &str) -> String {
 }
 
 fn free_udp_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

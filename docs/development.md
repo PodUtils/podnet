@@ -468,6 +468,9 @@ pod row must fail.
   after `mod test_host;`). A test that resolves `localhost` starts with
   `need_localhost!()`. The probe is `tests/test_host/mod.rs`. On such a
   host the test prints `skipping, REASON` and returns.
+* **A port of its own.** A test that gives a port to a router or to a child
+  takes it from `test_host::own_port()`: no other test gets that port. The port
+  of a bind to port 0 is free again after the bind.
 * **The restricted-host check.** `sh scripts/restricted-host.sh` runs
   `cargo test --workspace` with `bind()` of `AF_INET` and `AF_INET6`
   refused (EACCES) in each test binary (`scripts/deny-bind.c`). The CI job

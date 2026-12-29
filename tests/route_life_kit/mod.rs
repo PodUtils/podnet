@@ -10,11 +10,7 @@ use serde_json::Value;
 pub const BIN: &str = env!("CARGO_BIN_EXE_podnet");
 
 pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
 }
 
 /// The ToolKit file `name` with its paths in `dir` and the published port

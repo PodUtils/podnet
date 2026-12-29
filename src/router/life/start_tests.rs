@@ -12,11 +12,30 @@ use crate::router::control::{registry, Connector};
 use crate::router::parse;
 
 pub(super) fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    crate::test_host::own_port()
+}
+
+/// Each port of the tests has one owner, also with other threads, and a bind to
+/// port 0 gives none of them.
+#[test]
+fn a_port_of_a_test_has_one_owner() {
+    crate::test_host::need_loopback!();
+    let took = |_| std::thread::spawn(|| (0..50).map(|_| free_port()).collect::<Vec<_>>());
+    let threads: Vec<_> = (0..4).map(took).collect();
+    let mut ports: Vec<u16> = threads
+        .into_iter()
+        .flat_map(|t| t.join().unwrap())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    assert_eq!(ports.len(), 200);
+    let others: Vec<_> = (0..200)
+        .map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap())
+        .collect();
+    for other in &others {
+        let port = other.local_addr().unwrap().port();
+        assert!(ports.binary_search(&port).is_err(), "{port}");
+    }
 }
 
 /// A file with a `unix-eth:` wire, a control socket, a state directory and

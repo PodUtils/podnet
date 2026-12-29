@@ -163,8 +163,8 @@ impl Stamp {
 
 /// The time between two looks at a rules file.
 pub const LOOK: Duration = Duration::from_millis(250);
-/// The longest time that a flow waits for a look. A disk that stands still
-/// costs it one time: the next flows do not wait for a look that runs.
+/// The longest time that a flow waits for a look. A disk that stands still, or a
+/// busy host, costs it one time: the next flows do not wait for a look that runs.
 pub const LOOK_LIMIT: Duration = Duration::from_millis(20);
 
 /// Looks at a file on a thread of their own, for a flow, and with no flow
@@ -299,7 +299,8 @@ impl RulesFile {
         self.source.now().fault.clone()
     }
 
-    /// The rules now. A change of the file counts after [`LOOK`] at most.
+    /// The rules now. A change of the file counts after [`LOOK`], and the time of
+    /// the look: a flow that waited for [`LOOK_LIMIT`] takes the rules in force.
     pub fn rules(&self) -> Arc<Rules> {
         self.looks.flow();
         self.source.now().rules.clone()

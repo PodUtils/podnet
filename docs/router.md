@@ -498,7 +498,7 @@ start, and none costs the guest its network:
 * A file that appears or changes counts with no restart, less than one second after its last change. podnet waits
   until the file stood still for 0.5 s, because a writer can empty a file before it writes it. A look at the file (one
   `stat`) comes with a flow or a status, at most one time in each 0.25 s, and each 3 s with no flow. A thread of its own looks at the file: when
-  the disk stands still, one flow waits 20 ms, and the flows go on with the rules in force. This is the same for `rules`.
+  the disk stands still or the host is busy, one flow waits 20 ms, and the flows go on with the rules in force until the look ends. This is the same for `rules`.
 * A file that is deleted is a missing file: its last good rules stay. An editor that replaces the file opens nothing in
   between. To remove the rules, leave only a comment in the file. A file of 0 bytes does not remove them, because a
   full disk leaves such a file.

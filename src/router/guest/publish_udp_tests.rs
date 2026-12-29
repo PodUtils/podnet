@@ -10,21 +10,12 @@ use super::kit::Fake;
 use super::unix_eth_tests::{recv, send};
 use super::wire;
 use crate::router::{parse, Router};
+use crate::test_host::own_port;
 
 const GATEWAY: Ipv4Addr = Ipv4Addr::new(192, 168, 127, 1);
 const GUEST: Ipv4Addr = Ipv4Addr::new(192, 168, 127, 2);
 const GUEST_MAC: [u8; 6] = [0x5a, 0x94, 0xef, 0xe4, 0x0c, 0xee];
 const SERVICE: u16 = 41641;
-
-/// Two free UDP ports of the loopback (both bound at once: they differ).
-fn free_udp_ports() -> (u16, u16) {
-    let one = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let two = UdpSocket::bind("127.0.0.1:0").unwrap();
-    (
-        one.local_addr().unwrap().port(),
-        two.local_addr().unwrap().port(),
-    )
-}
 
 /// An Ethernet frame of the guest to `router_mac`: IPv4 and UDP from the
 /// guest at `sport` to the gateway at `dport`.
@@ -80,7 +71,7 @@ fn published_udp_answers_come_back_from_the_listener_of_the_client() {
     crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
     let sock = dir.path().join("net.sock");
-    let (one, two) = free_udp_ports();
+    let (one, two) = (own_port(), own_port());
     let extra = format!(
         "    publish:\n      - udp:127.0.0.1:{one}=192.168.127.2:{SERVICE}\n      - udp:127.0.0.1:{two}=192.168.127.2:{SERVICE}\n      - 127.0.0.1:{one}=192.168.127.2:22\n"
     );

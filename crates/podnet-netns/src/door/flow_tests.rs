@@ -67,12 +67,13 @@ async fn open<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S) -> S {
     stream
 }
 
-/// The end of `clients`. Another test of this process can start a child at this
-/// moment: the child has a copy of each socket until its `exec`, and the socket
-/// is not closed until then. The paused clock does not wait for that.
-fn close<T>(clients: T) {
-    drop(clients);
-    std::thread::sleep(Duration::from_millis(100));
+/// The end of `client`. Another test of this process can start a child at this
+/// moment: the child has a copy of each socket until its `exec`, and the paused
+/// clock does not wait for that. The shutdown of both sides counts for each copy,
+/// and the door sees the same as after a close.
+fn close(client: UnixStream) {
+    let client = client.into_std().unwrap();
+    client.shutdown(std::net::Shutdown::Both).unwrap();
 }
 
 async fn secs(n: u64) {

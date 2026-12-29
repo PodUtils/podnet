@@ -329,14 +329,13 @@ impl Pump {
             let entry = one.entry;
             let mut attached = self.guest.life.attached();
             let mut session = self.publish.session.subscribe();
-            let token = self.guest.life.token();
             match one.socket {
                 super::life::Socket::Tcp(listener) => {
                     listener.set_nonblocking(true)?;
                     let listener = tokio::net::TcpListener::from_std(listener)?;
+                    let listener = self.guest.life.held(listener);
                     let tx = self.publish.tx.clone();
                     let task = tokio::spawn(async move {
-                        let _token = token;
                         loop {
                             // With no peer, a connection waits in the
                             // listen queue of the kernel.
@@ -369,6 +368,7 @@ impl Pump {
                 super::life::Socket::Udp(socket) => {
                     socket.set_nonblocking(true)?;
                     let socket = Arc::new(tokio::net::UdpSocket::from_std(socket)?);
+                    let socket = self.guest.life.held(socket);
                     let tx = self.publish.udp_tx.clone();
                     let (queued, drops) = (
                         self.publish.udp_queued.clone(),
@@ -376,7 +376,6 @@ impl Pump {
                     );
                     let stats = self.guest.stats.clone();
                     let task = tokio::spawn(async move {
-                        let _token = token;
                         let mut buf = vec![0u8; 65536];
                         let mut on = *attached.borrow_and_update();
                         let drain = |buf: &mut [u8]| {
@@ -430,7 +429,7 @@ impl Pump {
                                         continue;
                                     };
                                     let pkt = UdpPacket {
-                                        host: socket.clone(),
+                                        host: Arc::clone(&socket),
                                         listen: entry.listen,
                                         client,
                                         to: entry.to,
@@ -599,13 +598,13 @@ impl Pump {
             tuple,
             flows: flows.clone(),
             tuples: self.publish.tuples.clone(),
-            _token: self.guest.life.token(),
         };
         // The lock holds until the flow is in the map: a task that ends at
         // once removes it after, not before.
         let mut map = flows.lock().unwrap_or_else(|e| e.into_inner());
+        let host = self.guest.life.held(pkt.host);
         let task = tokio::spawn(udp_mapping(
-            stack_sock, rx, pkt.host, pkt.client, pkt.to, drops, cleanup,
+            stack_sock, rx, host, pkt.client, pkt.to, drops, cleanup,
         ));
         map.insert(
             key,
@@ -660,8 +659,6 @@ struct UdpCleanup {
     tuple: Tuple,
     flows: Arc<Mutex<HashMap<UdpKey, UdpFlow>>>,
     tuples: Arc<Mutex<HashSet<Tuple>>>,
-    /// The mapping holds the published listener ([`super::life::GuestLife::token`]).
-    _token: Arc<()>,
 }
 
 impl Drop for UdpCleanup {
@@ -689,7 +686,7 @@ impl Drop for UdpCleanup {
 async fn udp_mapping(
     mut stack_sock: pod_netstack::UdpSocket,
     mut rx: mpsc::Receiver<Queued>,
-    host: Arc<tokio::net::UdpSocket>,
+    host: super::life::Held<Arc<tokio::net::UdpSocket>>,
     client: SocketAddr,
     to: SocketAddrV4,
     drops: Arc<UdpDrops>,

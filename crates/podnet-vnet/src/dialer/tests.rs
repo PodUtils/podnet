@@ -368,6 +368,7 @@ async fn router_rules_pick_the_network() {
 
     use crate::routes::RulesFile;
 
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
     let dir = tempfile::tempdir().unwrap();
     let (pw, pr, pd) = (
         dir.path().join("warp.sock"),
@@ -425,30 +426,40 @@ async fn router_rules_pick_the_network() {
         .expect_err("reject");
     assert_eq!(err.class, Class::Policy);
 
-    // A change of the file: the next flow reads it.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(&file, "domain:.corp.test=warp\n").unwrap();
-    let mut conn = rules
-        .dial(&Target::new("new.corp.test", 443), soon())
-        .await
-        .unwrap();
-    ping(&mut conn).await;
-    assert!(seen_w
-        .lock()
-        .unwrap()
-        .contains(&"new.corp.test:443".to_string()));
+    // A change of the file counts soon after it: a busy host can give the look
+    // less than its time, and a flow then takes the rules in force.
+    let put = |text: &str| {
+        let new = dir.path().join("new");
+        std::fs::write(&new, text).unwrap();
+        std::fs::rename(&new, &file).unwrap();
+    };
+    let took = |host: &str| {
+        let host = format!("{host}:443");
+        seen_w.lock().unwrap().contains(&host)
+    };
+    let start = std::time::Instant::now();
+    put("domain:.corp.test=warp\n");
+    while !took("new.corp.test") {
+        assert!(start.elapsed() < WAIT, "the rules did not change");
+        let mut conn = rules
+            .dial(&Target::new("new.corp.test", 443), soon())
+            .await
+            .unwrap();
+        ping(&mut conn).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
     // A broken file keeps the last rules.
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(&file, "domain:.corp.test=nowhere\n").unwrap();
+    let start = std::time::Instant::now();
+    put("domain:.corp.test=nowhere\n");
+    while rules.fault().is_none() {
+        assert!(start.elapsed() < WAIT, "no fault");
+    }
     let mut conn = rules
         .dial(&Target::new("again.corp.test", 443), soon())
         .await
         .unwrap();
     ping(&mut conn).await;
-    assert!(seen_w
-        .lock()
-        .unwrap()
-        .contains(&"again.corp.test:443".to_string()));
+    assert!(took("again.corp.test"));
     // A rule to an unknown way is an error at the start.
     let bad = dir.path().join("bad");
     std::fs::write(&bad, "domain:.x.test=nowhere\n").unwrap();
@@ -514,26 +525,38 @@ fn a_rules_file_with_the_same_time_is_read_again() {
         let file = std::fs::File::options().write(true).open(path).unwrap();
         file.set_modified(time).unwrap();
     };
+    // A look can take longer than `RulesFile::fault` waits for it.
+    let until = |what: &str, is: &dyn Fn() -> bool| {
+        let start = std::time::Instant::now();
+        while !is() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(60),
+                "{what}"
+            );
+        }
+    };
+    let says = |text: &str| rules.fault().is_some_and(|f| f.contains(text));
+    let good = || rules.fault().is_none() && has("c.test");
     assert!(has("a.test"));
     write(&path, "domain:b.test=warp\n");
-    assert!(has("b.test") && !has("a.test"), "in place");
+    until("in place", &|| has("b.test") && !has("a.test"));
     let new = dir.path().join("new");
     write(&new, "domain:c.test=warp\n");
     std::fs::rename(&new, &path).unwrap();
-    assert!(has("c.test") && !has("b.test"), "replaced");
-    assert_eq!(rules.fault(), None);
-    write(&path, "domain:d.test=none\n");
+    until("replaced", &|| good() && !has("b.test"));
+    write(&new, "domain:d.test=none\n");
+    std::fs::rename(&new, &path).unwrap();
+    until("a bad file", &|| says("line 1"));
     assert!(has("c.test") && !has("d.test"), "a bad file");
-    assert!(rules.fault().unwrap().starts_with("line 1"));
     // A file that is gone keeps the rules, and it is a fault until it is back.
     write(&path, "domain:c.test=warp\n");
-    assert_eq!(rules.fault(), None);
+    until("a good file", &good);
     let aside = dir.path().join("aside");
     std::fs::rename(&path, &aside).unwrap();
+    until("gone", &|| says("not there"));
     assert!(has("c.test"), "gone");
-    assert!(rules.fault().unwrap().contains("not there"));
     std::fs::rename(&aside, &path).unwrap();
-    assert!(has("c.test") && rules.fault().is_none(), "back");
+    until("back", &good);
 }
 
 /// A byte order mark is good at the start of a file only: it is no part of the
@@ -559,6 +582,21 @@ fn a_byte_order_mark_is_good_at_the_start_only() {
             (got, want) => panic!("{text:?}: {got:?}, not {want:?}"),
         }
     }
+}
+
+/// A flow starts a look: with no [`crate::routes::Looks::begin`], nothing else
+/// does.
+#[test]
+fn a_flow_starts_a_look() {
+    let (seen, got) = std::sync::mpsc::channel();
+    let looks = crate::routes::Looks::new(move |()| {
+        let _ = seen.send(());
+    });
+    std::thread::sleep(crate::routes::LOOK);
+    assert!(got.try_recv().is_err());
+    looks.flow();
+    let limit = std::time::Duration::from_secs(60);
+    assert!(got.recv_timeout(limit).is_ok());
 }
 
 /// The looks go on with no flow and no question.

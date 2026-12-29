@@ -48,6 +48,36 @@ pub(crate) fn write_private(
         .write_all(text.as_ref())
 }
 
+/// The ports of [`own_port`]: a bind to port 0 and a connect take theirs from
+/// 32768 on.
+const OWN_PORTS: std::ops::Range<u16> = 10_000..20_000;
+
+/// A port of 127.0.0.1 for TCP and UDP that no other test gets while this
+/// process runs. A port of a bind to port 0 is free again after the bind: a test
+/// beside this one can get it before its owner binds it. The claim of a port is
+/// an abstract unix socket, so it is good for each test program of this user, and
+/// the port itself stays free.
+pub(crate) fn own_port() -> u16 {
+    use std::os::linux::net::SocketAddrExt as _;
+    use std::os::unix::net::{SocketAddr as UnixAddr, UnixDatagram};
+    static CLAIMS: std::sync::Mutex<Vec<UnixDatagram>> = std::sync::Mutex::new(Vec::new());
+    let mut claims = CLAIMS.lock().unwrap_or_else(|e| e.into_inner());
+    let first = std::process::id() as usize * 61 + claims.len();
+    for n in 0..OWN_PORTS.len() {
+        let port = OWN_PORTS.start + ((first + n) % OWN_PORTS.len()) as u16;
+        let name = UnixAddr::from_abstract_name(format!("podnet-test-port-{port}")).unwrap();
+        let Ok(claim) = UnixDatagram::bind_addr(&name) else {
+            continue;
+        };
+        let at = ("127.0.0.1", port);
+        if TcpListener::bind(at).is_ok() && UdpSocket::bind(at).is_ok() {
+            claims.push(claim);
+            return port;
+        }
+    }
+    panic!("each port of {OWN_PORTS:?} is in use");
+}
+
 /// `Err(reason)` when TCP or UDP on 127.0.0.1 does not work: a bind is
 /// refused, or a connect or a datagram does not arrive (no loopback).
 pub(crate) fn loopback() -> Result<(), String> {
