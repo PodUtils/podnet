@@ -1047,3 +1047,4 @@ M8 Overlays, M9 Later.
 | [T-1043](services.md) | P1 | S | M5 | defect | done | relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other |
 | [T-1044](services.md) | P2 | S | M6 | defect | done | podnet route: a rules file that a writer has emptied gives no rule until the next look |
 | [T-1045](services.md) | P3 | S | M7 | defect | open | The test of an optional process network fails at times on a busy host |
+| [T-1046](services.md) | P2 | S | M6 | defect | open | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |

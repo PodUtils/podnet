@@ -12934,3 +12934,36 @@ cargo test --lib router::rules_layers
 ```sh
 cargo test --test route_life_more
 ```
+
+# T-1046: A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too
+
+**Source:** the work on T-1044, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `PROGRAM > rules` empties the file at once. When the program needs more than 0.5 s, the empty file counts, and each `reject`
+   of the `rules` file is gone until the program has written it.
+2. `--rules-file` of `podnet warp proxy` and `podnet warp up` has the fault of T-1044: a look takes the file as it is.
+3. At a start or at `--add-*`, an empty `rules` file gives no rules until the first look that finds some.
+
+## Premise
+
+- Read: `user_rules` refuses a file of 0 bytes for good, and a file with only a comment removes the rules. `watch` in
+  `src/warp/rules.rs` looks each 2 s. Not run.
+
+## Approach
+
+1. Let `rules` refuse a file of 0 bytes, as `user_rules` does. This is a change for a user who clears the rules with an empty
+   file: name it in the notes.
+2. Use the wait of `podnet_vnet::routes` in `src/warp/rules.rs`.
+
+## Prove
+
+```sh
+cargo test -p podnet-vnet --lib routes
+```
