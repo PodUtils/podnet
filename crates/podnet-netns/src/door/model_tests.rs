@@ -261,13 +261,14 @@ async fn flow(seed: u64) -> Result<(), String> {
     let down = Road {
         resets: client_kind == "tcp",
         loses: matches!(fails, Some((Part::Read, ..))) && fault != Fault::Nothing,
+        talks: false,
         fault: told,
         owner,
     };
     let up = Road {
         resets: way == Way::Direct,
-        // A door drops a target that sends without an end to a client that is gone.
-        loses: seen[0].left.is_some() && seen[1].sent > tail::ANSWER_MOST,
+        loses: false,
+        talks: Road::talks_to(&seen[1], &seen[0], tail::ANSWER_MOST),
         fault: match fault {
             Fault::Nothing => Fault::Nothing,
             _ => Fault::Silent,
@@ -315,7 +316,7 @@ async fn each_order_of_events_of_a_door_keeps_the_rule() {
     let metrics = tokio::runtime::Handle::current().metrics();
     let tasks = metrics.num_alive_tasks();
     let (mut flows, mut faults) = (tokio::task::JoinSet::new(), Vec::new());
-    let (mut seeds, mut count) = (seeds(FLOWS), 0);
+    let (mut seeds, mut count) = (seeds(FLOWS, &[361, 430, 1925]), 0);
     loop {
         while flows.len() < AT_ONCE {
             let Some(seed) = seeds.next() else {

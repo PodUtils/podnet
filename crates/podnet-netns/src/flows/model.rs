@@ -17,7 +17,8 @@
 //! | It has no reset ([`Road::resets`]) | The end of a cut writer is clean, after each byte (2) |
 //! | The owner cuts the flow ([`Owner::Cut`]) | 3 and 4: the last bytes can go, and the reader sees a reset. With no reset, 2 too |
 //! | The flow has a limit ([`Owner::Limit`]) | 2, 3 and 4 |
-//! | The reader is a guest (T-1042), or it sent 1 MiB to a writer that left ([`Road::loses`]) | 4 |
+//! | The reader is a guest (T-1042, [`Road::loses`]) | 4 |
+//! | The reader sent more than 1 MiB, and the writer left ([`Road::talks`]) | 3 and 4: the road drops a side that sends without an end to nobody, with a reset |
 //! | The road itself fails ([`Fault`]) | see there |
 
 use std::future::Future;
@@ -31,16 +32,18 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 use tokio::net::TcpStream;
 
-/// The seeds of a run: `FLOW_MODEL=FIRST:COUNT`, else `count` from 0.
-pub(crate) fn seeds(count: u64) -> std::ops::Range<u64> {
+/// The seeds of a run: `FLOW_MODEL=FIRST:COUNT`, else `count` from 0 and the ones that
+/// failed one time (`kept`).
+pub(crate) fn seeds(count: u64, kept: &[u64]) -> impl Iterator<Item = u64> {
     let text = std::env::var("FLOW_MODEL").unwrap_or_default();
-    match text.split_once(':') {
+    let (range, kept) = match text.split_once(':') {
         Some((first, count)) => {
             let first: u64 = first.parse().unwrap();
-            first..first + count.parse::<u64>().unwrap()
+            (first..first + count.parse::<u64>().unwrap(), Vec::new())
         }
-        None => 0..count,
-    }
+        None => (0..count, kept.to_vec()),
+    };
+    range.chain(kept)
 }
 
 /// The numbers of one seed (splitmix64).
@@ -343,8 +346,18 @@ pub(crate) struct Road {
     pub(crate) resets: bool,
     /// A reset can come before the last bytes.
     pub(crate) loses: bool,
+    /// The road can drop the reader ([`Road::talks_to`]).
+    pub(crate) talks: bool,
     pub(crate) fault: Fault,
     pub(crate) owner: Owner,
+}
+
+impl Road {
+    /// True when `reader` sent more than `most` bytes and `writer` left: the road takes
+    /// no more for a program that is gone.
+    pub(crate) fn talks_to(reader: &Seen, writer: &Seen, most: usize) -> bool {
+        writer.left.is_some() && reader.sent > most
+    }
 }
 
 /// The rule of the module for the bytes of `from` that `to` read. `Err`: the fault.
@@ -381,7 +394,7 @@ pub(crate) fn check(from: &Seen, to: &Seen, road: Road) -> Result<(), String> {
             return fault("a clean end of a side that was cut");
         }
     }
-    if road.owner == Owner::Cut {
+    if road.owner == Owner::Cut || road.talks {
         return Ok(());
     }
     let taken = (from.sent + usize::from(from.ended)).saturating_sub(from.waits);

@@ -609,3 +609,32 @@ async fn a_cut_flow_keeps_its_last_bytes() {
     tokio::time::sleep(pause).await;
     assert_eq!(drain(&mut far).await, (BYTES, None));
 }
+
+/// The wait for the last byte does not end when both sides ended: the kernel still
+/// holds bytes for the slow reader.
+#[tokio::test]
+async fn the_last_byte_is_not_the_end_of_both_sides() {
+    pod_testkit::need_loopback!();
+    const BYTES: usize = 300_000;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut far = small()
+        .connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let mut near = listener.accept().await.unwrap().0;
+    near.write_all(&vec![1; BYTES]).await.unwrap();
+    near.shutdown().await.unwrap();
+    far.shutdown().await.unwrap();
+    assert_eq!(near.read(&mut [0; 8]).await.unwrap(), 0);
+    let fd = std::os::fd::AsRawFd::as_raw_fd(&near);
+    // The reset at the end of this call takes each byte that waits.
+    let resets = async {
+        crate::flows::reset_after_the_last_byte(fd, LOOK_HALF).await;
+        drop(near);
+    };
+    let reads = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drain(&mut far).await.0
+    };
+    assert_eq!(tokio::join!(resets, reads).1, BYTES);
+}

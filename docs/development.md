@@ -497,13 +497,15 @@ comes in order, and a clean end says that the writer ended well. "All" is each b
 | Reset before the FIN | reset: G, 1 | reset, can lose bytes (T-1042): G | reset: G, 2 | reset, can lose bytes (T-1042): G | reset: D, 3 | all that came, **clean** (T-1041): D, G | reset: D |
 | Reset after the FIN | all, clean: G | all, clean: G | all, clean: G | all, clean: G | all, clean: D | all, clean: D, G | all, clean: D |
 | Gone with no word | reset, can lose bytes: G | reset: **empty** | reset, can lose bytes: G, 4 | reset: **empty** | reset: **empty** | clean: G for a guest, **empty** for a client | reset: D (a stand-in for the time-out) |
-| A failed write, flush or shutdown of the road | none: no carrier | none | none | reset, can lose bytes: G | none | no promise: D, G | all, then the end of the target: D, 5 |
+| A failed write, flush or shutdown of the road | none: no carrier | none | none | an end, no promise: G | none | no promise: D, G | all, then the end of the target: D, 5 |
 | A slow reader | all: G | all: G | all: G | all: G | all: D | all: D, G | all: D |
 | A slow reader that sends more | all: G | all, if it sends 1 MiB at most: G | all, if it sends 1 MiB at most: G | all, if it sends 1 MiB at most: G | all: D, 6 | all, if it sends 1 MiB at most: D, G | all: D |
 | Cut by the owner | reset, can lose bytes: G, 7 | the guest left | reset, can lose bytes: G | the guest left | reset, can lose bytes: D, 8 | no promise: D, G | reset, can lose bytes: D |
 
 * A client of a door on a unix socket or in memory has no reset: it gets each byte and a clean end. A flow limit
   (`with_flow_limit`) promises the order of the bytes only.
+* A program that sends more than 1 MiB to a side that is gone gets a reset, and can lose the last bytes of that side
+  (`ANSWER_MOST`). It never gets a clean end after a part.
 * D is `door::model_tests::each_order_of_events_of_a_door_keeps_the_rule` (`crates/podnet-netns`), G is
   `router::guest::model_tests::each_order_of_events_of_a_guest_keeps_the_rule`. Each seed draws the plans of two programs,
   the road and the owner, and runs them over the real copy. `FLOW_MODEL=FIRST:COUNT` gives the seeds of a long run; a

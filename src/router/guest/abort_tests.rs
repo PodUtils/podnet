@@ -232,3 +232,42 @@ async fn each_dial_of_direct_takes_the_reset() {
         }
     }
 }
+
+/// The target answers and closes, and the guest still sends and reads late: it gets the
+/// whole answer and a clean end.
+#[tokio::test]
+async fn a_guest_gets_the_whole_answer_of_a_target_that_closes() {
+    crate::test_host::need_loopback!();
+    const BYTES: usize = 2_000_000;
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let to = Arc::new(To(target.local_addr().unwrap()));
+    let bench = Bench::over("", None, to);
+    let stack = NetStack::over_link(guest_config());
+    let _wire = bench.attach(&stack);
+    for round in 0..10 {
+        let mut stream = connect(&stack, 443).await;
+        let (mut far, _) = target.accept().await.unwrap();
+        let answers = async {
+            far.write_all(&bytes(BYTES)).await.unwrap();
+            far.shutdown().await.unwrap();
+            // It leaves when the router has all: a close with unread input is a reset.
+            let fd = std::os::fd::AsRawFd::as_raw_fd(&far);
+            podnet_netns::flows::after_the_last_byte(fd, Duration::from_secs(10)).await;
+            drop(far);
+        };
+        let asks = async {
+            // Less than the router takes of a guest whose target is gone.
+            for _ in 0..8 {
+                stream.write_all(&bytes(60_000)).await.unwrap();
+                ms(10).await;
+            }
+            stream.shutdown();
+            let mut got = Vec::new();
+            let end = within(20, "the end", stream.read_to_end(&mut got)).await;
+            (got == bytes(BYTES), got.len(), end.map_err(|e| e.kind()))
+        };
+        let (got, ()) = tokio::join!(asks, answers);
+        assert_eq!(got, (true, BYTES, Ok(BYTES)), "round {round}");
+        bench.until_open(0).await;
+    }
+}

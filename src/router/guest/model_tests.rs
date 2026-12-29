@@ -365,8 +365,8 @@ async fn flow(seed: u64) -> Result<(), String> {
     let fault = *proxy.fault.lock().unwrap();
     let up = Road {
         resets: matches!(road, "published" | "direct"),
-        // The router drops a side that sends without an end to a guest that is gone.
-        loses: seen[0].left.is_some() && seen[1].sent > ANSWER_MOST,
+        loses: false,
+        talks: Road::talks_to(&seen[1], &seen[0], ANSWER_MOST),
         // The guest gets a reset for each failure of the road, and can lose bytes.
         fault: match fault {
             Fault::Nothing => Fault::Nothing,
@@ -377,6 +377,7 @@ async fn flow(seed: u64) -> Result<(), String> {
     let down = Road {
         resets: true,
         loses: true,
+        talks: Road::talks_to(&seen[0], &seen[1], ANSWER_MOST),
         ..up
     };
     let mut result = check(&seen[0], &seen[1], up)
@@ -416,7 +417,7 @@ fn at_guest() -> SocketAddr {
 async fn each_order_of_events_of_a_guest_keeps_the_rule() {
     crate::test_host::need_loopback!();
     let (mut flows, mut faults) = (tokio::task::JoinSet::new(), Vec::new());
-    let (mut seeds, mut count) = (seeds(FLOWS), 0);
+    let (mut seeds, mut count) = (seeds(FLOWS, &[204, 215, 900_251]), 0);
     loop {
         while flows.len() < AT_ONCE {
             let Some(seed) = seeds.next() else {
