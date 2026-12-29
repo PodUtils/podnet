@@ -3,9 +3,10 @@
 # Cloudflare at fault, or podnet? Cloudflare's own client asks for a quick tunnel in
 # the same minutes, and its public URL must answer.
 #
-#   sh scripts/quick-tunnel-control.sh LOG
+#   sh scripts/quick-tunnel-control.sh LOG [known]
 #
-# LOG is the output of the command of podnet that failed.
+# LOG is the output of the command of podnet that failed. known: start no
+# cloudflared, and take only an answer of this job.
 #
 # Exit codes:
 #   1  the failure stays: cloudflared works
@@ -17,16 +18,16 @@
 #      does not answer either. The last line starts with NOT JUDGED.
 #   4  the failure stays: it is another one, and the control did not run
 #
-# No input and no variable makes a failure pass. The environment:
-#   QUICK_CONTROL_LIMIT  the most seconds for cloudflared (default 180)
-#   QUICK_CONTROL_STATE  a file that keeps the answer of exit 3 for one hour,
-#                        for the steps of one job
+# No input and no variable makes a failure pass: cloudflared has 180 s, and it is
+# the one of PATH or the pinned release. In a job of GitHub Actions, the answer of
+# exit 3 counts for one hour (the file quick-tunnel-control of RUNNER_TEMP).
 # The script prints no host of a tunnel (the log is public).
 set -u
 
-log=${1:?usage: quick-tunnel-control.sh LOG}
-limit=${QUICK_CONTROL_LIMIT:-180}
-state=${QUICK_CONTROL_STATE:-}
+log=${1:?usage: quick-tunnel-control.sh LOG [known]}
+limit=180
+state=${RUNNER_TEMP:+$RUNNER_TEMP/quick-tunnel-control}
+unset CLOUDFLARED
 here=$(cd "$(dirname "$0")" && pwd)
 
 # The one failure of podnet that the control looks at: the tunnel is
@@ -43,6 +44,10 @@ if [ -n "$state" ] && [ -s "$state" ]; then
         echo "NOT JUDGED: the names of quick tunnels do not work: $why"
         exit 3
     fi
+fi
+if [ "${2:-}" = known ]; then
+    echo "control: no answer of this job"
+    exit 2
 fi
 
 dir=$(mktemp -d)

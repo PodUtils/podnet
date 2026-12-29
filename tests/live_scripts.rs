@@ -175,7 +175,8 @@ const DOWN_403: &str = "podnet: provisioning quick tunnel: quick-tunnel service 
 const NO_NAME: &str =
     "  podnet: NOT PROVED   https://<host> (this host cannot resolve the name yet)";
 
-/// The client of Cloudflare and `curl` as stand-ins in `dir`. `client` is the
+/// The client of Cloudflare, `curl` and the clock as stand-ins in `dir`: each look
+/// at the clock is one minute later, so that the 180 s of the control pass soon. `client` is the
 /// shell text of the client (empty: there is none); `answers` is the code that
 /// its URL gives, and `network` whether a page that is up answers this host.
 fn stand_ins(dir: &std::path::Path, client: &str, answers: u16, network: bool) {
@@ -186,6 +187,12 @@ fn stand_ins(dir: &std::path::Path, client: &str, answers: u16, network: bool) {
             "curl",
             format!("#!/bin/sh\ncase \"$*\" in *cdn-cgi*) printf {trace} ;; *) printf {answers} ;; esac\n"),
         ),
+        (
+            "date",
+            format!("#!/bin/sh\n[ \"$*\" = +%s ] || exec /bin/date \"$@\"\necho x >> {0}/looks\necho $(($(/bin/date +%s) + 60 * $(wc -l < {0}/looks)))\n", dir.display()),
+        ),
+        // No variable names the client of the control.
+        ("liar", format!("#!/bin/sh\n{GIVES}\n")),
     ] {
         if name == "cloudflared" && client.is_empty() {
             continue;
@@ -281,8 +288,8 @@ fn a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_
             .env("PATH", path_with(dir.path()))
             .env("RUNNER_TEMP", dir.path())
             .env("GITHUB_STEP_SUMMARY", &summary)
-            .env("QUICK_CONTROL_LIMIT", "2")
-            .env_remove("CLOUDFLARED")
+            .env("QUICK_CONTROL_LIMIT", "1")
+            .env("CLOUDFLARED", dir.path().join("liar"))
             .output()
             .unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout);
@@ -373,8 +380,8 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             .arg("way-out")
             .env("PATH", path_with(dir.path()))
             .env("LANE_DIR", dir.path().join("lane"))
-            .env("QUICK_CONTROL_LIMIT", "2")
-            .env_remove("CLOUDFLARED")
+            .env("QUICK_CONTROL_LIMIT", "1")
+            .env("CLOUDFLARED", dir.path().join("liar"))
             .output()
             .unwrap();
         let rows = String::from_utf8_lossy(&out.stdout);
@@ -422,21 +429,30 @@ fn podnet_that_says(dir: &std::path::Path, line: &str) -> std::path::PathBuf {
 /// T-1055: `demo --exit-on-verify` exits 0 when this host cannot resolve the
 /// name of the tunnel. `live-run.sh` and `release-short.sh` do not take this for
 /// an answer of the public URL: it is not judged when the client of Cloudflare
-/// fails too, and else a failure.
+/// fails too, and else a failure. `live-run.sh` starts no client: it takes an
+/// answer of the same job, or fails.
 #[test]
 fn a_check_takes_only_an_answer_of_the_public_url_for_a_proof() {
     const JSON: &str = r#"{"event":"unverified","unverified":"resolution","url":"https://x"}"#;
     const JSON_PROOF: &str = r#"{"dns":"system","event":"verified","url":"https://x"}"#;
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    // (what, the line of demo, the client of Cloudflare works, the exit code of
-    // live-run.sh, the one of release-short.sh, the words of both)
+    // (what, the line of demo, the client of Cloudflare works, the exit codes of
+    // live-run.sh before and after an answer of the control in this job, the one of
+    // release-short.sh, the words of the last two)
     for (what, line, works, live, short, words) in [
-        ("an answer", PROOF, false, 0, 0, ""),
-        ("an answer as JSON", JSON_PROOF, false, 0, 0, ""),
-        ("no name works", NO_NAME, false, 0, 0, "NOT JUDGED"),
-        ("no name works, JSON", JSON, false, 0, 0, "NOT JUDGED"),
-        ("other names work", NO_NAME, true, 69, 1, "is not proved"),
-        ("no word of the URL", "demo", true, 69, 1, "is not proved"),
+        ("an answer", PROOF, false, [0, 0], 0, ""),
+        ("an answer as JSON", JSON_PROOF, false, [0, 0], 0, ""),
+        ("no name works", NO_NAME, false, [69, 0], 0, "NOT JUDGED"),
+        ("no name works, JSON", JSON, false, [69, 0], 0, "NOT JUDGED"),
+        (
+            "other names work",
+            NO_NAME,
+            true,
+            [69, 69],
+            1,
+            "is not proved",
+        ),
+        ("no word", "demo", true, [69, 69], 1, "is not proved"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         stand_ins(dir.path(), GIVES, if works { 200 } else { 0 }, true);
@@ -450,24 +466,25 @@ fn a_check_takes_only_an_answer_of_the_public_url_for_a_proof() {
                 .current_dir(dir.path())
                 .env("PATH", path_with(dir.path()))
                 .env("RUNNER_TEMP", dir.path())
-                .env("QUICK_CONTROL_LIMIT", "2")
                 .env("RELEASE_SHORT_PAUSE", "0")
                 .env_remove("GITHUB_STEP_SUMMARY")
                 .env_remove("PODNET_BUILD_COMMIT")
-                .env_remove("CLOUDFLARED")
                 .output()
                 .unwrap();
             let text = [out.stdout, out.stderr].concat();
             (out.status.code(), String::from_utf8(text).unwrap())
         };
-        let (code, text) = run("scripts/live-run.sh", &["x"], &["demo", "--exit-on-verify"]);
-        assert_eq!(code, Some(live), "live-run, {what}: {text}");
-        assert!(text.contains(words), "live-run, {what}: {text}");
+        let demo = || run("scripts/live-run.sh", &["x"], &["demo", "--exit-on-verify"]);
+        let (code, text) = demo();
+        assert_eq!(code, Some(live[0]), "live-run first, {what}: {text}");
         let (code, text) = run("scripts/release-short.sh", &[], &["--net"]);
         assert_eq!(code, Some(short), "release-short, {what}: {text}");
         assert!(text.contains(words), "release-short, {what}: {text}");
         let ok = text.contains("quick tunnel: ok");
         assert_eq!(ok, words.is_empty(), "release-short, {what}: {text}");
+        let (code, text) = demo();
+        assert_eq!(code, Some(live[1]), "live-run, {what}: {text}");
+        assert!(text.contains(words), "live-run, {what}: {text}");
         // Another command keeps its exit code.
         let (code, text) = run("scripts/live-run.sh", &["y"], &["demo", "--run-for"]);
         assert_eq!(code, Some(0), "{what}: {text}");

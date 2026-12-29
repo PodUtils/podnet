@@ -136,8 +136,10 @@ else
 fi
 
 # Negative control: the direct legs cannot work in the box.
+# registered NAME: whether the tunnel of the run NAME came up. Its URL can have no answer.
+registered() { grep -q -E 'podnet: (PROOF|NOT PROVED|public) ' "$1.out"; }
 start=$(date +%s)
-if inbox sh "$here/live-run.sh" direct timeout 90 "$home/podnet" demo --exit-on-verify --transport direct; then
+if inbox sh "$here/live-run.sh" direct timeout 90 "$home/podnet" demo --exit-on-verify --transport direct || registered direct; then
     verdict direct-fails FAIL "--transport direct registered in the box"
 else
     verdict direct-fails ok "--transport direct failed after $(($(date +%s) - start)) s"
@@ -174,7 +176,7 @@ fi
 # Negative control: with the MASQUE address refused, no leg is left.
 proxy $((port + 20))
 if inbox env HTTPS_PROXY="http://127.0.0.1:$((port + 20))" sh "$here/live-run.sh" nowarp \
-    timeout 120 "$home/podnet" demo --exit-on-verify; then
+    timeout 120 "$home/podnet" demo --exit-on-verify || registered nowarp; then
     verdict no-masque FAIL "demo registered with the MASQUE address refused"
 else
     verdict no-masque ok "demo failed with the MASQUE address refused"

@@ -10,8 +10,8 @@
 # ::add-mask:: command to GitHub Actions for each value, then prints the two
 # files. The exit code is the exit code of COMMAND, with one exception: a COMMAND
 # with --exit-on-verify that exited 0 with no answer of its public URL gives 69.
-# In a job of GitHub Actions, it gives a warning and 0 when no name of a quick
-# tunnel works (quick-tunnel-proof.sh): the rest of the step is judged.
+# When the control of this job found before that no name of a quick tunnel works
+# (quick-tunnel-control.sh), it gives a warning and 0: the rest of the step is judged.
 set -u
 name=${1:?usage: live-run.sh NAME COMMAND [ARGUMENT...]}
 shift
@@ -29,14 +29,10 @@ cat "$name.err" >&2
 case "$rc $* " in
 "0 "*" --exit-on-verify "*)
     cat "$name.out" "$name.err" > "$name.proof"
-    # The control needs the way out of the host: a box has none (test_in_box.sh).
-    if [ -n "${RUNNER_TEMP:-}" ]; then
-        why=$(sh "$(dirname "$0")/quick-tunnel-proof.sh" "$name.proof")
-        proof=$?
-    else
-        why=$(QUICK_CONTROL=no sh "$(dirname "$0")/quick-tunnel-proof.sh" "$name.proof")
-        proof=$?
-    fi
+    # Start no control here: the step can still hold the way of the host closed.
+    # Its shell runs the control after the step (live-step.sh).
+    why=$(sh "$(dirname "$0")/quick-tunnel-proof.sh" "$name.proof" known)
+    proof=$?
     why=$(echo "$why" | tail -n 1)
     if [ "$proof" -eq 3 ]; then
         echo "::warning::$why (the public URL is not measured)"

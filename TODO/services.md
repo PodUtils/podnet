@@ -13350,7 +13350,12 @@ cargo test --test live_scripts
 - `scripts/quick-tunnel-proof.sh` decides. `a_check_takes_only_an_answer_of_the_public_url_for_a_proof` fails with the old `live-run.sh` and with
   the old `release-short.sh`.
 - With a stand-in whose URL does not answer, the old `doc-commands.py` says pass. The new one says n.a. or FAIL.
-- Not run: the new branch of the box step `warp`. It needs the runner of `live`.
+- `podnet agent up` keeps the word `unverified` of each exposed port, so its documented block does not pass either.
+- The control takes no variable: not its time, not its client, not the file of its answer. The tests have a clock of their own.
+- `live-run.sh` starts no control, because a step can still hold the way of the host closed. `live-step.sh` starts it after the step.
+- `get-cloudflared.sh` has a pinned file for ARM64 too: a release job runs there.
+- The two negative controls of the box fail when a tunnel came up, also when its name has no record.
+- Not run: the new branches of the box. They need the runner of `live`.
 # T-1056: relay pair: a relay that limits new pairs gives exit 69, not 75
 
 **Source:** the check of `docs/relay.md` against the limits that the relay publishes, 2026-12-29.
@@ -13384,3 +13389,36 @@ cargo test -p podnet --lib relay_reverse::tests
 
 2026-12-29, in the commit that names T-1056. The table of `a_pair_that_did_not_reach_the_relay_does_not_say_refused` holds the case. With the
 class of before, it fails: 69, not 75.
+
+# T-1057: relay: 16 uploads at one time into one node are slower in all than 4
+
+**Source:** a measurement for a team that copies 100 GB into its machines, 2026-12-29.
+**Category:** measurement
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+More copies at one time into one node of `podnet relay node` give less in all. A user who starts more of them waits longer.
+
+## Premise
+
+- Measured with `v0.4.0-beta.31` at both ends over the default relay, `--resume`, uploads of 48 MiB from one host into one node: 4 at one time give 26.9
+  and 17.3 MiB/s in all, 8 give 19.4, and 16 give 12.2 and 8.5. One upload of 64 MiB gives 14.5.
+- Measured: 65 of 65 copies are whole, and no session lost its leg.
+- Read: each `relay connect` has a window of its own (6 MiB at most) and follows its own way. Separate commands share nothing.
+
+## Approach
+
+1. Find what holds it: the queue of the relay for one node, the pace of each sender, or the processors of the two hosts. Measure with 16 hosts too.
+2. Then decide: a pace that knows of the other sessions of the node (the node can say it), or a line in `docs/relay.md`.
+
+## Prove
+
+By hand, this command 16 times at one time against a node whose target counts the bytes, then 4 times. The 16 give at least as much in all.
+
+```sh
+podnet relay connect --pair-file operator.json --resume < copy.bin
+```

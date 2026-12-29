@@ -298,3 +298,5 @@ When WARP was needed and `podnet warp up` failed, the document has `warp_error`,
 `warp_error` is `podnet warp up failed (exit CODE): CAUSE`, with the last error line of `warp up` as the cause. The
 stderr has that cause once, in the last line, with the step `podnet doctor`. The document still goes to stdout.
 When an expose failed (its `state` in `exposed` is not `ready`), the exit code is 69 too.
+An entry with `"unverified": "resolution"` has a tunnel that is up, and this host cannot resolve its name: the exit code
+stays 0.

@@ -186,9 +186,7 @@ pub(crate) async fn agent(command: AgentCommand) -> Result<()> {
                     run_self_json(&relay)
                 });
                 match result {
-                    Ok(d) => exposed.push(
-                        serde_json::json!({"port": p, "state": "ready", "name": name, "url": d["url"]}),
-                    ),
+                    Ok(d) => exposed.push(exposed_port(*p, &name, &d)),
                     Err(err) => exposed.push(
                         serde_json::json!({"port": p, "state": "failed", "error": format!("{err:#}")}),
                     ),
@@ -308,6 +306,17 @@ pub(crate) fn agent_commands(warp: bool, warp_tcp: bool) -> Vec<String> {
     commands
 }
 
+/// The entry of an exposed port, from the ready document `ready` of its tunnel.
+/// It keeps `unverified`: the tunnel is up, and its URL did not answer this host.
+fn exposed_port(port: u16, name: &str, ready: &serde_json::Value) -> serde_json::Value {
+    let mut entry =
+        serde_json::json!({"port": port, "state": "ready", "name": name, "url": ready["url"]});
+    if let Some(why) = ready.get("unverified") {
+        entry["unverified"] = why.clone();
+    }
+    entry
+}
+
 #[cfg(test)]
 mod tests {
     use clap::Parser as _;
@@ -350,5 +359,17 @@ mod tests {
     fn agent_status_accepts_json_flag() {
         let cli = crate::cli::Cli::try_parse_from(["podnet", "agent", "status", "--json"]);
         assert!(cli.is_ok(), "{:?}", cli.err());
+    }
+
+    /// T-1055: an exposed port says that its URL did not answer.
+    #[test]
+    fn an_exposed_port_keeps_the_word_of_its_tunnel() {
+        use serde_json::json;
+        let ready = json!({"url": "https://x", "verified": true});
+        let entry = json!({"port": 3000, "state": "ready", "name": "n", "url": "https://x"});
+        assert_eq!(super::exposed_port(3000, "n", &ready), entry);
+        let ready = json!({"url": "https://x", "verified": false, "unverified": "resolution"});
+        let entry = super::exposed_port(3000, "n", &ready);
+        assert_eq!(entry["unverified"], "resolution");
     }
 }

@@ -64,10 +64,12 @@ async fn lines_arrive_once_in_order() {
             reader.read_line(&mut line).await.unwrap();
             assert_eq!(line, format!("{i}\n"));
             if i == 5 {
+                // Lines that passed before the cut can still come.
                 cut.set(State::Refused);
-                assert!(timeout(Duration::from_secs(3), reader.read_u8())
-                    .await
-                    .is_err());
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                let passed = cut.counts().1;
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                assert_eq!(cut.counts().1, passed, "a byte went over a cut way");
                 cut.set(State::Up);
             }
         }

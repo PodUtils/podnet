@@ -131,10 +131,8 @@ def service_down(output):
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".log") as log:
         log.write(output)
         log.flush()
-        state = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "quick-tunnel-control")
         control = subprocess.run(
             ["sh", str(ROOT / "scripts" / "quick-tunnel-control.sh"), log.name],
-            env={**os.environ, "QUICK_CONTROL_STATE": state},
             capture_output=True, text=True, check=False,
         )
     return control.stdout.splitlines()[-1:] if control.returncode == 3 else []

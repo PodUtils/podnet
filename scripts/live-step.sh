@@ -48,8 +48,7 @@ excuse() {
     # A quick tunnel whose name does not work: the client of Cloudflare is the
     # control. Only when its name does not answer either, the step is not judged. The control says itself which failures it looks at.
     local control judged
-    control=$(QUICK_CONTROL_STATE="${RUNNER_TEMP:-/tmp}/quick-tunnel-control" \
-        sh "$(dirname "${BASH_SOURCE[0]}")/quick-tunnel-control.sh" "$log")
+    control=$(sh "$(dirname "${BASH_SOURCE[0]}")/quick-tunnel-control.sh" "$log")
     judged=$?
     control=$(tail -n 1 <<< "$control")
     if [ "$judged" -eq 3 ]; then
