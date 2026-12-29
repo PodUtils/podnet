@@ -68,6 +68,7 @@ pub use operator_part::{
 mod pairfile;
 mod places;
 mod reach;
+pub mod ways_file;
 pub use pairfile::{file_of, load, remove, save};
 pub use places::{Places, LONGEST_KEEP, MOST_SESSIONS};
 pub use pod_relay::reverse::local::{channel, ChannelHandler, Target};

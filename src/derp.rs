@@ -204,6 +204,27 @@ impl Keys {
     }
 }
 
+impl From<relay_reverse::Seal> for Keys {
+    fn from(seal: relay_reverse::Seal) -> Self {
+        let (me, allows) = seal.into_parts();
+        Self { me, allows }
+    }
+}
+
+impl relay_reverse::ways_file::HostWays {
+    /// Use the operator key and admit only the node of this file.
+    pub fn keys(&self) -> Keys {
+        self.seal().into()
+    }
+}
+
+impl relay_reverse::ways_file::NodeWays {
+    /// Use the node key and admit only the operators of this file.
+    pub fn keys(&self, node: &Identity) -> Keys {
+        self.seal(node).into()
+    }
+}
+
 /// A node that is online at its home.
 pub struct Online {
     /// The node's ticket: its key, its key on the server and its home.

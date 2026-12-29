@@ -68,6 +68,11 @@ impl Seal {
         }
     }
 
+    /// Give the DERP channel the same identity and allow list.
+    pub(crate) fn into_parts(self) -> (Arc<pod_identity::Identity>, Arc<Allows>) {
+        (self.identity, self.allows)
+    }
+
     /// The public key of this end.
     pub fn public(&self) -> PublicKey {
         self.identity.public()
