@@ -378,6 +378,7 @@ impl Router {
         };
         // The auto probe of a group has no target of the operator.
         let by_operator = self.health.is_some() && self.probed.is_none();
+        optional.record().has_check = !matches!(check, Check::None);
         let job = Job {
             proved: by_operator || !matches!(check, Check::Connect(_) | Check::Proxy(_)),
             proxy,
@@ -609,7 +610,12 @@ impl Job {
         let mut pace = Pace::new(flows.heard(), flows.spoke());
         let mut heard = flows.heard();
         let mut unserved = flows.unserved();
+        let mut over: Option<Instant> = None;
         loop {
+            // After what the check changed: a dial that waits looks at that.
+            if let Some(began) = over.take() {
+                self.optional.checked(began);
+            }
             let now = Instant::now();
             if now - looked >= FROZEN {
                 // The process did not run: what it knew is old.
@@ -713,6 +719,7 @@ impl Job {
                 };
             // The bytes of the check itself ask for nothing.
             pace = Pace::new(flows.heard(), flows.spoke());
+            over = Some(began);
             let (result, control, before) = match seen {
                 Seen::Host(true) if dead_since.is_some() && ended >= spared => {
                     return Err(NO_SESSION);

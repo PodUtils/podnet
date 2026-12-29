@@ -59,6 +59,8 @@ resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the fa
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
   proxy: home             # a network, a group or `reject`
+dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
+  proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
 state_dir: /var/lib/r     # optional: DIR/NETWORK holds the identity of a network; see also "The rules of a user"
 doors:
@@ -69,6 +71,7 @@ doors:
     allow_shadowed_rules: false
     dns: 127.0.0.1:5353         # optional: a DNS door over the same way
     dns_upstream: 10.0.0.53:53  # the resolver at the far end (needed with dns)
+    dial_timeout: 20s           # optional: the time that a dial of the door can take (1s to 30s)
 ```
 
 * The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
@@ -145,6 +148,41 @@ doors:
   (a `socks5h://` proxy) gets the name as it is, and needs no entry. `relay` gets the name of a flow of a door as
   it is when it has no entry; with an entry, it gets the addresses that the entry gives. A flow that has an address
   needs no query.
+
+## The time of a dial
+
+A dial that gets no answer ends after 30 s. A proxy that takes the connection and stays silent costs that time for each
+flow. The key `dial_timeout` makes it shorter:
+
+```yaml
+networks:
+  out: http://proxy.corp.example:3128
+dial_timeout:             # NETWORK: TIME
+  out: 8s
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: out
+    dial_timeout: 20s     # also a key of a door
+```
+
+* The value is a time with its unit (`8s`), or a count of seconds (`8`), from 1 s to 30 s. Another value, and a NETWORK
+  that is not a network of the file, exit 78 with the key.
+* The key of a guest or a door is for the whole dial of a flow, with the lookup of its name and with a fallback. The key
+  of a network is for the part of the dial that goes over this network. When both are there, the smaller one ends the
+  dial.
+* At that time the guest gets a RST, and the client of a door gets the reply of a dial with no answer. A UDP flow has the
+  same limit for the open of its socket: it gets no error, and keeps its place for 5 s.
+* An optional network with a key: a dial that ran into it does not say who is silent, the network or the target. So the
+  dial waits for the next check of the network, some seconds at most. When the network gives no answer to it, the flow
+  takes the fallback, in what is left of the time of the guest or the door. When the network answers, the dial fails:
+  the target is silent, and no dial to it goes over the fallback. With `reject`, the dial fails at the key. To give the
+  fallback its turn, make the key of the network smaller than the one of the guest.
+* A flow of a group takes one member, also when the dial of this member fails. The probe of the group takes a silent
+  member down for the next flows. The connect of the probe has the key of the member too, when it is smaller than
+  `health.timeout`. The checks of an optional network do not have it.
+* A network of `--add-network` has no key. `--status --json` gives the limit of each guest in seconds
+  (`dial_timeout`).
 
 ## Optional networks
 
@@ -274,6 +312,7 @@ guests:
     allow_cidrs:              # optional: the IPv4 nets of a restricted guest
       - 93.184.216.0/24:443
     default_blocks: true      # optional
+    dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
     publish:                  # optional: TCP and UDP ports of the guest that the host reaches
@@ -298,6 +337,7 @@ guests:
 | `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
+| `dial_timeout` | The time that a dial of the guest can take, 1 s to 30 s. Default 30 s ("The time of a dial" above). |
 | `source_flows`, `source_udp_flows` | The share of one source address of the net (T-345): its TCP flows and its UDP flows at one time. Default: `flows` and `udp_flows`. A new flow over the share is refused and counted (`share_refused`). The log gets one line for each address in each 10 s. |
 
 * The router drops a packet whose source is outside `net`, whose destination is in `net` (except the address of
@@ -314,9 +354,9 @@ guests:
   sends nothing out. The reply has the size of the request, and none goes over the MTU of the wire. An echo request
   to another address, or one with a wrong checksum, is dropped. Each guest has a budget of 32 replies, and 16 more
   in each second; a request that gets no reply takes none. A ping of the gateway proves the wire, not a network.
-* TCP: the router holds the first SYN of a flow and dials the target (30 s limit) before the handshake. A dial
-  that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at once. A copy of
-  the SYN waits.
+* TCP: the router holds the first SYN of a flow and dials the target (`dial_timeout`, 30 s by default) before the
+  handshake. A dial that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at
+  once. A copy of the SYN waits.
 * The end of a TCP flow: silence does not end it. The router asks the guest whether it is still there:
   * It sends a TCP keepalive after 45 s with no packet of the flow, and then each 45 s. A program that closed a flow
     for good is forgotten by its kernel after 60 s (Linux: `tcp_fin_timeout`): the kernel answers with a RST, and
@@ -1028,7 +1068,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. An optional network that is not up cannot rotate: exit 64. |
 | `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. For an optional network that is not up, it ends the wait for the next try. The answer has a line `note` (JSON: the key `note`) that says what goes on: the next try starts now, a try runs now, or the network is up again and must be stable first. |
 | `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The router needs a probe: a `health` section, or the auto probe of a group. |
-| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
+| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`, `dial_timeout`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |

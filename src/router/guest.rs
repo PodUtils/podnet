@@ -93,8 +93,8 @@ pub use wire::{Opened, WireSpec};
 /// The flows of a guest at one time by default: the held SYNs and the open
 /// TCP flows ([`FlowLimits`]).
 pub const MAX_FLOWS: usize = 2048;
-/// The time that a dial for a held SYN may take. A Linux guest gives up
-/// its connect after about 127 s.
+/// The time that a dial for a held SYN may take when the file gives none. A
+/// Linux guest gives up its connect after about 127 s.
 pub const DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The MTU of a guest wire when the file gives none.
 pub const DEFAULT_MTU: usize = 1500;
@@ -200,6 +200,9 @@ pub struct GuestConfig {
     /// `[tcp:|udp:]HOST:PORT=A.B.C.D:PORT` ([`publish`]).
     #[serde(default)]
     pub publish: Vec<String>,
+    /// The time that a dial can take (default [`DIAL_TIMEOUT`]).
+    #[serde(default)]
+    pub dial_timeout: Option<super::dial_limit::DialTimeout>,
 }
 
 impl GuestConfig {
@@ -585,9 +588,8 @@ pub struct RouterGuest {
     pub publish: Vec<publish::Publish>,
     /// The peer of the wire and the published listeners ([`life`]).
     pub life: life::GuestLife,
-    /// The time that the open of the socket of a UDP flow can take
-    /// ([`RouterGuest::open_limit`]); unset: [`DIAL_TIMEOUT`]. A test sets a
-    /// shorter one.
+    /// The key `dial_timeout` ([`RouterGuest::open_limit`]); unset:
+    /// [`DIAL_TIMEOUT`].
     pub open_limit: std::sync::OnceLock<Duration>,
     /// When the router asks whether the guest is still there
     /// ([`RouterGuest::alive`]); unset: the default of [`alive::Limits`].
@@ -660,7 +662,9 @@ impl RouterGuest {
             resolve: std::sync::OnceLock::new(),
             publish: published,
             life: Default::default(),
-            open_limit: std::sync::OnceLock::new(),
+            open_limit: config
+                .dial_timeout
+                .map_or_else(Default::default, |t| t.0.into()),
             alive: Default::default(),
         })
     }
@@ -683,17 +687,10 @@ impl RouterGuest {
         self.alive.get().copied().unwrap_or_default()
     }
 
-    /// The time that the open of the socket of a UDP flow can take, with the
-    /// lookup of a name: [`DIAL_TIMEOUT`], as a TCP dial.
+    /// The time that a TCP dial, and the open of the socket of a UDP flow with
+    /// the lookup of a name, can take: `dial_timeout`, else [`DIAL_TIMEOUT`].
     pub fn open_limit(&self) -> Duration {
         self.open_limit.get().copied().unwrap_or(DIAL_TIMEOUT)
-    }
-
-    /// Use `limit` in place of [`DIAL_TIMEOUT`] for the opens of UDP flows
-    /// (a test). It has no effect after the first flow.
-    #[cfg(test)]
-    pub fn set_open_limit(&self, limit: Duration) {
-        let _ = self.open_limit.set(limit);
     }
 
     /// The way for the datagrams of `target`: the rule that matches, else
@@ -734,6 +731,7 @@ impl RouterGuest {
                 })
                 .collect::<Vec<_>>(),
             "tcp_buffer": effective_tcp_buffer(self.mtu, self.tcp_buffer),
+            "dial_timeout": self.open_limit().as_secs(),
             "flows": {
                 "tcp": limits.tcp,
                 "udp": limits.udp,

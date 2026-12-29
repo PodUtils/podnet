@@ -12117,7 +12117,7 @@ cargo test --lib router::guest::policy
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12142,6 +12142,22 @@ Needed: `dial_timeout: 8s` for a guest and for a network. 30 s stays the default
 ```sh
 cargo test --test router_config
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- `dial_timeout: 8s` is a key of a guest and of a door, and the map `dial_timeout: {NETWORK: 8s}` is for the networks
+  (`src/router/dial_limit.rs`). 1 s to 30 s; another value exits 78 with the key, or 64 with `--add-guest`. The default stays
+  30 s.
+- The smaller key ends the dial. The key of a network is for its part of the dial, so the fallback of an optional network
+  has the rest of the time of the guest. It gets the flow only when the network gives no answer to its check: a silent target
+  of a network that is up gets no dial over another way.
+- A flow of a group takes one member, also when its dial fails. This stays as it was.
+- Measured with ways that never answer: the guest gets its RST at 1 s with `dial_timeout: 1s` of the guest or of the network,
+  and no RST in 4 s with no key.
+- Tests: `router::dial_limit`, `a_dial_at_its_dial_timeout_takes_the_fallback_of_a_silent_network`, and the rows of
+  `route_check_exits_78_for_a_wrong_key`. Control: with keys that do nothing, and with no wait for the check, they fail.
 
 # T-1024: podnet route: a half-closed connection of a guest can wait for ever
 

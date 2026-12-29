@@ -106,15 +106,23 @@ impl Dial for Fallback {
 /// because the network was lost meanwhile goes to the fallback, one time: the
 /// flow sent no byte yet (T-995). The dial of the fallback has its own guard
 /// and resolver.
+///
+/// A dial that ran into the `dial_timeout` of the network does not say who is
+/// silent, the network or the target. It waits for the word of a check. Only a
+/// network with no answer gives its flow to the fallback: a silent target of a
+/// network that is up never gets a dial over another way.
 pub(super) struct Own {
     pub inner: Arc<dyn Dial>,
     pub optional: Weak<Optional>,
+    /// The network has a `dial_timeout`.
+    pub limited: bool,
 }
 
 impl Own {
     /// `done`, or a second dial over the fallback.
     async fn or_else<R, F: Future<Output = Result<R, Failure>>>(
         &self,
+        (began, deadline): (Instant, Instant),
         done: Result<R, Failure>,
         again: impl FnOnce(Fallback) -> F,
     ) -> Result<R, Failure> {
@@ -123,7 +131,13 @@ impl Own {
             Err(e) if e.class != Class::Policy => e,
             done => return done,
         };
-        match self.optional.upgrade().and_then(|o| o.second()) {
+        let optional = self.optional.upgrade();
+        if let Some(optional) = optional.as_ref().filter(|o| {
+            self.limited && e.class == Class::Timeout && o.fallback != REJECT
+        }) {
+            optional.judge(began, deadline).await;
+        }
+        match optional.and_then(|o| o.second()) {
             Some(fallback) => {
                 tracing::debug!(
                     "the network of a dial was lost ({e}): the dial takes its fallback"
@@ -150,9 +164,10 @@ impl Dial for Own {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
+            let time = (Instant::now(), deadline);
             let done = self.inner.dial(target, deadline).await;
             let again = |to: Fallback| async move { to.dial(target, deadline).await };
-            self.or_else(done, again).await
+            self.or_else(time, done, again).await
         })
     }
 
@@ -162,9 +177,10 @@ impl Dial for Own {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
+            let time = (Instant::now(), deadline);
             let done = self.inner.dial_http(target, deadline).await;
             let again = |to: Fallback| async move { to.dial_http(target, deadline).await };
-            self.or_else(done, again).await
+            self.or_else(time, done, again).await
         })
     }
 
@@ -175,9 +191,10 @@ impl Dial for Own {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
+            let time = (Instant::now(), deadline);
             let done = self.inner.dial_addrs(host, addrs, deadline).await;
             let again = |to: Fallback| async move { to.dial_addrs(host, addrs, deadline).await };
-            self.or_else(done, again).await
+            self.or_else(time, done, again).await
         })
     }
 

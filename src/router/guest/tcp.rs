@@ -31,7 +31,7 @@ use super::policy::{Pass, Policy};
 use super::publish_tcp::arrived;
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
-use super::{RouterGuest, DIAL_TIMEOUT};
+use super::RouterGuest;
 use crate::network::{BoxedIo, Class, Failure, Stage};
 
 /// The time that a released SYN waits for its stream.
@@ -341,16 +341,17 @@ impl Pump {
     }
 }
 
-/// Dial the way that the policy gave, within [`DIAL_TIMEOUT`]: a target
-/// through the way of the guest, or the unix socket of a pinhole.
+/// Dial the way that the policy gave, within [`RouterGuest::open_limit`]: a
+/// target through the way of the guest, or the unix socket of a pinhole.
 async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<Upstream, Failure> {
     let cutoff = Cutoff::default();
-    let deadline = Instant::now() + DIAL_TIMEOUT;
+    let limit = guest.open_limit();
+    let deadline = Instant::now() + limit;
     let late = |what: String| {
         Failure::new(
             Stage::Connect,
             Class::Timeout,
-            format!("{what}: the dial took more than {DIAL_TIMEOUT:?}"),
+            format!("{what}: the dial took more than {limit:?}"),
         )
     };
     match pass {

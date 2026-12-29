@@ -6,6 +6,7 @@ use tokio::time::Instant;
 
 use super::lab::*;
 use super::*;
+use crate::router::guest::kit::within;
 
 /// T-995: the dial that waits when the network is lost takes the fallback at
 /// once. With `reject`, it fails at once with the word of the loss.
@@ -483,5 +484,40 @@ async fn a_proxy_in_doubt_gets_no_flow_before_it_answers() {
         let now = row(&router, "warp");
         assert_eq!(now["state"], state, "{now}");
         assert_eq!(now["fallback_in_use"], state == "down", "{now}");
+    }
+}
+
+/// A dial that ran into the `dial_timeout` of the network: a network that
+/// gives no answer to its check gives the flow to the fallback, in the time of
+/// the flow. A network that answers does not: its target is silent, and no
+/// dial goes over another way. `reject` ends the dial at the key.
+#[tokio::test(start_paused = true)]
+async fn a_dial_at_its_dial_timeout_takes_the_fallback_of_a_silent_network() {
+    // The fallback, the check fails, and the seconds that the dial takes at
+    // most: the key, the time to the next check and the check.
+    let rows = [("out", true, 10), ("out", false, 10), (REJECT, true, 1)];
+    for (fallback, dead, most) in rows {
+        let lab = Lab::new([]);
+        let text = format!("{}dial_timeout:\n  warp: 1s\n", file(fallback));
+        let router = lab.router(&text).await;
+        until(&router, "up").await;
+        sleep(8).await;
+        assert_eq!(carrier(&router).await, "warp");
+        lab.fails_checks.store(dead, Ordering::SeqCst);
+        lab.hangs.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        let done = within(60, fallback, open(&router)).await;
+        let done = done.map(|(_, label)| label);
+        let took = start.elapsed();
+        let what = format!("{fallback}, dead {dead}: {took:?}");
+        match done {
+            Ok(label) => assert_eq!((label.as_str(), fallback, dead), ("out", "out", true)),
+            Err(e) => {
+                assert!(fallback == REJECT || !dead, "{what}: {e}");
+                assert!(e.text().contains("dial_timeout 1s"), "{what}: {e}");
+            }
+        }
+        assert!(took >= Duration::from_secs(1), "{what}");
+        assert!(took <= Duration::from_secs(most), "{what}");
     }
 }

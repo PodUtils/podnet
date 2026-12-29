@@ -28,7 +28,9 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 use tokio::sync::Notify;
+use tokio::time::Instant;
 
+use super::dial_limit::{self, DialTimeout};
 use super::Config;
 use crate::network::{
     parse_group, Addressing, Alive, Cut, Dial, Gate, Life, Session, Stage, Swap, Target, Way,
@@ -103,6 +105,10 @@ struct Record {
     /// The UDP flows on the fallback that move when the network is up.
     waiting: Arc<Life>,
     alive: Option<Alive>,
+    /// The begin of the last check that ended.
+    checked: Option<Instant>,
+    /// The task has a check for the network.
+    has_check: bool,
 }
 
 /// One optional network of a router.
@@ -123,6 +129,8 @@ pub struct Optional {
     hurry: Notify,
     /// Woken by a dial that puts the network in doubt.
     doubt: Arc<Notify>,
+    /// Woken by the end of a check, and when new flows leave the network.
+    judged: Notify,
     stable_ms: AtomicU64,
 }
 
@@ -155,9 +163,12 @@ impl Optional {
                 life: Life::new(name, doubt.clone()),
                 waiting: Life::new(fallback, Arc::default()),
                 alive: None,
+                checked: None,
+                has_check: false,
             }),
             hurry: Notify::new(),
             doubt,
+            judged: Notify::new(),
             stable_ms: AtomicU64::new(STABLE.as_millis() as u64),
         }
     }
@@ -284,6 +295,40 @@ impl Optional {
         })
     }
 
+    /// A check that began at `began` ended, with any result.
+    fn checked(&self, began: Instant) {
+        self.record().checked = Some(began);
+        self.judged.notify_waiters();
+    }
+
+    /// Ask for a check for a dial that began at `since` and got no answer in
+    /// the `dial_timeout` of the network. Wait until the check says whether new
+    /// flows take the network, `until` at most.
+    async fn judge(&self, since: Instant, until: Instant) {
+        if !self.takes() {
+            return;
+        }
+        self.doubt.notify_one();
+        let judged = async {
+            loop {
+                let wait = self.judged.notified();
+                tokio::pin!(wait);
+                // The waiter is in the list before the look at the record.
+                wait.as_mut().enable();
+                {
+                    let record = self.record();
+                    let known = record.checked.is_some_and(|began| began >= since);
+                    let takes = record.state == State::Up && !record.suspect;
+                    if known || !takes || !record.has_check {
+                        return;
+                    }
+                }
+                wait.await;
+            }
+        };
+        let _ = tokio::time::timeout_at(until, judged).await;
+    }
+
     /// The network that is up gives no answer: new flows take the fallback,
     /// and the dials with no answer end. True when that is new.
     fn suspect(&self, reason: &str) -> bool {
@@ -297,6 +342,7 @@ impl Optional {
         record.suspect = true;
         record.reason = Some(reason.to_string());
         record.life.divert();
+        self.judged.notify_waiters();
         true
     }
 
@@ -371,6 +417,7 @@ impl Optional {
         }
         record.state = State::Down;
         record.reason = Some(reason.to_string());
+        self.judged.notify_waiters();
         record.life.end()
     }
 
@@ -504,14 +551,17 @@ pub(super) fn of(config: &Config) -> Optionals {
 }
 
 /// `way` is the whole way of the network `name`, with its guard: flows get
-/// it only while the network is up.
-pub(super) fn wrap(all: &Optionals, name: &str, way: &mut Way) {
+/// it only while the network is up. `limit` is the `dial_timeout` of the
+/// network: its flows have it, and its checks keep their own limit.
+pub(super) fn wrap(all: &Optionals, name: &str, way: &mut Way, limit: Option<&DialTimeout>) {
+    let own = way.dial.clone();
+    way.dial = dial_limit::wrap(&format!("the network {name}"), own.clone(), limit);
     if let Some(optional) = all.get(name) {
-        let inner = way.dial.clone();
-        let _ = optional.own.set(inner.clone());
+        let _ = optional.own.set(own);
         let _ = optional.taken.set(Arc::new(Own {
-            inner,
+            inner: way.dial.clone(),
             optional: Arc::downgrade(optional),
+            limited: limit.is_some(),
         }));
         way.dial = optional.out.clone();
     }

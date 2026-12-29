@@ -1024,7 +1024,7 @@ M8 Overlays, M9 Later.
 | [T-1020](services.md) | P1 | M | M5 | defect | done | relay node: after many sessions at one time, the node closes each new session and says that it is ready |
 | [T-1021](services.md) | P2 | M | M6 | defect | done | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
 | [T-1022](services.md) | P2 | M | M6 | defect | open | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
-| [T-1023](services.md) | P2 | S | M6 | feature | open | podnet route: a `dial_timeout` key for a guest and a network |
+| [T-1023](services.md) | P2 | S | M6 | feature | done | podnet route: a `dial_timeout` key for a guest and a network |
 | [T-1024](services.md) | P2 | M | M6 | defect | open | podnet route: a half-closed connection of a guest can wait for ever |
 | [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
 | [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |

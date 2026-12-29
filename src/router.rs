@@ -27,6 +27,8 @@
 //!   proxy: 10.0.0.53:53
 //! optional:            # optional: NETWORK: FALLBACK, a network that can fail
 //!   proxy: home        # a network, a group or reject; see `optional`
+//! dial_timeout:        # optional: NETWORK: TIME, 1s to 30s; see `dial_limit`
+//!   proxy: 8s
 //! kernel:              # optional: tables, rules and a multipath route (T-119)
 //!   wans:              # see `kernel` for the keys; needs CAP_NET_ADMIN
 //!     - {name: a, dev: tun0}
@@ -58,6 +60,7 @@ use tokio::time::Instant;
 mod auto;
 pub mod change;
 pub mod control;
+pub mod dial_limit;
 pub mod door_limit;
 pub mod door_stats;
 pub mod guest;
@@ -104,6 +107,9 @@ pub struct Config {
     /// The networks that can fail: `NETWORK: FALLBACK` ([`optional`]).
     #[serde(default)]
     pub optional: BTreeMap<String, String>,
+    /// The time that a dial over a network can take ([`dial_limit`]).
+    #[serde(default)]
+    pub dial_timeout: BTreeMap<String, dial_limit::DialTimeout>,
     #[serde(default)]
     pub health: Option<Health>,
     /// `auto` (the default) or `off`: with no `health` section, `auto`
@@ -246,6 +252,9 @@ pub struct DoorConfig {
     pub period: Option<String>,
     #[serde(default)]
     pub on_exhaust: Option<String>,
+    /// The time that a dial of the door can take ([`dial_limit`]).
+    #[serde(default)]
+    pub dial_timeout: Option<dial_limit::DialTimeout>,
 }
 
 impl DoorConfig {
@@ -343,6 +352,10 @@ pub fn parse(text: &str) -> Result<Config> {
         resolver_of(&config, name)?;
     }
     optional::check(&config)?;
+    let mut limited = config.dial_timeout.keys();
+    if let Some(name) = limited.find(|name| !config.networks.contains_key(*name)) {
+        bail!("dial_timeout.{name}: not a network of the file");
+    }
     for (i, door) in config.doors.iter().enumerate() {
         if !config.networks.contains_key(&door.via) && !config.groups.contains_key(&door.via) {
             bail!(
@@ -437,7 +450,7 @@ impl RouterDoor {
             via: &door.via,
         };
         let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
-        let inner = layers.dial();
+        let inner = dial_limit::wrap(what, layers.dial(), door.dial_timeout.as_ref());
         let label = inner.label();
         let limits = door.limits(what)?;
         let stats = Arc::new(if limits.is_none() {
@@ -576,7 +589,7 @@ impl Router {
                 way.dial = guest::guard::wrap(spec, way.dial.clone());
             }
             swaps.insert(name.clone(), swap);
-            optional::wrap(&optionals, name, way);
+            optional::wrap(&optionals, name, way, config.dial_timeout.get(name));
         }
         let mut groups = Vec::new();
         let mut tcp_splits = Vec::new();

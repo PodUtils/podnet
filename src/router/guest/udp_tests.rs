@@ -113,7 +113,7 @@ async fn guest_wire_udp_has_a_bounded_queue() {
 }
 
 /// E38 #4, E39 #2: a way that does not end a send in `SEND_LIMIT`, or the
-/// open of the socket of a flow to an address in the open limit of the
+/// open of the socket of a flow to an address in the `dial_timeout` of the
 /// guest, frees the flow: its socket and its place in the share of its
 /// source go back (after `FAIL_HOLD` for a failed open, as for each failure
 /// for now), and a new flow of that source opens on another way. While the
@@ -130,14 +130,13 @@ async fn guest_wire_udp_a_stalled_way_frees_its_flow() {
     ];
     for (stall, free_after, counter, flows) in rows {
         let (_dir, text) = rules_file();
-        let text = format!("{text}    source_udp_flows: 1\n");
+        let text = format!("{text}    source_udp_flows: 1\n    dial_timeout: 1s\n");
         let a = match stall {
             "send" => Fake::new("A"),
             _ => Fake::hanging_udp("A"),
         };
         let rig = Rig::new(&text, a, Fake::new("B")).await;
         rig.a.udp.block(stall == "send");
-        rig.router.guests[0].set_open_limit(open_limit);
         let mut socket = rig.guest.bind_udp(at(GUEST, 40000)).await.unwrap();
         socket.send_to(b"stalled", at(DST, 5353)).await.unwrap();
         tokio::time::sleep(Duration::from_millis(500)).await;

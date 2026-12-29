@@ -83,6 +83,19 @@ fn route_check_exits_78_for_a_wrong_key() {
                 .to_string(),
             "guests[0].net",
         ),
+        (
+            "networks:\n  a: direct\nguests:\n  - wire: unix:SOCK\n    net: 10.66.0.0/24\n    via: a\n    dial_timeout: 0s\n"
+                .to_string(),
+            "guests[0].dial_timeout: it takes a span of time, with s, m, h or d from 1s to 30s",
+        ),
+        (
+            file("direct", "a", "dial_timeout:\n  a: 31s\n"),
+            "dial_timeout.a: ",
+        ),
+        (
+            file("direct", "a", "dial_timeout:\n  b: 8s\n"),
+            "dial_timeout.b: not a network of the file",
+        ),
     ];
     each_file_exits_78(&rows);
     let home = test_host::private_dir().unwrap();
