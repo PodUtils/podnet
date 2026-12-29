@@ -66,9 +66,15 @@ the watchdog through the runtime: with a runtime that stalls and no `--start-tim
 It writes its line only to a stderr that is a pipe, a socket or a terminal; to a regular file it writes no line (the
 exit code 75 says it). Its exit
 does no file work: an exit of the watchdog is the same as a SIGKILL for the ready file, the kernel mode and the socket
-files. They stay, and the next start takes the stale sockets over. `--start-timeout` takes 1 to 86400 seconds; another value exits 64. A deadline that ends after the commit changes nothing. Without the flag, the start has no limit. With `--detach`, the first of
+files. They stay, and the next start takes the stale sockets over. `--start-timeout` takes 1 to 86400 seconds; another value exits 64. A deadline that ends after the commit changes nothing. Without the flag, the start has no limit, except for the tries after another key of WARP (below). With `--detach`, the first of
 `--start-timeout` (exit 75) and `--ready-timeout` (exit 124, from the start of the command) ends the start, and the
 parent waits for its child to end.
+
+WARP's side shows at times another key than the pinned one. A network that the router needs (not `optional`) then
+comes up again after a pause (1 s, then up to 15 s), until `--start-timeout`, or for 60 s without the flag. Each try
+checks the key: podnet opens no session with another key. When the key stays wrong, the start ends at the limit with
+exit 69 and the last cause. A certificate of a middlebox does not change with time, so it ends the start at once, as
+does a failure of another network.
 
 ## The ready file
 

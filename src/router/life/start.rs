@@ -26,6 +26,7 @@ pub use super::targets::{check_ready_path, state_dirs};
 use crate::router::control::Connector;
 use crate::router::guest;
 use crate::router::live::Phase;
+use crate::router::up::{KeyWait, KEY_LIMIT};
 use crate::router::{kernel, Config, Router};
 
 /// A hook of the tests.
@@ -196,7 +197,11 @@ pub async fn start(
     // The undo of the steps lives here: a failure waits for its tasks
     // before it returns (a drop of this call undoes with no wait).
     let slot = Mutex::new(None);
-    let steps = steps(config, &opts, connect, &hidden, &at, &slot);
+    let keys = KeyWait::until(
+        opts.deadline
+            .unwrap_or_else(|| tokio::time::Instant::now() + KEY_LIMIT),
+    );
+    let steps = steps(config, &opts, connect, &hidden, &at, &slot, &keys);
     // A stop request ends each step at once (also a network that comes up
     // and a pump that does not acknowledge): the undo follows, exit 0.
     let cancel = opts.cancel.clone();
@@ -211,7 +216,11 @@ pub async fn start(
         None => steps.await,
         Some(end) => match tokio::time::timeout_at(end, steps).await {
             Ok(made) => made,
-            Err(_) => Err(late_at(at.get())),
+            // A network that waits for the right key of WARP is down.
+            Err(_) => Err(match keys.take() {
+                Some(e) => network_failure(e, &hidden),
+                None => late_at(at.get()),
+            }),
         },
     };
     let undo = lock(&slot).take();
@@ -293,6 +302,7 @@ async fn steps(
     hidden: &[String],
     at: &super::watchdog::StageCell,
     slot: &Mutex<Option<Undo>>,
+    keys: &KeyWait,
 ) -> Result<Made, StartFailure> {
     let set = |stage| at.set(stage);
     let state_dirs = state_dirs(config);
@@ -358,7 +368,7 @@ async fn steps(
         prebound.push(bound);
     }
     set(Stage::Network);
-    let router = Router::up_with(config, connect)
+    let router = Router::up_waiting(config, connect, keys)
         .await
         .map_err(|e| network_failure(e, hidden))?;
     let router = Arc::new(router);

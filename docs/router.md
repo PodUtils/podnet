@@ -149,6 +149,7 @@ doors:
 ## Optional networks
 
 A network of the file must come up before the router is ready, and one that does not come up ends the start (69).
+A start whose WARP side shows another key tries again first ([route-lifecycle.md](route-lifecycle.md)).
 The key `optional` names a network that can fail, with its fallback:
 
 ```yaml

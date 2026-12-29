@@ -123,7 +123,9 @@ pub(crate) struct RouteArgs {
     pub(crate) ready_file: Option<std::path::PathBuf>,
     /// The longest time of the start, from the end of the check of the file
     /// to the ready signals: a start not done then undoes each step and
-    /// exits 75, with the step that waited. Default: no limit
+    /// exits 75, with the step that waited. A network whose WARP side shows
+    /// another key than the pinned one is tried again until then, and exits
+    /// 69 (with no limit given: for 60 s). Default: no limit
     #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..=86400))]
     pub(crate) start_timeout: Option<u64>,
     /// Print the kernel section of the file in another form, and run

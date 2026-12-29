@@ -44,8 +44,9 @@ mod words;
 use fallback::{Fallback, Own, Reject};
 
 pub(super) use fallback::moves;
-pub(super) use start::{again, first, settled, start, Try};
+pub(super) use start::{again, first, quiet, settled, start, Try};
 pub use task::{CHECK_EVERY, LOST_AFTER, MISSES, STABLE, TRY_LIMIT};
+pub(super) use tries::wait;
 
 /// The fallback that refuses each flow.
 pub const REJECT: &str = "reject";

@@ -11804,7 +11804,7 @@ cargo test --lib router::guest::publish_tcp
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11828,8 +11828,26 @@ refused.
 ## Prove
 
 ```sh
-cargo test --test warp_stand_in
+cargo test --lib router::life::key_tests
+cargo test --lib router::up
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- `src/router/up.rs` (`KeyWait`) and `src/router/life/start.rs`: a needed network whose WARP side shows another key than the pinned
+  one comes up again after a pause (the waits of an optional network), until `--start-timeout`. With no such option, the start has
+  no limit, so the tries end after 60 s. Then the start ends with 69 and the last cause, not with 75.
+- Each try is a whole start of the network with the device of the identity file: it registers no second device, and `pod-warp` checks
+  the key as before. A certificate of a middlebox, a failure of another network and a stop signal end the start at once.
+- Tests: `a_start_waits_for_the_right_key_of_warp` (7 wrong keys, then the right one, with a limit and with none: one session, one
+  device), `a_key_that_stays_wrong_ends_the_start_at_its_limit` (69 near the limit of 6 s, the cause, no session; a stop signal;
+  another network that fails), `a_later_try_passes_only_after_another_key_of_warp`, `the_pauses_after_another_key_end_at_the_limit`.
+- Control: with no new tries, the first two fail: 69 after 1.1 s.
+- Not run with the WARP service.
+- Read, not run: a router and a `podnet warp` command that run try again with no end after such a failure (`Live` of `pod-warp`, the
+  pool, `src/warp/tun/keep.rs`). The start of a `podnet warp` command makes one try (3 rounds of the doors) and exits 69.
 
 # T-1019: relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079)
 

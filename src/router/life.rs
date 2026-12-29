@@ -34,6 +34,8 @@ mod e21_tests;
 #[cfg(test)]
 mod e37_tests;
 #[cfg(test)]
+mod key_tests;
+#[cfg(test)]
 mod peer_tests;
 #[cfg(test)]
 mod sim_guest;

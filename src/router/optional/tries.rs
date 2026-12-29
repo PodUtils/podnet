@@ -61,7 +61,7 @@ fn cap() -> Duration {
 }
 
 /// The wait after `failures` failures, `age` after the begin of the outage.
-fn wait(failures: u32, age: Duration) -> Duration {
+pub(in crate::router) fn wait(failures: u32, age: Duration) -> Duration {
     let time = pod_core::backoff::backoff(failures);
     match age < SHORT {
         true => time.min(cap()),
