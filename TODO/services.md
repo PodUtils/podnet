@@ -9801,7 +9801,7 @@ cargo test --test warp_tun -- --ignored
 **Milestone:** M6
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9825,6 +9825,16 @@ two events for a connection and one for each UDP datagram to a channel with no l
 ```sh
 cargo test --lib the_stack_of_a_guest_keeps_no_event
 ```
+
+## Done
+
+2026-12-29, with the take of podcrates `v0.98.1`.
+
+- The stacks of podnet: `the_stack_of_a_guest_keeps_no_event` (control: it fails when the pump keeps the receiver). The
+  stack of a WARP network: podcrates keeps no event that nobody reads (T-4551 of podcrates).
+- Measured with a real WARP session, 240,000 datagrams of a guest in four steps, the private memory after each step:
+  `v0.4.0-beta.30` 7,348, 11,160, 14,936 and 18,820 KiB (65 bytes for each datagram that the guest sent). With `v0.98.1`: 12,932, 12,936, 12,968
+  and 12,972 KiB (0.2 bytes).
 
 # T-970: podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s
 
@@ -11350,7 +11360,7 @@ cargo test -p podnet-netns --lib frontdoor
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11381,6 +11391,17 @@ take the last bytes in the 10 s after that, it can lose them, with a clean end: 
 ```sh
 cargo test --lib router::guest::publish_tcp
 ```
+
+## Done
+
+2026-12-29, with the take of podcrates `v0.98.1`.
+
+- The stack keeps the bytes of a socket in TIME-WAIT until the application read them (T-4582 of podcrates).
+- Measured with a Linux guest that has its own kernel, an MTU of 65520 and a client that closed its write side first and then
+  read nothing for 15 s: `v0.4.0-beta.30` lost bytes in 73 of 96 downloads of 3.7 to 4.9 MB (296,272 to 987,472 bytes, with a
+  clean end). With `v0.98.1`: 0 of 96.
+- The test that reproduces it is in podcrates: `PodUtils/podcrates:crates/pod-netstack/tests/tail.rs`. Here,
+  `a_slow_client_gets_each_byte_of_a_guest_that_closed` has the same road with a client that keeps its side open.
 
 # T-1009: relay connect: in the plain mode, a copy that writes at once is refused before the node is ready
 
@@ -11469,7 +11490,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11491,6 +11512,20 @@ FIN, not a reset, so it takes the part that it has for the whole.
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- A guest that resets a flow, or that is gone, gives the other side each byte that came, and then a reset. The far side of a
+  published port is a socket of this host. For a flow that the guest opens, the networks `direct` and `process` (with no
+  proxy) give their socket to the flow (`podnet_netns::flows::hold`). It waits until the target acknowledged each byte.
+- A proxy, the relay, WARP and `wg:` carry no reset. The target gets each byte, and then a clean end (T-1041).
+- Tests: `a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset`, `the_target_of_a_lost_guest_gets_a_reset`,
+  `a_guest_that_closes_gives_a_clean_end` and `a_reset_comes_after_the_last_byte`. Control: with the old rule, the first two
+  fail.
+- Measured with a Linux guest, uploads of 5 MB at an MTU of 65520 whose program aborts: `v0.4.0-beta.30` 6 of 120 short with
+  a clean end. This commit: 0 of 120, and each one ended with a reset.
 
 # T-1012: podnet route: a host of the guest net that uses the address of another one can end its flows
 
@@ -11676,7 +11711,7 @@ cargo test --test quick_tunnel_standin
 **Milestone:** M6
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11703,6 +11738,22 @@ of the published port stops to read for 60 s and then reads on. It can lose byte
 ```sh
 cargo test --lib router::guest::publish_tcp
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- Two causes. The copy dropped the bytes that it held, up to 64 KB, when the read of the guest failed with a reset. And the
+  stack of podcrates `v0.97.0` could end the connection while its socket still held bytes, up to `tcp_buffer`; `v0.98.1`
+  waits until the application read them.
+- A reset of the guest is the end of its bytes now (`Far::finishes`). The client gets each byte, however late it reads (15 min
+  at most), and then a reset (`Cutoff`, T-1011). A client that sends in the meantime loses none.
+- Test: `a_client_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset`. Control: with the old rule, 3,611,376 of 3,780,339
+  bytes.
+- Measured as in the Premise, with a Linux guest and 5 MB at an MTU of 65520, published port. A guest with its own kernel, a
+  stop of 60 s: `v0.4.0-beta.29` 0 of 40, `v0.4.0-beta.30` 17 of 70, this commit 0 of 30. A slow client: 2 of 30, and 0 of 30.
+  A kernel in a network namespace, both rows: `v0.4.0-beta.29` 1 of 60, `v0.4.0-beta.30` 3 of 60, this commit 0 of 60. Each of
+  the 120 downloads of this commit ended with a reset, each other one with a clean end.
 
 # T-1018: podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078)
 
@@ -11821,7 +11872,7 @@ cargo test --test relay_reverse
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11848,6 +11899,15 @@ Needed: pass the reset on. Deliver each byte that arrived before the reset.
 ```sh
 cargo test -p podnet-netns --lib door
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- The doors have the rule of T-1011. The target gets its reset through `direct`, or through `process` with no proxy. A client
+  on TCP gets its reset after its last byte, and has 60 s for it.
+- Test: `a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte`, both directions, with and with no
+  `--client-eof-limit`. Control: with the old rule, the end is a clean one.
 
 # T-1022: podnet route: an explicit rule opens a private net, and a rule that can never count is named
 
@@ -12456,4 +12516,39 @@ for this limit.
 
 ```sh
 cargo test --test docs
+```
+
+# T-1041: podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:`
+
+**Source:** the work on T-1011, and the list of the team of #1075, 2026-12-29, point 2.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program of a guest aborts its flow. Through `direct` the target gets each byte and then a reset (T-1011). Through a proxy, the
+relay, WARP or `wg:` it gets each byte and then a clean end, so it can take the part for the whole. Nothing shows it.
+
+## Premise
+
+- Read: `TcpStream` of `pod-netstack` has `abort`, which drops the bytes that wait, and a drop, which sends a FIN. It has no
+  reset after the last byte, and no count of the bytes that the peer did not acknowledge.
+- Read: a proxy can drop the bytes that it still has when it gets a reset.
+
+## Approach
+
+1. Ask podcrates for a reset after the last byte in `pod-netstack`. Use it for WARP and `wg:`.
+2. Count the flows that ended in this way with no reset for the target, and show the count in `--status`.
+
+## Start condition
+
+The call of `pod-netstack` is at a tag of podcrates. The count needs no condition.
+
+## Prove
+
+```sh
+cargo test --lib abort_tests
 ```

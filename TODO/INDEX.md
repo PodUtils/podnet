@@ -970,7 +970,7 @@ M8 Overlays, M9 Later.
 | [T-966](services.md) | P2 | M | M6 | measurement | open | relay --seal: the node uses 1.1 cores at 5.2 MB/s |
 | [T-967](services.md) | P3 | S | M6 | defect | open | relay node --seal: the refusal of a session past the limit has the exit code of a refused key |
 | [T-968](services.md) | P3 | S | M6 | defect | open | warp tun --default-route: a front door that no record named at the start goes into the tunnel |
-| [T-969](services.md) | P1 | S | M6 | defect | partial | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |
+| [T-969](services.md) | P1 | S | M6 | defect | done | podnet route: the memory grows with each connection, because the stack keeps events that nobody reads |
 | [T-970](services.md) | P2 | S | M6 | defect | done | podnet route: the control socket stops a reconnect or a rotate that takes longer than 5 s |
 | [T-971](services.md) | P1 | M | M6 | defect | done | podnet route: a router stops to take new flows after some hours, because dead flows keep their places |
 | [T-972](services.md) | P3 | S | M6 | defect | done | net: the TURN network opens its TCP relays one after the other, from a queue with no limit |
@@ -1009,20 +1009,20 @@ M8 Overlays, M9 Later.
 | [T-1005](services.md) | P3 | S | M7 | defect | done | podnet pod: a pod that starts while another one ends can fail on the shared inbound directory |
 | [T-1006](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
 | [T-1007](services.md) | P3 | S | M7 | defect | done | pods: a test of the early reply compares two times of the clock |
-| [T-1008](services.md) | P2 | S | M6 | defect | open | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
+| [T-1008](services.md) | P2 | S | M6 | defect | done | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
 | [T-1009](services.md) | P3 | S | M6 | defect | open | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
 | [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |
-| [T-1011](services.md) | P2 | S | M6 | defect | open | podnet route: a flow that the guest aborts has a clean end at the other side |
+| [T-1011](services.md) | P2 | S | M6 | defect | done | podnet route: a flow that the guest aborts has a clean end at the other side |
 | [T-1012](services.md) | P3 | S | M6 | defect | done | podnet route: a host of the guest net that uses the address of another one can end its flows |
 | [T-1013](services.md) | P3 | S | M6 | defect | open | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
 | [T-1014](services.md) | P3 | S | M7 | defect | open | Some tests fail at times on a busy host |
 | [T-1015](services.md) | P3 | S | M7 | defect | open | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |
 | [T-1016](services.md) | P2 | S | M6 | defect | open | A quick tunnel whose name has one more level is refused |
-| [T-1017](services.md) | P1 | M | M6 | defect | open | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
+| [T-1017](services.md) | P1 | M | M6 | defect | done | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
 | [T-1018](services.md) | P2 | S | M6 | defect | open | podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078) |
 | [T-1019](services.md) | P1 | M | M5 | defect | open | relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079) |
 | [T-1020](services.md) | P1 | M | M5 | defect | open | relay node: after many sessions at one time, the node closes each new session and says that it is ready |
-| [T-1021](services.md) | P2 | M | M6 | defect | open | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
+| [T-1021](services.md) | P2 | M | M6 | defect | done | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
 | [T-1022](services.md) | P2 | M | M6 | defect | open | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
 | [T-1023](services.md) | P2 | S | M6 | feature | open | podnet route: a `dial_timeout` key for a guest and a network |
 | [T-1024](services.md) | P2 | M | M6 | defect | open | podnet route: a half-closed connection of a guest can wait for ever |
@@ -1042,3 +1042,4 @@ M8 Overlays, M9 Later.
 | [T-1038](services.md) | P3 | S | M6 | feature | open | podnet route: `--config` takes JSON |
 | [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
 | [T-1040](services.md) | P3 | S | M5 | docs | open | docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have |
+| [T-1041](services.md) | P3 | M | M6 | feature | open | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |

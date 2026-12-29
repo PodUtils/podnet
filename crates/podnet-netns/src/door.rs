@@ -6,7 +6,7 @@
 //! of the live clients (GitHub #384).
 
 use std::os::fd::{AsRawFd as _, RawFd};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::time::Duration;
 
