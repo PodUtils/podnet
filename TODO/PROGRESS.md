@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 1012 entries: 109 open, 7 partial, 13 blocked, 883 done.
+`TODO/INDEX.md` holds 1012 entries: 108 open, 7 partial, 13 blocked, 884 done.
 
 ## State
 
@@ -70,7 +70,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
 2. **M5, the fixes:** the asks of the team of #1075, in their order: T-1047 (one name with several ways) first. T-1053 (a DERP
-   node that nobody finds) waits for the repair in `pod-derp`, which comes with podcrates `v0.100.0` (T-137). Then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-1055, T-1054 (it waits for `pod-release`), T-980, T-1013, T-1016, T-1022,
+   node that nobody finds) waits for the repair in `pod-derp`, which comes with podcrates `v0.100.0` (T-137). Then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-1054 (it waits for `pod-release`), T-980, T-1013, T-1016, T-1022,
    T-1029, T-1033 to T-1039, T-1041, T-1042, T-1045, T-1046, T-1049, T-1051 and T-1052, then the open P3 entries of the QA passes (T-849,
    T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
    in `live`).

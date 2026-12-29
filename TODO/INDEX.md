@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1012 entries: 109 open, 7 partial, 13 blocked, 883 done.**
+**1012 entries: 108 open, 7 partial, 13 blocked, 884 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 3 | 1 | 1 | 126 | 131 |
-| P2 | 17 | 4 | 5 | 435 | 461 |
+| P2 | 16 | 4 | 5 | 436 | 461 |
 | P3 | 89 | 2 | 7 | 321 | 419 |
-| **All** | 109 | 7 | 13 | 883 | 1012 |
+| **All** | 108 | 7 | 13 | 884 | 1012 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1056,5 +1056,5 @@ M8 Overlays, M9 Later.
 | [T-1052](services.md) | P3 | S | M6 | defect | open | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |
 | [T-1053](services.md) | P1 | M | M5 | defect | open | derp node: after some minutes with no network, no client of the old ticket finds the node |
 | [T-1054](services.md) | P2 | S | M5 | defect | open | podnet update --rollback: a binary that its group can write is refused |
-| [T-1055](services.md) | P2 | S | M5 | defect | open | demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof |
+| [T-1055](services.md) | P2 | S | M5 | defect | done | demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof |
 | [T-1056](services.md) | P3 | S | M5 | defect | done | relay pair: a relay that limits new pairs gives exit 69, not 75 |

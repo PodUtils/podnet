@@ -8,7 +8,9 @@
 # stack, and the podnet pod doctor (exit 0, or 3 when no backend can run in
 # this container). With --net: a quick tunnel that serves the built-in
 # origin, and a fetch of its public URL (three attempts, because the
-# quick-tunnel service can refuse a burst).
+# quick-tunnel service can refuse a burst). An attempt counts only when the URL
+# answered. When no name of a quick tunnel works, the check says NOT JUDGED and
+# exits 0 (quick-tunnel-proof.sh). RELEASE_SHORT_PAUSE: the seconds between two attempts.
 set -eu
 
 bin=${1:?usage: release-short.sh BINARY [--net]}
@@ -38,13 +40,23 @@ case "$rc" in
 esac
 
 if [ "$net" = --net ]; then
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
     for try in 1 2 3; do
-        if timeout 240 "$bin" demo --exit-on-verify; then
-            echo "quick tunnel: ok"
-            exit 0
+        rc=0
+        timeout 240 "$bin" demo --exit-on-verify > "$log" 2>&1 || rc=$?
+        cat "$log"
+        if [ "$rc" -eq 0 ]; then
+            why=$(sh "$(dirname "$0")/quick-tunnel-proof.sh" "$log") || rc=$?
+            why=$(echo "$why" | tail -n 1)
+            case "$rc" in
+                0) echo "quick tunnel: ok"; exit 0 ;;
+                3) echo "quick tunnel: $why"; exit 0 ;;
+                *) echo "quick tunnel: $why" >&2 ;;
+            esac
         fi
         echo "quick tunnel: attempt $try failed" >&2
-        sleep 20
+        sleep "${RELEASE_SHORT_PAUSE:-20}"
     done
     echo "quick tunnel: failed three times" >&2
     exit 1

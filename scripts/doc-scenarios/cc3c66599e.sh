@@ -4,7 +4,8 @@
 # what is left and removes a WARP device that agent up registered.
 
 # shellcheck disable=SC2034
-LIMIT=90
+# 180 s for the name of the tunnel, and the rest of the block.
+LIMIT=270
 
 setup() {
     doc_need_port 3000

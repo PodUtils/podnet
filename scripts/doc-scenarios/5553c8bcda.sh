@@ -8,7 +8,8 @@
 
 # shellcheck disable=SC2034
 BACKGROUND="4"
-LIMIT=90
+# 180 s for the name of the tunnel, and the rest of the block.
+LIMIT=270
 
 setup() {
     doc_need_port 3000

@@ -13314,39 +13314,43 @@ cargo test --test update
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
-`podnet demo --exit-on-verify` prints `NOT PROVED` and exits 0 when the tunnel is registered and its name has no DNS record. Two checks read
-only the exit code:
+`podnet demo --exit-on-verify` prints `NOT PROVED` and exits 0 when the tunnel is registered and its name has no DNS record. Checks that read
+only the exit code take this for an answer of the public URL:
 
-1. `scripts/release-short.sh --net` prints `quick tunnel: ok`. The release proofs run it.
+1. `scripts/release-short.sh --net` prints `quick tunnel: ok`. The release proofs and the build jobs run it.
 2. The step `warp` of `scripts/test_in_box.sh` prints `the URL answered`. `live` runs it.
-
-Both were green on a day when most names of quick tunnels had no record.
+3. The steps of `live` with `demo --exit-on-verify`, and the documented commands with a quick tunnel, pass.
 
 ## Premise
 
+- Read: `docs/cli.md` gives exit 0 for this case, because the host can be the one that does not resolve the name. The program is right.
 - Measured in the release proofs of `v0.4.0-beta.31`: `NOT PROVED` and, on the next line, `quick tunnel: ok`.
-- Measured in `live`: the box step `warp` said ok after each fetch of the address failed.
 - Read: the row `way-tunnel` of the gate looks for the line `verified`, and is right.
 
 ## Approach
 
-1. Decide the exit code of `--exit-on-verify` with no proof, and write it into `docs/exit-codes.md`. The flag promises a verify.
-2. Both checks look for the line `verified`. With no proof they ask `scripts/quick-tunnel-control.sh`, as the gate does.
-3. The documented commands with a quick tunnel (`docs/background.md`, `docs/doctor.md`) end at 90 s, before the control can judge. Give them
-   its time.
+1. One script reads the output: the URL answered, it is not judged (the client of Cloudflare fails too), or it is not proved.
+2. `live-run.sh`, `release-short.sh` and the box use it. `doc-commands.py` gives no pass to a block whose URL did not answer.
+3. The two documented blocks that wait for the name get its time.
 
 ## Prove
-
-A stand-in whose name never resolves: both checks do not say ok. With the old scripts they do.
 
 ```sh
 cargo test --test live_scripts
 ```
 
+## Done
+
+2026-12-29, in the commit that names T-1055.
+
+- `scripts/quick-tunnel-proof.sh` decides. `a_check_takes_only_an_answer_of_the_public_url_for_a_proof` fails with the old `live-run.sh` and with
+  the old `release-short.sh`.
+- With a stand-in whose URL does not answer, the old `doc-commands.py` says pass. The new one says n.a. or FAIL.
+- Not run: the new branch of the box step `warp`. It needs the runner of `live`.
 # T-1056: relay pair: a relay that limits new pairs gives exit 69, not 75
 
 **Source:** the check of `docs/relay.md` against the limits that the relay publishes, 2026-12-29.

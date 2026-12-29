@@ -404,6 +404,76 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
     }
 }
 
+const PROOF: &str = "  podnet: PROOF   https://<host> -> HTTP 200 (built-in hello world)";
+
+/// A stand-in `podnet` in `dir`: each check of `release-short.sh` passes, and
+/// `demo` prints `line` and exits 0.
+fn podnet_that_says(dir: &std::path::Path, line: &str) -> std::path::PathBuf {
+    let file = dir.join("podnet");
+    let text = format!(
+        "#!/bin/sh\ncase \"$1 $2\" in\n--version*) echo 'podnet 1.0.0' ;;\n'net demo') echo 'PROOF tcp' ;;\n'demo '*) echo {} ;;\nesac\n",
+        shell_quote(line)
+    );
+    std::fs::write(&file, text).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    file
+}
+
+/// T-1055: `demo --exit-on-verify` exits 0 when this host cannot resolve the
+/// name of the tunnel. `live-run.sh` and `release-short.sh` do not take this for
+/// an answer of the public URL: it is not judged when the client of Cloudflare
+/// fails too, and else a failure.
+#[test]
+fn a_check_takes_only_an_answer_of_the_public_url_for_a_proof() {
+    const JSON: &str = r#"{"event":"unverified","unverified":"resolution","url":"https://x"}"#;
+    const JSON_PROOF: &str = r#"{"dns":"system","event":"verified","url":"https://x"}"#;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // (what, the line of demo, the client of Cloudflare works, the exit code of
+    // live-run.sh, the one of release-short.sh, the words of both)
+    for (what, line, works, live, short, words) in [
+        ("an answer", PROOF, false, 0, 0, ""),
+        ("an answer as JSON", JSON_PROOF, false, 0, 0, ""),
+        ("no name works", NO_NAME, false, 0, 0, "NOT JUDGED"),
+        ("no name works, JSON", JSON, false, 0, 0, "NOT JUDGED"),
+        ("other names work", NO_NAME, true, 69, 1, "is not proved"),
+        ("no word of the URL", "demo", true, 69, 1, "is not proved"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        stand_ins(dir.path(), GIVES, if works { 200 } else { 0 }, true);
+        let podnet = podnet_that_says(dir.path(), line);
+        let run = |script: &str, before: &[&str], after: &[&str]| {
+            let out = Command::new("sh")
+                .arg(root.join(script))
+                .args(before)
+                .arg(&podnet)
+                .args(after)
+                .current_dir(dir.path())
+                .env("PATH", path_with(dir.path()))
+                .env("RUNNER_TEMP", dir.path())
+                .env("QUICK_CONTROL_LIMIT", "2")
+                .env("RELEASE_SHORT_PAUSE", "0")
+                .env_remove("GITHUB_STEP_SUMMARY")
+                .env_remove("PODNET_BUILD_COMMIT")
+                .env_remove("CLOUDFLARED")
+                .output()
+                .unwrap();
+            let text = [out.stdout, out.stderr].concat();
+            (out.status.code(), String::from_utf8(text).unwrap())
+        };
+        let (code, text) = run("scripts/live-run.sh", &["x"], &["demo", "--exit-on-verify"]);
+        assert_eq!(code, Some(live), "live-run, {what}: {text}");
+        assert!(text.contains(words), "live-run, {what}: {text}");
+        let (code, text) = run("scripts/release-short.sh", &[], &["--net"]);
+        assert_eq!(code, Some(short), "release-short, {what}: {text}");
+        assert!(text.contains(words), "release-short, {what}: {text}");
+        let ok = text.contains("quick tunnel: ok");
+        assert_eq!(ok, words.is_empty(), "release-short, {what}: {text}");
+        // Another command keeps its exit code.
+        let (code, text) = run("scripts/live-run.sh", &["y"], &["demo", "--run-for"]);
+        assert_eq!(code, Some(0), "{what}: {text}");
+    }
+}
+
 /// `text` in single quotes for sh.
 fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))

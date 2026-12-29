@@ -118,6 +118,8 @@ LIB = SCENARIOS / "lib.sh"
 BACKGROUND = re.compile(r'^BACKGROUND="?([0-9 ]*)"?\s*$', re.M)
 SETUP = re.compile(r"^setup\(\)", re.M)
 LIMIT = re.compile(r'^LIMIT="?([0-9]+)"?\s*$', re.M)
+# The lines of a quick tunnel whose name this host cannot resolve.
+UNPROVED = re.compile(r'this host cannot resolve the name yet|"unverified":\s*"resolution"')
 EXCLUDE = ("docs/releases/", "docs/reports/", "docs/research/")
 OPEN = re.compile(r"^(\s*)```(sh|bash)\s*$")
 CLOSE = re.compile(r"^\s*```\s*$")
@@ -468,6 +470,9 @@ def main():
         began = time.monotonic()
         rc, output = run_block(text, binary, limit, scenario, extra_env)
         took = f"{time.monotonic() - began:.0f} s"
+        # A quick tunnel with no answer of its public URL exits 0: it is no pass.
+        if cls == "live" and rc == 0 and UNPROVED.search(output):
+            rc = "the public URL did not answer"
         quota = [why for line_of, why in QUOTA if line_of in output] if cls == "live" and rc != 0 else []
         if cls == "live" and rc not in (0, "n.a.") and not quota:
             quota = service_down(output)

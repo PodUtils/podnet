@@ -153,6 +153,16 @@ if [ "$rc" = 0 ]; then
     else
         verdict warp FAIL "demo passed, but not on quic+warp"
     fi
+elif [ "$rc" = 69 ] && grep -q 'NOT PROVED' warp.out && grep -q -E 'leg=quic\+warp|the edge leg quic\+warp won' warp.err; then
+    # The box has no way out for the control: it runs outside.
+    cat warp.out warp.err > warp.log
+    rc=0
+    sh "$here/quick-tunnel-proof.sh" warp.log > proof.out 2>&1 || rc=$?
+    if [ "$rc" = 3 ]; then
+        verdict warp skip "quic+warp registered through the proxy; $(tail -n 1 proof.out)"
+    else
+        verdict warp FAIL "quic+warp registered through the proxy, and the URL did not answer: $(tail -n 1 proof.out)"
+    fi
 elif [ "$rc" = 75 ] && grep -q '1015' warp.err; then
     # Issue 182: the provision service limits the address of the runner
     # (HTTP 429, error 1015). No leg was tried: not a fault of podnet.

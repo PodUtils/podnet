@@ -31,7 +31,7 @@ permissions:
 jobs:
   proofs:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       attestations: read
@@ -195,7 +195,7 @@ jobs:
           set -eu
           bin="$RUNNER_TEMP/release/podnet-x86_64-unknown-linux-musl"
           chmod +x "$bin"
-          PODNET_BUILD_COMMIT="$COMMIT" timeout 300 sh scripts/release-short.sh "$bin" --net
+          PODNET_BUILD_COMMIT="$COMMIT" timeout 900 sh scripts/release-short.sh "$bin" --net
 
   # Issue 162: the binaries of the release are rebuilt from the tag, at
   # another path, in the pinned image of the tag, and must have the SHA-256
