@@ -263,11 +263,12 @@ impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
             Poll::Ready(Ok(())) => this.over |= empty,
             Poll::Ready(Err(e)) if this.finishes && fatal(e) => {
                 this.over = true;
+                this.entry.close_half();
+                // With no word of its own, a TLS session can still take bytes.
                 if cuts(e) {
                     this.entry.break_off();
+                    this.entry.forget();
                 }
-                this.entry.close_half();
-                this.entry.forget();
                 return Poll::Ready(Ok(()));
             }
             Poll::Ready(Err(e)) => this.over |= fatal(e),

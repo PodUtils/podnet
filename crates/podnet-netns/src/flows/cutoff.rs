@@ -110,7 +110,7 @@ impl Held {
             match unsent(self.tcp.as_raw_fd()) {
                 Ok(0) => return Poll::Ready(Ok(())),
                 // After a reset of the peer, the count stays as it was.
-                Ok(_) if super::hung_up(self.tcp.as_raw_fd()) => return Poll::Ready(Ok(())),
+                Ok(_) if closed(self.tcp.as_raw_fd()) => return Poll::Ready(Ok(())),
                 Ok(_) => {}
                 // The kernel does not say it: a clean end loses no byte.
                 Err(_) => {
@@ -217,12 +217,37 @@ pub async fn reset_after_the_last_byte(fd: RawFd, limit: Duration) {
 pub async fn after_the_last_byte(fd: RawFd, limit: Duration) {
     let sent = async {
         let mut pause = LOOK.0;
-        while matches!(unsent(fd), Ok(1..)) && !super::hung_up(fd) {
+        while matches!(unsent(fd), Ok(1..)) && !closed(fd) {
             tokio::time::sleep(pause).await;
             pause = (pause * 2).min(LOOK.1);
         }
     };
     let _ = tokio::time::timeout(limit, sent).await;
+}
+
+/// True when the connection of the TCP socket `fd` is over: a reset, or a time-out. Its
+/// bytes go nowhere. [`super::hung_up`] is true also when both sides ended and the
+/// last bytes are still on their way.
+fn closed(fd: RawFd) -> bool {
+    const TCP_CLOSE: u8 = 7;
+    // The first byte of `tcp_info` is the state.
+    let mut state = 0u8;
+    let mut len = 1 as libc::socklen_t;
+    // SAFETY: `state` and `len` live through the call, and `len` is the size of `state`.
+    let done = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::IPPROTO_TCP,
+            libc::TCP_INFO,
+            (&raw mut state).cast(),
+            &raw mut len,
+        )
+    };
+    match done {
+        0 => state == TCP_CLOSE,
+        // A kernel that does not say it.
+        _ => super::hung_up(fd),
+    }
 }
 
 /// The bytes that the peer of the TCP socket `fd` did not acknowledge.

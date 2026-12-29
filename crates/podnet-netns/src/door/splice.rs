@@ -123,6 +123,14 @@ impl Door {
                 () = takes => {}
             }
         }
+        // A close of a unix socket with bytes in it is a reset for a client that was
+        // given a clean end: end its writes, and take what it sent.
+        if let Some(fd) = fd.filter(|_| tcp.is_none() && client.has_all() && !broken) {
+            // SAFETY: a call on a descriptor that is open as long as `client`.
+            unsafe { libc::shutdown(fd, libc::SHUT_RD) };
+            let mut buf = vec![0u8; 4096];
+            while matches!(client.read(&mut buf).await, Ok(1..)) {}
+        }
         // The new client waits for the place.
         let short = cut && !client.has_all();
         if let Some(fd) = tcp.filter(|_| broken || short) {
