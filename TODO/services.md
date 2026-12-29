@@ -12640,7 +12640,14 @@ relay, WARP or `wg:` it gets each byte and then a clean end, so it can take the 
 
 ## Start condition
 
-The call of `pod-netstack` is at a tag of podcrates. The count needs no condition.
+The call of `pod-netstack` is at a tag of podcrates (T-4594 there; the version after `v0.99.0`). The count needs no condition.
+What the take must do:
+
+- `TcpStream::reset_when_sent` gives the peer each byte written before the call, and then a RST with no FIN. A dial of WARP
+  gives it as `reset` of `Connected`. It is `None` for a socket of the kernel, which keeps the way of T-1011 (`Cutoff`).
+- Call it in place of a shutdown: after one, the FIN can be out. The copy must write what it holds first.
+- The acknowledgement is the one of the TCP of the peer, not of its program. A peer that is gone ends by the time limits.
+- podcrates did not test it with a Linux peer or a real guest: measure both here.
 
 ## Prove
 
@@ -12676,7 +12683,7 @@ reset, so it does not take the part for the whole.
 
 ## Start condition
 
-The reset after the last byte of `pod-netstack` is at a tag of podcrates.
+The reset after the last byte of `pod-netstack` is at a tag of podcrates (`reset_when_sent`; T-1041 has what the take must do).
 
 ## Prove
 
