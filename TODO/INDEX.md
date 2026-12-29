@@ -1045,5 +1045,5 @@ M8 Overlays, M9 Later.
 | [T-1041](services.md) | P3 | M | M6 | feature | open | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |
 | [T-1042](services.md) | P3 | M | M6 | defect | open | podnet route: a guest loses the last bytes of a side that resets its connection |
 | [T-1043](services.md) | P1 | S | M5 | defect | done | relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other |
-| [T-1044](services.md) | P2 | S | M6 | defect | open | podnet route: a rules file that a writer has emptied gives no rule until the next look |
+| [T-1044](services.md) | P2 | S | M6 | defect | done | podnet route: a rules file that a writer has emptied gives no rule until the next look |
 | [T-1045](services.md) | P3 | S | M7 | defect | open | The test of an optional process network fails at times on a busy host |

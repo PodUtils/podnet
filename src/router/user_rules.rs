@@ -36,7 +36,8 @@ use podnet_core::report::say;
 use podnet_core::saver::Saver;
 use podnet_netns::rules::{Net, RuleMatch};
 use podnet_vnet::dialer::PodRule;
-use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, Stamp, LOOK};
+pub use podnet_vnet::routes::SETTLE;
+use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, Pending, Stamp, LOOK};
 use sha2::{Digest as _, Sha256};
 
 use crate::network::{Rules, Way};
@@ -47,8 +48,6 @@ pub const MAX_BYTES: u64 = 1024 * 1024;
 pub const MAX_NETS_BYTES: u64 = 4 * 1024 * 1024;
 /// The most bytes of the copy of the last good content.
 const MAX_COPY: u64 = 64 * 1024 * 1024;
-/// The time that a changed file stands still before the router reads it.
-pub const SETTLE: Duration = Duration::from_millis(500);
 /// The time between two reads of a bad file that does not change: a file
 /// that it names can appear.
 const RETRY: Duration = Duration::from_secs(5);
@@ -156,8 +155,8 @@ struct State {
     now: InForce,
     /// The look whose file was judged, and when.
     judged: Option<(Seen, Instant)>,
-    /// A look that differs from it, and the time of the first such look.
-    pending: Option<(Seen, Instant)>,
+    /// The looks that differ from it.
+    pending: Pending<Seen>,
     /// The bad file and the fault that the log has.
     told: Option<(Seen, Fault)>,
     /// The checksum of the content in force.
@@ -266,7 +265,7 @@ impl UserRules {
             state: Mutex::new(State {
                 now: none,
                 judged: None,
-                pending: None,
+                pending: Pending::default(),
                 told: None,
                 content: None,
                 left_out: Vec::new(),
@@ -361,30 +360,26 @@ impl UserFile {
             judged == seen && (state.now.fault.is_none() || at.elapsed() < RETRY)
         });
         if same {
-            state.pending = None;
+            state.pending.clear();
             return;
         }
         let known = state.judged.is_some_and(|(judged, _)| judged == seen);
-        let since = match state.pending {
-            Some((pending, since)) if pending == seen => since,
-            _ => looked,
-        };
+        let stood = state.pending.saw(seen);
         // A file that is gone changes no rule, so it does not wait.
         let still = known
-            || since.elapsed() >= self.settle
+            || stood >= self.settle
             || match seen {
                 Seen::File(stamp) => stamp.older_than(self.settle),
                 Seen::Not(_) => true,
             };
         if wait && !still {
-            state.pending = Some((seen, since));
             return;
         }
         let read = match self.read(seen, state) {
             Ok(Some(lines)) => Ok(lines),
             // The file changed during the read.
             Ok(None) if wait => {
-                state.pending = None;
+                state.pending.clear();
                 return;
             }
             Ok(None) => Err(anyhow::anyhow!("the file changes now")),
@@ -392,7 +387,7 @@ impl UserFile {
         };
         // A file that was read too early is read again.
         state.judged = still.then_some((seen, looked));
-        state.pending = None;
+        state.pending.clear();
         match read {
             Ok(lines) => self.accept(state, lines),
             Err(e) => self.refuse(state, seen, Fault::of(format!("{e:#}"))),

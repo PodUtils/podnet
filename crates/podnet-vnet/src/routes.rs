@@ -134,9 +134,6 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// Longer than one tick of the clock of a file system.
-    const TICK: Duration = Duration::from_millis(50);
-
     pub fn of(meta: &std::fs::Metadata) -> Stamp {
         Stamp {
             file: (meta.dev(), meta.ino()),
@@ -166,6 +163,39 @@ pub const LOOK: Duration = Duration::from_millis(250);
 /// The longest time that a flow waits for a look. A disk that stands still, or a
 /// busy host, costs it one time: the next flows do not wait for a look that runs.
 pub const LOOK_LIMIT: Duration = Duration::from_millis(20);
+
+/// The time that a changed file stands still before it counts. A writer can
+/// empty the file and write it in parts: each part can be a good file with fewer
+/// rules. The time is longer than one tick of the clock of a file system, so a
+/// second change gives another [`Stamp`].
+pub const SETTLE: Duration = Duration::from_millis(500);
+
+/// The looks in a row that saw the same new state `S` of a file.
+#[derive(Debug)]
+pub struct Pending<S>(Option<(S, Instant)>);
+
+impl<S> Default for Pending<S> {
+    fn default() -> Self {
+        Pending(None)
+    }
+}
+
+impl<S: PartialEq> Pending<S> {
+    /// A look saw `seen`: the time since the first look in this row that saw it.
+    pub fn saw(&mut self, seen: S) -> Duration {
+        match &self.0 {
+            Some((before, since)) if *before == seen => since.elapsed(),
+            _ => {
+                self.0 = Some((seen, Instant::now()));
+                Duration::ZERO
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+}
 
 /// Looks at a file on a thread of their own, for a flow, and with no flow
 /// each [`podnet_core::saver::AGAIN`]. `T` is what a look has to do besides the look.
@@ -217,9 +247,10 @@ impl<T: Default + Send + 'static> Looks<T> {
 /// What the last read of a [`RulesFile`] saw.
 struct Current {
     stamp: Option<Stamp>,
-    /// The file was read less than a tick after its change: a second change
-    /// can have the same stamp, so the file is read one time more.
-    again: Option<Instant>,
+    /// The file stood still before this read. The read of the start takes also a
+    /// file that did not: it is read again.
+    settled: bool,
+    pending: Pending<Stamp>,
 }
 
 /// The rules in force of a [`RulesFile`], and why the file is not.
@@ -235,14 +266,17 @@ struct Source {
     ways: HashMap<String, Way>,
     default: Option<Way>,
     allow_shadowed: bool,
+    settle: Duration,
     /// Only a look holds this lock, also while it reads the disk.
     current: Mutex<Current>,
     now: Mutex<InForce>,
 }
 
 /// A rules file that is read again when it changes ([`Stamp`]). A file
-/// that cannot be read or parsed keeps the rules before it, with a warning.
-/// No flow waits for the disk ([`Looks`]).
+/// that cannot be read or parsed keeps the rules before it, with a warning, and
+/// so does a file that changes now ([`SETTLE`]). An empty file is what a writer
+/// leaves first: it counts only when an earlier look saw it too. No flow waits
+/// for the disk ([`Looks`]).
 pub struct RulesFile {
     source: Arc<Source>,
     looks: Looks<()>,
@@ -266,23 +300,7 @@ impl RulesFile {
         default: Option<Way>,
         allow_shadowed: bool,
     ) -> Result<RulesFile> {
-        let (stamp, text) = read(path)?;
-        let rules = parse_with(&text, &ways, default.clone(), allow_shadowed)
-            .with_context(|| path.display().to_string())?;
-        let source = Arc::new(Source {
-            path: path.to_path_buf(),
-            ways,
-            default,
-            allow_shadowed,
-            current: Mutex::new(Current {
-                stamp,
-                again: racy(stamp),
-            }),
-            now: Mutex::new(InForce {
-                rules: Arc::new(rules),
-                fault: None,
-            }),
-        });
+        let source = Arc::new(Source::open(path, ways, default, allow_shadowed)?);
         let seen = source.clone();
         let looks = Looks::new(move |()| seen.look());
         looks.begin();
@@ -299,8 +317,9 @@ impl RulesFile {
         self.source.now().fault.clone()
     }
 
-    /// The rules now. A change of the file counts after [`LOOK`], and the time of
-    /// the look: a flow that waited for [`LOOK_LIMIT`] takes the rules in force.
+    /// The rules now. A change of the file counts after [`SETTLE`], [`LOOK`] and the
+    /// time of the look: a flow that waited for [`LOOK_LIMIT`] takes the rules in
+    /// force.
     pub fn rules(&self) -> Arc<Rules> {
         self.looks.flow();
         self.source.now().rules.clone()
@@ -308,6 +327,33 @@ impl RulesFile {
 }
 
 impl Source {
+    fn open(
+        path: &Path,
+        ways: HashMap<String, Way>,
+        default: Option<Way>,
+        allow_shadowed: bool,
+    ) -> Result<Source> {
+        let (stamp, text) = read(path)?;
+        let rules = parse_with(&text, &ways, default.clone(), allow_shadowed)
+            .with_context(|| path.display().to_string())?;
+        Ok(Source {
+            path: path.to_path_buf(),
+            ways,
+            default,
+            allow_shadowed,
+            settle: SETTLE,
+            current: Mutex::new(Current {
+                stamp,
+                settled: stamp.is_some_and(|s| s.older_than(SETTLE)),
+                pending: Pending::default(),
+            }),
+            now: Mutex::new(InForce {
+                rules: Arc::new(rules),
+                fault: None,
+            }),
+        })
+    }
+
     fn now(&self) -> std::sync::MutexGuard<'_, InForce> {
         self.now.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -319,25 +365,40 @@ impl Source {
             Err(e) => {
                 // The file is read again when it comes back.
                 current.stamp = None;
+                current.pending.clear();
                 self.refuse(format!("the file is not there: {e}"));
                 return;
             }
         };
         let changed = Some(stamp) != current.stamp;
-        let again = current.again.is_some_and(|at| at.elapsed() >= Stamp::TICK);
-        if !changed && !again {
+        if !changed && current.settled {
+            current.pending.clear();
             return;
         }
-        let read = read(&self.path).and_then(|(stamp, text)| {
-            let rules = parse_with(&text, &self.ways, self.default.clone(), self.allow_shadowed)?;
-            Ok((stamp, rules))
-        });
-        *current = Current {
-            stamp: read.as_ref().map_or(Some(stamp), |(stamp, _)| *stamp),
-            again: if changed { racy(Some(stamp)) } else { None },
+        let stood = current.pending.saw(stamp);
+        let empty = stamp.size == 0;
+        let still = stood >= self.settle || (!empty && stamp.older_than(self.settle));
+        // The start read a file that a writer had emptied: there are no rules to
+        // keep.
+        let first = !current.settled && !empty && current.stamp.is_none_or(|s| s.size == 0);
+        if !still && !first {
+            return;
+        }
+        let read = match read(&self.path) {
+            // The file changed after the look.
+            Ok((seen, _)) if seen != Some(stamp) => {
+                current.pending.clear();
+                return;
+            }
+            Ok((_, text)) => {
+                parse_with(&text, &self.ways, self.default.clone(), self.allow_shadowed)
+            }
+            Err(e) => Err(e),
         };
+        current.stamp = Some(stamp);
+        current.settled = still;
         match read {
-            Ok((_, rules)) => {
+            Ok(rules) => {
                 if changed {
                     tracing::info!(path = %self.path.display(), "the rules of the router changed");
                 }
@@ -360,19 +421,12 @@ impl Source {
     }
 }
 
-/// Now, when the change of `stamp` is less than a tick ago.
-fn racy(stamp: Option<Stamp>) -> Option<Instant> {
-    stamp
-        .filter(|s| !s.older_than(Stamp::TICK))
-        .map(|_| Instant::now())
-}
-
-/// The stamp and the text of `path`. The stamp is of the time before the
-/// read: a change during the read gives another stamp at the next look.
+/// The stamp and the text of `path`; no stamp when it changed during the read.
 fn read(path: &Path) -> Result<(Option<Stamp>, String)> {
-    let stamp = std::fs::metadata(path).ok().map(|m| Stamp::of(&m));
+    let stamp = || std::fs::metadata(path).ok().map(|m| Stamp::of(&m));
+    let before = stamp();
     let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    Ok((stamp, text))
+    Ok((before.filter(|_| before == stamp()), text))
 }
 
 impl Dial for RulesFile {
@@ -416,4 +470,98 @@ impl Dial for RulesFile {
     }
 }
 
-// The tests are with the fake SOCKS5 upstreams of `dialer::tests`.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use podnet_core::network::Choice;
+
+    const DAY: Duration = Duration::from_secs(24 * 3600);
+    const RULES: &str = "domain:a.test=reject\ndomain:b.test=reject\n";
+
+    /// The hosts of `a.test` and `b.test` that a rule refuses now. With no rule and
+    /// no default way, the refusal has no rule.
+    fn refused(source: &Source) -> Vec<&'static str> {
+        let rules = source.now().rules.clone();
+        let hosts = ["a.test", "b.test"].into_iter();
+        hosts
+            .filter(|host| {
+                matches!(
+                    rules.choose(&Target::new(host, 1)),
+                    Choice::Refuse { rule: Some(_) }
+                )
+            })
+            .collect()
+    }
+
+    fn open(path: &Path, text: &str) -> Source {
+        std::fs::write(path, text).unwrap();
+        Source::open(path, HashMap::new(), None, false).unwrap()
+    }
+
+    /// Each state that a writer can leave for a moment keeps the rules, however
+    /// often the router looks: an empty file, a file with the first rule only, a cut
+    /// line. The same file written again changes nothing (T-1044).
+    #[test]
+    fn a_file_that_a_writer_changes_keeps_its_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rules");
+        let mut source = open(&path, RULES);
+        source.settle = Duration::ZERO;
+        source.look();
+        source.settle = DAY;
+        for text in [
+            "",
+            "domain:a.test=reject\n",
+            "domain:a.test=rej",
+            "# rules\n",
+            RULES,
+        ] {
+            std::fs::write(&path, text).unwrap();
+            for _ in 0..3 {
+                source.look();
+                assert_eq!(refused(&source), ["a.test", "b.test"], "{text:?}");
+                assert_eq!(source.now().fault, None, "{text:?}");
+            }
+        }
+    }
+
+    /// A file that stood still counts at the first look. An empty one counts one
+    /// look later, also when it stood still for long.
+    #[test]
+    fn a_file_that_stands_still_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rules");
+        let mut source = open(&path, RULES);
+        source.settle = Duration::from_millis(50);
+        let looks = |text: &str| {
+            std::fs::write(&path, text).unwrap();
+            [(); 2].map(|()| {
+                std::thread::sleep(Duration::from_millis(100));
+                source.look();
+                refused(&source)
+            })
+        };
+        let none: [&str; 0] = [];
+        assert_eq!(looks("domain:b.test=reject\n"), [["b.test"], ["b.test"]]);
+        let [first, second] = looks("");
+        assert_eq!((&first[..], &second[..]), (&["b.test"][..], &none[..]));
+        assert_eq!(looks(RULES), [["a.test", "b.test"], ["a.test", "b.test"]]);
+    }
+
+    /// A start in the moment in which the file is empty takes the rules at the
+    /// first look that finds some. A start with good rules keeps them.
+    #[test]
+    fn a_start_beside_a_writer_gets_the_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rules");
+        for (start, then) in [("", RULES), (RULES, "")] {
+            let mut source = open(&path, start);
+            source.settle = DAY;
+            std::fs::write(&path, then).unwrap();
+            source.look();
+            assert_eq!(refused(&source), ["a.test", "b.test"], "{start:?}");
+        }
+    }
+}
+
+// More tests are with the fake SOCKS5 upstreams of `dialer::tests`.

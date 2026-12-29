@@ -143,6 +143,73 @@ async fn each_flow_takes_the_way_of_its_first_layer() {
     assert_eq!(layers.pick(&ssh, true).layer, TAILSCALE);
 }
 
+/// The flows to a blocked name and to a blocked address that go out: of the guest,
+/// and of a client of the door.
+async fn goes_out(bed: &Bed) -> Vec<String> {
+    let guest = &bed.router.guests[0];
+    let policy = bed.router.live.guests.policy(0);
+    let mut out = Vec::new();
+    for host in ["blocked.example", "9.9.9.9"] {
+        let to = called(&policy, host);
+        let IpAddr::V4(ip) = to.ip() else {
+            unreachable!()
+        };
+        let Pass::Out(target) = policy.tcp(ip, 443).unwrap() else {
+            panic!("{host}: a pinhole")
+        };
+        let end = Instant::now() + Duration::from_secs(5);
+        if guest.dial.dial(&target, end).await.is_ok() {
+            out.push(format!("a guest, TCP to {host}"));
+        }
+        if icmp::decide(guest, &policy, to).is_ok() {
+            out.push(format!("a guest, UDP to {host}"));
+        }
+        let target = Target::new(host, 443);
+        if bed.router.doors[0].dial.dial(&target, end).await.is_ok() {
+            out.push(format!("a door, TCP to {host}"));
+        }
+    }
+    out
+}
+
+/// A writer empties `rules` and writes the same rules again. The flows between the
+/// two, of a guest and of a client of a door, stay refused (T-1044).
+#[tokio::test]
+async fn a_rules_file_that_a_writer_empties_refuses_still() {
+    use podnet_vnet::routes::{LOOK, SETTLE};
+    const REJECT: &str = "domain:blocked.example=reject\ncidr:9.9.9.0/24=reject\n";
+    let bed = bed(
+        &[("rules", REJECT)],
+        "    rules: DIR/rules\ndoors:\n  - listen: unix:/unused-door\n    via: out\n    rules: DIR/rules\n",
+    );
+    let path = bed.dir.path().join("rules");
+    let mut shown = 0;
+    for _ in 0..50 {
+        std::fs::File::create(&path).unwrap();
+        let emptied = Instant::now();
+        // The flow starts a look.
+        tokio::time::sleep(LOOK + Duration::from_millis(20)).await;
+        let out = goes_out(&bed).await;
+        // On a busy host, the file was empty for as long as a file that is meant so.
+        let short = emptied.elapsed() < SETTLE;
+        std::fs::write(&path, REJECT).unwrap();
+        if short {
+            assert_eq!(out, Vec::<String>::new());
+            shown += 1;
+            if shown == 3 {
+                return;
+            }
+        }
+        within(60, "the rules", async {
+            while !goes_out(&bed).await.is_empty() {
+                tokio::time::sleep(LOOK).await;
+            }
+        })
+        .await;
+    }
+    panic!("the host is too busy for this test");
+}
+
 /// A real guest stack over the wire: a name keeps `via`, and an address and a
 /// name of Tailscale go over the network of `tailscale`.
 #[tokio::test]

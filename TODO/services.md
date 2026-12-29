@@ -12865,7 +12865,7 @@ cargo test --test relay_held
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12886,7 +12886,26 @@ rule is then gone, also each `reject`, until the next look at the file. A flow t
 
 ```sh
 cargo test -p podnet-vnet --lib routes
+cargo test --lib router::rules_layers
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- Run at the commit before: a `rules` file with two `reject` rules is emptied, and the same rules are written again. Between the two,
+  the flows that the rules refuse go out: TCP and UDP of a guest, and TCP of a client of a door, to a name and to an address.
+  Nothing else refuses them. The policy of a guest is another check, and it does not change.
+- `crates/podnet-vnet/src/routes.rs`: a changed file counts when it stood still for 0.5 s, as for `user_rules`. The two keys have
+  the same time (`SETTLE`) and the same count of the looks (`Pending`). A file that changes during the read does not count. An empty
+  file counts only when an earlier look saw it too, 0.5 s or more before. A file that is deleted keeps the rules, as before. No flow
+  waits longer than before.
+- A start that finds the file empty has no rules to keep: it takes the first look that finds some.
+- Tests: `a_rules_file_that_a_writer_empties_refuses_still` (a guest and a door), `a_file_that_a_writer_changes_keeps_its_rules`,
+  `a_file_that_stands_still_counts`, `a_start_beside_a_writer_gets_the_rules`.
+- Control: when a change counts at once, each of them fails. With 40 busy programs beside it, 0 of 120 runs of the first one failed.
+- What stays: a program that needs more than 0.5 s between two parts of the file can still bring an empty or a short file into
+  force. `docs/router.md` says to write a new file and to rename it.
 
 # T-1045: The test of an optional process network fails at times on a busy host
 
