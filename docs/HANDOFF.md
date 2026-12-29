@@ -6,34 +6,30 @@ not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each
 ## In flight
 
 - `v0.4.0-beta.30` is the newest release. ToolKit's `dot_bridge` uses it.
-- `v0.4.0-beta.31` is on the local branch `local-b31` (worktree `podnet-wt/b31`), linear on `main`. Nothing of it is
-  pushed.
-- `local-b31` holds: the take of podcrates `v0.98.1` (T-137), the small faults of the QA pass, the updates of #1076
-  and #1077, the reset of an aborted connection (T-1017, T-1011, T-1021), T-1008, T-969, the entries T-1018 to
-  T-1041, and a draft of `docs/releases/v0.4.0-beta.31.md`.
-- `local-b31-pair`: the relay pair and the node (T-962, T-964, T-967, T-1019, T-1020). The commits are work in
-  progress. T-1020 is first in priority.
-- `local-b31-fix`: `via: warp` and another key (T-1018), T-1015, T-1014 and the tests that fail at times.
-- `local-b31-opt`: `rule_opens` (T-1022) and `dial_timeout` (T-1023). They go into beta.31 if they are ready, else
-  into beta.32.
-- Code with no entry in `local-b31`, on local branches: `local-open` has `rule_opens` with tests (T-1022);
-  `local-qa` has a repair of T-977; `local-perf` has a copy with no buffer for an idle flow (T-961).
+- `v0.4.0-beta.31` WAITS for the tag `v0.99.0` of podcrates. Do not release it before: a plain upload through
+  `relay connect` can stop for ever with an older podcrates.
+- `local-b31` (worktree `podnet-wt/b31`), linear on `main`, holds all of the work with podcrates `v0.98.1`. Nothing of
+  it is pushed. The notes are `docs/releases/v0.4.0-beta.31.md`.
+- `local-b31-pc99` is `local-b31` and one commit: the take of podcrates `v0.99.0` with its notes. Before the tag, the lock
+  files are missing. It is the branch that lands.
+- `local-b31-model`: the third review of the ends of a flow (T-1011, T-1021), with a random test.
+- `local-b31-opens`: `rule_opens` (T-1022), for beta.32. It does not land before the repairs of its safety review; the
+  entry has the findings.
+- `local-perf` has a copy with no buffer for an idle flow (T-961).
 - `--team-token` and the closed ports of `warp tun` were not seen with a real organization.
-- The scheduled workflow `record-issues` fails on `main`. It needs a triage.
 - GitHub does not show the issues of `Nemo-010`. The record has them as `deleted`, and `docs/reports/` holds their
   text.
 
 ## Next step
 
-1. Merge `local-b31-pair`, `local-b31-fix` and `local-b31-opt` into `local-b31`.
-2. Make the counts, the citations and `llms.txt` (`cargo todo counts`, `remap`), and set the version.
-3. Complete the release notes: the marks `@PAIR@`, `@FIX@` and `@OPT@`.
-4. Run all tests, the kernel tests as root on a guest, the image build, the smoke test, the upgrade test and the QA
-   pass. Repeat the abort row of the team of #1075 (T-1017) with 163 transfers.
-5. Land on `main`, then `ci`, `gate`, the dry run, the publish and the release proofs (`docs/maintenance.md`,
+1. Take the result of the third review. Test `local-b31-pc99` on the candidate of podcrates.
+2. A candidate build for the team that leases machines.
+3. After the tag: the lock files, `.github/workflows/issue-sync.yml`, T-1009 to done, the counts, the citations and the llms
+   files, the version, all tests, the final build in the pinned image, the whole table of measurements, the smoke and
+   upgrade tests and the QA pass.
+4. Land on `main`, then `ci`, `gate`, the dry run, the publish and the release proofs (`docs/maintenance.md`,
    Release).
-6. After beta.31: T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028, T-1032, then the other entries.
 
 ## Blockers
 
-None.
+The tag `v0.99.0` of PodUtils/podcrates.
