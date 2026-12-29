@@ -295,6 +295,57 @@ fn a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_
     }
 }
 
+/// After the control answered, a later step with a quick tunnel does not run,
+/// and is not judged. Each other step runs, and so does a step of a job in which
+/// the control did not answer, or answered long ago.
+#[test]
+fn a_later_step_with_a_quick_tunnel_does_not_run_after_the_control_answered() {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let shell = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/live-step.sh");
+    // (what, the script of the step, the age of the answer, the step runs)
+    for (what, script, age, runs) in [
+        (
+            "a quick tunnel",
+            "echo ran; : demo --exit-on-verify",
+            Some(60),
+            false,
+        ),
+        ("another step", "echo ran", Some(60), true),
+        ("no answer", "echo ran; : demo --exit-on-verify", None, true),
+        (
+            "an old answer",
+            "echo ran; : demo --exit-on-verify",
+            Some(4000),
+            true,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let step = dir.path().join("step.sh");
+        std::fs::write(&step, script).unwrap();
+        if let Some(age) = age {
+            let answer = format!("{} cloudflared too\n", now - age);
+            std::fs::write(dir.path().join("quick-tunnel-control"), answer).unwrap();
+        }
+        let out = Command::new("bash")
+            .arg(&shell)
+            .arg(&step)
+            .env("RUNNER_TEMP", dir.path())
+            .env_remove("GITHUB_STEP_SUMMARY")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{what}: {stdout}");
+        assert_eq!(stdout.contains("ran\n"), runs, "{what}: {stdout}");
+        assert_eq!(
+            stdout.contains("::warning::NOT JUDGED"),
+            !runs,
+            "{what}: {stdout}"
+        );
+    }
+}
 /// The row `way-tunnel` of the gate with a lab that runs its command as it is:
 /// not judged when the client of Cloudflare fails too, else a failure. The notes
 /// of the release name a row that is not judged, and refuse a failure.

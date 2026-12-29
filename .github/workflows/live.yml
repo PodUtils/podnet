@@ -110,14 +110,17 @@ jobs:
           # T-128: a server of the DERP fleet answers derper's probe.
           jq -c .derp doctor.json
           jq -e '.derp.status == "ok"' doctor.json
+      # 8 minutes: 3 for a name that does not come, and 3 for the control
+      # (scripts/quick-tunnel-control.sh). The other steps with a quick tunnel have
+      # the same.
       - name: Quick tunnel, QUIC (UDP 7844)
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: sh scripts/live-run.sh quic target/release/podnet demo --exit-on-verify --protocol quic --transport direct
       - name: Quick tunnel, HTTP/2 (TCP 7844)
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: sh scripts/live-run.sh h2 target/release/podnet demo --exit-on-verify --protocol http2 --transport direct
       - name: Quick tunnel, JSON lines (--json)
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           set -eu
           sh scripts/live-run.sh json target/release/podnet demo --exit-on-verify --json
@@ -161,7 +164,7 @@ jobs:
       # T-091: the file server through a quick tunnel, with --list, --upload
       # and --users: the listing, a range, a PUT of 1 MiB and a 401.
       - name: File server through a quick tunnel
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           set -eu
           export PODNET_RUN_DIR="$RUNNER_TEMP/run"
@@ -191,7 +194,7 @@ jobs:
       # T-094: git hosting through a quick tunnel: a clone over HTTPS, an
       # anonymous push refused (401), and a push with credentials.
       - name: Git over HTTPS through a quick tunnel
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           set -eu
           export PODNET_RUN_DIR="$RUNNER_TEMP/git-run"
@@ -226,7 +229,7 @@ jobs:
       # The UDP probe (issue 12): the edge answers it; a REJECT rule makes it
       # refused, and then --protocol auto does not try QUIC on UDP 7844.
       - name: UDP probe, answered and refused
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           set -eu
           target/release/podnet net doctor | tee doctor.out
@@ -240,7 +243,7 @@ jobs:
       # Each connection of podnet goes through a local CONNECT proxy, which
       # counts its targets.
       - name: Quick tunnel through a local CONNECT proxy
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           set -eu
           python3 -I scripts/connect-proxy.py 18080 "$RUNNER_TEMP/connect.log" &
@@ -295,7 +298,7 @@ jobs:
           sh scripts/live-share.sh target/release/podnet http2 "20 64"
       # Issue 56: a WebSocket through a --url origin, on each leg.
       - name: WebSocket through a --url origin
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           set -eu
           sh scripts/live-ws-url.sh target/release/podnet quic
@@ -487,7 +490,7 @@ jobs:
           sudo test ! -e /etc/podnet/live.env
           sudo test -d /var/lib/private/podnet-live
       - name: Quick tunnel, QUIC through WARP (TCP 443)
-        timeout-minutes: 5
+        timeout-minutes: 8
         # T-397: the WARP steps of the quick tunnel share one device. A new
         # device for each run hits the limit of new devices for each address
         # (HTTP 429, error 1015) when two runs come within a minute.
@@ -495,7 +498,7 @@ jobs:
       # UDP and TCP 7844 dropped with no answer: the staggered race starts
       # WARP after two 2 s steps, not after the serial time limits.
       - name: Quick tunnel with UDP and TCP 7844 dropped (staggered legs)
-        timeout-minutes: 7
+        timeout-minutes: 8
         run: |
           set -eu
           sudo iptables -A OUTPUT -p udp --dport 7844 -j DROP
@@ -514,7 +517,7 @@ jobs:
       # dropped on the host, so the HTTP/2 leg must go in a WebSocket to the
       # relay on TCP 443. podnet mints the relay token itself; no log has it.
       - name: Quick tunnel through the WebSocket relay (7844 dropped)
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           set -eu
           sudo iptables -A OUTPUT -p udp --dport 7844 -j DROP

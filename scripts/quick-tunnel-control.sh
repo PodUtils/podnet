@@ -19,7 +19,7 @@
 #
 # No input and no variable makes a failure pass. The environment:
 #   QUICK_CONTROL_LIMIT  the most seconds for cloudflared (default 180)
-#   QUICK_CONTROL_STATE  a file that keeps the answer "down" for 10 minutes,
+#   QUICK_CONTROL_STATE  a file that keeps the answer of exit 3 for one hour,
 #                        for the steps of one job
 # The script prints no host of a tunnel (the log is public).
 set -u
@@ -39,7 +39,7 @@ fi
 
 if [ -n "$state" ] && [ -s "$state" ]; then
     read -r at why < "$state"
-    if [ $(($(date +%s) - at)) -lt 600 ]; then
+    if [ $(($(date +%s) - at)) -lt 3600 ]; then
         echo "NOT JUDGED: the names of quick tunnels do not work: $why"
         exit 3
     fi

@@ -64,6 +64,17 @@ excuse() {
 }
 
 script=$1
+# The control answered in a step before: a step that opens a quick tunnel would
+# wait 3 minutes for a name that does not come. It is not judged, and does not run.
+state="${RUNNER_TEMP:-/tmp}/quick-tunnel-control"
+if [ -s "$state" ] && read -r at why < "$state" && [ $(($(date +%s) - at)) -lt 3600 ] &&
+    grep -Eq 'demo --exit-on-verify|--hello-world|live-wait-name|live-share|live-throughput|live-ws-url|live-bench-compare|agent up' "$script"; then
+    echo "::warning::NOT JUDGED: the names of quick tunnels do not work: $why (the step did not run)"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        echo "**NOT JUDGED: the names of quick tunnels do not work.** One more step of live did not run." >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit 0
+fi
 log=$(mktemp)
 # The output goes to a file, and tail streams it until the step ends: a
 # process that the step leaves in the background (a stand-in proxy) keeps
