@@ -191,13 +191,14 @@ fn each_doubt_is_busy() {
         .unwrap();
     assert!(dns.busy.is_some(), "{rows:?}");
     // Port 0: the TCP door takes the port of the UDP one, as at the start.
+    // The TCP port of that number can be in use by another program (T-1045).
     let text = text.replace(&format!("127.0.0.1:{port}"), "127.0.0.1:0");
-    let rows = check_bind(&parse(&text).unwrap(), None, None);
-    let dns = rows
-        .iter()
-        .find(|r| r.endpoint.starts_with("dns:"))
-        .unwrap();
-    assert!(dns.busy.is_none(), "{rows:?}");
+    let free = (0..8).any(|_| {
+        let rows = check_bind(&parse(&text).unwrap(), None, None);
+        let dns = rows.iter().find(|r| r.endpoint.starts_with("dns:"));
+        dns.unwrap().busy.is_none()
+    });
+    assert!(free);
 }
 
 /// E44 item 5: the check reads `/proc/net/unix` and never connects. A

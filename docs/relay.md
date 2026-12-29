@@ -319,9 +319,13 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   then Tailscale's main fleet. `--main-fleet no` keeps the four servers alone.
   podnet holds no host of a DERP server.
 * When the home of the node goes away (three failed connections in a row),
-  the node moves to the next server of the list and prints its new ticket. A
-  client of the old ticket and of the same list tries the other servers of the
-  list after the server of the ticket, and finds the node there.
+  the node moves to the next server of the list and prints its new ticket. It
+  does not go back by itself. A client of the old ticket and of the same list
+  tries the other servers of the list after the server of the ticket, 6 s for
+  each, and stops after 30 s. So it finds the node only at one of the first
+  servers of the list. A host that was some minutes with no network can come
+  back far down the list (T-1053): give the same short list with `--server` to
+  the node and to its clients, for example three servers.
 * `podnet derp connect TICKET` copies stdin and stdout to the node. Give it the
   same `--server` list as the node (or none).
 * Each session runs the resumable layer (`pod-session`), with the end-to-end

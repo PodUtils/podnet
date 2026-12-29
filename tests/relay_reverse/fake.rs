@@ -60,6 +60,9 @@ pub(crate) struct State {
     pub(crate) offline_words: Option<&'static str>,
     /// `maxSessions` of the hello: the node refuses one more.
     pub(crate) max_sessions: Option<u32>,
+    /// The legs that the node has, as its limit counts them: from the `open` to
+    /// a close of either side.
+    pub(crate) at_node: std::collections::HashSet<String>,
     /// The operator sockets, by session id, from which the relay reads no more:
     /// the way of the operator is full.
     pub(crate) stuck: std::collections::HashSet<String>,
@@ -289,6 +292,9 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
                 Message::Text(text) => {
                     let doc: serde_json::Value = serde_json::from_str(text.as_str()).unwrap();
                     let id = doc["id"].as_str().unwrap_or("").to_string();
+                    if matches!(doc["type"].as_str(), Some("close" | "reject")) {
+                        state.lock().unwrap().at_node.remove(&id);
+                    }
                     let operator = state.lock().unwrap().operators.get(&id).cloned();
                     let Some(operator) = operator else { continue };
                     match doc["type"].as_str() {
@@ -343,6 +349,7 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
             return;
         };
         if !state.lock().unwrap().mute {
+            state.lock().unwrap().at_node.insert(id.clone());
             let _ = node.send(Message::text(format!(r#"{{"type":"open","id":"{id}"}}"#)));
         }
         // After a Close, the next read sends the answer to it, and ends.
@@ -361,6 +368,7 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
             }
         }
         let _ = node.send(Message::text(format!(r#"{{"type":"close","id":"{id}"}}"#)));
+        state.lock().unwrap().at_node.remove(&id);
         let _ = tx.send(Message::Close(None));
     }
     let _ = writer.await;

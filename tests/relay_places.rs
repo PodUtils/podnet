@@ -316,6 +316,20 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
         ..Resume::default()
     };
     for round in 0..24u64 {
+        // A session moves some 20 times in a second here, and an old leg stays at
+        // the node for some 2 s (`HALF_CLOSE_IDLE` of `pod-relay`): the old legs
+        // of quick rounds would take the 64 of the node. A leg that a stop meets
+        // in its move has 35 s.
+        let legs = || rig.state.lock().unwrap().at_node.len();
+        let start = Instant::now();
+        while legs() > 24 {
+            assert!(
+                start.elapsed() < 3 * LIMIT,
+                "round {round}: {} legs",
+                legs()
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         let hangup = Hangup::default();
         // The sessions that ended before the stop, for the line of a failure.
         let ends = Arc::new(std::sync::Mutex::new(Vec::new()));

@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 1008 entries: 106 open, 7 partial, 13 blocked, 882 done.
+`TODO/INDEX.md` holds 1009 entries: 107 open, 7 partial, 13 blocked, 882 done.
 
 ## State
 
@@ -24,7 +24,7 @@
 - `v0.4.0-beta.31` holds the take of podcrates `v0.99.0`, the ends of an aborted flow (T-1008, T-1011, T-1017, T-1021), the
   relay pair and its places (T-962, T-964, T-967, T-1019, T-1020, T-1040, T-1043), the places of a DERP client (T-1048), and T-406,
   T-969, T-977, T-1009, T-1014, T-1015, T-1018, T-1023 and T-1044. Open from this work: T-1022, T-1024 to T-1039, T-1041, T-1042,
-  T-1045 to T-1047, T-1049, T-1051 and T-1052.
+  T-1045 to T-1047, T-1049 and T-1051 to T-1053.
 - Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.99.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
@@ -70,7 +70,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
 2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.99.0` (T-137). Then the asks of the team of #1075, in their order:
-   T-1047 (one name with several relays) first, then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-980, T-1013, T-1016, T-1022,
+   T-1053 (a DERP node that nobody finds) and T-1047 (one name with several relays) first, then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-980, T-1013, T-1016, T-1022,
    T-1029, T-1033 to T-1039, T-1041, T-1042, T-1045, T-1046, T-1049, T-1051 and T-1052, then the open P3 entries of the QA passes (T-849,
    T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
    in `live`).

@@ -12044,6 +12044,11 @@ cargo test --test relay_places
   were answered and 54 ended with exit 75 and the reason.
 - Test: `a_burst_is_answered_or_refused_and_leaves_no_place_taken` in `tests/relay_places.rs`. The control of the taken places
   is `a_node_has_64_places_and_lost_operators_keep_them` (T-1019).
+- 2026-12-29, the test `a_stop_while_a_leg_moves_or_is_lost_frees_the_place` failed two times in `ci`. Measured: an old leg stays at the
+  node for 2.2 s after a move (the 2 s of `HALF_CLOSE_IDLE` in `pod-relay`), and up to 35 s when a stop meets it in its move. The node
+  counts each leg in its 64. The test moves some 20 times in a second, so its old legs took all places. With a move each 8 MiB a
+  session has one to three old legs, and at a relay with no byte limit it does not move. The test waits for the old legs now.
+
 
 # T-1021: podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds
 
@@ -13228,4 +13233,40 @@ cargo test --test derp_road
 
 ```sh
 cargo test --test cli
+```
+
+# T-1053: derp node: after some minutes with no network, no client of the old ticket finds the node
+
+**Source:** a team that leases machines, for `podssh node`, and the same test with podnet, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A DERP node whose host has no network moves down its list of servers. When the network comes back, it stays where it is then. A client
+of the old ticket tries the list from its start, and gives up after 30 s. The node says that it is online, and nobody finds it.
+
+## Premise
+
+- Measured with the default list, the traffic of the node dropped, a login each 7 s after it:
+  - 80 s: the node came back at its first server after 9 s, and 14 of 14 logins were good (two failed connections; it moves after three).
+  - 240 s: the node came back at the tenth server, and 9 of 9 logins failed with exit 124 in 330 s.
+  - 240 s with `--server` and the same three servers at both ends: the node came back at its first server 6 s after the network, and 21 of
+    21 logins were good.
+- A new start of the node takes the first server again.
+
+## Approach
+
+1. The node tries its first server again and again, and goes back to it. It moves only when another server answers and the first one
+   does not.
+2. The client asks several servers at the same time, not one after the other.
+3. The status of the node says what a look from outside proved. Look at the design of one name with several ways (T-1047) first.
+
+## Prove
+
+```sh
+cargo test --test derp_road
 ```
