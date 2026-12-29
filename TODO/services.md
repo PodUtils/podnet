@@ -11574,6 +11574,12 @@ cargo test --lib router::guest
   (`each_dial_of_direct_takes_the_reset`).
 - Measured with a Linux guest, uploads of 5 MB at an MTU of 65520 whose program aborts: `v0.4.0-beta.30` 6 of 120 short with
   a clean end. This commit: 0 of 120, and each one ended with a reset.
+- A third review ran a random model of the ends of a flow (`each_order_of_events_*`, 15,000 seeds for a guest and 15,000 for
+  a door with no fault). It found a cut answer when the target closes early (`a_guest_gets_the_whole_answer_of_a_target_that_closes`),
+  and an early reset of a guest that left the connection to the target open. No fixed test fails without the second repair:
+  the model showed it in about 23 of 6,000 random seeds. The same is true for the hold of the flow after that (seed 204).
+- The limit that stays: a guest that sends more than 1 MiB to a client that is gone gets a reset, and can lose the last bytes
+  of that client. `v0.4.0-beta.30` does the same (`docs/router.md`).
 
 # T-1012: podnet route: a host of the guest net that uses the address of another one can end its flows
 
@@ -12085,6 +12091,10 @@ cargo test -p podnet-netns --lib door
   bytes of the copy (`a_carrier_that_fails_gives_each_byte_first`). A close of the door lost what its kernel held for a
   client that sent more (`an_answer_in_the_kernel_is_whole_when_the_client_sends_more`: 24,537 of 1,000,000 bytes). A flow
   that went for a new client lost the end of its upload (`a_cut_flow_keeps_its_last_bytes`: 24,576 of 1,000,000 bytes).
+- The random model of the third review found three more: the end of a TLS session ended the whole flow (the fixed seeds fail
+  without the repair), the wait for the last byte ended when both sides ended
+  (`the_last_byte_is_not_the_end_of_both_sides`), and a client on a unix socket got a reset after a clean end. No fixed test
+  fails without the last repair: the model showed it in 3 or 4 of 12,000 random seeds.
 
 # T-1022: podnet route: an explicit rule opens a private net, and a rule that can never count is named
 
