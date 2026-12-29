@@ -24360,7 +24360,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
   `--to`), 69 when no server takes the node, when the client reaches no node,
   when the target does not answer, or when the session ends with an error,
-  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite.
+  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite,
+  124 when the server takes the client and the node does not answer in 30 s (a node that is stopped, T-1051).
 * `podnet send --derp` offers a node of the run at a DERP server as a way of the
   transit to a podnet receiver ([transfer.md](transfer.md), A DERP server).
 * `podnet doctor` has the row `derp`: the first server of the list that

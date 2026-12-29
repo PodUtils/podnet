@@ -11805,7 +11805,7 @@ command ends: `quick tunnel hostname label is invalid`. A new start gets a new n
 
 ## Premise
 
-- Seen one time, in run 51953500962. The log of CI hides `B.trycloudflare.com`. Three requests after it, and the runs before
+- Seen two times, in runs 51953500962 and 52541634108. The log of CI hides `B.trycloudflare.com`. Three requests after it, and the runs before
   it, gave one label.
 - Read: `validate_quick_hostname` in `PodUtils/podcrates:crates/pod-cloudflare/src/quicktunnel.rs`.
 
@@ -13166,3 +13166,65 @@ cargo test --test live_scripts
   gate and the notes of the release name a row that is not judged. The steps of the test box have no control.
 - Tests: `a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too` (nine cases: two are not judged, seven
   stay a failure) and `the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down`.
+
+# T-1051: derp connect: a node that is stopped gives exit 124, and the line does not say what to do
+
+**Source:** the QA pass of `v0.4.0-beta.31`, finding 3, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet derp connect TICKET` to a stopped node ends after some 30 s with exit 124: `the node's answer to the channel's handshake did not
+come within 30 s`. A script reads 124 as its own time limit. The line does not say that the node can be offline.
+
+## Premise
+
+- Measured: `v0.4.0-beta.30` does the same (30 s, exit 124), and `v0.4.0-beta.31` takes 33 s. No data is lost.
+- `docs/relay.md` names the exit code now.
+
+## Approach
+
+1. Give exit 75 with the words of `relay connect` for a node that does not answer. End when each server was asked one time.
+
+## Prove
+
+```sh
+cargo test --test derp_road
+```
+
+# T-1052: Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31`
+
+**Source:** the QA pass of `v0.4.0-beta.31`, findings 1, 2 and 4 to 7, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `relay connect --pair-file` with a path that does not exist exits 69. The table of exit codes gives 66 for a file that is missing, and
+   `docs/relay.md` gives 69. `relay stop` with an unknown name also gives 69.
+2. The line for a pair file of mode 0644 gives the advice `chmod 600` two times.
+3. `derp connect` with a proxy that is dead prints 29 KB: the same cause for each of 97 servers. `derp node` names it once.
+4. The line of an optional network that is down names its cause two times.
+5. The help of `route --add-door` does not name the keys `dial_timeout`, `rate`, `quota`, `period` and `on_exhaust`.
+6. The line of a full DERP node names a resume deadline and a replay buffer. `derp node` has no flag for them.
+
+## Premise
+
+- Each one was run two times by the QA pass.
+
+## Approach
+
+1. Repair each line, with one row in a table test for each. For 1, choose one exit code and change the other document.
+
+## Prove
+
+```sh
+cargo test --test cli
+```

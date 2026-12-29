@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1006 entries: 104 open, 7 partial, 13 blocked, 882 done.**
+**1008 entries: 106 open, 7 partial, 13 blocked, 882 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 2 | 1 | 1 | 126 | 130 |
 | P2 | 15 | 4 | 5 | 435 | 459 |
-| P3 | 87 | 2 | 7 | 320 | 416 |
-| **All** | 104 | 7 | 13 | 882 | 1006 |
+| P3 | 89 | 2 | 7 | 320 | 418 |
+| **All** | 106 | 7 | 13 | 882 | 1008 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1052,3 +1052,5 @@ M8 Overlays, M9 Later.
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
 | [T-1050](services.md) | P1 | S | M7 | release | done | The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet |
+| [T-1051](services.md) | P3 | S | M6 | defect | open | derp connect: a node that is stopped gives exit 124, and the line does not say what to do |
+| [T-1052](services.md) | P3 | S | M6 | defect | open | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |

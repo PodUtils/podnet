@@ -352,7 +352,9 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
         assert!(rows.contains("way-relay         pass"), "{rows}");
         assert_eq!(out.status.code(), Some(i32::from(!down)), "{rows}");
         assert_eq!(
-            row.contains("n.a.: NOT JUDGED: the quick-tunnel service gives this host no working tunnel"),
+            row.contains(
+                "n.a.: NOT JUDGED: the quick-tunnel service gives this host no working tunnel"
+            ),
             down,
             "{row}"
         );
