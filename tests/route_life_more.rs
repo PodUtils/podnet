@@ -213,6 +213,7 @@ fn the_checks_leave_a_running_router_alone() {
 #[test]
 fn a_tcp_door_that_no_client_reaches_does_not_start() {
     use std::os::unix::process::CommandExt as _;
+    test_host::need_loopback!();
     let dir = test_host::private_dir().unwrap();
     let run = |listen: &str, last: &[&str]| {
         let file = dir.path().join("r.yml");

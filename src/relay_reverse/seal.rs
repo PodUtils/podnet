@@ -106,7 +106,7 @@ pub fn layered_sealed(inner: LocalHandler, seal: &Seal) -> Layered<E2e<LocalHand
     layered(sealed(inner, seal))
 }
 
-/// [`carry`] with the channel above the layer: `app` carries the plain
+/// `carry` with the channel above the layer: `app` carries the plain
 /// bytes, and the layer carries the messages of the channel. A refusal of
 /// the channel, at either end, is [`CarryError::Channel`].
 pub async fn carry_sealed<L, A, N, F>(

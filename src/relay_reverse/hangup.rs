@@ -119,8 +119,8 @@ impl Hangup {
         self.leaves.store(true, Ordering::SeqCst);
     }
 
-    /// End each session, and wait for them for at most [`LAST_WORDS`], and
-    /// [`LEAVING`] more for a leg that ends one.
+    /// End each session, and wait for them for at most `LAST_WORDS`, and
+    /// `LEAVING` more for a leg that ends one.
     pub async fn close(&self) {
         self.stop.send_replace(true);
         let mut count = self.count.subscribe();

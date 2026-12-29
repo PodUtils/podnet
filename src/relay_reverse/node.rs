@@ -58,7 +58,7 @@ pub(super) async fn run_pairs<'a>(
 /// The node of `pair` for a service of the process that is not a node
 /// command (the transit of a transfer, T-104): no expiry warnings, no next
 /// pair, and no ready document, so the signals of the process keep their
-/// default action. It ends as [`run_node_with`] ends.
+/// default action. It ends as `run_node_with` ends.
 pub async fn serve_pair<H: Handler>(pair: Pair, handler: Arc<H>, shown: &str) -> Result<()> {
     node(pair, handler, shown, None).await.result
 }

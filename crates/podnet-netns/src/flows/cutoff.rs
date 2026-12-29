@@ -289,6 +289,7 @@ mod tests {
     /// end.
     #[tokio::test]
     async fn a_reset_comes_after_the_last_byte() {
+        pod_testkit::need_loopback!();
         const BYTES: usize = 3_000_000;
         for (scoped, resets) in [(true, true), (true, false), (false, true)] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;

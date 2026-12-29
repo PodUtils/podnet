@@ -71,7 +71,7 @@ impl FlowLimits {
         Ok(limits)
     }
 
-    /// A fault when a value is 0, a total is over [`FLOWS_MOST`], or a share
+    /// A fault when a value is 0, a total is over `FLOWS_MOST`, or a share
     /// is over its total.
     pub fn check(&self) -> Result<(), String> {
         for (name, value, most) in [
