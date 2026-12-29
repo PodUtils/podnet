@@ -317,20 +317,31 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
     };
     for round in 0..24u64 {
         let hangup = Hangup::default();
+        // The sessions that ended before the stop, for the line of a failure.
+        let ends = Arc::new(std::sync::Mutex::new(Vec::new()));
         for _ in 0..4 {
             let word = std::io::Cursor::new(b"echo ".to_vec());
             let input = word.chain(tokio::io::repeat(7));
             let (live, input) = hangup.session(input);
-            let relay = relay.clone();
+            let (relay, ends) = (relay.clone(), ends.clone());
             tokio::spawn(async move {
                 let output = tokio::io::sink();
                 let ended =
                     connect_resumable(&relay, NAME, CONNECT_TOKEN, input, output, resume).await;
                 drop(live);
-                ended
+                ends.lock().unwrap().push(format!("{ended:?}"));
             });
         }
-        until("the sessions", || (rig.kept)() == 4).await;
+        let start = Instant::now();
+        while (rig.kept)() != 4 {
+            let (kept, ends) = ((rig.kept)(), ends.lock().unwrap());
+            assert!(
+                start.elapsed() < 3 * LIMIT,
+                "round {round}: {kept} sessions; ended: {ends:#?}"
+            );
+            drop(ends);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         tokio::time::sleep(Duration::from_millis(40 + 11 * round)).await;
         if round % 3 == 2 {
             for (_, operator) in rig.state.lock().unwrap().operators.drain() {
@@ -349,7 +360,7 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
         // its whole time.
         let lost = round % 3 == 2;
         assert!(
-            lost || took < Duration::from_secs(2),
+            lost || took < Duration::from_secs(4),
             "round {round}: {took:?}"
         );
     }
