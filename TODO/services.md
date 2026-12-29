@@ -12926,6 +12926,8 @@ cargo test --lib router::rules_layers
 ## Premise
 
 - Measured: 3 of 12 runs beside busy programs, at the commit before T-1014 and after it.
+- `--dns 127.0.0.1:0` (`bind_dns`) takes a free UDP port, and the TCP port of the same number can be in use: exit 69. Seen in
+  2 of 9 runs of `dns_door_answers_servfail_when_the_upstream_cannot_be_reached`. Take another port then.
 
 ## Approach
 
