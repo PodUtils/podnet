@@ -9567,7 +9567,7 @@ sh scripts/bench-route.sh
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9590,8 +9590,23 @@ for the client.
 ## Prove
 
 ```sh
-cargo test --test relay_pair_layer
+cargo test --test relay_sign --test relay_renew --test relay_places
 ```
+
+## Done
+
+2026-12-29, the commits that name T-962.
+
+- `relay pair` states the layer in the pair file, in the operator file and as the mark `layer1+` of the connect token
+  (`src/relay_reverse/operator_part.rs`, `src/relay_reverse/mode.rs`). The node and the operator follow it; `--resume` and
+  `--plain` win over it. `relay pair --operator-file` and `relay connect --pair-file` carry the pair as a file.
+- A node renews its pair (`src/relay_reverse/life.rs`, `src/relay_reverse/node.rs`). The moves and the window follow what the relay
+  publishes (`src/relay_reverse/limits.rs`).
+- Each end of an operator ends its session at the node (`src/relay_reverse/hangup.rs`, `src/relay_reverse/legs.rs`), and a node has
+  64 places.
+- `tests/relay_sign.rs` 7 passed, `tests/relay_renew.rs` 4 passed, `tests/relay_places.rs` 9 passed.
+- Control: `each_end_of_an_operator_frees_its_place` with the operator of `v0.4.0-beta.30`: after SIGHUP, SIGTERM and SIGINT, 8, 16
+  and 24 places stay taken. With this code: 0.
 
 # T-963: relay connect --resume --seal: ssh hangs when the target closes at once
 
@@ -9639,7 +9654,7 @@ cargo test --test relay_reverse ends
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9660,6 +9675,16 @@ with 69 and does not try again. One of five SSH logins in a row failed so.
 ```sh
 cargo test --test relay_connect
 ```
+
+## Done
+
+2026-12-29, the commits that name T-964.
+
+- `relay connect` tries again before the first byte of a session, for 5 s or the time of `--wait`, and says so in one line
+  (`src/relay_reverse/reach.rs`). `--wait 0` turns it off. A node that is offline exits 75, and a relay that is away 69.
+- `tests/relay_connect.rs` 4 passed, and `an_offline_node_is_awaited_and_a_silent_relay_is_named` on a paused clock.
+- Control: `a_node_that_comes_back_soon_gets_the_session` fails with the operator of `v0.4.0-beta.30`: the command ends with no
+  byte.
 
 # T-965: forward --network relay: a name goes to the relay as an address that only this host knows
 
@@ -9745,7 +9770,7 @@ sh scripts/bench-group.sh
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9763,8 +9788,19 @@ key, so a script does not try again. The line is `this node keeps as many sessio
 ## Prove
 
 ```sh
-cargo test --test relay_resume
+cargo test --test relay_places
+cargo test --lib relay_reverse::seal
 ```
+
+## Done
+
+2026-12-29, the commits that name T-967.
+
+- The refusal of a node with no place exits 75 with the words of the node, with and without `--seal` (`e2e_fault` in
+  `src/relay_reverse/seal.rs`, `no_place` in `src/relay_reverse.rs`). `docs/relay.md` names the limit.
+- Tests: `a_full_node_is_a_later_try_and_a_refused_key_is_not`, `a_node_with_no_place_is_a_later_try`,
+  `a_node_has_64_places_and_lost_operators_keep_them`.
+- Control: the last one with the operator of `v0.4.0-beta.30` ends with exit 0 in place of 75, with no line.
 
 # T-968: warp tun --default-route: a front door that no record named at the start goes into the tunnel
 
@@ -11796,7 +11832,7 @@ cargo test --test warp_stand_in
 **Milestone:** M5
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11823,8 +11859,35 @@ waits, and one for the number of sessions.
 ## Prove
 
 ```sh
-cargo test --test relay_reverse
+cargo test --test relay_places
 ```
+
+## Done
+
+2026-12-29, the commits that name T-1019.
+
+- A refused session ends `relay connect` with exit 75 and the reason of the node (T-967), also at a node of `v0.4.0-beta.30`.
+- An operator that a signal ends says its end first, SIGHUP as SIGTERM (T-962). A node has 64 places, not 16.
+- `relay node --sessions COUNT` and `--keep SECONDS` (`src/relay_reverse/places.rs`). The log of the node says that it has no
+  place, one time in a minute at most.
+- `tests/relay_places.rs`: `the_places_of_a_node_and_their_time_are_options` (18 sessions for each of SIGHUP and SIGTERM at a node
+  with 2 places, then SIGKILL), `the_places_of_a_plain_node_are_a_usage_error`,
+  `a_burst_is_answered_or_refused_and_leaves_no_place_taken` (64 at once, at 64 and at 8 places).
+- Control: `a_node_has_64_places_and_lost_operators_keep_them` with the operator of `v0.4.0-beta.30` ends with exit 0 in place
+  of 75, and `each_end_of_an_operator_frees_its_place` leaves each place taken.
+- The steps of the issue, a static build against a local `podrelay` `v0.98.1`: 18 sessions, then one more:
+
+  | Node | Operator | SIGTERM | SIGHUP | SIGKILL |
+  | --- | --- | --- | --- | --- |
+  | beta.30 | beta.30 | exit 0, no byte | exit 0, no byte | exit 0, no byte |
+  | this code | this code | answered | answered | answered (18 of 64 places taken) |
+  | beta.30 | this code | answered | answered | exit 75, the node keeps 16 sessions |
+  | this code, `--sessions 16 --keep 30` | this code | answered | answered | exit 75, then a place after 40 s |
+
+- With `v0.4.0-beta.30`, SIGTERM leaves the places taken too, other than in the issue. A place was free after 610 s.
+- The layer counts a session after the dial of its target (`serve_admitted_by` in
+  `PodUtils/podcrates:crates/pod-session/src/far.rs`), so a burst can pass `--sessions`: 10 sessions at 8 places. No place stays
+  taken from it.
 
 # T-1020: relay node: after many sessions at one time, the node closes each new session and says that it is ready
 
@@ -11833,7 +11896,7 @@ cargo test --test relay_reverse
 **Milestone:** M5
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11862,8 +11925,22 @@ node says ready only when it can open a session.
 ## Prove
 
 ```sh
-cargo test --test relay_reverse
+cargo test --test relay_places
 ```
+
+## Done
+
+2026-12-29, with T-1019.
+
+- The cause is the one of T-1019, not a deadlock: `ssh` ends its `ProxyCommand` with SIGHUP, the operator of `v0.4.0-beta.30`
+  goes with no word to the node, and its place stays taken for 600 s. At 16 places taken, the node refuses each new session.
+- Measured with `v0.4.0-beta.30`, a local `podrelay` `v0.98.1` and a real `sshd`: bursts of 4, 8 and 10 logins gave 4, 8 and 7
+  sessions, and each later one failed. The node took sessions again 610 s after the last burst. 32 sessions at once that
+  ended well left no place taken.
+- With this code: bursts of 16, 32 and 64 logins were answered, and the next one too. With `--sessions 8` and 64 at once, 10
+  were answered and 54 ended with exit 75 and the reason.
+- Test: `a_burst_is_answered_or_refused_and_leaves_no_place_taken` in `tests/relay_places.rs`. The control of the taken places
+  is `a_node_has_64_places_and_lost_operators_keep_them` (T-1019).
 
 # T-1021: podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds
 
@@ -12495,7 +12572,7 @@ cargo test --test policy_networks
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12517,6 +12594,12 @@ for this limit.
 ```sh
 cargo test --test docs
 ```
+
+## Done
+
+2026-12-29, the commit that names T-1040.
+
+- `docs/relay.md` says that the default relay publishes no byte limit for a session. A document, with no test of its own.
 
 # T-1041: podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:`
 
