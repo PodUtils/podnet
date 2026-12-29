@@ -13008,6 +13008,7 @@ answers. A running session goes on over another relay when its own one is away.
   relay and the same name (`src/relay_reverse/legs.rs`).
 - Measured with a `podrelay` that was killed and started again: after 30 s and after 150 s the node came back by itself, and the
   session went on with each line in order.
+- Measured the same way with 600 s: the session ended after 600 s with exit 69, the node came back, and a new login worked.
 
 ## Approach
 
@@ -13052,7 +13053,8 @@ in the other command. The operator says `the channel was cut before its end` and
 
 - Measured between two machines, both directions, one login each 6 s: the first 16 sessions were good, then 31 of 31 logins failed
   until the end of the test. The log of the node: `this node keeps 16 resumable sessions: 0 with a link, 16 waiting for their client`.
-- Measured: with SIGHUP ignored (`sh -c 'trap "" HUP; exec podnet derp connect TICKET'`), 40 of 40 logins are good.
+- Measured: with SIGHUP ignored (`sh -c 'trap "" HUP; exec podnet derp connect TICKET'`), 40 of 40 logins are good, and
+  63 of 63 in five minutes in both directions.
 - Read: `src/cli/cmd/derp.rs` takes no signal. In `src/derp.rs`, `connect` drops the layer when the channel ends with an error, so an
   end of the input alone does not send the `CLOSE` of the layer.
 
