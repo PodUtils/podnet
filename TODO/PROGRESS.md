@@ -1,12 +1,12 @@
 # Progress
 
-`TODO/INDEX.md` holds 1009 entries: 107 open, 7 partial, 13 blocked, 882 done.
+`TODO/INDEX.md` holds 1011 entries: 109 open, 7 partial, 13 blocked, 882 done.
 
 ## State
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.30` (tag at `ab4fc793`; notes in `docs/releases/`).
+- Newest release: `v0.4.0-beta.31` (tag at `fd3f6994`; notes in `docs/releases/`).
 - `v0.4.0-beta.25` holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that
   it answers, the fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release
   runs (T-820, T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
@@ -59,7 +59,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.31` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.32` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -69,8 +69,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.99.0` (T-137). Then the asks of the team of #1075, in their order:
-   T-1053 (a DERP node that nobody finds) and T-1047 (one name with several relays) first, then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-980, T-1013, T-1016, T-1022,
+2. **M5, the fixes:** the asks of the team of #1075, in their order: T-1047 (one name with several ways) first. T-1053 (a DERP
+   node that nobody finds) waits for the repair in `pod-derp`, which comes with podcrates `v0.100.0` (T-137). Then T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-1055, T-1054 (it waits for `pod-release`), T-980, T-1013, T-1016, T-1022,
    T-1029, T-1033 to T-1039, T-1041, T-1042, T-1045, T-1046, T-1049, T-1051 and T-1052, then the open P3 entries of the QA passes (T-849,
    T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
    in `live`).

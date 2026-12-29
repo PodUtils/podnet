@@ -13270,3 +13270,79 @@ of the old ticket tries the list from its start, and gives up after 30 s. The no
 ```sh
 cargo test --test derp_road
 ```
+
+# T-1054: podnet update --rollback: a binary that its group can write is refused
+
+**Source:** the check of the published `v0.4.0-beta.31`, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet update --rollback` exits 69 on a host with the umask 0002: `podnet.prev does not run here: podnet.prev changed after its trial run;
+nothing was changed`. The kept file did run, and nobody changed it. The words send the user to a wrong cause, and the way back fails when
+it is needed.
+
+## Premise
+
+- Measured on two hosts: mode 775 gives exit 69. Modes 755 and 700 give exit 0. After `chmod go-w podnet.prev` the rollback works.
+- Measured: `v0.4.0-beta.29`, updated to `v0.4.0-beta.30`, does the same.
+- Read: `Written::still` of `pod-release` (podcrates `v0.99.0`) refuses a file that its group or others can write, with the
+  words for a file that changed. `keep` holds the old file with its mode, and `rollback` does not look at the mode before the trial run.
+
+## Approach
+
+1. The repair is in `pod-release`. Ask podcrates for it, and take it with the tag. The rollback puts a file of this user back with the
+   mode masked by 0755, as an update does with the new file. A file of another user stays refused.
+2. The words name the true cause: the mode, the owner or the change.
+
+## Prove
+
+An update with the umask 0002 and a rollback after it: exit 0, and the old version runs. Without the repair the test gives exit 69.
+
+```sh
+cargo test --test update
+```
+
+# T-1055: demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof
+
+**Source:** the release proofs and the run of `live` for `v0.4.0-beta.31`, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podnet demo --exit-on-verify` prints `NOT PROVED` and exits 0 when the tunnel is registered and its name has no DNS record. Two checks read
+only the exit code:
+
+1. `scripts/release-short.sh --net` prints `quick tunnel: ok`. The release proofs run it.
+2. The step `warp` of `scripts/test_in_box.sh` prints `the URL answered`. `live` runs it.
+
+Both were green on a day when most names of quick tunnels had no record.
+
+## Premise
+
+- Measured in the release proofs of `v0.4.0-beta.31`: `NOT PROVED` and, on the next line, `quick tunnel: ok`.
+- Measured in `live`: the box step `warp` said ok after each fetch of the address failed.
+- Read: the row `way-tunnel` of the gate looks for the line `verified`, and is right.
+
+## Approach
+
+1. Decide the exit code of `--exit-on-verify` with no proof, and write it into `docs/exit-codes.md`. The flag promises a verify.
+2. Both checks look for the line `verified`. With no proof they ask `scripts/quick-tunnel-control.sh`, as the gate does.
+3. The documented commands with a quick tunnel (`docs/background.md`, `docs/doctor.md`) end at 90 s, before the control can judge. Give them
+   its time.
+
+## Prove
+
+A stand-in whose name never resolves: both checks do not say ok. With the old scripts they do.
+
+```sh
+cargo test --test live_scripts
+```
