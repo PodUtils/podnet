@@ -69,6 +69,8 @@ mod icmp_tests;
 #[cfg(test)]
 pub(in crate::router) mod kit;
 #[cfg(test)]
+mod model_tests;
+#[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
 mod proxy_tests;

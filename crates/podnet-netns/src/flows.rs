@@ -591,4 +591,7 @@ pub fn keepalive(fd: RawFd) {
 }
 
 #[cfg(test)]
+pub(crate) mod model;
+
+#[cfg(test)]
 mod tests;

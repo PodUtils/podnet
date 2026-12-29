@@ -486,6 +486,37 @@ pod row must fail.
   each finding of the secret scan of such a value to
   `.github/secrets-allow.txt`, with the reason.
 
+## The ends of a flow
+
+What one side of a TCP flow must see when the other side ends. The rule has one sentence: each byte that the road took
+comes in order, and a clean end says that the writer ended well. "All" is each byte. "Reset" is each byte, then a reset.
+
+| The end of the writer | Published port, to the client | Published port, to the guest | Guest through `direct`, to the target | A road to a guest | Door on `direct`, both ways | Door or guest through a proxy, to the target | Door through a proxy, to the client |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| FIN | all, clean: G | all, clean: G | all, clean: G | all, clean: G | all, clean: D | all, clean: D, G | all, clean: D |
+| Reset before the FIN | reset: G, 1 | reset, can lose bytes (T-1042): G | reset: G, 2 | reset, can lose bytes (T-1042): G | reset: D, 3 | all that came, **clean** (T-1041): D, G | reset: D |
+| Reset after the FIN | all, clean: G | all, clean: G | all, clean: G | all, clean: G | all, clean: D | all, clean: D, G | all, clean: D |
+| Gone with no word | reset, can lose bytes: G | reset: **empty** | reset, can lose bytes: G, 4 | reset: **empty** | reset: **empty** | clean: G for a guest, **empty** for a client | reset: D (a stand-in for the time-out) |
+| A failed write, flush or shutdown of the road | none: no carrier | none | none | reset, can lose bytes: G | none | no promise: D, G | all, then the end of the target: D, 5 |
+| A slow reader | all: G | all: G | all: G | all: G | all: D | all: D, G | all: D |
+| A slow reader that sends more | all: G | all, if it sends 1 MiB at most: G | all, if it sends 1 MiB at most: G | all, if it sends 1 MiB at most: G | all: D, 6 | all, if it sends 1 MiB at most: D, G | all: D |
+| Cut by the owner | reset, can lose bytes: G, 7 | the guest left | reset, can lose bytes: G | the guest left | reset, can lose bytes: D, 8 | no promise: D, G | reset, can lose bytes: D |
+
+* A client of a door on a unix socket or in memory has no reset: it gets each byte and a clean end. A flow limit
+  (`with_flow_limit`) promises the order of the bytes only.
+* D is `door::model_tests::each_order_of_events_of_a_door_keeps_the_rule` (`crates/podnet-netns`), G is
+  `router::guest::model_tests::each_order_of_events_of_a_guest_keeps_the_rule`. Each seed draws the plans of two programs,
+  the road and the owner, and runs them over the real copy. `FLOW_MODEL=FIRST:COUNT` gives the seeds of a long run; a
+  fault prints its seed, and `FLOW_MODEL=SEED:1` runs it again. The order of the kernel is not fixed: repeat a seed 20 times.
+* The tests of one case: 1 `a_client_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset`, 2
+  `a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset`, 3
+  `a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte`, 4 `the_target_of_a_lost_guest_gets_a_reset`, 5
+  `a_carrier_that_fails_gives_each_byte_first`, 6 `an_answer_in_the_kernel_is_whole_when_the_client_sends_more`, 7
+  `a_client_of_a_guest_that_left_gets_a_reset`, 8 `a_cut_flow_keeps_its_last_bytes`.
+* No test runs these: a kernel socket whose host is gone (a keepalive of 15 min), a TLS session of rustls (the model has a
+  stand-in with its errors), and each row for WARP, `wg:` and the relay. For a stream of `pod-netstack` as the upstream there is
+  only the slow reader (`a_slow_far_side_of_a_stack_gets_each_byte`).
+
 ## Measurements
 
 A measurement is a test with `#[ignore]` and a name that starts with

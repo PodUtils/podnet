@@ -55,7 +55,7 @@ async fn client(path: &std::path::Path) -> UnixStream {
 }
 
 /// `stream` with an open flow.
-async fn open<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S) -> S {
+pub(super) async fn open<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S) -> S {
     stream
         .write_all(b"CONNECT a.example:80 HTTP/1.1\r\n\r\n")
         .await
