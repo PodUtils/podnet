@@ -15,7 +15,7 @@
 //!    of flows, a silent flow ends for a new one
 //!    ([`podnet_netns::flows`]), else the SYN is dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +36,9 @@ use crate::network::{BoxedIo, Class, Failure, Stage};
 
 /// The time that a released SYN waits for its stream.
 const RELEASED_TTL: Duration = Duration::from_secs(30);
+/// The same when the guest reset the connection: the stack can drop such a stream
+/// before the router gets it.
+const RESET_TTL: Duration = Duration::from_secs(3);
 /// The time that the listener of an idle port stays.
 const PORT_IDLE: Duration = Duration::from_secs(5);
 /// The buffer of each direction of the copy of a flow (T-859). The default
@@ -64,6 +67,8 @@ pub struct State {
     /// The number after the FIN of a guest whose stream is not accepted yet: a
     /// short upload can end before that.
     early: HashMap<SynKey, u32>,
+    /// The guests that reset their connection before its stream was accepted.
+    aborted: HashSet<SynKey>,
     /// The flows of the guest, until they end.
     pub(super) flows: Arc<Flows<SynKey>>,
     /// The places of the upstreams whose guest forgot the flow.
@@ -90,6 +95,7 @@ impl State {
             held: HashMap::new(),
             predialed: HashMap::new(),
             early: HashMap::new(),
+            aborted: HashSet::new(),
             flows: Flows::new(format!("the guest {wire}")),
             tails: Arc::new(Semaphore::new(tail::MOST)),
             looked: Instant::now(),
@@ -109,7 +115,11 @@ impl State {
             let segment = super::alive::segment(packet);
             if let Some(s) = segment.filter(|s| self.predialed.contains_key(&s.key)) {
                 if s.reset {
-                    return self.early.get(&s.key) != Some(&s.seq);
+                    if self.early.get(&s.key) == Some(&s.seq) {
+                        return false;
+                    }
+                    self.aborted.insert(s.key);
+                    return true;
                 }
                 self.early.extend(s.fin.map(|end| (s.key, end)));
             }
@@ -318,11 +328,22 @@ impl Pump {
                 self.publish.flows.end_silent(gone);
             }
         }
-        self.tcp
-            .predialed
-            .retain(|_, (_, at, _)| at.elapsed() < RELEASED_TTL);
+        let aborted = &self.tcp.aborted;
+        self.tcp.predialed.retain(|key, (upstream, at, _)| {
+            let limit = match aborted.contains(key) {
+                true => RESET_TTL,
+                false => RELEASED_TTL,
+            };
+            let keeps = at.elapsed() < limit;
+            if !keeps {
+                // The guest can have sent bytes, and none came here.
+                upstream.cutoff.reset();
+            }
+            keeps
+        });
         let predialed = &self.tcp.predialed;
         self.tcp.early.retain(|key, _| predialed.contains_key(key));
+        self.tcp.aborted.retain(|key| predialed.contains_key(key));
         // Close the listener of each port with no held SYN, no released SYN
         // and no flow, so that the table of the stack does not grow with the
         // ports that the guest used.
@@ -442,8 +463,9 @@ async fn flow(
             ) => (done.is_ok(), false),
             // The guest forgot the flow, and the upstream took each byte.
             () = open.client_gone(None) => (false, false),
-            // The guest is gone, or a new flow takes the place.
-            () = open.cut() => (false, !far.has_all()),
+            // The guest is gone, or a new flow takes the place. Or the upstream ended and
+            // takes no more bytes, and the guest was given each byte of it.
+            () = open.cut() => (open.entry.forgot() && client.has_all(), !far.has_all()),
         };
         let broken = open.entry.broken();
         if (broken || short) && cutoff.holds() {
@@ -458,6 +480,9 @@ async fn flow(
     // a guest whose program does not read, and a dropped stream loses them after
     // 60 s with no progress (T-1006): so wait until the guest has them.
     if done {
+        if open.entry.forgot() {
+            open.goes_on().await;
+        }
         done = tokio::select! {
             all = arrived(&mut stream, open, guest.alive().linger) => all,
             // The guest forgot the flow.

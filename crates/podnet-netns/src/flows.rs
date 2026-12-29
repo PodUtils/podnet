@@ -189,22 +189,27 @@ impl Entry {
     /// bytes before, and some of them can still be on their way to a slow
     /// client: the flow ends after them.
     pub fn forget(&self) {
-        self.forgotten.store(true, Ordering::SeqCst);
         // It acknowledges no FIN any more.
         self.settled.notify_one();
-        if self.given.load(Ordering::SeqCst) {
+        self.leave();
+    }
+
+    /// The far side takes no more bytes. The same as [`Entry::forget`] for a flow
+    /// whose client is the peer that acknowledges the FIN.
+    fn leave(&self) {
+        // One time: each end is a word for the next wait of the owner too.
+        if !self.forgotten.swap(true, Ordering::SeqCst) && self.given.load(Ordering::SeqCst) {
             self.end();
         }
     }
 
-    /// True after [`Entry::forget`].
+    /// True after [`Entry::forget`], or when the far side took no more bytes.
     pub fn forgot(&self) -> bool {
         self.forgotten.load(Ordering::SeqCst)
     }
 
     fn give(&self) {
-        self.given.store(true, Ordering::SeqCst);
-        if self.forgotten.load(Ordering::SeqCst) {
+        if !self.given.swap(true, Ordering::SeqCst) && self.forgotten.load(Ordering::SeqCst) {
             self.end();
         }
     }
@@ -469,6 +474,13 @@ impl<K: Eq + Hash + Clone> Flow<K> {
     /// Ends when the flow must end ([`Entry::end`]).
     pub async fn cut(&self) {
         self.entry.cut.notified().await;
+    }
+
+    /// The end of a far side that takes no more bytes ends the copy, not the flow: the
+    /// owner waits for its client now. A new client can take its place as before.
+    pub async fn goes_on(&self) {
+        self.entry.ended.store(false, Ordering::SeqCst);
+        let _ = tokio::time::timeout(Duration::ZERO, self.cut()).await;
     }
 
     /// Ends when the client is gone and the far side has each of its bytes

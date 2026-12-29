@@ -216,12 +216,15 @@ impl<S> Far<S> {
 
     /// A fatal error of the write side: the client still gets the bytes that came.
     fn refuses(&mut self, e: &io::Error) -> bool {
-        let refuses = self.finishes && fatal(e);
+        let refuses = fatal(e);
         if refuses {
             if !self.over {
                 self.failed = self.failed.or(end_of(e));
             }
-            self.entry.forget();
+            match self.finishes {
+                true => self.entry.forget(),
+                false => self.entry.leave(),
+            }
         }
         refuses
     }
@@ -261,7 +264,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
         let polled = ended(polled, empty, &mut this.failed);
         match &polled {
             Poll::Ready(Ok(())) => this.over |= empty,
-            Poll::Ready(Err(e)) if this.finishes && fatal(e) => {
+            Poll::Ready(Err(e)) if fatal(e) && (this.finishes || !cuts(e)) => {
                 this.over = true;
                 this.entry.close_half();
                 // With no word of its own, a TLS session can still take bytes.
@@ -292,7 +295,6 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
             if this.refuses(e) {
                 return Poll::Ready(Ok(data.len()));
             }
-            this.over |= fatal(e);
         }
         polled
     }
