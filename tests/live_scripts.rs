@@ -380,6 +380,8 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             .arg("way-out")
             .env("PATH", path_with(dir.path()))
             .env("LANE_DIR", dir.path().join("lane"))
+            // The control keeps its answer there: each case has its own.
+            .env("RUNNER_TEMP", dir.path())
             .env("QUICK_CONTROL_LIMIT", "1")
             .env("CLOUDFLARED", dir.path().join("liar"))
             .output()
