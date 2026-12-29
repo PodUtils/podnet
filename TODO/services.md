@@ -12981,3 +12981,49 @@ cargo test --test route_life_more
 ```sh
 cargo test -p podnet-vnet --lib routes
 ```
+
+# T-1047: relay: one name with several relays, and a change by itself when a relay is away
+
+**Source:** a user of the team of #1075, 2026-12-29: "it will be catastrophic to lose machines or connections to the void".
+**Category:** feature
+**Milestone:** M5
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A pair belongs to one relay. When this relay is away, a node tries it again and again, and no new session can come in. The host
+is then out of reach although it has internet. A second node with its own pair at another relay helps, but the operator must know
+both names and choose between them.
+
+Needed: one name for a host. Its node stands at two or more relays at the same time. The operator takes the first one that
+answers. A running session goes on over another relay when its own one is away.
+
+## Premise
+
+- Read: the pair file holds one relay URL (`src/relay_reverse/pairfile.rs`), and `relay connect` takes one `--relay`. A node with
+  no pair name takes the next stored pair only at the end of its pair (`next`), not when the relay does not answer.
+- Read: the resumable layer keeps a session with no link for `--keep` seconds (600 when not given). A new leg goes to the same
+  relay and the same name (`src/relay_reverse/legs.rs`).
+- Measured with a `podrelay` that was killed and started again: after 30 s and after 150 s the node came back by itself, and the
+  session went on with each line in order.
+
+## Approach
+
+1. Decide the form: an operator file with several ways (a relay, a name and a token for each), and a node that holds one socket for
+   each way. Look at `podnet derp` as one more kind of way. Record it in `docs/decisions.md`.
+2. The node: one budget of places over all ways. A way that is away does not stop the others.
+3. The operator: try the ways side by side with a short head start for the first. Name each way and its cause when all fail.
+4. The session: a leg on another way takes the session with the same secret. Look at what `pod-session` and `pod-relay` need, and ask
+   podcrates for it.
+5. `podnet doctor` or a status verb says which ways of a host answer now.
+
+## Prove
+
+Two local relays: kill the first one in the middle of a copy. The copy ends whole over the second one, and a new session needs
+no other command. Do the same at the start, and with both relays away for a time.
+
+```sh
+cargo test --test relay_ways
+```
