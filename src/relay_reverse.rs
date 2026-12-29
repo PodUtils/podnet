@@ -587,7 +587,27 @@ mod tests {
         }
     }
 
-    /// T-771: a request for a pair that did not reach the relay says so,    /// with the step and the exit code of its cause; an answer of the relay
+    /// A clean close with a reason of the node is no whole session: its target
+    /// stopped to read, or the node stopped.
+    #[test]
+    fn a_clean_close_with_a_reason_of_the_node_is_an_error() {
+        for (reason, want) in [
+            ("", None),
+            ("the node's local side does not read", Some(69)),
+            ("the node is stopping", Some(69)),
+            ("the node is upgrading", Some(69)),
+        ] {
+            let ended = Outcome::Ended {
+                code: 1000,
+                reason: reason.into(),
+            };
+            let got = outcome_error("n1", ended).map(|e| crate::exit::code_of(&e));
+            assert_eq!(got, want, "{reason}");
+        }
+    }
+
+    /// T-771: a request for a pair that did not reach the relay says so,
+    /// with the step and the exit code of its cause; an answer of the relay
     /// keeps its words.
     #[test]
     fn a_pair_that_did_not_reach_the_relay_does_not_say_refused() {
