@@ -12767,3 +12767,61 @@ The reset after the last byte of `pod-netstack` is at a tag of podcrates (`reset
 ```sh
 cargo test --lib abort_tests
 ```
+
+# T-1044: podnet route: a rules file that a writer has emptied gives no rule until the next look
+
+**Source:** the work on T-1014, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program writes a `rules` file in place: it empties the file, then writes it. The router can read it between the two. Each
+rule is then gone, also each `reject`, until the next look at the file. A flow that a rule refuses can go out in that time.
+
+## Premise
+
+- Read: `RulesFile` in `crates/podnet-vnet/src/routes.rs`. The key `user_rules` waits 0.5 s for this case; `rules` does not.
+- Not run.
+
+## Approach
+
+1. Keep the last good rules when the file is empty or shorter than before, until two looks agree, as for `user_rules`. Use
+   one reader for both keys.
+
+## Prove
+
+```sh
+cargo test -p podnet-vnet --lib routes
+```
+
+# T-1045: The test of an optional process network fails at times on a busy host
+
+**Source:** the work on T-1014, 2026-12-29.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`an_optional_process_network_needs_a_proxy_that_answers` in `tests/route_life_more.rs` fails at times beside busy programs.
+`tests/commands.rs` and `tests/docs_examples.rs` still take a port that another test can get.
+
+## Premise
+
+- Measured: 3 of 12 runs beside busy programs, at the commit before T-1014 and after it.
+
+## Approach
+
+1. Find the time that the test depends on, and wait for the state. Take the ports of `test_host::own_port`.
+
+## Prove
+
+```sh
+cargo test --test route_life_more
+```
