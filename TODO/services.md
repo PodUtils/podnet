@@ -12112,7 +12112,16 @@ One line at the load and in `--status` for each rule that can never count.
 
 1. Add the key. It opens its net only. The loopback, link-local and metadata nets stay closed.
 2. At the load, find each rule that a fixed deny hides, and name its line and the deny.
-
+3. The key `rule_opens` is built with its tests on the local branch `local-b31-opens`. A safety review of 2026-12-29 found no
+   direct way out for a guest, and these faults. Repair them, and let the review look again, before it lands:
+   - `--check`, `--status` and the log say "opens nothing" for an open net, when a rule of a port or of one address stands
+     before the opening. The words must never say less than what is open.
+   - UDP to a name reaches the open net over the fallback of an optional network that resolves in its tunnel.
+   - With `all`, a rule of `user_rules` opens an address that a `reject` of `rules` names.
+   - Over `direct` and `process`, an open net can hold an address of the host: its services, the doors of the router and the
+     published ports of other guests (T-1028).
+   - A restricted guest reaches the open net by name with no `allow_cidrs`.
+   - An open flow outlives its rule, and a rule that is too wide gets no line. Say both.
 ## Prove
 
 ```sh
