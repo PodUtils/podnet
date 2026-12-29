@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use pod_relay::reverse::{Handler, Layered, LocalHandler};
 use podnet::identity::{self, AllowList};
-use podnet::relay_reverse::{layered, layered_sealed, load, run_node_with, Seal, Target};
+use podnet::relay_reverse::{layered_with, load, run_node_with, Places, Seal, Target};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::process::{Child, Command};
 
@@ -74,6 +74,10 @@ struct Rig {
 
 impl Rig {
     async fn new(sealed: bool) -> Rig {
+        Rig::with(sealed, Places::default()).await
+    }
+
+    async fn with(sealed: bool, places: Places) -> Rig {
         let (url, state) = fake::fake_relay(None).await;
         state.lock().unwrap().max_sessions = Some(64);
         let home = test_host::private_dir().unwrap();
@@ -91,11 +95,16 @@ impl Rig {
             let op_key = identity::create(home.path()).unwrap();
             let list = AllowList::parse(&op_key.fingerprint()).unwrap();
             let seal = Seal::new(node_key.key(), move |k| list.admits(k));
-            let kept = node(&url, node_home.path(), layered_sealed(to, &seal));
+            let kept = node(
+                &url,
+                node_home.path(),
+                layered_with(podnet::relay_reverse::sealed(to, &seal), places),
+            );
             let seal = vec!["--seal".into(), "--peer".into(), node_key.fingerprint()];
             (kept, seal)
         } else {
-            (node(&url, node_home.path(), layered(to)), Vec::new())
+            let node = node(&url, node_home.path(), layered_with(to, places));
+            (node, Vec::new())
         };
         until("the node socket", || state.lock().unwrap().node.is_some()).await;
         Rig {
@@ -136,12 +145,9 @@ impl Rig {
     }
 }
 
-/// Run a node with `handler`; gives the count of the sessions that it keeps.
-fn node<H: Handler>(
-    url: &str,
-    dir: &std::path::Path,
-    handler: Layered<H>,
-) -> Box<dyn Fn() -> usize + Send + Sync> {
+/// Write the pair to `dir`, with one hour left. It states the layer.
+fn write_pair(url: &str, dir: &std::path::Path) {
+    podnet::state::make_dirs(dir).unwrap();
     let ends = (std::time::SystemTime::now() + Duration::from_secs(3600))
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -151,6 +157,15 @@ fn node<H: Handler>(
         "connect_token": CONNECT_TOKEN, "stop_token": "", "expires": ends, "layered": true,
     });
     test_host::write_private(dir.join(format!("pair-{NAME}.json")), doc.to_string()).unwrap();
+}
+
+/// Run a node with `handler`; gives the count of the sessions that it keeps.
+fn node<H: Handler>(
+    url: &str,
+    dir: &std::path::Path,
+    handler: Layered<H>,
+) -> Box<dyn Fn() -> usize + Send + Sync> {
+    write_pair(url, dir);
     let pair = load(dir, Some(NAME)).unwrap();
     let handler = Arc::new(handler);
     let counted = handler.clone();
@@ -391,6 +406,170 @@ async fn a_node_has_64_places_and_lost_operators_keep_them() {
         assert_eq!(out.status.code(), Some(75), "sealed {sealed}: {said}");
         assert!(said.contains("this node keeps "), "sealed {sealed}: {said}");
         assert!(out.stdout.is_empty());
+    }
+}
+
+/// Many operators that start at the same moment (T-1020): each gets its answer,
+/// or exit 75 with the reason of the node, and no start keeps a place. After
+/// the burst, the node has all its places again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_burst_is_answered_or_refused_and_leaves_no_place_taken() {
+    test_host::need_loopback!();
+    const BURST: usize = 64;
+    for (sealed, sessions) in [(false, BURST), (false, 8), (true, 8)] {
+        let places = Places {
+            sessions,
+            ..Places::default()
+        };
+        let rig = Rig::with(sealed, places).await;
+        for round in 0..2 {
+            let row = format!("sealed {sealed}, {sessions} places, round {round}");
+            let starts = (0..BURST).map(|_| async {
+                let mut child = rig.connect(&[]).stderr(Stdio::piped()).spawn().unwrap();
+                let mut stdin = child.stdin.take().unwrap();
+                let _ = stdin.write_all(b"echo ").await;
+                let mut got = [0u8; 5];
+                let read = child.stdout.as_mut().unwrap().read_exact(&mut got);
+                let read = tokio::time::timeout(LIMIT * 2, read).await;
+                (child, stdin, read.expect("an answer or an end").is_ok())
+            });
+            let all = futures::future::join_all(starts).await;
+            let (open, refused): (Vec<_>, Vec<_>) = all.into_iter().partition(|(.., ok)| *ok);
+            // The node counts a session after the dial of its target, so some
+            // starts of the same moment can pass the limit.
+            assert!(open.len() >= sessions, "{row}: {} answered", open.len());
+            for (child, stdin, _) in refused {
+                let out = tokio::time::timeout(LIMIT, child.wait_with_output()).await;
+                let out = out.expect("the command ends").unwrap();
+                drop(stdin);
+                let said = String::from_utf8_lossy(&out.stderr);
+                assert_eq!(out.status.code(), Some(75), "{row}: {said}");
+                assert!(said.contains("this node keeps "), "{row}: {said}");
+            }
+            // As `ssh` ends its `ProxyCommand`, and at the end of the input.
+            let ends = open
+                .into_iter()
+                .enumerate()
+                .map(|(n, (mut child, stdin, _))| async move {
+                    let stdin = (n % 2 == 0).then_some(stdin);
+                    if stdin.is_some() {
+                        // SAFETY: a signal to a child of this test.
+                        unsafe { libc::kill(child.id().unwrap() as i32, libc::SIGHUP) };
+                    }
+                    let ended = tokio::time::timeout(LIMIT, child.wait()).await;
+                    ended.expect("the command ends").unwrap();
+                    drop(stdin);
+                });
+            futures::future::join_all(ends).await;
+            until(&row, || (rig.kept)() == 0).await;
+        }
+    }
+}
+
+/// `relay node --sessions` sets the places and `--keep` the time that a lost
+/// session holds one (GitHub #1079): operators that end by a signal hold none,
+/// SIGKILL costs the time of `--keep`, and a node with no place says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_places_of_a_node_and_their_time_are_options() {
+    test_host::need_loopback!();
+    const KEEP: u64 = 2;
+    let (url, state) = fake::fake_relay(None).await;
+    let node_home = test_host::private_dir().unwrap();
+    write_pair(&url, &node_home.path().join("relay"));
+    let rig = Rig {
+        url,
+        state,
+        home: test_host::private_dir().unwrap(),
+        _node_home: node_home,
+        seal: Vec::new(),
+        kept: Box::new(|| 0),
+    };
+    let to = target().await;
+    let _node = Command::new(env!("CARGO_BIN_EXE_podnet"))
+        .args(["relay", "node", NAME, "--to", &to, "--sessions", "2"])
+        .args(["--keep", &KEEP.to_string()])
+        .env("PODNET_STATE_DIR", rig._node_home.path())
+        .env("PODNET_RUN_DIR", rig._node_home.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let state = rig.state.clone();
+    until("the node socket", || state.lock().unwrap().node.is_some()).await;
+    // Nine times the places of the node, for each signal.
+    for signal in [libc::SIGHUP, libc::SIGTERM] {
+        for _ in 0..18 {
+            let mut child = rig.session(b"echo ", 5).await;
+            // SAFETY: a signal to a child of this test.
+            unsafe { libc::kill(child.id().unwrap() as i32, signal) };
+            // `Child::wait` closes the input of the command first.
+            let stdin = child.stdin.take();
+            tokio::time::timeout(LIMIT, child.wait())
+                .await
+                .expect("the command ends")
+                .unwrap();
+            drop(stdin);
+        }
+    }
+    for _ in 0..2 {
+        rig.session(b"echo ", 5).await.kill().await.unwrap();
+    }
+    let lost = Instant::now();
+    let out = rig.connect(&[]).stderr(Stdio::piped()).output().await;
+    let out = out.unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(75), "{said}");
+    assert!(said.contains("this node keeps "), "{said}");
+    // The node looks for sessions whose time is over each 10 s.
+    let most = Duration::from_secs(KEEP + 10 + 3);
+    loop {
+        let mut child = rig.connect(&[]).spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let _ = stdin.write_all(b"echo ").await;
+        let mut got = [0u8; 5];
+        let read = child.stdout.as_mut().unwrap().read_exact(&mut got).await;
+        if read.is_ok() {
+            break;
+        }
+        assert!(lost.elapsed() < most, "the places stay taken");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    assert!(
+        lost.elapsed() > Duration::from_secs(KEEP),
+        "{:?}",
+        lost.elapsed()
+    );
+}
+
+/// The two options need the resumable layer: a plain session ends with its leg.
+#[test]
+fn the_places_of_a_plain_node_are_a_usage_error() {
+    let home = test_host::private_dir().unwrap();
+    write_pair("http://127.0.0.1:9", &home.path().join("relay"));
+    let file = home.path().join(format!("relay/pair-{NAME}.json"));
+    let plain = std::fs::read_to_string(&file).unwrap();
+    let plain = plain.replace("\"layered\":true", "\"layered\":false");
+    std::fs::remove_file(&file).unwrap();
+    test_host::write_private(&file, plain).unwrap();
+    for (more, words) in [
+        (&["--keep", "5"][..], "--resume"),
+        (&["--sessions", "5"], "--resume"),
+        (&["--sessions", "5", "--plain"], "--plain"),
+        (&["--sessions", "0", "--resume"], "--sessions"),
+        (&["--keep", "0", "--resume"], "--keep"),
+    ] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(["relay", "node", NAME, "--to", "127.0.0.1:9"])
+            .args(more)
+            .env("PODNET_STATE_DIR", home.path())
+            .env("PODNET_RUN_DIR", home.path())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{more:?}: {said}");
+        assert!(said.contains(words), "{more:?}: {said}");
     }
 }
 

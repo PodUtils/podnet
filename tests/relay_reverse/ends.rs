@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use podnet::identity::{self, AllowList};
-use podnet::relay_reverse::{run_node_resumable, run_node_sealed, Seal, Target};
+use podnet::relay_reverse::{run_node_resumable, run_node_sealed, Places, Seal, Target};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
@@ -179,7 +179,7 @@ async fn group(sealed: bool, end: End, loops: usize) -> Vec<String> {
     let (_dir, pair) = pair_of(&url);
     let node = tokio::spawn(async move {
         match sealed {
-            true => run_node_sealed(None, pair, &to, &seal).await,
+            true => run_node_sealed(None, pair, &to, &seal, Places::default()).await,
             false => run_node_resumable(None, pair, &to).await,
         }
     });

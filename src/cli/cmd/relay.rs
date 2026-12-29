@@ -81,6 +81,18 @@ pub(crate) enum RelayCommand {
         /// of `link listen --allow`).
         #[arg(long, value_name = "FILE", requires = "seal")]
         allow: Option<PathBuf>,
+        /// The most sessions of the resumable layer at one time, also the ones
+        /// that wait for a lost operator. One more exits 75 at the operator. Each
+        /// takes 4 MiB of memory at most. The relay has its own limit for the
+        /// sessions with a leg, usually 64. Default: 64.
+        #[arg(long, value_name = "COUNT", conflicts_with = "plain", value_parser = clap::value_parser!(u16).range(1..=podnet::relay_reverse::MOST_SESSIONS as i64))]
+        sessions: Option<u16>,
+        /// Keep a session with no leg for this many seconds: the time that an
+        /// operator whose link is lost has to resume it. An operator that ends
+        /// by SIGKILL, or whose host is gone, holds its place for that time and
+        /// 10 s at most. Default: 600.
+        #[arg(long, value_name = "SECONDS", conflicts_with = "plain", value_parser = clap::value_parser!(u64).range(1..=podnet::relay_reverse::LONGEST_KEEP.as_secs()))]
+        keep: Option<u64>,
         /// Print the ready document as one JSON line on stdout when the
         /// node is connected to the relay: pair, relay, target, expires and
         /// expires_in. The node stays in the foreground. --detach prints
@@ -226,10 +238,20 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             plain,
             seal,
             allow,
+            sessions,
+            keep,
             json,
             run_for,
             ..
         } => {
+            let set = sessions.is_some() || keep.is_some();
+            let mut places = reverse::Places::default();
+            if let Some(sessions) = sessions {
+                places.sessions = sessions.into();
+            }
+            if let Some(keep) = keep {
+                places.keep = Duration::from_secs(keep);
+            }
             if json {
                 // #631: the ready document in the foreground.
                 podnet::detach::foreground::on_ready(|doc| {
@@ -247,19 +269,26 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             let pair = reverse::load(&dir, pair.as_deref())?;
             podnet::report::hide(pair.node_token());
             podnet::ws_relay::Relay::single(&pair.relay, None).fault(Fault::Config)?;
+            let force = forced(resume || seal, plain);
+            if set && force.or(pair.layer()) != Some(true) {
+                return Err(anyhow::anyhow!(
+                    "--sessions and --keep are for the resumable layer, and the pair {} does not state it: a plain session ends with its leg; use --resume here and at each operator, or make a new pair",
+                    pair.name
+                ))
+                .fault(Fault::Usage);
+            }
             if seal {
                 let allow = podnet::identity::AllowList::read(
                     allow.as_deref().context("--seal needs --allow FILE")?,
                 )?;
                 let seal = reverse::Seal::new(install_key()?.key(), move |k| allow.admits(k));
                 tokio::select! {
-                    result = reverse::run_node_sealed(follow, pair, &target, &seal) => result,
+                    result = reverse::run_node_sealed(follow, pair, &target, &seal, places) => result,
                     _ = sleep_or_signal(run_for) => Ok(()),
                 }
             } else {
-                let force = forced(resume, plain);
                 tokio::select! {
-                    result = reverse::run_node_by_sign(follow, pair, &target, force) => result,
+                    result = reverse::run_node_by_sign(follow, pair, &target, force, places) => result,
                     _ = sleep_or_signal(run_for) => Ok(()),
                 }
             }

@@ -188,10 +188,15 @@ loss of a leg. The two ends need no flag.
 * After the loss of a leg (a close of the relay, a lost link), `relay connect`
   opens a new leg with a backoff. Each side sends again from the offset that
   the other side received. The node keeps a session with no leg for 10
-  minutes, and the connection to the target stays open. A session that waits
-  keeps its place. A node has a place for each of the 64 sessions that a relay
-  lets it carry, with a replay buffer of 4 MiB: at most 256 MiB, when each buffer
-  is full. A session past that exits 75 at the operator. A `podrelay` answers
+  minutes, and the connection to the target stays open. `relay node --keep
+  SECONDS` sets that time (1 to 259200), and the operator tries for the same
+  time. A session that waits keeps its place.
+* A node has a place for each of the 64 sessions that a relay lets it carry, with
+  a replay buffer of 4 MiB: at most 256 MiB, when each buffer is full. `relay node
+  --sessions COUNT` sets the number of places (1 to 1024). Sessions that wait
+  count too, so more places than the limit of the relay help a node whose
+  operators go with no word. A session past the places exits 75 at the operator. The
+  log of the node says so too, one time in a minute at most. A `podrelay` answers
   with the same words for a node that is offline and for one with 64 sessions,
   so `relay connect` waits for the time of `--wait` first.
 * Each end of `relay connect` ends the session at the node too, and its place is
@@ -204,7 +209,11 @@ loss of a leg. The two ends need no flag.
   when the relay took that one. The same signal again ends the command at once.
   The exit status is the one of the signal.
 * `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
-  session waiting: its place is free after 10 minutes.
+  session waiting: its place is free after the time of `--keep`, and 10 s more at
+  most.
+* `--sessions` and `--keep` need the resumable layer: with `--plain`, or for a
+  pair that does not state the layer and no `--resume`, exit 64. A plain session
+  ends with its leg.
 * When the node cannot reach its target, or the target fails, `relay connect`
   exits 69 with the reason of the node.
 * The end of the input of `relay connect` ends one direction only: the answer
@@ -251,8 +260,8 @@ ssh -o ProxyCommand='podnet relay connect NAME --seal --peer NODE-FINGERPRINT' U
   than one) or `--allow FILE` before it proves its own key. The node checks
   the key of the operator against its `--allow FILE`. A file has the form of
   `link listen --allow` (one key on each line, default deny).
-* A node keeps a limited number of sealed sessions at one time. One more exits
-  75 at the operator, with the words "this node keeps as many sessions as its
+* A node keeps a limited number of sealed sessions at one time (`--sessions`). One
+  more exits 75 at the operator, with the words "this node keeps as many sessions as its
   budget allows": try again when another session ended.
 * A key that the other end does not allow exits 77 at the operator. The node
   dials the target only after it lets the operator in: a refused operator

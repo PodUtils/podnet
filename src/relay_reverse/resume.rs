@@ -26,8 +26,10 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use anyhow::Result;
+use pod_core::{Event, Level};
 use pod_relay::relay::{is_unlimited, reverse_move_bytes, reverse_window};
 use pod_relay::reverse::Layered;
+use pod_session::budget::Tell;
 use pod_session::client::{self, ClientError, Found, Outcome};
 use pod_session::resume::{self, Next, Note};
 use pod_session::{Ask, End, Ended, GiveUp, OsEntropy, Settings};
@@ -37,7 +39,7 @@ use super::legs::{open_first, Farewell, Legs, LEAVES_AFTER, LEAVES_WITHIN, LEG_W
 use super::seal::{seal_on, Seal};
 use super::{
     limits, local_handler, no_place, no_place_error, offline_error, outcome_error, outcome_offline,
-    run_node_with, FlushEach, Handler, Hangup, Pair, Published, Reach, Target,
+    run_node_with, FlushEach, Handler, Hangup, Pair, Places, Published, Reach, Target,
 };
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
@@ -100,21 +102,30 @@ impl Resume {
 
 /// The settings of the far end of the layer on a node.
 pub fn node_settings() -> Settings {
-    Settings::default().on_the_pair()
+    Places::default().settings()
 }
 
 /// A handler whose sessions run the far end of the layer over the sessions
-/// of `inner`, with the replay budget of a node ([`NODE_BUDGET`]).
+/// of `inner`, with the default places of a node.
 pub fn layered<H: Handler>(inner: H) -> Layered<H> {
-    Layered::new(inner, node_settings(), NODE_BUDGET)
+    layered_with(inner, Places::default())
 }
 
-/// The most replay memory of a node. Each session counts with its whole
-/// buffer (4 MiB) until it ends, also while it waits for a lost operator for
-/// 10 minutes. The relay lets a node carry 64 sessions, so a node has a place
-/// for each of them. A buffer takes memory only for the bytes that the
-/// operator did not acknowledge.
-pub const NODE_BUDGET: usize = 64 * pod_session::replay::DEFAULT_CAPACITY;
+/// [`layered`] with `places` in place of the default. The log says when the
+/// node has no place for a session, one time in a minute at most.
+pub fn layered_with<H: Handler>(inner: H, places: Places) -> Layered<H> {
+    let tell = Tell::new(Arc::new(log), "--sessions and --keep of relay node");
+    Layered::telling(inner, places.settings(), places.budget(), tell)
+}
+
+/// The lines of the layer on a node: its places with their level, and each
+/// resume with `-v`.
+fn log(event: Event) {
+    match event.level {
+        Level::Info => tracing::debug!(kind = event.kind, "{event}"),
+        Level::Warn => tracing::warn!(kind = event.kind, "{event}"),
+    }
+}
 
 /// [`super::run_node`] with the far end of the layer for each session
 /// (`relay node --resume`).
@@ -135,12 +146,14 @@ pub async fn run_node_sealed(
     pair: Pair,
     target: &Target,
     seal: &Seal,
+    places: Places,
 ) -> Result<()> {
     tracing::info!(
         key = %seal.public().display_fingerprint(),
         "the sessions of the node are sealed end to end"
     );
-    let handler = Arc::new(super::seal::layered_sealed(local_handler(target), seal));
+    let sealed = super::seal::sealed(local_handler(target), seal);
+    let handler = Arc::new(layered_with(sealed, places));
     let shown = target.to_string();
     super::run_pairs(follow, pair, |pair| {
         super::mode::warn_forced(&pair, Some(true));

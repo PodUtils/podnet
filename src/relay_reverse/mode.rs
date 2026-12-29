@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 
-use super::{layered, local_handler, node, run_pairs, Pair, Target};
+use super::{layered_with, local_handler, node, run_pairs, Pair, Places, Target};
 
 /// The mode of a node: the flag of the command line, else what the pair
 /// states. A pair that states nothing has a plain node.
@@ -47,12 +47,15 @@ pub(super) fn warn_forced(pair: &Pair, force: Option<bool>) {
 
 /// Run the node of `pair` until the pair ends, as [`super::run_node`], each
 /// session in the mode of `force`, else in the mode that the pair states.
-/// The next stored pair of `follow` has the mode that it states itself.
+/// The next stored pair of `follow` has the mode that it states itself. `places`
+/// are the ones of the resumable layer; a plain session ends with its leg, and
+/// the limit of the relay alone holds for it.
 pub async fn run_node_by_sign(
     follow: Option<&Path>,
     pair: Pair,
     target: &Target,
     force: Option<bool>,
+    places: Places,
 ) -> Result<()> {
     let shown = target.to_string();
     let plain = Arc::new(local_handler(target));
@@ -61,7 +64,8 @@ pub async fn run_node_by_sign(
     run_pairs(follow, pair, |pair| {
         warn_forced(&pair, force);
         if node_layer(force, pair.layer()) {
-            let handler = layer.get_or_init(|| Arc::new(layered(local_handler(target))));
+            let handler =
+                layer.get_or_init(|| Arc::new(layered_with(local_handler(target), places)));
             Box::pin(node(pair, handler.clone(), &shown, Some(follow)))
         } else {
             Box::pin(node(pair, plain.clone(), &shown, Some(follow)))

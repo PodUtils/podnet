@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use podnet::identity::{self, AllowList, Identity};
 use podnet::relay_reverse::{
-    connect_resumable, connect_sealed, run_node_resumable, run_node_sealed, Resume, Seal, Target,
+    connect_resumable, connect_sealed, run_node_resumable, run_node_sealed, Places, Resume, Seal,
+    Target,
 };
 use podnet::ws_relay::Relay;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -108,7 +109,9 @@ async fn a_sealed_session_moves_past_the_cap_and_the_relay_sees_no_plain_byte() 
     let op_seal = seal(&op_key, &[&node_key]);
     let target = Target::parse(&echo().await).unwrap();
     let (_dir, pair) = pair_of(&url);
-    let node = tokio::spawn(async move { run_node_sealed(None, pair, &target, &node_seal).await });
+    let node = tokio::spawn(async move {
+        run_node_sealed(None, pair, &target, &node_seal, Places::default()).await
+    });
     wait_for_node(&state, 1).await;
     let relay = Relay::new(&url, None).unwrap();
     let resume = Resume {
@@ -198,7 +201,9 @@ async fn refused(
     let (addr, count) = counted_echo().await;
     let target = Target::parse(&addr).unwrap();
     let (_dir, pair) = pair_of(&url);
-    let node = tokio::spawn(async move { run_node_sealed(None, pair, &target, &node_seal).await });
+    let node = tokio::spawn(async move {
+        run_node_sealed(None, pair, &target, &node_seal, Places::default()).await
+    });
     wait_for_node(&state, 1).await;
     let relay = Relay::new(&url, None).unwrap();
     let (ours, theirs) = tokio::io::duplex(1 << 16);
@@ -309,7 +314,9 @@ async fn a_plain_operator_and_a_sealed_node_get_nothing() {
     let (addr, count) = counted_echo().await;
     let target = Target::parse(&addr).unwrap();
     let (_dir, pair) = pair_of(&url);
-    let node = tokio::spawn(async move { run_node_sealed(None, pair, &target, &node_seal).await });
+    let node = tokio::spawn(async move {
+        run_node_sealed(None, pair, &target, &node_seal, Places::default()).await
+    });
     wait_for_node(&state, 1).await;
     let relay = Relay::new(&url, None).unwrap();
     let (ours, theirs) = tokio::io::duplex(1 << 16);

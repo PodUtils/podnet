@@ -37,7 +37,7 @@ mod flush_each;
 pub use flush_each::{FlushEach, LayerGuard};
 mod resume;
 pub use resume::{
-    carry, connect_resumable, connect_sealed, connect_until, layered, node_settings,
+    carry, connect_resumable, connect_sealed, connect_until, layered, layered_with, node_settings,
     run_node_resumable, run_node_sealed, CarryError, Resume,
 };
 mod seal;
@@ -66,8 +66,10 @@ pub use operator_part::{
     check_operator_file, hide_token, read_operator_file, read_token, write_operator_file, Operator,
 };
 mod pairfile;
+mod places;
 mod reach;
 pub use pairfile::{file_of, load, remove, save};
+pub use places::{Places, LONGEST_KEEP, MOST_SESSIONS};
 pub use pod_relay::reverse::local::{channel, ChannelHandler, Target};
 pub use pod_relay::reverse::{Handler, SessionId, EOF_IDLE, HALF_CLOSE_IDLE};
 pub use reach::{Reach, DEFAULT_WAIT};
