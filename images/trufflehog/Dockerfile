@@ -1,3 +1,3 @@
 # TruffleHog, which scans the history for credentials
 # (.github/workflows/secrets.yml), pinned to the digest of its index.
-FROM docker.io/trufflesecurity/trufflehog:3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+FROM docker.io/trufflesecurity/trufflehog:3.101.0@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf
