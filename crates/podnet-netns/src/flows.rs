@@ -23,17 +23,21 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::io;
 use std::os::fd::RawFd;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::Notify;
 use tokio::time::Instant;
+
+mod cutoff;
+mod full;
+mod sides;
+
+pub use cutoff::{hold, to_target, Cutoff, Held};
+pub use full::Full;
+pub use sides::{Far, OnError, Watched};
 
 /// The silence after which a half-closed flow can go for a new one: a
 /// client that closed for good is forgotten by its kernel after 60 s
@@ -91,6 +95,8 @@ pub struct Entry {
     given: AtomicBool,
     /// The far side forgot the flow ([`Entry::forget`]).
     forgotten: AtomicBool,
+    /// A side was reset before its end ([`Entry::broken`]).
+    broken: AtomicBool,
     /// `handed` or `lost` changed.
     news: Notify,
     /// The number that acknowledges the FIN to the peer, with bit 32 set. 0:
@@ -164,6 +170,17 @@ impl Entry {
         if !self.lost.swap(true, Ordering::SeqCst) {
             self.news.notify_one();
         }
+    }
+
+    fn break_off(&self) {
+        self.broken.store(true, Ordering::SeqCst);
+    }
+
+    /// True when a side was reset before its end. The other side gets each byte that
+    /// came before, and then a reset, not a clean end ([`OnError::Reset`],
+    /// [`Far::finishes`]).
+    pub fn broken(&self) -> bool {
+        self.broken.load(Ordering::SeqCst)
     }
 
     /// The far side forgot the flow (a reset after its end). It sent each of its
@@ -301,6 +318,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             lost: AtomicBool::new(false),
             given: AtomicBool::new(false),
             forgotten: AtomicBool::new(false),
+            broken: AtomicBool::new(false),
             news: Notify::new(),
             fin: AtomicU64::new(0),
             peer_fin: AtomicU64::new(0),
@@ -476,6 +494,7 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             inner: client,
             entry: self.entry.clone(),
             on_error,
+            takes_reset: false,
             shut: false,
         }
     }
@@ -486,6 +505,8 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             inner,
             entry: self.entry.clone(),
             over: false,
+            finishes: false,
+            takes_reset: false,
         }
     }
 }
@@ -504,247 +525,6 @@ impl<K: Eq + Hash + Clone> Drop for Flow<K> {
         let closing = self.entry.peer_fin.load(Ordering::SeqCst) != 0;
         let marks = usize::from(self.entry.half_closed()) + usize::from(closing);
         self.flows.halves.fetch_sub(marks, Ordering::Relaxed);
-    }
-}
-
-/// What an error of the client does to the copy of its flow. The copy of
-/// tokio drops the bytes that it holds when a side fails.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnError {
-    /// It ends the copy.
-    End,
-    /// A failed write says only that the client takes no more bytes: they are
-    /// dropped, and the bytes that it sent go on. A failed read (a reset) ends
-    /// the copy.
-    SendOn,
-    /// The same, and a failed read is the end of the bytes of the client.
-    Finish,
-}
-
-/// The client side of a flow: each byte in both directions and the end of
-/// each side pass here.
-pub struct Watched<S> {
-    inner: S,
-    entry: Arc<Entry>,
-    on_error: OnError,
-    /// The copy gave it each byte of the far side and the end.
-    shut: bool,
-}
-
-impl<S> Watched<S> {
-    /// True when the client was given each byte of the far side and the end:
-    /// the kernel can still hold some of them.
-    pub fn has_all(&self) -> bool {
-        self.shut
-    }
-
-    /// `polled`, or `instead` for an error of a client that takes no more
-    /// bytes.
-    fn written<T>(&self, polled: Poll<io::Result<T>>, instead: T) -> Poll<io::Result<T>> {
-        match polled {
-            Poll::Ready(Err(e))
-                if self.on_error != OnError::End && e.kind() != io::ErrorKind::Interrupted =>
-            {
-                self.entry.lose();
-                Poll::Ready(Ok(instead))
-            }
-            polled => polled,
-        }
-    }
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        let this = self.get_mut();
-        let before = buf.filled().len();
-        let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
-        if let Poll::Ready(Ok(())) = &polled {
-            match buf.filled().len() > before {
-                true => this.entry.touch(),
-                false if buf.remaining() > 0 => this.entry.close_half(),
-                false => {}
-            }
-        }
-        if let Poll::Ready(Err(e)) = &polled {
-            if this.on_error == OnError::Finish && e.kind() != io::ErrorKind::Interrupted {
-                this.entry.close_half();
-                this.entry.lose();
-                return Poll::Ready(Ok(()));
-            }
-        }
-        polled
-    }
-}
-
-impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
-    fn poll_write(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        data: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        let this = self.get_mut();
-        let polled = Pin::new(&mut this.inner).poll_write(cx, data);
-        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
-            this.entry.touch();
-        }
-        this.written(polled, data.len())
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let this = self.get_mut();
-        let polled = Pin::new(&mut this.inner).poll_flush(cx);
-        this.written(polled, ())
-    }
-
-    /// The far side ended.
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let this = self.get_mut();
-        this.entry.close_half();
-        let polled = Pin::new(&mut this.inner).poll_shutdown(cx);
-        this.shut |= matches!(polled, Poll::Ready(Ok(())));
-        if polled.is_ready() {
-            this.entry.give();
-        }
-        this.written(polled, ())
-    }
-}
-
-/// The far side of a flow. The copy shuts it down after it wrote each byte of
-/// the client: that is the mark for [`Flow::client_gone`].
-pub struct Far<S> {
-    inner: S,
-    entry: Arc<Entry>,
-    /// The far side ended or failed.
-    over: bool,
-}
-
-impl<S> Far<S> {
-    /// The far side, when it has each byte of the client and has not ended:
-    /// the kernel or the stack can still hold some of them.
-    pub fn still_open(self) -> Option<S> {
-        (self.entry.handed.load(Ordering::SeqCst) && !self.over).then_some(self.inner)
-    }
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        let this = self.get_mut();
-        let before = buf.filled().len();
-        let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
-        match &polled {
-            Poll::Ready(Ok(())) => {
-                this.over |= buf.filled().len() == before && buf.remaining() > 0;
-            }
-            Poll::Ready(Err(e)) => this.over |= e.kind() != io::ErrorKind::Interrupted,
-            Poll::Pending => {}
-        }
-        polled
-    }
-}
-
-impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
-    fn poll_write(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        data: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        let this = self.get_mut();
-        let polled = Pin::new(&mut this.inner).poll_write(cx, data);
-        if let Poll::Ready(Err(e)) = &polled {
-            this.over |= e.kind() != io::ErrorKind::Interrupted;
-        }
-        polled
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let this = self.get_mut();
-        let polled = Pin::new(&mut this.inner).poll_shutdown(cx);
-        if let Poll::Ready(done) = &polled {
-            this.over |= done.is_err();
-            this.entry.hand_on();
-        }
-        polled
-    }
-}
-
-/// The counts of an owner whose places are full, and its log line.
-pub struct Full {
-    name: Mutex<String>,
-    ended: AtomicU64,
-    refused: AtomicU64,
-    /// The time of the last line, and the counts at that time.
-    said: Mutex<(Option<Instant>, u64, u64)>,
-}
-
-impl Full {
-    fn new(name: impl Into<String>) -> Full {
-        Full {
-            name: Mutex::new(name.into()),
-            ended: AtomicU64::new(0),
-            refused: AtomicU64::new(0),
-            said: Mutex::default(),
-        }
-    }
-
-    /// The flows that ended for a new one.
-    pub fn ended(&self) -> u64 {
-        self.ended.load(Ordering::Relaxed)
-    }
-
-    /// The new flows that were refused.
-    pub fn refused(&self) -> u64 {
-        self.refused.load(Ordering::Relaxed)
-    }
-
-    /// Set the words of the log line.
-    pub fn rename(&self, name: impl Into<String>) {
-        *self.name.lock().unwrap_or_else(|e| e.into_inner()) = name.into();
-    }
-
-    /// No place for a new flow: it is refused.
-    pub fn refuse(&self) {
-        self.note(false);
-    }
-
-    fn note(&self, ended: bool) {
-        match ended {
-            true => &self.ended,
-            false => &self.refused,
-        }
-        .fetch_add(1, Ordering::Relaxed);
-        if let Some(line) = self.line() {
-            tracing::warn!(kind = "flows.full", "{line}");
-        }
-    }
-
-    /// The line that is due now.
-    fn line(&self) -> Option<String> {
-        let now = Instant::now();
-        let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
-        if said.0.is_some_and(|at| now - at < LOG_EVERY) {
-            return None;
-        }
-        let (ended, refused) = (self.ended(), self.refused());
-        let line = format!(
-            "{}: each place for a TCP flow is taken: {} silent flows ended for new ones, {} new flows refused",
-            self.name.lock().unwrap_or_else(|e| e.into_inner()),
-            ended - said.1,
-            refused - said.2
-        );
-        *said = (Some(now), ended, refused);
-        Some(line)
     }
 }
 

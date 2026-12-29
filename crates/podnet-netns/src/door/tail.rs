@@ -19,7 +19,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncReadExt as _};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::Semaphore;
 
 /// The longest time that a far side stays open after its client is gone.
@@ -40,18 +40,52 @@ where
         return;
     };
     tokio::spawn(async move {
-        let mut buf = vec![0u8; 4096];
-        let mut left = ANSWER_MOST;
-        let answer = async {
-            while let Ok(n @ 1..) = upstream.read(&mut buf).await {
-                left = left.saturating_sub(n);
-                if left == 0 {
-                    return;
-                }
-            }
-        };
-        let _ = tokio::time::timeout(LIMIT, answer).await;
+        let _ = tokio::time::timeout(LIMIT, answer(&mut upstream)).await;
         drop(upstream);
         drop(place);
     });
+}
+
+/// The same for the far side of a broken flow, a [`crate::flows::Held`] whose end is a
+/// reset: it gets each byte, and then the reset. With no place it gets the reset
+/// at once: it can lose bytes, and it sees that.
+pub fn reset<S>(places: &Arc<Semaphore>, far: S)
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    let Ok(place) = places.clone().try_acquire_owned() else {
+        return;
+    };
+    tokio::spawn(async move {
+        let (mut read, mut write) = tokio::io::split(far);
+        let answers = async {
+            // A far side that ended its own side still waits for the bytes.
+            if answer(&mut read).await {
+                std::future::pending::<()>().await;
+            }
+        };
+        let _ = tokio::time::timeout(LIMIT, async {
+            tokio::select! {
+                _ = write.shutdown() => {}
+                () = answers => {}
+            }
+        })
+        .await;
+        drop((read, write));
+        drop(place);
+    });
+}
+
+/// Read and drop what `far` sends, [`ANSWER_MOST`] at most. True: it ended its
+/// side.
+async fn answer<S: AsyncRead + Unpin>(far: &mut S) -> bool {
+    let mut buf = vec![0u8; 4096];
+    let mut left = ANSWER_MOST;
+    loop {
+        match far.read(&mut buf).await {
+            Ok(0) => return true,
+            Ok(n) if n < left => left -= n,
+            Ok(_) | Err(_) => return false,
+        }
+    }
 }

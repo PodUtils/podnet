@@ -143,6 +143,7 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
         resolves => Arc::new(Guarded {
             inner: dial,
             resolves,
+            to_target: matches!(spec.trim(), "direct" | "process"),
         }),
     }
 }
@@ -151,6 +152,9 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
 struct Guarded {
     inner: Arc<dyn Dial>,
     resolves: Resolves,
+    /// Its socket goes to the target itself (or to a proxy of the process, which
+    /// takes no reset).
+    to_target: bool,
 }
 
 impl Guarded {
@@ -181,11 +185,17 @@ impl Dial for Guarded {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
-            match (target, Guard::current()) {
-                (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
-                    guard.dial(&*self.inner, host, *port, deadline).await
+            let dial = async {
+                match (target, Guard::current()) {
+                    (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
+                        guard.dial(&*self.inner, host, *port, deadline).await
+                    }
+                    _ => self.inner.dial(target, deadline).await,
                 }
-                _ => self.inner.dial(target, deadline).await,
+            };
+            match self.to_target {
+                true => podnet_netns::flows::to_target(dial).await,
+                false => dial.await,
             }
         })
     }

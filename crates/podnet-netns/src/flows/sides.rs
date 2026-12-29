@@ -1,0 +1,254 @@
+//! The two sides of the copy of a flow, with the marks of its bytes and ends.
+//!
+//! A side that is reset before its end (a program that crashed, or that closed
+//! with unread input) is not at its end. The copy of tokio drops the bytes that
+//! it holds when a side fails, and the other side then gets a clean end: it takes
+//! the part that it has for the whole. So a side can end its bytes at a reset
+//! ([`OnError::Reset`], [`Far::finishes`]): the copy gives them to the other side,
+//! and the flow is [`Entry::broken`]. A side that can be reset itself
+//! ([`Watched::takes_reset`], [`Far::takes_reset`]) then gets no end from the copy:
+//! the owner resets it after its bytes.
+
+use std::io;
+use std::pin::Pin;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+use super::Entry;
+
+/// What an error of the client does to the copy of its flow. The copy of
+/// tokio drops the bytes that it holds when a side fails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnError {
+    /// It ends the copy.
+    End,
+    /// A failed write says only that the client takes no more bytes: they are
+    /// dropped, and the bytes that it sent go on. A failed read (a reset) ends
+    /// the copy.
+    SendOn,
+    /// The same, and a failed read is the end of the bytes of the client.
+    Finish,
+    /// The same, and the flow is broken: see the module.
+    Reset,
+}
+
+fn fatal(e: &io::Error) -> bool {
+    e.kind() != io::ErrorKind::Interrupted
+}
+
+/// The client side of a flow: each byte in both directions and the end of
+/// each side pass here.
+pub struct Watched<S> {
+    pub(super) inner: S,
+    pub(super) entry: Arc<Entry>,
+    pub(super) on_error: OnError,
+    pub(super) takes_reset: bool,
+    /// The copy gave it each byte of the far side and the end.
+    pub(super) shut: bool,
+}
+
+impl<S> Watched<S> {
+    /// True when the client was given each byte of the far side and the end:
+    /// the kernel can still hold some of them.
+    pub fn has_all(&self) -> bool {
+        self.shut
+    }
+
+    /// The owner can reset the client: it gets no end when the flow is broken.
+    pub fn takes_reset(self) -> Watched<S> {
+        Watched {
+            takes_reset: true,
+            ..self
+        }
+    }
+
+    /// `polled`, or `instead` for an error of a client that takes no more
+    /// bytes.
+    fn written<T>(&self, polled: Poll<io::Result<T>>, instead: T) -> Poll<io::Result<T>> {
+        match polled {
+            Poll::Ready(Err(e)) if self.on_error != OnError::End && fatal(&e) => {
+                self.entry.lose();
+                Poll::Ready(Ok(instead))
+            }
+            polled => polled,
+        }
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
+        if let Poll::Ready(Ok(())) = &polled {
+            match buf.filled().len() > before {
+                true => this.entry.touch(),
+                false if buf.remaining() > 0 => this.entry.close_half(),
+                false => {}
+            }
+        }
+        if let Poll::Ready(Err(e)) = &polled {
+            if matches!(this.on_error, OnError::Finish | OnError::Reset) && fatal(e) {
+                if this.on_error == OnError::Reset {
+                    this.entry.break_off();
+                }
+                this.entry.close_half();
+                this.entry.lose();
+                return Poll::Ready(Ok(()));
+            }
+        }
+        polled
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.inner).poll_write(cx, data);
+        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) {
+            this.entry.touch();
+        }
+        this.written(polled, data.len())
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.inner).poll_flush(cx);
+        this.written(polled, ())
+    }
+
+    /// The far side ended.
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        this.entry.close_half();
+        let polled = match this.takes_reset && this.entry.broken() {
+            true => Pin::new(&mut this.inner).poll_flush(cx),
+            false => Pin::new(&mut this.inner).poll_shutdown(cx),
+        };
+        this.shut |= matches!(polled, Poll::Ready(Ok(())));
+        if polled.is_ready() {
+            this.entry.give();
+        }
+        this.written(polled, ())
+    }
+}
+
+/// The far side of a flow. The copy shuts it down after it wrote each byte of
+/// the client: that is the mark for [`super::Flow::client_gone`].
+pub struct Far<S> {
+    pub(super) inner: S,
+    pub(super) entry: Arc<Entry>,
+    /// The far side ended or failed.
+    pub(super) over: bool,
+    pub(super) finishes: bool,
+    pub(super) takes_reset: bool,
+}
+
+impl<S> Far<S> {
+    /// The far side, when it has each byte of the client and has not ended:
+    /// the kernel or the stack can still hold some of them.
+    pub fn still_open(self) -> Option<S> {
+        (self.has_all() && !self.over).then_some(self.inner)
+    }
+
+    /// True when the copy gave the far side each byte of the client and the end.
+    pub fn has_all(&self) -> bool {
+        self.entry.handed.load(Ordering::SeqCst)
+    }
+
+    pub fn into_inner(self) -> S {
+        self.inner
+    }
+
+    /// A reset of the far side is the end of its bytes, and the flow is broken.
+    pub fn finishes(self) -> Far<S> {
+        Far {
+            finishes: true,
+            ..self
+        }
+    }
+
+    /// With `yes`, the owner can reset the far side: it gets no end when the
+    /// flow is broken.
+    pub fn takes_reset(self, yes: bool) -> Far<S> {
+        Far {
+            takes_reset: yes,
+            ..self
+        }
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
+        match &polled {
+            Poll::Ready(Ok(())) => {
+                this.over |= buf.filled().len() == before && buf.remaining() > 0;
+            }
+            Poll::Ready(Err(e)) if this.finishes && fatal(e) => {
+                this.over = true;
+                this.entry.break_off();
+                this.entry.close_half();
+                this.entry.forget();
+                return Poll::Ready(Ok(()));
+            }
+            Poll::Ready(Err(e)) => this.over |= fatal(e),
+            Poll::Pending => {}
+        }
+        polled
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let polled = Pin::new(&mut this.inner).poll_write(cx, data);
+        if let Poll::Ready(Err(e)) = &polled {
+            // It takes no more bytes. Those that it sent are still there: a read
+            // gives them, and then the reset.
+            if this.finishes && fatal(e) && (!this.over || this.entry.broken()) {
+                return Poll::Ready(Ok(data.len()));
+            }
+            this.over |= fatal(e);
+        }
+        polled
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let polled = match this.takes_reset && this.entry.broken() {
+            true => Pin::new(&mut this.inner).poll_flush(cx),
+            false => Pin::new(&mut this.inner).poll_shutdown(cx),
+        };
+        if let Poll::Ready(done) = &polled {
+            this.over |= done.is_err();
+            this.entry.hand_on();
+        }
+        polled
+    }
+}

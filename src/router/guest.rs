@@ -55,6 +55,8 @@ pub mod veth;
 pub mod wire;
 
 #[cfg(test)]
+mod abort_tests;
+#[cfg(test)]
 mod alive_tests;
 #[cfg(test)]
 mod fake_udp_tests;

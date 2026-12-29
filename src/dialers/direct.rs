@@ -37,7 +37,7 @@ impl Dial for Direct {
             let peer = stream.peer_addr().ok();
             let local = stream.local_addr().ok();
             Ok(Connected {
-                io: Box::new(stream),
+                io: Box::new(podnet_netns::flows::hold(stream)),
                 peer,
                 local,
             })

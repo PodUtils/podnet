@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use pod_netstack::{TcpListener, TcpStream};
 use podnet_netns::door::tail;
-use podnet_netns::flows::{Flow, Flows, OnError};
+use podnet_netns::flows::{Cutoff, Flow, Flows, OnError};
 use tokio::sync::{mpsc, Semaphore};
 use tokio::time::Instant;
 
@@ -32,7 +32,7 @@ use super::publish_tcp::arrived;
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
 use super::{RouterGuest, DIAL_TIMEOUT};
-use crate::network::{Class, Connected, Failure, Stage};
+use crate::network::{BoxedIo, Class, Failure, Stage};
 
 /// The time that a released SYN waits for its stream.
 const RELEASED_TTL: Duration = Duration::from_secs(30);
@@ -46,14 +46,21 @@ pub(super) const COPY_BUFFER: usize = 64 * 1024;
 /// The flows over the limit whose end is not done yet.
 const ENDING: usize = 32;
 
-type Dialed = (SynKey, Result<Connected, Failure>);
+/// The far side of a flow, and the word that resets it when its socket goes to the
+/// target itself (T-1011).
+pub(super) struct Upstream {
+    io: BoxedIo,
+    cutoff: Cutoff,
+}
+
+type Dialed = (SynKey, Result<Upstream, Failure>);
 
 pub struct State {
     /// The SYNs that wait for their dial, with their place in the share of
     /// their source.
     pub(super) held: HashMap<SynKey, (Vec<u8>, Held)>,
     /// The upstreams of released SYNs, until their stream is accepted.
-    predialed: HashMap<SynKey, (Connected, Instant, Held)>,
+    predialed: HashMap<SynKey, (Upstream, Instant, Held)>,
     /// The number after the FIN of a guest whose stream is not accepted yet: a
     /// short upload can end before that.
     early: HashMap<SynKey, u32>,
@@ -336,7 +343,8 @@ impl Pump {
 
 /// Dial the way that the policy gave, within [`DIAL_TIMEOUT`]: a target
 /// through the way of the guest, or the unix socket of a pinhole.
-async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<Connected, Failure> {
+async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<Upstream, Failure> {
+    let cutoff = Cutoff::default();
     let deadline = Instant::now() + DIAL_TIMEOUT;
     let late = |what: String| {
         Failure::new(
@@ -353,16 +361,22 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<C
                 policy: policy.clone(),
                 resolve: guest.resolver(),
             };
-            let work = guard.scope(guest.dial.dial(&target, deadline));
+            let work = cutoff.scope(guard.scope(guest.dial.dial(&target, deadline)));
             match tokio::time::timeout_at(deadline, work).await {
-                Ok(result) => result,
+                Ok(result) => result.map(|conn| Upstream {
+                    io: conn.io,
+                    cutoff,
+                }),
                 Err(_) => Err(late(target.to_string())),
             }
         }
         Pass::Pinhole(path) => {
             let shown = format!("unix:{}", path.display());
             match tokio::time::timeout_at(deadline, tokio::net::UnixStream::connect(&path)).await {
-                Ok(Ok(stream)) => Ok(Connected::new(Box::new(stream))),
+                Ok(Ok(stream)) => Ok(Upstream {
+                    io: Box::new(stream),
+                    cutoff,
+                }),
                 Ok(Err(e)) => Err(Failure::new(
                     Stage::Connect,
                     Class::Unavailable,
@@ -382,11 +396,15 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<C
 /// A guest that sent its bytes and closed forgets the flow after a minute. The
 /// upstream that has not ended then becomes a [`tail`], so that a slow reader
 /// gets each byte.
+///
+/// A guest that reset the flow before its end, or that is gone, did not send all.
+/// The upstream gets each byte that came, and then a reset, when its socket goes to
+/// the target (T-1011). Else it gets an end.
 async fn flow(
     guest: &RouterGuest,
     policy: &Arc<Policy>,
     mut stream: TcpStream,
-    upstream: Option<Connected>,
+    upstream: Option<Upstream>,
     key: SynKey,
     open: &Flow<SynKey>,
     tails: &Arc<Semaphore>,
@@ -411,25 +429,29 @@ async fn flow(
         }
     };
     let mut done = {
-        let mut client = open.watch(&mut stream, OnError::SendOn);
-        let mut far = open.far(upstream.io);
-        tokio::select! {
+        let Upstream { io, cutoff } = upstream;
+        let mut client = open.watch(&mut stream, OnError::Reset);
+        let mut far = open.far(io).takes_reset(cutoff.holds());
+        let (done, short) = tokio::select! {
             done = tokio::io::copy_bidirectional_with_sizes(
                 &mut client,
                 &mut far,
                 COPY_BUFFER,
                 COPY_BUFFER,
-            ) => done.is_ok(),
+            ) => (done.is_ok(), false),
             // The guest forgot the flow, and the upstream took each byte.
-            () = open.client_gone(None) => {
-                if let Some(far) = far.still_open() {
-                    tail::keep(tails, far);
-                }
-                false
-            }
+            () = open.client_gone(None) => (false, false),
             // The guest is gone, or a new flow takes the place.
-            () = open.cut() => false,
+            () = open.cut() => (false, !far.has_all()),
+        };
+        let broken = open.entry.broken();
+        if (broken || short) && cutoff.holds() {
+            cutoff.reset();
+            tail::reset(tails, far.into_inner());
+        } else if let Some(far) = far.still_open().filter(|_| !done) {
+            tail::keep(tails, far);
         }
+        done && !broken
     };
     // With `done`, both sides ended. The stack can still hold the last bytes for
     // a guest whose program does not read, and a dropped stream loses them after

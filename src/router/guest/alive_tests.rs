@@ -67,13 +67,20 @@ impl Bench {
     /// A router with one guest at the socket `g.sock`; `keys` are more keys of
     /// the guest.
     pub(super) fn new(keys: &str, limits: Option<Limits>) -> Bench {
+        let far = Arc::new(Silent::default());
+        let mut bench = Bench::over(keys, limits, far.clone());
+        bench.far = far;
+        bench
+    }
+
+    /// The same over the way `way`.
+    pub(super) fn over(keys: &str, limits: Option<Limits>, way: Arc<dyn Dial>) -> Bench {
         let dir = tempfile::tempdir().unwrap();
         let text = format!(
             "networks:\n  a: direct\nguests:\n  - wire: unix:{}/g.sock\n    net: 10.66.0.0/24\n    via: a\n{keys}",
             dir.path().display()
         );
-        let far = Arc::new(Silent::default());
-        let ways = [("a".to_string(), Way::destination(far.clone()))].into();
+        let ways = [("a".to_string(), Way::destination(way))].into();
         let router = Router::build(&parse(&text).unwrap(), ways).unwrap();
         if let Some(limits) = limits {
             router.guests[0].alive.set(limits).unwrap();
@@ -82,7 +89,7 @@ impl Bench {
         let served = tokio::spawn(router.guests[0].clone().serve(opened));
         Bench {
             router,
-            far,
+            far: Arc::default(),
             dir,
             served,
         }
@@ -102,7 +109,7 @@ impl Bench {
         self.guest().stats.tcp_open.load(Ordering::Relaxed)
     }
 
-    async fn until_open(&self, want: u64) {
+    pub(super) async fn until_open(&self, want: u64) {
         within(20, &format!("{want} open flows"), async {
             while self.open() != want {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -223,7 +230,7 @@ pub(super) fn kernel() -> NetStack {
     })
 }
 
-async fn connect(guest: &NetStack, port: u16) -> pod_netstack::TcpStream {
+pub(super) async fn connect(guest: &NetStack, port: u16) -> pod_netstack::TcpStream {
     let mut stream = guest.connect(at("93.184.216.34", port)).await.unwrap();
     within(5, "the handshake", stream.established())
         .await

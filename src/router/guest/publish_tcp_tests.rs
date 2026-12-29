@@ -17,7 +17,7 @@ use super::{publish_tcp, wire};
 
 /// A bench whose guest has the published port 22 of `ip`, and its port on the
 /// host.
-fn published(ip: &str, limits: Option<Limits>) -> (Bench, u16) {
+pub(super) fn published(ip: &str, limits: Option<Limits>) -> (Bench, u16) {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -46,7 +46,7 @@ fn counts(bench: &Bench) -> (u64, u64) {
     )
 }
 
-async fn until(bench: &Bench, want: (u64, u64)) {
+pub(super) async fn until(bench: &Bench, want: (u64, u64)) {
     within(20, &format!("{want:?} published flows"), async {
         while counts(bench) != want {
             ms(5).await;
@@ -311,7 +311,7 @@ async fn a_lost_guest_frees_the_flow_of_a_client_that_is_gone() {
 
 /// A client with a small buffer: it asks once, and with `half` it closes its
 /// write side. The listener opens with the pump.
-async fn asks(port: u16, half: bool) -> TcpStream {
+pub(super) async fn asks(port: u16, half: bool) -> TcpStream {
     let mut client = loop {
         let socket = tokio::net::TcpSocket::new_v4().unwrap();
         socket.set_recv_buffer_size(16 * 1024).unwrap();

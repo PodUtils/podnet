@@ -1,0 +1,176 @@
+//! A program of the guest that aborts its connection (T-1011, T-1017): the other
+//! side gets each byte that the guest had sent, however late it reads, and then a
+//! reset. A clean end would say that the part is the whole.
+
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use pod_netstack::{NetStack, TcpStream as GuestStream};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpStream;
+
+use super::alive_tests::*;
+use super::kit::*;
+use super::publish_tcp_tests::{asks, published, until};
+use crate::network::{BoxFuture, Connected, Dial, Failure, Target};
+
+fn bytes(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (i % 251) as u8).collect()
+}
+
+/// Write `sent`, wait until the router has it, and abort.
+async fn sends_and_aborts(stream: &mut GuestStream, tap: &Tap, sent: &[u8]) {
+    within(10, "the bytes of the guest", async {
+        stream.write_all(sent).await.unwrap();
+        while tap.sent() < sent.len() {
+            ms(5).await;
+        }
+    })
+    .await;
+    ms(200).await;
+    stream.abort();
+    ms(200).await;
+}
+
+/// Read to the end of `stream`: the bytes, and how it ended.
+async fn drain(stream: &mut TcpStream) -> (Vec<u8>, Result<(), io::ErrorKind>) {
+    let mut got = Vec::new();
+    let end = within(20, "the end", stream.read_to_end(&mut got)).await;
+    (got, end.map(|_| ()).map_err(|e| e.kind()))
+}
+
+const RESET: Result<(), io::ErrorKind> = Err(io::ErrorKind::ConnectionReset);
+
+/// The client of a published port stands still, and reads after the abort. The
+/// bytes wait in the copy, in the stack and in the kernel of the host. A client
+/// that sends in the meantime loses none either.
+#[tokio::test]
+async fn a_client_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
+    crate::test_host::need_loopback!();
+    let (bench, port) = published(GUEST, None);
+    let stack = NetStack::over_link(guest_config());
+    let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
+    let tap = Tap::new(&bench, &stack);
+    let first = asks(port, false).await;
+    let mut served = within(5, "the service", service.accept()).await.unwrap();
+    let block = vec![0u8; 16 * 1024];
+    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), served.write(&block)).await {
+        n.unwrap();
+    }
+    let holds = tap.sent();
+    served.abort();
+    drop(first);
+    until(&bench, (0, 0)).await;
+    for size in [10, holds - 200_000, holds - 40_000, holds - 10_000] {
+        // A client that has its reset cannot send.
+        for sends in [false, true].into_iter().filter(|s| !s || size > 10) {
+            let sent = bytes(size);
+            let mut client = asks(port, false).await;
+            let mut served = within(5, "the service", service.accept()).await.unwrap();
+            sends_and_aborts(&mut served, &tap, &sent).await;
+            for _ in 0..if sends { 3 } else { 0 } {
+                client.write_all(b"more").await.unwrap();
+                ms(50).await;
+            }
+            let (got, end) = drain(&mut client).await;
+            assert!(got == sent, "{size} {sends}: {} bytes, {end:?}", got.len());
+            assert_eq!(end, RESET, "{size} {sends}");
+            until(&bench, (0, 0)).await;
+        }
+    }
+}
+
+/// A way to `to`: a socket of this host.
+struct To(SocketAddr);
+
+impl Dial for To {
+    fn label(&self) -> String {
+        "to".into()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        _: &'a Target,
+        deadline: tokio::time::Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let to = Target::Addr(self.0);
+            crate::dialers::Direct.dial(&to, deadline).await
+        })
+    }
+}
+
+/// The same for an upload of the guest through the network `direct`. The target
+/// reads late.
+#[tokio::test]
+async fn a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
+    crate::test_host::need_loopback!();
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(16 * 1024).unwrap();
+    socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let target = socket.listen(8).unwrap();
+    let to = Arc::new(To(target.local_addr().unwrap()));
+    let bench = Bench::over("", None, to);
+    let stack = NetStack::over_link(guest_config());
+    let tap = Tap::new(&bench, &stack);
+    let mut first = connect(&stack, 443).await;
+    let (far, _) = target.accept().await.unwrap();
+    let block = vec![0u8; 16 * 1024];
+    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), first.write(&block)).await {
+        n.unwrap();
+    }
+    let holds = tap.sent();
+    first.abort();
+    drop(far);
+    bench.until_open(0).await;
+    for size in [10, holds - 200_000, holds - 40_000, holds - 10_000] {
+        let sent = bytes(size);
+        let mut upload = connect(&stack, 443).await;
+        let (mut far, _) = target.accept().await.unwrap();
+        sends_and_aborts(&mut upload, &tap, &sent).await;
+        let (got, end) = drain(&mut far).await;
+        assert!(got == sent, "{size}: {} bytes, {end:?}", got.len());
+        assert_eq!(end, RESET, "{size}");
+        bench.until_open(0).await;
+    }
+}
+
+/// A guest that closes in the normal way gives both sides a clean end.
+#[tokio::test]
+async fn a_guest_that_closes_gives_a_clean_end() {
+    crate::test_host::need_loopback!();
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let to = Arc::new(To(target.local_addr().unwrap()));
+    let bench = Bench::over("", None, to);
+    let stack = NetStack::over_link(guest_config());
+    let _wire = bench.attach(&stack);
+    let sent = bytes(200_000);
+    let mut upload = connect(&stack, 443).await;
+    let (mut far, _) = target.accept().await.unwrap();
+    upload.write_all(&sent).await.unwrap();
+    drop(upload);
+    let (got, end) = drain(&mut far).await;
+    assert!(got == sent && end.is_ok(), "{} bytes, {end:?}", got.len());
+}
+
+/// A guest that is gone with a flow that did not end: its target gets a reset.
+#[tokio::test]
+async fn the_target_of_a_lost_guest_gets_a_reset() {
+    crate::test_host::need_loopback!();
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let to = Arc::new(To(target.local_addr().unwrap()));
+    let bench = Bench::over("", Some(SHORT), to);
+    let stack = NetStack::over_link(guest_config());
+    let wire = bench.attach(&stack);
+    let mut upload = connect(&stack, 443).await;
+    let (mut far, _) = target.accept().await.unwrap();
+    upload.write_all(b"a part").await.unwrap();
+    ms(200).await;
+    for task in &wire.0 {
+        task.abort();
+    }
+    let (got, end) = drain(&mut far).await;
+    assert_eq!((got.as_slice(), end), (&b"a part"[..], RESET));
+}

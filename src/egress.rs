@@ -306,7 +306,12 @@ pub async fn dial_addrs(addrs: &[SocketAddr], timeout: Duration) -> Result<(usiz
 async fn open(dialer: &Dialer, host: &str, port: u16, timeout: Duration) -> Result<BoxedIo> {
     let proxy = dialer.proxy_at(host, port).ok().flatten();
     match dialer.stream(host, port, timeout).await {
-        Ok((stream, _)) => Ok(Box::new(stream)),
+        Ok((stream, _)) if proxy.is_some() => Ok(Box::new(stream)),
+        // A socket to the target itself: a guest that aborts its flow resets it.
+        Ok((stream, _)) => Ok(match stream.into_tcp() {
+            Ok(tcp) => Box::new(podnet_netns::flows::hold(tcp)),
+            Err(other) => Box::new(other),
+        }),
         Err(e) => Err(failed(e, host, port, proxy.as_ref())),
     }
 }

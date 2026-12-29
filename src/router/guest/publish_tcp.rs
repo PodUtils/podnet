@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use pod_netstack::TcpStream;
 use podnet_netns::door::tail::{self, ANSWER_MOST};
-use podnet_netns::flows::{hung_up, keepalive, Flow, Flows, OnError, Reset as Word};
+use podnet_netns::flows::{hung_up, keepalive, Cutoff, Flow, Flows, OnError, Reset as Word};
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::Semaphore;
 
@@ -82,7 +82,7 @@ impl Drop for Count {
 /// Carry the connection `host` over `stream` until it ends. A drop of the
 /// future resets the flow of the guest.
 pub(super) async fn carry(
-    mut host: tokio::net::TcpStream,
+    host: tokio::net::TcpStream,
     stream: TcpStream,
     flow: &Flow<Tuple>,
     mut count: Count,
@@ -106,8 +106,10 @@ pub(super) async fn carry(
     }
     count.opens();
     let _ = host.set_nodelay(true);
-    let mut client = flow.watch(&mut host, OnError::SendOn);
-    let mut guest = flow.far(&mut *stream);
+    let cutoff = Cutoff::default();
+    let mut host = cutoff.hold(host);
+    let mut client = flow.watch(&mut host, OnError::SendOn).takes_reset();
+    let mut guest = flow.far(&mut *stream).finishes();
     let handed = tokio::select! {
         done = tokio::io::copy_bidirectional_with_sizes(
             &mut client,
@@ -118,11 +120,17 @@ pub(super) async fn carry(
         () = flow.client_gone(Some(fd)) => true,
         () = flow.cut() => false,
     };
-    // The guest closed for good and forgot the flow, and a slow client did not
-    // take each byte: a close now loses them when the client sends something.
-    match !handed && client.has_all() {
-        true => tail::keep(tails, host),
-        false => drop(host),
+    let has_all = client.has_all();
+    if flow.entry.broken() || !handed && !has_all {
+        // The program of the guest aborted the connection, or the guest is gone: it
+        // did not send all. The client gets each byte that came, and then a reset
+        // (T-1011, T-1017).
+        cutoff.reset();
+        tail::reset(tails, host);
+    } else if !handed {
+        // The guest closed for good and forgot the flow, and a slow client did not
+        // take each byte: a close now loses them when the client sends something.
+        tail::keep(tails, host);
     }
     if handed && arrived(stream, flow, linger).await {
         inner.0 = None;
