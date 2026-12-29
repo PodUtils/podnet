@@ -10195,7 +10195,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -10216,6 +10216,15 @@ peer from the same port. A guest that connects again each few seconds gets no an
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- Each peer of a wire has a number. The first DNS query of the new peer on a pair of the old one takes the pair back
+  (`src/router/guest/udp/gate.rs`). A task of the old peer that still runs takes nothing back.
+- Tests: `a_new_peer_gets_a_dns_answer_on_the_port_of_the_old_one` on a wire, and
+  `only_the_new_peer_takes_a_pair_of_the_old_one_back`. Control: without the repair, both fail.
 
 # T-978: podnet route: a value of a wrong type gives an error with no key and no line
 

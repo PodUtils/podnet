@@ -412,8 +412,8 @@ guests:
   out), and the new peer gets a new pool of UDP places and is served at once. The stack of the wire is shared:
   a UDP reply of the old peer that is already in it can still reach the new peer for a short time. For 5 s the router
   drops such a reply to an address pair of an old flow, but not a later fragment of it, and not after the new peer opens
-  a flow of the same pair. The late result of an open of the old peer gives no error to the new
-  one.
+  a flow of the same pair or asks the fake-IP DNS on it. The late result of an open of the old peer gives no error to
+  the new one.
   `udp_flows` counts the flows whose socket opened since the start, and never falls. `udp_open` is the number of the flows
   that have a place now. A QUIC client of
   the guest can go back to TCP at once; the time of a given client is not measured here.

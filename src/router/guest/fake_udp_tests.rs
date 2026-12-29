@@ -15,7 +15,7 @@ use podnet_netns::dns;
 
 use super::icmp_tests::{from_router, icmp_count, udp, NoUdp, ME};
 use super::kit::{names, within, Fake, Loop};
-use super::wire::{seqpacket_pair, Opened, PacketFd, PACKET_MAX};
+use super::wire::{connect_seqpacket, seqpacket_pair, Opened, PacketFd, PACKET_MAX};
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target, Way};
 use crate::router::{parse, Router};
 
@@ -301,4 +301,37 @@ async fn a_refused_name_gets_its_icmp_code() {
     let asked = rig.w.asked.lock().unwrap().clone();
     assert_eq!(asked, ["inside-loop.test", "nowhere.test"], "the tunnel");
     assert_eq!(rig.stat("udp_flows"), 0);
+}
+
+/// T-977: a guest that connects again asks the fake-IP DNS from the source
+/// port of the guest before it. It gets its answer at once, for each new
+/// peer, not after the 5 s in which the old replies are dropped.
+#[tokio::test]
+async fn a_new_peer_gets_a_dns_answer_on_the_port_of_the_old_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("g.sock");
+    let text = format!(
+        "networks:\n  a: direct\nguests:\n  - wire: unix:{}\n    net: 10.66.0.0/24\n    via: a\n    dns: fake\n",
+        path.display()
+    );
+    let ways = HashMap::from([("a".to_string(), Fake::new("A").way())]);
+    let router = Router::build(&parse(&text).unwrap(), ways).unwrap();
+    let opened = router.guests[0].open(false).unwrap();
+    let policy = router.live.guests.policy(0);
+    let served = tokio::spawn(router.guests[0].clone().serve_with(opened, policy));
+    let mut buf = vec![0u8; PACKET_MAX];
+    for id in 1..=3u16 {
+        let peer = PacketFd::new(connect_seqpacket(&path).unwrap()).unwrap();
+        let query = dns::build_query(id, "a.test", dns::TYPE_A).unwrap();
+        peer.send(&udp(ME, 5353, [10, 66, 0, 1], 53, &query))
+            .await
+            .unwrap();
+        let what = format!("the answer of the peer {id}");
+        let n = within(3, &what, peer.recv(&mut buf)).await.unwrap();
+        assert_eq!(buf[9], 17, "peer {id}: no UDP packet");
+        assert_eq!(buf[22..24], 5353u16.to_be_bytes(), "peer {id}");
+        assert_eq!(buf[28..30], id.to_be_bytes(), "peer {id}: another answer");
+        assert_eq!(dns::parse_answers(&buf[28..n]).unwrap().len(), 1);
+    }
+    served.abort();
 }

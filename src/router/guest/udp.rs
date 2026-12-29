@@ -210,8 +210,10 @@ pub struct State {
     /// False from the drop of this state: no task of it gives a datagram to
     /// the stack after that.
     live: Arc<AtomicBool>,
-    /// The check of the writer for replies of an old peer.
+    /// The check of the writer for replies of an old peer, and the number
+    /// of this peer there.
     gate: Arc<Gate>,
+    peer: u64,
     /// The port tasks of the old peer, aborted: a port binds again only
     /// after the old task of that port ended (its socket of the stack holds
     /// the port until then).
@@ -240,6 +242,7 @@ impl State {
             pool: None,
             live: Arc::new(AtomicBool::new(true)),
             gate: Arc::new(Gate::default()),
+            peer: 0,
             previous: HashMap::new(),
         }
     }
@@ -251,7 +254,7 @@ impl State {
     /// its own ports, and each older port task that still runs.
     pub(super) fn successor(&mut self) -> State {
         let keys: Vec<Key> = lock(&self.flows).map.keys().copied().collect();
-        self.gate.stale(keys);
+        let peer = self.gate.stale(keys);
         self.live.store(false, Ordering::Relaxed);
         let mut previous: HashMap<u16, tokio::task::JoinHandle<()>> = self
             .previous
@@ -264,6 +267,7 @@ impl State {
         }
         let mut next = State::new();
         next.gate = self.gate.clone();
+        next.peer = peer;
         next.previous = previous;
         next
     }
@@ -375,6 +379,7 @@ impl Pump {
             pool,
             live: self.udp.live.clone(),
             gate: self.udp.gate.clone(),
+            peer: self.udp.peer,
         };
         let task = tokio::spawn(port_task(socket, inbox, first_rx, ctx, last.clone()));
         self.udp.ports.insert(port, Port { task, firsts, last });
@@ -417,6 +422,7 @@ struct Ctx {
     pool: Arc<Shares>,
     live: Arc<AtomicBool>,
     gate: Arc<Gate>,
+    peer: u64,
 }
 
 impl Ctx {
@@ -485,7 +491,7 @@ fn deliver(ctx: &Ctx, from: SocketAddr, to: SocketAddr, data: Vec<u8>, admission
             stats.add(&stats.dropped);
             return;
         };
-        ctx.gate.answered((from, to));
+        ctx.gate.answered((from, to), ctx.peer);
         let reply = Reply {
             data: answer,
             guest: from,
@@ -547,7 +553,7 @@ fn deliver_new(ctx: &Ctx, table: &mut FlowTable, key: Key, data: Vec<u8>, admiss
         return not_made();
     };
     // Replies of this flow are of this peer.
-    ctx.gate.renewed(&key);
+    ctx.gate.renewed(&key, ctx.peer);
     let (queue, inbox) = mpsc::channel(QUEUE);
     let _ = queue.try_send(data);
     let last = Arc::new(AtomicU64::new(ctx.now_ms()));
