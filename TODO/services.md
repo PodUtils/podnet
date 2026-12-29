@@ -12740,6 +12740,12 @@ relay, WARP or `wg:` it gets each byte and then a clean end, so it can take the 
 1. Ask podcrates for a reset after the last byte in `pod-netstack`. Use it for WARP and `wg:`.
 2. Count the flows that ended in this way with no reset for the target, and show the count in `--status`.
 
+## Prove
+
+```sh
+cargo test --lib abort_tests
+```
+
 ## Start condition
 
 The call of `pod-netstack` is at a tag of podcrates (T-4594 there; the version after `v0.99.0`). The count needs no condition.
@@ -12750,12 +12756,6 @@ What the take must do:
 - Call it in place of a shutdown: after one, the FIN can be out. The copy must write what it holds first.
 - The acknowledgement is the one of the TCP of the peer, not of its program. A peer that is gone ends by the time limits.
 - podcrates did not test it with a Linux peer or a real guest: measure both here.
-
-## Prove
-
-```sh
-cargo test --lib abort_tests
-```
 
 # T-1042: podnet route: a guest loses the last bytes of a side that resets its connection
 
@@ -12783,15 +12783,71 @@ reset, so it does not take the part for the whole.
 1. End the bytes at the reset (`Far::finishes`, `OnError::Reset`), and reset the guest after its last byte with the call of
    `pod-netstack` that T-1041 waits for. The flow must know which side broke.
 
-## Start condition
-
-The reset after the last byte of `pod-netstack` is at a tag of podcrates (`reset_when_sent`; T-1041 has what the take must do).
-
 ## Prove
 
 ```sh
 cargo test --lib abort_tests
 ```
+
+## Start condition
+
+The reset after the last byte of `pod-netstack` is at a tag of podcrates (`reset_when_sent`; T-1041 has what the take must do).
+
+# T-1043: relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other
+
+**Source:** a report of a team that leases machines, 2026-12-29, with `v0.4.0-beta.30`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. A node lost its relay socket with no Close and connected again at once. The relay answered 409 for 19 to 60 s, because it
+   still held the lost socket. No operator reached the host in that time.
+2. Two hosts have a copy of one pair file. The node that starts last takes the name. The other one exits 69 after 30 s, its
+   supervisor starts it again, and it takes the name back, without end.
+
+## Premise
+
+- Read: `pod-relay` of podcrates `v0.98.1` asks the relay with `?replace=1` for its own lost socket (`reverse/older.rs`);
+  `v0.97.0`, which `v0.4.0-beta.30` has, does not. Each node of podnet goes through one call of `reverse::run` (`node` in
+  `src/relay_reverse/node.rs`): `relay node` in the plain mode, with `--resume` and with `--seal`, `serve` and `git serve` with
+  `--ingress relay`, `expose --via relay`, and `send --relay-pair`. podnet has no reconnect and no setting around it that keeps
+  the old way.
+- Read: the default relay documents `?replace=1` in its `llms.txt` (2026-12-29). Not run there.
+- Measured: point 2 with two nodes with `--detach` at a local `podrelay` `v0.98.1`, 170 s: 4 and 3 times online.
+
+## Approach
+
+1. A test for each mode of a node, with a relay that holds the lost socket.
+2. A node whose name another node took ends with 78, which has no new start.
+
+## Prove
+
+```sh
+cargo test --test relay_held
+```
+
+## Done
+
+2026-12-29, the commit that names T-1043.
+
+- `src/relay_reverse/node.rs`: the class of the end after `node replaced`. `docs/relay.md` has the rule of two hosts.
+- From the cut of the link to an answer of the target through a new `relay connect`, 5 cuts each. A hop between the node and a
+  local `podrelay` `v0.98.1` resets the side of the node and keeps the side of the relay open. Static builds:
+
+  | Build | Plain | Resumable layer |
+  | --- | --- | --- |
+  | `v0.4.0-beta.30` | 46 to 61 s | 47 to 61 s |
+  | this code | 0.05 to 0.09 s | 0.10 to 0.18 s |
+
+- Two hosts with `--detach`, 170 s: the older node was online one time and ended with 78, the newer one stayed.
+- `a_node_takes_the_place_of_its_lost_socket_at_once` (plain, `--resume`, `--seal`) and
+  `a_node_that_another_node_replaced_does_not_take_the_name_back`, 2 passed.
+- Control: the first test fails with `v0.4.0-beta.30` (no second socket in 20 s, the 409). The second one fails without the
+  repair: exit 69 in place of 78.
 
 # T-1044: podnet route: a rules file that a writer has emptied gives no rule until the next look
 

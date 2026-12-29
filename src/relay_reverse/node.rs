@@ -2,6 +2,7 @@
 //! pair after it.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -12,6 +13,10 @@ use pod_relay::reverse::{self as road, Exit, Handler, HALF_CLOSE_IDLE};
 use super::{left_of, life, limits, pairfile, ready_document, Pair, TIMEOUT};
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
+
+/// The start of the line of `pod-relay` for a node whose name another node
+/// took (`reverse::older::STANDS_BACK`).
+const REPLACED: &str = "another node of this pair took the name";
 
 /// How the node of a pair ended.
 pub(super) struct NodeEnd {
@@ -91,9 +96,14 @@ pub(super) async fn node<H: Handler>(
         inner,
     } = pair;
     limits::learn(&relay, limits::NODE_READS).await;
+    let replaced = AtomicBool::new(false);
     let say = |line: String| {
         life.heard(&line);
+        if line.starts_with(REPLACED) {
+            replaced.store(true, Ordering::SeqCst);
+        }
         if line.starts_with("online") {
+            replaced.store(false, Ordering::SeqCst);
             tracing::info!(name = %name, target = %shown, "the node is connected to the relay");
             if command.is_some() {
                 crate::detach::ready(ready_document(&name, &url, life.ends(), shown));
@@ -168,6 +178,15 @@ pub(super) async fn node<H: Handler>(
             Fault::Config,
             format!("the relay refused the node token of {name}: the pair is stopped or the token is wrong; make a new pair (podnet relay pair)"),
         ),
+        // T-1043: a new start of this node would take the name back, and the
+        // two nodes would throw each other out. This class has no new start.
+        Exit::NameInUse if replaced.load(Ordering::SeqCst) => {
+            next = Some("another node took the name");
+            (
+                Fault::Config,
+                format!("another node took the name {name} at the relay: two nodes use one pair; make a pair for each node (podnet relay pair)"),
+            )
+        }
         // T-406: 409 for the name, by another node or by the lost socket
         // of this node that the relay still holds (pod-relay ends the node
         // after `lost_hold`).

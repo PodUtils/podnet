@@ -69,6 +69,14 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 * While a node runs, it holds the lock `relay/pair-NAME.lock`. A new start of
   the node then takes the place of its own older socket at the relay at once. A
   second node of the same pair on this host does not hold the lock, and waits.
+* A node that loses its link with no Close takes the place of its lost socket at
+  once too, also while the relay still holds that socket. This needs a relay that
+  takes `?replace=1` (the default relay and `podrelay` name it in their
+  documents). At another relay, the node waits for the 409 to end.
+* Two hosts with a copy of one pair file: the node that started last has the name.
+  The other one does not take it back. It waits 30 s for the name, then it takes
+  the next stored pair (with no pair name), or it exits 78 and is not started
+  again. Make a pair for each node.
 * A node with no pair name takes the next stored pair at the end of its pair (a
   pair that `podnet relay pair` made since), with no new start. Its operators
   need the name and the connect token of the next pair. When the
@@ -76,7 +84,8 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   ran), or refuses the node token (a 401 or 403 at the upgrade of the node
   socket), the node exits 78 and is not started again. A Close 1008 that
   names the token does not stop the node: it opens the socket again. When
-  another node holds the name for 30 s, the node exits 69. When the relay
+  another node holds the name for 30 s from the start of a node, that node exits
+  69. When the relay
   still holds the lost socket of this node (409) for 60 s, the node stops
   on that route too (T-406): with a pair directory it takes the next stored
   pair, else it exits 69 and says to make a new pair or to use another relay.

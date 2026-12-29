@@ -50,6 +50,12 @@ pub(crate) struct State {
     pub(crate) late_offline: bool,
     /// The query of each node socket that the relay took.
     pub(crate) queries: Vec<String>,
+    /// With `true`, a node socket keeps its name also after its link ended, as
+    /// at a relay that did not see the end: a second one gets 409, or with
+    /// `replace=1` the name, and the older one `1001 node replaced`.
+    pub(crate) holds: bool,
+    /// How many node sockets got the 409.
+    pub(crate) conflicts: usize,
     /// What the relay says for a node with no socket; none: `node offline`.
     pub(crate) offline_words: Option<&'static str>,
     /// `maxSessions` of the hello: the node refuses one more.
@@ -187,7 +193,15 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
         let name = path.rsplit('/').next().unwrap_or("").to_string();
         if good && path.starts_with("/v1/node/") {
             let query = request.uri().query().unwrap_or("").to_string();
-            ends.lock().unwrap().queries.push(query);
+            let mut state = ends.lock().unwrap();
+            if state.holds && state.node.is_some() && !query.contains("replace=1") {
+                state.conflicts += 1;
+                let mut refused =
+                    ErrorResponse::new(Some("reverse: node already connected".into()));
+                *refused.status_mut() = http::StatusCode::CONFLICT;
+                return Err(refused);
+            }
+            state.queries.push(query);
         }
         let connects = path.starts_with("/v1/connect/");
         *seen.lock().unwrap() = path;
@@ -226,7 +240,13 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
     if path.starts_with("/v1/node/") {
         let drop_after = {
             let mut state = state.lock().unwrap();
-            state.node = Some(tx.clone());
+            let older = state.node.replace(tx.clone());
+            if let Some(older) = older.filter(|_| state.holds) {
+                let _ = older.send(Message::Close(Some(CloseFrame {
+                    code: CloseCode::from(1001),
+                    reason: "node replaced".into(),
+                })));
+            }
             state.node_sockets += 1;
             if state.node_sockets == 1 {
                 state.drop_first_after
