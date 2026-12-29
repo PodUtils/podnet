@@ -66,10 +66,10 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.98.1` and `v0.99.0` (T-137, T-969), then T-962, T-964 and T-967
-   (the relay pair), T-977, T-980, T-1008, T-1009, T-1011 and T-1013 to T-1017, then the open P3
-   entries of the QA passes (T-849, T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays
-   from before: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence
+2. **M5, the fixes:** `v0.4.0-beta.31` takes podcrates `v0.99.0` (T-137). Then the asks of the team of #1075, in their order:
+   T-960, T-1030, T-1024, T-1026, T-1031, T-1025, T-1027, T-1028 and T-1032. Then T-980, T-1009, T-1013, T-1016, T-1022,
+   T-1029, T-1033 to T-1039, T-1041, T-1042, T-1044 and T-1045, then the open P3 entries of the QA passes (T-849,
+   T-852 to T-855, T-893 to T-905, T-907, T-921 to T-943, T-945 to T-950, T-952). What stays from before: T-478 and T-406 (blocked on the relay server, COORD-098 #604) and T-415 (partial: it waits for a recurrence
    in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.

@@ -9867,7 +9867,7 @@ cargo test --lib the_stack_of_a_guest_keeps_no_event
 2026-12-29, with the take of podcrates `v0.98.1`.
 
 - The stacks of podnet: `the_stack_of_a_guest_keeps_no_event` (control: it fails when the pump keeps the receiver). The
-  stack of a WARP network: podcrates keeps no event that nobody reads (T-4551 of podcrates).
+  stack of a WARP network: podcrates keeps no event that nobody reads (PodUtils/podcrates@T-4551).
 - Measured with a real WARP session, 240,000 datagrams of a guest in four steps, the private memory after each step:
   `v0.4.0-beta.30` 7,348, 11,160, 14,936 and 18,820 KiB (65 bytes for each datagram that the guest sent). With `v0.98.1`: 12,932, 12,936, 12,968
   and 12,972 KiB (0.2 bytes).
@@ -11441,7 +11441,7 @@ cargo test --lib router::guest::publish_tcp
 
 2026-12-29, with the take of podcrates `v0.98.1`.
 
-- The stack keeps the bytes of a socket in TIME-WAIT until the application read them (T-4582 of podcrates).
+- The stack keeps the bytes of a socket in TIME-WAIT until the application read them (PodUtils/podcrates@T-4582).
 - Measured with a Linux guest that has its own kernel, an MTU of 65520 and a client that closed its write side first and then
   read nothing for 15 s: `v0.4.0-beta.30` lost bytes in 73 of 96 downloads of 3.7 to 4.9 MB (296,272 to 987,472 bytes, with a
   clean end). With `v0.98.1`: 0 of 96.
@@ -12420,11 +12420,11 @@ Needed: 15 MB/s with one stream over the public relay, or more.
 ## Premise
 
 - Measured by the team: 2.7 to 10.1 MB/s with one stream. The same pairs of hosts give 35 to 52 MB/s with 16 streams.
-- Named to the team: a window of 768 KiB. podcrates measured 37 to 38 MB/s with its T-4526 in a lab.
+- Named to the team: a window of 768 KiB. podcrates measured 37 to 38 MB/s with its window (PodUtils/podcrates@T-4526) in a lab.
 
 ## Approach
 
-1. Take the window of podcrates T-4526.
+1. Take the window of PodUtils/podcrates@T-4526.
 2. Measure one stream over two hosts, before and after.
 
 ## Prove
@@ -12748,7 +12748,7 @@ cargo test --lib abort_tests
 
 ## Start condition
 
-The call of `pod-netstack` is at a tag of podcrates (T-4594 there; the version after `v0.99.0`). The count needs no condition.
+The call of `pod-netstack` is at a tag of podcrates (PodUtils/podcrates@T-4594; the version after `v0.99.0`). The count needs no condition.
 What the take must do:
 
 - `TcpStream::reset_when_sent` gives the peer each byte written before the call, and then a RST with no FIN. A dial of WARP
