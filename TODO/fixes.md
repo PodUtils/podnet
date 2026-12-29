@@ -2221,7 +2221,7 @@ device that a service user saved. A second device spends a registration (`docs/d
 
 - src/warp/mod.rs:885-892 at `9c1fc4b` (owner and mode checks, bare `bail!`); readers: `load` (`:357`) and
   `src/warp/export.rs:70`. `register_or_load` (`src/warp/mod.rs:436-438`) refuses and does not write over the file.
-- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:190` lists `PODNET_FOREIGN_HOME`.
+- `crates/podnet-core/src/state.rs:69-127` has the model. `src/manual/facts.rs:191` lists `PODNET_FOREIGN_HOME`.
 - `warp_client_inner` wraps errors in `Fault::Unavailable` (`src/cli/cmd/warp/client.rs:173-242`).
 - Not measured: two real users (a registration is spent).
 
@@ -2436,7 +2436,7 @@ Tests drive `handle_connection` over a duplex with tokio paused time: no byte, o
 
 ## Premise
 
-- Five callers use `claim_socket_path` (src/warp/proxy.rs:85 at `9c1fc4b`, `crates/podnet-vnet/src/switch.rs:451`, `crates/podnet-vnet/src/proxy.rs:319`, `src/cli/cmd/connect.rs:257`, `src/cli/cmd/relay.rs:284`). The function is in the root crate (`crates/podnet-core/src/net.rs:26-73`): `podnet-netns` cannot call it.
+- Five callers use `claim_socket_path` (src/warp/proxy.rs:85 at `9c1fc4b`, `crates/podnet-vnet/src/switch.rs:451`, `crates/podnet-vnet/src/proxy.rs:319`, `src/cli/cmd/connect.rs:257`, `src/cli/cmd/relay.rs:401`). The function is in the root crate (`crates/podnet-core/src/net.rs:26-73`): `podnet-netns` cannot call it.
 - Two more listeners do `remove_file` then `bind_private`: `crates/podnet-netns/src/frontdoor.rs:91` and `crates/podnet-netns/src/seccomp/accept.rs:60`.
 - `PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs` has no test of `claim_socket_path` (tests start at `PodUtils/podnet@7fe60e0:crates/podnet-core/src/net.rs:174`).
 - `net_tailscale` opens the LocalAPI socket before the bind (`src/cli/cmd/net/shim.rs:98-104`).
@@ -2653,7 +2653,7 @@ cargo test -p podnet --test cli doctor_tells_listen_from_bind
 
 ## Problem
 
-`PodUtils/podnet@7fe60e0:crates/podnet-core/src/exit.rs:122-139` promises 69 for "a service or a network path is not available". A TCP bind that fails gives exit 1: `crates/podnet-vnet/src/switch.rs:427-429`, `crates/podnet-netns/src/tailscale.rs:320-321`, `src/cli/cmd/relay.rs:282`, and also `crates/podnet-vnet/src/proxy.rs:263-265` and src/warp/proxy.rs:71-73 at `9c1fc4b` (not named in the issue). `exit.rs:152` reads only `Faulted`.
+`PodUtils/podnet@7fe60e0:crates/podnet-core/src/exit.rs:122-139` promises 69 for "a service or a network path is not available". A TCP bind that fails gives exit 1: `crates/podnet-vnet/src/switch.rs:427-429`, `crates/podnet-netns/src/tailscale.rs:320-321`, `src/cli/cmd/relay.rs:398`, and also `crates/podnet-vnet/src/proxy.rs:263-265` and src/warp/proxy.rs:71-73 at `9c1fc4b` (not named in the issue). `exit.rs:152` reads only `Faulted`.
 
 ## Premise
 
@@ -2730,7 +2730,7 @@ The `close` control message removes the entry of the session and drops its `Abor
 
 - The comment at `:523-524` says that dropping the sender ends the task. It does not, for a blocked write.
 - The same removal at `:573-575` (`OutKind::End`) is safe: the task has returned.
-- The test `a_local_side_that_does_not_read_stops_no_other_session` (`tests/relay_reverse.rs:326`) reaches only the binary-frame arm. The fake relay sends `close` at `tests/relay_reverse/fake.rs:243`.
+- The test `a_local_side_that_does_not_read_stops_no_other_session` (`tests/relay_reverse.rs:328`) reaches only the binary-frame arm. The fake relay sends `close` at `tests/relay_reverse/fake.rs:363`.
 - Trade: an abort drops the target connection with no FIN (reset instead of half-close).
 
 ## Approach
@@ -2761,11 +2761,11 @@ cargo test --test relay_reverse
 
 ## Problem
 
-`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:323-347`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:188-190`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
+`relay stop NAME` stops each local instance of the pair, then calls the relay (`src/cli/cmd/relay.rs:452-479`). `reverse::stop` refuses an empty stop token (`src/relay_reverse.rs:236-238`). The command then prints one line per stopped instance and exits 69. The pair file stays and the relay keeps the pair for up to 72 h. A pair with no stop token is a valid state (`src/relay_reverse.rs:55,111`, fixture at `tests/relay_reverse.rs:24-37`).
 
 ## Premise
 
-- The local-first order has a good reason (`src/cli/cmd/relay.rs:332-333`): a stopped node does not connect again.
+- The local-first order has a good reason (`src/cli/cmd/relay.rs:461-462`): a stopped node does not connect again.
 - Read only. No run.
 
 ## Approach
@@ -2840,7 +2840,7 @@ A fake relay and a target that writes, shuts down its write half, then reads to 
 
 ## Problem
 
-`save` opens the pair file with `.mode(0o600)` (`src/relay_reverse.rs` lines 149-154 at `ed79896`). The kernel applies the mode only to a new file. An old file of mode 0644 keeps it, and `relay pair` prints `mode 0600` (`src/cli/cmd/relay.rs:147`). `save` follows a symlink. `load` uses `read_to_string` (line 172 at `ed79896`) with no check of type, owner, mode or size. The file holds three tokens. The token cache has all four checks and a rename write (src/relay_pool.rs lines 163-195 at `ed79896`; the file went to `pod-relay` of PodUtils/podcrates).
+`save` opens the pair file with `.mode(0o600)` (`src/relay_reverse.rs` lines 149-154 at `ed79896`). The kernel applies the mode only to a new file. An old file of mode 0644 keeps it, and `relay pair` prints `mode 0600` (`src/cli/cmd/relay.rs:220`). `save` follows a symlink. `load` uses `read_to_string` (line 172 at `ed79896`) with no check of type, owner, mode or size. The file holds three tokens. The token cache has all four checks and a rename write (src/relay_pool.rs lines 163-195 at `ed79896`; the file went to `pod-relay` of PodUtils/podcrates).
 
 ## Premise
 
@@ -2921,11 +2921,11 @@ restart it). The unix socket file stays after exit. The refusal text of `claim_s
 
 ## Premise
 
-- `RelayCommand::Connect` has no `DetachArgs`: `src/cli/cmd/relay.rs:66-112`. `RelayCommand::Node` has it: `:61-62`.
+- `RelayCommand::Connect` has no `DetachArgs`: `src/cli/cmd/relay.rs:101-158`. `RelayCommand::Node` has it: `:96-97`.
 - `detach_of` has no arm for it: `src/cli/opts.rs:334-343`. `connect` has one: `:325`.
-- Both accept loops use `accepted?`: `src/cli/cmd/relay.rs:278`, `:290`. `connect -L` logs and returns:
+- Both accept loops use `accepted?`: `src/cli/cmd/relay.rs:394`, `:416`. `connect -L` logs and returns:
   `src/cli/cmd/connect.rs:215-218`.
-- The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:284`.
+- The unix branch calls `claim_socket_path(&path, false)` with no guard: `src/cli/cmd/relay.rs:401`.
   `SocketFile` is in `src/cli/cmd/connect.rs:226-246` (`pub(crate)`).
 - Message: `crates/podnet-core/src/net.rs:30-36`.
 - `src/main.rs:177` allows `--replace` without `--detach` only for `Command::Connect`.
@@ -8346,7 +8346,7 @@ the lane (the gate). Not proven: a test with stand-ins (the QUIC leg has no stan
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -8377,10 +8377,6 @@ socket"), for the 150 s of the step. The SSH client of the operator reached the 
 # live passes the step "SSH through the reverse relay" each day for a week
 ```
 
-## Blocker
-
-The relay server and `pod-relay` of PodUtils/podcrates. Ask 1 waits for the relay role of podssh.
-
 ## Correction
 
 2026-11-17: ask 2 is done in `pod-relay` v0.65.0 (their entry 805, `lost_hold`, 60 s); podnet takes it in T-410. Ask 1
@@ -8406,6 +8402,15 @@ session took the public relay; its HTTP/2 connection closed with no `close_notif
 certificate of Let's Encrypt (CN=YE1) in two scans 10 s apart, as on 2026-11-23. `live` 45518282050 (`1bf4161`)
 failed in "WARP proxy" with resets of the SOCKS5 handshake: T-546 (the proxy closes a client with no session).
 
+2026-12-29: a node that lost its link takes the place of its old socket at once (T-1043, `?replace=1`), so a dead socket at the
+relay does not hold it. The relay steps of `live` passed on each day from 2026-12-17 to 2026-12-29 (29 runs that ran them).
+
+## Done
+
+2026-12-29, with T-1043.
+
+- The node replaces its lost socket at the relay: 0.2 s at most against a local `podrelay`, 0.3 to 1.5 s over the real relay. Before,
+  it waited for the 409 to end. Test: `a_node_takes_the_place_of_its_lost_socket_at_once`. It fails with `v0.4.0-beta.30`.
 # T-407: podnet connect resets a local connection when one WebSocket dial fails
 
 **Source:** live 43912914825 on ce9456d, attempt 2 (2026-11-16): the step "Throughput of the HTTP path and of a --forward
@@ -10985,9 +10990,9 @@ prints the tail of the file), not of podnet.
 **Source:** `live` 44147054834 (76f7031, 2026-11-17), the step "SSH through the reverse relay".
 **Category:** defect
 **Milestone:** M6
-**Priority:** P1
+**Priority:** P3
 **Effort:** M
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -11015,7 +11020,7 @@ time through the one node: the step waited until its limit of 5 minutes, with no
 cargo test -p podnet --test relay_reverse
 ```
 
-## Blocker
+## Start condition
 
 T-406 (PodUtils/podnet#604, COORD-098): the relay keeps the lost socket of a node after a reset, the most likely cause
 (the Correction of 2026-11-17). The step of `live` has kept its limits and logs since then, and gave no second hang
@@ -11033,7 +11038,8 @@ test keeps 3 rounds. The cause of the hang waits for the logs of step 1.
 2026-11-17, the cause is most likely T-406 (the relay keeps the lost socket of a node after a reset): in the first
 case of T-406 an SSH session through the node stopped in the key exchange, as here. Keep the logs of step 1: the next
 failure shows the 409 lines of the node, or not.
-
+2026-12-29: T-406 is done, and no run of `live` had a second hang since 2026-11-17. The cause of the first one is not proven, so the
+entry stays open for the logs of a next failure.
 # T-479: Tests free a port to get a refused address; another test can take the port
 
 **Source:** `ci` 44200604223 (793f55f, 2026-11-17), job `features`:
@@ -13023,7 +13029,7 @@ podnet pod doctor --json | python3 -c 'import json,sys; d=json.load(sys.stdin); 
 True False ['schema', 'capabilities', 'verdicts', 'backend_netns', 'backend_seccomp']
 ```
 
-The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:110`,
+The report `pod --report` has `version` and no `podnet` (that file has its own schema). The promise: `docs/cli.md:112`,
 "Stamp: each object has `schema` (a positive integer) and `podnet` (the version line of the binary)."; `tests/contracts.rs`
 is said to check each command that runs with no network. The documents of `status`, `ports`, `components`, `doctor`,
 `bench`, `link status`, `net doctor` and `ps` have both keys.
@@ -13218,10 +13224,10 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   (`PodUtils/podcrates:crates/pod-cloudflare/src/quicktunnel/error.rs`: `Decode`, `Service` and `MissingResult` are
   `(Stage::EdgeRegister, Class::Protocol)`). `podnet_core::hop::of` maps the stage to `Hop::EdgeRegister`
   (`crates/podnet-core/src/hop.rs:157`). The hint of that hop is for the registration with a token or a credentials
-  file (`crates/podnet-core/src/hop.rs:51`). `src/report.rs:100` appends it for any failure of the stage. The hop is
+  file (`crates/podnet-core/src/hop.rs:51`). `src/report.rs:101` appends it for any failure of the stage. The hop is
   too coarse: a provisioning has no token. The form of that hint ("when the edge says retry: no, ...") reads as a
   condition that the user cannot test.
-- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:176` write "the WARP API answer does
+- #695, WARP. Read: `PodUtils/podcrates:crates/pod-warp/src/register.rs:89` and `:177` write "the WARP API answer does
   not decode (N bytes)". They keep no text of the body; `pod-cloudflare` keeps one safe line of it.
 - #697. Read: `src/ws.rs:114` turns the dial failure of `connect` into a hop when its stage is `Proxy` or `Dns`. The
   failure of the dialer of podnet has the stage `Proxy` (`src/dialers/mod.rs:41`, `failure`). `pod-ws` then writes it as
@@ -13229,7 +13235,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `connect`, `relay c
   `dial_error`), so the stage is gone when `src/ws.rs:115` reads it. No hop, no hint.
 - #697, #698. Read: `bench` keeps the first error of the workers as a string (`src/cli/cmd/bench.rs:91`,
   `format!("{err:#}")`) and `bail!` gives that string (`src/cli/cmd/bench.rs:191`): the hop of `src/fetch.rs` is lost.
-  `src/relay_reverse/resume.rs:441` and `:454` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
+  `src/relay_reverse/resume.rs:441` and `:492` write `anyhow!("the session to {name}: {e}")`: the hop is lost too.
 - The rule that works: `report::error_line` (`src/report.rs:9`) gives the hint of `hop::of(err)`. A command whose error
   keeps the typed chain gets the hint. Not read: `send` and the `warp proxy` path of #698 (the tester names no cause).
 
@@ -13365,12 +13371,12 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 
 - Read: `src/preflight.rs:45`, `:215`, `:263`, `:287` and `:484` print an error with `{err:#}` (anyhow joins each cause
   with `: `). A failure of podcrates holds the text of its cause in its own text (`pod_core::Failure::caused`), so the
-  cause comes twice. `src/report.rs:126` has `chain_text`, which names a cause that is already in the line once. The
+  cause comes twice. `src/report.rs:127` has `chain_text`, which names a cause that is already in the line once. The
   rows of `--check` do not call it. The `origin` rows are the double text of `io_fail`
-  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:406`, `:416`).
+  (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:407`, `:417`).
 - Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:318`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
-- Read: `src/egress.rs:398` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
+- Read: `src/egress.rs:403` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
   connect to {at}` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`, `dial_error`, which strips only
   `connecting to {target}` and `could not connect to {target}`). `pod-proxy` writes `could not reach the proxy P: could
   not connect to P`. The target and the proxy come two or three times.
@@ -13389,7 +13395,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 2. podnet: `system_srv` (`src/tunnel.rs:318`) maps `NoRecordsFound` to one sentence: `no SRV records for NAME at the
    system resolver`. It keeps no Debug form of a struct. Before that, read `pod-dns` for a lookup of SRV records
    (shared code first).
-3. podnet: `src/egress.rs:398` names the target once. The line of a dial is
+3. podnet: `src/egress.rs:403` names the target once. The line of a dial is
    `TARGET through the proxy PROXY: could not reach the proxy PROXY: Connection refused (os error 111)`, or shorter.
 4. COORD ask (to podcrates, the lead files it): (a) `pod-ws` `dial_error` strips the target lead of a dialer that writes
    `TARGET through the proxy`, and `pod-proxy` names the proxy once in `could not reach the proxy`; (b) `pod-dns`
@@ -13934,7 +13940,7 @@ podnet: no leg can work on this host; the doctor gives the reason for each
 Exit code 1; `podnet doctor --json` also exits 1. The promise, in two forms that disagree:
 
 - `podnet man exit-status`: "69 (unavailable) A service or a network path is not available: no edge leg worked, the
-  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:208`: "69 when a service or a
+  quick-tunnel service, the WARP API or the MASQUE endpoint did not answer." `docs/cli.md:210`: "69 when a service or a
   network path is not available (no edge leg worked)".
 - `docs/doctor.md:62` and `podnet doctor --help`: "Exit 0: at least one leg can work. Exit 1: none can." The table says
   "1 (failure): A failure that has no other code."
@@ -13950,7 +13956,7 @@ the relay leg works gives exit 0.
   where only `http2+relay` works gives exit 0, and the help (`src/cli/mod.rs:300`) lists three legs only.
 - Read: the exit 1 of `doctor` is in the help, in `docs/doctor.md`, in the research list
   (`docs/research/podnet/parity-checklist.md`), and in the lane (`scripts/lab-lane.sh`, the case
-  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:230`) and `docs/cli.md:208` name "no edge
+  `proxy-doctor` runs `doctor` through a proxy that refuses). The manual row of 69 (`src/manual/facts.rs:231`) and `docs/cli.md:210` name "no edge
   leg worked" for the commands that start a tunnel (`tunnel`, `warp`); `podnet tunnel` with no quick-tunnel service gives 69 (#695).
 - The call (the owner may rule otherwise; `TODO/PROGRESS.md`, Calls made without a ruling): keep the exit 1 of `doctor`
   and `bench`. A command whose job is to report that something is not available has failed in its check; 69 is for the
@@ -13959,7 +13965,7 @@ the relay leg works gives exit 0.
 
 ## Approach
 
-1. `src/manual/facts.rs:230` and `docs/cli.md:208` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
+1. `src/manual/facts.rs:231` and `docs/cli.md:210` say that "no edge leg worked" is 69 for `tunnel`, `warp` and the
    commands that start a session, and that `doctor` and `bench` give 1 when no leg or no request worked. The row of 1
    names them. `docs/exit-codes.md` gets the same sentence.
 2. `podnet doctor --help` (`src/cli/mod.rs:300`) and `docs/doctor.md:62` name the four legs (`quic`, `http2`,
@@ -17723,7 +17729,7 @@ a dial failure as `pod_derp::dial::tls` gives it; `cargo test -p podnet --lib de
 
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
-**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:324-325` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
+**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:470-471` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -17799,7 +17805,7 @@ also checks that the first line names TLS; `cargo test -p podnet --lib fetch::` 
 
 # T-626: relay connect: a pair name with an upper-case letter passes the check, and the relay refuses it with exit 69
 
-**Source:** GitHub #792 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet relay connect ... --token abc UPPER` (and `Upper`) writes `the relay refused the session to UPPER: HTTP 400: reverse: use /v1/node/<name>, ...` and exits 69. The same name in lower case reaches the token check. Other bad names (`x/y`, `A B`) exit 64 with no request. Promise: `docs/relay.md:56`: "A name that is not a valid pair name exits 64."
+**Source:** GitHub #792 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet relay connect ... --token abc UPPER` (and `Upper`) writes `the relay refused the session to UPPER: HTTP 400: reverse: use /v1/node/<name>, ...` and exits 69. The same name in lower case reaches the token check. Other bad names (`x/y`, `A B`) exit 64 with no request. Promise: `docs/relay.md:111`: "A name that is not a valid pair name exits 64."
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -18929,7 +18935,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:671` promise 64; `docs/router.md:72` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:726` promise 64; `docs/router.md:75` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18950,7 +18956,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:671` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:726` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
@@ -19035,7 +19041,7 @@ stays empty and no door opens): ok.
 
 ## Problem
 
-A fault of the configuration file exits 1 ("a failure that has no other code"). `man exit-status` 78 and `docs/router.md:71` promise 78.
+A fault of the configuration file exits 1 ("a failure that has no other code"). `man exit-status` 78 and `docs/router.md:73` promise 78.
 
 ## Premise
 
@@ -19966,7 +19972,7 @@ Test: `cargo test --features release --test link_carrier_words a_closed_port_exi
 
 # T-719: link: an unpinned key prints a debug dump 'Other(OtherError(Unpinned(PublicKey(..))))' and names the key 3 to 5 times
 
-**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:158`: one line, the cause, the next step.
+**Source:** GitHub #855 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). A dialer that pins another key: `the TLS handshake with 127.0.0.1:19011: the peer's key SHA256:... (FP) is not pinned: invalid peer certificate: Other(OtherError(Unpinned(PublicKey(...))))`, exit 77 (right). The dialer line names the key three times; the listener line five times and the cause two times. Same on `ws`, `h2`, `quic` and `udp`. `docs/cli.md:160`: one line, the cause, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20017,7 +20023,7 @@ ok (rows: 5 carriers, another key and a stranger, the dialer and the listener wh
 
 # T-720: link listen: with a list of carriers, 'listens' of the ready and detached document holds only the first door
 
-**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:116`: a command with a local listener puts each listener in `listens`.
+**Source:** GitHub #856 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet link listen 127.0.0.1:19041 --carrier tcp,quic,udp,h2 --address ... --resume=10m --json` and `--detach`: `carriers` holds each door, but `listens` holds only `127.0.0.1:19041`. `podnet ps` shows only the first door. `docs/cli.md:118`: a command with a local listener puts each listener in `listens`.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -20149,7 +20155,7 @@ and no row; `turns://127.0.0.1:1` gives the row `fail` and not 64): ok.
 
 # T-723: link listen: a refused TCP bind names a loopback probe, not the address, and gives no next step
 
-**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:158`: one line, the cause, the address once, the next step.
+**Source:** GitHub #858 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). In the lab `bind-denied`, `podnet link listen 127.0.0.1:19051 --carrier tcp ...` (also `ws` and `h2`, also on `0.0.0.0:19051`) exits 69 (right) with `the tcp carrier: TCP sockets on the loopback: 127.0.0.1: Permission denied; ::1: no IPv6 on this host`. `serve --local` in the same lab names the address and a step. `docs/cli.md:160`: one line, the cause, the address once, the next step.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P3
@@ -20263,7 +20269,7 @@ net_proxy_flags_of_the_switch_need_switch`): ok (3 rows).
 
 # T-726: serve, net proxy, wg serve, forward: with a closed stdout pipe, SIGTERM and SIGINT do not stop the server
 
-**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:126`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
+**Source:** GitHub #861 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). With stdout and stderr on a pipe whose reader exited (`head -c 1`), `podnet net proxy`, `serve --local`, `wg serve` and `forward -L` stay alive 10 s after SIGTERM, SIGINT, or two SIGTERM; only SIGKILL ends them. With the reader open they exit 0 at once. `docs/cli.md:128`: from the ready line on, SIGINT, SIGTERM and SIGHUP start the clean shutdown, exit 0; a second signal stops podnet at once.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -24630,7 +24636,7 @@ when Ctrl-C stops it. Other servers print `Ctrl-C: stopping` and exit 0. With po
 
 - Read: `src/stat.rs:450` (`serve`: a blocking `loop` on `recv_from`, no signal handler, no print of the bound address)
   and `src/cli/cmd/runtime.rs:111` (`stat` calls it). The helper of GitHub #925 exists: `armed_stop`
-  (`src/cli/signals.rs:133`), used by `src/cli/cmd/bench.rs:188`.
+  (`src/cli/signals.rs:152`), used by `src/cli/cmd/bench.rs:188`.
 - Real: yes. Exit 143 and 130 come from the default action of the signal.
 
 ## Approach
@@ -24682,7 +24688,7 @@ peers is lost on a signal. Each other waiting command catches the signal and exi
 
 - Read: `src/offline/mdns.rs:190` (`listen`: a loop of 200 ms reads up to the deadline; no stop check),
   `src/cli/cmd/offline/discover.rs:91` (`listen` prints after the return). `armed_stop` is in
-  `src/cli/signals.rs:133`.
+  `src/cli/signals.rs:152`.
 - Real: yes.
 
 ## Approach
@@ -25036,7 +25042,7 @@ stand-in: the relay refused the session: HTTP 200: pod-lab stand-in`. The cause 
 ## Premise
 
 - Read: `src/transfer/mod.rs:240` to `src/transfer/mod.rs:256` (`failed`: `proxy_refusal_in` finds the refusal, and
-  `proxy_refusal_error(...).context("no meeting point could be reached")`), `src/egress.rs:347`
+  `proxy_refusal_error(...).context("no meeting point could be reached")`), `src/egress.rs:352`
   (`proxy_refusal_error`). The text of the `Failed` chain (a list per mailbox, then the cause of the relay) comes from
   the display of the `pod-wormhole` error, and the line repeats it.
 - Real: yes. The text of `Failed` belongs to `pod-wormhole` (podcrates); the fix is in podnet (cut the chain at the
@@ -25090,13 +25096,13 @@ allows with --mailbox URL, or see each way with podnet doctor`. Exit 69 stays. `
 
 `route --config r1.yml --check` with `health: {target, interval: 2, down_after: 2}` exits 78: `r1.yml: health: the health
 thresholds need K > R > 1 and R > K/2 (K 2, R 3)`. The file has no key K or R; R=3 is the default of `up_after`. With
-`down_after: 4` and `up_after: 3` it loads. `docs/router.md:70` to `docs/router.md:72`: the error names the key or the line.
+`down_after: 4` and `up_after: 3` it loads. `docs/router.md:72` to `docs/router.md:75`: the error names the key or the line.
 
 ## Premise
 
 - Read: `crates/podnet-core/src/network/health.rs:78` to `crates/podnet-core/src/network/health.rs:113`
-  (`Thresholds::check`, the words K and R), `src/router.rs:177` (the caller adds `health:`), `src/router.rs:134` to
-  `src/router.rs:170` (the values come from `down_after` and `up_after` with the defaults 4 and 3).
+  (`Thresholds::check`, the words K and R), `src/router.rs:183` (the caller adds `health:`), `src/router.rs:140` to
+  `src/router.rs:176` (the values come from `down_after` and `up_after` with the defaults 4 and 3).
 - Real: yes. Not frozen.
 
 ## Approach

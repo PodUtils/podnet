@@ -4968,8 +4968,8 @@ podnet: route  route start failed: stage=ready resource=file:/workspace/qa28/w/r
 
 **What the documents promise**
 
-- `docs/route-lifecycle.md:88-89`: "When another file came to FILE, that file stays and the router writes no more." (this holds: the other file stays)
-- `docs/exit-codes.md:56-57`: "A start of `podnet route --config FILE` that fails gives one line on stderr and one exit code. The line has this form: `podnet: route start failed: stage=STAGE ... exit=CODE: TEXT`".
+- `docs/route-lifecycle.md:94-95`: "When another file came to FILE, that file stays and the router writes no more." (this holds: the other file stays)
+- `docs/exit-codes.md:74-75`: "A start of `podnet route --config FILE` that fails gives one line on stderr and one exit code. The line has this form: `podnet: route start failed: stage=STAGE ... exit=CODE: TEXT`".
 - `docs/route-lifecycle.md:43`: "\"Ready\" means that the start passed the commit point."
 
 **What happened instead**
@@ -5070,11 +5070,11 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 **What the documents promise**
 
-- `docs/router.md:297` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
+- `docs/router.md:344` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
-- `docs/router.md:215-216`: "The router drops a packet whose source is outside `net`, whose destination is in
+- `docs/router.md:261-262`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:454-455`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:509-510`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5082,7 +5082,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:454-455`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:509-510`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -5160,7 +5160,7 @@ $ podnet man exit-status | sed -n '/^  75/,/^  77/p'
 
 - `podnet route --help`, `--start-timeout`: "a start not done then undoes each step and exits 75".
 - `docs/exit-codes.md:81`: "| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended
-  before the commit |", and `docs/exit-codes.md:97-98`: "75 is the code of `--start-timeout`."
+  before the commit |", and `docs/exit-codes.md:115-116`: "75 is the code of `--start-timeout`."
 - `docs/exit-codes.md:35`: "`podnet man exit-status` gives the full list."
 - The QA rule: each exit code is one that `podnet man exit-status` documents.
 
@@ -5328,7 +5328,7 @@ podnet: route  check-bind door dns:127.0.0.1:31053: busy: Address in use (os err
 
 **What the documents promise**
 
-- `docs/exit-codes.md:63-64`: "RESOURCE names the file, the path, the address or the network (one word, with no
+- `docs/exit-codes.md:81-82`: "RESOURCE names the file, the path, the address or the network (one word, with no
   secret)."
 - `docs/exit-codes.md:76`: "| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP)
   that cannot bind (69) ...".
@@ -5415,7 +5415,7 @@ The same for the DNS door of a door (UDP or TCP in use): `reason=refused`.
 
 **What the documents promise**
 
-- `docs/exit-codes.md:63-64`: "REASON is a word of the table."
+- `docs/exit-codes.md:81-82`: "REASON is a word of the table."
 - `docs/exit-codes.md:76-77`: door: "in-use, refused, not-a-socket"; publish: "in-use, refused".
 - `docs/route-lifecycle.md:27-28`: a socket that answers is "refused (69, reason `in-use`)": `in-use` is the word
   of an endpoint that another process holds.
@@ -5731,16 +5731,16 @@ exit 0
 
 **What the documents promise**
 
-- `docs/route-lifecycle.md:172`: (`--check-bind`) "The ready file follows the rules of the start, and its
+- `docs/route-lifecycle.md:178`: (`--check-bind`) "The ready file follows the rules of the start, and its
   directory must be writable."
-- `docs/route-lifecycle.md:117`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
+- `docs/route-lifecycle.md:123`: "A host where `/proc` gives no part of it cannot have a ready file (69)."
 - `podnet route --help`, `--check-bind`: "Exit 0 when each is free now, 69 with each busy endpoint."
 
 **What happened instead**
 
 `--check-bind` reports the ready file as `free` on a host where the start then fails for that ready file with 69 (the
 process has no whole identity with no `/proc`). The check of the ready file does not follow the rule of the start
-that `docs/route-lifecycle.md:117` states. (Above, the run exits 69 for the door socket, a doubt.) With a door on a TCP port,
+that `docs/route-lifecycle.md:123` states. (Above, the run exits 69 for the door socket, a doubt.) With a door on a TCP port,
 `--check-bind` exits 0 and the start exits 69:
 
 ```text
@@ -6002,7 +6002,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:815-817`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:870-872`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
@@ -6253,11 +6253,11 @@ exit 69
 
 **What the documents promise**
 
-- `docs/router.md:71-74`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
+- `docs/router.md:73-77`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
   error names the key or the line. The check comes before a network comes up and before a door opens."
 - The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
-- `docs/route-lifecycle.md:163-164` (`--check-bind`): "two entries at one address fail here".
-- `docs/exit-codes.md:65`: "TEXT is the cause".
+- `docs/route-lifecycle.md:169-170` (`--check-bind`): "two entries at one address fail here".
+- `docs/exit-codes.md:83`: "TEXT is the cause".
 
 **What happened instead**
 
@@ -8229,7 +8229,7 @@ A 200 with a body that is not JSON gives a correct second line: "the quick-tunne
 
 **What the document promises**
 
-`docs/tunnels.md:226`, "A refused registration" (a refusal of the edge): "The second line of the error tells what to check: the named tunnel, its token or its credentials file." The QA rule: the error says what to do.
+`docs/tunnels.md:229`, "A refused registration" (a refusal of the edge): "The second line of the error tells what to check: the named tunnel, its token or its credentials file." The QA rule: the error says what to do.
 
 **What happened instead**
 
@@ -11455,7 +11455,7 @@ cargo test --lib router::guest::publish_tcp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11479,6 +11479,12 @@ The operator reads its input before the node says `ready`. With more than 1 MiB 
 cargo test --test relay_reverse
 ```
 
+## Done
+
+2026-12-29, the take of podcrates `v0.99.0` (T-137).
+
+- The operator of `pod-relay` stops to read its input at 1 MiB until the node is ready, and refuses nothing. The rest waits at the
+  caller. Test: `more_input_than_the_queue_waits_for_ready` in `PodUtils/podcrates:crates/pod-relay/tests/reverse_operator.rs`.
 # T-1010: podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before
 
 **Source:** the test of `v0.4.0-beta.30` by the team of #1075, 2026-12-26.
@@ -13088,3 +13094,33 @@ cargo test --test derp_places
 - What stays, from the review: 16 places with no flag (T-1047). A client leaves its place taken for 10 minutes when it ends by SIGKILL,
   when the signal comes before the channel is open, and when its bytes on their way need more than 3 s. `relay connect` has a leg of
   its own for the last two (`Legs::leave`), DERP has none.
+
+# T-1049: `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID
+
+**Source:** the tests before `v0.4.0-beta.31`, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The server closes the connection of a wrong ID. When the first bytes of the flow meet the closed connection, the error is
+`broken pipe`. The user does not learn that the ID is wrong.
+
+## Premise
+
+- Measured: `vless_dialer_through_a_stand_in_server` fails in 2 of 300 runs, and in 1 full run of the library tests. The code is
+  older than `v0.4.0-beta.30`.
+
+## Approach
+
+1. After a failed write, read what the server said (its Close) before the error goes on. Look at the crate that has the dialer
+   (`pod-egress`) first.
+
+## Prove
+
+```sh
+cargo test --lib networks::servers
+```

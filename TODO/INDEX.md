@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**973 entries: 116 open, 8 partial, 15 blocked, 834 done.**
+**1005 entries: 104 open, 7 partial, 13 blocked, 881 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 2 | 2 | 2 | 119 | 125 |
-| P2 | 17 | 4 | 6 | 423 | 450 |
-| P3 | 97 | 2 | 7 | 291 | 397 |
-| **All** | 116 | 8 | 15 | 834 | 973 |
+| P1 | 2 | 1 | 1 | 125 | 129 |
+| P2 | 15 | 4 | 5 | 435 | 459 |
+| P3 | 87 | 2 | 7 | 320 | 416 |
+| **All** | 104 | 7 | 13 | 881 | 1005 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -450,7 +450,7 @@ M8 Overlays, M9 Later.
 | [T-403](later.md) | P3 | M | M9 | feature | done | link: an exec service with the exit status and stderr of its program (`exec-status:`, `link dial --status`) (GitHub #600) |
 | [T-404](later.md) | P3 | M | M9 | feature | done | forward: a name table (`--name NAME=HOST:PORT`, `--alias-port`) with an address of 127.0.0.0/8 for each name and the DNS door (GitHub #601) |
 | [T-405](later.md) | P3 | L | M9 | feature | done | route: a rate, a quota, a period and `on_exhaust` for each door, with the usage kept across a restart (GitHub #602) |
-| [T-406](fixes.md) | P2 | S | M5 | defect | blocked | live: the relay keeps a lost socket of a node for minutes after a reset (409), and SSH through it hangs |
+| [T-406](fixes.md) | P2 | S | M5 | defect | done | live: the relay keeps a lost socket of a node for minutes after a reset (409), and SSH through it hangs |
 | [T-407](fixes.md) | P2 | S | M5 | defect | done | podnet connect resets a local connection when one WebSocket dial fails |
 | [T-408](fixes.md) | P2 | S | M5 | defect | done | a detached tunnel stops at 60 s while the check of its new public name may take 180 s |
 | [T-409](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.64.0 |
@@ -522,7 +522,7 @@ M8 Overlays, M9 Later.
 | [T-475](fixes.md) | P2 | S | M5 | defect | done | `warp up` reads its own list of 4 system CA bundles; the manual and `pod_tls` have 6 |
 | [T-476](fixes.md) | P2 | S | M6 | defect | done | `transfer_over_the_relay_crosses_the_cap` fails under load: a session meets the cap before its move |
 | [T-477](fixes.md) | P2 | S | M5 | defect | done | A refusal for now (HTTP 429, exit 75) gets the hint "does not change with a retry" |
-| [T-478](fixes.md) | P1 | M | M6 | defect | blocked | Two parallel SSH sessions through one relay node: one hung with no line |
+| [T-478](fixes.md) | P3 | M | M6 | defect | open | Two parallel SSH sessions through one relay node: one hung with no line |
 | [T-479](fixes.md) | P2 | S | M5 | defect | done | Tests free a port to get a refused address; another test can take the port |
 | [T-480](crates.md) | P1 | S | M3 | chore | done | Take podcrates v0.70.0 |
 | [T-481](fixes.md) | P1 | S | M5 | release | done | Publish `v0.4.0-beta.17` for podrunner: the fixes of T-456 and T-457, and the QA round |
@@ -1010,7 +1010,7 @@ M8 Overlays, M9 Later.
 | [T-1006](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that closed its side first and stops to read for a minute loses the end of a download |
 | [T-1007](services.md) | P3 | S | M7 | defect | done | pods: a test of the early reply compares two times of the clock |
 | [T-1008](services.md) | P2 | S | M6 | defect | done | podnet route: a slow download from a published port loses its last bytes when the client closed its side first |
-| [T-1009](services.md) | P3 | S | M6 | defect | open | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
+| [T-1009](services.md) | P3 | S | M6 | defect | done | relay connect: in the plain mode, a copy that writes at once is refused before the node is ready |
 | [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |
 | [T-1011](services.md) | P2 | S | M6 | defect | done | podnet route: a flow that the guest aborts has a clean end at the other side |
 | [T-1012](services.md) | P3 | S | M6 | defect | done | podnet route: a host of the guest net that uses the address of another one can end its flows |
@@ -1050,3 +1050,4 @@ M8 Overlays, M9 Later.
 | [T-1046](services.md) | P2 | S | M6 | defect | open | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |
 | [T-1047](services.md) | P1 | L | M5 | feature | open | relay: one name with several relays, and a change by itself when a relay is away |
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
+| [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |

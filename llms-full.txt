@@ -3,7 +3,7 @@
 The manual is the output of `podnet man --no-pager`.
 
 ```text
-podnet 0.4.0-beta.30 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
+podnet 0.4.0-beta.31 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
 
 SYNOPSIS
   podnet COMMAND [OPTIONS]
@@ -3362,7 +3362,9 @@ podnet route
     --start-timeout SECONDS
         The longest time of the start, from the end of the check of the file to
         the ready signals: a start not done then undoes each step and exits 75,
-        with the step that waited. Default: no limit.
+        with the step that waited. A network whose WARP side shows another key
+        than the pinned one is tried again until then, and exits 69 (with no
+        limit given: for 60 s). Default: no limit.
     --export FORMAT
         Print the kernel section of the file in another form, and run nothing.
         mwan-json: the JSON file of the mwan director (wans and clients). Exit
@@ -11074,7 +11076,7 @@ podnet relay
   Commands:
     pair     Ask the relay for a pair: a name, a node token (kept in a file of
              mode 0600 in the state directory) and a connect token for the
-             operator. A pair lasts at most 72 h
+             operator. A pair lasts 72 h, and a node that runs renews it
     node     Hold the node socket of a pair, and connect each session of an
              operator to a local service. A lost socket is opened again
     connect  Open a session to a node and copy stdin and stdout (an SSH
@@ -11147,14 +11149,29 @@ podnet relay
 
 podnet relay pair
   Ask the relay for a pair: a name, a node token (kept in a file of mode 0600
-  in the state directory) and a connect token for the operator. A pair lasts at
-  most 72 h.
+  in the state directory) and a connect token for the operator. A pair lasts 72
+  h, and a node that runs renews it.
 
   Usage: podnet relay pair [OPTIONS]
 
   Options:
     --json
-        Print the pair as JSON (with the connect token, not the node token).
+        Print the pair as JSON (with the connect token, not the node token):
+        `layered` says whether the pair states the resumable layer,
+        `connect_token` is the bare token, and `connect_token_text` is the
+        token to give to the operator.
+    --plain
+        State that the node of the pair does not run the resumable layer: for
+        an operator with an older podnet or with another client. By default the
+        pair states the layer, relay node and relay connect follow it, and a
+        session continues past the limits of the relay.
+    --operator-file PATH
+        Write the part of the operator to this new file, for relay connect
+        --pair-file. The file has the name, the relay, the connect token, the
+        end and the layer, and mode 0600.
+    --replace
+        With --operator-file: take the place of a file of this user that
+        exists.
     --relay URL
         The relay for a new pair. A pair keeps the relay that made it. Default:
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
@@ -11217,10 +11234,17 @@ podnet relay pair
 
     Give only one of --quiet, --verbose.
 
+    --replace needs --operator-file.
+
   Examples:
     Ask the relay for a pair: a name, and the tokens of the node and of the
     operator.
         $ podnet relay pair
+
+    Make a pair and write the part of the operator to a private file; the
+    operator runs ssh -o ProxyCommand='podnet relay connect --pair-file
+    operator.json'.
+        $ podnet relay pair --operator-file operator.json
 
 podnet relay node
   Hold the node socket of a pair, and connect each session of an operator to a
@@ -11236,18 +11260,32 @@ podnet relay node
     --to TARGET
         The local service: host:port or unix:/path. Required.
     --resume
-        Run the resumable layer for each session: a session of relay connect
-        --resume continues past the limits of the relay and after a lost leg.
-        An operator with no --resume gets an error.
+        Run the resumable layer for each session: a session continues past the
+        limits of the relay and after a lost leg. By default the node follows
+        its pair, and a new pair states the layer. An operator in the plain
+        mode gets an error.
+    --plain
+        Run each session in the plain mode, also for a pair that states the
+        resumable layer.
     --seal
-        Seal each session end to end (needs --resume and --allow): the operator
-        and the node run the handshake of `pod-e2e` with the key of each
-        install (the key of `podnet link`). The relay sees sealed messages
+        Seal each session end to end (runs --resume, needs --allow): the
+        operator and the node run the handshake of `pod-e2e` with the key of
+        each install (the key of `podnet link`). The relay sees sealed messages
         only. The node dials the target only for an operator whose key is in
         --allow (else the operator exits 77). The operator must use --seal too.
     --allow FILE
         With --seal: the allow list file of the operator keys (the form of
         `link listen --allow`).
+    --sessions COUNT
+        The most sessions of the resumable layer at one time, also the ones
+        that wait for a lost operator. One more exits 75 at the operator. Each
+        takes 4 MiB of memory at most. The relay has its own limit for the
+        sessions with a leg, usually 64. Default: 64.
+    --keep SECONDS
+        Keep a session with no leg for this many seconds: the time that an
+        operator whose link is lost has to resume it. An operator that ends by
+        SIGKILL, or whose host is gone, holds its place for that time and 10 s
+        at most. Default: 600.
     --json
         Print the ready document as one JSON line on stdout when the node is
         connected to the relay: pair, relay, target, expires and expires_in.
@@ -11341,6 +11379,14 @@ podnet relay node
         line). Default: text. Values: text, json.
 
   Rules:
+    Give only one of --plain, --resume.
+
+    Give only one of --plain, --seal.
+
+    Give only one of --plain, --sessions.
+
+    Give only one of --keep, --plain.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -11358,29 +11404,37 @@ podnet relay connect
   Open a session to a node and copy stdin and stdout (an SSH ProxyCommand), or
   each connection of --listen.
 
-  Usage: podnet relay connect [OPTIONS] NAME
+  Usage: podnet relay connect [OPTIONS] [NAME]
 
   Arguments:
-    NAME
-        The pair name.
+    [NAME]
+        The pair name. --pair-file has it too.
 
   Options:
+    --pair-file PATH
+        Read the name, the relay, the connect token, the end and the layer of
+        the pair from this file (relay pair --operator-file). It must be a file
+        of this user with mode 0600.
     --token TOKEN
-        The connect token. Prefer the variable or --token-file: other users of
-        the host can read a command line. Default: the local pair file.
-        Variable: PODNET_RELAY_CONNECT_TOKEN.
+        The connect token, as relay pair prints it: with the mark of the
+        resumable layer, or bare. Prefer --pair-file, the variable or
+        --token-file: other users of the host can read a command line. Default:
+        the local pair file. Variable: PODNET_RELAY_CONNECT_TOKEN.
     --token-file PATH
         Read the connect token from this file.
     --listen LISTEN
         Accept local connections here (tcp://[bind:]port or unix:/path), one
         session for each, in place of stdin and stdout.
     --resume
-        Run the resumable layer (the node needs --resume): the session moves to
-        a new leg before the limits of the relay (48 MiB or 11 h; -v prints
-        each move), and resumes after a lost leg. With a node with no --resume,
-        the session runs in the plain mode.
+        Run the resumable layer: the session moves to a new leg before the
+        limits that the relay publishes (-v prints each move), and resumes
+        after a lost leg. By default the pair or the mark of the token says it.
+        With a node in the plain mode, the session runs in the plain mode.
+    --plain
+        Run the session in the plain mode, also when the pair states the
+        resumable layer.
     --seal
-        Seal the session end to end (needs --resume, and --peer or --allow):
+        Seal the session end to end (runs --resume, needs --peer or --allow):
         the node must prove a key of the list (else exit 77), and it must let
         in the key of this install (else exit 77). The relay sees sealed
         messages only. The node must use --seal too.
@@ -11390,6 +11444,12 @@ podnet relay connect
     --allow FILE
         With --seal: an allow list file of the node keys that this install
         trusts (the form of `link listen --allow`).
+    --wait SECONDS
+        Wait this many seconds for a node that is offline, before the session
+        starts; then exit 75. Also the time for a relay that does not answer (2
+        s at least); then exit 69. A node that the relay holds has 5 s at least
+        to answer; then exit 75. 0: do not wait. Default: 5 s for the node, and
+        the usual limits for a slow relay.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -11475,13 +11535,15 @@ podnet relay connect
         line). Default: text. Values: text, json.
 
   Rules:
+    Give only one of --plain, --resume.
+
+    Give only one of --plain, --seal.
+
     Give only one of --allow, --peer.
 
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
-
-    --seal needs --resume.
 
     --peer needs --seal.
 
@@ -18275,9 +18337,11 @@ ENVIRONMENT
       on the relay and keeps it in relay-token-HOST.json (mode 0600) in the
       state directory. Used by: tunnel, serve, share, demo.
   PODNET_RELAY_CONNECT_TOKEN
-      The connect token of a pair, for the operator side of the reverse relay.
-      It goes only in the X-Relay-Token header. Without it, podnet reads the
-      local pair file. Used by: relay connect.
+      The connect token of a pair, for the operator side of the reverse relay,
+      as podnet relay pair prints it: with the mark of the resumable layer
+      (layer1+), or bare. The bare token goes only in the X-Relay-Token header.
+      --pair-file wins over it. Without it, podnet reads the local pair file.
+      Used by: relay connect.
   PODNET_NETNS_TEST_MEM
       A test hook of the seccomp backend: no-fd does not open the memory of the
       program for writing (process_vm_writev is used); none also does not use
@@ -19051,7 +19115,9 @@ EXIT STATUS
       error report (PODNET_ERROR_PROGRAM) has retry_after_s. Also: the edge
       refused the registration of a tunnel at two starts, and asks for a retry
       or does not know the new quick tunnel. Also: --detach lost the pipe to
-      the command that started it. Try again later.
+      the command that started it. Also: relay connect found the node offline
+      or with no answer, the relay limits requests, or the node is at its limit
+      of sessions. Try again later.
   77 (no-permission)
       A peer is not in the allow list of the link or of a sealed relay session
       (default deny). Or a peer refused the key of this end: the link, relay
@@ -19101,6 +19167,11 @@ EXAMPLES
   Ask the relay for a pair: a name, and the tokens of the node and of the
   operator.
       $ podnet relay pair
+
+  Make a pair and write the part of the operator to a private file; the
+  operator runs ssh -o ProxyCommand='podnet relay connect --pair-file
+  operator.json'.
+      $ podnet relay pair --operator-file operator.json
 
   Give the SSH server of this host to the operators of the pair, through the
   relay.
@@ -19329,7 +19400,7 @@ podnet man                                      # the manual
 | Router | `route --config`, `--check --to`, `--status`, `--control`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
 | Forwards | `forward -L`, `forward --dns`, `forward --name`, `forward --network warp` | TCP and UDP forwards and a DNS door through a network; names on 127.0.0.0/8 for a client that takes only HOST:PORT. | [forward](https://github.com/PodUtils/podnet/blob/main/docs/forward.md) |
 | Exit on stdio | `exit --stdio` | One SOCKS5 session (CONNECT, and UDP in frames) on stdin and stdout, with no listener, for a pipe such as ssh. | [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
-| Relays | `relay pair`, `node`, `connect`, `--resume`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, sessions past the limits of the relay (`--resume`), sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
+| Relays | `relay pair`, `node`, `connect`, `--pair-file`, `--resume`, `--plain`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, sessions past the limits of the relay (the default of a new pair), a pair that travels as a file, sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
 | Link | `link listen`, `dial`, `connect`, `status`, `mesh`, `close`, `carriers`, `carriers --third-party`, `cover`, `peer:FP/SERVICE` | A link between two installs over a carrier (unix socket, memory; TCP with TLS, WebSocket, HTTP/2, QUIC, UDP with KCP, WireGuard, HTTP/1.1 polls, DNS, S3, ICMP, NTP, SMTP and IMAP behind build features): each end proves its Ed25519 key, and an allow list (default deny) admits the peers. Services at a peer: `raw`, `socks5`, `http`, `exec:` and `exec-status:` (the exit status goes to `link dial --status`), and `ss` (a Shadowsocks server of the AEAD form, behind the build feature `ss`). A local SOCKS5 door to a peer (`link dial --service socks5 --listen`, `--resolve-at peer\|local`). A resumable link (`--resume=WINDOW`, 10 minutes to 72 hours) that resumes on the cheapest carrier of a list after a loss. Names for live links, query keys, chains of `--egress` before the carrier, link groups, a mesh (`--announce`, `link mesh`) and a control socket. `forward -L PORT=peer:FP/SERVICE` reaches a service of a peer. A C interface (`include/podnet.h`, a shared and a static library from `crates/podnet-capi`). | [link](https://github.com/PodUtils/podnet/blob/main/docs/link.md) |
 | Offline | `offline spool`, `discover`, `bundle`, `capture`, `pair`, `replica`; carriers `serial` and `hf` | A store and forward line for a host with no network: a spool that survives a kill, mDNS discovery with a signed record, a bundle and its delta, a capture merged with its secret redacted, a pairing code, a replication log that converges; AX.25 over a serial line and an ARDOP or VARA modem. | [offline](https://github.com/PodUtils/podnet/blob/main/docs/offline.md) |
 | Networks and `--egress` | `--egress`, `--proxy`, `--resolve`, `--ech`, `--ech-grease` | One spec for each way out: direct, proxy URL, relay, `tailscale:`, `netbird:`, `wg:`, `devtunnel:` (a Dev Tunnels relay), `turn:` (UDP and TCP RFC 6062), `https:` (a proxy over TLS), `wstunnel:` (a wstunnel server), `vless://`, `ss://` and `wisp:` (a VLESS, a Shadowsocks or a Wisp server), `unix:`, `warp` and `warp:identity=FILE` (TCP and UDP through a WARP session, for `route` and `forward --network`), and a chain `TOP over BELOW` (`wg:FILE over warp`); optional TLS Encrypted ClientHello (`--ech`). | [egress](https://github.com/PodUtils/podnet/blob/main/docs/egress.md), [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
@@ -19898,11 +19969,14 @@ edge on port 7844. The TLS to the edge is in the WebSocket, so the relay
 does not see the tunnel. `PODNET_RELAY_TOKEN` gives a relay token; without
 it, `podnet` mints one and keeps it in the state directory. When the relay
 host does not answer, `podnet` tries other hosts of the same deployment (a
-comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only, and it ends a
-session after 64 MiB or 12 hours. Before that (at 60 MiB or 11.5 hours),
+comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only. It ends a
+session at the limits that it publishes: 12 hours and no byte limit at the
+default relay (read on 2026-12-29), 64 MiB at a relay that publishes no byte
+limit key. At 60 MiB or 11.5 hours,
 the tunnel connects a replacement edge connection, and the old one
 finishes its open streams (`docs/protocol.md` section 3.4). A WARP
-(MASQUE) session through the relay is replaced at the same limits: a new
+(MASQUE) session through the relay is replaced before the limits that the relay
+publishes ([relay.md](relay.md), Hosts and limits): a new
 session takes the new connections, and the open connections go on in the
 old session for 90 s.
 
@@ -20451,9 +20525,10 @@ podnet git urls --root ./repos          # the clone URLs and the host key
   `GIT_SSH_COMMAND="ssh -o ProxyCommand='podnet relay connect NAME'" git clone ssh://git@NAME/REPO`.
 - Limits: the quick tunnel takes at most 100 MB in one request body, so a
   larger push over HTTPS fails; a clone has no limit. A session through
-  the node of `--ingress relay` ends at 64 MiB, so a larger clone or push
-  through it fails. `relay node --resume` and `relay connect --resume` go
-  past this limit ([relay.md](relay.md)).
+  the node of `--ingress relay` goes past the byte limit of the relay when the
+  pair states the resumable layer (the default of `podnet relay pair`). With a
+  pair of `relay pair --plain`, a clone or push over that limit fails
+  ([relay.md](relay.md)).
 - `podnet doctor` reports a missing `git`.
 
 ## Share files
@@ -20715,8 +20790,8 @@ podnet receive
   dialed again each second, until the end of the wait of the transit.
 * Each session runs the resumable layer of `relay node --resume` and
   `relay connect --resume`: the session moves to a new leg before the byte
-  cap of the relay (48 MiB of a leg), and resumes after the loss of a leg.
-  A transfer thus goes past the 64 MiB of one relay session.
+  limit that the relay publishes, and resumes after the loss of a leg.
+  A transfer thus goes past the limits of one relay session.
 * On the stream, the two ends run the handshake of the transit and the
   records that the transit key seals, as on a direct connection. The relay
   sees no byte of the file. The line of the sender and of the receiver says
@@ -22505,6 +22580,8 @@ resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the fa
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
   proxy: home             # a network, a group or `reject`
+dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
+  proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
 state_dir: /var/lib/r     # optional: DIR/NETWORK holds the identity of a network; see also "The rules of a user"
 doors:
@@ -22515,6 +22592,7 @@ doors:
     allow_shadowed_rules: false
     dns: 127.0.0.1:5353         # optional: a DNS door over the same way
     dns_upstream: 10.0.0.53:53  # the resolver at the far end (needed with dns)
+    dial_timeout: 20s           # optional: the time that a dial of the door can take (1s to 30s)
 ```
 
 * The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
@@ -22545,7 +22623,9 @@ doors:
   after the last packet of a client that is gone). The far side can still have bytes on their way to it, so the door
   keeps that connection open with no place of a client: until the far side ends or sends 1 MiB, 15 min at most, and
   256 of them for each door. A far side that takes the bytes slowly keeps the place until it took them. A client that
-  closed only its write side keeps its flow for hours. When all places are taken,
+  closed only its write side keeps its flow for hours. A client or a target that resets its connection did not send all:
+  the other side gets each byte that came, and then a reset, not a clean end. The client has 60 s to read them. The
+  target gets a reset through `direct` only, or through `process` with no proxy. When all places are taken,
   a silent flow ends for a new client, as at the limit of a guest ("Guest wires"): 60 s of silence for a half-closed
   flow, 15 min for each other one. Else the door turns the client away. `--status` counts both (`ended_for_new`,
   `turned_away`), and the log gets one line in a minute with the counts.
@@ -22571,12 +22651,17 @@ doors:
   or association has no port for the rules. `WAY` is a network or a
   group of the router, or `reject` (or `block`). The first rule that matches wins. `#` starts a comment. A UTF-8 byte order mark at the
   start of the file is no fault.
-  podnet reads the file again when it changes. A rule that an earlier rule shadows gives a warning; a
+  podnet reads the file again when it changes. A change counts when the file stood still for 0.5 s ("The rules of a
+  user" below has the looks). Until then, the rules before it stay in force, also while a program empties the file and
+  writes it again. A file of 0 bytes counts one look later (0.5 s or more): then no rule is in force. To change the
+  file, write a new file beside it and rename it over the old one (`mv rules.new rules`): the router then never sees a
+  part of it. `COMMAND > rules` empties the file before COMMAND starts: when COMMAND needs more than 0.5 s, an empty or
+  a short file can come into force until it ends. A rule that an earlier rule shadows gives a warning; a
   shadowed `reject` rule is an error, and the file does not load unless the door has
   `allow_shadowed_rules: true`. The file must be good at the start (exit 78). A bad file later keeps the rules before
   it, and so does a file that is deleted; `layers` of the status has the `error`. podnet compares the time of change, the size, the inode and the time
   of the inode, so a change that keeps the time counts too. It does not look at the FILE of `cidr:@FILE`: touch the
-  rules file after a change of FILE.
+  rules file after FILE is whole.
 * `user_rules` is a rules file of the user, before `rules` ("The rules of a user" below).
 * `dns` and `dns_upstream` start a DNS door (UDP and TCP) on `dns`. It sends each query over the same
   way as the door, to the resolver `dns_upstream` at the far end of the way. The router names no resolver
@@ -22590,9 +22675,45 @@ doors:
   it is when it has no entry; with an entry, it gets the addresses that the entry gives. A flow that has an address
   needs no query.
 
+## The time of a dial
+
+A dial that gets no answer ends after 30 s. A proxy that takes the connection and stays silent costs that time for each
+flow. The key `dial_timeout` makes it shorter:
+
+```yaml
+networks:
+  out: http://proxy.corp.example:3128
+dial_timeout:             # NETWORK: TIME
+  out: 8s
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: out
+    dial_timeout: 20s     # also a key of a door
+```
+
+* The value is a time with its unit (`8s`), or a count of seconds (`8`), from 1 s to 30 s. Another value, and a NETWORK
+  that is not a network of the file, exit 78 with the key.
+* The key of a guest or a door is for the whole dial of a flow, with the lookup of its name and with a fallback. The key
+  of a network is for the part of the dial that goes over this network. When both are there, the smaller one ends the
+  dial.
+* At that time the guest gets a RST, and the client of a door gets the reply of a dial with no answer. A UDP flow has the
+  same limit for the open of its socket: it gets no error, and keeps its place for 5 s.
+* An optional network with a key: a dial that ran into it does not say who is silent, the network or the target. So the
+  dial waits for the next check of the network, some seconds at most. When the network gives no answer to it, the flow
+  takes the fallback, in what is left of the time of the guest or the door. When the network answers, the dial fails:
+  the target is silent, and no dial to it goes over the fallback. With `reject`, the dial fails at the key. To give the
+  fallback its turn, make the key of the network smaller than the one of the guest.
+* A flow of a group takes one member, also when the dial of this member fails. The probe of the group takes a silent
+  member down for the next flows. The connect of the probe has the key of the member too, when it is smaller than
+  `health.timeout`. The checks of an optional network do not have it.
+* A network of `--add-network` has no key. `--status --json` gives the limit of each guest in seconds
+  (`dial_timeout`).
+
 ## Optional networks
 
 A network of the file must come up before the router is ready, and one that does not come up ends the start (69).
+A start whose WARP side shows another key tries again first ([route-lifecycle.md](route-lifecycle.md)).
 The key `optional` names a network that can fail, with its fallback:
 
 ```yaml
@@ -22717,6 +22838,7 @@ guests:
     allow_cidrs:              # optional: the IPv4 nets of a restricted guest
       - 93.184.216.0/24:443
     default_blocks: true      # optional
+    dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
     publish:                  # optional: TCP and UDP ports of the guest that the host reaches
@@ -22741,6 +22863,7 @@ guests:
 | `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
+| `dial_timeout` | The time that a dial of the guest can take, 1 s to 30 s. Default 30 s ("The time of a dial" above). |
 | `source_flows`, `source_udp_flows` | The share of one source address of the net (T-345): its TCP flows and its UDP flows at one time. Default: `flows` and `udp_flows`. A new flow over the share is refused and counted (`share_refused`). The log gets one line for each address in each 10 s. |
 
 * The router drops a packet whose source is outside `net`, whose destination is in `net` (except the address of
@@ -22757,9 +22880,9 @@ guests:
   sends nothing out. The reply has the size of the request, and none goes over the MTU of the wire. An echo request
   to another address, or one with a wrong checksum, is dropped. Each guest has a budget of 32 replies, and 16 more
   in each second; a request that gets no reply takes none. A ping of the gateway proves the wire, not a network.
-* TCP: the router holds the first SYN of a flow and dials the target (30 s limit) before the handshake. A dial
-  that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at once. A copy of
-  the SYN waits.
+* TCP: the router holds the first SYN of a flow and dials the target (`dial_timeout`, 30 s by default) before the
+  handshake. A dial that fails, or a rule that rejects, answers the SYN with a RST: `connect` of the guest fails at
+  once. A copy of the SYN waits.
 * The end of a TCP flow: silence does not end it. The router asks the guest whether it is still there:
   * It sends a TCP keepalive after 45 s with no packet of the flow, and then each 45 s. A program that closed a flow
     for good is forgotten by its kernel after 60 s (Linux: `tcp_fin_timeout`): the kernel answers with a RST, and
@@ -22770,6 +22893,13 @@ guests:
     flow keeps its place until then, 15 min at most. After it, the router keeps the connection to the far side open with no
     place, until the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest. A slow client of a
     published port gets each byte in the same way.
+  * A guest that resets a flow (a program that crashed, or that closed with unread input), and a guest that is gone, did
+    not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
+    a clean end (when the wire of the guest closes, a slow side can lose the last bytes before the reset): a client of a published port, and a target through `direct`, or through `process` with no proxy. A
+    proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
+    checksum there. In the other direction, a guest gets a reset when its target or its client resets, and can lose the
+    last bytes before it. A target that answers and closes while the guest still sends did send all: the guest gets the
+    whole answer and a clean end, when it sends 1 MiB at most after it.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.
   * A new peer on the wire can be the same guest (its link went down and up) or another kernel. The flows stay, and the
@@ -22809,8 +22939,8 @@ guests:
   out), and the new peer gets a new pool of UDP places and is served at once. The stack of the wire is shared:
   a UDP reply of the old peer that is already in it can still reach the new peer for a short time. For 5 s the router
   drops such a reply to an address pair of an old flow, but not a later fragment of it, and not after the new peer opens
-  a flow of the same pair. The late result of an open of the old peer gives no error to the new
-  one.
+  a flow of the same pair or asks the fake-IP DNS on it. The late result of an open of the old peer gives no error to
+  the new one.
   `udp_flows` counts the flows whose socket opened since the start, and never falls. `udp_open` is the number of the flows
   that have a place now. A QUIC client of
   the guest can go back to TCP at once; the time of a given client is not measured here.
@@ -22935,7 +23065,7 @@ start, and none costs the guest its network:
 * A file that appears or changes counts with no restart, less than one second after its last change. podnet waits
   until the file stood still for 0.5 s, because a writer can empty a file before it writes it. A look at the file (one
   `stat`) comes with a flow or a status, at most one time in each 0.25 s, and each 3 s with no flow. A thread of its own looks at the file: when
-  the disk stands still, one flow waits 20 ms, and the flows go on with the rules in force. This is the same for `rules`.
+  the disk stands still or the host is busy, one flow waits 20 ms, and the flows go on with the rules in force until the look ends. This is the same for `rules`.
 * A file that is deleted is a missing file: its last good rules stay. An editor that replaces the file opens nothing in
   between. To remove the rules, leave only a comment in the file. A file of 0 bytes does not remove them, because a
   full disk leaves such a file.
@@ -23465,7 +23595,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. An optional network that is not up cannot rotate: exit 64. |
 | `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. For an optional network that is not up, it ends the wait for the next try. The answer has a line `note` (JSON: the key `note`) that says what goes on: the next try starts now, a try runs now, or the network is up again and must be stable first. |
 | `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The router needs a probe: a `health` section, or the auto probe of a group. |
-| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
+| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`, `dial_timeout`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
@@ -23865,6 +23995,8 @@ dial of `pod-warp`.
   another one.
 * The arguments after `--` go to the command that runs: for example `--detach`, a pair name or a
   `--switch`.
+* `--via relay` follows its pair: the resumable layer or the plain mode. `--resume` or `--plain` after `--` wins
+  over the pair ([relay.md](relay.md)).
 
 ```sh
 podnet expose 3000                                  # the same as podnet tunnel --port 3000
@@ -23899,24 +24031,69 @@ podnet relay connect NAME --listen tcp://127.0.0.1:2222   # or a local port for 
 podnet relay stop NAME
 ```
 
+A pair can travel as a file, with no token to copy:
+
+```sh
+# On the host:
+podnet relay pair --operator-file operator.json     # the part of the operator, mode 0600
+podnet relay node --to 127.0.0.1:22 --detach
+
+# On the computer of the operator (operator.json came over a channel that you trust):
+ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
+```
+
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
-  at most 72 h. The file is `relay/pair-NAME.json` in the state directory,
-  with mode 0600. `--json` prints the name, the connect token and the end
-  time. An old file `relay/NAME.json` is not read: make a new pair.
+  72 h, and a node that runs renews it. The file is `relay/pair-NAME.json` in the state directory,
+  with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
+* A new pair states that its node runs the resumable layer (next section).
+  `podnet relay pair --plain` makes a pair that states the plain mode.
+* `podnet relay pair` prints the connect token in the form to give away: for a
+  pair with the layer, the mark `layer1+` is before the token. The mark is for
+  `relay connect` only. podnet sends the bare token to the relay.
+* `podnet relay pair --json` prints `name`, `relay`, `expires`, `file`,
+  `layered` (whether the pair states the layer), `connect_token` (the bare
+  token), `connect_token_text` (the form to give away) and `operator_file`
+  (null with no `--operator-file`). A bare token states nothing about the
+  layer: give `connect_token_text` to the operator.
+* `podnet relay pair --operator-file PATH` writes the part of the operator: the
+  name, the relay, the connect token, the end and the layer. The file has mode
+  0600, and no token of the node. A path that exists exits 64 before the relay
+  makes a pair. With `--replace`, a regular file of this user is replaced;
+  each other thing at the path exits 78.
 * `podnet relay node [NAME] --to TARGET` takes the pair with the most time left
   when no name is given. `TARGET` is `host:port` or `unix:/path`. The node
   answers each `open` with `ready` after its local connection is ready, or
   with `reject` and the cause. A lost node socket is opened again at once
   after a socket that served, else after a backoff with jitter (`pod-relay`
-  of PodUtils/podcrates). The node warns 24 h, 6 h and 1 h before the pair
-  expires. A node with no pair name takes the next stored pair at the
-  expiry (a pair that `podnet relay pair` made since), with no new start. Its
-  operators need the name and the connect token of the next pair. When the
+  of PodUtils/podcrates).
+* A node that runs renews its pair at half of the life of the pair, and writes
+  the new end into the pair file. Each token stays, so an operator needs
+  nothing: a token or an operator file goes on to work after the end that it
+  names. A renewal that fails is tried again. A relay that cannot renew a pair
+  is named one time. Only when no renewal moves the end, the node warns 24 h,
+  6 h and 1 h before it.
+* The relay says when a pair is over. A node does not end at the end that its
+  file names, also when another program renewed the pair and the file is old.
+* While a node runs, it holds the lock `relay/pair-NAME.lock`. A new start of
+  the node then takes the place of its own older socket at the relay at once. A
+  second node of the same pair on this host does not hold the lock, and waits.
+* A node that loses its link with no Close takes the place of its lost socket at
+  once too, also while the relay still holds that socket. This needs a relay that
+  takes `?replace=1` (the default relay and `podrelay` name it in their
+  documents). At another relay, the node waits for the 409 to end.
+* Two hosts with a copy of one pair file: the node that started last has the name.
+  The other one does not take it back. It waits 30 s for the name, then it takes
+  the next stored pair (with no pair name), or it exits 78 and is not started
+  again. Make a pair for each node.
+* A node with no pair name takes the next stored pair at the end of its pair (a
+  pair that `podnet relay pair` made since), with no new start. Its operators
+  need the name and the connect token of the next pair. When the
   relay ends the pair (it expired with no next pair, or `podnet relay stop`
   ran), or refuses the node token (a 401 or 403 at the upgrade of the node
   socket), the node exits 78 and is not started again. A Close 1008 that
   names the token does not stop the node: it opens the socket again. When
-  another node holds the name for 30 s, the node exits 69. When the relay
+  another node holds the name for 30 s from the start of a node, that node exits
+  69. When the relay
   still holds the lost socket of this node (409) for 60 s, the node stops
   on that route too (T-406): with a pair directory it takes the next stored
   pair, else it exits 69 and says to make a new pair or to use another relay.
@@ -23928,6 +24105,16 @@ podnet relay stop NAME
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
   124 ([cli.md](cli.md)).
+* `podnet relay connect --pair-file PATH` reads the name, the relay, the
+  connect token, the end and the layer from the operator file. The file must be
+  a regular file of this user (no symlink) of at most 64 KiB that other users
+  cannot read (`chmod 600`), else exit 78. A file that is missing exits 69. A
+  NAME beside it must be the name in the file, else exit 64. The file wins over
+  `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
+* `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token
+  with the mark and the bare token. A mark that this version does not know
+  exits 78. No log, record, error or crash log has the token in one of the two
+  forms.
 * `podnet relay connect NAME` waits for `ready`, then copies stdin and stdout.
   A name that is not a valid pair name exits 64.
   A refused session exits 69 with the cause from the node. A refused token
@@ -23935,6 +24122,25 @@ podnet relay stop NAME
   or 15 s (the idle time of the relay) after the last data. A close of the
   relay other than 1000 (for example 1009 at its byte limit) or a lost link
   exits 69, also after the end of stdin: the output can be cut.
+* Before a session starts, `podnet relay connect` waits for a node that is
+  offline, and says so in one line. `--wait SECONDS` sets the time (0 to 3600);
+  the default is 5 s, because a node that lost its socket is back within some
+  seconds. A program that has another way gives `--wait 0`: the command then
+  ends within 2 s when the node is offline or the relay is away. A node whose
+  host is gone can stay at the relay for a while: it has 5 s to answer with
+  `--wait` (or the time of `--wait`, when that is longer), and 15 s without it.
+  The exit codes separate the causes:
+
+  | Code | Cause | What helps |
+  | --- | --- | --- |
+  | 75 | The node is offline or does not answer, the relay limits requests (429), or the node is at its limit of sessions | A try soon |
+  | 69 | The relay is away: it refuses the dial, or it does not answer | Another way, or a try later |
+  | 77 | A key that one end of `--seal` does not allow | The allow list |
+  | 78 | The relay refuses the token (the pair ended or was stopped), or the two ends do not agree on the layer | A new pair, or another flag |
+
+  With `--wait`, a relay that does not answer is away after that time, 2 s at
+  least. With no `--wait`, a slow relay has 20 s for each step, and one line
+  after 2 s says what the command waits for.
 * A proxy that does not pass a WebSocket upgrade answers it with its own
   page. `relay connect` then says that a hop on the way refused the upgrade,
   not the relay, and exits 69: the token is not the cause. Each relay
@@ -23942,33 +24148,92 @@ podnet relay stop NAME
   clients of podnet do ([proxies.md](proxies.md)).
 * The relay authenticates tokens, not persons. Give the connect token only
   over a channel that you trust. Check the host key of SSH as usual.
-* The relay sets its own limits; podnet does not enforce them. Measured on
-  `tcp.ssh.relay.ajam.dev`: 64 MiB and 12 h for each session, and it can end
-  a session after 180 s with no payload. In the plain mode, open a new
-  session after a limit. With `--resume` on both sides, the session goes on
-  past the limits (next section).
+* The relay sets its own limits; podnet does not enforce them. The key
+  `limits.max_reverse_session_bytes` of its `/relays.json` gives the most bytes
+  of a session of a pair. The default relay has no byte limit: it publishes
+  9007199254740991 (read on 2026-12-29), so a long copy needs no parts. Take a
+  relay that does not publish the key as one with 64 MiB. A session lasts at most
+  12 h, and the relay can end it after 180 s with no payload. In the plain mode,
+  open a new session after a limit. With the resumable layer, the session goes on past
+  the limits (next section).
 
-## Sessions past the limits of the relay: `--resume`
+## Sessions past the limits of the relay: the resumable layer
 
-`relay node --resume` and `relay connect --resume` run the resumable layer
-(`pod-session` of PodUtils/podcrates) in each session. A session then goes
-on past the byte and time limits of the relay, and after the loss of a leg.
+The resumable layer (`pod-session` of PodUtils/podcrates) runs in each session
+of a pair that states it, and `podnet relay pair` states it by default. A
+session then goes on past the byte and time limits of the relay, and after the
+loss of a leg. The two ends need no flag.
 
-```sh
-podnet relay node --to 127.0.0.1:22 --resume --detach
-ssh -o ProxyCommand='podnet relay connect NAME --resume' USER@NAME
-```
+| The pair states | `relay node` | `relay connect` |
+| --- | --- | --- |
+| the layer (the default) | the layer | the layer |
+| the plain mode (`relay pair --plain`) | plain | plain |
+| nothing (a bare token, or a pair of an older podnet) | plain | plain, with one line that names `--resume` |
+
+* `--resume` forces the layer and `--plain` forces the plain mode, at the node
+  and at the operator. The flag wins over the pair. The node warns when its
+  flag is not what the pair states: give the same flag to each operator then.
+* A node that takes the next stored pair at the expiry follows the statement of
+  that pair.
+* `serve --ingress relay`, `git serve --ingress relay` and `expose --via relay`
+  follow the pair too. `send --relay-pair` always runs the layer: its two ends
+  agree on it in the messages of the transfer, and the statement has no effect.
+* The key `layered` of each pair in `podnet status` gives the statement (null:
+  nothing).
+* Versions. The statement needs a podnet with `relay connect --pair-file` at the
+  two ends. An older operator:
+  * with the token with the mark: the relay refuses it (403, exit 78), and no
+    session starts;
+  * with the bare token and no `--resume`: exit 78, with the words "the node
+    NAME runs the resumable layer";
+  * another client of the reverse road that reads the operator file and does not
+    know the statement: it gets the bytes of the layer.
+
+  Make the pair with `--plain` for such an operator.
 
 * A leg is one relay session: one operator socket to `/v1/connect/NAME`.
-  The first leg starts the session of the layer. Before a leg carries 48 MiB
-  (both ways) or becomes 11 h old, `relay connect` opens `/v1/connect/NAME`
-  again, and the session moves to the new leg. The old leg stops at a record
-  boundary. With `-v`, podnet prints each move.
+  The first leg starts the session of the layer. Before a leg meets the byte
+  limit of the relay or becomes 11 h old, `relay connect` opens
+  `/v1/connect/NAME` again, and the session moves to the new leg. The old leg
+  stops at a record boundary. With `-v`, podnet prints each move.
+* The moves follow `limits.max_reverse_session_bytes` of the relay: a move at
+  three quarters of the limit (both ways), and no move for bytes at a relay that
+  publishes no limit. At a relay that does not publish the key, a move at
+  48 MiB. The bytes in flight follow `limits.reverse_queue_bytes`: three
+  quarters of it, 6 MiB at most, and 768 KiB at a relay that does not publish
+  it. podnet reads `/relays.json` one time a day for each relay, beside the
+  first session, and keeps it in the state directory.
 * After the loss of a leg (a close of the relay, a lost link), `relay connect`
   opens a new leg with a backoff. Each side sends again from the offset that
   the other side received. The node keeps a session with no leg for 10
-  minutes, and the connection to the target stays open. The replay memory of
-  a node is at most 64 MiB for all its sessions.
+  minutes, and the connection to the target stays open. `relay node --keep
+  SECONDS` sets that time (1 to 259200), and the operator tries for the same
+  time. A session that waits keeps its place.
+* A node has a place for each of the 64 sessions that a relay lets it carry, with
+  a replay buffer of 4 MiB: at most 256 MiB, when each buffer is full. `relay node
+  --sessions COUNT` sets the number of places (1 to 1024). Sessions that wait
+  count too, so more places than the limit of the relay help a node whose
+  operators go with no word. A session past the places exits 75 at the operator. The
+  log of the node says so too, one time in a minute at most. A `podrelay` answers
+  with the same words for a node that is offline and for one with 64 sessions,
+  so `relay connect` waits for the time of `--wait` first.
+* Each end of `relay connect` ends the session at the node too, and its place is
+  free at once: the end of the input, a closed output, the end of the target,
+  and SIGHUP, SIGINT or SIGTERM (`ssh` sends SIGHUP to its `ProxyCommand` at
+  each logout). At a signal, podnet says the end first. That is one round trip
+  after the bytes that are on their way. When it takes more than 0.7 s (a long
+  upload on a slow way, a target that reads no more), podnet drops these bytes
+  and ends the session on a relay session of its own. The limit is 5 s, and 10 s
+  when the relay took that one. The same signal again ends the command at once.
+  The exit status is the one of the signal.
+* `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
+  session waiting: its place is free after the time of `--keep`, and 10 s more at
+  most.
+* `--sessions` and `--keep` need the resumable layer: with `--plain`, or for a
+  pair that does not state the layer and no `--resume`, exit 64. A plain session
+  ends with its leg.
+* When the node cannot reach its target, or the target fails, `relay connect`
+  exits 69 with the reason of the node.
 * The end of the input of `relay connect` ends one direction only: the answer
   of the target still comes.
 * The end of the bytes of the target ends one direction only too. `relay connect`
@@ -23976,26 +24241,22 @@ ssh -o ProxyCommand='podnet relay connect NAME --resume' USER@NAME
   `ssh` ends its `ProxyCommand` at the end of that output (T-963). A shell
   script between `ssh` and podnet must run podnet with `exec`: a shell that
   waits keeps the output open.
-* A session cannot go past the end of its pair. When `relay connect` reads
-  the pair from the local pair file, it warns 24 h, 6 h and 1 h before the
-  expiry. When the relay refuses the connect token for a new leg (the pair
+* A session cannot go past the end of its pair, and the node moves that end
+  while it runs. When the relay refuses the connect token for a new leg (the pair
   expired or was stopped), the session ends with exit 78.
-* Both sides must use `--resume`:
-  * A node with `--resume` and an operator with no `--resume`: the operator
+* When the two ends do not agree (a flag, or a token with no mark):
+  * A node with the layer and an operator in the plain mode: the operator
     exits 78, with the words "the node NAME runs the resumable layer". An
     operator of podnet before T-087, and other clients of the reverse road,
-    get the bytes of the layer and fail. Give `--resume` to the node only
-    when each operator uses it.
-  * An operator with `--resume` and a node with no `--resume`: the session
+    get the bytes of the layer and fail.
+  * An operator with the layer and a node in the plain mode: the session
     runs in the plain mode, with a warning, and it ends at the limits of the
     relay. A target that sends first (sshd) starts at once. A target that
     waits for the client (HTTP) gets the first bytes after 30 s.
-* `serve --ingress relay`, `git serve --ingress relay` and `expose --via relay`
-  run their nodes in the plain mode.
 
 ## Sealed sessions: `--seal`
 
-`relay node --resume --seal --allow FILE` and `relay connect --resume --seal`
+`relay node --seal --allow FILE` and `relay connect --seal`
 run an end-to-end channel above the resumable layer (T-087;
 `podnet::relay_reverse::Seal`, over `pod-e2e` and `pod-relay` of
 PodUtils/podcrates). The relay then sees sealed messages only. It is off by
@@ -24004,9 +24265,9 @@ default.
 ```sh
 # On the host: the fingerprint of the node key.
 podnet link status --create
-podnet relay node --to 127.0.0.1:22 --resume --seal --allow operators.allow --detach
+podnet relay node --to 127.0.0.1:22 --seal --allow operators.allow --detach
 # On the computer of the operator:
-ssh -o ProxyCommand='podnet relay connect NAME --resume --seal --peer NODE-FINGERPRINT' USER@NAME
+ssh -o ProxyCommand='podnet relay connect NAME --seal --peer NODE-FINGERPRINT' USER@NAME
 ```
 
 * The key of each end is the key of the install: the key of `podnet link`
@@ -24017,14 +24278,18 @@ ssh -o ProxyCommand='podnet relay connect NAME --resume --seal --peer NODE-FINGE
   than one) or `--allow FILE` before it proves its own key. The node checks
   the key of the operator against its `--allow FILE`. A file has the form of
   `link listen --allow` (one key on each line, default deny).
+* A node keeps a limited number of sealed sessions at one time (`--sessions`). One
+  more exits 75 at the operator, with the words "this node keeps as many sessions as its
+  budget allows": try again when another session ended.
 * A key that the other end does not allow exits 77 at the operator. The node
   dials the target only after it lets the operator in: a refused operator
   costs no connection to the target and no replay memory of the layer. The
   node writes each refusal to its log.
 * The channel is above the layer. A move to a new leg and a resume after a
   lost leg carry the same channel on.
-* `--seal` needs `--resume`. The node needs `--allow`. The operator needs
-  `--peer` or `--allow`. Else exit 64.
+* `--seal` runs the resumable layer, also for a pair that does not state it.
+  The node needs `--allow`. The operator needs `--peer` or `--allow`. Else, and
+  with `--plain`, exit 64.
 * Both sides must use `--seal`:
   * A sealed operator and a node with no `--seal`: the handshake fails, and
     the operator exits 69 with the words "the channel's handshake failed".
@@ -24077,6 +24342,13 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   FILE` (the form of `link listen --allow`); give one of them, else exit 64.
   The client checks that the node proves the key of the ticket. A key that an
   end refuses exits 77 at the client, and the node does not dial the target.
+* A DERP node has 16 places for sessions. A client that ends by SIGHUP, SIGINT
+  or SIGTERM says the end of its session first, so its place is free at once:
+  `ssh` ends its `ProxyCommand` with SIGHUP. These clients leave their place
+  taken for 10 minutes: one that ends by SIGKILL or with a lost link, one that
+  a signal ends before the session is open, and one whose bytes on their way
+  need more than 3 s at the signal (a large upload on a slow path). A node with
+  no free place gives exit 75 and the reason.
 * The end of the input of `derp connect` ends one direction only: the answer of
   the target still comes.
 * The end of the bytes of the target closes the standard output of `derp connect`, as for
@@ -24088,7 +24360,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
   `--to`), 69 when no server takes the node, when the client reaches no node,
   when the target does not answer, or when the session ends with an error,
-  77 for a key that an end refuses, 78 when the two ends share no suite.
+  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite.
 * `podnet send --derp` offers a node of the run at a DERP server as a way of the
   transit to a podnet receiver ([transfer.md](transfer.md), A DERP server).
 * `podnet doctor` has the row `derp`: the first server of the list that
@@ -24160,23 +24432,29 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * The budget of a stream through the relay (the edge leg of a tunnel and the
   MASQUE leg of WARP) follows the `limits` of the pool document of the relay
   (`max_session_bytes`, `max_session_ms`): 4 MiB under the byte cap and 30
-  minutes under the time cap, never more than 60 MiB and 11.5 h. A relay with
-  no `limits` keeps these values. The HTTP/2 edge leg still counts the
-  constants (T-163).
+  minutes under the time cap. A relay with no `limits` gives 60 MiB and
+  11.5 h. A byte cap above 64 MiB raises the budget only at a host that
+  `--relay` names and at a host of the default relay: 4 MiB under the cap, and
+  at most 95% of it. When such a relay publishes "no cap", a stream has no byte
+  budget. At each other relay, the budget is never more than 60 MiB. The HTTP/2
+  edge leg still counts the constants (T-163).
+* This is the forward road. The sessions of a pair (`relay node`, `relay
+  connect`) have their own limit, `limits.max_reverse_session_bytes`. A relay
+  that publishes "no cap" for the forward road can have a limit there.
 * `--relay-budget SIZE` or `PODNET_RELAY_SESSION_BUDGET` sets a session
   budget for the deployment (T-681): bytes, or a number with `k`, `m`, `g`
   or `t` (powers of 1024; `KiB`, `MiB`, `GiB` and `TiB` also), at least
   `1MiB`. The flag wins over the variable. The value can only
-  lower the budget: the budget is the smallest of the value, 60 MiB and the
-  budget under the cap of the relay. A value that does not parse, or that is
+  lower the budget: the budget is the smaller of the value and the
+  budget under the limits of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the
   variable. The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
   follow it (T-682).
 * `podnet status` gives the time that is left of each cached relay token and
   of each stored pair in its key `relay` ([cli.md](cli.md)). A token or a
   pair with less than 10 minutes left is `expiring`, one past its expiry is
-  `expired`. The relay sets the lifetime of each token; a pair has no
-  renewal (T-161).
+  `expired`. The relay sets the lifetime of each token. The end of a
+  pair is the one of its last renewal by a node of this host.
 * A pair is made on the control host of the relay only. The node and the
   operator use the first host of the list (T-200).
 
@@ -25285,8 +25563,10 @@ directory only, and it never shows a token:
   once, from the first directory that has its file): `deployment`, and
   `minted_by`, the relay that minted the token (`host` or `host:port`; null
   for an entry of an old cache).
-* `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
-  podnet cannot read has `error` in place of the time.
+* `pairs`: each pair of `podnet relay pair`: `name`, `relay` and `layered`
+  (whether the pair states the resumable layer; null when it states nothing;
+  [relay.md](relay.md)). A pair file that podnet cannot read has `error` in
+  place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`
   (s, 0 after the expiry), `left` (words) and `state`: `valid`, `expiring`
   (less than 10 minutes left: `pod-relay` mints a new token before that) or
@@ -25902,15 +26182,15 @@ refused fixed token or a policy refusal stops the hosts that did not start:
 another host gives the same answer. On 2026-11-04 each of the 37 hosts of the
 pool reached `198.41.192.167:7844` (`/trace?target=`, road `vpc`).
 
-Limits of `tcp.ssh.relay.ajam.dev` (podssh measured them; the relay sets
-them, and they can change):
+Limits of `tcp.ssh.relay.ajam.dev` (the relay sets and publishes them in
+`limits` of `/relays.json`, read on 2026-12-29, and they can change):
 
 | Limit | Value | Effect on the leg |
 | --- | --- | --- |
 | No payload | 180 s | The HTTP/2 PING each 30 s is payload. |
-| Bytes of a session | 64 MiB, both directions, TLS included | At 60 MiB, podnet takes no new stream on the connection and connects a replacement. The open streams go on. |
+| Bytes of a session | No limit (`max_session_bytes` 9007199254740991). A relay that publishes no key: 64 MiB, both directions, TLS included | The HTTP/2 edge leg counts 64 MiB at each relay. At 60 MiB, podnet takes no new stream on the connection and connects a replacement. The open streams go on. |
 | Time of a session | 12 h | The same at 11 h 30 min. |
-| MASQUE through the relay | the same budget | At 60 MiB or 11 h 30 min, a new MASQUE session takes the new flows. The open flows go on in the old session; it closes after 90 s (`warp::live::RENEW_DRAIN`). |
+| MASQUE through the relay | the limits that the relay publishes | At the budget of `docs/relay.md` (no byte budget at a relay with no limit, else 4 MiB and 30 min before the limits), a new MASQUE session takes the new flows. The open flows go on in the old session; it closes after 90 s (`warp::live::RENEW_DRAIN`). |
 | Egress | IPv4 TCP; Cloudflare addresses through the Workers VPC route | No QUIC; IPv6 edge addresses are skipped. |
 
 podssh measured TLS to `region1.v2.argotunnel.com:7844` through this relay
@@ -27453,6 +27733,24 @@ failed. 69 is for the command that needs the service, for example
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 
+## `podnet relay connect`
+
+A program that has more than one way to a host reads the code to choose the
+next step:
+
+- 75: the same command soon can work. The node is offline or does not answer,
+  the relay limits requests (HTTP 429), or the node is at its limit of sessions.
+- 69: take another way. The relay is away, a hop on the way refuses the
+  connection, or the session was cut.
+- 77: look at the allow list. One end of `--seal` does not allow the key of
+  the other end.
+- 78: a new pair or another flag is necessary. The relay refuses the token
+  (the pair ended or was stopped), or the two ends do not agree on the
+  resumable layer.
+
+`--wait SECONDS` sets the time for a node that is offline and for a relay that
+does not answer ([relay.md](relay.md)).
+
 ## The start of `podnet route`
 
 A start of `podnet route --config FILE` that fails gives one line on stderr
@@ -27477,10 +27775,10 @@ A detached parent (`--detach`) exits with the code of its child.
 | control | 69, 64 | in-use, refused, not-a-socket | a socket at the path that another process has, or can have (69), a file of another kind at the path (64) |
 | door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a TCP door on a loopback that no client reaches (69), a file of another kind at the path (64) |
 | publish | 69 | in-use, refused | a published listener that cannot bind |
-| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69). A network of the key `optional` that does not come up does not end the start |
+| network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69), and a WARP key that stays wrong until `--start-timeout`, or for 60 s without it (69). A network of the key `optional` that does not come up does not end the start |
 | kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |
 | ready | 78, 69, 75 | invalid, unwritable, deadline | a ready file at the config file, in the run or a state directory, at the path of another endpoint, or a path that is not a regular file of this user with one name (78); a directory of the ready file that cannot be read (a permission or an I/O fault), a ready file that cannot be written, a door or a pump that failed before the commit point (no ready file is renamed), or a process with no whole identity (69); a write of the ready file that has not passed the commit point at `--start-timeout`, or a start that is not done at the deadline and 2 s more (the watchdog) (75, reason `deadline`) |
-| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit |
+| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit, and no network waited for the right key of WARP |
 
 The order of the steps is: config, ready (the checks of the path),
 publish, network, door, wire, control, kernel, ready (the commit). A

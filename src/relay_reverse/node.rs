@@ -158,7 +158,7 @@ pub(super) async fn node<H: Handler>(
     let exit = match exit {
         // `pod-relay` cannot take a refusal for the end of the pair when it
         // does not know that end.
-        Exit::Forbidden if unknown => Exit::PairExpired,
+        Exit::Forbidden(_) if unknown => Exit::PairExpired,
         exit => exit,
     };
     let (class, why) = match exit {
@@ -174,9 +174,10 @@ pub(super) async fn node<H: Handler>(
             Fault::Config,
             format!("the relay ended the node {name}: the operator stopped the pair; make a new pair (podnet relay pair)"),
         ),
-        Exit::Forbidden => (
+        // The words give the refusal, and how the socket before it ended.
+        Exit::Forbidden(why) => (
             Fault::Config,
-            format!("the relay refused the node token of {name}: the pair is stopped or the token is wrong; make a new pair (podnet relay pair)"),
+            format!("the node {name}: {why}: the pair is stopped or the token is wrong; make a new pair (podnet relay pair)"),
         ),
         // T-1043: a new start of this node would take the name back, and the
         // two nodes would throw each other out. This class has no new start.

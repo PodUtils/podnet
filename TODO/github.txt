@@ -386,7 +386,7 @@
 685 issue closed
 686 issue closed
 687 issue closed
-688 issue open
+688 issue closed
 689 issue closed
 690 issue closed
 691 issue closed

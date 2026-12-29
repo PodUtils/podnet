@@ -1,6 +1,6 @@
 # podnet
 
-> Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving. Version 0.4.0-beta.30.
+> Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving. Version 0.4.0-beta.31.
 
 podnet is one static binary that brings its own network to hosts with strong network limits: no root, no TUN device, no network namespace, no UDP, no AF_INET bind, or only TCP 443 out.
 To publish a local service: Cloudflare quick and named tunnels (tunnel, expose), SSH forward relays (ssh-relay), the file server (serve), file transfer (share) and git hosting (git serve). To reach out: the Cloudflare WARP client with no root (warp, agent), the relay (relay, connect), forwards (forward) and a SOCKS5 exit on stdin and stdout (exit). The router has networks, groups, policies and a kernel mode (route). To meet another host at a DERP server: derp. To join two installs: the link (link) over a carrier, with services at a peer and a mesh. To contain programs: pods (pod) and virtual networks (net). To check and keep it running: doctor, bench, status, components, the background runs (--detach, ps, logs, stop, autostart) and update.
@@ -89,7 +89,7 @@ llms-full.txt has the manual and the documents in one file.
 - `podnet wg`: WireGuard: serve, a userspace WireGuard peer for a list of peers (a wg-quick file), whose flows go out through --egress
 - `podnet wg serve`: Be a WireGuard peer for a list of peers, with no TUN device and no capability. The UDP port is ListenPort of the file. A userspace stack ends the TCP and UDP flows of each peer, and dials each target through the way of --egress SPEC (a network spec: direct, a proxy URL, wg:FILE, warp, a chain; default: the way out of the process). The file is a wg-quick file: [Interface] with PrivateKey, ListenPort, Address (A.B.C.D/N: the net of the peers; the server has its first address) and MTU (576 to 9000, default 1420); one [Peer] for each peer with PublicKey, AllowedIPs (inside the net) and PresharedKey (optional). A key that the file does not list gets no answer. A packet with a source outside the AllowedIPs of its peer is dropped. IPv4 only inside the tunnel
 - `podnet relay`: Inbound access to this host through the WebSocket relay (--relay): pair, run a node for a local port, connect as the operator
-- `podnet relay pair`: Ask the relay for a pair: a name, a node token (kept in a file of mode 0600 in the state directory) and a connect token for the operator. A pair lasts at most 72 h
+- `podnet relay pair`: Ask the relay for a pair: a name, a node token (kept in a file of mode 0600 in the state directory) and a connect token for the operator. A pair lasts 72 h, and a node that runs renews it
 - `podnet relay node`: Hold the node socket of a pair, and connect each session of an operator to a local service. A lost socket is opened again
 - `podnet relay connect`: Open a session to a node and copy stdin and stdout (an SSH ProxyCommand), or each connection of --listen
 - `podnet relay stop`: Stop a node and its sessions at the relay (POST /v1/stop), and remove the local pair file

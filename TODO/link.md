@@ -2939,7 +2939,7 @@ The rules of the issue that apply to this row:
 
 ## Premise
 
-- `bug-report` and `report::mask` exist: `crates/podnet-core/src/report.rs:148` (`mask`) and `:100` (`clean`), `src/bug_report.rs`. The flag `--include-link` does not exist.
+- `bug-report` and `report::mask` exist: `crates/podnet-core/src/report.rs:149` (`mask`) and `:100` (`clean`), `src/bug_report.rs`. The flag `--include-link` does not exist.
 - Read on 2026-11-12 at 505dfa0. Nothing was built or measured for this entry.
 
 ## Approach
