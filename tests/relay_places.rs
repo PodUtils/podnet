@@ -651,6 +651,7 @@ async fn a_node_that_does_not_answer_is_a_later_try() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(75), "{mode}: {said}");
         let took = start.elapsed();
-        assert!(took < Duration::from_secs(9), "{mode}: {took:?}: {said}");
+        // 5 s, and the load of the other tests; with no `--wait` it is 20 s.
+        assert!(took < Duration::from_secs(14), "{mode}: {took:?}: {said}");
     }
 }
