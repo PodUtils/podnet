@@ -1019,3 +1019,5 @@ M8 Overlays, M9 Later.
 | [T-1015](services.md) | P3 | S | M7 | defect | open | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |
 | [T-1016](services.md) | P2 | S | M6 | defect | open | A quick tunnel whose name has one more level is refused |
 | [T-1017](services.md) | P1 | M | M6 | defect | open | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
+| [T-1018](services.md) | P2 | S | M6 | defect | open | podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078) |
+| [T-1019](services.md) | P1 | M | M5 | defect | open | relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079) |

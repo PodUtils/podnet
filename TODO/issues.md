@@ -740,5 +740,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
 | #1074 | COORD-199: podnet v0.4.0-beta.29 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #1075 | `warp register --team-token` fails with a real organization: `account.managed` is a string, not a bool | closed (T-953 and T-958 done, this commit) | T-953, T-958 |
+| #1078 | podnet route: a start with via: warp ends with exit 69 after 3.5 s when WARP shows another key for a moment, though --start-timeout is 60 | open | T-1018 |
+| #1079 | relay connect: a full node gives exit 0 with 0 bytes; sessions ended by SIGHUP or SIGKILL keep their place in the node | open | T-1019 |
 
-#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026 and #1046 (Dependabot) are closed; they are pull requests.
+#312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026, #1046, #1076 and #1077 (Dependabot) are closed; they are pull requests.

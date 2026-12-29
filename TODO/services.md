@@ -11703,3 +11703,74 @@ of the published port stops to read for 60 s and then reads on. It can lose byte
 ```sh
 cargo test --lib router::guest::publish_tcp
 ```
+
+# T-1018: podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078)
+
+**Source:** GitHub #1078, 2026-12-26.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A start of `podnet route` whose guest goes `via: warp` can end with exit 69 after 3.5 s, because WARP's side shows a key that is
+not the pinned one. The message calls that a passing state, and the next start worked each time. `--start-timeout 60` was
+given. The issue asks for new tries within `--start-timeout`, and exit 69 only at its end. A key that stays wrong must still be
+refused.
+
+## Premise
+
+- Measured by the reporter, behind an HTTP proxy that intercepts TLS: `v0.4.0-beta.29` 1 of 25 starts, `v0.4.0-beta.30` 0 of 25,
+  and 1 of 2 in a real guest. Both versions have the fault.
+- Not measured: whether a second try in the same start works.
+
+## Approach
+
+1. At the start, try a needed WARP network again after a key that does not match, with a pause, until `--start-timeout`. With
+   no such option, use the limit that the start has. End with 69 and the last cause.
+2. Never connect with the wrong key.
+
+## Prove
+
+```sh
+cargo test --test warp_stand_in
+```
+
+# T-1019: relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079)
+
+**Source:** GitHub #1079, 2026-12-27.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+1. A session with `--resume` whose `podnet relay connect` ends by SIGHUP or SIGKILL keeps its place in the node: it waits for a
+   resume. `ssh` ends its `ProxyCommand` with SIGHUP, so each `ssh`, `scp` or `rsync` that ends early leaves one.
+2. After 16 of them the node is full. Each further `relay connect` ends in 0.4 s with exit 0, no byte and no message. A script
+   takes a refused session for an empty answer.
+
+The issue expects: an exit code that is not 0 with the cause; SIGHUP handled as SIGTERM; an option for the time that the node
+waits, and one for the number of sessions.
+
+## Premise
+
+- Measured by the reporter with `v0.4.0-beta.30`, 18 sessions ended while the target waits: SIGTERM leaves 0 places taken, SIGHUP
+  and SIGKILL 16.
+- Not measured: the time that a place stays taken.
+
+## Approach
+
+1. A refused session ends `relay connect` with a code that is not 0, and says that the node is full.
+2. SIGHUP ends the session at the node, as SIGTERM does (T-962, T-964 and T-967 change the same code).
+3. Add the two options to `relay node`.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
