@@ -186,11 +186,14 @@ edge on port 7844. The TLS to the edge is in the WebSocket, so the relay
 does not see the tunnel. `PODNET_RELAY_TOKEN` gives a relay token; without
 it, `podnet` mints one and keeps it in the state directory. When the relay
 host does not answer, `podnet` tries other hosts of the same deployment (a
-comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only, and it ends a
-session after 64 MiB or 12 hours. Before that (at 60 MiB or 11.5 hours),
+comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only. It ends a
+session at the limits that it publishes: 12 hours and no byte limit at the
+default relay (read on 2026-12-29), 64 MiB at a relay that publishes no byte
+limit key. At 60 MiB or 11.5 hours,
 the tunnel connects a replacement edge connection, and the old one
 finishes its open streams (`docs/protocol.md` section 3.4). A WARP
-(MASQUE) session through the relay is replaced at the same limits: a new
+(MASQUE) session through the relay is replaced before the limits that the relay
+publishes ([relay.md](relay.md), Hosts and limits): a new
 session takes the new connections, and the open connections go on in the
 old session for 90 s.
 

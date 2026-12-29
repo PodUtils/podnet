@@ -133,10 +133,11 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   over a channel that you trust. Check the host key of SSH as usual.
 * The relay sets its own limits; podnet does not enforce them. The key
   `limits.max_reverse_session_bytes` of its `/relays.json` gives the most bytes
-  of a session of a pair. Take a relay that does not publish the key as one with
-  64 MiB. A session lasts at most 12 h, and the relay can end it after 180 s
-  with no payload. In the plain mode, open a new
-  session after a limit. With the resumable layer, the session goes on past
+  of a session of a pair. The default relay has no byte limit: it publishes
+  9007199254740991 (read on 2026-12-29), so a long copy needs no parts. Take a
+  relay that does not publish the key as one with 64 MiB. A session lasts at most
+  12 h, and the relay can end it after 180 s with no payload. In the plain mode,
+  open a new session after a limit. With the resumable layer, the session goes on past
   the limits (next section).
 
 ## Sessions past the limits of the relay: the resumable layer

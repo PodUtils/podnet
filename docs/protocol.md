@@ -220,15 +220,15 @@ refused fixed token or a policy refusal stops the hosts that did not start:
 another host gives the same answer. On 2026-11-04 each of the 37 hosts of the
 pool reached `198.41.192.167:7844` (`/trace?target=`, road `vpc`).
 
-Limits of `tcp.ssh.relay.ajam.dev` (podssh measured them; the relay sets
-them, and they can change):
+Limits of `tcp.ssh.relay.ajam.dev` (the relay sets and publishes them in
+`limits` of `/relays.json`, read on 2026-12-29, and they can change):
 
 | Limit | Value | Effect on the leg |
 | --- | --- | --- |
 | No payload | 180 s | The HTTP/2 PING each 30 s is payload. |
-| Bytes of a session | 64 MiB, both directions, TLS included | At 60 MiB, podnet takes no new stream on the connection and connects a replacement. The open streams go on. |
+| Bytes of a session | No limit (`max_session_bytes` 9007199254740991). A relay that publishes no key: 64 MiB, both directions, TLS included | The HTTP/2 edge leg counts 64 MiB at each relay. At 60 MiB, podnet takes no new stream on the connection and connects a replacement. The open streams go on. |
 | Time of a session | 12 h | The same at 11 h 30 min. |
-| MASQUE through the relay | the same budget | At 60 MiB or 11 h 30 min, a new MASQUE session takes the new flows. The open flows go on in the old session; it closes after 90 s (`warp::live::RENEW_DRAIN`). |
+| MASQUE through the relay | the limits that the relay publishes | At the budget of `docs/relay.md` (no byte budget at a relay with no limit, else 4 MiB and 30 min before the limits), a new MASQUE session takes the new flows. The open flows go on in the old session; it closes after 90 s (`warp::live::RENEW_DRAIN`). |
 | Egress | IPv4 TCP; Cloudflare addresses through the Workers VPC route | No QUIC; IPv6 edge addresses are skipped. |
 
 podssh measured TLS to `region1.v2.argotunnel.com:7844` through this relay

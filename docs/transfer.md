@@ -145,7 +145,7 @@ podnet receive
 * Each session runs the resumable layer of `relay node --resume` and
   `relay connect --resume`: the session moves to a new leg before the byte
   limit that the relay publishes, and resumes after the loss of a leg.
-  A transfer thus goes past the 64 MiB of one relay session.
+  A transfer thus goes past the limits of one relay session.
 * On the stream, the two ends run the handshake of the transit and the
   records that the transit key seals, as on a direct connection. The relay
   sees no byte of the file. The line of the sender and of the receiver says
