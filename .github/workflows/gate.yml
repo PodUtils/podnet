@@ -77,6 +77,13 @@ jobs:
             sh scripts/lab-lane.sh "$RUNNER_TEMP/podlab" /var/tmp/lane/podnet > "$RUNNER_TEMP/lane.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/lane.txt"
           {
+            # A row that the control of a quick tunnel did not judge
+            # (scripts/quick-tunnel-control.sh) stands first.
+            if grep 'NOT JUDGED' "$RUNNER_TEMP/lane.txt" > "$RUNNER_TEMP/open.txt"; then
+              echo '## A row of the gate is NOT JUDGED'
+              cat "$RUNNER_TEMP/open.txt"
+              echo "::warning::$(head -n 1 "$RUNNER_TEMP/open.txt")" >&2
+            fi
             echo '```'
             cat "$RUNNER_TEMP/lane.txt"
             echo '```'

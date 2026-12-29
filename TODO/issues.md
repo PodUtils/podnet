@@ -742,5 +742,6 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1075 | `warp register --team-token` fails with a real organization: `account.managed` is a string, not a bool | closed (T-953 and T-958 done, this commit) | T-953, T-958 |
 | #1078 | podnet route: a start with via: warp ends with exit 69 after 3.5 s when WARP shows another key for a moment, though --start-timeout is 60 | closed (T-1018 done, this commit) | T-1018 |
 | #1079 | relay connect: a full node gives exit 0 with 0 bytes; sessions ended by SIGHUP or SIGKILL keep their place in the node | closed (T-1019 done, this commit) | T-1019 |
+| #1080 | live: two runs in a row failed | closed (T-1050 done, this commit; the run before it: a WARP session with no answer) | T-1050 |
 
 #312 to #315, #318, #381 to #383, #415, #556, #557 and #680 to #684 and #807 to #810, #815, #969, #970, #972, #973 (Dependabot), #1008 to #1013, #1017, #1018, #1025, #1026, #1046, #1076 and #1077 (Dependabot) are closed; they are pull requests.

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1005 entries: 104 open, 7 partial, 13 blocked, 881 done.**
+**1006 entries: 104 open, 7 partial, 13 blocked, 882 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 2 | 1 | 1 | 125 | 129 |
+| P1 | 2 | 1 | 1 | 126 | 130 |
 | P2 | 15 | 4 | 5 | 435 | 459 |
 | P3 | 87 | 2 | 7 | 320 | 416 |
-| **All** | 104 | 7 | 13 | 881 | 1005 |
+| **All** | 104 | 7 | 13 | 882 | 1006 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1051,3 +1051,4 @@ M8 Overlays, M9 Later.
 | [T-1047](services.md) | P1 | L | M5 | feature | open | relay: one name with several relays, and a change by itself when a relay is away |
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
+| [T-1050](services.md) | P1 | S | M7 | release | done | The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet |

@@ -35,7 +35,9 @@ printf 'runner, or a command that the lab takes away by design, with the reason)
 if test -n "$url"; then
     printf ' The run: %s.' "$url"
 fi
-printf '\n\n<details><summary>Each row</summary>\n\n'
+printf '\n'
+printf '%s\n' "$rows" | grep 'NOT JUDGED' | sed -E 's/^([^ ]+) +([^ ]+) +n\.a\.: (.*)$/\n**The row `\1` `\2` is not judged.** \3/'
+printf '\n<details><summary>Each row</summary>\n\n'
 printf '| Profile | Command | Result |\n| --- | --- | --- |\n'
 printf '%s\n' "$rows" | awk '{ r = $3; for (i = 4; i <= NF; i++) r = r " " $i; gsub(/\|/, "\\|", r); printf "| %s | %s | %s |\n", $1, $2, r }'
 printf '\n</details>\n'

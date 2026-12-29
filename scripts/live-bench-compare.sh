@@ -66,20 +66,7 @@ wait_http_200() {
 }
 
 # Locate or download cloudflared and verify its SHA-256 digest.
-cf_version="2026.11.2"
-cf_sha256="56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf"
-cf_bin_url="https://github.com/cloudflare/cloudflared/releases/download/${cf_version}/cloudflared-linux-amd64"
-
-if [ -n "${CLOUDFLARED:-}" ] && [ -x "$CLOUDFLARED" ]; then
-    cloudflared=$CLOUDFLARED
-elif command -v cloudflared > /dev/null 2>&1; then
-    cloudflared=$(command -v cloudflared)
-else
-    cloudflared="$dir/cloudflared"
-    sh "$here/retry.sh" curl -fsSL --max-time 120 -o "$cloudflared" "$cf_bin_url"
-    printf '%s  %s\n' "$cf_sha256" "$cloudflared" | sha256sum -c - > /dev/null
-    chmod +x "$cloudflared"
-fi
+cloudflared=$(sh "$here/get-cloudflared.sh" "$dir")
 
 # Start one local HTTP origin on a free loopback port.
 port=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')

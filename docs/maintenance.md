@@ -309,6 +309,9 @@ Facts about `live.yml`:
   at WARP's door (T-587) gives a warning and passes. A step with sub-steps
   handles each cause itself (skip, n.a.): a FAIL verdict of a sub-step
   (`FAIL ...` or `step NAME: FAIL`) keeps the step red (T-659).
+* A quick tunnel that fails has a control, in `live` and in the row `way-tunnel` of the gate: `cloudflared` asks for a
+  quick tunnel in the same minutes (`scripts/quick-tunnel-control.sh`). When `cloudflared` works, the failure stays. When
+  it fails too, the step or the row is NOT JUDGED: it is not a pass, and the summary and the release notes name it.
 * The log is public: `scripts/live-run.sh` masks the tunnel names and the
   WARP device. A new step must not print a token, a device id or a host.
 * The job sets `RUST_LOG=podnet=info`. `RUST_LOG` has priority over `-v`:

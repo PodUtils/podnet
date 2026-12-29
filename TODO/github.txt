@@ -778,3 +778,4 @@
 1077 pull closed
 1078 issue closed
 1079 issue closed
+1080 issue closed

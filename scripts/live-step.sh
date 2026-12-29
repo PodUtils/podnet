@@ -4,7 +4,9 @@
 # of the step. The quick-tunnel service refuses a busy address for an hour
 # (HTTP 429, error code 1015), and podnet then exits 75 as documented: a
 # step that fails with that line in its output gives a warning, sets
-# LIVE_QUICK_REFUSED=1 for the later steps, and passes. A step that fails
+# LIVE_QUICK_REFUSED=1 for the later steps, and passes. A step whose quick
+# tunnel fails while the client of Cloudflare fails too gives a warning that
+# starts with NOT JUDGED, and passes (quick-tunnel-control.sh). A step that fails
 # because WARP's door shows a certificate of Let's Encrypt (T-587) gives a
 # warning and passes too. Each other failure keeps its exit code.
 #
@@ -43,6 +45,22 @@ excuse() {
         echo "::warning::WARP's door shows a certificate of Let's Encrypt in place of its key; the step is not measured (T-587, T-406)"
         return 0
     fi
+    # A quick tunnel that failed as a service that is down makes it fail: the
+    # client of Cloudflare is the control. Only when it fails too, the step
+    # is not judged. The control says itself which failures it looks at.
+    local control judged
+    control=$(QUICK_CONTROL_STATE="${RUNNER_TEMP:-/tmp}/quick-tunnel-control" \
+        sh "$(dirname "${BASH_SOURCE[0]}")/quick-tunnel-control.sh" "$log")
+    judged=$?
+    control=$(tail -n 1 <<< "$control")
+    if [ "$judged" -eq 3 ]; then
+        echo "::warning::$control (the step is not measured)"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "**$control** One step of live is not measured." >> "$GITHUB_STEP_SUMMARY"
+        fi
+        return 0
+    fi
+    [ "$judged" -eq 4 ] || echo "live-step: $control"
     return "$rc"
 }
 

@@ -19752,7 +19752,7 @@ grep -n -- '--features release' docs/maintenance.md
 
 ## Done
 
-2026-12-03, the commit of this entry. `docs/maintenance.md:327` (Release, step 0) gives the build of a local binary
+2026-12-03, the commit of this entry. `docs/maintenance.md:330` (Release, step 0) gives the build of a local binary
 for the pass with `--features release`. The binary of the pass is built again from `24c86a9a` with the release
 feature set, and the pass tests the network carriers with it. Check: `grep -n -- '--features release'
 docs/maintenance.md` names the line.

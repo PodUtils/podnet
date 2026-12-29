@@ -171,6 +171,206 @@ fn the_live_step_shell_excuses_a_cause_only_for_the_command_that_met_it() {
     }
 }
 
+const DOWN_403: &str = "podnet: provisioning quick tunnel: quick-tunnel service returned HTTP 403: Your request was blocked.";
+const NO_NAME: &str =
+    "  podnet: NOT PROVED   https://<host> (this host cannot resolve the name yet)";
+
+/// The client of Cloudflare and `curl` as stand-ins in `dir`. `client` is the
+/// shell text of the client; `answers` is the code that its URL gives, and
+/// `network` whether the host reaches Cloudflare.
+fn stand_ins(dir: &std::path::Path, client: &str, answers: u16, network: bool) {
+    let trace = if network { 200 } else { 0 };
+    for (name, text) in [
+        ("cloudflared", format!("#!/bin/sh\n{client}\n")),
+        (
+            "curl",
+            format!("#!/bin/sh\ncase \"$*\" in *cdn-cgi*) printf {trace} ;; *) printf {answers} ;; esac\n"),
+        ),
+    ] {
+        let file = dir.join(name);
+        std::fs::write(&file, text).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+fn path_with(dir: &std::path::Path) -> String {
+    format!("{}:{}", dir.display(), std::env::var("PATH").unwrap())
+}
+
+const ASKS: &str = "echo 'INF Requesting new quick Tunnel on trycloudflare.com...'";
+
+/// A failed quick tunnel is not judged only when podnet failed as a service that
+/// is down makes it fail, and the client of Cloudflare fails in the same minutes.
+/// Each other case stays a failure.
+#[test]
+fn a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too() {
+    let refused =
+        format!("{ASKS}; echo 'quick tunnel provisioning failed with status 403'; exit 1");
+    let gives =
+        format!("{ASKS}; echo 'INF |  https://stand-in-name.trycloudflare.com  |'; exec sleep 30");
+    // (what, the lines of podnet, the client, the code of its URL, a network,
+    // the code of the step)
+    type Case<'a> = (&'a str, &'a [&'a str], &'a str, u16, bool, i32);
+    let cases: [Case; 9] = [
+        ("both refused", &[DOWN_403], &refused, 0, true, 0),
+        (
+            "both get a name that does not answer",
+            &[NO_NAME],
+            &gives,
+            0,
+            true,
+            0,
+        ),
+        (
+            "the client works, podnet is refused",
+            &[DOWN_403],
+            &gives,
+            200,
+            true,
+            1,
+        ),
+        (
+            "the client works, podnet has no name",
+            &[NO_NAME],
+            &gives,
+            200,
+            true,
+            1,
+        ),
+        (
+            "podnet fails in another way",
+            &["podnet: no edge leg worked for abc.trycloudflare.com"],
+            &refused,
+            0,
+            true,
+            1,
+        ),
+        (
+            "podnet panics, and the service is down",
+            &[DOWN_403, "thread 'main' panicked at src/x.rs:1:1:"],
+            &refused,
+            0,
+            true,
+            1,
+        ),
+        (
+            "the host has no network",
+            &[DOWN_403],
+            &refused,
+            0,
+            false,
+            1,
+        ),
+        (
+            "the client does not ask the service",
+            &[DOWN_403],
+            "echo 'unknown flag'; exit 1",
+            0,
+            true,
+            1,
+        ),
+        (
+            "a FAIL verdict of a sub-step",
+            &[DOWN_403, "FAIL docs/tunnels.md:1"],
+            &refused,
+            0,
+            true,
+            1,
+        ),
+    ];
+    let shell = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/live-step.sh");
+    for (what, lines, client, answers, network, want) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        stand_ins(dir.path(), client, answers, network);
+        let step = dir.path().join("step.sh");
+        let text: String = lines
+            .iter()
+            .map(|line| format!("echo {}\n", shell_quote(line)))
+            .collect();
+        std::fs::write(&step, text + "exit 1\n").unwrap();
+        let summary = dir.path().join("summary");
+        let out = Command::new("bash")
+            .arg(&shell)
+            .arg(&step)
+            .env("PATH", path_with(dir.path()))
+            .env("RUNNER_TEMP", dir.path())
+            .env("GITHUB_STEP_SUMMARY", &summary)
+            .env("QUICK_CONTROL_LIMIT", "2")
+            .env_remove("CLOUDFLARED")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(want), "{what}: {stdout}");
+        assert!(!stdout.contains("stand-in-name"), "{what}: {stdout}");
+        let loud = std::fs::read_to_string(&summary).unwrap_or_default();
+        for text in [&*stdout, &loud] {
+            assert_eq!(text.contains("NOT JUDGED"), want == 0, "{what}: {text}");
+        }
+    }
+}
+
+/// The row `way-tunnel` of the gate with a lab that runs its command as it is:
+/// not judged when the client of Cloudflare fails too, else a failure. The notes
+/// of the release name a row that is not judged, and refuse a failure.
+#[test]
+fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
+    let refused =
+        format!("{ASKS}; echo 'quick tunnel provisioning failed with status 403'; exit 1");
+    let gives =
+        format!("{ASKS}; echo 'INF |  https://stand-in-name.trycloudflare.com  |'; exec sleep 30");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for (client, answers, down) in [(&refused, 0, true), (&gives, 200, false)] {
+        // The lane refuses a directory in /tmp: a lab hides it.
+        let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        stand_ins(dir.path(), client, answers, true);
+        for (name, text) in [
+            ("podlab", "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n".into()),
+            (
+                "podnet",
+                format!("#!/bin/sh\ncase $1 in\ndemo) echo {}; exit 69 ;;\nrelay) echo 'podnet: the relay refused the connect token'; exit 78 ;;\nesac\n", shell_quote(DOWN_403)),
+            ),
+        ] {
+            let file = dir.path().join(name);
+            std::fs::write(&file, text).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let out = Command::new("sh")
+            .arg(root.join("scripts/lab-lane.sh"))
+            .args([dir.path().join("podlab"), dir.path().join("podnet")])
+            .arg("way-out")
+            .env("PATH", path_with(dir.path()))
+            .env("LANE_DIR", dir.path().join("lane"))
+            .env("QUICK_CONTROL_LIMIT", "2")
+            .env_remove("CLOUDFLARED")
+            .output()
+            .unwrap();
+        let rows = String::from_utf8_lossy(&out.stdout);
+        let row = rows
+            .lines()
+            .find(|l| l.contains("way-tunnel"))
+            .unwrap_or_else(|| panic!("{rows}{}", String::from_utf8_lossy(&out.stderr)));
+        assert!(rows.contains("way-relay         pass"), "{rows}");
+        assert_eq!(out.status.code(), Some(i32::from(!down)), "{rows}");
+        assert_eq!(
+            row.contains("n.a.: NOT JUDGED: the quick-tunnel service gives this host no working tunnel"),
+            down,
+            "{row}"
+        );
+        assert_eq!(row.contains(" fail (exit 1"), !down, "{row}");
+        let lane = dir.path().join("lane.txt");
+        std::fs::write(&lane, &out.stdout).unwrap();
+        let notes = Command::new("sh")
+            .arg(root.join("scripts/gate-notes.sh"))
+            .arg(&lane)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&notes.stdout);
+        assert_eq!(notes.status.success(), down, "{text}");
+        let loud = "**The row `way-out` `way-tunnel` is not judged.** NOT JUDGED: the quick-tunnel service gives this host no working tunnel";
+        assert_eq!(text.contains(loud), down, "{text}");
+    }
+}
+
 /// `text` in single quotes for sh.
 fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))

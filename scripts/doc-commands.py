@@ -123,6 +123,21 @@ OPEN = re.compile(r"^(\s*)```(sh|bash)\s*$")
 CLOSE = re.compile(r"^\s*```\s*$")
 
 
+def service_down(output):
+    """A failed quick tunnel has the client of Cloudflare as its control. Give
+    [its line] when that fails too (scripts/quick-tunnel-control.sh), else []."""
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".log") as log:
+        log.write(output)
+        log.flush()
+        state = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "quick-tunnel-control")
+        control = subprocess.run(
+            ["sh", str(ROOT / "scripts" / "quick-tunnel-control.sh"), log.name],
+            env={**os.environ, "QUICK_CONTROL_STATE": state},
+            capture_output=True, text=True, check=False,
+        )
+    return control.stdout.splitlines()[-1:] if control.returncode == 3 else []
+
+
 def documents():
     files = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
     return [f for f in files if f.is_file()]
@@ -454,6 +469,8 @@ def main():
         rc, output = run_block(text, binary, limit, scenario, extra_env)
         took = f"{time.monotonic() - began:.0f} s"
         quota = [why for line_of, why in QUOTA if line_of in output] if cls == "live" and rc != 0 else []
+        if cls == "live" and rc not in (0, "n.a.") and not quota:
+            quota = service_down(output)
         if github and cls == "live":
             for value in sorted(set(MASK.findall(output))):
                 if value != "api.trycloudflare.com":

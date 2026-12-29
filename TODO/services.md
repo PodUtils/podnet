@@ -13125,3 +13125,44 @@ The server closes the connection of a wrong ID. When the first bytes of the flow
 ```sh
 cargo test --lib networks::servers
 ```
+
+# T-1050: The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet
+
+**Source:** GitHub #1080 (`live` failed two times in a row), and the dry run of `v0.4.0-beta.31`, 2026-12-29.
+**Category:** release
+**Milestone:** M7
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The service of Cloudflare gave quick tunnels whose names no resolver knew. The row `way-tunnel` of the gate and `live` were red, as for a fault of podnet, so no release could go out.
+
+## Premise
+
+- Measured on 2026-12-29: `live` of `v0.4.0-beta.30` had ten good steps with a quick tunnel from 11:59 to 12:09 UTC. From 13:26 UTC the
+  tunnels of `v0.4.0-beta.31` registered, and no resolver knew their names. At 14:38 UTC `v0.4.0-beta.30` failed in the same way in
+  run 52541634108, so the fault is not of `v0.4.0-beta.31`. Six names that `curl` got from another network had no record either.
+- The test machines of podnet are no place for this test: a box on their way out answers each request with HTTP 403.
+- The status page of Cloudflare named no incident of it.
+- The run `live` 52512738818 of the same day failed for another cause: a WARP session with no answer to a DNS query.
+
+## Approach
+
+1. A control: `cloudflared` asks for a quick tunnel in the same minutes. Only when it fails too, the row or the step is NOT JUDGED.
+
+## Prove
+
+```sh
+cargo test --test live_scripts
+```
+
+## Done
+
+2026-12-29, this commit.
+
+- `scripts/quick-tunnel-control.sh`, for `scripts/lab-lane.sh`, `scripts/live-step.sh` and `scripts/doc-commands.py`. The summary of the
+  gate and the notes of the release name a row that is not judged. The steps of the test box have no control.
+- Tests: `a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too` (nine cases: two are not judged, seven
+  stay a failure) and `the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down`.
