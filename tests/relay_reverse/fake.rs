@@ -75,6 +75,17 @@ impl State {
     fn offline(&self) -> &'static str {
         self.offline_words.unwrap_or("node offline")
     }
+
+    /// End each operator socket, as the relay does when the socket of their node
+    /// ended or another one took its place.
+    fn node_went(&mut self) {
+        for (_, operator) in self.operators.drain() {
+            let _ = operator.send(Message::Close(Some(CloseFrame {
+                code: CloseCode::from(1011),
+                reason: "node disconnected".into(),
+            })));
+        }
+    }
 }
 
 fn now_ms() -> u64 {
@@ -244,6 +255,9 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
         let drop_after = {
             let mut state = state.lock().unwrap();
             let older = state.node.replace(tx.clone());
+            if older.is_some() {
+                state.node_went();
+            }
             if let Some(older) = older.filter(|_| state.holds) {
                 let _ = older.send(Message::Close(Some(CloseFrame {
                     code: CloseCode::from(1001),
@@ -333,6 +347,12 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
                 }
                 _ => {}
             }
+        }
+        let mut state = state.lock().unwrap();
+        let mine = state.node.as_ref().is_some_and(|n| n.same_channel(&tx));
+        if mine && !state.holds {
+            state.node = None;
+            state.node_went();
         }
     } else {
         {
