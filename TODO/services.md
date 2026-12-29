@@ -13021,9 +13021,50 @@ answers. A running session goes on over another relay when its own one is away.
 
 ## Prove
 
+The test of that team, by hand: a command that prints a line each second for 10 minutes and a copy of 1 GB. Drop the packets of
+road 1, 2 minutes later of road 2, later leave road 3 alone, then drop all for 5 minutes, then give road 2 back. All 600 lines come
+in order, exit 0, the copy is whole, and nobody typed anything.
+
 Two local relays: kill the first one in the middle of a copy. The copy ends whole over the second one, and a new session needs
 no other command. Do the same at the start, and with both relays away for a time.
 
 ```sh
 cargo test --test relay_ways
+```
+
+# T-1048: derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them
+
+**Source:** a test of `podnet derp` as a second way beside the relay, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`ssh` ends its `ProxyCommand` with SIGHUP. `podnet derp connect` ends with no word to the node, and the node keeps the session for
+10 minutes. A DERP node has 16 places. So the 17th login in 10 minutes fails, and each one after it. This is the fault of T-1020
+in the other command. The operator says `the channel was cut before its end` and exits 69: it does not say that the node is full.
+
+## Premise
+
+- Measured between two machines, both directions, one login each 6 s: the first 16 sessions were good, then 31 of 31 logins failed
+  until the end of the test. The log of the node: `this node keeps 16 resumable sessions: 0 with a link, 16 waiting for their client`.
+- Measured: with SIGHUP ignored (`sh -c 'trap "" HUP; exec podnet derp connect TICKET'`), 40 of 40 logins are good.
+- Read: `src/cli/cmd/derp.rs` takes no signal. In `src/derp.rs`, `connect` drops the layer when the channel ends with an error, so an
+  end of the input alone does not send the `CLOSE` of the layer.
+
+## Approach
+
+1. Use `Hangup` of `src/relay_reverse/hangup.rs` for `derp connect`, and let the layer send its `CLOSE` after the channel ended.
+2. Give the node the 64 places, `--sessions` and `--keep` of `relay node`.
+3. Name a full node, with exit 75.
+
+## Prove
+
+20 sessions in a row that end by SIGHUP, and the 21st is good. The test fails without the repair.
+
+```sh
+cargo test --test derp_road
 ```
