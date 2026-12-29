@@ -334,6 +334,13 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   FILE` (the form of `link listen --allow`); give one of them, else exit 64.
   The client checks that the node proves the key of the ticket. A key that an
   end refuses exits 77 at the client, and the node does not dial the target.
+* A DERP node has 16 places for sessions. A client that ends by SIGHUP, SIGINT
+  or SIGTERM says the end of its session first, so its place is free at once:
+  `ssh` ends its `ProxyCommand` with SIGHUP. These clients leave their place
+  taken for 10 minutes: one that ends by SIGKILL or with a lost link, one that
+  a signal ends before the session is open, and one whose bytes on their way
+  need more than 3 s at the signal (a large upload on a slow path). A node with
+  no free place gives exit 75 and the reason.
 * The end of the input of `derp connect` ends one direction only: the answer of
   the target still comes.
 * The end of the bytes of the target closes the standard output of `derp connect`, as for
@@ -345,7 +352,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
   `--to`), 69 when no server takes the node, when the client reaches no node,
   when the target does not answer, or when the session ends with an error,
-  77 for a key that an end refuses, 78 when the two ends share no suite.
+  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite.
 * `podnet send --derp` offers a node of the run at a DERP server as a way of the
   transit to a podnet receiver ([transfer.md](transfer.md), A DERP server).
 * `podnet doctor` has the row `derp`: the first server of the list that

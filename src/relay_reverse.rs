@@ -484,7 +484,7 @@ fn offline_error(name: &str, words: &str) -> anyhow::Error {
 /// the words of its socket (`pod_relay::reverse::serve`), of the layer
 /// (`pod_session::budget`) and of the channel. In a burst, the last place can go
 /// while the session opens: the layer then says it as a failure of the target.
-fn no_place(why: &str) -> bool {
+pub(crate) fn no_place(why: &str) -> bool {
     let why = why
         .strip_prefix("the node could not reach its target: ")
         .unwrap_or(why);
@@ -494,7 +494,7 @@ fn no_place(why: &str) -> bool {
 }
 
 /// The error of a node with no place: a later try can get in.
-fn no_place_error(err: anyhow::Error) -> anyhow::Error {
+pub(crate) fn no_place_error(err: anyhow::Error) -> anyhow::Error {
     let step = "try again when another session of the node ended (exit 75)";
     fault(Fault::TempFail, crate::hop::with_step(step, err))
 }

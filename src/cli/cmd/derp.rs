@@ -10,7 +10,7 @@ use podnet::exit::{self, Fault, ResultExt};
 use podnet::identity::AllowList;
 
 use crate::cli::opts::DetachArgs;
-use crate::cli::signals::sleep_or_signal;
+use crate::cli::signals::{before_the_signal, sleep_or_signal};
 
 #[derive(Args, Debug)]
 #[command(subcommand_required = true, arg_required_else_help = false)]
@@ -178,8 +178,21 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
             let list = servers.servers()?;
             let me = install_key()?;
             let road = Road::out(list);
-            let app = tokio::io::join(tokio::io::stdin(), podnet::relay_reverse::stdout());
-            derp::connect(&ticket, &road, app, me.key()).await?;
+            // `ssh` ends its ProxyCommand with a signal. The session says its
+            // end first, so its place at the node is free at once.
+            let hangup = podnet::relay_reverse::Hangup::default();
+            before_the_signal({
+                let hangup = hangup.clone();
+                Box::new(move || {
+                    let hangup = hangup.clone();
+                    Box::pin(async move { hangup.close().await })
+                })
+            });
+            let (live, input) = hangup.session(tokio::io::stdin());
+            let app = tokio::io::join(input, podnet::relay_reverse::stdout());
+            let result = derp::connect(&ticket, &road, app, me.key()).await;
+            hangup.ended(live).await;
+            result?;
             // stdin of tokio blocks the shutdown of the runtime.
             std::process::exit(0);
         }

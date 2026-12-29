@@ -1049,4 +1049,4 @@ M8 Overlays, M9 Later.
 | [T-1045](services.md) | P3 | S | M7 | defect | open | The test of an optional process network fails at times on a busy host |
 | [T-1046](services.md) | P2 | S | M6 | defect | open | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |
 | [T-1047](services.md) | P1 | L | M5 | feature | open | relay: one name with several relays, and a change by itself when a relay is away |
-| [T-1048](services.md) | P1 | S | M5 | defect | open | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
+| [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |

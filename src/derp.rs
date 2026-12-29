@@ -24,16 +24,19 @@
 //! end to end. A ticket is an address, not a credential: the allow list of
 //! the node says who comes in.
 //!
-//! Exit codes: a usage error 64; no server, no node or no target 69; a key
-//! that an end refuses 77; no shared suite 78 ([`crate::relay_reverse::e2e_fault`]).
+//! Exit codes: a usage error 64; no server, no node or no target 69; a node
+//! with no free place 75; a key that an end refuses 77; no shared suite 78 ([`crate::relay_reverse::e2e_fault`]).
 
 use std::future::Future;
+use std::io;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use pod_core::{Event, Events, Level};
-use pod_derp::dial::Dial;
+use pod_derp::dial::{BoxIo, Dial, Dialing};
 use pod_derp::far::{self, Roam};
 use pod_derp::{servers, Conn, Dialer, Names, Node, Secret};
 pub use pod_derp::{Server, Ticket};
@@ -43,7 +46,8 @@ use pod_session::client::Outcome;
 use pod_session::keep::Keeper;
 use pod_session::resume::Note;
 use pod_session::{budget, End, Settings};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::mpsc;
 
 use crate::exit::{self, Fault};
 use crate::relay_reverse::{self, Target};
@@ -58,6 +62,12 @@ pub const BUDGET: usize = 64 << 20;
 const PIPE: usize = 256 * 1024;
 /// How long the end of the channel is awaited after the end of the layer.
 const CHANNEL_WAIT: Duration = Duration::from_secs(5);
+/// How long the end of the layer is awaited after a failure of the channel:
+/// less than the 5 s of a client that a signal ends (`relay_reverse::Hangup`).
+const LAYER_WAIT: Duration = Duration::from_secs(3);
+/// How long a session that ended waits for the far end to have its last bytes,
+/// the end of the session: less than [`LAYER_WAIT`].
+const LAST_BYTES: Duration = Duration::from_secs(2);
 
 /// Whether a key of the other end is allowed.
 pub type Allows = dyn Fn(&PublicKey) -> bool + Send + Sync;
@@ -382,7 +392,13 @@ where
     let mut layer = Box::pin(carry(ticket, road, records));
     let carried = tokio::select! {
         ended = &mut channel => match ended {
-            Err(e) => Err(e),
+            // The bytes of the channel ended with it, so the layer ends the
+            // session at the node. With no end there, the node keeps the
+            // place of the session for 10 minutes (T-1048).
+            Err(e) => match tokio::time::timeout(LAYER_WAIT, layer).await {
+                Ok(Err(cause)) if lost(&e) => Ok(Err(cause)),
+                _ => Err(e),
+            },
             // Both directions of the channel ended: the layer ends next.
             Ok(_) => Ok(layer.await),
         },
@@ -390,7 +406,7 @@ where
             // A refusal of the node can come just before the end of the
             // layer: the channel says why.
             match tokio::time::timeout(CHANNEL_WAIT, channel).await {
-                Ok(Err(e)) => Err(e),
+                Ok(Err(e)) if ended.is_ok() || !lost(&e) => Err(e),
                 _ => Ok(ended),
             }
         }
@@ -405,6 +421,58 @@ where
     }
 }
 
+/// A stream to a server that holds `_open` while it lives.
+struct Held {
+    io: BoxIo,
+    _open: mpsc::Sender<()>,
+}
+
+/// `dial` with streams that hold `open`: its receiver ends when the dialer and
+/// each of its connections are gone.
+fn held(dial: Dial, open: mpsc::Sender<()>) -> Dial {
+    Arc::new(move |server: &Server| -> Dialing {
+        let (dialing, open) = (dial(server), open.clone());
+        Box::pin(async move {
+            let io = dialing.await?;
+            Ok(Box::new(Held { io, _open: open }) as BoxIo)
+        })
+    })
+}
+
+impl AsyncRead for Held {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Held {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.io).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
+/// Whether the channel only lost the stream under it. The layer then knows the
+/// cause: the node has no place, or no link came back.
+fn lost(channel: &pod_e2e::Error) -> bool {
+    matches!(channel, pod_e2e::Error::Io(_) | pod_e2e::Error::Cut)
+}
+
 /// Carry `app` in a session of the layer to the node of `ticket`, with no
 /// channel above the layer (the caller seals its bytes), until the session
 /// ends. No server or no node exits 69.
@@ -413,21 +481,31 @@ where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let unavailable = |e: anyhow::Error| exit::fault(Fault::Unavailable, e);
+    let (open, mut gone) = mpsc::channel(1);
     let dialer = Dialer::new(
         ticket,
         &road.servers,
-        road.dial.clone(),
+        held(road.dial.clone(), open),
         road.events.clone(),
         names(),
     )
     .map_err(|e| unavailable(anyhow!("{e}")))?;
     let carried = pod_derp::carry(&dialer, app, settings(), say).await;
-    dialer.close().await;
+    // A link that is dropped still sends its last bytes until the far end has
+    // them, and the connection ends with its last link. A close here would
+    // drop the end of the session, and the node would keep its place.
+    drop(dialer);
+    let _ = tokio::time::timeout(LAST_BYTES, gone.recv()).await;
     match carried {
         Err(failure) => Err(unavailable(anyhow::Error::new(failure))),
         Ok(Outcome::Layer(ended)) => match &ended.end {
             End::Closed(why) if !why.is_empty() => {
-                Err(unavailable(anyhow!("the node ended the session: {why}")))
+                let ended = anyhow!("the node ended the session: {why}");
+                Err(if relay_reverse::no_place(why) {
+                    relay_reverse::no_place_error(ended)
+                } else {
+                    unavailable(ended)
+                })
             }
             End::LocalEnd | End::Closed(_) => Ok(()),
             end => match crate::session::expired(end, settings().resume_deadline) {

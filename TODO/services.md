@@ -13041,7 +13041,7 @@ cargo test --test relay_ways
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13069,5 +13069,22 @@ in the other command. The operator says `the channel was cut before its end` and
 20 sessions in a row that end by SIGHUP, and the 21st is good. The test fails without the repair.
 
 ```sh
-cargo test --test derp_road
+cargo test --test derp_places
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- `derp connect` takes SIGHUP, SIGINT and SIGTERM as `relay connect` does: it says the end of its session, then ends with the
+  signal. `connect` of `src/derp.rs` lets the layer end the session after the channel failed (3 s at most).
+- `carry` closed the connection to the server at once, and the end of the session went with it in about a third of the ends. Now a
+  link that goes still delivers its last bytes (2 s at most).
+- A full node gives exit 75 with its reason, not 69 with a cut channel.
+- Test: `a_client_that_a_signal_ends_frees_its_place`, the binary against the stand-in server behind TLS: 20 sessions that a signal
+  ends, 16 held ones, a 17th with exit 75, and a place that comes free. Controls: with no signal handling, and with no wait
+  for the layer, round 16 fails; with the close at once, 4 of 4 runs fail later.
+- Measured over the public servers with `ssh` and `scp` and no wrapper: 50 of 50 sessions good, and the node kept no place.
+- What stays, from the review: 16 places with no flag (T-1047). A client leaves its place taken for 10 minutes when it ends by SIGKILL,
+  when the signal comes before the channel is open, and when its bytes on their way need more than 3 s. `relay connect` has a leg of
+  its own for the last two (`Legs::leave`), DERP has none.
