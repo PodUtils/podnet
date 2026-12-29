@@ -35,7 +35,9 @@ mod cutoff;
 mod full;
 mod sides;
 
-pub use cutoff::{hold, is_tcp, after_the_last_byte, reset_after_the_last_byte, to_target, Cutoff, Held};
+pub use cutoff::{
+    after_the_last_byte, hold, is_tcp, reset_after_the_last_byte, to_target, Cutoff, Held,
+};
 pub use full::Full;
 pub use sides::{Far, OnError, Watched};
 

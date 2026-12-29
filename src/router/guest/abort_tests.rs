@@ -209,7 +209,8 @@ async fn each_dial_of_direct_takes_the_reset() {
     let to = Target::Addr(addr);
     let late = tokio::time::Instant::now() + Duration::from_secs(5);
     let direct = || Arc::new(crate::dialers::Direct) as Arc<dyn Dial>;
-    let resolving = crate::router::resolving::Resolving::new(to_target("direct", direct()), to.clone());
+    let resolving =
+        crate::router::resolving::Resolving::new(to_target("direct", direct()), to.clone());
     let ways: [(&str, Arc<dyn Dial>, bool); 3] = [
         ("direct", wrap("direct", direct()), true),
         ("resolving", Arc::new(resolving), true),

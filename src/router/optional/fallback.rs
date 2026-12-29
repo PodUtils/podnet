@@ -132,9 +132,10 @@ impl Own {
             done => return done,
         };
         let optional = self.optional.upgrade();
-        if let Some(optional) = optional.as_ref().filter(|o| {
-            self.limited && e.class == Class::Timeout && o.fallback != REJECT
-        }) {
+        if let Some(optional) = optional
+            .as_ref()
+            .filter(|o| self.limited && e.class == Class::Timeout && o.fallback != REJECT)
+        {
             optional.judge(began, deadline).await;
         }
         match optional.and_then(|o| o.second()) {

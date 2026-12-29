@@ -123,9 +123,7 @@ impl Held {
                 .get_or_insert_with(|| (Box::pin(tokio::time::sleep(LOOK.0)), LOOK.0));
             std::task::ready!(sleep.as_mut().poll(cx));
             *pause = (*pause * 2).min(LOOK.1);
-            sleep
-                .as_mut()
-                .reset(tokio::time::Instant::now() + *pause);
+            sleep.as_mut().reset(tokio::time::Instant::now() + *pause);
         }
     }
 

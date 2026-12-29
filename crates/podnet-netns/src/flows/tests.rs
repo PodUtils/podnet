@@ -317,10 +317,30 @@ async fn a_carrier_that_fails_gives_each_byte_first() {
     let reset = Some(ConnectionReset);
     let rows = [
         // (the case, the carrier, the client ends its side, broken)
-        ("a write", row(reset, None, None, Some(UnexpectedEof)), false, true),
-        ("a flush", row(None, reset, None, Some(UnexpectedEof)), false, true),
-        ("a shutdown", row(None, None, Some(BrokenPipe), None), true, false),
-        ("no reset", row(None, None, None, Some(UnexpectedEof)), false, false),
+        (
+            "a write",
+            row(reset, None, None, Some(UnexpectedEof)),
+            false,
+            true,
+        ),
+        (
+            "a flush",
+            row(None, reset, None, Some(UnexpectedEof)),
+            false,
+            true,
+        ),
+        (
+            "a shutdown",
+            row(None, None, Some(BrokenPipe), None),
+            true,
+            false,
+        ),
+        (
+            "no reset",
+            row(None, None, None, Some(UnexpectedEof)),
+            false,
+            false,
+        ),
     ];
     for (case, carrier, ends, broken) in rows {
         let flows = Flows::new("the test");

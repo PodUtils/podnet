@@ -60,7 +60,9 @@ fn ended(
     failed: &mut Option<io::ErrorKind>,
 ) -> Poll<io::Result<()>> {
     match polled {
-        Poll::Ready(Ok(())) if empty => Poll::Ready(failed.take().map_or(Ok(()), |k| Err(k.into()))),
+        Poll::Ready(Ok(())) if empty => {
+            Poll::Ready(failed.take().map_or(Ok(()), |k| Err(k.into())))
+        }
         Poll::Ready(Err(e)) if !cuts(&e) && failed.is_some() => {
             Poll::Ready(Err(failed.take().map_or(e, Into::into)))
         }
