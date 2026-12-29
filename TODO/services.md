@@ -11790,6 +11790,9 @@ cargo test --lib router::guest::publish_tcp
   stop of 60 s: `v0.4.0-beta.29` 0 of 40, `v0.4.0-beta.30` 17 of 70, this commit 0 of 30. A slow client: 2 of 30, and 0 of 30.
   A kernel in a network namespace, both rows: `v0.4.0-beta.29` 1 of 60, `v0.4.0-beta.30` 3 of 60, this commit 0 of 60. Each of
   the 120 downloads of this commit ended with a reset, each other one with a clean end.
+- Measured again, three builds at the same time, a guest with its own kernel and a stop of 60 s: `v0.4.0-beta.29` 5 of 168,
+  `v0.4.0-beta.30` 22 of 168, this commit 0 of 168. So the fault is older than `v0.4.0-beta.30`, other than the Problem says:
+  that version made it more frequent. 0 of 163 was chance.
 
 # T-1018: podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078)
 
