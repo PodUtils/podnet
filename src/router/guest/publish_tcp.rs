@@ -108,7 +108,9 @@ pub(super) async fn carry(
     let _ = host.set_nodelay(true);
     let cutoff = Cutoff::default();
     let mut host = cutoff.hold(host);
-    let mut client = flow.watch(&mut host, OnError::SendOn).takes_reset();
+    let mut client = flow
+        .watch(&mut host, OnError::SendOn)
+        .takes_reset(true);
     let mut guest = flow.far(&mut *stream).finishes();
     let handed = tokio::select! {
         done = tokio::io::copy_bidirectional_with_sizes(

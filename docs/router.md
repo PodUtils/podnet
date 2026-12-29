@@ -99,7 +99,9 @@ doors:
   after the last packet of a client that is gone). The far side can still have bytes on their way to it, so the door
   keeps that connection open with no place of a client: until the far side ends or sends 1 MiB, 15 min at most, and
   256 of them for each door. A far side that takes the bytes slowly keeps the place until it took them. A client that
-  closed only its write side keeps its flow for hours. When all places are taken,
+  closed only its write side keeps its flow for hours. A client or a target that resets its connection did not send all:
+  the other side gets each byte that came, and then a reset, not a clean end. The client has 60 s to read them. The
+  target gets a reset through `direct` only, or through `process` with no proxy. When all places are taken,
   a silent flow ends for a new client, as at the limit of a guest ("Guest wires"): 60 s of silence for a half-closed
   flow, 15 min for each other one. Else the door turns the client away. `--status` counts both (`ended_for_new`,
   `turned_away`), and the log gets one line in a minute with the counts.
@@ -324,6 +326,11 @@ guests:
     flow keeps its place until then, 15 min at most. After it, the router keeps the connection to the far side open with no
     place, until the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest. A slow client of a
     published port gets each byte in the same way.
+  * A guest that resets a flow (a program that crashed, or that closed with unread input), and a guest that is gone, did
+    not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
+    a clean end: a client of a published port, and a target through `direct`, or through `process` with no proxy. A
+    proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
+    checksum there.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.
   * A new peer on the wire can be the same guest (its link went down and up) or another kernel. The flows stay, and the

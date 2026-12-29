@@ -57,10 +57,11 @@ impl<S> Watched<S> {
         self.shut
     }
 
-    /// The owner can reset the client: it gets no end when the flow is broken.
-    pub fn takes_reset(self) -> Watched<S> {
+    /// With `yes`, the owner can reset the client: it gets no end when the flow is
+    /// broken.
+    pub fn takes_reset(self, yes: bool) -> Watched<S> {
         Watched {
-            takes_reset: true,
+            takes_reset: yes,
             ..self
         }
     }

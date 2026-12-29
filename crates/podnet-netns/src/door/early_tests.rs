@@ -1,6 +1,6 @@
 //! The tests of `--early-reply` in the door (T-237).
 
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use pod_core::{BoxFuture, Class, Connected, Failure, Stage};

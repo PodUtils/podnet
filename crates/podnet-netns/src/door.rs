@@ -18,10 +18,11 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+mod splice;
 pub mod tail;
 mod udp;
 
-use crate::flows::{self, Flows, OnError};
+use crate::flows::{self, Flows};
 
 /// The deadline of the request of a client (`REQUEST_LIMIT` of the WARP door).
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
@@ -327,10 +328,10 @@ impl Door {
                 if self.admits_early(&target) {
                     return self.dial_early(&mut stream, fd, &target, true).await;
                 }
-                match self.dial.dial(&target, Instant::now() + DIAL_LIMIT).await {
+                match self.dial_to(&target, Instant::now() + DIAL_LIMIT).await {
                     Ok(conn) => {
                         socks::socks5_reply(&mut stream, 0, conn.local).await?;
-                        self.splice(&mut stream, fd, conn.io).await;
+                        self.splice(&mut stream, fd, conn).await;
                     }
                     Err(e) => {
                         socks::socks5_reply(&mut stream, socks_code(&e), None).await?;
@@ -358,10 +359,10 @@ impl Door {
                 if self.admits_early(&target) {
                     return self.dial_early(&mut stream, fd, &target, false).await;
                 }
-                match self.dial.dial(&target, Instant::now() + DIAL_LIMIT).await {
+                match self.dial_to(&target, Instant::now() + DIAL_LIMIT).await {
                     Ok(conn) => {
                         socks::http_connect_ok(&mut stream).await?;
-                        self.splice(&mut stream, fd, conn.io).await;
+                        self.splice(&mut stream, fd, conn).await;
                     }
                     Err(e) => http_failure(&mut stream, &e).await?,
                 }
@@ -373,13 +374,12 @@ impl Door {
             Request::Http(HttpRequest::Forward { request, head }) => {
                 let target = self.target_of(&request);
                 match self
-                    .dial
-                    .dial_http(&target, Instant::now() + DIAL_LIMIT)
+                    .dial_http_to(&target, Instant::now() + DIAL_LIMIT)
                     .await
                 {
                     Ok(mut conn) => {
                         conn.io.write_all(&head).await?;
-                        self.splice(&mut stream, fd, conn.io).await;
+                        self.splice(&mut stream, fd, conn).await;
                     }
                     Err(e) => http_failure(&mut stream, &e).await?,
                 }
@@ -413,7 +413,7 @@ impl Door {
             socks::http_connect_ok(client).await?;
         }
         let deadline = Instant::now() + DIAL_LIMIT;
-        let dial = tokio::time::timeout_at(deadline, self.dial.dial(target, deadline));
+        let dial = tokio::time::timeout_at(deadline, self.dial_to(target, deadline));
         tokio::pin!(dial);
         let mut held: Vec<u8> = Vec::new();
         let mut chunk = vec![0u8; 16 * 1024];
@@ -437,7 +437,7 @@ impl Door {
                 if conn.io.write_all(&held).await.is_err() {
                     return Ok(());
                 }
-                self.splice(client, fd, conn.io).await;
+                self.splice(client, fd, conn).await;
                 return Ok(());
             }
             Ok(Err(e)) => e.chain(),
@@ -445,50 +445,6 @@ impl Door {
         };
         let _ = client.shutdown().await;
         anyhow::bail!("an early-replied dial failed: {failure}")
-    }
-
-    /// Copy both ways until both sides end, until the flow limit, until the
-    /// client (its socket is `fd`) is gone and `upstream` has each of its
-    /// bytes, or until the flow goes for a new client. An upstream that is
-    /// still open then becomes a [`tail`].
-    async fn splice<A, B>(&self, client: &mut A, fd: Option<RawFd>, upstream: B)
-    where
-        A: AsyncRead + AsyncWrite + Unpin + ?Sized,
-        B: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let flow = self.flows.open(id, 0);
-        let mut client = flow.watch(client, OnError::Finish);
-        let mut upstream = flow.far(upstream);
-        let copy = async {
-            match self.client_eof_limit {
-                Some(drain) => splice_with_drain(&mut client, &mut upstream, drain).await,
-                None => {
-                    let _ = tokio::io::copy_bidirectional_with_sizes(
-                        &mut client,
-                        &mut upstream,
-                        RELAY_BUFFER,
-                        RELAY_BUFFER,
-                    )
-                    .await;
-                }
-            }
-        };
-        let limit = async {
-            match self.flow_limit {
-                Some(limit) => tokio::time::sleep(limit).await,
-                None => std::future::pending().await,
-            }
-        };
-        let whole = tokio::select! {
-            () = copy => true,
-            () = limit => false,
-            () = flow.client_gone(fd) => true,
-            () = flow.cut() => false,
-        };
-        if let Some(upstream) = upstream.still_open().filter(|_| whole) {
-            tail::keep(&self.tails, upstream);
-        }
     }
 
     /// The target of a request of a client: a name stays a name (the dialer
@@ -531,106 +487,6 @@ impl Door {
         }
         Ok(Request::Http(request))
     }
-}
-
-/// Copy both ways; after the client reaches EOF, shut the write side of
-/// `upstream` and stop if `upstream` sends no byte for `drain`.
-async fn splice_with_drain<A, B>(client: &mut A, upstream: &mut B, drain: Duration)
-where
-    A: AsyncRead + AsyncWrite + Unpin + ?Sized,
-    B: AsyncRead + AsyncWrite + Unpin + ?Sized,
-{
-    let (mut cr, mut cw) = tokio::io::split(client);
-    let (mut ur, mut uw) = tokio::io::split(upstream);
-    let (eof_tx, mut eof_rx) = tokio::sync::oneshot::channel::<()>();
-
-    let c_to_u = async {
-        let mut buf = vec![0u8; RELAY_BUFFER];
-        loop {
-            match cr.read(&mut buf).await {
-                Ok(0) => {
-                    let _ = uw.flush().await;
-                    let _ = uw.shutdown().await;
-                    let _ = eof_tx.send(());
-                    return;
-                }
-                Ok(n) => {
-                    if uw.write_all(&buf[..n]).await.is_err() {
-                        let _ = eof_tx.send(());
-                        return;
-                    }
-                }
-                Err(_) => {
-                    let _ = eof_tx.send(());
-                    return;
-                }
-            }
-        }
-    };
-
-    let u_to_c = async {
-        let mut buf = vec![0u8; RELAY_BUFFER];
-        let mut draining = false;
-        let mut timed_out = false;
-        loop {
-            let read = if draining {
-                match tokio::time::timeout(drain, ur.read(&mut buf)).await {
-                    Ok(res) => res,
-                    Err(_) => {
-                        timed_out = true;
-                        break;
-                    }
-                }
-            } else {
-                tokio::select! {
-                    res = ur.read(&mut buf) => res,
-                    _ = &mut eof_rx => {
-                        draining = true;
-                        continue;
-                    }
-                }
-            };
-            let n = match read {
-                Ok(0) | Err(_) => break,
-                Ok(n) => n,
-            };
-            let mut written = 0;
-            while written < n {
-                let step = if draining {
-                    match tokio::time::timeout(drain, cw.write(&buf[written..n])).await {
-                        Ok(res) => res,
-                        Err(_) => {
-                            timed_out = true;
-                            break;
-                        }
-                    }
-                } else {
-                    tokio::select! {
-                        res = cw.write(&buf[written..n]) => res,
-                        _ = &mut eof_rx => {
-                            draining = true;
-                            continue;
-                        }
-                    }
-                };
-                match step {
-                    Ok(0) | Err(_) => {
-                        break;
-                    }
-                    Ok(k) => written += k,
-                }
-            }
-            if timed_out || written < n {
-                break;
-            }
-        }
-        if !timed_out {
-            let _ = tokio::time::timeout(drain, cw.flush()).await;
-            let _ = tokio::time::timeout(drain, cw.shutdown()).await;
-        }
-    };
-
-    tokio::join!(c_to_u, u_to_c);
 }
 
 enum Request {

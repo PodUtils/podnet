@@ -345,3 +345,74 @@ async fn a_slow_far_side_of_a_stack_gets_each_byte() {
         );
     }
 }
+
+/// A way to one TCP target of this host, as the network `direct` gives it.
+struct Direct(std::net::SocketAddr);
+
+impl Dial for Direct {
+    fn label(&self) -> String {
+        "direct".into()
+    }
+
+    fn dial<'a>(&'a self, _: &'a Target, _: Instant) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(crate::flows::to_target(async {
+            let tcp = TcpStream::connect(self.0).await.unwrap();
+            Ok(Connected::new(Box::new(crate::flows::hold(tcp))))
+        }))
+    }
+}
+
+/// A side sends all, and resets when its kernel has no byte to send. The other
+/// side stands still, reads later, and gets each byte and then a reset (T-1021). A
+/// side that closes gives a clean end.
+#[tokio::test]
+async fn a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte() {
+    pod_testkit::need_loopback!();
+    const BYTES: usize = 1_500_000;
+    for (up, drain) in [(true, None), (false, None), (false, Some(LOOK_HALF))] {
+        for resets in [true, false] {
+            let case = format!("up {up}, drain {drain:?}, resets {resets}");
+            let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let way = Arc::new(Direct(target.local_addr().unwrap()));
+            let mut door = Door::new(way);
+            if let Some(drain) = drain {
+                door = door.with_client_eof_limit(drain);
+            }
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let at = listener.local_addr().unwrap();
+            let door = Arc::new(door);
+            tokio::spawn(door.clone().serve_tcp(listener));
+            let client = open(TcpStream::connect(at).await.unwrap()).await;
+            let far = target.accept().await.unwrap().0;
+            let (mut from, mut to) = match up {
+                true => (client, far),
+                false => (far, client),
+            };
+            let sent: Vec<u8> = (0..BYTES).map(byte).collect();
+            from.write_all(&sent).await.unwrap();
+            if resets {
+                // The end of this call is a reset after the last byte.
+                let fd = std::os::fd::AsRawFd::as_raw_fd(&from);
+                crate::flows::reset_after_the_last_byte(fd, LOOK_HALF).await;
+            }
+            drop(from);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let mut got = Vec::new();
+            let end = to.read_to_end(&mut got).await.map_err(|e| e.kind());
+            assert!(got == sent, "{case}: {} bytes, {end:?}", got.len());
+            let want = match resets {
+                true => Err(std::io::ErrorKind::ConnectionReset),
+                false => Ok(BYTES),
+            };
+            assert_eq!(end, want, "{case}");
+            drop(to);
+            let freed = async {
+                while !door.flows.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            let freed = tokio::time::timeout(LOOK_HALF * 2, freed).await;
+            assert!(freed.is_ok(), "{case}: the place");
+        }
+    }
+}

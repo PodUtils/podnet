@@ -187,6 +187,39 @@ impl AsyncWrite for Held {
     }
 }
 
+/// True when `fd` is a TCP socket.
+pub fn is_tcp(fd: RawFd) -> bool {
+    let mut protocol: libc::c_int = 0;
+    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: `protocol` and `len` live through the call, and `len` is the size of
+    // `protocol`.
+    let done = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_PROTOCOL,
+            (&raw mut protocol).cast(),
+            &raw mut len,
+        )
+    };
+    done == 0 && protocol == libc::IPPROTO_TCP
+}
+
+/// Wait until the peer of the TCP socket `fd` has each byte, for `limit` at most.
+/// The next close of `fd` is then a reset. `fd` must be open as long as this future
+/// lives.
+pub async fn reset_after_the_last_byte(fd: RawFd, limit: Duration) {
+    let sent = async {
+        let mut pause = LOOK.0;
+        while matches!(unsent(fd), Ok(1..)) && !super::hung_up(fd) {
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(LOOK.1);
+        }
+    };
+    let _ = tokio::time::timeout(limit, sent).await;
+    reset_at_close(fd);
+}
+
 /// The bytes that the peer of the TCP socket `fd` did not acknowledge.
 fn unsent(fd: RawFd) -> io::Result<usize> {
     let mut bytes: libc::c_int = 0;
