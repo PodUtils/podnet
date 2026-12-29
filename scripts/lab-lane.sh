@@ -1672,8 +1672,8 @@ for profile in "$@"; do
             PODNET_NETNS_TEST_MEM=$mem_hook LANE_PROFILE=$profile "$podlab" run $lab -- /bin/sh "$self" --case "$c" "$podnet" "$work/$profile-$c" >"$log" 2>&1
         fi
         code=$?
-        # A failed quick tunnel has a control outside the lab: the client of
-        # Cloudflare. Only when it fails too, the row is n.a. (NOT JUDGED).
+        # A quick tunnel has a control outside the lab: the client of
+        # Cloudflare. Only when neither name answers, the row is n.a.
         if test "$c" = way-tunnel && test $code -eq 1; then
             sh "${self%/*}/quick-tunnel-control.sh" "$log" >"$work/control.txt" 2>&1
             control=$?

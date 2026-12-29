@@ -5,8 +5,8 @@
 # (HTTP 429, error code 1015), and podnet then exits 75 as documented: a
 # step that fails with that line in its output gives a warning, sets
 # LIVE_QUICK_REFUSED=1 for the later steps, and passes. A step whose quick
-# tunnel fails while the client of Cloudflare fails too gives a warning that
-# starts with NOT JUDGED, and passes (quick-tunnel-control.sh). A step that fails
+# tunnel has a name that does not work, as the one of cloudflared in the same
+# minutes, gives a warning that starts with NOT JUDGED, and passes (quick-tunnel-control.sh). A step that fails
 # because WARP's door shows a certificate of Let's Encrypt (T-587) gives a
 # warning and passes too. Each other failure keeps its exit code.
 #
@@ -45,9 +45,8 @@ excuse() {
         echo "::warning::WARP's door shows a certificate of Let's Encrypt in place of its key; the step is not measured (T-587, T-406)"
         return 0
     fi
-    # A quick tunnel that failed as a service that is down makes it fail: the
-    # client of Cloudflare is the control. Only when it fails too, the step
-    # is not judged. The control says itself which failures it looks at.
+    # A quick tunnel whose name does not work: the client of Cloudflare is the
+    # control. Only when its name does not answer either, the step is not judged. The control says itself which failures it looks at.
     local control judged
     control=$(QUICK_CONTROL_STATE="${RUNNER_TEMP:-/tmp}/quick-tunnel-control" \
         sh "$(dirname "${BASH_SOURCE[0]}")/quick-tunnel-control.sh" "$log")

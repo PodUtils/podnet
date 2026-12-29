@@ -176,8 +176,8 @@ const NO_NAME: &str =
     "  podnet: NOT PROVED   https://<host> (this host cannot resolve the name yet)";
 
 /// The client of Cloudflare and `curl` as stand-ins in `dir`. `client` is the
-/// shell text of the client; `answers` is the code that its URL gives, and
-/// `network` whether the host reaches Cloudflare.
+/// shell text of the client (empty: there is none); `answers` is the code that
+/// its URL gives, and `network` whether a page that is up answers this host.
 fn stand_ins(dir: &std::path::Path, client: &str, answers: u16, network: bool) {
     let trace = if network { 200 } else { 0 };
     for (name, text) in [
@@ -187,6 +187,9 @@ fn stand_ins(dir: &std::path::Path, client: &str, answers: u16, network: bool) {
             format!("#!/bin/sh\ncase \"$*\" in *cdn-cgi*) printf {trace} ;; *) printf {answers} ;; esac\n"),
         ),
     ] {
+        if name == "cloudflared" && client.is_empty() {
+            continue;
+        }
         let file = dir.join(name);
         std::fs::write(&file, text).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -199,80 +202,63 @@ fn path_with(dir: &std::path::Path) -> String {
 
 const ASKS: &str = "echo 'INF Requesting new quick Tunnel on trycloudflare.com...'";
 
-/// A failed quick tunnel is not judged only when podnet failed as a service that
-/// is down makes it fail, and the client of Cloudflare fails in the same minutes.
-/// Each other case stays a failure.
+/// The client of Cloudflare with a tunnel that is registered.
+const GIVES: &str = "echo 'INF Requesting new quick Tunnel on trycloudflare.com...'; echo 'INF |  https://stand-in-name.trycloudflare.com  |'; echo 'INF Registered tunnel connection connIndex=0'; exec sleep 30";
+
+/// A quick tunnel is not judged only when podnet registered it and no resolver
+/// knows its name, and the client of Cloudflare registered one in the same
+/// minutes whose name does not answer either. Each other case stays a failure.
 #[test]
 fn a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too() {
     let refused =
         format!("{ASKS}; echo 'quick tunnel provisioning failed with status 403'; exit 1");
-    let gives =
-        format!("{ASKS}; echo 'INF |  https://stand-in-name.trycloudflare.com  |'; exec sleep 30");
-    // (what, the lines of podnet, the client, the code of its URL, a network,
-    // the code of the step)
+    let unregistered = GIVES.replace("INF Registered tunnel connection", "ERR no edge");
+    // (what, the lines of podnet, the client (none: it cannot be fetched), the
+    // code of its URL, a page that is up answers, the code of the step)
     type Case<'a> = (&'a str, &'a [&'a str], &'a str, u16, bool, i32);
-    let cases: [Case; 9] = [
-        ("both refused", &[DOWN_403], &refused, 0, true, 0),
+    let cases: [Case; 11] = [
+        ("no name works", &[NO_NAME], GIVES, 0, true, 0),
+        ("the client works", &[NO_NAME], GIVES, 200, true, 1),
+        ("the client is refused", &[NO_NAME], &refused, 0, true, 1),
         (
-            "both get a name that does not answer",
+            "the client registers no tunnel",
             &[NO_NAME],
-            &gives,
+            &unregistered,
             0,
-            true,
-            0,
-        ),
-        (
-            "the client works, podnet is refused",
-            &[DOWN_403],
-            &gives,
-            200,
             true,
             1,
         ),
         (
-            "the client works, podnet has no name",
+            "the client does not start",
             &[NO_NAME],
-            &gives,
-            200,
+            "echo 'unknown flag'; exit 1",
+            0,
             true,
             1,
         ),
+        ("the client cannot be fetched", &[NO_NAME], "", 0, true, 1),
+        ("no page answers this host", &[NO_NAME], GIVES, 0, false, 1),
+        ("podnet is refused", &[DOWN_403], GIVES, 0, true, 1),
         (
             "podnet fails in another way",
             &["podnet: no edge leg worked for abc.trycloudflare.com"],
-            &refused,
+            GIVES,
             0,
             true,
             1,
         ),
         (
-            "podnet panics, and the service is down",
-            &[DOWN_403, "thread 'main' panicked at src/x.rs:1:1:"],
-            &refused,
-            0,
-            true,
-            1,
-        ),
-        (
-            "the host has no network",
-            &[DOWN_403],
-            &refused,
-            0,
-            false,
-            1,
-        ),
-        (
-            "the client does not ask the service",
-            &[DOWN_403],
-            "echo 'unknown flag'; exit 1",
+            "podnet panics",
+            &[NO_NAME, "thread 'main' panicked at src/x.rs:1:1:"],
+            GIVES,
             0,
             true,
             1,
         ),
         (
             "a FAIL verdict of a sub-step",
-            &[DOWN_403, "FAIL docs/tunnels.md:1"],
-            &refused,
+            &[NO_NAME, "FAIL docs/tunnels.md:1"],
+            GIVES,
             0,
             true,
             1,
@@ -314,12 +300,8 @@ fn a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_
 /// of the release name a row that is not judged, and refuse a failure.
 #[test]
 fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
-    let refused =
-        format!("{ASKS}; echo 'quick tunnel provisioning failed with status 403'; exit 1");
-    let gives =
-        format!("{ASKS}; echo 'INF |  https://stand-in-name.trycloudflare.com  |'; exec sleep 30");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (client, answers, down) in [(&refused, 0, true), (&gives, 200, false)] {
+    for (client, answers, down) in [(GIVES, 0, true), (GIVES, 200, false), ("", 0, false)] {
         // The lane refuses a directory in /tmp: a lab hides it.
         let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         stand_ins(dir.path(), client, answers, true);
@@ -327,7 +309,7 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             ("podlab", "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n".into()),
             (
                 "podnet",
-                format!("#!/bin/sh\ncase $1 in\ndemo) echo {}; exit 69 ;;\nrelay) echo 'podnet: the relay refused the connect token'; exit 78 ;;\nesac\n", shell_quote(DOWN_403)),
+                format!("#!/bin/sh\ncase $1 in\ndemo) echo {}; exit 0 ;;\nrelay) echo 'podnet: the relay refused the connect token'; exit 78 ;;\nesac\n", shell_quote(NO_NAME)),
             ),
         ] {
             let file = dir.path().join(name);
@@ -352,9 +334,7 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
         assert!(rows.contains("way-relay         pass"), "{rows}");
         assert_eq!(out.status.code(), Some(i32::from(!down)), "{rows}");
         assert_eq!(
-            row.contains(
-                "n.a.: NOT JUDGED: the quick-tunnel service gives this host no working tunnel"
-            ),
+            row.contains("n.a.: NOT JUDGED: the names of quick tunnels do not work"),
             down,
             "{row}"
         );
@@ -368,7 +348,7 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             .unwrap();
         let text = String::from_utf8_lossy(&notes.stdout);
         assert_eq!(notes.status.success(), down, "{text}");
-        let loud = "**The row `way-out` `way-tunnel` is not judged.** NOT JUDGED: the quick-tunnel service gives this host no working tunnel";
+        let loud = "**The row `way-out` `way-tunnel` is not judged.** NOT JUDGED: the names of quick tunnels do not work";
         assert_eq!(text.contains(loud), down, "{text}");
     }
 }

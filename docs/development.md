@@ -87,8 +87,9 @@ same text run once. CI runs `--check` (job `workflows`) and `--run` (job
 `live` block gets the proxy variables and `SSL_CERT_FILE` of the
 environment. A `live` block that fails because a service refuses this host
 for a time (HTTP 429 of the quick-tunnel service, the certificate of Let's
-Encrypt at the door of WARP) is n.a. A block whose quick tunnel fails while the
-client of Cloudflare fails too is n.a. also (`scripts/quick-tunnel-control.sh`).
+Encrypt at the door of WARP) is n.a. A block whose quick tunnel has a name
+that does not work, as the one of `cloudflared` in the same minutes, is n.a.
+also (`scripts/quick-tunnel-control.sh`).
 A `root` block is n.a. when the user
 is not root. In GitHub Actions (`GITHUB_ACTIONS=true`), `--run` gives a
 mask for each tunnel host and each id in the output of a `live` block

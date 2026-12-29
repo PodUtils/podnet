@@ -1,6 +1,6 @@
 #!/bin/sh
-# The control of a failed quick tunnel: does the service of Cloudflare give
-# this host no tunnel, or is podnet at fault? Cloudflare's own client asks for a quick tunnel in
+# The control of a quick tunnel whose name does not work: is the service of
+# Cloudflare at fault, or podnet? Cloudflare's own client asks for a quick tunnel in
 # the same minutes, and its public URL must answer.
 #
 #   sh scripts/quick-tunnel-control.sh LOG
@@ -9,12 +9,12 @@
 #
 # Exit codes:
 #   1  the failure stays: cloudflared works
-#   2  the failure stays: the control itself gave no answer (no cloudflared,
-#      or this host has no network)
-#   3  no tunnel works from this host: podnet failed as a service that is down
-#      makes it fail, and cloudflared failed too. The last line starts with
-#      NOT JUDGED. A box on the way of the host can give the same refusal, so
-#      the line does not say that the service is down for everybody.
+#   2  the failure stays: the control gave no answer. There is no cloudflared,
+#      or it did not start, or it registered no tunnel (a refusal of the
+#      service too: a box on the way of the host can give it).
+#   3  no name of a quick tunnel works: podnet registered its tunnel, and no
+#      resolver knows its name; cloudflared registered one too, and its name
+#      does not answer either. The last line starts with NOT JUDGED.
 #   4  the failure stays: it is another one, and the control did not run
 #
 # No input and no variable makes a failure pass. The environment:
@@ -29,18 +29,18 @@ limit=${QUICK_CONTROL_LIMIT:-180}
 state=${QUICK_CONTROL_STATE:-}
 here=$(cd "$(dirname "$0")" && pwd)
 
-# The failures of a service that is down: it refuses the tunnel, or it gives
-# a tunnel whose name no resolver knows.
-down='quick-tunnel service returned HTTP (403|5[0-9][0-9])|this host cannot resolve the name yet|"unverified":"resolution"|the name does not resolve after'
+# The one failure of podnet that the control looks at: the tunnel is
+# registered, and no resolver knows its name.
+down='this host cannot resolve the name yet|"unverified":"resolution"|the name does not resolve after'
 if ! grep -Eq "$down" "$log" || grep -Eq "panicked at|SIGSEGV|core dumped" "$log"; then
-    echo "control: podnet failed in another way than a service that is down makes it fail"
+    echo "control: the failure of podnet is not a name that no resolver knows"
     exit 4
 fi
 
 if [ -n "$state" ] && [ -s "$state" ]; then
     read -r at why < "$state"
     if [ $(($(date +%s) - at)) -lt 600 ]; then
-        echo "NOT JUDGED: the quick-tunnel service gives this host no working tunnel: $why"
+        echo "NOT JUDGED: the names of quick tunnels do not work: $why"
         exit 3
     fi
 fi
@@ -79,21 +79,17 @@ while [ $(($(date +%s) - start)) -lt "$limit" ]; do
     sleep 1
 done
 
-# cloudflared failed. That says nothing on a host with no network, or when it
-# did not ask the service.
-if [ "$(curl -sS -o /dev/null --max-time 10 -w '%{http_code}' https://www.cloudflare.com/cdn-cgi/trace 2> /dev/null)" != 200 ]; then
-    echo "control: this host does not reach Cloudflare at all"
+# Only a tunnel of cloudflared that is registered says something here.
+if [ -z "$url" ] || ! grep -q 'Registered tunnel connection' "$dir/log"; then
+    echo "control: cloudflared registered no tunnel: $(tail -n 1 "$dir/log" | sed -E 's/[a-z0-9-]+\.trycloudflare\.com/<host>/g' | cut -c1-200)"
     exit 2
 fi
-if ! grep -q 'Requesting new quick Tunnel' "$dir/log"; then
-    echo "control: cloudflared did not ask for a quick tunnel: $(tail -n 1 "$dir/log" | cut -c1-200)"
+# The look at the name must work for a page that is up.
+if [ "$(curl -sS -o /dev/null --max-time 10 --doh-url https://1.1.1.1/dns-query -w '%{http_code}' https://www.cloudflare.com/cdn-cgi/trace 2> /dev/null)" != 200 ]; then
+    echo "control: this host does not reach a page that is up"
     exit 2
 fi
-if [ -n "$url" ]; then
-    why="cloudflared got a tunnel too, and its URL did not answer in $limit s"
-else
-    why="cloudflared got no tunnel either: $(grep -v 'Requesting new quick Tunnel' "$dir/log" | tail -n 1 | sed -E 's/[a-z0-9-]+\.trycloudflare\.com/<host>/g' | cut -c1-160)"
-fi
+why="cloudflared registered a tunnel too, and its name did not answer in $limit s"
 [ -z "$state" ] || echo "$(date +%s) $why" > "$state"
-echo "NOT JUDGED: the quick-tunnel service gives this host no working tunnel: $why"
+echo "NOT JUDGED: the names of quick tunnels do not work: $why"
 exit 3

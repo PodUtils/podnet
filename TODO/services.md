@@ -13150,7 +13150,8 @@ The service of Cloudflare gave quick tunnels whose names no resolver knew. The r
 
 ## Approach
 
-1. A control: `cloudflared` asks for a quick tunnel in the same minutes. Only when it fails too, the row or the step is NOT JUDGED.
+1. A control: `cloudflared` asks for a quick tunnel in the same minutes. Only when its name
+   does not answer either, the row or the step is NOT JUDGED.
 
 ## Prove
 
@@ -13164,8 +13165,8 @@ cargo test --test live_scripts
 
 - `scripts/quick-tunnel-control.sh`, for `scripts/lab-lane.sh`, `scripts/live-step.sh` and `scripts/doc-commands.py`. The summary of the
   gate and the notes of the release name a row that is not judged. The steps of the test box have no control.
-- Tests: `a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too` (nine cases: two are not judged, seven
-  stay a failure) and `the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down`.
+- Tests: `a_failed_quick_tunnel_is_not_judged_only_when_the_client_of_cloudflare_fails_too` (eleven cases: one is not
+  judged, ten stay a failure) and `the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down`.
 
 # T-1051: derp connect: a node that is stopped gives exit 124, and the line does not say what to do
 
