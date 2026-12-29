@@ -1261,37 +1261,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
-name = "defmt"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1"
-dependencies = [
- "bitflags 1.3.2",
- "defmt-macros",
-]
-
-[[package]]
-name = "defmt-macros"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "840bb056bd99c495c9188198a258ab787c79f306d864db3e6e8451442d6d8366"
-dependencies = [
- "defmt-parser",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "defmt-parser"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
-dependencies = [
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "delegate"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2180,9 +2149,9 @@ dependencies = [
 
 [[package]]
 name = "heapless"
-version = "0.9.3"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25ba4bd83f9415b58b4ed8dc5714c76e626a105be4646c02630ad730ad3b5aa4"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
 dependencies = [
  "hash32",
  "stable_deref_trait",
@@ -3854,8 +3823,8 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pod-acme"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "p256 0.14.0",
@@ -3875,16 +3844,16 @@ dependencies = [
 
 [[package]]
 name = "pod-beneath"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "linux-raw-sys",
 ]
 
 [[package]]
 name = "pod-cloudflare"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -3917,8 +3886,8 @@ dependencies = [
 
 [[package]]
 name = "pod-core"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "libc",
  "rand 0.10.3",
@@ -3928,8 +3897,8 @@ dependencies = [
 
 [[package]]
 name = "pod-cover"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -3944,8 +3913,8 @@ dependencies = [
 
 [[package]]
 name = "pod-derp"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "crypto_box",
  "pod-core",
@@ -3962,8 +3931,8 @@ dependencies = [
 
 [[package]]
 name = "pod-devtunnel"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "pod-core",
  "pod-proxy",
@@ -3980,8 +3949,8 @@ dependencies = [
 
 [[package]]
 name = "pod-dns"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -4002,8 +3971,8 @@ dependencies = [
 
 [[package]]
 name = "pod-e2e"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "aes-gcm 0.11.1",
  "chacha20poly1305",
@@ -4021,8 +3990,8 @@ dependencies = [
 
 [[package]]
 name = "pod-egress"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "aes-gcm 0.11.1",
  "base64",
@@ -4052,8 +4021,8 @@ dependencies = [
 
 [[package]]
 name = "pod-extract"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "flate2",
@@ -4068,7 +4037,7 @@ dependencies = [
 [[package]]
 name = "pod-h2"
 version = "0.4.20"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -4085,8 +4054,8 @@ dependencies = [
 
 [[package]]
 name = "pod-harness"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "crc32fast",
  "md5",
@@ -4097,8 +4066,8 @@ dependencies = [
 
 [[package]]
 name = "pod-hold"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "libc",
  "pod-core",
@@ -4109,8 +4078,8 @@ dependencies = [
 
 [[package]]
 name = "pod-hostprobe"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "linux-raw-sys",
  "pod-beneath",
@@ -4120,8 +4089,8 @@ dependencies = [
 
 [[package]]
 name = "pod-identity"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -4135,8 +4104,8 @@ dependencies = [
 
 [[package]]
 name = "pod-link"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -4160,8 +4129,8 @@ dependencies = [
 
 [[package]]
 name = "pod-manual"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "clap",
  "libc",
@@ -4171,8 +4140,8 @@ dependencies = [
 
 [[package]]
 name = "pod-natprobe"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "pod-core",
  "pod-services",
@@ -4185,20 +4154,20 @@ dependencies = [
 
 [[package]]
 name = "pod-netstack"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "atomic-waker",
  "pod-core",
- "smoltcp",
+ "pod-smoltcp",
  "tokio",
  "tracing",
 ]
 
 [[package]]
 name = "pod-offline"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "libc",
  "pod-core",
@@ -4208,8 +4177,8 @@ dependencies = [
 
 [[package]]
 name = "pod-proxy"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "libc",
@@ -4225,8 +4194,8 @@ dependencies = [
 
 [[package]]
 name = "pod-quic"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "atomic-waker",
  "hmac 0.13.0",
@@ -4241,8 +4210,8 @@ dependencies = [
 
 [[package]]
 name = "pod-relay"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -4272,10 +4241,11 @@ dependencies = [
 
 [[package]]
 name = "pod-relay-core"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
+ "ed25519-dalek",
  "hmac 0.13.0",
  "pod-identity",
  "serde",
@@ -4286,8 +4256,8 @@ dependencies = [
 
 [[package]]
 name = "pod-release"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bzip2",
@@ -4309,8 +4279,8 @@ dependencies = [
 
 [[package]]
 name = "pod-services"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "pod-core",
  "pod-relay-core",
@@ -4319,8 +4289,8 @@ dependencies = [
 
 [[package]]
 name = "pod-session"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "hkdf 0.13.0",
  "hmac 0.13.0",
@@ -4329,14 +4299,15 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tracing",
  "x25519-dalek",
  "zeroize",
 ]
 
 [[package]]
 name = "pod-shape"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",
@@ -4344,17 +4315,29 @@ dependencies = [
 
 [[package]]
 name = "pod-sidecar"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "libc",
  "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
+name = "pod-smoltcp"
+version = "0.14.0"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
+dependencies = [
+ "bitflags 1.3.2",
+ "byteorder",
+ "cfg-if",
+ "heapless",
+ "managed",
+]
+
+[[package]]
 name = "pod-testkit"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "bytes",
  "http",
@@ -4369,8 +4352,8 @@ dependencies = [
 
 [[package]]
 name = "pod-tls"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -4400,13 +4383,13 @@ dependencies = [
 
 [[package]]
 name = "pod-todo"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 
 [[package]]
 name = "pod-tor"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "arti-client",
  "async-trait",
@@ -4432,8 +4415,8 @@ dependencies = [
 
 [[package]]
 name = "pod-turn"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "crc32fast",
  "hmac 0.13.0",
@@ -4448,8 +4431,8 @@ dependencies = [
 
 [[package]]
 name = "pod-unit"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "pod-core",
@@ -4458,8 +4441,8 @@ dependencies = [
 
 [[package]]
 name = "pod-warp"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -4487,8 +4470,8 @@ dependencies = [
 
 [[package]]
 name = "pod-wg"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "curve25519-dalek 5.1.0",
  "pod-core",
@@ -4499,8 +4482,8 @@ dependencies = [
 
 [[package]]
 name = "pod-wormhole"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "bytes",
  "crypto_secretbox",
@@ -4521,8 +4504,8 @@ dependencies = [
 
 [[package]]
 name = "pod-ws"
-version = "0.97.0"
-source = "git+https://github.com/PodUtils/podcrates?tag=v0.97.0#ca4ad46b34a48b6c4e156307a1ca1b0bc50229c8"
+version = "0.98.1"
+source = "git+https://github.com/PodUtils/podcrates?tag=v0.98.1#94f32ef08f0b7fb0f5fdee3db9ee3ac4016c5690"
 dependencies = [
  "base64",
  "bytes",
@@ -4535,6 +4518,7 @@ dependencies = [
  "pod-tls",
  "rustls",
  "rustls-pki-types",
+ "serde_json",
  "socket2",
  "tokio",
  "tokio-rustls",
@@ -4616,7 +4600,6 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.11.3",
  "signal-hook-registry",
- "smoltcp",
  "snap",
  "ssh-key",
  "tempfile",
@@ -4754,7 +4737,6 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
- "smoltcp",
  "tempfile",
  "tokio",
  "tracing",
@@ -5958,20 +5940,6 @@ name = "smallvec"
 version = "1.16.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
-
-[[package]]
-name = "smoltcp"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f"
-dependencies = [
- "bitflags 1.3.2",
- "byteorder",
- "cfg-if",
- "defmt",
- "heapless",
- "managed",
-]
 
 [[package]]
 name = "snap"
