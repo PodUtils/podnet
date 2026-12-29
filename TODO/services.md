@@ -11774,3 +11774,686 @@ waits, and one for the number of sessions.
 ```sh
 cargo test --test relay_reverse
 ```
+
+# T-1020: relay node: after many sessions at one time, the node closes each new session and says that it is ready
+
+**Source:** a letter of the team that runs the leased hosts, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A `relay node --resume --detach` can get stuck after many sessions start at the same moment. Then each `relay connect`
+opens a resumable session and the node closes it at once. The node makes no connection to its local target. The process
+runs on, `podnet ps` says ready, and the log at the normal level says nothing. `relay node --replace` repairs it.
+
+Needed: a session that ends frees its place. A refused session gives a reason and an exit code, not a silent close. The
+node says ready only when it can open a session.
+
+## Premise
+
+- Measured with `v0.4.0-beta.30`: 16 sessions at one time gave a stuck node. 8 at one time: 3 of 8 failed. 10 at one time:
+  8 of 10 failed. Up to 6: no failure. In use, 2 of 32 nodes got stuck.
+- The other nodes of the same host went on. The local target answered.
+- Not known: whether the number of open sessions or of starts in a short time is the cause, and whether the node frees
+  itself after some hours.
+- Not read in the code. T-1019 is about places that stay taken: a relation is assumed only.
+
+## Approach
+
+1. Reproduce it with many sessions that start at one time against a stand-in of the relay.
+2. Find what stays taken. Free it at each end of a session, also an end during the start.
+3. Say a refusal in the log, and give the caller the cause and an exit code.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
+
+# T-1021: podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds
+
+**Source:** a reading of the code after T-1011, for the list of the team of #1075, 2026-12-29, point 2.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A client or a target of a door that resets its connection gives the other side a clean end. The other side can take a part
+for the whole. The copy also drops the bytes that it holds, up to 64 KiB.
+
+Needed: pass the reset on. Deliver each byte that arrived before the reset.
+
+## Premise
+
+- Read: `splice` in `crates/podnet-netns/src/door.rs` gives the client `OnError::Finish`, and the copy stops at the first
+  error. Its buffer is `RELAY_BUFFER`.
+- Read: the paths of a guest have the repair of T-1011 (`Cutoff`, `OnError::Reset`, `Far::finishes`, in
+  `crates/podnet-netns/src/flows.rs`). The doors do not.
+- Not measured: no test of a reset at a door ran.
+
+## Approach
+
+1. Write a test: each side of a door resets, with bytes in the copy. Count the bytes and read the kind of the end.
+2. Give the doors the same end rule as the guest paths.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns --lib door
+```
+
+# T-1022: podnet route: an explicit rule opens a private net, and a rule that can never count is named
+
+**Source:** the list of the team of #1075, 2026-12-29, point 12.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+An explicit `cidr:NET=out` rule for a private net is accepted and has no effect. The only way to open one net is
+`default_blocks: false`, which opens each private net, also that of the host, and lifts the check of names.
+
+Needed: a key (`open_nets` or `rule_opens`) that opens exactly this net through a named way, with all other nets closed.
+One line at the load and in `--status` for each rule that can never count.
+
+## Premise
+
+- Measured by the team on the candidate of `v0.4.0-beta.30`: the status shows the rule and no error, and the router refuses
+  the net.
+- Read by the team: in `v0.4.0-beta.30`, `--check --to` prints `reject` with the layer `policy`.
+- Assumed by the team: the load of the file and `--status` say nothing.
+
+## Approach
+
+1. Add the key. It opens its net only. The loopback, link-local and metadata nets stay closed.
+2. At the load, find each rule that a fixed deny hides, and name its line and the deny.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::policy
+```
+
+# T-1023: podnet route: a `dial_timeout` key for a guest and a network
+
+**Source:** the list of the team of #1075, 2026-12-29, point 15.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A proxy that takes the connection and stays silent costs 30 s for each dial. No key changes the limit. A program that asks
+10 dead hosts one after the other waits 5 minutes.
+
+Needed: `dial_timeout: 8s` for a guest and for a network. 30 s stays the default.
+
+## Premise
+
+- Measured by the team: 30.0 s. A proxy that refuses is said after 1 ms.
+- Read: `DIAL_TIMEOUT` in `src/router/guest.rs` is a constant.
+- The team has a promise of this for `v0.4.0-beta.31`, of 2026-12-25.
+
+## Approach
+
+1. Add the key to the file and to `--add-guest`. The dial of a flow takes it.
+2. Measure with a silent stand-in of a proxy.
+
+## Prove
+
+```sh
+cargo test --test router_config
+```
+
+# T-1024: podnet route: a half-closed connection of a guest can wait for ever
+
+**Source:** the list of the team of #1075, 2026-12-29, point 4.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A package manager in a guest stood for 11 minutes on connections in CLOSE-WAIT to fake addresses. The far end had closed,
+and the program saw no end. A program with no time limit of its own can wait for ever.
+
+Needed: a test for this state (the far end closed, the program of the guest still waits), and the half-closed flows with
+their age in `--status`.
+
+## Premise
+
+- Measured one time by another team, 2026-12-27. The version of that guest was not written down (assumed
+  `v0.4.0-beta.29`).
+- Assumed: that podnet is the cause. Not reproduced.
+
+## Approach
+
+1. Write the test: the far side sends and closes, the guest reads late or not at all, and the FIN must reach the guest.
+2. Add the count of the half-closed flows and the oldest age to `--status`.
+3. A fault that the test finds gets its repair here.
+
+## Prove
+
+```sh
+cargo test --lib router::guest
+```
+
+# T-1025: podnet route: change the settings of a connected guest
+
+**Source:** the list of the team of #1075, 2026-12-29, point 8.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** L
+**Status:** open
+
+## Problem
+
+No call changes `tailscale`, `via`, `optional` or `publish` of a guest that runs. A guest that joins or leaves a tailnet
+needs a new router: 2 to 4 s with no network, and each connection ends.
+
+Needed: `--set-guest NAME KEY=VALUE`, or a `--reload` that changes only what differs. Exit 0 when the change is in force,
+64 with the key when it cannot be done live. Open flows stay.
+
+## Premise
+
+- Read by the team in `docs/router.md`: the control socket adds and removes guests and networks, and rotates. A reload reads
+  the rules file only.
+- The time with no network is from the team (about 2 to 4 s).
+
+## Approach
+
+1. List the keys that can change live. Apply them to new flows.
+2. Refuse each other key by its name.
+
+## Prove
+
+```sh
+cargo test --test router_control
+```
+
+# T-1026: relay: when one end of a session is killed, the other end learns nothing
+
+**Source:** the list of the team of #1075, 2026-12-29, point 9.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+After `kill -9` of one end of a relay session, the other end hears nothing.
+
+Needed: the other end learns "the other end is gone" within 2 s, with an exit code of its own. An option
+`--resume-wait SECONDS` sets how long a lost session is kept.
+
+## Premise
+
+- Measured by the team with `v0.4.0-beta.30`: more than 8 s with no word, in both directions.
+- T-1019 and #1079 cover the place that a killed session keeps, not the silence at the other end.
+
+## Approach
+
+1. Find what the relay sends when a socket of one end closes, and what the session layer does with it.
+2. Say the loss to the other end. Keep the resume for a lost link.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
+
+# T-1027: podnet route: a check that the router still passes traffic (`--alive`)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 10.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A router that lives but passes nothing has no test. `--status` answers from the control socket and says nothing about the
+guest wire or a published port.
+
+Needed: `route --control PATH --alive [--guest NAME]`. It answers within 2 s with 0, or with 69 and the part that hangs
+(wire, DNS, published port, network).
+
+## Premise
+
+- Read by the team: a supervisor sees only a router whose process ended.
+- Assumed: that such a hang occurs. Never seen.
+
+## Approach
+
+1. Probe each part from inside the router, each with a limit.
+2. Print the first part that does not answer.
+
+## Prove
+
+```sh
+cargo test --test router_control
+```
+
+# T-1028: podnet route: a guest does not reach the addresses of its own host (`block_host`)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 11.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The default blocks are fixed ranges. A service of the host at a public address of the host is open to the guest.
+
+Needed: `block_host: true` as the default of a guest. It closes each address of the host, also an address that comes after
+the start. `--status` names them.
+
+## Premise
+
+- Read by the team: the default blocks are fixed ranges.
+- The team writes one `reject` rule for each address at the start. A later address stays open.
+- T-1022 is the opposite case: one net to open.
+
+## Approach
+
+1. Read the addresses of the network namespace of the router, and follow each change (netlink).
+2. Deny them in the policy of each guest, unless the key is `false`.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::policy
+```
+
+# T-1029: podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN
+
+**Source:** the list of the team of #1075, 2026-12-29, point 12.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With `dns: fake`, each name gets an address. A name that does not exist looks like a refused connection.
+
+Needed: after a dial that fails with "no such name", answer NXDOMAIN for that name for a short time (the team asks for
+60 s).
+
+## Premise
+
+- Measured by the team on a build of 2026-12-25, and read in `v0.4.0-beta.30`.
+
+## Approach
+
+1. Keep the name with its end time when the way out says that it does not exist.
+2. Answer NXDOMAIN until then.
+
+## Prove
+
+```sh
+cargo test --lib router::guest::names
+```
+
+# T-1030: relay: one command that copies files and folders between two hosts, with several streams and a resume
+
+**Source:** the list of the team of #1075, 2026-12-29, point 13.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Two teams built the same copy tool beside each other (one of them: about 1,700 lines). `podnet send` packs a zip, refuses
+an entry of 4 GiB or more, and has no option for streams.
+
+Needed: `podnet relay copy A B`, or `podnet send --streams 16 --resume`. Files and folders of any size. Not interactive:
+the pair and the token on stdin. Progress as JSON. Exit 75 means "try again, the part is kept".
+
+To beat: 3 GB in 73 to 75 s (about 41 MB/s) with start and end, and 40 of 40 copies right after 5 hard kills.
+
+## Premise
+
+- Measured by the teams: the numbers above, and 23 to 42.7 MB/s with their own tools.
+- Read by the team: `docs/transfer.md` gives no option for several streams.
+- A copy also needs an end mark, because a full node gives an empty answer (T-1019).
+
+## Approach
+
+1. Decide the form of the command. Record it in `docs/decisions.md`.
+2. Cut into parts with a checksum, over several sessions and pairs. Keep the parts for a resume.
+
+## Prove
+
+```sh
+cargo test --test transfer_relay
+```
+
+# T-1031: relay: one stream with `--resume` reaches 15 MB/s
+
+**Source:** the list of the team of #1075, 2026-12-29, point 14.
+**Category:** measurement
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+One stream over `relay --resume` is slow, and a plain `scp` uses one stream.
+
+Needed: 15 MB/s with one stream over the public relay, or more.
+
+## Premise
+
+- Measured by the team: 2.7 to 10.1 MB/s with one stream. The same pairs of hosts give 35 to 52 MB/s with 16 streams.
+- Named to the team: a window of 768 KiB. podcrates measured 37 to 38 MB/s with its T-4526 in a lab.
+
+## Approach
+
+1. Take the window of podcrates T-4526.
+2. Measure one stream over two hosts, before and after.
+
+## Prove
+
+```sh
+cargo test --test transfer_relay
+```
+
+# T-1032: relay: an asset below 8 MB with the four relay commands
+
+**Source:** the list of the team of #1075, 2026-12-29, point 16.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A host that only joins a group downloads the whole program of 55 MB. It costs 6 to 15 s of the first copy.
+
+Needed: an asset with `relay pair`, `node`, `connect` and `stop` below 8 MB, for x86_64 and aarch64.
+
+## Premise
+
+- Measured by the team: 55.4 MB, and 6 to 9 s to join with the download against 2 to 5 s without.
+- A sibling program of the team has 2.6 MB.
+
+## Approach
+
+1. Find which features give the size. Build a relay-only set.
+2. Add the asset to the release set with a size limit.
+
+## Prove
+
+```sh
+cargo test --test ci
+```
+
+# T-1033: relay: a login between two hosts below 1 s, and a pair near the node
+
+**Source:** the list of the team of #1075, 2026-12-29, points 17 and 18.
+**Category:** measurement
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A login between two hosts takes 1.40 s. A pair that the far host makes is three to four times slower than a pair that
+the source host makes, and podnet does not say so.
+
+Needed: a login below 1 s, and a table of its parts (relay, node, layer, SSH). `relay pair --location HINT`, and a
+warning when the pair is far from the node.
+
+## Premise
+
+- Measured by the team: 1.40 s (n=10). A pair from the far host: 4.76 s and 1.5 MB/s, against 1.40 s and 6.6 MB/s.
+- The team has a promise of the parts of the time, of 2026-12-25.
+- Read by the team in the relay manual: podnet has no such option. The relay offers a location hint. Not tried.
+
+## Approach
+
+1. Measure the parts of one login and give the table.
+2. Pass the hint of the relay through `relay pair`. Warn from the node when the pair is far.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
+
+# T-1034: relay: the state of a pair for programs (`relay status NAME --json`)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 19.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program asks the HTTP address of the relay by hand to learn who holds the places of a pair.
+
+Needed: `podnet relay status NAME --json` with the places, the limit, and the age and the last byte of each session. For
+the node and for the holder of the connect token.
+
+## Premise
+
+- The team reads one status address of the relay. The fields that the relay gives are not checked here.
+
+## Approach
+
+1. Print what the relay gives, and add the numbers of the node.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
+
+# T-1035: relay: seal a session with one secret from a file (`--seal-secret-file`)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 20.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`--seal` needs key files on both sides before the start. For one short copy the team makes certificates with `openssl`.
+
+Needed: `--seal-secret-file FILE` on both sides, also from a file descriptor: one secret for one pair.
+
+## Premise
+
+- Read by the team: `--seal` needs `--allow` at the node and `--peer` or `--allow` at the caller.
+
+## Approach
+
+1. Derive the keys of the seal layer from the secret. Do not put the secret in an argument or in a log.
+
+## Prove
+
+```sh
+cargo test --test relay_reverse
+```
+
+# T-1036: relay node: options for a program that owns the node (end with the parent, ready file, log limit)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 21.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that starts a node writes about 90 lines for four things.
+
+Needed for `relay node`: `--exit-with-parent`, `--exit-on-eof FD`, `--ready-file PATH` (as `route` has it, removed at the
+end, written again when the pair or the relay changes), and `--log-max SIZE` (also for `route`).
+
+## Premise
+
+- Read by the team: `relay node` prints one JSON line on stdout and has none of the four. The log only grows.
+
+## Approach
+
+1. Take the ready file of `route`. Add the two exit options and the log limit.
+
+## Prove
+
+```sh
+cargo test --test relay_node_json
+```
+
+# T-1037: podnet route: an optional WARP network that opens at the first flow (`start: on-demand`)
+
+**Source:** the list of the team of #1075, 2026-12-29, point 22.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+An `optional:` network is tried at the start, and each try can register a device, also when nobody uses it.
+
+Needed: `start: on-demand`. No session and no registration before the first flow. It ends after a time with no flow. The
+first flow takes the fallback, or waits 1 s at most.
+
+## Premise
+
+- Read by the team.
+- Measured by the team: WARP is ready 0.63 to 1.01 s after a start.
+
+## Approach
+
+1. Keep the network closed until the policy sends a flow to it.
+
+## Prove
+
+```sh
+cargo test --lib router::optional
+```
+
+# T-1038: podnet route: `--config` takes JSON
+
+**Source:** the list of the team of #1075, 2026-12-29, point 24.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The config file is YAML in block form, with no flow collections. A program must carry a YAML writer.
+
+Needed: `--config` reads JSON when the first character is `{`.
+
+## Premise
+
+- Read by the team in `docs/router.md`. `--add-guest` takes a JSON object.
+
+## Approach
+
+1. Parse JSON into the same structure, with the same checks and key names.
+
+## Prove
+
+```sh
+cargo test --test router_config
+```
+
+# T-1039: podnet route: the private net of a platform as an optional network, with several connections for one flow
+
+**Source:** the list of the team of #1075, 2026-12-29, point 25.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P3
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A platform gives a CONNECT proxy that reaches only the addresses of its private net. The team reaches it with a dial
+program of its own, so in a guest only names work.
+
+Needed: this proxy as an `optional:` network for that net, and several connections for one flow.
+
+## Premise
+
+- Measured by the team: 2.0 to 3.5 MB/s with one stream at 256 ms. To beat: 3.5 MB/s.
+- The first half needs T-1022. The part with several connections had no answer.
+
+## Approach
+
+1. After T-1022, write the config for it and test it with a stand-in of a proxy.
+2. Judge the several connections: both ends of the flow must join them. Record the answer in `docs/decisions.md`.
+
+## Prove
+
+```sh
+cargo test --test policy_networks
+```
+
+# T-1040: docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have
+
+**Source:** the list of the team of #1075, 2026-12-29, point 27.
+**Category:** docs
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`docs/relay.md` says 64 MiB and 12 h for each session of the public relay. Two teams cut their copies into small parts
+for this limit.
+
+## Premise
+
+- Read by the team: the relay publishes no byte cap since 2026-12-25. Not checked here.
+- Read: `docs/relay.md` has the sentence in the part of `relay connect`.
+
+## Approach
+
+1. Read the limits that the relay publishes now. Write them with their date, also where T-087 and the cap of a budget
+   depend on the number.
+
+## Prove
+
+```sh
+cargo test --test docs
+```

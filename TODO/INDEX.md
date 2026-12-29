@@ -1021,3 +1021,24 @@ M8 Overlays, M9 Later.
 | [T-1017](services.md) | P1 | M | M6 | defect | open | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
 | [T-1018](services.md) | P2 | S | M6 | defect | open | podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078) |
 | [T-1019](services.md) | P1 | M | M5 | defect | open | relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079) |
+| [T-1020](services.md) | P1 | M | M5 | defect | open | relay node: after many sessions at one time, the node closes each new session and says that it is ready |
+| [T-1021](services.md) | P2 | M | M6 | defect | open | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
+| [T-1022](services.md) | P2 | M | M6 | defect | open | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
+| [T-1023](services.md) | P2 | S | M6 | feature | open | podnet route: a `dial_timeout` key for a guest and a network |
+| [T-1024](services.md) | P2 | M | M6 | defect | open | podnet route: a half-closed connection of a guest can wait for ever |
+| [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
+| [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |
+| [T-1027](services.md) | P3 | M | M6 | feature | open | podnet route: a check that the router still passes traffic (`--alive`) |
+| [T-1028](services.md) | P2 | M | M6 | feature | open | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
+| [T-1029](services.md) | P3 | S | M6 | feature | open | podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN |
+| [T-1030](services.md) | P3 | L | M5 | feature | open | relay: one command that copies files and folders between two hosts, with several streams and a resume |
+| [T-1031](services.md) | P3 | M | M5 | measurement | open | relay: one stream with `--resume` reaches 15 MB/s |
+| [T-1032](services.md) | P3 | M | M5 | feature | open | relay: an asset below 8 MB with the four relay commands |
+| [T-1033](services.md) | P3 | M | M5 | measurement | open | relay: a login between two hosts below 1 s, and a pair near the node |
+| [T-1034](services.md) | P3 | S | M5 | feature | open | relay: the state of a pair for programs (`relay status NAME --json`) |
+| [T-1035](services.md) | P3 | M | M5 | feature | open | relay: seal a session with one secret from a file (`--seal-secret-file`) |
+| [T-1036](services.md) | P3 | M | M5 | feature | open | relay node: options for a program that owns the node (end with the parent, ready file, log limit) |
+| [T-1037](services.md) | P3 | M | M6 | feature | open | podnet route: an optional WARP network that opens at the first flow (`start: on-demand`) |
+| [T-1038](services.md) | P3 | S | M6 | feature | open | podnet route: `--config` takes JSON |
+| [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
+| [T-1040](services.md) | P3 | S | M5 | docs | open | docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have |
