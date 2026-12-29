@@ -567,3 +567,44 @@ async fn the_reset_of_a_lost_peer_keeps_no_place() {
     let free = tokio::time::timeout(Duration::from_secs(5), places.acquire()).await;
     assert!(free.is_ok(), "the place");
 }
+
+/// The same for a client on TCP that has not read anything: the bytes wait in the
+/// kernel of the door.
+#[tokio::test]
+async fn an_answer_in_the_kernel_is_whole_when_the_client_sends_more() {
+    pod_testkit::need_loopback!();
+    const BYTES: usize = 1_000_000;
+    let (door, mut client, mut far) = through(|door| door).await;
+    far.write_all(&vec![1; BYTES]).await.unwrap();
+    drop(far);
+    for _ in 0..5 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        client.write_all(b"more").await.unwrap();
+    }
+    assert_eq!(drain(&mut client).await, (BYTES, None));
+    let ends = tokio::time::timeout(LOOK_HALF, async {
+        while !door.flows.is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(ends.await.is_ok(), "the place");
+}
+
+/// A half-closed flow goes for a new client, and its slow target has not read the
+/// upload: it gets each byte and a clean end, also when it sends something.
+#[tokio::test]
+async fn a_cut_flow_keeps_its_last_bytes() {
+    pod_testkit::need_loopback!();
+    const BYTES: usize = 1_000_000;
+    let (door, mut client, mut far) = through(|door| door).await;
+    client.write_all(&vec![1; BYTES]).await.unwrap();
+    client.shutdown().await.unwrap();
+    let pause = Duration::from_millis(300);
+    tokio::time::sleep(pause).await;
+    let key = door.flows.keys()[0];
+    assert!(door.flows.get(&key).unwrap().end());
+    tokio::time::sleep(pause).await;
+    far.write_all(b"progress").await.unwrap();
+    tokio::time::sleep(pause).await;
+    assert_eq!(drain(&mut far).await, (BYTES, None));
+}

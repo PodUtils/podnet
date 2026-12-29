@@ -328,7 +328,7 @@ guests:
     published port gets each byte in the same way.
   * A guest that resets a flow (a program that crashed, or that closed with unread input), and a guest that is gone, did
     not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
-    a clean end: a client of a published port, and a target through `direct`, or through `process` with no proxy. A
+    a clean end (when the wire of the guest closes, a slow side can lose the last bytes before the reset): a client of a published port, and a target through `direct`, or through `process` with no proxy. A
     proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
     checksum there. In the other direction, a guest gets a reset when its target or its client resets, and can lose the
     last bytes before it.

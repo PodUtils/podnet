@@ -61,6 +61,9 @@ fn ended(
 ) -> Poll<io::Result<()>> {
     match polled {
         Poll::Ready(Ok(())) if empty => Poll::Ready(failed.take().map_or(Ok(()), |k| Err(k.into()))),
+        Poll::Ready(Err(e)) if !cuts(&e) && failed.is_some() => {
+            Poll::Ready(Err(failed.take().map_or(e, Into::into)))
+        }
         polled => polled,
     }
 }
@@ -209,6 +212,18 @@ impl<S> Far<S> {
         self.entry.handed.load(Ordering::SeqCst)
     }
 
+    /// A fatal error of the write side: the client still gets the bytes that came.
+    fn refuses(&mut self, e: &io::Error) -> bool {
+        let refuses = self.finishes && fatal(e);
+        if refuses {
+            if !self.over {
+                self.failed = self.failed.or(end_of(e));
+            }
+            self.entry.forget();
+        }
+        refuses
+    }
+
     pub fn into_inner(self) -> S {
         self.inner
     }
@@ -271,11 +286,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
         if let Poll::Ready(Err(e)) = &polled {
             // It takes no more bytes. Those that it sent are still there, here or
             // in the copy: the client gets them, and then the flow ends.
-            if this.finishes && fatal(e) {
-                match this.over {
-                    true => this.entry.forget(),
-                    false => this.failed = this.failed.or(end_of(e)),
-                }
+            if this.refuses(e) {
                 return Poll::Ready(Ok(data.len()));
             }
             this.over |= fatal(e);
@@ -284,7 +295,11 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+        let this = self.get_mut();
+        match Pin::new(&mut this.inner).poll_flush(cx) {
+            Poll::Ready(Err(e)) if this.refuses(&e) => Poll::Ready(Ok(())),
+            polled => polled,
+        }
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -293,10 +308,12 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
             true => Pin::new(&mut this.inner).poll_flush(cx),
             false => Pin::new(&mut this.inner).poll_shutdown(cx),
         };
-        if let Poll::Ready(done) = &polled {
-            this.over |= done.is_err();
-            this.entry.hand_on();
-        }
-        polled
+        let Poll::Ready(done) = polled else {
+            return Poll::Pending;
+        };
+        let refused = done.as_ref().is_err_and(|e| this.refuses(e));
+        this.over |= done.is_err();
+        this.entry.hand_on();
+        Poll::Ready(if refused { Ok(()) } else { done })
     }
 }

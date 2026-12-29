@@ -211,6 +211,12 @@ pub fn is_tcp(fd: RawFd) -> bool {
 /// The next close of `fd` is then a reset. `fd` must be open as long as this future
 /// lives.
 pub async fn reset_after_the_last_byte(fd: RawFd, limit: Duration) {
+    after_the_last_byte(fd, limit).await;
+    reset_at_close(fd);
+}
+
+/// The same wait with no reset.
+pub async fn after_the_last_byte(fd: RawFd, limit: Duration) {
     let sent = async {
         let mut pause = LOOK.0;
         while matches!(unsent(fd), Ok(1..)) && !super::hung_up(fd) {
@@ -219,7 +225,6 @@ pub async fn reset_after_the_last_byte(fd: RawFd, limit: Duration) {
         }
     };
     let _ = tokio::time::timeout(limit, sent).await;
-    reset_at_close(fd);
 }
 
 /// The bytes that the peer of the TCP socket `fd` did not acknowledge.

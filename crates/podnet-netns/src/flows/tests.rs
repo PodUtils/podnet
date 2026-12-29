@@ -251,3 +251,100 @@ async fn a_reset_that_a_write_took_comes_at_the_end_of_the_bytes() {
         }
     }
 }
+
+/// A carrier (TLS) that gives these errors: at a write, a flush, a shutdown, and
+/// at the end of its bytes.
+#[derive(Default)]
+struct Carrier {
+    write: Option<io::ErrorKind>,
+    flush: Option<io::ErrorKind>,
+    shutdown: Option<io::ErrorKind>,
+    end: Option<io::ErrorKind>,
+    bytes: usize,
+}
+
+fn gives<T>(kind: Option<io::ErrorKind>, ok: T) -> Poll<io::Result<T>> {
+    Poll::Ready(kind.map_or(Ok(ok), |kind| Err(kind.into())))
+}
+
+impl AsyncRead for Carrier {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.bytes == 0 {
+            return gives(self.end, ());
+        }
+        let n = buf.remaining().min(self.bytes);
+        buf.put_slice(&vec![1; n]);
+        self.bytes -= n;
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl AsyncWrite for Carrier {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        gives(self.write, data.len())
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        gives(self.flush, ())
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        gives(self.shutdown, ())
+    }
+}
+
+/// An error of each part of a carrier: the slow client gets each byte that came. The
+/// flow is broken when a reset was in it, also when the read of TLS says only that
+/// the session has no end of its own.
+#[tokio::test]
+async fn a_carrier_that_fails_gives_each_byte_first() {
+    use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    let row = |write, flush, shutdown, end| Carrier {
+        write,
+        flush,
+        shutdown,
+        end,
+        bytes: 40_000,
+    };
+    let reset = Some(ConnectionReset);
+    let rows = [
+        // (the case, the carrier, the client ends its side, broken)
+        ("a write", row(reset, None, None, Some(UnexpectedEof)), false, true),
+        ("a flush", row(None, reset, None, Some(UnexpectedEof)), false, true),
+        ("a shutdown", row(None, None, Some(BrokenPipe), None), true, false),
+        ("no reset", row(None, None, None, Some(UnexpectedEof)), false, false),
+    ];
+    for (case, carrier, ends, broken) in rows {
+        let flows = Flows::new("the test");
+        let flow = flows.open(1, 0);
+        let (near, mut client) = tokio::io::duplex(4096);
+        let mut far = flow.far(carrier).finishes();
+        let mut near = flow.watch(near, OnError::Reset);
+        client.write_all(b"more").await.unwrap();
+        if ends {
+            client.shutdown().await.unwrap();
+        }
+        let reads = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let mut got = Vec::new();
+            client.read_to_end(&mut got).await.unwrap();
+            got.len()
+        });
+        let copy = tokio::io::copy_bidirectional(&mut near, &mut far);
+        tokio::select! {
+            _ = tokio::time::timeout(Duration::from_secs(1), copy) => {}
+            () = flow.cut() => {}
+        }
+        assert_eq!(flow.entry.broken(), broken, "{case}");
+        drop(near);
+        assert_eq!(reads.await.unwrap(), 40_000, "{case}");
+    }
+}

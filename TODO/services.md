@@ -11997,6 +11997,10 @@ cargo test -p podnet-netns --lib door
   clean end (`a_broken_flow_gives_its_target_no_clean_end`). An answer was cut when the client sent more after it, also
   before this work (`an_answer_is_whole_when_the_client_sends_more`: 4,096 of 40,000 bytes). A peer that was gone kept a
   place for 15 min (`the_reset_of_a_lost_peer_keeps_no_place`).
+- A second review of these repairs found four more: an error of TLS hid the reset, and a failed flush or shutdown dropped the
+  bytes of the copy (`a_carrier_that_fails_gives_each_byte_first`). A close of the door lost what its kernel held for a
+  client that sent more (`an_answer_in_the_kernel_is_whole_when_the_client_sends_more`: 24,537 of 1,000,000 bytes). A flow
+  that went for a new client lost the end of its upload (`a_cut_flow_keeps_its_last_bytes`: 24,576 of 1,000,000 bytes).
 
 # T-1022: podnet route: an explicit rule opens a private net, and a rule that can never count is named
 

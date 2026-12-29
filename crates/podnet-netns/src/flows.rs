@@ -35,7 +35,7 @@ mod cutoff;
 mod full;
 mod sides;
 
-pub use cutoff::{hold, is_tcp, reset_after_the_last_byte, to_target, Cutoff, Held};
+pub use cutoff::{hold, is_tcp, after_the_last_byte, reset_after_the_last_byte, to_target, Cutoff, Held};
 pub use full::Full;
 pub use sides::{Far, OnError, Watched};
 
@@ -193,6 +193,11 @@ impl Entry {
         if self.given.load(Ordering::SeqCst) {
             self.end();
         }
+    }
+
+    /// True after [`Entry::forget`].
+    pub fn forgot(&self) -> bool {
+        self.forgotten.load(Ordering::SeqCst)
     }
 
     fn give(&self) {

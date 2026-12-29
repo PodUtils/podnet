@@ -107,8 +107,21 @@ impl Door {
         if (broken || cut && !upstream.has_all()) && cutoff.holds() {
             cutoff.reset();
             tail::reset(&self.tails, upstream.into_inner());
-        } else if let Some(upstream) = upstream.still_open().filter(|_| whole) {
+        } else if let Some(upstream) = upstream.still_open().filter(|_| whole || cut) {
             tail::keep(&self.tails, upstream);
+        }
+        // The upstream is gone, and a close now loses the bytes that wait for the
+        // client when it sends something.
+        if let Some(fd) = tcp.filter(|_| flow.entry.forgot() && client.has_all() && !broken) {
+            let mut buf = vec![0u8; 4096];
+            let takes = async {
+                while matches!(client.read(&mut buf).await, Ok(1..)) {}
+                std::future::pending::<()>().await
+            };
+            tokio::select! {
+                () = flows::after_the_last_byte(fd, CLIENT_LIMIT) => {}
+                () = takes => {}
+            }
         }
         // The new client waits for the place.
         let short = cut && !client.has_all();
