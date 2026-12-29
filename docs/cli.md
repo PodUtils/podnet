@@ -54,8 +54,10 @@ directory only, and it never shows a token:
   once, from the first directory that has its file): `deployment`, and
   `minted_by`, the relay that minted the token (`host` or `host:port`; null
   for an entry of an old cache).
-* `pairs`: each pair of `podnet relay pair`: `name`, `relay`. A pair file that
-  podnet cannot read has `error` in place of the time.
+* `pairs`: each pair of `podnet relay pair`: `name`, `relay` and `layered`
+  (whether the pair states the resumable layer; null when it states nothing;
+  [relay.md](relay.md)). A pair file that podnet cannot read has `error` in
+  place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`
   (s, 0 after the expiry), `left` (words) and `state`: `valid`, `expiring`
   (less than 10 minutes left: `pod-relay` mints a new token before that) or

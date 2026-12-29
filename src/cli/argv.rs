@@ -195,6 +195,19 @@ pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
     } else {
         "TUNNEL_TOKEN"
     };
+    if relay_connect {
+        // PODNET_RELAY_CONNECT_TOKEN gives way to --pair-file; the flag of a
+        // token does not.
+        let given = |flag: &str| {
+            argv.iter()
+                .any(|w| w == flag || w.strip_prefix(flag).is_some_and(|v| v.starts_with('=')))
+        };
+        for flag in ["--token", "--token-file"] {
+            if given("--pair-file") && given(flag) {
+                bail!("{flag} and --pair-file: give one of them");
+            }
+        }
+    }
     let mut path = None;
     let mut words = argv.iter().skip(1);
     while let Some(word) = words.next() {
@@ -224,7 +237,7 @@ pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
         return Ok(());
     };
     let token = read_token_file(&path)?;
-    podnet::report::hide(&token);
+    podnet::relay_reverse::hide_token(&token);
     let _ = TOKEN_FILE.set(if path_from_flag {
         "--token-file"
     } else {

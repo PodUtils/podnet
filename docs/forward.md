@@ -157,6 +157,8 @@ dial of `pod-warp`.
   another one.
 * The arguments after `--` go to the command that runs: for example `--detach`, a pair name or a
   `--switch`.
+* `--via relay` follows its pair: the resumable layer or the plain mode. `--resume` or `--plain` after `--` wins
+  over the pair ([relay.md](relay.md)).
 
 ```sh
 podnet expose 3000                                  # the same as podnet tunnel --port 3000

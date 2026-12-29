@@ -304,7 +304,7 @@ fn exit_codes_of_flags_and_configuration() {
             &[],
             64,
         ),
-        // T-087: --seal needs --resume, and its list of keys.
+        // T-087: --seal needs its list of keys, and it runs the layer.
         (&["relay", "node", "--to", "127.0.0.1:1", "--seal"], &[], 64),
         (
             &["relay", "node", "--to", "127.0.0.1:1", "--seal", "--resume"],
@@ -323,6 +323,33 @@ fn exit_codes_of_flags_and_configuration() {
             &[],
             64,
         ),
+        (
+            &["relay", "connect", "x", "--token", "t", "--seal"],
+            &[],
+            64,
+        ),
+        (
+            &[
+                "relay", "connect", "x", "--token", "t", "--plain", "--resume",
+            ],
+            &[],
+            64,
+        ),
+        (
+            &[
+                "relay",
+                "node",
+                "--to",
+                "127.0.0.1:1",
+                "--plain",
+                "--seal",
+                "--allow",
+                "f",
+            ],
+            &[],
+            64,
+        ),
+        (&["relay", "pair", "--replace"], &[], 64),
         (&["update", "--version", ""], &[], 64),
         (&["update", "--version", "v1 x"], &[], 64),
     ] {

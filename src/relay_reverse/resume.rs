@@ -135,7 +135,12 @@ pub async fn run_node_sealed(
         "the sessions of the node are sealed end to end"
     );
     let handler = Arc::new(super::seal::layered_sealed(local_handler(target), seal));
-    run_node_with(follow, pair, handler, &target.to_string()).await
+    let shown = target.to_string();
+    super::run_pairs(follow, pair, |pair| {
+        super::mode::warn_forced(&pair, Some(true));
+        Box::pin(super::node(pair, handler.clone(), &shown, true))
+    })
+    .await
 }
 
 /// Why [`carry`] failed.
@@ -184,7 +189,7 @@ where
         .map_err(CarryError::Start)?;
     match client.found() {
         found @ Found::Plain { .. } => tracing::warn!(
-            "{found}: the session runs in the plain mode, and it ends at the limits of the relay (the node runs with no --resume)"
+            "{found}: the session runs in the plain mode, and it ends at the limits of the relay (the node does not run the layer)"
         ),
         found => tracing::debug!("{found}"),
     }

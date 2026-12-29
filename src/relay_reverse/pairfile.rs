@@ -53,16 +53,45 @@ pub fn remove(dir: &Path, name: &str) -> Result<()> {
     pod_relay::pair::remove(&store(dir), name).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-/// Read the pair file `path`: the checks of a private file. A file that is
-/// missing is 69, a file that is not safe, cannot be read or does not parse
-/// is 78.
-fn read(path: &Path) -> Result<Pair> {
+/// The words of a file of a pair in its errors.
+pub(super) struct Words {
+    /// The command that makes a file that is missing.
+    pub(super) make: &'static str,
+    /// The step for a file that is not private.
+    pub(super) private: &'static str,
+    /// The step for a private file with a bad content.
+    pub(super) again: &'static str,
+}
+
+const PAIR: Words = Words {
+    make: "podnet relay pair",
+    private: "the file holds tokens: chmod 600 it, or make a new pair",
+    again: "remove it and make a new pair (podnet relay pair)",
+};
+
+/// The error of the private file `path` whose content is not usable.
+pub(super) fn bad_content(path: &Path, why: &str, words: &Words) -> anyhow::Error {
+    // `pod-relay` says "it does not parse as a pair" (v0.91.0, T-3057).
+    let why = why
+        .strip_prefix("it ")
+        .unwrap_or("does not parse as a pair");
+    fault(
+        Fault::Config,
+        anyhow::anyhow!("{}: the file {why}; {}", path.display(), words.again),
+    )
+}
+
+/// The text of the private file `path`, for a file of a pair and for the
+/// part of an operator. A file that is missing is 69; a file that is a
+/// symlink, not a regular file, of another user, open to other users or too
+/// large is 78.
+pub(super) fn private_text(path: &Path, words: &Words) -> Result<String> {
     let shown = path.display();
     match std::fs::symlink_metadata(path) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Err(fault(
                 Fault::Unavailable,
-                anyhow::anyhow!("no pair at {shown} (podnet relay pair)"),
+                anyhow::anyhow!("no pair at {shown} ({})", words.make),
             ))
         }
         Err(err) => {
@@ -82,39 +111,46 @@ fn read(path: &Path) -> Result<Pair> {
     // A file that is not private (its mode, its owner, its size) keeps the
     // advice of the mode. A private file whose content is no pair says so,
     // and says to remove it (T-772).
-    let not_private = |why: String| {
-        fault(
-            Fault::Config,
-            anyhow::anyhow!("{why} (the file holds tokens: chmod 600 it, or make a new pair)"),
-        )
-    };
-    // `pod-relay` says "it does not parse as a pair" (v0.91.0, T-3057).
-    let not_a_pair = |why: &str| {
-        let why = why
-            .strip_prefix("it ")
-            .unwrap_or("does not parse as a pair");
-        fault(
-            Fault::Config,
-            anyhow::anyhow!(
-                "{shown}: the file {why}; remove it and make a new pair (podnet relay pair)"
-            ),
-        )
-    };
-    // The store keeps the relay with no scheme; a pair file of a test names
-    // a plain relay as `http://` (pod-relay call C103).
-    let text = pod_relay::cache::read_private(path).map_err(not_private)?;
-    let inner = pod_relay::pair::read_file(path).map_err(|e| match e {
-        pod_relay::pair::PairError::File { why, .. } => not_a_pair(&why),
-        other => not_a_pair(&other.to_string()),
-    })?;
-    let doc: serde_json::Value = serde_json::from_str(&text).map_err(|_| not_a_pair(""))?;
+    pod_relay::cache::read_private(path)
+        .map_err(|why| fault(Fault::Config, anyhow::anyhow!("{why} ({})", words.private)))
+}
+
+/// The URL of the relay that `text` names. The store keeps the relay with no
+/// scheme; a file of a test names a plain relay as `http://` (pod-relay call
+/// C103).
+pub(super) fn relay_url(path: &Path, text: &str, words: &Words) -> Result<String> {
+    let doc: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| bad_content(path, "", words))?;
     let relay = doc
         .get("relay")
         .and_then(|v| v.as_str())
         .unwrap_or_default();
-    let url = Relay::single(relay, None)
-        .map_err(|e| not_a_pair(&format!("it names a relay that cannot be used: {e:#}")))?
-        .url();
+    Relay::single(relay, None)
+        .map(|relay| relay.url())
+        .map_err(|e| {
+            bad_content(
+                path,
+                &format!("it names a relay that cannot be used: {e:#}"),
+                words,
+            )
+        })
+}
+
+/// The cause of `error` in words that do not name the file.
+pub(super) fn why_of(error: pod_relay::pair::PairError) -> String {
+    match error {
+        pod_relay::pair::PairError::File { why, .. } => why,
+        other => other.to_string(),
+    }
+}
+
+/// Read the pair file `path` ([`private_text`]). A file that does not parse
+/// is 78.
+fn read(path: &Path) -> Result<Pair> {
+    let text = private_text(path, &PAIR)?;
+    let inner =
+        pod_relay::pair::read_file(path).map_err(|e| bad_content(path, &why_of(e), &PAIR))?;
+    let url = relay_url(path, &text, &PAIR)?;
     Ok(Pair::of(inner, url))
 }
 

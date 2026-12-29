@@ -1,10 +1,12 @@
 //! The reverse mode of the WebSocket relay (issue 88): inbound access to a
 //! host that has outbound HTTPS only, over the reverse road of `pod-relay`
-//! (PodUtils/podcrates) in its plain mode.
+//! (PodUtils/podcrates). A pair states whether its sessions run the resumable
+//! layer or the plain mode, and its two ends follow it (the module `mode`).
 //!
 //! * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`): a name,
 //!   a node token, a connect token and a stop token. podnet keeps the pair in
-//!   a file of mode 0600 and prints the connect token for the operator.
+//!   a file of mode 0600 and prints the connect token for the operator. The
+//!   part of the operator can also go to a file.
 //! * `podnet relay node` holds the WebSocket `/v1/node/NAME`. For each
 //!   `open {id}`, it connects to the local target and answers `ready {id}`
 //!   or `reject {id, reason}`. A lost socket is opened again with a backoff.
@@ -26,6 +28,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context as _, Result};
+use futures::future::BoxFuture;
 use pod_relay::pair::PairContext;
 use pod_relay::reverse::{self as road, Exit, OperatorConfig, OperatorLimits, Outcome};
 use pod_ws::ConnectError;
@@ -46,6 +49,16 @@ pub use stdout::{stdout, ClosesAtEnd};
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
 
+mod expiry;
+use expiry::warn_expiry;
+pub(crate) use expiry::warn_expiry_with;
+pub use expiry::{expiry_line, left_words, WARN_BEFORE};
+mod mode;
+pub use mode::{operator_layer, run_node_by_sign};
+mod operator_part;
+pub use operator_part::{
+    check_operator_file, hide_token, read_operator_file, read_token, write_operator_file, Operator,
+};
 mod pairfile;
 pub use pairfile::{file_of, load, remove, save};
 pub use pod_relay::reverse::local::{channel, ChannelHandler, Target};
@@ -104,6 +117,27 @@ impl Pair {
     /// For `/v1/stop/NAME`; empty in a pair file with none.
     pub fn stop_token(&self) -> &str {
         self.inner.stop_token()
+    }
+
+    /// The connect token as a person copies it: with the mark of the layer
+    /// when the pair states the layer, else bare. It is a credential.
+    pub fn connect_token_text(&self) -> String {
+        pod_relay::pair::OperatorPart::of(&self.inner)
+            .token_text()
+            .to_string()
+    }
+
+    /// What the pair states about its node: `Some(true)`, the node runs the
+    /// resumable layer; `Some(false)`, it does not; `None`, not stated (a
+    /// pair of an older podnet).
+    pub fn layer(&self) -> Option<bool> {
+        self.inner.layered
+    }
+
+    /// State whether the node of this pair runs the resumable layer. Do it
+    /// before [`save`] and before the part of the operator goes out.
+    pub fn state_layer(&mut self, layer: bool) {
+        self.inner.layered = Some(layer);
     }
 
     /// The time that is left; zero when the pair expired.
@@ -205,85 +239,6 @@ fn direct_dialer() -> pod_proxy::Dialer {
     pod_proxy::Dialer::new(settings, crate::resolve::plain())
 }
 
-/// The times before the expiry of a pair at which the node warns, the
-/// longest first (podssh).
-pub const WARN_BEFORE: [Duration; 3] = [
-    Duration::from_secs(24 * 3600),
-    Duration::from_secs(6 * 3600),
-    Duration::from_secs(3600),
-];
-
-/// `5 h 59 min`, `59 min`, or `less than a minute`.
-pub fn left_words(left: Duration) -> String {
-    let minutes = left.as_secs() / 60;
-    match (minutes / 60, minutes % 60) {
-        (0, 0) => "less than a minute".to_string(),
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
-    }
-}
-
-/// The part of [`WARN_BEFORE`] that `left` is in: the index of the shortest
-/// time that is not shorter than `left`; none more than 24 h before.
-fn band(left: Duration) -> Option<usize> {
-    WARN_BEFORE.iter().rposition(|before| *before >= left)
-}
-
-/// The warning for `pair` with `left` time. `follow`: the node takes the
-/// next stored pair at the expiry.
-pub fn expiry_line(pair: &Pair, left: Duration, follow: bool) -> String {
-    expiry_words(&pair.name, pair.expires, left, follow)
-}
-
-fn expiry_words(name: &str, expires: u64, left: Duration, follow: bool) -> String {
-    let when = format!(
-        "the pair {name} expires in {}, at {}",
-        left_words(left),
-        pod_core::clock::utc_minutes(expires / 1000)
-    );
-    if follow {
-        format!("{when}; make the next pair now (podnet relay pair): this node takes it at the expiry, and its operators need its name and connect token")
-    } else {
-        format!("{when}; the next pair needs podnet relay pair and a new start of the node (a node with no pair name takes the next pair at the expiry)")
-    }
-}
-
-/// Warn for the pair `name` at each part of [`WARN_BEFORE`] once; the first
-/// at once when the node starts within it. Ends at the expiry.
-async fn warn_expiry(name: String, expires: u64, follow: bool) {
-    warn_expiry_with(expires, |left| expiry_words(&name, expires, left, follow)).await
-}
-
-/// Warn `words` of the time that is left at each part of [`WARN_BEFORE`]
-/// once, before `expires`; the first at once within a part.
-pub(crate) async fn warn_expiry_with(expires: u64, words: impl Fn(Duration) -> String) {
-    let mut said: Option<usize> = None;
-    loop {
-        let left = left_of(expires);
-        if left.is_zero() {
-            return;
-        }
-        if let Some(part) = band(left) {
-            if said.is_none_or(|before| part > before) {
-                tracing::warn!("{}", words(left));
-                said = Some(part);
-            }
-        }
-        // Look again at the next time of WARN_BEFORE, at most each 10 min
-        // (the clock of the host can jump).
-        let edge = WARN_BEFORE
-            .iter()
-            .find(|before| **before < left)
-            .map(|before| left - *before);
-        let wait = edge
-            .unwrap_or(Duration::from_secs(600))
-            .min(Duration::from_secs(600))
-            .max(Duration::from_secs(1));
-        tokio::time::sleep(wait.min(left)).await;
-    }
-}
-
 /// Run the node of `pair` until the pair ends, with the expiry warnings. A
 /// lost socket is opened again with a backoff. With `follow` (the pair
 /// directory, when no pair name was given), the node takes the next stored
@@ -313,6 +268,20 @@ pub async fn run_node_with<H: Handler>(
     handler: Arc<H>,
     shown: &str,
 ) -> Result<()> {
+    run_pairs(follow, pair, |pair| {
+        Box::pin(node(pair, handler.clone(), shown, true))
+    })
+    .await
+}
+
+/// Run `serve` for `pair` until the pair ends, with the expiry warnings,
+/// and then for the next stored pair of `follow`. `serve` gives its pair
+/// back.
+async fn run_pairs<'a>(
+    follow: Option<&Path>,
+    pair: Pair,
+    mut serve: impl FnMut(Pair) -> BoxFuture<'a, (Result<()>, Pair)>,
+) -> Result<()> {
     let mut pair = pair;
     loop {
         let warnings = tokio::spawn(warn_expiry(
@@ -320,7 +289,7 @@ pub async fn run_node_with<H: Handler>(
             pair.expires,
             follow.is_some(),
         ));
-        let (result, back) = node(pair, handler.clone(), shown, true).await;
+        let (result, back) = serve(pair).await;
         pair = back;
         warnings.abort();
         let expired = pair.left() < Duration::from_secs(5);
@@ -767,31 +736,5 @@ mod tests {
         assert_eq!(doc["expires"], pair.expires);
         assert_eq!(doc["target"], "127.0.0.1:22");
         assert!(doc["expires_in"].as_u64().unwrap() > 590);
-    }
-
-    #[test]
-    fn the_expiry_words_and_parts() {
-        assert_eq!(left_words(Duration::from_secs(30)), "less than a minute");
-        assert_eq!(left_words(Duration::from_secs(59 * 60 + 59)), "59 min");
-        assert_eq!(left_words(Duration::from_secs(6 * 3600)), "6 h");
-        assert_eq!(
-            left_words(Duration::from_secs(5 * 3600 + 59 * 60)),
-            "5 h 59 min"
-        );
-        assert_eq!(band(Duration::from_secs(25 * 3600)), None);
-        assert_eq!(band(Duration::from_secs(24 * 3600)), Some(0));
-        assert_eq!(band(Duration::from_secs(7 * 3600)), Some(0));
-        assert_eq!(band(Duration::from_secs(6 * 3600)), Some(1));
-        assert_eq!(band(Duration::from_secs(59 * 60)), Some(2));
-        let dir = tempfile::tempdir().unwrap();
-        let pair = pairfile::tests::written(dir.path(), "abc", 0);
-        let line = expiry_line(&pair, Duration::from_secs(3600), true);
-        assert!(
-            line.contains("the pair abc expires in 1 h, at 1970-01-01 00:00 UTC"),
-            "{line}"
-        );
-        assert!(line.contains("takes it at the expiry"), "{line}");
-        let line = expiry_line(&pair, Duration::from_secs(3600), false);
-        assert!(line.contains("a new start of the node"), "{line}");
     }
 }

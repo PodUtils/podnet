@@ -479,7 +479,7 @@ async fn serve_relay(
     // ready), not before: a clone before that gets "node offline".
     podnet::detach::ready_when_reachable(urls.doc(None));
     tokio::select! {
-        result = reverse::run_node(follow, pair, &target) => result,
+        result = reverse::run_node_by_sign(follow, pair, &target, None) => result,
         result = run_until(args.common.run_for, servers) => result,
     }
 }

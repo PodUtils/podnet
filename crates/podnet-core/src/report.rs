@@ -142,6 +142,7 @@ pub fn clean(text: &str) -> String {
 
 mod filter;
 pub use filter::rust_log;
+mod marked;
 mod spans;
 pub use spans::{each_place, mask_spans};
 
@@ -172,8 +173,9 @@ pub fn hidden_values() -> Vec<String> {
 /// Hide the credentials in `line`: `user:pass@` of each URL, the value of
 /// each proxy variable that has a user part, each value given to
 /// [`hide`], the value of an `Authorization:` or `Proxy-Authorization:`
-/// header (the scheme word stays), the word after `Bearer`, and each run
-/// of 32 or more hexadecimal characters (issue 267).
+/// header (the scheme word stays), the word after `Bearer`, each run of 32
+/// or more hexadecimal characters (issue 267), and the connect token after a
+/// mark of the resumable layer (`layer1+`).
 pub fn mask(line: &str) -> String {
     let mut out = line.to_string();
     for v in hidden_values() {
@@ -199,7 +201,7 @@ pub fn mask(line: &str) -> String {
         rest = &tail[end..];
     }
     result.push_str(rest);
-    hide_hex(&hide_bearer(&hide_authorization(&result)))
+    marked::hide_marked(&hide_hex(&hide_bearer(&hide_authorization(&result))))
 }
 
 /// True for the placeholder of a help text, `[USER@]` or `[USER:PASS@]`

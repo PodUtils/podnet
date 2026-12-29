@@ -313,9 +313,10 @@ podnet git urls --root ./repos          # the clone URLs and the host key
   `GIT_SSH_COMMAND="ssh -o ProxyCommand='podnet relay connect NAME'" git clone ssh://git@NAME/REPO`.
 - Limits: the quick tunnel takes at most 100 MB in one request body, so a
   larger push over HTTPS fails; a clone has no limit. A session through
-  the node of `--ingress relay` ends at 64 MiB, so a larger clone or push
-  through it fails. `relay node --resume` and `relay connect --resume` go
-  past this limit ([relay.md](relay.md)).
+  the node of `--ingress relay` goes past the byte limit of the relay when the
+  pair states the resumable layer (the default of `podnet relay pair`). With a
+  pair of `relay pair --plain`, a clone or push over that limit fails
+  ([relay.md](relay.md)).
 - `podnet doctor` reports a missing `git`.
 
 ## Share files

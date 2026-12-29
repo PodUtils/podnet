@@ -62,7 +62,11 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
         .into_iter()
         .map(|label| match pod_relay::pair::load(&store, &label) {
             Ok(Some(pair)) => {
-                let mut doc = json!({ "name": pair.name, "relay": pair.relay.name() });
+                let mut doc = json!({
+                    "name": pair.name,
+                    "relay": pair.relay.name(),
+                    "layered": pair.layered,
+                });
                 add_lifetime(&mut doc, pair.expires_ms, now_ms);
                 doc
             }
@@ -172,23 +176,23 @@ mod tests {
         std::fs::set_permissions(state.join(&open), std::fs::Permissions::from_mode(0o644))
             .unwrap();
         let pairs = state.join("relay");
-        let pair = |name: &str, expires: i64| {
+        let pair = |name: &str, expires: i64, sign: &str| {
             format!(
-                r#"{{"relay":"relay.example","name":"{name}","node_token":"testonly-node","connect_token":"testonly-connect","stop_token":"testonly-stop","expires":{expires}}}"#
+                r#"{{"relay":"relay.example","name":"{name}","node_token":"testonly-node","connect_token":"testonly-connect","stop_token":"testonly-stop","expires":{expires}{sign}}}"#
             )
         };
         let store = Cache::in_dirs(vec![pairs.clone()]);
         store
             .store_file(
                 "pair-long.json",
-                pair("long", now + 2 * 3_600_000).as_bytes(),
+                pair("long", now + 2 * 3_600_000, r#","layered":true"#).as_bytes(),
             )
             .unwrap();
         store
-            .store_file("pair-gone.json", pair("gone", now - 1).as_bytes())
+            .store_file("pair-gone.json", pair("gone", now - 1, "").as_bytes())
             .unwrap();
         store.store_file("pair-bad.json", b"not a pair").unwrap();
-        std::fs::write(pairs.join("pair-open.json"), pair("open", now)).unwrap();
+        std::fs::write(pairs.join("pair-open.json"), pair("open", now, "")).unwrap();
         std::fs::set_permissions(
             pairs.join("pair-open.json"),
             std::fs::Permissions::from_mode(0o644),
@@ -249,6 +253,9 @@ mod tests {
             (&json!("valid"), &json!("2 h"))
         );
         assert_eq!(pairs[2]["relay"], "relay.example");
+        // What each pair states about the resumable layer; null: nothing.
+        assert_eq!(pairs[2]["layered"], json!(true), "{text}");
+        assert!(pairs[1]["layered"].is_null(), "{text}");
 
         let empty = part_in(&[], now);
         assert_eq!(empty, json!({ "tokens": [], "pairs": [] }));

@@ -101,8 +101,8 @@ docs/proxies.md d66cd51772 live-manual tunnels in the foreground; $PROXY_URL is 
 docs/proxies.md 5b065c3f7f live-manual a quick tunnel and WARP; /etc/corp-root.pem is a placeholder
 
 docs/relay.md 4bbc510365 live-manual the relay service of pod-services; <connect token> and NAME are placeholders; two hosts
-docs/relay.md 030186ad51 live-manual the relay service; NAME is a placeholder
-docs/relay.md 0be62d875f live-manual the relay service; NAME and NODE-FINGERPRINT are placeholders
+docs/relay.md 6e79fb84ff live-manual the relay service; USER and HOST are placeholders; two hosts
+docs/relay.md 3d89e6e0eb live-manual the relay service; NAME and NODE-FINGERPRINT are placeholders
 docs/relay.md dfcc6deb5c live-manual a DERP server of the fleet or a derper; CLIENT-FINGERPRINT, TICKET, USER and HOST are placeholders; two hosts
 docs/relay.md c4ec711fcc live-manual an SSH reverse tunnel service; /run/user/1000 and relay.example.net are placeholders
 

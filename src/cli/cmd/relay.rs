@@ -29,9 +29,27 @@ pub(crate) enum RelayCommand {
     /// operator. A pair lasts at most 72 h.
     Pair {
         /// Print the pair as JSON (with the connect token, not the node
-        /// token).
+        /// token): `layered` says whether the pair states the resumable
+        /// layer, `connect_token` is the bare token, and
+        /// `connect_token_text` is the token to give to the operator.
         #[arg(long)]
         json: bool,
+        /// State that the node of the pair does not run the resumable
+        /// layer: for an operator with an older podnet or with another
+        /// client. By default the pair states the layer, relay node and
+        /// relay connect follow it, and a session continues past the limits
+        /// of the relay.
+        #[arg(long)]
+        plain: bool,
+        /// Write the part of the operator to this new file, for relay connect
+        /// --pair-file. The file has the name, the relay, the connect token,
+        /// the end and the layer, and mode 0600.
+        #[arg(long, value_name = "PATH")]
+        operator_file: Option<PathBuf>,
+        /// With --operator-file: take the place of a file of this user that
+        /// exists.
+        #[arg(long, requires = "operator_file")]
+        replace: bool,
     },
     /// Hold the node socket of a pair, and connect each session of an
     /// operator to a local service. A lost socket is opened again.
@@ -41,18 +59,23 @@ pub(crate) enum RelayCommand {
         /// The local service: host:port or unix:/path.
         #[arg(long, value_name = "TARGET")]
         to: String,
-        /// Run the resumable layer for each session: a session of relay
-        /// connect --resume continues past the limits of the relay and after
-        /// a lost leg. An operator with no --resume gets an error.
+        /// Run the resumable layer for each session: a session continues
+        /// past the limits of the relay and after a lost leg. By default the
+        /// node follows its pair, and a new pair states the layer. An
+        /// operator in the plain mode gets an error.
         #[arg(long)]
         resume: bool,
-        /// Seal each session end to end (needs --resume and --allow): the
+        /// Run each session in the plain mode, also for a pair that states
+        /// the resumable layer.
+        #[arg(long, conflicts_with_all = ["resume", "seal"])]
+        plain: bool,
+        /// Seal each session end to end (runs --resume, needs --allow): the
         /// operator and the node run the handshake of `pod-e2e` with the key of
         /// each install (the key of `podnet link`). The relay sees sealed
         /// messages only. The node dials the target only for an operator whose
         /// key is in --allow (else the operator exits 77). The operator must
         /// use --seal too.
-        #[arg(long, requires_all = ["resume", "allow"])]
+        #[arg(long, requires = "allow")]
         seal: bool,
         /// With --seal: the allow list file of the operator keys (the form
         /// of `link listen --allow`).
@@ -73,12 +96,18 @@ pub(crate) enum RelayCommand {
     /// Open a session to a node and copy stdin and stdout (an SSH
     /// ProxyCommand), or each connection of --listen.
     Connect {
-        /// The pair name.
-        #[arg(value_name = "NAME")]
-        pair: String,
-        /// The connect token. Prefer the variable or --token-file: other
-        /// users of the host can read a command line. Default: the local
-        /// pair file.
+        /// The pair name. --pair-file has it too.
+        #[arg(value_name = "NAME", required_unless_present = "pair_file")]
+        pair: Option<String>,
+        /// Read the name, the relay, the connect token, the end and the
+        /// layer of the pair from this file (relay pair --operator-file). It
+        /// must be a file of this user with mode 0600.
+        #[arg(long, value_name = "PATH")]
+        pair_file: Option<PathBuf>,
+        /// The connect token, as relay pair prints it: with the mark of the
+        /// resumable layer, or bare. Prefer --pair-file, the variable or
+        /// --token-file: other users of the host can read a command line.
+        /// Default: the local pair file.
         #[arg(long, env = "PODNET_RELAY_CONNECT_TOKEN", hide_env_values = true)]
         token: Option<String>,
         /// Read the connect token from this file.
@@ -88,17 +117,22 @@ pub(crate) enum RelayCommand {
         /// one session for each, in place of stdin and stdout.
         #[arg(long, value_name = "LISTEN")]
         listen: Option<String>,
-        /// Run the resumable layer (the node needs --resume): the session
-        /// moves to a new leg before the limits of the relay (48 MiB or
-        /// 11 h; -v prints each move), and resumes after a lost leg. With a
-        /// node with no --resume, the session runs in the plain mode.
+        /// Run the resumable layer: the session moves to a new leg before
+        /// the limits of the relay (48 MiB or 11 h; -v prints each move),
+        /// and resumes after a lost leg. By default the pair or the mark of
+        /// the token says it. With a node in the plain mode, the session
+        /// runs in the plain mode.
         #[arg(long)]
         resume: bool,
-        /// Seal the session end to end (needs --resume, and --peer or
+        /// Run the session in the plain mode, also when the pair states the
+        /// resumable layer.
+        #[arg(long, conflicts_with_all = ["resume", "seal"])]
+        plain: bool,
+        /// Seal the session end to end (runs --resume, needs --peer or
         /// --allow): the node must prove a key of the list (else exit 77),
         /// and it must let in the key of this install (else exit 77). The
         /// relay sees sealed messages only. The node must use --seal too.
-        #[arg(long, requires = "resume")]
+        #[arg(long)]
         seal: bool,
         /// With --seal: the fingerprint that the node must prove (`podnet
         /// link status` on the node prints it). Repeat it for more than one.
@@ -133,40 +167,48 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
     let relay = podnet::ws_relay::Relay::new(&args.relay, None).fault(Fault::Usage)?;
     let dir = reverse::pairs_dir()?;
     match args.command {
-        RelayCommand::Pair { json } => {
-            let pair = reverse::pair(&relay).await.fault(Fault::Unavailable)?;
+        RelayCommand::Pair {
+            json,
+            plain,
+            operator_file,
+            replace,
+        } => {
+            // A bad place for the file must not cost a pair of the relay.
+            if let Some(file) = &operator_file {
+                reverse::check_operator_file(file, replace)?;
+            }
+            let mut pair = reverse::pair(&relay).await.fault(Fault::Unavailable)?;
             podnet::report::hide(pair.node_token());
             podnet::report::hide(pair.stop_token());
+            pair.state_layer(!plain);
+            let text = pair.connect_token_text();
+            reverse::hide_token(&text);
             let path = reverse::save(&pair, &dir)?;
-            let left = pair.left().as_secs();
+            if let Some(file) = &operator_file {
+                reverse::write_operator_file(&pair, file, replace).with_context(|| {
+                    format!(
+                        "the pair {} is made and kept in {}, but not its operator file",
+                        pair.name,
+                        path.display()
+                    )
+                })?;
+            }
             if json {
                 println!(
                     "{}",
                     podnet::status::stamped(serde_json::json!({
                         "name": pair.name,
                         "connect_token": pair.connect_token(),
+                        "connect_token_text": text,
+                        "layered": !plain,
                         "expires": pair.expires,
                         "relay": pair.relay,
                         "file": path,
+                        "operator_file": operator_file,
                     }))
                 );
             } else {
-                println!("name        {}", pair.name);
-                println!("expires     in {} h {} min", left / 3600, left % 3600 / 60);
-                println!("file        {} (node token, mode 0600)", path.display());
-                println!("connect     {}", pair.connect_token());
-                println!();
-                println!(
-                    "On this host: podnet relay node {} --to 127.0.0.1:22 --detach",
-                    pair.name
-                );
-                println!("Give the connect token to the operator over a channel that you trust. The operator:");
-                println!(
-                    "  {}=<connect token> ssh -o ProxyCommand='podnet relay connect {}' USER@{}",
-                    podnet::relay_reverse::CONNECT_TOKEN_VARIABLE,
-                    pair.name,
-                    pair.name
-                );
+                print_pair(&pair, &path, operator_file.as_deref(), &text);
             }
             Ok(())
         }
@@ -174,6 +216,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             pair,
             to,
             resume,
+            plain,
             seal,
             allow,
             json,
@@ -206,46 +249,56 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     result = reverse::run_node_sealed(follow, pair, &target, &seal) => result,
                     _ = sleep_or_signal(run_for) => Ok(()),
                 }
-            } else if resume {
-                tokio::select! {
-                    result = reverse::run_node_resumable(follow, pair, &target) => result,
-                    _ = sleep_or_signal(run_for) => Ok(()),
-                }
             } else {
+                let force = forced(resume, plain);
                 tokio::select! {
-                    result = reverse::run_node(follow, pair, &target) => result,
+                    result = reverse::run_node_by_sign(follow, pair, &target, force) => result,
                     _ = sleep_or_signal(run_for) => Ok(()),
                 }
             }
         }
         RelayCommand::Connect {
             pair: name,
+            pair_file,
             token,
             listen,
             resume,
+            plain,
             seal,
             peer,
             allow,
             detach,
             ..
         } => {
-            reverse::file_of(&dir, &name)?;
-            let (token, relay, expires) = match token {
-                Some(token) => (token, relay, None),
-                None => {
-                    let pair = reverse::load(&dir, Some(&name))
-                        .context("no --token, and the local pair cannot be used")?;
-                    let relay =
-                        podnet::ws_relay::Relay::new(&pair.relay, None).fault(Fault::Config)?;
-                    (pair.connect_token().to_string(), relay, Some(pair.expires))
+            if let Some(token) = &token {
+                reverse::hide_token(token);
+            }
+            if let Some(name) = &name {
+                reverse::file_of(&dir, name)?;
+            }
+            let given = match (pair_file, name) {
+                (Some(path), name) => given_file(&path, name.as_deref())?,
+                (None, Some(name)) => given_name(&dir, name, token, relay)?,
+                // clap needs one of the two.
+                (None, None) => {
+                    return Err(anyhow::anyhow!("give NAME or --pair-file")).fault(Fault::Usage)
                 }
             };
-            podnet::report::hide(&token);
-            // T-087: the layer of --resume, else the plain mode.
-            let layer = resume.then_some(reverse::Resume {
+            let Given {
+                name,
+                token,
+                relay,
                 expires,
-                ..reverse::Resume::default()
-            });
+                states,
+            } = given;
+            reverse::hide_token(&token);
+            // T-087: the layer or the plain mode, as the flags or the pair
+            // say. The channel of --seal is above the layer.
+            let layer = reverse::operator_layer(&name, forced(resume || seal, plain), states)
+                .then_some(reverse::Resume {
+                    expires,
+                    ..reverse::Resume::default()
+                });
             let seal = match seal {
                 false => None,
                 true => {
@@ -377,6 +430,112 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// The mode that the flags force; none: the pair says it.
+fn forced(resume: bool, plain: bool) -> Option<bool> {
+    match (resume, plain) {
+        (true, _) => Some(true),
+        (false, true) => Some(false),
+        (false, false) => None,
+    }
+}
+
+/// The lines of `relay pair`: `text` is the connect token to give away.
+fn print_pair(
+    pair: &podnet::relay_reverse::Pair,
+    file: &std::path::Path,
+    operator_file: Option<&std::path::Path>,
+    text: &str,
+) {
+    let left = pair.left().as_secs();
+    let name = &pair.name;
+    let sessions = match pair.layer() {
+        Some(true) => {
+            "resumable (past the limits of the relay; an older podnet needs a pair with --plain)"
+        }
+        _ => "plain (each session ends at the limits of the relay)",
+    };
+    println!("name        {name}");
+    println!("expires     in {} h {} min", left / 3600, left % 3600 / 60);
+    println!("sessions    {sessions}");
+    println!("file        {} (node token, mode 0600)", file.display());
+    if let Some(path) = operator_file {
+        println!("operator    {} (connect token, mode 0600)", path.display());
+    }
+    println!("connect     {text}");
+    println!();
+    println!("On this host: podnet relay node {name} --to 127.0.0.1:22 --detach");
+    println!("Give the connect token to the operator over a channel that you trust. The operator:");
+    println!(
+        "  {}=<connect token> ssh -o ProxyCommand='podnet relay connect {name}' USER@{name}",
+        podnet::relay_reverse::CONNECT_TOKEN_VARIABLE,
+    );
+    if operator_file.is_some() {
+        println!("Or give the operator file (mode 0600 there too). The operator:");
+        println!("  ssh -o ProxyCommand='podnet relay connect --pair-file FILE' USER@{name}");
+    }
+}
+
+/// What an operator knows of a pair.
+struct Given {
+    name: String,
+    /// The bare token.
+    token: String,
+    relay: podnet::ws_relay::Relay,
+    expires: Option<u64>,
+    /// What the pair or the token states about the layer.
+    states: Option<bool>,
+}
+
+/// The pair of `--pair-file`. A NAME beside it must be the name in the file.
+fn given_file(path: &std::path::Path, name: Option<&str>) -> Result<Given> {
+    let part = podnet::relay_reverse::read_operator_file(path)?;
+    if let Some(name) = name.filter(|name| *name != part.name) {
+        return Err(anyhow::anyhow!(
+            "--pair-file {} is of the pair {}, not of {name}",
+            path.display(),
+            part.name
+        ))
+        .fault(Fault::Usage);
+    }
+    Ok(Given {
+        token: part.connect_token().to_string(),
+        relay: podnet::ws_relay::Relay::new(&part.relay, None).fault(Fault::Config)?,
+        expires: Some(part.expires),
+        states: part.layer,
+        name: part.name,
+    })
+}
+
+/// The pair `name` with the token of the user at `relay`, else the local
+/// pair file, which has its own relay.
+fn given_name(
+    dir: &std::path::Path,
+    name: String,
+    token: Option<String>,
+    relay: podnet::ws_relay::Relay,
+) -> Result<Given> {
+    use podnet::relay_reverse as reverse;
+    if let Some(token) = token {
+        let (token, states) = reverse::read_token(&token)?;
+        return Ok(Given {
+            name,
+            token,
+            relay,
+            expires: None,
+            states,
+        });
+    }
+    let pair =
+        reverse::load(dir, Some(&name)).context("no --token, and the local pair cannot be used")?;
+    Ok(Given {
+        name,
+        token: pair.connect_token().to_string(),
+        relay: podnet::ws_relay::Relay::new(&pair.relay, None).fault(Fault::Config)?,
+        expires: Some(pair.expires),
+        states: pair.layer(),
+    })
 }
 
 /// The key of this install: the key of `podnet link`, made when there is

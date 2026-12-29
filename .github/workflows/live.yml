@@ -544,9 +544,11 @@ jobs:
           export PODNET_RUN_DIR="$RUNNER_TEMP/relay-run"
           target/release/podnet relay pair --json > pair.json
           name=$(jq -r .name pair.json)
-          token=$(jq -r .connect_token pair.json)
+          # The token with the mark of the resumable layer: the node runs it.
+          token=$(jq -r .connect_token_text pair.json)
           echo "::add-mask::$name"
           echo "::add-mask::$token"
+          echo "::add-mask::$(jq -r .connect_token pair.json)"
           target/release/podnet relay node "$name" --to 127.0.0.1:22 --detach --name relaynode | tail -1 | jq -c '{target}'
           echo "$name $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" > "$RUNNER_TEMP/relay_known"
           export PODNET_RELAY_CONNECT_TOKEN="$token"

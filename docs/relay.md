@@ -23,10 +23,35 @@ podnet relay connect NAME --listen tcp://127.0.0.1:2222   # or a local port for 
 podnet relay stop NAME
 ```
 
+A pair can travel as a file, with no token to copy:
+
+```sh
+# On the host:
+podnet relay pair --operator-file operator.json     # the part of the operator, mode 0600
+podnet relay node --to 127.0.0.1:22 --detach
+
+# On the computer of the operator (operator.json came over a channel that you trust):
+ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
+```
+
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
   at most 72 h. The file is `relay/pair-NAME.json` in the state directory,
-  with mode 0600. `--json` prints the name, the connect token and the end
-  time. An old file `relay/NAME.json` is not read: make a new pair.
+  with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
+* A new pair states that its node runs the resumable layer (next section).
+  `podnet relay pair --plain` makes a pair that states the plain mode.
+* `podnet relay pair` prints the connect token in the form to give away: for a
+  pair with the layer, the mark `layer1+` is before the token. The mark is for
+  `relay connect` only. podnet sends the bare token to the relay.
+* `podnet relay pair --json` prints `name`, `relay`, `expires`, `file`,
+  `layered` (whether the pair states the layer), `connect_token` (the bare
+  token), `connect_token_text` (the form to give away) and `operator_file`
+  (null with no `--operator-file`). A bare token states nothing about the
+  layer: give `connect_token_text` to the operator.
+* `podnet relay pair --operator-file PATH` writes the part of the operator: the
+  name, the relay, the connect token, the end and the layer. The file has mode
+  0600, and no token of the node. A path that exists exits 64 before the relay
+  makes a pair. With `--replace`, a regular file of this user is replaced;
+  each other thing at the path exits 78.
 * `podnet relay node [NAME] --to TARGET` takes the pair with the most time left
   when no name is given. `TARGET` is `host:port` or `unix:/path`. The node
   answers each `open` with `ready` after its local connection is ready, or
@@ -52,6 +77,16 @@ podnet relay stop NAME
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
   124 ([cli.md](cli.md)).
+* `podnet relay connect --pair-file PATH` reads the name, the relay, the
+  connect token, the end and the layer from the operator file. The file must be
+  a regular file of this user (no symlink) of at most 64 KiB that other users
+  cannot read (`chmod 600`), else exit 78. A file that is missing exits 69. A
+  NAME beside it must be the name in the file, else exit 64. The file wins over
+  `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
+* `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token
+  with the mark and the bare token. A mark that this version does not know
+  exits 78. No log, record, error or crash log has the token in one of the two
+  forms.
 * `podnet relay connect NAME` waits for `ready`, then copies stdin and stdout.
   A name that is not a valid pair name exits 64.
   A refused session exits 69 with the cause from the node. A refused token
@@ -66,28 +101,54 @@ podnet relay stop NAME
   clients of podnet do ([proxies.md](proxies.md)).
 * The relay authenticates tokens, not persons. Give the connect token only
   over a channel that you trust. Check the host key of SSH as usual.
-* The relay sets its own limits; podnet does not enforce them. Measured on
-  `tcp.ssh.relay.ajam.dev`: 64 MiB and 12 h for each session, and it can end
-  a session after 180 s with no payload. In the plain mode, open a new
-  session after a limit. With `--resume` on both sides, the session goes on
-  past the limits (next section).
+* The relay sets its own limits; podnet does not enforce them. The key
+  `limits.max_reverse_session_bytes` of its `/relays.json` gives the most bytes
+  of a session of a pair. Take a relay that does not publish the key as one with
+  64 MiB. A session lasts at most 12 h, and the relay can end it after 180 s
+  with no payload. In the plain mode, open a new
+  session after a limit. With the resumable layer, the session goes on past
+  the limits (next section).
 
-## Sessions past the limits of the relay: `--resume`
+## Sessions past the limits of the relay: the resumable layer
 
-`relay node --resume` and `relay connect --resume` run the resumable layer
-(`pod-session` of PodUtils/podcrates) in each session. A session then goes
-on past the byte and time limits of the relay, and after the loss of a leg.
+The resumable layer (`pod-session` of PodUtils/podcrates) runs in each session
+of a pair that states it, and `podnet relay pair` states it by default. A
+session then goes on past the byte and time limits of the relay, and after the
+loss of a leg. The two ends need no flag.
 
-```sh
-podnet relay node --to 127.0.0.1:22 --resume --detach
-ssh -o ProxyCommand='podnet relay connect NAME --resume' USER@NAME
-```
+| The pair states | `relay node` | `relay connect` |
+| --- | --- | --- |
+| the layer (the default) | the layer | the layer |
+| the plain mode (`relay pair --plain`) | plain | plain |
+| nothing (a bare token, or a pair of an older podnet) | plain | plain, with one line that names `--resume` |
+
+* `--resume` forces the layer and `--plain` forces the plain mode, at the node
+  and at the operator. The flag wins over the pair. The node warns when its
+  flag is not what the pair states: give the same flag to each operator then.
+* A node that takes the next stored pair at the expiry follows the statement of
+  that pair.
+* `serve --ingress relay`, `git serve --ingress relay` and `expose --via relay`
+  follow the pair too. `send --relay-pair` always runs the layer: its two ends
+  agree on it in the messages of the transfer, and the statement has no effect.
+* The key `layered` of each pair in `podnet status` gives the statement (null:
+  nothing).
+* Versions. The statement needs a podnet with `relay connect --pair-file` at the
+  two ends. An older operator:
+  * with the token with the mark: the relay refuses it (403, exit 78), and no
+    session starts;
+  * with the bare token and no `--resume`: exit 78, with the words "the node
+    NAME runs the resumable layer";
+  * another client of the reverse road that reads the operator file and does not
+    know the statement: it gets the bytes of the layer.
+
+  Make the pair with `--plain` for such an operator.
 
 * A leg is one relay session: one operator socket to `/v1/connect/NAME`.
   The first leg starts the session of the layer. Before a leg carries 48 MiB
   (both ways) or becomes 11 h old, `relay connect` opens `/v1/connect/NAME`
   again, and the session moves to the new leg. The old leg stops at a record
-  boundary. With `-v`, podnet prints each move.
+  boundary. With `-v`, podnet prints each move. podnet moves at these values
+  at each relay, also at one that publishes a larger limit or no limit.
 * After the loss of a leg (a close of the relay, a lost link), `relay connect`
   opens a new leg with a backoff. Each side sends again from the offset that
   the other side received. The node keeps a session with no leg for 10
@@ -101,25 +162,22 @@ ssh -o ProxyCommand='podnet relay connect NAME --resume' USER@NAME
   script between `ssh` and podnet must run podnet with `exec`: a shell that
   waits keeps the output open.
 * A session cannot go past the end of its pair. When `relay connect` reads
-  the pair from the local pair file, it warns 24 h, 6 h and 1 h before the
+  the end of the pair from a file, it warns 24 h, 6 h and 1 h before the
   expiry. When the relay refuses the connect token for a new leg (the pair
   expired or was stopped), the session ends with exit 78.
-* Both sides must use `--resume`:
-  * A node with `--resume` and an operator with no `--resume`: the operator
+* When the two ends do not agree (a flag, or a token with no mark):
+  * A node with the layer and an operator in the plain mode: the operator
     exits 78, with the words "the node NAME runs the resumable layer". An
     operator of podnet before T-087, and other clients of the reverse road,
-    get the bytes of the layer and fail. Give `--resume` to the node only
-    when each operator uses it.
-  * An operator with `--resume` and a node with no `--resume`: the session
+    get the bytes of the layer and fail.
+  * An operator with the layer and a node in the plain mode: the session
     runs in the plain mode, with a warning, and it ends at the limits of the
     relay. A target that sends first (sshd) starts at once. A target that
     waits for the client (HTTP) gets the first bytes after 30 s.
-* `serve --ingress relay`, `git serve --ingress relay` and `expose --via relay`
-  run their nodes in the plain mode.
 
 ## Sealed sessions: `--seal`
 
-`relay node --resume --seal --allow FILE` and `relay connect --resume --seal`
+`relay node --seal --allow FILE` and `relay connect --seal`
 run an end-to-end channel above the resumable layer (T-087;
 `podnet::relay_reverse::Seal`, over `pod-e2e` and `pod-relay` of
 PodUtils/podcrates). The relay then sees sealed messages only. It is off by
@@ -128,9 +186,9 @@ default.
 ```sh
 # On the host: the fingerprint of the node key.
 podnet link status --create
-podnet relay node --to 127.0.0.1:22 --resume --seal --allow operators.allow --detach
+podnet relay node --to 127.0.0.1:22 --seal --allow operators.allow --detach
 # On the computer of the operator:
-ssh -o ProxyCommand='podnet relay connect NAME --resume --seal --peer NODE-FINGERPRINT' USER@NAME
+ssh -o ProxyCommand='podnet relay connect NAME --seal --peer NODE-FINGERPRINT' USER@NAME
 ```
 
 * The key of each end is the key of the install: the key of `podnet link`
@@ -147,8 +205,9 @@ ssh -o ProxyCommand='podnet relay connect NAME --resume --seal --peer NODE-FINGE
   node writes each refusal to its log.
 * The channel is above the layer. A move to a new leg and a resume after a
   lost leg carry the same channel on.
-* `--seal` needs `--resume`. The node needs `--allow`. The operator needs
-  `--peer` or `--allow`. Else exit 64.
+* `--seal` runs the resumable layer, also for a pair that does not state it.
+  The node needs `--allow`. The operator needs `--peer` or `--allow`. Else, and
+  with `--plain`, exit 64.
 * Both sides must use `--seal`:
   * A sealed operator and a node with no `--seal`: the handshake fails, and
     the operator exits 69 with the words "the channel's handshake failed".
@@ -284,15 +343,21 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * The budget of a stream through the relay (the edge leg of a tunnel and the
   MASQUE leg of WARP) follows the `limits` of the pool document of the relay
   (`max_session_bytes`, `max_session_ms`): 4 MiB under the byte cap and 30
-  minutes under the time cap, never more than 60 MiB and 11.5 h. A relay with
-  no `limits` keeps these values. The HTTP/2 edge leg still counts the
-  constants (T-163).
+  minutes under the time cap. A relay with no `limits` gives 60 MiB and
+  11.5 h. A byte cap above 64 MiB raises the budget only at a host that
+  `--relay` names and at a host of the default relay: 4 MiB under the cap, and
+  at most 95% of it. When such a relay publishes "no cap", a stream has no byte
+  budget. At each other relay, the budget is never more than 60 MiB. The HTTP/2
+  edge leg still counts the constants (T-163).
+* This is the forward road. The sessions of a pair (`relay node`, `relay
+  connect`) have their own limit, `limits.max_reverse_session_bytes`. A relay
+  that publishes "no cap" for the forward road can have a limit there.
 * `--relay-budget SIZE` or `PODNET_RELAY_SESSION_BUDGET` sets a session
   budget for the deployment (T-681): bytes, or a number with `k`, `m`, `g`
   or `t` (powers of 1024; `KiB`, `MiB`, `GiB` and `TiB` also), at least
   `1MiB`. The flag wins over the variable. The value can only
-  lower the budget: the budget is the smallest of the value, 60 MiB and the
-  budget under the cap of the relay. A value that does not parse, or that is
+  lower the budget: the budget is the smaller of the value and the
+  budget under the limits of the relay. A value that does not parse, or that is
   less than 1 MiB, exits 64 with one line that names the flag or the
   variable. The MASQUE leg of WARP and the HTTP/2 edge leg of a tunnel
   follow it (T-682).
