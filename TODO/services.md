@@ -13012,7 +13012,8 @@ answers. A running session goes on over another relay when its own one is away.
 ## Approach
 
 1. Decide the form: an operator file with several ways (a relay, a name and a token for each), and a node that holds one socket for
-   each way. Look at `podnet derp` as one more kind of way. Record it in `docs/decisions.md`.
+   each way. The pair of the relay and DERP stand side by side with no flag, and each has a switch to turn it off. The owner's
+   ruling: public servers of other parties are in use by default. Record both in `docs/decisions.md` with the first commit.
 2. The node: one budget of places over all ways. A way that is away does not stop the others.
 3. The operator: try the ways side by side with a short head start for the first. Name each way and its cause when all fail.
 4. The session: a leg on another way takes the session with the same secret. Look at what `pod-session` and `pod-relay` need, and ask
