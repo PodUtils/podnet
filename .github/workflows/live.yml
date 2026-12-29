@@ -631,9 +631,10 @@ jobs:
           target/release/podnet stop filesconnect
           target/release/podnet stop filesrelay
           target/release/podnet relay stop "$name" > /dev/null
-      # T-087: the resumable layer on the reverse road. 200 MiB in each
-      # direction pass the limit of one relay session (64 MiB): the session
-      # moves to new legs, and the SHA-256 of the echo is equal.
+      # T-087: the resumable layer on the reverse road, 200 MiB in each
+      # direction: the echo is equal. At a relay that publishes a byte limit for a
+      # session below that, the session moves to new legs. The default relay
+      # publishes none (T-1040), so podnet stays on one leg there.
       - name: 200 MiB each way through the reverse relay with --resume
         timeout-minutes: 20
         run: |
@@ -670,8 +671,11 @@ jobs:
             sed "s/$name/<pair>/g" resume.err | cut -c1-300 | tail -40
             exit 1
           fi
-          # 200 MiB pass the limit of one relay session (64 MiB) only by moves.
-          [ "${moves:-0}" -ge 1 ] || { echo "no move to a new leg"; sed "s/$name/<pair>/g" resume.err | cut -c1-300 | tail -20; exit 1; }
+          limit=$(curl -fsS --max-time 20 "$(jq -r .relay resume-pair.json)/relays.json" | jq -r '.limits.max_reverse_session_bytes // 67108864')
+          echo "the limit of the relay for a session: $limit bytes"
+          if [ "$limit" -lt 419430400 ]; then
+            [ "${moves:-0}" -ge 1 ] || { echo "no move to a new leg"; sed "s/$name/<pair>/g" resume.err | cut -c1-300 | tail -20; exit 1; }
+          fi
           target/release/podnet stop resumenode
           target/release/podnet relay stop "$name" > /dev/null
       # T-106: a file of 100 MiB from podnet to podnet by code: through the
