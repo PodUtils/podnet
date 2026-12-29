@@ -28,9 +28,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context as _, Result};
-use futures::future::BoxFuture;
 use pod_relay::pair::PairContext;
-use pod_relay::reverse::{self as road, Exit, OperatorConfig, OperatorLimits, Outcome};
+use pod_relay::reverse::{self as road, OperatorConfig, OperatorLimits, Outcome};
 use pod_ws::ConnectError;
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -38,8 +37,8 @@ mod flush_each;
 pub use flush_each::{FlushEach, LayerGuard};
 mod resume;
 pub use resume::{
-    carry, connect_resumable, connect_sealed, layered, node_settings, run_node_resumable,
-    run_node_sealed, CarryError, Resume,
+    carry, connect_resumable, connect_sealed, connect_until, layered, node_settings,
+    run_node_resumable, run_node_sealed, CarryError, Resume,
 };
 mod seal;
 mod stdout;
@@ -50,19 +49,28 @@ use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
 
 mod expiry;
-use expiry::warn_expiry;
-pub(crate) use expiry::warn_expiry_with;
+mod hangup;
+pub use hangup::{Hangup, Live};
+mod legs;
+mod life;
+mod limits;
 pub use expiry::{expiry_line, left_words, WARN_BEFORE};
+pub use limits::Published;
 mod mode;
+mod node;
 pub use mode::{operator_layer, run_node_by_sign};
+pub use node::serve_pair;
+use node::{node, run_pairs};
 mod operator_part;
 pub use operator_part::{
     check_operator_file, hide_token, read_operator_file, read_token, write_operator_file, Operator,
 };
 mod pairfile;
+mod reach;
 pub use pairfile::{file_of, load, remove, save};
 pub use pod_relay::reverse::local::{channel, ChannelHandler, Target};
 pub use pod_relay::reverse::{Handler, SessionId, EOF_IDLE, HALF_CLOSE_IDLE};
+pub use reach::{Reach, DEFAULT_WAIT};
 
 /// The environment variable with the connect token of the operator.
 pub const CONNECT_TOKEN_VARIABLE: &str = crate::instances::CONNECT_TOKEN_VARIABLE;
@@ -80,6 +88,9 @@ pub struct Pair {
     pub expires: u64,
     /// The base URL of the relay.
     pub relay: String,
+    /// The pair file, for a pair that came from one: a renewal writes the new
+    /// end into it.
+    file: Option<PathBuf>,
     inner: pod_relay::pair::Pair,
 }
 
@@ -95,11 +106,12 @@ impl std::fmt::Debug for Pair {
 }
 
 impl Pair {
-    fn of(inner: pod_relay::pair::Pair, relay: String) -> Self {
+    fn of(inner: pod_relay::pair::Pair, relay: String, file: Option<PathBuf>) -> Self {
         Self {
             name: inner.name.clone(),
             expires: u64::try_from(inner.expires_ms).unwrap_or(0),
             relay,
+            file,
             inner,
         }
     }
@@ -172,7 +184,7 @@ pub async fn pair(relay: &Relay) -> Result<Pair> {
     let inner = pod_relay::pair::create(&pair_context(relay))
         .await
         .map_err(|e| pair_error(&relay.url(), e))?;
-    Ok(Pair::of(inner, relay.url()))
+    Ok(Pair::of(inner, relay.url(), None))
 }
 
 /// The error of a request for a pair (T-771). A failure before an answer of
@@ -239,10 +251,11 @@ fn direct_dialer() -> pod_proxy::Dialer {
     pod_proxy::Dialer::new(settings, crate::resolve::plain())
 }
 
-/// Run the node of `pair` until the pair ends, with the expiry warnings. A
-/// lost socket is opened again with a backoff. With `follow` (the pair
-/// directory, when no pair name was given), the node takes the next stored
-/// pair at the expiry, with no new start.
+/// Run the node of `pair` until the relay ends the pair. The node renews the
+/// pair at half of its life, and warns before the end only when the renewal
+/// failed. A lost socket is opened again with a backoff. With `follow` (the
+/// pair directory, when no pair name was given), the node takes the next
+/// stored pair at the end of the pair, with no new start.
 pub async fn run_node(follow: Option<&Path>, pair: Pair, target: &Target) -> Result<()> {
     let handler = Arc::new(local_handler(target));
     run_node_with(follow, pair, handler, &target.to_string()).await
@@ -269,139 +282,9 @@ pub async fn run_node_with<H: Handler>(
     shown: &str,
 ) -> Result<()> {
     run_pairs(follow, pair, |pair| {
-        Box::pin(node(pair, handler.clone(), shown, true))
+        Box::pin(node(pair, handler.clone(), shown, Some(follow)))
     })
     .await
-}
-
-/// Run `serve` for `pair` until the pair ends, with the expiry warnings,
-/// and then for the next stored pair of `follow`. `serve` gives its pair
-/// back.
-async fn run_pairs<'a>(
-    follow: Option<&Path>,
-    pair: Pair,
-    mut serve: impl FnMut(Pair) -> BoxFuture<'a, (Result<()>, Pair)>,
-) -> Result<()> {
-    let mut pair = pair;
-    loop {
-        let warnings = tokio::spawn(warn_expiry(
-            pair.name.clone(),
-            pair.expires,
-            follow.is_some(),
-        ));
-        let (result, back) = serve(pair).await;
-        pair = back;
-        warnings.abort();
-        let expired = pair.left() < Duration::from_secs(5);
-        // T-406: a name that the relay holds (409) also takes the next
-        // stored pair: its name is new at the relay.
-        let held = result
-            .as_ref()
-            .err()
-            .is_some_and(|e| format!("{e:#}").contains("the relay holds the name"));
-        let next = match follow {
-            Some(dir) if result.is_err() && (expired || held) => pairfile::next(dir, &pair.inner),
-            _ => None,
-        };
-        let Some(next) = next else {
-            return result;
-        };
-        crate::report::hide(next.node_token());
-        tracing::warn!(
-            old = %pair.name,
-            new = %next.name,
-            expires = %pod_core::clock::utc_minutes(next.expires / 1000),
-            reason = if held { "the relay holds the name (409)" } else { "the pair expired" },
-            "the node takes the next stored pair"
-        );
-        pair = next;
-    }
-}
-
-/// The node of `pair` for a service of the process that is not a node
-/// command (the transit of a transfer, T-104): no expiry warnings, no next
-/// pair, and no ready document, so the signals of the process keep their
-/// default action. It ends as [`run_node_with`] ends.
-pub async fn serve_pair<H: Handler>(pair: Pair, handler: Arc<H>, shown: &str) -> Result<()> {
-    node(pair, handler, shown, false).await.0
-}
-
-/// The node of `pair` until it ends: at the expiry of the pair, at a close
-/// for cause, or at a fault that a new socket would repeat. Gives `pair`
-/// back. With `ready`, the node sends the ready document of a command when
-/// it is online.
-async fn node<H: Handler>(
-    pair: Pair,
-    handler: Arc<H>,
-    shown: &str,
-    ready: bool,
-) -> (Result<()>, Pair) {
-    let relay = match Relay::single(&pair.relay, None) {
-        Ok(relay) => relay,
-        Err(err) => return (Err(fault(Fault::Config, err)), pair),
-    };
-    let left = pair.left();
-    let Pair {
-        name,
-        expires,
-        relay: url,
-        inner,
-    } = pair;
-    let shown = shown.to_string();
-    let (said_name, said_url) = (name.clone(), url.clone());
-    let say = move |line: String| {
-        if line.starts_with("online") {
-            tracing::info!(name = %said_name, target = %shown, "the node is connected to the relay");
-            if ready {
-                crate::detach::ready(ready_document(&said_name, &said_url, expires, &shown));
-            }
-        } else {
-            tracing::warn!(name = %said_name, "{line}");
-        }
-    };
-    let trust = crate::trust::ws_trust();
-    let mut config = road::NodeConfig {
-        pair: inner,
-        label: None,
-        trust: &trust,
-        ctx: relay.ctx(),
-        timeout: TIMEOUT,
-        settings: pairfile::node_settings(),
-        repair: None,
-        wire: relay.wire(),
-        say: Some(&say),
-    };
-    let exit = road::run(&mut config, handler, tokio::time::sleep(left)).await;
-    let pair = Pair::of(config.pair, url);
-    let name = &name;
-    let (class, why) = match exit {
-        // The only stop is the end of the pair.
-        Exit::Stopped | Exit::PairExpired => (
-            Fault::Config,
-            format!("the pair {name} expired; make a new pair (podnet relay pair)"),
-        ),
-        Exit::PairStopped => (
-            Fault::Config,
-            format!("the relay ended the node {name}: the operator stopped the pair; make a new pair (podnet relay pair)"),
-        ),
-        Exit::Forbidden => (
-            Fault::Config,
-            format!("the relay refused the node token of {name}: the pair is stopped or the token is wrong; make a new pair (podnet relay pair)"),
-        ),
-        // T-406: 409 for the name, by another node or by the lost socket
-        // of this node that the relay still holds (pod-relay ends the node
-        // after `lost_hold`).
-        Exit::NameInUse => (
-            Fault::Unavailable,
-            format!("the relay holds the name {name} (409): another node, or the lost socket of this node; make a new pair (podnet relay pair) or use another relay"),
-        ),
-        Exit::Unusable(why) => (
-            Fault::Config,
-            format!("the node {name} cannot connect to the relay: {why}"),
-        ),
-        Exit::NoReverseRoad(why) => (Fault::Config, format!("the node {name}: {why}")),
-    };
-    (Err(fault(class, anyhow::anyhow!(why))), pair)
 }
 
 /// The ready document of a node (issue 119): the key `name` is the name of
@@ -455,6 +338,22 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
+    connect_within(relay, name, token, (input, output), Reach::default()).await
+}
+
+/// [`connect`] with the wait `reach` for a node that is offline and for a
+/// relay that does not answer.
+pub async fn connect_within<R, W>(
+    relay: &Relay,
+    name: &str,
+    token: &str,
+    (input, output): (R, W),
+    reach: Reach,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
     let trust = crate::trust::ws_trust();
     let config = OperatorConfig {
         relay: relay.primary(),
@@ -465,6 +364,7 @@ where
         timeout: TIMEOUT,
         limits: OperatorLimits {
             eof_idle: Some(EOF_IDLE),
+            ready_limit: reach.answers(),
             ..OperatorLimits::default()
         },
         wire: relay.wire(),
@@ -473,7 +373,14 @@ where
     // Each frame of the node reaches the reader at once (T-315). A node of
     // the resumable layer greets first: the guard stops the session.
     let output = FlushEach::new(LayerGuard::new(output, seen.clone()));
-    let outcome = road::operator::run(&config, tokio::io::join(input, output)).await;
+    let io = reach::Again::new(tokio::io::join(input, output));
+    let task = reach
+        .tries(relay, name)
+        .open(|| road::operator::start(&config, io.clone()))
+        .await?;
+    // A drop of this future stops the session.
+    let _stop = reach::Stop(task.abort_handle());
+    let outcome = task.await;
     if seen.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(fault(
             Fault::Config,
@@ -485,7 +392,7 @@ where
             Some(err) => Err(err),
             None => Ok(()),
         },
-        Err(err) => Err(connect_error(name, err)),
+        Err(err) => Err(anyhow::Error::new(err).context(format!("the session to {name}"))),
     }
 }
 
@@ -494,7 +401,16 @@ where
 pub(crate) fn outcome_error(name: &str, outcome: Outcome) -> Option<anyhow::Error> {
     let unavailable = |why: String| Some(fault(Fault::Unavailable, anyhow::anyhow!(why)));
     match outcome {
+        // The `close` of a node comes as 1000, also when the node ends a
+        // session that is not complete (it stops, or its target does not
+        // read): then it gives a reason.
+        Outcome::Ended { code: 1000, reason } if reason.starts_with("the node") => {
+            unavailable(format!("the session to {name} ended: {reason}"))
+        }
         outcome if outcome.is_success() => None,
+        Outcome::NeverReady { reason, .. } if reach::says_offline(&reason) => {
+            Some(offline_error(name, &reason))
+        }
         Outcome::NeverReady { code, reason } => match (reason.is_empty(), code) {
             (false, _) => unavailable(format!("the node {name} refused the session: {reason}")),
             (true, Some(code)) => unavailable(format!(
@@ -526,10 +442,46 @@ pub(crate) fn way_refused(name: &str, err: &ConnectError) -> String {
     )
 }
 
+/// The words of a relay that ended a session, before its first byte, because
+/// the node takes no session now.
+pub(crate) fn outcome_offline(outcome: &Outcome) -> Option<&str> {
+    match outcome {
+        Outcome::NeverReady { reason, .. } | Outcome::Ended { reason, .. }
+            if reach::says_offline(reason) =>
+        {
+            Some(reason)
+        }
+        _ => None,
+    }
+}
+
+/// The node takes no session now, in the `words` of the relay: a later try can
+/// reach it.
+fn offline_error(name: &str, words: &str) -> anyhow::Error {
+    let words = pod_core::text::one_line(words);
+    let why = if words.contains("node offline") {
+        format!("the node {name} is offline: the relay has no socket of it")
+    } else if words.contains("node unavailable") {
+        format!("the node {name} is offline, or it has all the sessions that the relay lets it carry ({words})")
+    } else {
+        format!("the node {name} is offline or does not answer ({words})")
+    };
+    fault(
+        Fault::TempFail,
+        crate::hop::with_step(
+            "try again soon, or start the node (podnet relay node); --wait SECONDS waits for it (exit 75)",
+            anyhow::anyhow!(why),
+        ),
+    )
+}
+
 /// The error of an operator socket that did not open.
 pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
     if pod_relay::way_refusal::upgrade_refused(&err) {
         return fault(Fault::Unavailable, anyhow::anyhow!(way_refused(name, &err)));
+    }
+    if let Some(words) = reach::node_offline(&err) {
+        return offline_error(name, words);
     }
     match err {
         ConnectError::Config(why) => fault(Fault::Usage, anyhow::anyhow!(why)),
@@ -542,7 +494,12 @@ pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
             anyhow::anyhow!("the relay refused the connect token for {name} ({status})"),
         ),
         ConnectError::Refused { status, body, .. } => fault(
-            Fault::Unavailable,
+            // 429: the relay asks for a later try.
+            if status == 429 {
+                Fault::TempFail
+            } else {
+                Fault::Unavailable
+            },
             anyhow::anyhow!(
                 "the relay refused the session to {name}: HTTP {status}: {}",
                 body.chars().take(200).collect::<String>()

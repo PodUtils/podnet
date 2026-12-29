@@ -1,6 +1,6 @@
 //! The resumable layer on the reverse road (T-087): a session of
-//! `relay connect --resume` outlives the limits of the relay (64 MiB and
-//! 12 h for each relay session) and the loss of a leg.
+//! `relay connect --resume` outlives the limits of the relay (the bytes
+//! that it publishes and 12 h for each relay session) and the loss of a leg.
 //!
 //! `pod-session` of PodUtils/podcrates does the work. This module is the
 //! glue:
@@ -11,91 +11,90 @@
 //!   target that the session kept.
 //! * The operator ([`connect_resumable`]) runs the client of the layer. Its
 //!   first leg is one operator socket to `/v1/connect/NAME`. After the loss
-//!   of a leg, and before a leg meets the limits of the relay (48 MiB, or
-//!   11 h), it opens `/v1/connect/NAME` again, and the layer moves the
-//!   session to the new leg.
+//!   of a leg, and before a leg meets the limits of the relay ([`Resume`]),
+//!   it opens `/v1/connect/NAME` again, and the layer moves the session to
+//!   the new leg.
 //! * A node with no layer greets with no `GREETING`: the session then runs
 //!   in the plain mode on its first leg, with a warning.
 
 use std::future::Future;
+use std::io;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use anyhow::Result;
-use pod_relay::reverse::{self as road, operator, Layered, OperatorConfig, OperatorLimits};
+use pod_relay::relay::{is_unlimited, reverse_move_bytes, reverse_window};
+use pod_relay::reverse::Layered;
 use pod_session::client::{self, ClientError, Found, Outcome};
 use pod_session::resume::{self, Next, Note};
 use pod_session::{Ask, End, Ended, GiveUp, OsEntropy, Settings};
-use pod_ws::ConnectError;
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
-use tokio::task::JoinHandle;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use super::seal::{carry_sealed, Seal};
+use super::legs::{open_first, Farewell, Legs, LEAVES_AFTER, LEAVES_WITHIN, LEG_WAIT};
+use super::seal::{seal_on, Seal};
 use super::{
-    connect_error, left_words, local_handler, outcome_error, run_node_with, FlushEach, Handler,
-    Pair, Target, EOF_IDLE, TIMEOUT,
+    limits, local_handler, offline_error, outcome_error, outcome_offline,
+    run_node_with, FlushEach, Handler, Hangup, Pair, Published, Reach, Target,
 };
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
 
-/// The bytes between the layer and a leg, in each direction.
-const PIPE: usize = 256 * 1024;
-/// How long a later leg waits, after the end of its input, for the node to
-/// end the relay session (podssh: the far end ends it within 30 s).
-const NODE_ENDS: Duration = Duration::from_secs(35);
-/// How long the end of a lost leg is awaited, for the log.
-const LEG_WAIT: Duration = Duration::from_secs(5);
-
 /// The limits of one leg after which the operator moves the session to a
-/// new leg, and the end of the pair.
+/// new leg.
 #[derive(Debug, Clone, Copy)]
 pub struct Resume {
-    /// The bytes of one leg, both ways: under the cap of the relay
-    /// (64 MiB). Default 48 MiB.
-    pub move_bytes: u64,
+    /// The bytes of one leg, both ways. `None`: the limit that the relay
+    /// publishes says it (`reverse_move_bytes` of `pod-relay`: three quarters
+    /// of it, and no move at a relay with no limit); at a relay that
+    /// publishes nothing, 48 MiB.
+    pub move_bytes: Option<u64>,
     /// The age of one leg: under the limit of the relay (12 h). Default
     /// 11 h.
     pub move_age: Duration,
-    /// The end of the pair (milliseconds since the epoch), when it is
-    /// known: the operator warns before it.
-    pub expires: Option<u64>,
-    /// The cap of the bytes of one relay session (the relay: 64 MiB). A
-    /// move must reach the new leg under it, heads and window counted
-    /// (`Settings::under_cap` of `pod-session`, COORD-126).
-    pub cap: u64,
+    /// The most bytes of one relay session, in place of what the relay
+    /// publishes. A move must reach the new leg under it, heads and window
+    /// counted (`Settings::under_cap` of `pod-session`, COORD-126).
+    pub cap: Option<u64>,
+    /// The wait for a node that is offline and for a relay that does not
+    /// answer, before the session starts.
+    pub reach: Reach,
 }
-
-/// The cap of one session of the relay of PodUtils/podssh.
-pub const RELAY_CAP: u64 = 64 << 20;
 
 impl Default for Resume {
     fn default() -> Self {
         Resume {
-            move_bytes: resume::MOVE_BYTES,
+            move_bytes: None,
             move_age: resume::MOVE_AGE,
-            expires: None,
-            cap: RELAY_CAP,
+            cap: None,
+            reach: Reach::default(),
         }
     }
 }
 
 impl Resume {
-    /// The settings of the client of the layer. The client asks for the end
-    /// of one direction (`end.v1`): after the end of its input, the answer
-    /// of the target still comes.
+    /// The settings of the client of the layer at a relay that `published`
+    /// its limits. The client asks for the end of one direction (`end.v1`):
+    /// after the end of its input, the answer of the target still comes.
     /// A move that cannot reach the new leg under the cap is a usage error
     /// that names the largest move under it.
-    pub fn settings(&self) -> Result<Settings> {
-        Settings {
-            move_bytes: self.move_bytes,
+    pub fn settings(&self, published: Published) -> Result<Settings> {
+        let cap = self.cap.or(published.cap).filter(|cap| *cap > 0);
+        let settings = Settings {
+            move_bytes: self.move_bytes.unwrap_or_else(|| reverse_move_bytes(cap)),
             move_age: self.move_age,
             half_close: true,
             ..Settings::default()
         }
-        .on_the_pair()
-        .under_cap(self.cap)
-        .map_err(|e| crate::exit::fault(crate::exit::Fault::Usage, anyhow::Error::new(e)))
+        .with_pair_window(reverse_window(published.queue, cap));
+        match cap.filter(|cap| !is_unlimited(*cap)) {
+            Some(cap) => settings
+                .under_cap(cap)
+                .map_err(|e| fault(Fault::Usage, anyhow::Error::new(e))),
+            None => Ok(settings),
+        }
     }
 }
 
@@ -105,10 +104,17 @@ pub fn node_settings() -> Settings {
 }
 
 /// A handler whose sessions run the far end of the layer over the sessions
-/// of `inner`, with the replay budget of a node (64 MiB).
+/// of `inner`, with the replay budget of a node ([`NODE_BUDGET`]).
 pub fn layered<H: Handler>(inner: H) -> Layered<H> {
-    Layered::new(inner, node_settings(), road::layered::NODE_BUDGET)
+    Layered::new(inner, node_settings(), NODE_BUDGET)
 }
+
+/// The most replay memory of a node. Each session counts with its whole
+/// buffer (4 MiB) until it ends, also while it waits for a lost operator for
+/// 10 minutes. The relay lets a node carry 64 sessions, so a node has a place
+/// for each of them. A buffer takes memory only for the bytes that the
+/// operator did not acknowledge.
+pub const NODE_BUDGET: usize = 64 * pod_session::replay::DEFAULT_CAPACITY;
 
 /// [`super::run_node`] with the far end of the layer for each session
 /// (`relay node --resume`).
@@ -138,7 +144,7 @@ pub async fn run_node_sealed(
     let shown = target.to_string();
     super::run_pairs(follow, pair, |pair| {
         super::mode::warn_forced(&pair, Some(true));
-        Box::pin(super::node(pair, handler.clone(), &shown, true))
+        Box::pin(super::node(pair, handler.clone(), &shown, Some(follow)))
     })
     .await
 }
@@ -152,6 +158,9 @@ pub enum CarryError {
     Ended(String),
     /// `next` stopped the session with these words.
     Stopped(String),
+    /// The node ended the session and gave this reason: its target was not
+    /// reached or failed, or the node has no place for a session.
+    Refused(String),
     /// The end-to-end channel above the layer failed (T-087, `--seal`).
     Channel(pod_e2e::Error),
 }
@@ -161,6 +170,7 @@ impl std::fmt::Display for CarryError {
         match self {
             CarryError::Start(e) => write!(f, "{e}"),
             CarryError::Ended(why) | CarryError::Stopped(why) => f.write_str(why),
+            CarryError::Refused(why) => write!(f, "the node ended the session: {why}"),
             CarryError::Channel(e) => write!(f, "the end-to-end channel: {e}"),
         }
     }
@@ -176,7 +186,7 @@ pub async fn carry<L, A, N, F>(
     first: L,
     app: A,
     settings: Settings,
-    mut next: N,
+    next: N,
 ) -> Result<(), CarryError>
 where
     L: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -187,6 +197,24 @@ where
     let client = client::start(first, Ask::New, settings, &mut OsEntropy)
         .await
         .map_err(CarryError::Start)?;
+    carry_on(client, app, (next, say), &AtomicBool::new(false)).await
+}
+
+/// [`carry`] of a session whose layer started on its first leg. `note` gets
+/// each step of the session. `unsure` is set when `app` took no more bytes: the
+/// session then ends here with no answer of the node.
+pub(super) async fn carry_on<L, A, N, F>(
+    client: client::Client<L>,
+    app: A,
+    (mut next, note): (N, impl FnMut(Note)),
+    unsure: &AtomicBool,
+) -> Result<(), CarryError>
+where
+    L: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    A: AsyncRead + AsyncWrite + Unpin + Send,
+    N: FnMut(bool) -> F,
+    F: Future<Output = Next<L>>,
+{
     match client.found() {
         found @ Found::Plain { .. } => tracing::warn!(
             "{found}: the session runs in the plain mode, and it ends at the limits of the relay (the node does not run the layer)"
@@ -194,13 +222,16 @@ where
         found => tracing::debug!("{found}"),
     }
     let connect = move |ended: &Ended| next(matches!(ended.end, End::Moving));
+    let app = Watched { app, unsure };
     // On the heap: the future of the layer is large for the stack of a
     // debug build.
-    let outcome = Box::pin(resume::run(client, app, connect, say, &mut OsEntropy)).await;
+    let outcome = Box::pin(resume::run(client, app, connect, note, &mut OsEntropy)).await;
     match outcome {
         Outcome::Plain(None) => Ok(()),
         Outcome::Plain(Some(e)) => Err(CarryError::Ended(format!("the session failed: {e}"))),
         Outcome::Layer(ended) => match ended.end {
+            // A clean end has no reason (`pod_session::cause`).
+            End::Closed(why) if !why.is_empty() => Err(CarryError::Refused(why)),
             End::LocalEnd | End::Closed(_) => Ok(()),
             End::GaveUp(gave_up) if gave_up.cause == GiveUp::Stopped => {
                 Err(CarryError::Stopped(gave_up.reason))
@@ -216,9 +247,54 @@ where
     }
 }
 
+/// The application of a session: it notes a write that failed.
+struct Watched<'a, A> {
+    app: A,
+    unsure: &'a AtomicBool,
+}
+
+impl<A> Watched<'_, A> {
+    fn noted<T>(&self, done: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+        if matches!(done, Poll::Ready(Err(_))) {
+            self.unsure.store(true, Ordering::SeqCst);
+        }
+        done
+    }
+}
+
+impl<A: AsyncRead + Unpin> AsyncRead for Watched<'_, A> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.app).poll_read(cx, buf)
+    }
+}
+
+impl<A: AsyncWrite + Unpin> AsyncWrite for Watched<'_, A> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let written = Pin::new(&mut self.app).poll_write(cx, buf);
+        self.noted(written)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let flushed = Pin::new(&mut self.app).poll_flush(cx);
+        self.noted(flushed)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.app).poll_shutdown(cx)
+    }
+}
+
 /// Say a step of the session: a loss and a resume always, a move and an
 /// attempt with `-v`.
-fn say(note: Note) {
+pub(super) fn say(note: Note) {
     match note {
         Note::Moved { bytes, age, resent } => tracing::debug!(
             bytes,
@@ -245,107 +321,6 @@ fn say(note: Note) {
     }
 }
 
-/// The legs of one session of an operator: each one an operator socket to
-/// `/v1/connect/NAME`.
-struct Legs {
-    relay: Relay,
-    trust: pod_ws::Trust,
-    name: String,
-    token: String,
-    /// The leg of now, for the log of its end.
-    current: Mutex<Option<JoinHandle<road::Outcome>>>,
-    /// The relay refused the connect token on a later leg.
-    refused: AtomicBool,
-}
-
-impl Legs {
-    /// Open a leg. The first leg cannot know the far end: it keeps the wait
-    /// of the plain mode after the end of its input. A later leg is a leg
-    /// of the layer: the node ends it.
-    async fn open(&self, later: bool) -> Result<DuplexStream, ConnectError> {
-        let limits = if later {
-            OperatorLimits {
-                node_ends: Some(NODE_ENDS),
-                ..OperatorLimits::default()
-            }
-        } else {
-            OperatorLimits {
-                eof_idle: Some(EOF_IDLE),
-                ..OperatorLimits::default()
-            }
-        };
-        let config = OperatorConfig {
-            relay: self.relay.primary(),
-            name: &self.name,
-            connect_token: &self.token,
-            trust: &self.trust,
-            ctx: self.relay.ctx(),
-            timeout: TIMEOUT,
-            limits,
-            wire: self.relay.wire(),
-        };
-        let (link, leg) = tokio::io::duplex(PIPE);
-        let handle = operator::start(&config, leg).await?;
-        *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
-        Ok(link)
-    }
-
-    /// The leg of now, when it ended within `wait`: how it ended.
-    async fn ended(&self, wait: Duration) -> Option<road::Outcome> {
-        let handle = self
-            .current
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()?;
-        match tokio::time::timeout(wait, handle).await {
-            Ok(Ok(outcome)) => Some(outcome),
-            _ => None,
-        }
-    }
-
-    /// A new leg after a loss, or for a move.
-    async fn next(&self, moving: bool) -> Next<DuplexStream> {
-        if !moving {
-            if let Some(outcome) = self.ended(LEG_WAIT).await {
-                tracing::debug!("the lost leg ended: {outcome:?}");
-            }
-        }
-        match self.open(true).await {
-            Ok(link) => Next::Link(link),
-            Err(err) if pod_relay::way_refusal::upgrade_refused(&err) => {
-                Next::Stop(super::way_refused(&self.name, &err))
-            }
-            Err(ConnectError::Refused {
-                status: status @ (401 | 403),
-                ..
-            }) => {
-                self.refused.store(true, Ordering::SeqCst);
-                Next::Stop(format!(
-                    "the relay refused the connect token for {} ({status}): the pair expired or was stopped",
-                    self.name
-                ))
-            }
-            Err(ConnectError::Config(why)) => Next::Stop(why),
-            // T-799: the line of the roots file and its source.
-            Err(err @ ConnectError::Roots(_)) => Next::Stop(
-                crate::trust::roots_failure()
-                    .map(|failure| failure.to_string())
-                    .unwrap_or_else(|| err.to_string()),
-            ),
-            Err(err) => Next::Retry(err.to_string()),
-        }
-    }
-}
-
-/// The words of the warning of an operator before the end of the pair.
-fn operator_expiry_words(name: &str, expires: u64, left: Duration) -> String {
-    format!(
-        "the pair {name} expires in {}, at {}; this session ends then: open a new session to the next pair",
-        left_words(left),
-        pod_core::clock::utc_minutes(expires / 1000)
-    )
-}
-
 /// The operator side with the layer (`relay connect --resume`): as
 /// [`super::connect`], and the session moves to a new leg before the limits
 /// of the relay, and resumes after the loss of a leg.
@@ -361,7 +336,8 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    connect_layer(relay, name, token, (input, output), resume, None).await
+    let never = Hangup::default();
+    connect_until(relay, name, token, (input, output), (resume, None), &never).await
 }
 
 /// [`connect_resumable`] with the end-to-end channel above the layer
@@ -381,40 +357,55 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    connect_layer(relay, name, token, (input, output), resume, Some(seal)).await
+    let (app, never) = ((input, output), Hangup::default());
+    connect_until(relay, name, token, app, (resume, Some(seal)), &never).await
 }
 
-async fn connect_layer<R, W>(
+/// [`connect_resumable`], or [`connect_sealed`] with a seal, until `hangup`
+/// stops the operator. `input` is the one of [`Hangup::session`].
+pub async fn connect_until<R, W>(
     relay: &Relay,
     name: &str,
     token: &str,
     (input, output): (R, W),
-    resume: Resume,
-    seal: Option<&Seal>,
+    (resume, seal): (Resume, Option<&Seal>),
+    hangup: &Hangup,
 ) -> Result<()>
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let legs = Arc::new(Legs {
-        relay: relay.clone(),
-        trust: crate::trust::ws_trust(),
-        name: name.to_string(),
-        token: token.to_string(),
-        current: Mutex::new(None),
-        refused: AtomicBool::new(false),
-    });
-    let settings = resume.settings()?;
-    let first = legs
-        .open(false)
-        .await
-        .map_err(|err| connect_error(name, err))?;
-    let warnings = resume.expires.map(|expires| {
-        let name = name.to_string();
-        tokio::spawn(super::warn_expiry_with(expires, move |left| {
-            operator_expiry_words(&name, expires, left)
-        }))
-    });
+    let legs = Arc::new(Legs::new(relay, name, token, resume.reach));
+    // A bad move of the caller is an error before the first dial.
+    resume.settings(Published::default())?;
+    let mut tries = resume.reach.tries(relay, name);
+    // The layer starts before the first byte of the input is read, so a node
+    // that is offline costs a try and no byte.
+    let (client, settings) = loop {
+        let first = tries.open(|| open_first(&legs)).await?;
+        let settings = resume.settings(limits::published(relay))?;
+        let e = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
+            Ok(client) => break (client, settings),
+            Err(e) => e,
+        };
+        // The leg ended before the handshake: its outcome says why (a node
+        // that is offline, a refusal of the node, a close of the relay).
+        let outcome = legs.ended(LEG_WAIT).await;
+        if let Some(words) = outcome.as_ref().and_then(outcome_offline) {
+            if tries.again(words).await {
+                continue;
+            }
+            return Err(offline_error(name, words));
+        }
+        return Err(match outcome.and_then(|o| outcome_error(name, o)) {
+            Some(err) => err,
+            None => fault(
+                Fault::Unavailable,
+                anyhow::Error::new(e).context(format!("the session to {name}")),
+            ),
+        });
+    };
+    let plain = matches!(client.found(), Found::Plain { .. });
     // Each frame of the node reaches the reader at once (T-315).
     let app = tokio::io::join(input, FlushEach::new(output));
     let next = {
@@ -424,30 +415,55 @@ where
             async move { legs.next(moving).await }
         }
     };
-    let result = match seal {
-        None => carry(first, app, settings, next).await,
-        Some(seal) => carry_sealed(first, app, settings, next, seal).await,
+    let note = |note: Note| {
+        if matches!(note, Note::Moved { .. } | Note::Resumed { .. }) {
+            legs.leave_the_older();
+        }
+        say(note);
     };
-    if let Some(warnings) = warnings {
-        warnings.abort();
+    let farewell = client.established().map(Farewell::of);
+    let unsure = AtomicBool::new(false);
+    let session = async {
+        match seal {
+            None => carry_on(client, app, (next, note), &unsure).await,
+            Some(seal) => seal_on(client, app, (next, note), seal, &unsure).await,
+        }
+    };
+    let late = async {
+        hangup.stopped().await;
+        tokio::time::sleep(LEAVES_AFTER).await;
+        match &farewell {
+            Some(farewell) => farewell,
+            None => std::future::pending().await,
+        }
+    };
+    let result = tokio::select! {
+        result = session => result,
+        farewell = late => {
+            hangup.left();
+            legs.leave(farewell, settings, hangup).await;
+            return Ok(());
+        }
+    };
+    if let Some(farewell) = farewell.filter(|_| unsure.load(Ordering::SeqCst)) {
+        let leave = legs.leave(&farewell, settings, hangup);
+        let _ = tokio::time::timeout(LEAVES_WITHIN, leave).await;
     }
+    let last = legs.last_bytes().await;
     match result {
-        Ok(()) => Ok(()),
-        // The first leg ended before the handshake: its outcome says why
-        // (a refusal of the node, a close of the relay).
-        Err(CarryError::Start(e)) => match legs
-            .ended(LEG_WAIT)
-            .await
-            .and_then(|o| outcome_error(name, o))
-        {
+        // With no layer, only the relay session says whether the output is
+        // complete.
+        Ok(()) if plain => match last.and_then(|last| outcome_error(name, last)) {
             Some(err) => Err(err),
-            None => Err(fault(
-                Fault::Unavailable,
-                anyhow::Error::new(e).context(format!("the session to {name}")),
-            )),
+            None => Ok(()),
         },
-        Err(CarryError::Stopped(why)) if legs.refused.load(Ordering::SeqCst) => {
+        Ok(()) => Ok(()),
+        Err(CarryError::Stopped(why)) if legs.refused() => {
             Err(fault(Fault::Config, anyhow::anyhow!(why)))
+        }
+        Err(e @ CarryError::Refused(_)) => {
+            let e = anyhow::Error::new(e).context(format!("the session to {name}"));
+            Err(fault(Fault::Unavailable, e))
         }
         // 77 for a key that is refused at either end, 78 for no shared
         // suite.
@@ -465,52 +481,58 @@ where
 mod tests {
     use super::*;
 
-    /// T-476 (podcrates `v0.86.0`, `Settings::under_cap`): a move that
-    /// lets the old leg reach the cap of the relay is refused with the
-    /// largest move under it; the default move fits the cap of 64 MiB.
+    /// The moves and the window follow what the relay publishes, and a move
+    /// of the caller that cannot reach the new leg under the cap is refused
+    /// with the largest one (T-476, `Settings::under_cap`).
     #[test]
-    fn a_move_over_the_cap_of_the_relay_is_refused() {
-        // The largest move is the cap less 862,659 bytes (the window of the
-        // pair and two records; pod-session v0.88.0, PodUtils/podnet#756):
-        // 66,246,205 bytes under 64 MiB, 185,917 bytes under 1 MiB.
-        let cases: [(u64, u64, bool); 8] = [
-            (48 << 20, RELAY_CAP, true),
-            (63 << 20, RELAY_CAP, true),
-            (66_246_205, RELAY_CAP, true),
-            (66_246_206, RELAY_CAP, false),
-            (64 << 20, RELAY_CAP, false),
-            (185_917, 1 << 20, true),
-            (185_918, 1 << 20, false),
-            (186 << 10, 1 << 20, false),
+    fn the_moves_follow_the_limits_that_the_relay_publishes() {
+        const MIB: u64 = 1 << 20;
+        const NO_CAP: u64 = 9_007_199_254_740_991;
+        // The published cap and queue, the move of the caller; the move and
+        // the window that result, or none for a refusal.
+        type Row = (Option<u64>, Option<u64>, Option<u64>, Option<(u64, usize)>);
+        let rows: [Row; 9] = [
+            (None, None, None, Some((48 * MIB, 768 << 10))),
+            (Some(0), None, None, Some((48 * MIB, 768 << 10))),
+            (Some(64 * MIB), None, None, Some((48 * MIB, 768 << 10))),
+            (
+                Some(256 * MIB),
+                Some(8 * MIB),
+                None,
+                Some((192 * MIB, 6 << 20)),
+            ),
+            (Some(8 * MIB), Some(8 * MIB), None, Some((6 * MIB, 1 << 20))),
+            (Some(NO_CAP), Some(8 * MIB), None, Some((0, 6 << 20))),
+            (Some(u64::MAX), None, None, Some((0, 768 << 10))),
+            (
+                Some(64 * MIB),
+                None,
+                Some(63 * MIB),
+                Some((63 * MIB, 768 << 10)),
+            ),
+            (Some(64 * MIB), None, Some(64 * MIB), None),
         ];
-        for (move_bytes, cap, fits) in cases {
+        for (cap, queue, move_bytes, want) in rows {
             let resume = Resume {
                 move_bytes,
-                cap,
                 ..Resume::default()
             };
-            match resume.settings() {
-                Ok(settings) => assert!(fits, "{move_bytes} under {cap}: {}", settings.move_bytes),
-                Err(e) => {
-                    assert!(!fits, "{move_bytes} under {cap}: {e:#}");
-                    assert_eq!(crate::exit::code_of(&e), crate::exit::USAGE);
-                    assert!(format!("{e:#}").contains(&cap.to_string()), "{e:#}");
+            let row = format!("cap {cap:?}, queue {queue:?}, move {move_bytes:?}");
+            match (resume.settings(Published { cap, queue }), want) {
+                (Ok(settings), Some((moves, window))) => {
+                    assert_eq!(settings.move_bytes, moves, "{row}");
+                    assert_eq!(settings.window, Some(window), "{row}");
+                    assert!(settings.replay_capacity >= window, "{row}");
+                    assert_eq!(settings.move_age, Duration::from_secs(11 * 3600));
+                    assert!(settings.half_close);
                 }
+                (Err(e), None) => {
+                    assert_eq!(crate::exit::code_of(&e), crate::exit::USAGE);
+                    let cap = cap.unwrap().to_string();
+                    assert!(format!("{e:#}").contains(&cap), "{e:#}");
+                }
+                (got, want) => panic!("{row}: {got:?}, not {want:?}"),
             }
         }
-    }
-
-    #[test]
-    fn the_settings_move_under_the_limits_of_the_relay() {
-        let settings = Resume::default().settings().unwrap();
-        assert_eq!(settings.move_bytes, 48 << 20);
-        assert_eq!(settings.move_age, Duration::from_secs(11 * 3600));
-        assert!(settings.half_close);
-        assert!(settings.window.is_some(), "the window of the pair");
-        let line = operator_expiry_words("abc", 0, Duration::from_secs(3600));
-        assert!(
-            line.contains("the pair abc expires in 1 h, at 1970-01-01 00:00 UTC"),
-            "{line}"
-        );
     }
 }

@@ -108,6 +108,7 @@ async fn a_node_takes_the_next_pair_at_the_expiry() {
     let target = Target::parse(&echo().await).unwrap();
     let dir = test_host::private_dir().unwrap();
     let soon = ms_from_now(Duration::from_secs(3));
+    state.lock().unwrap().ends.insert(NAME.into(), soon);
     write_pair(dir.path(), NAME, &url, soon, "");
     let ending = load(dir.path(), Some(NAME)).unwrap();
     let path = dir.path().to_path_buf();
@@ -134,10 +135,11 @@ async fn a_node_takes_the_next_pair_at_the_expiry() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_named_node_ends_at_the_expiry() {
     test_host::need_loopback!();
-    let (url, _state) = fake_relay(None).await;
+    let (url, state) = fake_relay(None).await;
     let target = Target::parse(&echo().await).unwrap();
     let dir = test_host::private_dir().unwrap();
     let soon = ms_from_now(Duration::from_secs(2));
+    state.lock().unwrap().ends.insert(NAME.into(), soon);
     write_pair(dir.path(), NAME, &url, soon, "");
     let ending = load(dir.path(), Some(NAME)).unwrap();
     let err = tokio::time::timeout(Duration::from_secs(20), run_node(None, ending, &target))

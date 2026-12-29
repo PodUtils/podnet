@@ -144,7 +144,7 @@ podnet receive
   dialed again each second, until the end of the wait of the transit.
 * Each session runs the resumable layer of `relay node --resume` and
   `relay connect --resume`: the session moves to a new leg before the byte
-  cap of the relay (48 MiB of a leg), and resumes after the loss of a leg.
+  limit that the relay publishes, and resumes after the loss of a leg.
   A transfer thus goes past the 64 MiB of one relay session.
 * On the stream, the two ends run the handshake of the transit and the
   records that the transit key seals, as on a direct connection. The relay

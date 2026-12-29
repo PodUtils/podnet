@@ -62,7 +62,7 @@ async fn relay_session_moves_past_the_cap() {
     let relay = Relay::new(&url, None).unwrap();
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let resume = Resume {
-        move_bytes: 256 << 10,
+        move_bytes: Some(256 << 10),
         ..Resume::default()
     };
     let session = tokio::spawn(async move {
@@ -169,7 +169,7 @@ async fn relay_session_lasts_12_h_on_a_fake_clock() {
     let session = tokio::spawn(carry(
         first,
         app_end,
-        Resume::default().settings().unwrap(),
+        Resume::default().settings(Default::default()).unwrap(),
         next,
     ));
     let start = tokio::time::Instant::now();

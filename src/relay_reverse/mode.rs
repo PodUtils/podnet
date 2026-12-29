@@ -62,9 +62,9 @@ pub async fn run_node_by_sign(
         warn_forced(&pair, force);
         if node_layer(force, pair.layer()) {
             let handler = layer.get_or_init(|| Arc::new(layered(local_handler(target))));
-            Box::pin(node(pair, handler.clone(), &shown, true))
+            Box::pin(node(pair, handler.clone(), &shown, Some(follow)))
         } else {
-            Box::pin(node(pair, plain.clone(), &shown, true))
+            Box::pin(node(pair, plain.clone(), &shown, Some(follow)))
         }
     })
     .await

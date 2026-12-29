@@ -451,6 +451,8 @@ async fn the_next_pair_of_a_node_has_its_own_mode() {
     let (url, state) = fake::fake_relay(None).await;
     let host = Host::new();
     host.pair("old", &url, Some(false), Duration::from_secs(4));
+    let soon = ms_from_now(Duration::from_secs(4));
+    state.lock().unwrap().ends.insert("old".into(), soon);
     let to = target(false).await;
     let _node = host.node(&state, &[], &to).await;
     host.pair(NAME, &url, Some(true), Duration::from_secs(3600));

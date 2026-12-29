@@ -112,7 +112,7 @@ async fn a_sealed_session_moves_past_the_cap_and_the_relay_sees_no_plain_byte() 
     wait_for_node(&state, 1).await;
     let relay = Relay::new(&url, None).unwrap();
     let resume = Resume {
-        move_bytes: 256 << 10,
+        move_bytes: Some(256 << 10),
         ..Resume::default()
     };
     let sent = payload(8 * MIB, 0x0870_0001);

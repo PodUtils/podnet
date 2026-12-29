@@ -1,0 +1,192 @@
+//! The node of a pair: one run of the node of `pod-relay`, and the next stored
+//! pair after it.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::Result;
+use futures::future::BoxFuture;
+use pod_relay::pair::given::UNKNOWN_EXPIRY;
+use pod_relay::reverse::{self as road, Exit, Handler, HALF_CLOSE_IDLE};
+
+use super::{left_of, life, limits, pairfile, ready_document, Pair, TIMEOUT};
+use crate::exit::{fault, Fault};
+use crate::ws_relay::Relay;
+
+/// How the node of a pair ended.
+pub(super) struct NodeEnd {
+    result: Result<()>,
+    pair: Pair,
+    /// A new pair helps: the pair is over, or the relay holds its name.
+    next: Option<&'static str>,
+}
+
+/// Run `serve` for `pair` until the pair ends, and then for the next stored
+/// pair of `follow`. `serve` gives its pair back.
+pub(super) async fn run_pairs<'a>(
+    follow: Option<&Path>,
+    pair: Pair,
+    mut serve: impl FnMut(Pair) -> BoxFuture<'a, NodeEnd>,
+) -> Result<()> {
+    let mut pair = pair;
+    loop {
+        let end = serve(pair).await;
+        let next = match (follow, end.next) {
+            (Some(dir), Some(why)) => pairfile::next(dir, &end.pair.inner).map(|next| (next, why)),
+            _ => None,
+        };
+        let Some((next, reason)) = next else {
+            return end.result;
+        };
+        crate::report::hide(next.node_token());
+        tracing::warn!(
+            old = %end.pair.name,
+            new = %next.name,
+            expires = %pod_core::clock::utc_minutes(next.expires / 1000),
+            reason,
+            "the node takes the next stored pair"
+        );
+        pair = next;
+    }
+}
+
+/// The node of `pair` for a service of the process that is not a node
+/// command (the transit of a transfer, T-104): no expiry warnings, no next
+/// pair, and no ready document, so the signals of the process keep their
+/// default action. It ends as [`run_node_with`] ends.
+pub async fn serve_pair<H: Handler>(pair: Pair, handler: Arc<H>, shown: &str) -> Result<()> {
+    node(pair, handler, shown, None).await.result
+}
+
+/// The node of `pair` until the relay ends the pair, or a fault that a new
+/// socket would repeat. Gives `pair` back. `command`: the node of a node
+/// command, which sends its ready document when it is online and warns before
+/// the end of a pair that is not renewed; in it, the directory of the next
+/// pairs.
+pub(super) async fn node<H: Handler>(
+    pair: Pair,
+    handler: Arc<H>,
+    shown: &str,
+    command: Option<Option<&Path>>,
+) -> NodeEnd {
+    let relay = match Relay::single(&pair.relay, None) {
+        Ok(relay) => relay,
+        Err(err) => {
+            return NodeEnd {
+                result: Err(fault(Fault::Config, err)),
+                pair,
+                next: None,
+            }
+        }
+    };
+    let life = life::Life::new(&pair);
+    // The older socket of the pair is this node's own only when no other
+    // program runs the pair.
+    let held = pair.file.as_deref().and_then(life::lock);
+    let Pair {
+        name,
+        expires: _,
+        relay: url,
+        file,
+        inner,
+    } = pair;
+    limits::learn(&relay, limits::NODE_READS).await;
+    let say = |line: String| {
+        life.heard(&line);
+        if line.starts_with("online") {
+            tracing::info!(name = %name, target = %shown, "the node is connected to the relay");
+            if command.is_some() {
+                crate::detach::ready(ready_document(&name, &url, life.ends(), shown));
+            }
+        } else {
+            tracing::warn!(name = %name, relay = %url, "{line}");
+        }
+    };
+    let trust = crate::trust::ws_trust();
+    let ending = inner.with_expiry(inner.expires_ms);
+    // An end that passed says nothing: another program can have renewed the
+    // pair. `pod-relay` renews no pair whose end passed, and it renews one
+    // whose end is not known.
+    let passed = left_of(life.ends()).is_zero();
+    let mut config = road::NodeConfig {
+        pair: match passed {
+            true => inner.with_expiry(UNKNOWN_EXPIRY),
+            false => inner,
+        },
+        label: None,
+        trust: &trust,
+        ctx: relay.ctx(),
+        timeout: TIMEOUT,
+        settings: road::Settings {
+            half_close: Some(HALF_CLOSE_IDLE),
+            pair_file: file.clone(),
+            replace: held.is_some(),
+            ..road::Settings::default()
+        },
+        repair: None,
+        wire: relay.wire(),
+        say: Some(&say),
+    };
+    let warnings = async {
+        match command {
+            Some(follow) => life.warn(follow.is_some()).await,
+            None => std::future::pending().await,
+        }
+    };
+    let exit = tokio::select! {
+        exit = road::run(&mut config, handler, life.over(command.flatten(), &ending)) => exit,
+        () = warnings => unreachable!("the warnings do not end"),
+    };
+    let unknown = config.pair.expires_ms == UNKNOWN_EXPIRY;
+    let inner = match unknown {
+        true => ending,
+        false => config.pair,
+    };
+    let pair = Pair::of(inner, url.clone(), file);
+    let name = &name;
+    let mut next = None;
+    let exit = match exit {
+        // `pod-relay` cannot take a refusal for the end of the pair when it
+        // does not know that end.
+        Exit::Forbidden if unknown => Exit::PairExpired,
+        exit => exit,
+    };
+    let (class, why) = match exit {
+        // The only stop is an end that passed at a relay that is away.
+        Exit::Stopped | Exit::PairExpired => {
+            next = Some("the pair expired");
+            (
+                Fault::Config,
+                format!("the pair {name} expired; make a new pair (podnet relay pair)"),
+            )
+        }
+        Exit::PairStopped => (
+            Fault::Config,
+            format!("the relay ended the node {name}: the operator stopped the pair; make a new pair (podnet relay pair)"),
+        ),
+        Exit::Forbidden => (
+            Fault::Config,
+            format!("the relay refused the node token of {name}: the pair is stopped or the token is wrong; make a new pair (podnet relay pair)"),
+        ),
+        // T-406: 409 for the name, by another node or by the lost socket
+        // of this node that the relay still holds (pod-relay ends the node
+        // after `lost_hold`).
+        Exit::NameInUse => {
+            next = Some("the relay holds the name (409)");
+            (
+                Fault::Unavailable,
+                format!("the relay holds the name {name} (409): another node, or the lost socket of this node; make a new pair (podnet relay pair) or use another relay"),
+            )
+        }
+        Exit::Unusable(why) => (
+            Fault::Config,
+            format!("the node {name} cannot connect to the relay: {why}"),
+        ),
+        Exit::NoReverseRoad(why) => (Fault::Config, format!("the node {name}: {why}")),
+    };
+    NodeEnd {
+        result: Err(fault(class, anyhow::anyhow!(why))),
+        pair,
+        next,
+    }
+}

@@ -10,7 +10,7 @@ use clap::{Args, Subcommand};
 use podnet::exit::{Fault, ResultExt};
 
 use crate::cli::opts::DetachArgs;
-use crate::cli::signals::{shutdown_signal, sleep_or_signal};
+use crate::cli::signals::{before_the_signal, shutdown_signal, sleep_or_signal};
 
 #[derive(Args, Debug)]
 #[command(subcommand_required = true, arg_required_else_help = false)]
@@ -26,7 +26,7 @@ pub(crate) struct RelayArgs {
 pub(crate) enum RelayCommand {
     /// Ask the relay for a pair: a name, a node token (kept in a file of
     /// mode 0600 in the state directory) and a connect token for the
-    /// operator. A pair lasts at most 72 h.
+    /// operator. A pair lasts 72 h, and a node that runs renews it.
     Pair {
         /// Print the pair as JSON (with the connect token, not the node
         /// token): `layered` says whether the pair states the resumable
@@ -118,7 +118,7 @@ pub(crate) enum RelayCommand {
         #[arg(long, value_name = "LISTEN")]
         listen: Option<String>,
         /// Run the resumable layer: the session moves to a new leg before
-        /// the limits of the relay (48 MiB or 11 h; -v prints each move),
+        /// the limits that the relay publishes (-v prints each move),
         /// and resumes after a lost leg. By default the pair or the mark of
         /// the token says it. With a node in the plain mode, the session
         /// runs in the plain mode.
@@ -147,6 +147,13 @@ pub(crate) enum RelayCommand {
         /// install trusts (the form of `link listen --allow`).
         #[arg(long, value_name = "FILE", requires = "seal")]
         allow: Option<PathBuf>,
+        /// Wait this many seconds for a node that is offline, before the
+        /// session starts; then exit 75. Also the time for a relay that does
+        /// not answer (2 s at least); then exit 69. A node that the relay
+        /// holds has 5 s at least to answer; then exit 75. 0: do not wait.
+        /// Default: 5 s for the node, and the usual limits for a slow relay.
+        #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=3600))]
+        wait: Option<u64>,
         /// With --listen: --detach, --name, --replace, --no-restart and
         /// --ready-timeout, as `connect -L`. They have no effect without
         /// --listen.
@@ -267,9 +274,13 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             seal,
             peer,
             allow,
+            wait,
             detach,
             ..
         } => {
+            let reach = reverse::Reach {
+                wait: wait.map(Duration::from_secs),
+            };
             if let Some(token) = &token {
                 reverse::hide_token(token);
             }
@@ -288,16 +299,17 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 name,
                 token,
                 relay,
-                expires,
                 states,
             } = given;
             reverse::hide_token(&token);
             // T-087: the layer or the plain mode, as the flags or the pair
             // say. The channel of --seal is above the layer.
-            let layer = reverse::operator_layer(&name, forced(resume || seal, plain), states)
-                .then_some(reverse::Resume {
-                    expires,
-                    ..reverse::Resume::default()
+            let layer =
+                reverse::operator_layer(&name, forced(resume || seal, plain), states).then(|| {
+                    reverse::Resume {
+                        reach,
+                        ..reverse::Resume::default()
+                    }
                 });
             let seal = match seal {
                 false => None,
@@ -310,18 +322,40 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     )))
                 }
             };
+            // Each session of the layer says its end before a signal ends the
+            // command. A plain session has no words for it, and no place: it
+            // ends with its socket. A session that ended by itself first gives
+            // its line and its exit code.
+            let hangup = reverse::Hangup::default();
+            let layered = layer.is_some();
+            let last_words = {
+                let hangup = hangup.clone();
+                move || {
+                    let hangup = hangup.clone();
+                    async move {
+                        if layered || hangup.is_over() {
+                            hangup.close().await;
+                        }
+                    }
+                }
+            };
             match listen {
                 None => {
-                    session(
+                    before_the_signal(Box::new(move || Box::pin(last_words())));
+                    let (live, input) = hangup.session(tokio::io::stdin());
+                    let result = session(
                         &relay,
                         &name,
                         &token,
-                        tokio::io::stdin(),
-                        reverse::stdout(),
-                        layer,
+                        input,
+                        hangup.output(reverse::stdout()),
+                        (layer, reach),
                         seal.as_deref(),
+                        &hangup,
                     )
-                    .await?;
+                    .await;
+                    hangup.ended(live).await;
+                    result?;
                     // stdin of tokio blocks the shutdown of the runtime.
                     std::process::exit(0);
                 }
@@ -333,11 +367,21 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     let serve = |io: Box<dyn RelayIo>| {
                         let (relay, name, token) = (relay.clone(), name.clone(), token.clone());
                         let seal = seal.clone();
+                        let hangup = hangup.clone();
                         tokio::spawn(async move {
                             let (read, write) = tokio::io::split(io);
-                            if let Err(err) =
-                                session(&relay, &name, &token, read, write, layer, seal.as_deref())
-                                    .await
+                            let (_live, read) = hangup.session(read);
+                            if let Err(err) = session(
+                                &relay,
+                                &name,
+                                &token,
+                                read,
+                                write,
+                                (layer, reach),
+                                seal.as_deref(),
+                                &hangup,
+                            )
+                            .await
                             {
                                 tracing::warn!(error = %format!("{err:#}"), "a relay session failed");
                             }
@@ -364,7 +408,10 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                                         Ok((socket, _)) => serve(Box::new(socket)),
                                         Err(err) => return accepted(err),
                                     },
-                                    _ = shutdown_signal() => return Ok(()),
+                                    _ = shutdown_signal() => {
+                                        last_words().await;
+                                        return Ok(());
+                                    }
                                 }
                             }
                         }
@@ -384,7 +431,10 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                                         Ok((socket, _)) => serve(Box::new(socket)),
                                         Err(err) => return accepted(err),
                                     },
-                                    _ = shutdown_signal() => return Ok(()),
+                                    _ = shutdown_signal() => {
+                                        last_words().await;
+                                        return Ok(());
+                                    }
                                 }
                             }
                         }
@@ -483,7 +533,6 @@ struct Given {
     /// The bare token.
     token: String,
     relay: podnet::ws_relay::Relay,
-    expires: Option<u64>,
     /// What the pair or the token states about the layer.
     states: Option<bool>,
 }
@@ -502,7 +551,6 @@ fn given_file(path: &std::path::Path, name: Option<&str>) -> Result<Given> {
     Ok(Given {
         token: part.connect_token().to_string(),
         relay: podnet::ws_relay::Relay::new(&part.relay, None).fault(Fault::Config)?,
-        expires: Some(part.expires),
         states: part.layer,
         name: part.name,
     })
@@ -523,7 +571,6 @@ fn given_name(
             name,
             token,
             relay,
-            expires: None,
             states,
         });
     }
@@ -533,7 +580,6 @@ fn given_name(
         name,
         token: pair.connect_token().to_string(),
         relay: podnet::ws_relay::Relay::new(&pair.relay, None).fault(Fault::Config)?,
-        expires: Some(pair.expires),
         states: pair.layer(),
     })
 }
@@ -562,28 +608,29 @@ fn trusted_nodes(
 
 /// One session of an operator: with the layer when `layer` is set (and the
 /// end-to-end channel above it with `seal`), else in the plain mode.
+#[allow(clippy::too_many_arguments)]
 async fn session<R, W>(
     relay: &podnet::ws_relay::Relay,
     name: &str,
     token: &str,
     input: R,
     output: W,
-    layer: Option<podnet::relay_reverse::Resume>,
+    (layer, reach): (
+        Option<podnet::relay_reverse::Resume>,
+        podnet::relay_reverse::Reach,
+    ),
     seal: Option<&podnet::relay_reverse::Seal>,
+    hangup: &podnet::relay_reverse::Hangup,
 ) -> Result<()>
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
     W: tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     use podnet::relay_reverse as reverse;
-    match (layer, seal) {
-        (Some(layer), Some(seal)) => {
-            reverse::connect_sealed(relay, name, token, input, output, layer, seal).await
-        }
-        (Some(layer), None) => {
-            reverse::connect_resumable(relay, name, token, input, output, layer).await
-        }
-        (None, _) => reverse::connect(relay, name, token, input, output).await,
+    let io = (input, output);
+    match layer {
+        Some(layer) => reverse::connect_until(relay, name, token, io, (layer, seal), hangup).await,
+        None => reverse::connect_within(relay, name, token, io, reach).await,
     }
 }
 

@@ -76,9 +76,10 @@ pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
         // A refusal for now (HTTP 429 with Retry-After): a retry after the
         // wait works, so the hint of the hop ("does not change with a
         // retry") would be false (live 44140229441).
-        line.push_str(
-            "\npodnet: the service refuses for now; try again after the time that it asks for (exit 75)",
+        let step = crate::hop::step_of(err).unwrap_or(
+            "the service refuses for now; try again after the time that it asks for (exit 75)",
         );
+        line.push_str(&format!("\npodnet: {step}"));
     } else if crate::hop::quick_service_answer(err) {
         // GitHub #695: the service answered with a page that is not its
         // API; no registration with the edge ran.

@@ -51,6 +51,24 @@ failed. 69 is for the command that needs the service, for example
 - 78: the configuration, the protocol or the suite does not match. The line
   names the part that does not match.
 
+## `podnet relay connect`
+
+A program that has more than one way to a host reads the code to choose the
+next step:
+
+- 75: the same command soon can work. The node is offline or does not answer, or
+  the relay limits requests (HTTP 429).
+- 69: take another way. The relay is away, a hop on the way refuses the
+  connection, or the session was cut.
+- 77: look at the allow list. One end of `--seal` does not allow the key of
+  the other end.
+- 78: a new pair or another flag is necessary. The relay refuses the token
+  (the pair ended or was stopped), or the two ends do not agree on the
+  resumable layer.
+
+`--wait SECONDS` sets the time for a node that is offline and for a relay that
+does not answer ([relay.md](relay.md)).
+
 ## The start of `podnet route`
 
 A start of `podnet route --config FILE` that fails gives one line on stderr

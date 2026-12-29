@@ -21,6 +21,7 @@
 //! link) and its allow list.
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,15 +29,19 @@ use pod_core::{Event, Level};
 use pod_e2e::ends::{self, Node};
 use pod_identity::PublicKey;
 use pod_relay::reverse::{E2e, Layered, LocalHandler};
-use pod_session::resume::Next;
-use pod_session::Settings;
+use pod_session::client::{self, Client};
+use pod_session::resume::{Next, Note};
+use pod_session::{Ask, OsEntropy, Settings};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::resume::{carry, layered, CarryError};
+use super::resume::{carry_on, layered, CarryError};
 use crate::exit::{self, Fault};
 
 /// How long the end of the channel is awaited after the end of the layer.
 const CHANNEL_WAIT: Duration = Duration::from_secs(5);
+/// How long the end of the layer is awaited after a failure of the channel:
+/// less than [`super::hangup::LAST_WORDS`].
+const LAYER_WAIT: Duration = Duration::from_secs(3);
 
 /// Whether a key of the other end is allowed.
 type Allows = dyn Fn(&PublicKey) -> bool + Send + Sync;
@@ -117,6 +122,28 @@ where
     N: FnMut(bool) -> F,
     F: Future<Output = Next<L>>,
 {
+    let client = client::start(first, Ask::New, settings, &mut OsEntropy)
+        .await
+        .map_err(CarryError::Start)?;
+    let unsure = AtomicBool::new(false);
+    seal_on(client, app, (next, super::resume::say), seal, &unsure).await
+}
+
+/// [`carry_sealed`] of a session whose layer started on its first leg. `unsure`
+/// is the one of [`carry_on`].
+pub(super) async fn seal_on<L, A, N, F>(
+    client: Client<L>,
+    app: A,
+    steps: (N, impl FnMut(Note)),
+    seal: &Seal,
+    unsure: &AtomicBool,
+) -> Result<(), CarryError>
+where
+    L: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    N: FnMut(bool) -> F,
+    F: Future<Output = Next<L>>,
+{
     let allows = seal.allows.clone();
     let check = move |node: &PublicKey| {
         if allows(node) {
@@ -130,10 +157,19 @@ where
     };
     let (records, channel) = ends::operator(app, seal.identity.clone(), check);
     let mut channel = Box::pin(channel);
-    let mut layer = Box::pin(carry(first, records, settings, next));
+    let mut layer = Box::pin(carry_on(client, records, steps, unsure));
     tokio::select! {
         ended = &mut channel => match ended {
-            Err(e) => Err(CarryError::Channel(e)),
+            // The bytes of the channel ended with it, so the layer ends the
+            // session at the node. With no end there, the node keeps the
+            // session for 10 minutes.
+            Err(e) => match tokio::time::timeout(LAYER_WAIT, layer).await {
+                Ok(ended) => Err(cause(e, ended)),
+                Err(_) => {
+                    unsure.store(true, Ordering::SeqCst);
+                    Err(CarryError::Channel(e))
+                }
+            },
             // Both directions of the channel ended: the layer ends next.
             Ok(node) => {
                 tracing::debug!(node = %node.display_fingerprint(), "the channel ended");
@@ -144,10 +180,21 @@ where
             // A refusal of the node can come just before the end of the
             // layer: the channel says why.
             match tokio::time::timeout(CHANNEL_WAIT, channel).await {
-                Ok(Err(e)) => Err(CarryError::Channel(e)),
+                Ok(Err(e)) => Err(cause(e, ended)),
                 _ => ended,
             }
         }
+    }
+}
+
+/// Why a sealed session failed, when its channel failed with `channel` and its
+/// layer ended with `layer`. A channel that only lost the stream under it does
+/// not know the cause, and the layer does: the node has no place, or the relay
+/// refused the token.
+fn cause(channel: pod_e2e::Error, layer: Result<(), CarryError>) -> CarryError {
+    match (channel, layer) {
+        (pod_e2e::Error::Io(_) | pod_e2e::Error::Cut, Err(layer)) => layer,
+        (channel, _) => CarryError::Channel(channel),
     }
 }
 

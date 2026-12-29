@@ -181,7 +181,7 @@ async fn transfer_over_the_relay_crosses_the_cap() {
     // H-19 (T-476): under a 1 MiB cap with the 768 KiB pair window and two
     // 32 KiB chunks plus framing in flight, the largest safe whole-KiB move
     // threshold is 191 KiB. 160 KiB leaves 32,704 bytes of room.
-    receiver.relay_resume.move_bytes = 160 << 10;
+    receiver.relay_resume.move_bytes = Some(160 << 10);
     let (sent, received) = run(sender, receiver, &file, out.path()).await;
     sent.unwrap();
     let (via, path) = landed(received);

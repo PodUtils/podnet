@@ -35,7 +35,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 ```
 
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
-  at most 72 h. The file is `relay/pair-NAME.json` in the state directory,
+  72 h, and a node that runs renews it. The file is `relay/pair-NAME.json` in the state directory,
   with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
 * A new pair states that its node runs the resumable layer (next section).
   `podnet relay pair --plain` makes a pair that states the plain mode.
@@ -57,10 +57,21 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   answers each `open` with `ready` after its local connection is ready, or
   with `reject` and the cause. A lost node socket is opened again at once
   after a socket that served, else after a backoff with jitter (`pod-relay`
-  of PodUtils/podcrates). The node warns 24 h, 6 h and 1 h before the pair
-  expires. A node with no pair name takes the next stored pair at the
-  expiry (a pair that `podnet relay pair` made since), with no new start. Its
-  operators need the name and the connect token of the next pair. When the
+  of PodUtils/podcrates).
+* A node that runs renews its pair at half of the life of the pair, and writes
+  the new end into the pair file. Each token stays, so an operator needs
+  nothing: a token or an operator file goes on to work after the end that it
+  names. A renewal that fails is tried again. A relay that cannot renew a pair
+  is named one time. Only when no renewal moves the end, the node warns 24 h,
+  6 h and 1 h before it.
+* The relay says when a pair is over. A node does not end at the end that its
+  file names, also when another program renewed the pair and the file is old.
+* While a node runs, it holds the lock `relay/pair-NAME.lock`. A new start of
+  the node then takes the place of its own older socket at the relay at once. A
+  second node of the same pair on this host does not hold the lock, and waits.
+* A node with no pair name takes the next stored pair at the end of its pair (a
+  pair that `podnet relay pair` made since), with no new start. Its operators
+  need the name and the connect token of the next pair. When the
   relay ends the pair (it expired with no next pair, or `podnet relay stop`
   ran), or refuses the node token (a 401 or 403 at the upgrade of the node
   socket), the node exits 78 and is not started again. A Close 1008 that
@@ -94,6 +105,25 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   or 15 s (the idle time of the relay) after the last data. A close of the
   relay other than 1000 (for example 1009 at its byte limit) or a lost link
   exits 69, also after the end of stdin: the output can be cut.
+* Before a session starts, `podnet relay connect` waits for a node that is
+  offline, and says so in one line. `--wait SECONDS` sets the time (0 to 3600);
+  the default is 5 s, because a node that lost its socket is back within some
+  seconds. A program that has another way gives `--wait 0`: the command then
+  ends within 2 s when the node is offline or the relay is away. A node whose
+  host is gone can stay at the relay for a while: it has 5 s to answer with
+  `--wait` (or the time of `--wait`, when that is longer), and 15 s without it.
+  The exit codes separate the causes:
+
+  | Code | Cause | What helps |
+  | --- | --- | --- |
+  | 75 | The node is offline or does not answer, or the relay limits requests (429) | A try soon |
+  | 69 | The relay is away: it refuses the dial, or it does not answer | Another way, or a try later |
+  | 77 | A key that one end of `--seal` does not allow | The allow list |
+  | 78 | The relay refuses the token (the pair ended or was stopped), or the two ends do not agree on the layer | A new pair, or another flag |
+
+  With `--wait`, a relay that does not answer is away after that time, 2 s at
+  least. With no `--wait`, a slow relay has 20 s for each step, and one line
+  after 2 s says what the command waits for.
 * A proxy that does not pass a WebSocket upgrade answers it with its own
   page. `relay connect` then says that a hop on the way refused the upgrade,
   not the relay, and exits 69: the token is not the cause. Each relay
@@ -144,16 +174,39 @@ loss of a leg. The two ends need no flag.
   Make the pair with `--plain` for such an operator.
 
 * A leg is one relay session: one operator socket to `/v1/connect/NAME`.
-  The first leg starts the session of the layer. Before a leg carries 48 MiB
-  (both ways) or becomes 11 h old, `relay connect` opens `/v1/connect/NAME`
-  again, and the session moves to the new leg. The old leg stops at a record
-  boundary. With `-v`, podnet prints each move. podnet moves at these values
-  at each relay, also at one that publishes a larger limit or no limit.
+  The first leg starts the session of the layer. Before a leg meets the byte
+  limit of the relay or becomes 11 h old, `relay connect` opens
+  `/v1/connect/NAME` again, and the session moves to the new leg. The old leg
+  stops at a record boundary. With `-v`, podnet prints each move.
+* The moves follow `limits.max_reverse_session_bytes` of the relay: a move at
+  three quarters of the limit (both ways), and no move for bytes at a relay that
+  publishes no limit. At a relay that does not publish the key, a move at
+  48 MiB. The bytes in flight follow `limits.reverse_queue_bytes`: three
+  quarters of it, 6 MiB at most, and 768 KiB at a relay that does not publish
+  it. podnet reads `/relays.json` one time a day for each relay, beside the
+  first session, and keeps it in the state directory.
 * After the loss of a leg (a close of the relay, a lost link), `relay connect`
   opens a new leg with a backoff. Each side sends again from the offset that
   the other side received. The node keeps a session with no leg for 10
-  minutes, and the connection to the target stays open. The replay memory of
-  a node is at most 64 MiB for all its sessions.
+  minutes, and the connection to the target stays open. A session that waits
+  keeps its place. A node has a place for each of the 64 sessions that a relay
+  lets it carry, with a replay buffer of 4 MiB: at most 256 MiB, when each buffer
+  is full. The node refuses a session past that. A `podrelay` answers
+  with the same words for a node that is offline and for one with 64 sessions,
+  so `relay connect` waits for the time of `--wait` first.
+* Each end of `relay connect` ends the session at the node too, and its place is
+  free at once: the end of the input, a closed output, the end of the target,
+  and SIGHUP, SIGINT or SIGTERM (`ssh` sends SIGHUP to its `ProxyCommand` at
+  each logout). At a signal, podnet says the end first. That is one round trip
+  after the bytes that are on their way. When it takes more than 0.7 s (a long
+  upload on a slow way, a target that reads no more), podnet drops these bytes
+  and ends the session on a relay session of its own. The limit is 5 s, and 10 s
+  when the relay took that one. The same signal again ends the command at once.
+  The exit status is the one of the signal.
+* `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
+  session waiting: its place is free after 10 minutes.
+* When the node cannot reach its target, or the target fails, `relay connect`
+  exits 69 with the reason of the node.
 * The end of the input of `relay connect` ends one direction only: the answer
   of the target still comes.
 * The end of the bytes of the target ends one direction only too. `relay connect`
@@ -161,9 +214,8 @@ loss of a leg. The two ends need no flag.
   `ssh` ends its `ProxyCommand` at the end of that output (T-963). A shell
   script between `ssh` and podnet must run podnet with `exec`: a shell that
   waits keeps the output open.
-* A session cannot go past the end of its pair. When `relay connect` reads
-  the end of the pair from a file, it warns 24 h, 6 h and 1 h before the
-  expiry. When the relay refuses the connect token for a new leg (the pair
+* A session cannot go past the end of its pair, and the node moves that end
+  while it runs. When the relay refuses the connect token for a new leg (the pair
   expired or was stopped), the session ends with exit 78.
 * When the two ends do not agree (a flag, or a token with no mark):
   * A node with the layer and an operator in the plain mode: the operator
@@ -364,8 +416,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
 * `podnet status` gives the time that is left of each cached relay token and
   of each stored pair in its key `relay` ([cli.md](cli.md)). A token or a
   pair with less than 10 minutes left is `expiring`, one past its expiry is
-  `expired`. The relay sets the lifetime of each token; a pair has no
-  renewal (T-161).
+  `expired`. The relay sets the lifetime of each token. The end of a
+  pair is the one of its last renewal by a node of this host.
 * A pair is made on the control host of the relay only. The node and the
   operator use the first host of the list (T-200).
 

@@ -79,6 +79,13 @@ pub(crate) fn install_signals() {
                             let taken = podnet::detach::stop_armed()
                                 || STARTING.load(std::sync::atomic::Ordering::SeqCst);
                             if !taken || *tx.borrow() {
+                                if let Some(last_words) = LAST_WORDS.get() {
+                                    // The same signal again ends it now.
+                                    tokio::select! {
+                                        () = last_words() => {}
+                                        _ = stream.recv() => {}
+                                    }
+                                }
                                 // T-906: a pod can run since the signal came.
                                 // The gate stays closed until the end.
                                 let Some(_gate) = podnet_netns::pass_stop(number) else {
@@ -113,6 +120,18 @@ pub(crate) fn install_signals() {
         }
         rx
     });
+}
+
+/// What a command does before the default action of a stop signal ends it.
+type LastWords = Box<dyn Fn() -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+static LAST_WORDS: std::sync::OnceLock<LastWords> = std::sync::OnceLock::new();
+
+/// Run `words` before the default action of a stop signal: the command has no
+/// clean stop of its own, and its exit status stays the one of the signal.
+/// `words` must end soon.
+pub(crate) fn before_the_signal(words: LastWords) {
+    install_signals();
+    let _ = LAST_WORDS.set(words);
 }
 
 /// Ready on SIGINT (Ctrl-C), SIGTERM (systemd, Docker, Kubernetes, podnet

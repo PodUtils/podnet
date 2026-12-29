@@ -426,6 +426,9 @@ where
     match carried {
         Err(failure) => Err(unavailable(anyhow::Error::new(failure))),
         Ok(Outcome::Layer(ended)) => match &ended.end {
+            End::Closed(why) if !why.is_empty() => {
+                Err(unavailable(anyhow!("the node ended the session: {why}")))
+            }
             End::LocalEnd | End::Closed(_) => Ok(()),
             end => match crate::session::expired(end, settings().resume_deadline) {
                 Some(e) => Err(unavailable(
