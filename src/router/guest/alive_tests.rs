@@ -222,6 +222,14 @@ impl Seen {
     }
 }
 
+/// What the other side does after the reset of a guest, before it reads.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum After {
+    Waits,
+    Sends,
+    Ends,
+}
+
 /// A guest whose kernel forgets a closed flow after 300 ms.
 pub(super) fn kernel() -> NetStack {
     NetStack::over_link(StackConfig {
@@ -382,7 +390,8 @@ async fn a_slow_far_side_gets_each_byte_of_a_guest_that_closed() {
 
 /// The guest sent everything, closed and forgot the flow, and a reset of its
 /// kernel comes while the router still holds bytes for a slow far side. The far
-/// side gets each byte, then the end.
+/// side gets each byte, then the end, also when it sends or closes before it
+/// reads.
 #[tokio::test]
 async fn a_reset_after_the_end_of_an_upload_loses_no_byte() {
     let bench = Bench::new("", None);
@@ -400,29 +409,37 @@ async fn a_reset_after_the_end_of_an_upload_loses_no_byte() {
     bench.far.ends.lock().unwrap().clear();
     bench.until_open(0).await;
     let sent: Vec<u8> = (0..holds - 20_000).map(|n| (n % 251) as u8).collect();
-    let mut upload = connect(&stack, 443).await;
-    within(10, "the upload", upload.write_all(&sent))
-        .await
-        .unwrap();
-    drop(upload);
-    let reset = tap.forgets().await;
-    ms(300).await;
-    assert_eq!(bench.open(), 1);
-    // The kernel answers each segment of the router with one.
-    for _ in 0..2 {
-        tap.io.send(&reset).await.unwrap();
+    for then in [After::Waits, After::Sends, After::Ends] {
+        let mut upload = connect(&stack, 443).await;
+        within(10, "the upload", upload.write_all(&sent))
+            .await
+            .unwrap();
+        drop(upload);
+        let reset = tap.forgets().await;
+        ms(300).await;
+        assert_eq!(bench.open(), 1);
+        // The kernel answers each segment of the router with one.
+        for _ in 0..2 {
+            tap.io.send(&reset).await.unwrap();
+            ms(200).await;
+        }
+        let mut far = bench.far.ends.lock().unwrap().remove(0);
+        match then {
+            After::Waits => {}
+            After::Sends => far.write_all(b"one more").await.unwrap(),
+            After::Ends => far.shutdown().await.unwrap(),
+        }
         ms(200).await;
+        let mut got = Vec::new();
+        let read = within(20, "the bytes", far.read_to_end(&mut got)).await;
+        assert!(
+            read.is_ok() && got == sent,
+            "{then:?}: {} of {} bytes, {read:?}",
+            got.len(),
+            sent.len()
+        );
+        bench.until_open(0).await;
     }
-    let mut far = bench.far.ends.lock().unwrap().remove(0);
-    let mut got = Vec::new();
-    let read = within(20, "the bytes", far.read_to_end(&mut got)).await;
-    assert!(
-        read.is_ok() && got == sent,
-        "{} of {} bytes, {read:?}",
-        got.len(),
-        sent.len()
-    );
-    bench.until_open(0).await;
 }
 
 /// A guest closes its side, the far side sends its bytes and closes, and the

@@ -11686,7 +11686,7 @@ cargo test --workspace
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11712,6 +11712,28 @@ each byte. So they do not find a return of the fault.
 ```sh
 cargo test --lib a_reset_after
 ```
+
+## Done
+
+2026-12-29, this commit.
+
+- Cause: the stack ends the connection at that reset, but it keeps what it holds. It gives the reader each byte and a clean end when the
+  FIN came before the reset. This is in the `pod-netstack` of `v0.98.1` (PodUtils/podcrates@T-4585). So a test that only reads finds no
+  loss.
+- The rule of T-1010 is still necessary, for two things. The tests now hold both:
+
+  | The router held bytes, the guest forgot the flow | The stack gets the reset | No word to the flow |
+  | --- | --- | --- |
+  | an upload; the far side waits, sends or closes, then reads | each byte | each byte, and the place stays taken |
+  | a published port; the client waits or closes, then reads | each byte | the place stays taken |
+  | a published port; the client sends, then reads; the socket of the stack is empty | loses the bytes of the copy, with a clean end | the same |
+
+  In the last row, the stack forgot the connection, so the write to the guest fails, and the copy drops what it did not write yet
+  (up to 300 KB).
+- `a_reset_after_the_end_of_the_guest_loses_no_byte` and `a_reset_after_the_end_of_an_upload_loses_no_byte` have a row for each case.
+- Control 1, `hears` tells the flow and gives the stack the reset: the first test fails (3,611,376 of 3,860,339 bytes, a clean end). The
+  second one passes: for an upload the stack alone keeps the bytes, also with 1 to 200 KB less in the router.
+- Control 2, `hears` always returns true and tells nothing: both fail (the place is not free after 20 s).
 
 # T-1016: A quick tunnel whose name has one more level is refused
 

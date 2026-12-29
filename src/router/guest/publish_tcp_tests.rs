@@ -329,7 +329,9 @@ pub(super) async fn asks(port: u16, half: bool) -> TcpStream {
 
 /// The guest sent its answer, closed and forgot the flow. The client did not
 /// read: the router still holds bytes when a reset of the guest comes. The
-/// client gets each byte, then a clean end, also when it closed its side first.
+/// client gets each byte, then a clean end, also when it closed its side first,
+/// and when it sends or closes after the reset: the stack fails a write to a guest
+/// that reset the flow, and the copy then drops the rest (T-1015).
 #[tokio::test]
 async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
     crate::test_host::need_loopback!();
@@ -349,10 +351,17 @@ async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
     served.abort();
     reset(first);
     until(&bench, (0, 0)).await;
-    // All of it is in the router and in the kernel of the host, and the last part
-    // is in the stack.
-    let sent: Vec<u8> = (0..holds - 20_000).map(|n| (n % 251) as u8).collect();
-    for half in [true, false] {
+    // All of it is in the router and in the kernel of the host. The last part is in
+    // the socket of the stack, or that socket is empty: a stack that gets the reset
+    // then forgets the connection, and only the copy has bytes.
+    for (half, then, less) in [
+        (true, After::Waits, 20_000),
+        (false, After::Waits, 20_000),
+        (false, After::Sends, 20_000),
+        (false, After::Sends, 120_000),
+        (false, After::Ends, 120_000),
+    ] {
+        let sent: Vec<u8> = (0..holds - less).map(|n| (n % 251) as u8).collect();
         let mut client = asks(port, half).await;
         let mut served = within(5, "the service", service.accept()).await.unwrap();
         within(10, "the answer", served.write_all(&sent))
@@ -366,11 +375,17 @@ async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
             tap.io.send(&reset).await.unwrap();
             ms(200).await;
         }
+        match then {
+            After::Waits => {}
+            After::Sends => client.write_all(b"one more").await.unwrap(),
+            After::Ends => client.shutdown().await.unwrap(),
+        }
+        ms(200).await;
         let mut got = Vec::new();
         let read = within(20, "the bytes", client.read_to_end(&mut got)).await;
         assert!(
             read.is_ok() && got == sent,
-            "half {half}: {} of {} bytes, {read:?}",
+            "half {half}, {then:?}, {less} less: {} of {} bytes, {read:?}",
             got.len(),
             sent.len()
         );
