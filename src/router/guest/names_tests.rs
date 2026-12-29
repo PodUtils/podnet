@@ -604,19 +604,26 @@ fn the_table_of_a_guest_that_is_gone_goes() {
         open.give(names(0, 3));
         open.wait();
         open.close();
-        old(name);
     }
     let runs = Open::at(state.path(), &guest("runs"));
     runs.wait();
-    old("runs");
-    // A start is a sign of life.
-    Open::at(state.path(), &guest("late")).close();
-    assert_eq!(count("gone"), 0, "removed at the start of another guest");
-    old("late");
+    for name in ["gone", "back", "late", "runs"] {
+        old(name);
+    }
     let late = Open::at(state.path(), &guest("late"));
     assert_eq!(late.dns.names(), 3, "its own table stays");
-    assert_eq!((count("runs"), count("back")), (3, 0));
-    assert_eq!(count("late"), 3);
+    late.close();
+    // That start was a sign of life: the start of another guest leaves the table.
+    // A child of another test can hold a copy of a lock until its `exec`.
+    for _ in 0..250 {
+        Open::at(state.path(), &guest("next")).close();
+        if count("gone") + count("back") == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!((count("gone"), count("back")), (0, 0), "removed");
+    assert_eq!((count("runs"), count("late")), (3, 3));
 }
 /// Names that the disk refused are tried again, with no new name.
 #[test]
