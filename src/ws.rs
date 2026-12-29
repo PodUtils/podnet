@@ -140,10 +140,13 @@ pub(crate) fn failed(url: &str, err: ConnectError) -> anyhow::Error {
                 pod_core::Stage::Dns => Some(crate::hop::Hop::Dns),
                 _ => None,
             };
-            let err = anyhow::Error::new(failure).context(format!("TCP to {host}"));
+            let err = anyhow::Error::new(failure);
             match hop {
-                Some(hop) => crate::hop::at(hop, err),
-                None => err,
+                // The cause names the host, and it is long: a line has less than
+                // 300 bytes (T-522).
+                Some(crate::hop::Hop::Dns) => crate::hop::at(crate::hop::Hop::Dns, err),
+                Some(hop) => crate::hop::at(hop, err.context(format!("TCP to {host}"))),
+                None => err.context(format!("TCP to {host}")),
             }
         }
         other => anyhow::Error::new(other).context("the WebSocket upgrade"),
