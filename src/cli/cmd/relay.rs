@@ -196,7 +196,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             if let Some(file) = &operator_file {
                 reverse::check_operator_file(file, replace)?;
             }
-            let mut pair = reverse::pair(&relay).await.fault(Fault::Unavailable)?;
+            let mut pair = reverse::pair(&relay).await?;
             podnet::report::hide(pair.node_token());
             podnet::report::hide(pair.stop_token());
             pair.state_layer(!plain);

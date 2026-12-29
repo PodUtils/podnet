@@ -13346,3 +13346,37 @@ A stand-in whose name never resolves: both checks do not say ok. With the old sc
 ```sh
 cargo test --test live_scripts
 ```
+
+# T-1056: relay pair: a relay that limits new pairs gives exit 69, not 75
+
+**Source:** the check of `docs/relay.md` against the limits that the relay publishes, 2026-12-29.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podnet relay pair` exits 69 when the relay answers 429. `docs/exit-codes.md` gives 75 for a relay that limits requests: the same command
+soon can work. A program that reads 69 takes another way for no reason.
+
+## Premise
+
+- Read: the command gave each failure of `relay_reverse::pair` the class of 69.
+
+## Approach
+
+1. `relay_reverse::pair` gives the class: 75 for a 429, 69 for each other failure, 68 for a name that does not resolve.
+2. `docs/relay.md` names the limit of 120 requests a minute and the requests that count.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib relay_reverse::tests
+```
+
+## Done
+
+2026-12-29, in the commit that names T-1056. The table of `a_pair_that_did_not_reach_the_relay_does_not_say_refused` holds the case. With the
+class of before, it fails: 69, not 75.

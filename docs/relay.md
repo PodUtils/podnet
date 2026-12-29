@@ -148,6 +148,10 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   12 h, and the relay can end it after 180 s with no payload. In the plain mode,
   open a new session after a limit. With the resumable layer, the session goes on past
   the limits (next section).
+* The default relay takes 120 requests a minute from one address, for a new pair, for a
+  new token, and for a forward connection with no token. The next one gets a 429, and podnet
+  exits 75. The sockets of a pair (`relay node`, `relay connect`) and its renewal have a token
+  and do not count (read on 2026-12-29). A node carries 64 sessions at one time.
 
 ## Sessions past the limits of the relay: the resumable layer
 

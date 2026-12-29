@@ -178,15 +178,26 @@ fn pair_context(relay: &Relay) -> PairContext<'_> {
 }
 
 /// Ask the relay for a new pair. A name collision (409) is asked again
-/// once: names are random.
+/// once: names are random. A relay that limits new pairs is 75, and each other
+/// failure is 69 (68 for a name that does not resolve).
 pub async fn pair(relay: &Relay) -> Result<Pair> {
     if relay.wire() != road::Wire::Tls {
-        bail!("a pair is made over TLS: {} is a plain relay", relay.url());
+        let plain = anyhow::anyhow!("a pair is made over TLS: {} is a plain relay", relay.url());
+        return Err(fault(Fault::Unavailable, plain));
     }
     let inner = pod_relay::pair::create(&pair_context(relay))
         .await
-        .map_err(|e| pair_error(&relay.url(), e))?;
+        .map_err(|e| pair_fault(&relay.url(), e))?;
     Ok(Pair::of(inner, relay.url(), None))
+}
+
+/// [`pair_error`] with its class: the same command can work soon after a 429.
+fn pair_fault(url: &str, error: pod_relay::pair::PairError) -> anyhow::Error {
+    let class = match &error {
+        pod_relay::pair::PairError::RateLimited { .. } => Fault::TempFail,
+        _ => Fault::Unavailable,
+    };
+    fault(class, pair_error(url, error))
 }
 
 /// The error of a request for a pair (T-771). A failure before an answer of
@@ -656,7 +667,7 @@ mod tests {
                     detail: String::new(),
                 },
                 "the relay is limiting new pairs",
-                69,
+                75,
             ),
             (
                 connect(ConnectError::Upgrade("no 101".into())),
@@ -665,7 +676,7 @@ mod tests {
             ),
         ];
         for (error, words, code) in cases {
-            let err = crate::exit::fault(crate::exit::Fault::Unavailable, pair_error(url, error));
+            let err = pair_fault(url, error);
             let text = crate::exit::text(&err);
             assert!(text.contains(words), "{text}");
             assert!(!text.contains("refused a pair"), "{text}");
