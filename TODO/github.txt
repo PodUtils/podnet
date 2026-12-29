@@ -777,4 +777,4 @@
 1076 pull closed
 1077 pull closed
 1078 issue open
-1079 issue open
+1079 issue closed
