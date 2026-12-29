@@ -95,23 +95,26 @@ impl Door {
                 None => std::future::pending().await,
             }
         };
-        let whole = tokio::select! {
-            () = copy => true,
-            () = limit => false,
-            () = flow.client_gone(fd) => true,
-            () = flow.cut() => false,
+        // `cut`: a new client takes the place of a silent flow, or the client was given
+        // each byte of an upstream that is gone.
+        let (whole, cut) = tokio::select! {
+            () = copy => (true, false),
+            () = limit => (false, false),
+            () = flow.client_gone(fd) => (true, false),
+            () = flow.cut() => (false, true),
         };
         let broken = flow.entry.broken();
-        if let Some(upstream) = upstream.still_open().filter(|_| whole) {
-            if broken && cutoff.holds() {
-                cutoff.reset();
-                tail::reset(&self.tails, upstream);
-            } else {
-                tail::keep(&self.tails, upstream);
-            }
+        if (broken || cut && !upstream.has_all()) && cutoff.holds() {
+            cutoff.reset();
+            tail::reset(&self.tails, upstream.into_inner());
+        } else if let Some(upstream) = upstream.still_open().filter(|_| whole) {
+            tail::keep(&self.tails, upstream);
         }
-        if let Some(fd) = tcp.filter(|_| broken) {
-            flows::reset_after_the_last_byte(fd, CLIENT_LIMIT).await;
+        // The new client waits for the place.
+        let short = cut && !client.has_all();
+        if let Some(fd) = tcp.filter(|_| broken || short) {
+            let limit = if short { Duration::ZERO } else { CLIENT_LIMIT };
+            flows::reset_after_the_last_byte(fd, limit).await;
         }
     }
 }

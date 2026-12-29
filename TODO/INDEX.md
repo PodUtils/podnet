@@ -1043,3 +1043,4 @@ M8 Overlays, M9 Later.
 | [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
 | [T-1040](services.md) | P3 | S | M5 | docs | done | docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have |
 | [T-1041](services.md) | P3 | M | M6 | feature | open | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |
+| [T-1042](services.md) | P3 | M | M6 | defect | open | podnet route: a guest loses the last bytes of a side that resets its connection |

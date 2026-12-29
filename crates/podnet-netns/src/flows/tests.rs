@@ -1,5 +1,8 @@
 use super::*;
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use std::io;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 
 async fn secs(n: u64) {
     tokio::time::sleep(Duration::from_secs(n)).await;
@@ -177,5 +180,74 @@ async fn a_forgotten_flow_ends_after_its_last_byte() {
         }
         assert!(ended().await, "forgets first: {forgets_first}");
         assert!(client.has_all());
+    }
+}
+
+/// A socket whose peer failed: a write takes the error, and a read gives the bytes
+/// that are there, then the end, as a kernel does it.
+struct Failed(Option<io::ErrorKind>, &'static [u8]);
+
+impl AsyncRead for Failed {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        buf.put_slice(std::mem::take(&mut self.1));
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl AsyncWrite for Failed {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let kind = self.0.take().unwrap_or(io::ErrorKind::BrokenPipe);
+        Poll::Ready(Err(kind.into()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// A write that took a reset does not hide it: after the last byte, the flow is
+/// broken, or the read fails for an owner that wants it. `BrokenPipe` is no reset.
+#[tokio::test]
+async fn a_reset_that_a_write_took_comes_at_the_end_of_the_bytes() {
+    use io::ErrorKind::{BrokenPipe, ConnectionReset};
+    for (kind, resets) in [(ConnectionReset, true), (BrokenPipe, false)] {
+        for on_error in [None, Some(OnError::Reset), Some(OnError::SendOn)] {
+            let flows = Flows::new("the test");
+            let flow = flows.open(1, 0);
+            let side = Failed(Some(kind), b"the last bytes");
+            let mut got = Vec::new();
+            let read = match on_error {
+                // The far side of a door or of a published port.
+                None => {
+                    let mut far = flow.far(side).finishes();
+                    far.write_all(b"more").await.unwrap();
+                    far.write_all(b"more").await.unwrap();
+                    far.read_to_end(&mut got).await
+                }
+                Some(on_error) => {
+                    let mut client = flow.watch(side, on_error);
+                    client.write_all(b"more").await.unwrap();
+                    client.write_all(b"more").await.unwrap();
+                    client.read_to_end(&mut got).await
+                }
+            };
+            let case = format!("{kind:?}, {on_error:?}");
+            assert_eq!(got, b"the last bytes", "{case}");
+            let fails = resets && on_error == Some(OnError::SendOn);
+            assert_eq!(read.is_err(), fails, "{case}");
+            assert_eq!(flow.entry.broken(), resets && !fails, "{case}");
+        }
     }
 }

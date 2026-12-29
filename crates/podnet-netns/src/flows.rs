@@ -496,6 +496,8 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             on_error,
             takes_reset: false,
             shut: false,
+            over: false,
+            failed: None,
         }
     }
 
@@ -507,6 +509,7 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             over: false,
             finishes: false,
             takes_reset: false,
+            failed: None,
         }
     }
 }

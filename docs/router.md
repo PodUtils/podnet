@@ -330,7 +330,8 @@ guests:
     not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
     a clean end: a client of a published port, and a target through `direct`, or through `process` with no proxy. A
     proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
-    checksum there.
+    checksum there. In the other direction, a guest gets a reset when its target or its client resets, and can lose the
+    last bytes before it.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.
   * A new peer on the wire can be the same guest (its link went down and up) or another kernel. The flows stay, and the

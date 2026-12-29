@@ -568,7 +568,9 @@ impl Router {
             // A name resolves through the network of its member (T-098).
             if let Some(upstream) = resolver_of(config, name)? {
                 optional::resolves(&optionals, name, &upstream);
-                way.dial = Arc::new(resolving::Resolving::new(swap.clone(), upstream));
+                let spec = config.networks.get(name).map_or("", String::as_str);
+                let dial = guest::guard::to_target(spec, swap.clone());
+                way.dial = Arc::new(resolving::Resolving::new(dial, upstream));
             } else if let Some(spec) = config.networks.get(name) {
                 // A name of a guest flow is checked by address (T-654).
                 way.dial = guest::guard::wrap(spec, way.dial.clone());

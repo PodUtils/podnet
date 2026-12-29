@@ -39,6 +39,32 @@ fn fatal(e: &io::Error) -> bool {
     e.kind() != io::ErrorKind::Interrupted
 }
 
+/// The error of a write that says how the bytes of that side end. A kernel gives
+/// a reset one time: when a write takes it, the next read gives the bytes that are
+/// there, and then a clean end. `BrokenPipe` says nothing of the kind: the side
+/// can have ended well before.
+fn end_of(e: &io::Error) -> Option<io::ErrorKind> {
+    Some(e.kind()).filter(|kind| *kind != io::ErrorKind::BrokenPipe)
+}
+
+/// True when a failed read says that the side did not send all. A TLS session that
+/// ends with no word of its own (`UnexpectedEof`) is a common end of a proxy.
+fn cuts(e: &io::Error) -> bool {
+    e.kind() != io::ErrorKind::UnexpectedEof
+}
+
+/// `polled`, or the error that a write took when the read is at its end.
+fn ended(
+    polled: Poll<io::Result<()>>,
+    empty: bool,
+    failed: &mut Option<io::ErrorKind>,
+) -> Poll<io::Result<()>> {
+    match polled {
+        Poll::Ready(Ok(())) if empty => Poll::Ready(failed.take().map_or(Ok(()), |k| Err(k.into()))),
+        polled => polled,
+    }
+}
+
 /// The client side of a flow: each byte in both directions and the end of
 /// each side pass here.
 pub struct Watched<S> {
@@ -48,6 +74,10 @@ pub struct Watched<S> {
     pub(super) takes_reset: bool,
     /// The copy gave it each byte of the far side and the end.
     pub(super) shut: bool,
+    /// Its read side ended.
+    pub(super) over: bool,
+    /// The error of a write, for the read ([`end_of`]).
+    pub(super) failed: Option<io::ErrorKind>,
 }
 
 impl<S> Watched<S> {
@@ -68,9 +98,12 @@ impl<S> Watched<S> {
 
     /// `polled`, or `instead` for an error of a client that takes no more
     /// bytes.
-    fn written<T>(&self, polled: Poll<io::Result<T>>, instead: T) -> Poll<io::Result<T>> {
+    fn written<T>(&mut self, polled: Poll<io::Result<T>>, instead: T) -> Poll<io::Result<T>> {
         match polled {
             Poll::Ready(Err(e)) if self.on_error != OnError::End && fatal(&e) => {
+                if !self.over {
+                    self.failed = self.failed.or(end_of(&e));
+                }
                 self.entry.lose();
                 Poll::Ready(Ok(instead))
             }
@@ -88,18 +121,24 @@ impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
         let this = self.get_mut();
         let before = buf.filled().len();
         let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
+        let empty = buf.filled().len() == before && buf.remaining() > 0;
+        let polled = ended(polled, empty, &mut this.failed);
         if let Poll::Ready(Ok(())) = &polled {
             match buf.filled().len() > before {
                 true => this.entry.touch(),
-                false if buf.remaining() > 0 => this.entry.close_half(),
+                false if empty => {
+                    this.over = true;
+                    this.entry.close_half();
+                }
                 false => {}
             }
         }
         if let Poll::Ready(Err(e)) = &polled {
             if matches!(this.on_error, OnError::Finish | OnError::Reset) && fatal(e) {
-                if this.on_error == OnError::Reset {
+                if this.on_error == OnError::Reset && cuts(e) {
                     this.entry.break_off();
                 }
+                this.over = true;
                 this.entry.close_half();
                 this.entry.lose();
                 return Poll::Ready(Ok(()));
@@ -154,6 +193,8 @@ pub struct Far<S> {
     pub(super) over: bool,
     pub(super) finishes: bool,
     pub(super) takes_reset: bool,
+    /// The error of a write, for the read ([`end_of`]).
+    pub(super) failed: Option<io::ErrorKind>,
 }
 
 impl<S> Far<S> {
@@ -199,13 +240,15 @@ impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
         let this = self.get_mut();
         let before = buf.filled().len();
         let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
+        let empty = buf.filled().len() == before && buf.remaining() > 0;
+        let polled = ended(polled, empty, &mut this.failed);
         match &polled {
-            Poll::Ready(Ok(())) => {
-                this.over |= buf.filled().len() == before && buf.remaining() > 0;
-            }
+            Poll::Ready(Ok(())) => this.over |= empty,
             Poll::Ready(Err(e)) if this.finishes && fatal(e) => {
                 this.over = true;
-                this.entry.break_off();
+                if cuts(e) {
+                    this.entry.break_off();
+                }
                 this.entry.close_half();
                 this.entry.forget();
                 return Poll::Ready(Ok(()));
@@ -226,9 +269,13 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
         let this = self.get_mut();
         let polled = Pin::new(&mut this.inner).poll_write(cx, data);
         if let Poll::Ready(Err(e)) = &polled {
-            // It takes no more bytes. Those that it sent are still there: a read
-            // gives them, and then the reset.
-            if this.finishes && fatal(e) && (!this.over || this.entry.broken()) {
+            // It takes no more bytes. Those that it sent are still there, here or
+            // in the copy: the client gets them, and then the flow ends.
+            if this.finishes && fatal(e) {
+                match this.over {
+                    true => this.entry.forget(),
+                    false => this.failed = this.failed.or(end_of(e)),
+                }
                 return Poll::Ready(Ok(data.len()));
             }
             this.over |= fatal(e);

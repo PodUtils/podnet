@@ -174,3 +174,60 @@ async fn the_target_of_a_lost_guest_gets_a_reset() {
     let (got, end) = drain(&mut far).await;
     assert_eq!((got.as_slice(), end), (&b"a part"[..], RESET));
 }
+
+/// The wire of a guest closes while a client downloads: the client did not get
+/// all, so its end is a reset.
+#[tokio::test]
+async fn a_client_of_a_guest_that_left_gets_a_reset() {
+    crate::test_host::need_loopback!();
+    let (bench, port) = published(GUEST, None);
+    let stack = NetStack::over_link(guest_config());
+    let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
+    let wire = bench.attach(&stack);
+    let mut client = asks(port, false).await;
+    let mut served = within(5, "the service", service.accept()).await.unwrap();
+    // The guest has more to send than all buffers hold.
+    let sends = tokio::spawn(async move { served.write_all(&bytes(30_000_000)).await });
+    ms(1000).await;
+    drop(wire);
+    sends.abort();
+    ms(300).await;
+    let (got, end) = drain(&mut client).await;
+    assert!(got == bytes(got.len()) && !got.is_empty());
+    assert_eq!(end, RESET, "{} bytes", got.len());
+    until(&bench, (0, 0)).await;
+}
+
+/// Each form of a dial of `direct` gives its socket to the flow, also with a
+/// resolver of its own. A socket to the DNS server does not count.
+#[tokio::test]
+async fn each_dial_of_direct_takes_the_reset() {
+    crate::test_host::need_loopback!();
+    use super::guard::{to_target, wrap};
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = target.local_addr().unwrap();
+    let to = Target::Addr(addr);
+    let late = tokio::time::Instant::now() + Duration::from_secs(5);
+    let direct = || Arc::new(crate::dialers::Direct) as Arc<dyn Dial>;
+    let resolving = crate::router::resolving::Resolving::new(to_target("direct", direct()), to.clone());
+    let ways: [(&str, Arc<dyn Dial>, bool); 3] = [
+        ("direct", wrap("direct", direct()), true),
+        ("resolving", Arc::new(resolving), true),
+        ("a server of the relay", wrap("relay", direct()), false),
+    ];
+    for (name, way, want) in ways {
+        for form in ["dial", "dial_http", "dial_addrs"] {
+            let word = podnet_netns::flows::Cutoff::default();
+            let addrs = [addr];
+            let dial = match form {
+                "dial" => way.dial(&to, late),
+                "dial_http" => way.dial_http(&to, late),
+                _ => way.dial_addrs("a.example", &addrs, late),
+            };
+            let conn = word.scope(dial).await.unwrap();
+            assert_eq!(word.holds(), want, "{name}, {form}");
+            drop(conn);
+            assert!(!word.holds());
+        }
+    }
+}

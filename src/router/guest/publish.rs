@@ -515,9 +515,17 @@ impl Pump {
         let tails = self.publish.tails.clone();
         tokio::spawn(async move {
             // The flow ends when its peer leaves (a new session).
-            tokio::select! {
-                () = publish_tcp::carry(host, stream, &flow, count, linger, &tails) => {}
-                _ = session.changed() => {}
+            // Its client did not get all: the end of the flow resets it.
+            {
+                let carried = publish_tcp::carry(host, stream, &flow, count, linger, &tails);
+                tokio::pin!(carried);
+                tokio::select! {
+                    () = &mut carried => {}
+                    _ = session.changed() => {
+                        flow.entry.end();
+                        carried.await;
+                    }
+                }
             }
             drop(flow);
             tokio::time::sleep(LINGER).await;

@@ -30,6 +30,7 @@ use super::policy::Policy;
 use crate::egress::ProxyKind;
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target};
 use pod_core::Resolve;
+use podnet_netns::flows;
 
 tokio::task_local! {
     static GUARD: Guard;
@@ -141,10 +142,75 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
     match resolves(spec) {
         Resolves::Far => dial,
         resolves => Arc::new(Guarded {
-            inner: dial,
+            inner: to_target(spec, dial),
             resolves,
-            to_target: matches!(spec.trim(), "direct" | "process"),
         }),
+    }
+}
+
+/// `dial` of the network of `spec`. The sockets of `direct` and `process` go to the
+/// target itself (or to a proxy of the process, which takes no reset): they take
+/// the reset of a flow ([`podnet_netns::flows::Cutoff`]).
+pub fn to_target(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
+    match spec.trim() {
+        "direct" | "process" => Arc::new(ToTarget(dial)),
+        _ => dial,
+    }
+}
+
+struct ToTarget(Arc<dyn Dial>);
+
+impl Dial for ToTarget {
+    fn label(&self) -> String {
+        self.0.label()
+    }
+
+    fn proxy_label(&self, target: &Target) -> Option<String> {
+        self.0.proxy_label(target)
+    }
+
+    fn dial<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(flows::to_target(self.0.dial(target, deadline)))
+    }
+
+    fn dial_http<'a>(
+        &'a self,
+        target: &'a Target,
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(flows::to_target(self.0.dial_http(target, deadline)))
+    }
+
+    fn dial_addrs<'a>(
+        &'a self,
+        host: &'a str,
+        addrs: &'a [SocketAddr],
+        deadline: Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(flows::to_target(self.0.dial_addrs(host, addrs, deadline)))
+    }
+
+    fn names_inside(&self) -> bool {
+        self.0.names_inside()
+    }
+
+    fn carries_udp(&self) -> bool {
+        self.0.carries_udp()
+    }
+
+    fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
+        self.0.datagrams()
+    }
+
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        self.0.datagrams_to(target)
     }
 }
 
@@ -152,9 +218,6 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
 struct Guarded {
     inner: Arc<dyn Dial>,
     resolves: Resolves,
-    /// Its socket goes to the target itself (or to a proxy of the process, which
-    /// takes no reset).
-    to_target: bool,
 }
 
 impl Guarded {
@@ -185,17 +248,11 @@ impl Dial for Guarded {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
-            let dial = async {
-                match (target, Guard::current()) {
-                    (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
-                        guard.dial(&*self.inner, host, *port, deadline).await
-                    }
-                    _ => self.inner.dial(target, deadline).await,
+            match (target, Guard::current()) {
+                (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
+                    guard.dial(&*self.inner, host, *port, deadline).await
                 }
-            };
-            match self.to_target {
-                true => podnet_netns::flows::to_target(dial).await,
-                false => dial.await,
+                _ => self.inner.dial(target, deadline).await,
             }
         })
     }

@@ -11560,6 +11560,9 @@ cargo test --lib router::guest
 - Tests: `a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset`, `the_target_of_a_lost_guest_gets_a_reset`,
   `a_guest_that_closes_gives_a_clean_end` and `a_reset_comes_after_the_last_byte`. Control: with the old rule, the first two
   fail.
+- An independent review found more ways to a clean end, and each has its test: the wire of the guest closed
+  (`a_client_of_a_guest_that_left_gets_a_reset`), and a plain HTTP request or a resolver of its own on `direct`
+  (`each_dial_of_direct_takes_the_reset`).
 - Measured with a Linux guest, uploads of 5 MB at an MTU of 65520 whose program aborts: `v0.4.0-beta.30` 6 of 120 short with
   a clean end. This commit: 0 of 120, and each one ended with a reset.
 
@@ -11988,6 +11991,12 @@ cargo test -p podnet-netns --lib door
   on TCP gets its reset after its last byte, and has 60 s for it.
 - Test: `a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte`, both directions, with and with no
   `--client-eof-limit`. Control: with the old rule, the end is a clean one.
+- The review found more cases. A kernel gives a reset one time, and a write of the door can take it: the read then gave a
+  clean end (`a_reset_that_a_write_took_comes_at_the_end_of_the_bytes`, and with sockets
+  `a_reset_that_a_write_took_is_not_a_clean_end`). A target that ended its side first, or the flow limit, gave a
+  clean end (`a_broken_flow_gives_its_target_no_clean_end`). An answer was cut when the client sent more after it, also
+  before this work (`an_answer_is_whole_when_the_client_sends_more`: 4,096 of 40,000 bytes). A peer that was gone kept a
+  place for 15 min (`the_reset_of_a_lost_peer_keeps_no_place`).
 
 # T-1022: podnet route: an explicit rule opens a private net, and a rule that can never count is named
 
@@ -12632,6 +12641,42 @@ relay, WARP or `wg:` it gets each byte and then a clean end, so it can take the 
 ## Start condition
 
 The call of `pod-netstack` is at a tag of podcrates. The count needs no condition.
+
+## Prove
+
+```sh
+cargo test --lib abort_tests
+```
+
+# T-1042: podnet route: a guest loses the last bytes of a side that resets its connection
+
+**Source:** the review of T-1011, 2026-12-29.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A target sends its answer and then resets the connection, and the guest reads late. The guest gets a reset, but it can lose
+bytes that the target had sent. The same holds for a client of a published port that resets its upload. The guest sees the
+reset, so it does not take the part for the whole.
+
+## Premise
+
+- Measured by the review: of 10 bytes the guest got none, of 1,000,000 it got 131,070, each with a reset.
+- Read: the copy ends at the failed read of the target (`flow` in `src/router/guest/tcp.rs`) or of the client (`carry` in
+  `src/router/guest/publish_tcp.rs`), and the stream of the stack is aborted, which drops what waits for the guest.
+
+## Approach
+
+1. End the bytes at the reset (`Far::finishes`, `OnError::Reset`), and reset the guest after its last byte with the call of
+   `pod-netstack` that T-1041 waits for. The flow must know which side broke.
+
+## Start condition
+
+The reset after the last byte of `pod-netstack` is at a tag of podcrates.
 
 ## Prove
 

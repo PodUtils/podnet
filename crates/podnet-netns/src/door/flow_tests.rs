@@ -416,3 +416,154 @@ async fn a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte() {
         }
     }
 }
+
+fn small() -> tokio::net::TcpSocket {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(16 * 1024).unwrap();
+    socket.set_send_buffer_size(16 * 1024).unwrap();
+    socket
+}
+
+/// A door to a target, its client and the target. Their buffers are small.
+async fn through(door: impl Fn(Door) -> Door) -> (Arc<Door>, TcpStream, TcpStream) {
+    let socket = small();
+    socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let target = socket.listen(8).unwrap();
+    let way = Arc::new(Direct(target.local_addr().unwrap()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = listener.local_addr().unwrap();
+    let door = Arc::new(door(Door::new(way)));
+    tokio::spawn(door.clone().serve_tcp(listener));
+    let client = open(small().connect(at).await.unwrap()).await;
+    (door, client, target.accept().await.unwrap().0)
+}
+
+/// Reset `side` when its peer has each byte.
+async fn abort(side: TcpStream) {
+    let fd = std::os::fd::AsRawFd::as_raw_fd(&side);
+    crate::flows::reset_after_the_last_byte(fd, LOOK_HALF).await;
+    drop(side);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+}
+
+async fn drain<S: AsyncRead + Unpin>(side: &mut S) -> (usize, Option<std::io::ErrorKind>) {
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(LOOK_HALF, side.read_to_end(&mut got)).await;
+    (got.len(), read.expect("an end").err().map(|e| e.kind()))
+}
+
+const RESET: Option<std::io::ErrorKind> = Some(std::io::ErrorKind::ConnectionReset);
+
+/// A write of the door can take the reset, because a kernel gives it one time. The
+/// slow reader sends something in the meantime. It gets each byte, and the reset.
+#[tokio::test]
+async fn a_reset_that_a_write_took_is_not_a_clean_end() {
+    pod_testkit::need_loopback!();
+    for up in [false, true] {
+        for sends in [false, true] {
+            let (_door, client, far) = through(|door| door).await;
+            let (mut from, mut to) = match up {
+                true => (client, far),
+                false => (far, client),
+            };
+            // Each buffer on the way is full, so the copy waits for the reader.
+            let mut sent = 0;
+            let pause = Duration::from_millis(500);
+            while let Ok(n) = tokio::time::timeout(pause, from.write(&[0; 16384])).await {
+                sent += n.unwrap();
+            }
+            // The reader takes a little, until the kernel of the sender has no byte.
+            let fd = std::os::fd::AsRawFd::as_raw_fd(&from);
+            let empty = crate::flows::reset_after_the_last_byte(fd, LOOK_HALF);
+            tokio::pin!(empty);
+            let mut some = [0; 64 * 1024];
+            loop {
+                let take = async {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    to.read(&mut some).await.unwrap()
+                };
+                tokio::select! {
+                    biased;
+                    () = &mut empty => break,
+                    n = take => sent -= n,
+                }
+            }
+            drop(from);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            for _ in 0..if sends { 3 } else { 0 } {
+                to.write_all(b"more").await.unwrap();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let end = drain(&mut to).await;
+            assert_eq!(end, (sent, RESET), "up {up}, sends {sends}");
+        }
+    }
+}
+
+/// The target ended its side before the client reset its upload, or the limit of
+/// a flow ends the broken flow: the target gets the reset all the same.
+#[tokio::test]
+async fn a_broken_flow_gives_its_target_no_clean_end() {
+    pod_testkit::need_loopback!();
+    for (ends, limit) in [(true, None), (false, Some(Duration::from_secs(1)))] {
+        let with = |door: Door| match limit {
+            Some(limit) => door.with_flow_limit(limit),
+            None => door,
+        };
+        let (_door, mut client, mut far) = through(with).await;
+        if ends {
+            far.shutdown().await.unwrap();
+        }
+        // More than the target takes with no read, when the limit has to end it.
+        let sent = if ends { 50_000 } else { 1_000_000 };
+        client.write_all(&vec![1; sent]).await.unwrap();
+        abort(client).await;
+        tokio::time::sleep(limit.unwrap_or_default() * 2).await;
+        let (got, end) = drain(&mut far).await;
+        assert_eq!(end, RESET, "ends {ends}: {got} of {sent} bytes");
+        assert!(!ends || got == sent, "{got} of {sent} bytes");
+    }
+}
+
+/// The target answers and closes, and the client, which reads late, sends more: it
+/// gets the whole answer, and a clean end.
+#[tokio::test]
+async fn an_answer_is_whole_when_the_client_sends_more() {
+    pod_testkit::need_loopback!();
+    let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let way = Arc::new(Direct(target.local_addr().unwrap()));
+    let (near, server) = tokio::io::duplex(4096);
+    Arc::new(Door::new(way)).spawn(server);
+    let mut client = open(near).await;
+    let mut far = target.accept().await.unwrap().0;
+    far.write_all(&[1; 40_000]).await.unwrap();
+    drop(far);
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        client.write_all(b"more").await.unwrap();
+    }
+    assert_eq!(drain(&mut client).await, (40_000, None));
+}
+
+/// A peer that is gone takes no byte any more: it frees its place at once.
+#[tokio::test]
+async fn the_reset_of_a_lost_peer_keeps_no_place() {
+    pod_testkit::need_loopback!();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let far = small().connect(listener.local_addr().unwrap()).await;
+    let cutoff = crate::flows::Cutoff::default();
+    let mut near = cutoff.hold(listener.accept().await.unwrap().0);
+    let second = Duration::from_millis(300);
+    while let Ok(n) = tokio::time::timeout(second, near.write(&[0; 65536])).await {
+        n.unwrap();
+    }
+    drop(far);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // The copy took the error of the socket.
+    near.read(&mut [0; 10]).await.unwrap_err();
+    let places = Arc::new(tokio::sync::Semaphore::new(1));
+    cutoff.reset();
+    tail::reset(&places, near);
+    let free = tokio::time::timeout(Duration::from_secs(5), places.acquire()).await;
+    assert!(free.is_ok(), "the place");
+}

@@ -104,11 +104,13 @@ pub struct Held {
 }
 
 impl Held {
-    /// Ready when the peer acknowledged each byte.
+    /// Ready when the peer acknowledged each byte, or when it is gone.
     fn poll_sent(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         loop {
             match unsent(self.tcp.as_raw_fd()) {
                 Ok(0) => return Poll::Ready(Ok(())),
+                // After a reset of the peer, the count stays as it was.
+                Ok(_) if super::hung_up(self.tcp.as_raw_fd()) => return Poll::Ready(Ok(())),
                 Ok(_) => {}
                 // The kernel does not say it: a clean end loses no byte.
                 Err(_) => {
