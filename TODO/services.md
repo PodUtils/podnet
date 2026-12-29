@@ -11973,6 +11973,8 @@ cargo test --test relay_places
   | this code, `--sessions 16 --keep 30` | this code | answered | answered | exit 75, then a place after 40 s |
 
 - With `v0.4.0-beta.30`, SIGTERM leaves the places taken too, other than in the issue. A place was free after 610 s.
+- In a burst, the last place can go while a session opens. The layer then says it as a failure of the target, and the operator
+  gave exit 69. It gives 75 now (`a_node_with_no_place_is_known_by_its_words`).
 - The layer counts a session after the dial of its target (`serve_admitted_by` in
   `PodUtils/podcrates:crates/pod-session/src/far.rs`), so a burst can pass `--sessions`: 10 sessions at 8 places. No place stays
   taken from it.

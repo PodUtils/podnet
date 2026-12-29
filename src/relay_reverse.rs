@@ -482,8 +482,12 @@ fn offline_error(name: &str, words: &str) -> anyhow::Error {
 
 /// Whether a node ended or refused a session because it has no place for it:
 /// the words of its socket (`pod_relay::reverse::serve`), of the layer
-/// (`pod_session::budget`) and of the channel.
+/// (`pod_session::budget`) and of the channel. In a burst, the last place can go
+/// while the session opens: the layer then says it as a failure of the target.
 fn no_place(why: &str) -> bool {
+    let why = why
+        .strip_prefix("the node could not reach its target: ")
+        .unwrap_or(why);
     why == road::node::NO_ROOM
         || (why.starts_with("the node has its ") && why.ends_with(" sessions"))
         || (why.starts_with("this node keeps ") && why.contains("replay buffers"))
@@ -561,8 +565,29 @@ pub use pod_ws::close_hint;
 mod tests {
     use super::*;
 
-    /// T-771: a request for a pair that did not reach the relay says so,
-    /// with the step and the exit code of its cause; an answer of the relay
+    /// T-1019: the words of a node with no place, from its socket, its layer and
+    /// its channel, and the ones of a target that failed.
+    #[test]
+    fn a_node_with_no_place_is_known_by_its_words() {
+        let full = road::node::NO_ROOM;
+        for (why, want) in [
+            (full.to_string(), true),
+            (format!("the node could not reach its target: {full}"), true),
+            ("the node has its 64 sessions".into(), true),
+            (
+                "this node keeps 8 resumable sessions (32 MiB of replay buffers)".into(),
+                true,
+            ),
+            (
+                "the node could not reach its target: Connection refused".into(),
+                false,
+            ),
+        ] {
+            assert_eq!(no_place(&why), want, "{why}");
+        }
+    }
+
+    /// T-771: a request for a pair that did not reach the relay says so,    /// with the step and the exit code of its cause; an answer of the relay
     /// keeps its words.
     #[test]
     fn a_pair_that_did_not_reach_the_relay_does_not_say_refused() {

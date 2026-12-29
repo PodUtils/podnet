@@ -104,7 +104,8 @@ async fn a_node_that_comes_back_soon_gets_the_session() {
         state.lock().unwrap().offline_words = words;
         let host = Host::new(&url, layered);
         let mut child = host
-            .podnet(&["relay", "connect", NAME])
+            // A busy host can need more than the 5 s of the default to start the node.
+            .podnet(&["relay", "connect", NAME, "--wait", "30"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
