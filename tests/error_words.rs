@@ -458,3 +458,27 @@ fn each_row_of_a_check_names_its_cause_once() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+#[test]
+fn route_metrics_needs_status() {
+    let dir = test_host::private_dir().unwrap();
+    let file = dir.path().join("r.yml");
+    std::fs::write(
+        &file,
+        "networks:\n  a: direct\ndoors:\n  - listen: 127.0.0.1:0\n    via: a\n",
+    )
+    .unwrap();
+    for mode in [&["--run-for", "1"][..], &["--check"], &["--check-bind"]] {
+        let mut args = ["route", "--config", file.to_str().unwrap(), "--metrics"]
+            .map(String::from)
+            .to_vec();
+        args.extend(mode.iter().map(|flag| String::from(*flag)));
+        let out = podnet(&args, dir.path()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert!(
+            err.contains("--metrics") && err.contains("--status") && err.lines().count() == 1,
+            "{err}"
+        );
+    }
+}

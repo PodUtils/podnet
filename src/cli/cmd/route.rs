@@ -180,6 +180,9 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         ),
         _ => None,
     };
+    if args.metrics && args.status.is_none() {
+        return Err(anyhow::anyhow!("--metrics needs --status unix:/PATH")).fault(Fault::Usage);
+    }
     if let Some(control) = &args.status {
         return print_status(control, args.json, args.metrics).await;
     }

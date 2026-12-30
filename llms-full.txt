@@ -23666,6 +23666,8 @@ doors:
   or `null`) and `exhausted`. The metrics add `podnet_route_door_rate_bytes`, `podnet_route_door_quota_bytes`,
   `podnet_route_door_quota_used_bytes` and `podnet_route_door_period_end_seconds` for the doors that have them.
 
+Give `--status` with `--metrics`. Without it the command exits 64.
+
 `podnet route --status unix:/PATH --metrics` prints the rows of the metrics in the text format of
 Prometheus (it cannot be used with `--json`). There is one row for each member and metric, with the
 labels `group` and `member`:
