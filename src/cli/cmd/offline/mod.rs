@@ -102,7 +102,13 @@ pub(crate) fn store_error(e: pod_offline::Error) -> anyhow::Error {
         | Error::SpoolNotDirectory { .. }
         | Error::SpoolUnreadable { .. }
         | Error::NoSuchJob { .. } => Fault::NoInput,
-        Error::JobPending { .. } | Error::RunnerBusy { .. } => Fault::TempFail,
+        Error::JobPending { .. } => {
+            return exit::fault_whole(
+                Fault::TempFail,
+                anyhow::anyhow!("{e}; wait for the runner to finish the job, then collect again"),
+            )
+        }
+        Error::RunnerBusy { .. } => Fault::TempFail,
         Error::File { .. } => Fault::OsError,
         Error::Address { .. }
         | Error::Baud { .. }

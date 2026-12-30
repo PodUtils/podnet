@@ -484,6 +484,11 @@ fn a_queued_job_runs_at_the_next_connection_and_is_collected_by_id() {
         .output()
         .expect("job collect");
     assert_eq!(early.status.code(), Some(75), "a queued job: {early:?}");
+    let line = String::from_utf8_lossy(&early.stderr);
+    assert!(
+        line.contains("collect again") && !line.contains("service refuses"),
+        "{line}"
+    );
 
     // The next connection: the runner runs each job of the queue.
     let allow = dir.path().join("allow");
