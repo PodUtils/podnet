@@ -215,7 +215,7 @@ pub(super) fn account(get: &dyn Fn(&str) -> Option<String>) -> Result<Account, F
         (None, None, true) => Credential::Anonymous,
         (None, None, false) => {
             return Err(usage(format!(
-                "Dev Tunnels needs a management token: set {TOKEN_FILE_VARIABLE} (a file with one line) or {TOKEN_VARIABLE}; for a tunnel access token, {ACCESS_FILE_VARIABLE} or {ACCESS_VARIABLE}; for a tunnel with anonymous access, {ANONYMOUS_VARIABLE}=1"
+                "Dev Tunnels needs a management token. Set {TOKEN_FILE_VARIABLE} (a file with one line) or {TOKEN_VARIABLE}; for a tunnel access token, {ACCESS_FILE_VARIABLE} or {ACCESS_VARIABLE}; for a tunnel with anonymous access, {ANONYMOUS_VARIABLE}=1"
             )))
         }
     };

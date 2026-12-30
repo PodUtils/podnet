@@ -133,6 +133,20 @@ fn a_devtunnel_network_with_no_token_is_a_usage_error_that_names_the_variables()
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("PODNET_DEVTUNNEL_TOKEN_FILE"), "{err}");
+
+    let dir = test_host::private_dir().unwrap();
+    let file = dir.path().join("router.yml");
+    std::fs::write(
+        &file,
+        "networks:\n  home: devtunnel://lab\ndoors:\n  - listen: 127.0.0.1:0\n    via: home\n",
+    )
+    .unwrap();
+    let out = podnet(&["route", "--config"], &[file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(69), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("Set PODNET_DEVTUNNEL_TOKEN_FILE"), "{err}");
 }
 
 /// T-354: two forms of the credential are a usage error that names the

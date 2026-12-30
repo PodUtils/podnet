@@ -28061,7 +28061,7 @@ STAGE names the step of the start. RESOURCE names the file, the path, the
 address or the network (one word, with no secret). REASON is a word of the
 table. TEXT is the cause, with no secret: the mask of podnet hides each
 user part of a URL and the query of a URL, and the line names a network
-spec with a user part, a query or a tailnet socket as `<spec>`. The line has
+spec with a user part, a query or a tailnet socket as `<hidden>`. A plain proxy address can stay. The line has
 no newline in it, and no other line follows it.
 A detached parent (`--detach`) exits with the code of its child.
 

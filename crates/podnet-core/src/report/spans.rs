@@ -139,6 +139,38 @@ fn scheme_word(line: &str, key: &str, token_only: bool, spans: &mut Vec<Range<us
     }
 }
 
+/// Public identifiers in the error messages of pod-offline.
+pub(super) fn offline_id(line: &str, from: usize, to: usize) -> bool {
+    if to - from != 64 {
+        return false;
+    }
+    let before = line[..from]
+        .strip_prefix("podnet: ")
+        .unwrap_or(&line[..from]);
+    let after = &line[to..];
+    let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    if let Some(job) = before.strip_suffix('-') {
+        return (after.is_empty() && job.strip_prefix("no such job: ").is_some_and(number))
+            || (after.starts_with(" has no result: it is ")
+                && job.strip_prefix("the job ").is_some_and(number));
+    }
+    if after == " already" {
+        return before
+            .strip_prefix("the spool has sequence ")
+            .and_then(|n| n.strip_suffix(" of the sender "))
+            .is_some_and(number);
+    }
+    let base = "the delta expects the base ";
+    let middle = ", and the bundle is ";
+    let digest = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    (before == base && after.strip_prefix(middle).is_some_and(digest))
+        || (after.is_empty()
+            && before
+                .strip_prefix(base)
+                .and_then(|s| s.strip_suffix(middle))
+                .is_some_and(digest))
+}
+
 fn hex(line: &str, spans: &mut Vec<Range<usize>>) {
     let bytes = line.as_bytes();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
@@ -157,6 +189,7 @@ fn hex(line: &str, spans: &mut Vec<Range<usize>>) {
                 && (j == bytes.len() || !word(bytes[j]))
                 && !pair_name
                 && !super::is_commit(bytes, i, j)
+                && !offline_id(line, i, j)
             {
                 spans.push(i..j);
             }
@@ -190,6 +223,26 @@ mod tests {
             "dTpw",
         ] {
             assert!(parts.contains(&want), "{want}: {parts:?}");
+        }
+    }
+
+    #[test]
+    fn mask_keeps_public_offline_ids() {
+        let id = "ab".repeat(32);
+        for text in [
+            format!("no such job: 9-{id}"),
+            format!("the job 0-{id} has no result: it is queued"),
+            format!("the spool has sequence 0 of the sender {id} already"),
+            format!("the delta expects the base {id}, and the bundle is {id}"),
+        ] {
+            assert_eq!(crate::report::mask(&text), text);
+        }
+        for text in [
+            format!("token: {id}"),
+            format!("token: 9-{id}"),
+            format!("the sender {id}"),
+        ] {
+            assert!(!crate::report::mask(&text).contains(&id));
         }
     }
 }

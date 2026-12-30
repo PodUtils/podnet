@@ -212,6 +212,16 @@ fn hide(text: &str, hidden: &[String]) -> String {
     let at = |b: usize| starts.partition_point(|&s| s < b);
     let mut bytes = crate::report::mask_spans(text);
     for spec in hidden {
+        // A plain proxy address has no credentials or path.
+        if let Some(("http" | "https" | "socks5" | "socks5h", host)) = spec.split_once("://") {
+            if !host.is_empty()
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
+            {
+                continue;
+            }
+        }
         let rest = spec.split_once(':').map_or("", |(_, rest)| rest);
         // The spec unless it is a pure scheme word; its part after the
         // scheme in each case.
@@ -635,5 +645,16 @@ mod tests {
                     .to_string();
             assert_eq!(line.lines().count(), 1, "{line}");
         }
+    }
+
+    #[test]
+    fn route_mask_keeps_public_words() {
+        for text in [
+            "Dev Tunnels needs a management token. Set PODNET_DEVTUNNEL_TOKEN_FILE",
+            "https://127.0.0.1:1: the proxy",
+        ] {
+            assert_eq!(clean(text, &["https://127.0.0.1:1".into()]), text);
+        }
+        assert!(!clean("token: set", &[]).contains("set"));
     }
 }

@@ -303,6 +303,7 @@ fn hide_hex(line: &str) -> String {
                 && (j == bytes.len() || !word(bytes[j]))
                 && !pair_name
                 && !is_commit(bytes, i, j)
+                && !spans::offline_id(line, i, j)
             {
                 out.push_str(&line[at..i]);
                 out.push_str(HIDDEN);
