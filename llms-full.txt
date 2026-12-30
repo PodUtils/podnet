@@ -3288,12 +3288,15 @@ podnet route
         member: health, round-trip time, flows, bytes; the text format of
         Prometheus) in place of the state.
     --control unix:/PATH
-        Change a running router through its control socket (the key `control`
-        of its file; mode 0600, the same user or root). Give one of --select,
-        --rotate, --reconnect, --interval, --add-door, --remove-door,
-        --add-network, --remove-network, --add-guest and --remove-guest. Exit
-        69 when no router answers, 64 when it refuses the request, 75 when a
-        rotate came too soon.
+        Check or change a running router through its control socket (the key
+        `control` of its file; mode 0600, the same user or root). Give one of
+        --alive, --select, --rotate, --reconnect, --interval, --add-door,
+        --remove-door, --add-network, --remove-network, --add-guest and
+        --remove-guest. Exit 69 when no router answers, 64 when it refuses the
+        request, 75 when a rotate came too soon.
+    --alive
+        Check each local router task within two seconds. Exit 69 if a part or
+        the control socket does not answer. Use --guest NAME for one guest.
     --select GROUP=MEMBER
         With --control: pin a group to one member, GROUP=MEMBER; GROUP=auto
         gives the choice back to the policy. A pinned member that is down
@@ -3377,9 +3380,9 @@ podnet route
         when a door refuses the target or its group has no member up.
     --door INDEX
         With --to: only the door at this position of the file (from 0).
-    --guest INDEX
-        With --to: only the guest at this position of the file (from 0). Exit 1
-        when it refuses the target.
+    --guest NAME_OR_INDEX
+        With --alive, check the guest with this name. With --to, check the
+        guest at this position in the file (from 0).
     --run-for SECONDS
         Stop this many seconds after the start (a start not done then exits
         124).
@@ -3465,9 +3468,11 @@ podnet route
         line). Default: text. Values: text, json.
 
   Rules:
-    Give one of --select, --rotate, --reconnect, --interval, --add-door,
-    --remove-door, --add-network, --remove-network, --add-guest,
+    Give one of --alive, --select, --rotate, --reconnect, --interval,
+    --add-door, --remove-door, --add-network, --remove-network, --add-guest,
     --remove-guest, or none.
+
+    Give one of --to, --alive, or none.
 
     Give only one of --config, --status.
 
@@ -3521,6 +3526,8 @@ podnet route
 
     --metrics needs --status.
 
+    --alive needs --control.
+
     --select needs --control.
 
     --rotate needs --control.
@@ -3547,7 +3554,7 @@ podnet route
 
     --door needs --to.
 
-    --guest needs --to.
+    --guest needs one of --to, --alive.
 
 podnet ssh-relay
   Publish a unix socket through an SSH relay (a remote forward on port 443),
@@ -18355,6 +18362,10 @@ ENVIRONMENT
       after the commit point, before its rename. The watchdog of the start then
       ends the process at the deadline and 2 s more. Used by: route (tests
       only).
+  PODNET_TEST_ROUTE_STALL
+      A test hook of --alive, in a debug build only: the named parts (pump,
+      dns, tcp, udp, door, DNS door, network; a comma between two) stop, so
+      that the check names them. Used by: route (tests only).
   PODNET_TEST_TUN_FAILS
       A test hook of the netns-raw backend, in a debug build only: set and not
       empty, the set-up of its TUN fails before the program starts. Used by:
@@ -19400,7 +19411,7 @@ podnet man                                      # the manual
 | Pods | `pod`, `pod doctor`, `pod --report`, `pod --backend netns\|netns-kernel\|seccomp`, `pod --allow-raw icmp` | Run a program with all its traffic sent through a proxy chain, with rules, audit and a JSON report. | [pods](https://github.com/PodUtils/podnet/blob/main/docs/pods.md) |
 | Virtual networks | `net proxy`, `switch`, `shim`, `doctor`, `doctor --network` | IP addresses for programs on a host that refuses `AF_INET` binds. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
 | Overlays | `net tailscale`, `net socksify`, `netbird:`, `wg:`, `wg serve` | Tailscale, NetBird and WireGuard on a host with no TUN; a userspace WireGuard server for a list of peers. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
-| Router | `route --config`, `--check --to`, `--status`, `--control`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
+| Router | `route --config`, `--check --to`, `--status`, `--control`, `--control PATH --alive`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
 | Forwards | `forward -L`, `forward --dns`, `forward --name`, `forward --network warp` | TCP and UDP forwards and a DNS door through a network; names on 127.0.0.0/8 for a client that takes only HOST:PORT. | [forward](https://github.com/PodUtils/podnet/blob/main/docs/forward.md) |
 | Exit on stdio | `exit --stdio` | One SOCKS5 session (CONNECT, and UDP in frames) on stdin and stdout, with no listener, for a pipe such as ssh. | [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
 | Relays | `relay pair`, `node`, `connect`, `--pair-file`, `--resume`, `--plain`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, sessions past the limits of the relay (the default of a new pair), a pair that travels as a file, sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
@@ -23589,6 +23600,42 @@ labels `group` and `member`:
 | `podnet_route_door_ended_for_new_total` | counter | The silent flows that ended for a new client at the limit of clients (label `door`). |
 | `podnet_route_door_turned_away_total` | counter | The clients that the door refused at the limit of clients (label `door`). |
 
+## Supervisor check
+
+A supervisor can run this command at each check interval. It exits 0 when all
+parts answer. On exit 69, the output names each part that failed. A busy host can
+delay an answer: restart the router only after three failed checks in a row.
+
+```sh
+podnet route --control unix:/run/r.ctl --alive
+```
+
+The router starts all checks together. Each part has 1 s. The command has
+2 s from launch. This includes the control exchange, the report and exit. It sends no traffic to the
+internet or to a program in a guest.
+
+| Part | What answers |
+| --- | --- |
+| Guest pump | The packet loop, or the loop that waits for a peer. |
+| Guest DNS | The UDP port task answers a local DNS question when fake DNS is on. |
+| Published port | The TCP task accepts a local connection. If a client already waits for a guest with no peer, the task reports the queued connection. The UDP task receives a local datagram. |
+| Door | The SOCKS accept loop gives a local greeting to the request parser. The check uses no client slot. A DNS door accepts and closes an empty TCP request. |
+| Network | The optional network task reports its state during a check, a link attempt or a retry delay. For a network without this task, the router asks the active dialer for its UDP capability and the link for its session state when available. |
+
+With an egress policy that refuses the address of a published port or of a DNS door, the check opens no connection to it.
+The part then counts as good, and `why` names the policy.
+
+A guest with no peer can answer. A network can answer while it is down or
+uses its fallback. Use `--json` to read these states in `why`. The text
+on success is `alive: N parts answered`. Add `--guest NAME` to check only
+that guest's pump, DNS and published ports. For an unnamed guest, give its
+wire. An unknown guest or a router that does not support the request gives
+exit 64.
+
+The [JSON schema](schema/route-alive.schema.json) gives the fields of the
+report. Each part has its elapsed time in milliseconds. A control socket
+that does not answer appears as a failed `control` part.
+
 ## Control: `--control`
 
 `podnet route --control unix:/PATH` changes a running router with no restart. Flows that run go on. Give one of
@@ -23622,6 +23669,7 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | Request | Body |
 | --- | --- |
 | `GET /route/status` | none |
+| `POST /route/alive` | `{}` or `{"guest":"b2"}`. The answer holds `alive` and `parts`. |
 | `GET /route/metrics` | none; the answer is the text format of Prometheus, not JSON |
 | `POST /route/select` | `{"group": "egress", "member": "proxy"}`; `"member": null` or `"auto"` frees the group |
 | `POST /route/rotate` | `{"member": "proxy"}` |
@@ -27715,6 +27763,11 @@ two.
 | 71 | os-error | key or identity file permissions or ownership are wrong, or a path cannot be made | link, serve, share, cover |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
+
+The router supervisor check (`podnet route --control unix:/PATH --alive`)
+gives 0 when all local parts answer. It gives 69 when a part fails or the
+control socket does not answer. An unknown guest or an unsupported request
+gives 64.
 
 ## Why the codes stay distinct
 

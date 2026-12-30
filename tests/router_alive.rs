@@ -266,7 +266,12 @@ fn a_strict_policy_is_no_fault() {
         let parts = doc["parts"].as_array().unwrap();
         let refused = parts
             .iter()
-            .filter(|p| p["why"].as_str().unwrap().contains("the egress policy refuses it"))
+            .filter(|p| {
+                p["why"]
+                    .as_str()
+                    .unwrap()
+                    .contains("the egress policy refuses it")
+            })
             .count();
         assert_eq!(refused, if stall.is_empty() { 2 } else { 1 }, "{doc}");
         let dead: Vec<_> = parts.iter().filter(|p| p["ok"] == false).collect();

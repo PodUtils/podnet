@@ -12358,6 +12358,8 @@ cargo test -p podnet-netns -j 2 --lib door:: -- --test-threads=1
   full-door test. All six tests passed after restoration.
 - Four stalled-pump checks took 1.12 to 1.28 s. Two silent-control checks took 1.75 to 1.77 s.
   All six commands gave exit 69. The old-router test used a local HTTP server.
+- The check asks the egress policy before each local connection. A policy that refuses the own ports is no fault of a
+  part: `a_strict_policy_is_no_fault` fails when the refusal counts as a dead part.
 
 # T-1028: podnet route: a guest does not reach the addresses of its own host (`block_host`)
 
