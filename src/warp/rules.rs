@@ -2,10 +2,11 @@
 //! table, as one value of the process, with podnet's reload of the rules
 //! file.
 
+use podnet_vnet::routes::{Pending, Stamp, SETTLE};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use anyhow::Result;
 
@@ -22,8 +23,23 @@ pub fn rules() -> &'static Arc<Rules> {
 /// a warning; a shadowed `reject` is a usage error unless `allow` (T-242,
 /// the lint of `podnet pod -r` and of the router).
 pub fn build(specs: &[String], file: Option<&Path>, default: Action, allow: bool) -> Result<Table> {
+    let before = file.and_then(stamp);
+    if let Some(path) = file {
+        anyhow::ensure!(
+            !before.is_some_and(|s| s.is_empty()),
+            "{} has 0 bytes. Write a comment to remove the rules.",
+            path.display()
+        );
+    }
     let (table, warnings) =
         Table::build(specs, file, default, &lint, allow).map_err(super::failed)?;
+    if let Some(path) = file {
+        anyhow::ensure!(
+            before.is_some() && before == stamp(path),
+            "{} changed during the read. Try again.",
+            path.display()
+        );
+    }
     for warning in warnings {
         tracing::warn!("{warning}");
     }
@@ -63,28 +79,38 @@ pub fn current() -> Arc<Table> {
     rules().current()
 }
 
+fn stamp(path: &Path) -> Option<Stamp> {
+    std::fs::metadata(path).ok().map(|m| Stamp::of(&m))
+}
+
 /// How often the rules file is checked for a change.
 pub const RELOAD_EVERY: Duration = Duration::from_secs(2);
 
 /// Read `file` again when it changes, and use its rules with the rules of
 /// the flags. A file with an error is reported, and the rules before stay.
 pub fn watch(specs: Vec<String>, file: PathBuf, default: Action, allow: bool) {
-    let stamp = |p: &Path| -> Option<(SystemTime, u64)> {
-        let meta = std::fs::metadata(p).ok()?;
-        Some((meta.modified().ok()?, meta.len()))
-    };
     tokio::spawn(async move {
-        let mut last = stamp(&file);
+        let mut last = None;
+        let mut pending = Pending::default();
         let mut tick = tokio::time::interval(RELOAD_EVERY);
         tick.tick().await;
         loop {
             tick.tick().await;
             let now = stamp(&file);
-            if now == last {
+            if Some(now) == last {
+                pending.clear();
                 continue;
             }
-            last = now;
-            match build(&specs, Some(&file), default, allow) {
+            if pending.saw(now) < SETTLE && now.is_some_and(|s| !s.older_than(SETTLE)) {
+                continue;
+            }
+            let read = build(&specs, Some(&file), default, allow);
+            if stamp(&file) != now {
+                pending.clear();
+                continue;
+            }
+            last = Some(now);
+            match read {
                 Ok(table) => {
                     tracing::info!(file = %file.display(), rules = table.rules.len(), "the rules of the WARP proxy are read again");
                     rules().counters.reloads.fetch_add(1, Relaxed);
@@ -171,5 +197,15 @@ mod tests {
         .unwrap();
         let err = build(&[], Some(&file), Action::Tunnel, false).unwrap_err();
         assert!(format!("{err:#}").contains(":3"), "{err:#}");
+    }
+
+    #[test]
+    fn warp_rules_require_a_nonempty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("rules");
+        for (text, ok) in [("# clear", true), ("", false)] {
+            std::fs::write(&file, text).unwrap();
+            assert_eq!(build(&[], Some(&file), Action::Tunnel, false).is_ok(), ok);
+        }
     }
 }

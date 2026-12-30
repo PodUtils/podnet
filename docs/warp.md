@@ -336,7 +336,10 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   link-local or an unspecified address and `localhost` are refused, then
   `--rule-default` (`tunnel`) applies. `--rules-file FILE` adds the rules
   of FILE (one on each line, `#` starts a comment); podnet reads it again
-  when it changes and keeps the rules before when it has an error.
+  when it stands still for 0.5 s after a change. A file of 0 bytes is an
+  error at start (exit 64). On an error, a running proxy keeps its rules.
+  To remove the file rules, write only a comment. To prevent a partial
+  read, write a new file and rename it over FILE.
   `--check` prints the rules and exits. An earlier rule that matches each
   target of a later rule of another action shadows it: podnet gives a
   warning. A shadowed `reject` rule is an error (exit 64).

@@ -143,6 +143,10 @@ impl Stamp {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.size == 0
+    }
+
     /// True when the last change of the file is `age` or more ago. A change
     /// in the future (the clock went back) is not.
     pub fn older_than(&self, age: Duration) -> bool {
@@ -274,8 +278,7 @@ struct Source {
 
 /// A rules file that is read again when it changes ([`Stamp`]). A file
 /// that cannot be read or parsed keeps the rules before it, with a warning, and
-/// so does a file that changes now ([`SETTLE`]). An empty file is what a writer
-/// leaves first: it counts only when an earlier look saw it too. No flow waits
+/// so does a file that changes now ([`SETTLE`]). A file of 0 bytes is an error. No flow waits
 /// for the disk ([`Looks`]).
 pub struct RulesFile {
     source: Arc<Source>,
@@ -376,12 +379,8 @@ impl Source {
             return;
         }
         let stood = current.pending.saw(stamp);
-        let empty = stamp.size == 0;
-        let still = stood >= self.settle || (!empty && stamp.older_than(self.settle));
-        // The start read a file that a writer had emptied: there are no rules to
-        // keep.
-        let first = !current.settled && !empty && current.stamp.is_none_or(|s| s.size == 0);
-        if !still && !first {
+        let still = stood >= self.settle || stamp.older_than(self.settle);
+        if !still {
             return;
         }
         let read = match read(&self.path) {
@@ -426,6 +425,11 @@ fn read(path: &Path) -> Result<(Option<Stamp>, String)> {
     let stamp = || std::fs::metadata(path).ok().map(|m| Stamp::of(&m));
     let before = stamp();
     let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    anyhow::ensure!(
+        !text.is_empty(),
+        "{} has 0 bytes. Write a comment to remove the rules.",
+        path.display()
+    );
     Ok((before.filter(|_| before == stamp()), text))
 }
 
@@ -525,8 +529,7 @@ mod tests {
         }
     }
 
-    /// A file that stood still counts at the first look. An empty one counts one
-    /// look later, also when it stood still for long.
+    /// A file that stood still counts at the first look. Only a comment clears the rules.
     #[test]
     fn a_file_that_stands_still_counts() {
         let dir = tempfile::tempdir().unwrap();
@@ -544,23 +547,20 @@ mod tests {
         let none: [&str; 0] = [];
         assert_eq!(looks("domain:b.test=reject\n"), [["b.test"], ["b.test"]]);
         let [first, second] = looks("");
-        assert_eq!((&first[..], &second[..]), (&["b.test"][..], &none[..]));
+        assert_eq!(
+            (&first[..], &second[..]),
+            (&["b.test"][..], &["b.test"][..])
+        );
+        assert_eq!(looks("# clear"), [none, none]);
         assert_eq!(looks(RULES), [["a.test", "b.test"], ["a.test", "b.test"]]);
     }
 
-    /// A start in the moment in which the file is empty takes the rules at the
-    /// first look that finds some. A start with good rules keeps them.
     #[test]
-    fn a_start_beside_a_writer_gets_the_rules() {
+    fn a_start_requires_a_nonempty_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("rules");
-        for (start, then) in [("", RULES), (RULES, "")] {
-            let mut source = open(&path, start);
-            source.settle = DAY;
-            std::fs::write(&path, then).unwrap();
-            source.look();
-            assert_eq!(refused(&source), ["a.test", "b.test"], "{start:?}");
-        }
+        std::fs::write(&path, "").unwrap();
+        assert!(Source::open(&path, HashMap::new(), None, false).is_err());
     }
 }
 

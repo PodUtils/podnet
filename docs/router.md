@@ -138,10 +138,9 @@ doors:
   start of the file is no fault.
   podnet reads the file again when it changes. A change counts when the file stood still for 0.5 s ("The rules of a
   user" below has the looks). Until then, the rules before it stay in force, also while a program empties the file and
-  writes it again. A file of 0 bytes counts one look later (0.5 s or more): then no rule is in force. To change the
+  writes it again. A file of 0 bytes is an error. To remove the rules, write only a comment. To change the
   file, write a new file beside it and rename it over the old one (`mv rules.new rules`): the router then never sees a
-  part of it. `COMMAND > rules` empties the file before COMMAND starts: when COMMAND needs more than 0.5 s, an empty or
-  a short file can come into force until it ends. A rule that an earlier rule shadows gives a warning; a
+  part of it. `COMMAND > rules` empties the file before COMMAND starts: when COMMAND needs more than 0.5 s, a short file can come into force until it ends. A rule that an earlier rule shadows gives a warning; a
   shadowed `reject` rule is an error, and the file does not load unless the door has
   `allow_shadowed_rules: true`. The file must be good at the start (exit 78). A bad file later keeps the rules before
   it, and so does a file that is deleted; `layers` of the status has the `error`. podnet compares the time of change, the size, the inode and the time

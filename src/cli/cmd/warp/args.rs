@@ -526,7 +526,8 @@ pub(crate) enum WarpCommand {
         #[arg(long, value_name = "LISTEN=PATH")]
         listen_identity: Vec<String>,
         /// A file with one rule on each line (# starts a comment), after
-        /// the --rule rules. podnet reads it again when it changes.
+        /// the --rule rules. A change counts after 0.5 s without a write.
+        /// A file of 0 bytes is an error. Write only a comment to clear it.
         #[arg(
             long,
             value_name = "FILE",
