@@ -105,6 +105,8 @@ pub(crate) struct RouteArgs {
     pub(crate) remove_guest: Option<String>,
     /// Read the file and bring up nothing: exit 0 when it is valid, 78 with
     /// the key that is wrong (each network spec is parsed, with no dial).
+    /// In kernel mode, give an IPv4 address or a name in health.target.
+    /// Only the start looks up the name.
     /// For each tailscale:/PATH network, print the login state of
     /// tailscaled (one read of its socket).
     #[arg(long)]

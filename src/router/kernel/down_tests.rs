@@ -429,3 +429,48 @@ fn route_kernel_no_descriptor_in_a_namespace() {
 fn route_kernel_write_fails_in_a_namespace() {
     namespaced("route_kernel_write_fails_in_a_namespace", write_fails);
 }
+
+#[test]
+fn kernel_target_check() {
+    for (target, valid) in [
+        ("[::1]:443", false),
+        ("[fe80::1%1]:443", false),
+        ("127.0.0.1:443", true),
+        ("health.invalid:443", true),
+    ] {
+        let file = format!(
+            "kernel:\n  wans:\n    - name: a\n      dev: lo\nhealth:\n  target: '{target}'\n"
+        );
+        let result = crate::router::parse(&file);
+        assert_eq!(result.is_ok(), valid, "{target}");
+        if let Err(e) = result {
+            assert!(e.to_string().contains(target), "{e}");
+        }
+    }
+}
+
+fn failed_start(file: &str) -> crate::router::life::fail::StartFailure {
+    use crate::router::life::start::{start, Options};
+    let config = crate::router::parse(file).unwrap();
+    runtime()
+        .block_on(start(
+            &config,
+            Options::default(),
+            crate::router::control::registry(),
+        ))
+        .err()
+        .expect("the start must fail")
+}
+
+#[test]
+fn route_kernel_target_lookup() {
+    namespaced("route_kernel_target_lookup", || {
+        // No DNS server in this namespace. The device does not exist either.
+        let e = failed_start("kernel:\n  wans:\n    - name: a\n      dev: absent\nhealth:\n  target: health.invalid:443\n");
+        assert_eq!(e.code, 69, "{e}");
+        assert!(
+            e.detail.contains("health.invalid:443") && e.detail.contains("IPv4"),
+            "{e}"
+        );
+    });
+}

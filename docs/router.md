@@ -1368,7 +1368,9 @@ link state and the kill switch decide. A line names each change:
 podnet: route  kernel  WANs: a up, b down; the aggregate route holds a
 ```
 
-The kernel mode probes IPv4 only. A host name in `health.target` is resolved one time at the start.
+The kernel mode probes IPv4 only. The file check refuses an IPv6 address in `health.target` (exit 78).
+The start looks up a name once before it writes the routes. If the lookup gives no IPv4 address, the start
+exits 69. Give an IPv4 address to skip DNS.
 
 `podnet route --config FILE --export mwan-json` prints the WANs of the kernel section in the JSON form
 of the mwan director (`wans` and `clients`) and runs nothing. It exits 78 when the file has no kernel

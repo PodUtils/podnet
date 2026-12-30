@@ -41,8 +41,7 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// The probe of `plan` to `target`. [`super::apply`] wrote the plan, so
-    /// the aggregate route holds each WAN. The probe needs `SO_MARK`
+    /// The probe of `plan` to `target`. The probe needs `SO_MARK`
     /// (CAP_NET_ADMIN): an error names it.
     pub fn new(plan: Plan, target: SocketAddrV4, thresholds: Thresholds) -> Result<Watch> {
         // egress-exempt: a local socket for SO_MARK; the probe's connect is
@@ -168,15 +167,15 @@ impl Watch {
 /// The IPv4 address of `target` (HOST:PORT) for the probe of the WANs. A
 /// name is resolved one time, with the resolver of the host.
 pub async fn resolve_target(target: &str) -> Result<SocketAddrV4> {
-    let found = tokio::net::lookup_host(target)
-        .await
-        .with_context(|| format!("health.target {target}"))?;
+    let found = tokio::net::lookup_host(target).await.with_context(|| {
+        format!("health.target {target}: the lookup failed. Give an IPv4 address to skip DNS")
+    })?;
     for addr in found {
         if let SocketAddr::V4(v4) = addr {
             return Ok(v4);
         }
     }
-    bail!("health.target {target}: the kernel mode probes IPv4 only; give an IPv4 address")
+    bail!("health.target {target}: no IPv4 address. Give an IPv4 address to skip DNS")
 }
 
 fn set_mark(socket: &tokio::net::TcpSocket, mark: u32) -> std::io::Result<()> {

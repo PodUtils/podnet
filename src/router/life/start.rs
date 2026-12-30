@@ -428,7 +428,7 @@ async fn steps(
     }
     set(Stage::Kernel);
     let kernel_fail = |e: anyhow::Error| endpoint_failure(Stage::Kernel, "kernel", e, hidden);
-    if let Some(section) = &config.kernel {
+    let plan = if let Some(section) = &config.kernel {
         use crate::exit::{Fault, ResultExt};
         let (section, line) = kernel::coexist::with_priority(section, &kernel::coexist::detect());
         if let Some(line) = line {
@@ -437,14 +437,18 @@ async fn steps(
         let plan = kernel::Plan::new(&section)
             .fault(Fault::Config)
             .map_err(kernel_fail)?;
-        // A partial setup goes too: the plan is in the undo first.
-        with(slot, |u| u.kernel = Some(plan.clone()));
-        apply_kernel(&plan).map_err(kernel_fail)?;
-    }
-    let plan = with(slot, |u| u.kernel.clone()).flatten();
+        Some(plan)
+    } else {
+        None
+    };
     let watch = watch_kernel(config, plan.as_ref())
         .await
         .map_err(kernel_fail)?;
+    if let Some(plan) = plan {
+        // Arm the undo before the first write.
+        with(slot, |u| u.kernel = Some(plan.clone()));
+        apply_kernel(&plan).map_err(kernel_fail)?;
+    }
     set(Stage::Ready);
     let identity = match identity {
         Some(task) => task.await.unwrap_or_default(),
@@ -745,7 +749,7 @@ async fn watch_kernel(
         (Some(plan), Some(health)) => {
             let target = watch::resolve_target(&health.target)
                 .await
-                .fault(Fault::Config)?;
+                .fault(Fault::Unavailable)?;
             let thresholds = health.thresholds().fault(Fault::Config)?;
             let probe =
                 watch::Watch::new(plan.clone(), target, thresholds).fault(Fault::Unavailable)?;

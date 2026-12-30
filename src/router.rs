@@ -376,10 +376,23 @@ pub fn parse(text: &str) -> Result<Config> {
         }
     }
     if let Some(health) = &config.health {
-        health
+        let target = health
             .target
             .parse::<Target>()
             .map_err(|_| anyhow::anyhow!("health.target: give HOST:PORT"))?;
+        if config.kernel.is_some()
+            && target
+                .host()
+                .trim_start_matches('[')
+                .split('%')
+                .next()
+                .is_some_and(|host| host.parse::<std::net::Ipv6Addr>().is_ok())
+        {
+            bail!(
+                "health.target {}: the kernel mode probes IPv4 only. Give an IPv4 address",
+                health.target
+            );
+        }
         health.thresholds()?;
         health.egress_checks(&config)?;
     }
