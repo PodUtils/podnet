@@ -23617,7 +23617,7 @@ answers. `--status` cannot be used with `--config`.
 
 `route --config FILE --detach` prints the detached document (JSON, with or without `--json`): the state of each
 door, with `listen` and `listens`, and `identity` (`pid`, `boot_id`, `start_ticks`, `exe_sha256`, `started`), as in
-the ready file. `--json` with `--config` and no `--detach` exits 64.
+the ready file. A second start with or without `--json` uses the same instance. `--json` with `--config` and no `--detach` exits 64.
 
 The document of `--status --json` has `pid`, `podnet` (the version line), `networks` (each network: `name`, `kind`,
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)

@@ -432,10 +432,14 @@ fn route_detach_json_prints_the_document() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{stderr}");
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let again = route(&["--detach", "--name", "r642", "--no-restart"]);
     let _ = Command::new(bin)
         .args(["stop", "r642"])
         .env("PODNET_RUN_DIR", dir.path().join("run"))
         .output();
+    assert!(again.status.success(), "{again:?}");
+    let second: Value = serde_json::from_slice(&again.stdout).unwrap();
+    assert_eq!(second["pid"], doc["pid"]);
     assert_eq!(doc["event"], "detached");
     assert!(doc["url"].is_null(), "{doc}");
     let listen = doc["listen"].as_str().unwrap();

@@ -556,6 +556,7 @@ fn strip(args: &[String], flags: &[&str], command: &str) -> Vec<String> {
         }
         let flag = arg.split('=').next().unwrap_or("");
         match flag {
+            "--json" if command == "route" => {}
             f if flags.contains(&f) => {}
             f if f == name || f == "--ready-timeout" => skip = !arg.contains('='),
             _ => out.push(arg.clone()),
