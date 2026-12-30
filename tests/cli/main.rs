@@ -54,6 +54,7 @@ mod autostart;
 mod components;
 mod exit_codes;
 mod git;
+mod lines;
 mod link;
 mod llms;
 mod log;

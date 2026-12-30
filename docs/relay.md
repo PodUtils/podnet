@@ -100,7 +100,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
   connect token, the end and the layer from the operator file. The file must be
   a regular file of this user (no symlink) of at most 64 KiB that other users
-  cannot read (`chmod 600`), else exit 78. A file that is missing exits 69. A
+  cannot read (`chmod 600`), else exit 78. A file that is missing exits 66. A
   NAME beside it must be the name in the file, else exit 64. The file wins over
   `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
 * `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token

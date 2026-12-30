@@ -58,6 +58,7 @@ pub fn remove(dir: &Path, name: &str) -> Result<()> {
 
 /// The words of a file of a pair in its errors.
 pub(super) struct Words {
+    pub(super) missing: Fault,
     /// The command that makes a file that is missing.
     pub(super) make: &'static str,
     /// The step for a file that is not private.
@@ -67,6 +68,7 @@ pub(super) struct Words {
 }
 
 const PAIR: Words = Words {
+    missing: Fault::Unavailable,
     make: "podnet relay pair",
     private: "the file holds tokens: chmod 600 it, or make a new pair",
     again: "remove it and make a new pair (podnet relay pair)",
@@ -85,15 +87,14 @@ pub(super) fn bad_content(path: &Path, why: &str, words: &Words) -> anyhow::Erro
 }
 
 /// The text of the private file `path`, for a file of a pair and for the
-/// part of an operator. A file that is missing is 69; a file that is a
-/// symlink, not a regular file, of another user, open to other users or too
-/// large is 78.
+/// part of an operator. Use the code in `words` for a missing path.
+/// An unsafe file or a file that is too large gives 78.
 pub(super) fn private_text(path: &Path, words: &Words) -> Result<String> {
     let shown = path.display();
     match std::fs::symlink_metadata(path) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Err(fault(
-                Fault::Unavailable,
+                words.missing,
                 anyhow::anyhow!("no pair at {shown} ({})", words.make),
             ))
         }

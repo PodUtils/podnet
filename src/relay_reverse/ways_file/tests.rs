@@ -245,7 +245,7 @@ fn both_files_need_private_regular_paths() {
         };
         let path = dir.path().join(operator.to_string());
         let link = path.with_extension("link");
-        assert_eq!(code_of(&read(&path).unwrap_err()), 69);
+        assert_eq!(code_of(&read(&path).unwrap_err()), 66);
         write(&path, false).unwrap();
         let meta = fs::metadata(&path).unwrap();
         assert_eq!(meta.mode() & 0o7777, 0o600);

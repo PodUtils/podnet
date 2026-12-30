@@ -106,7 +106,7 @@ pub const CONTRACT: [(i32, &str, &str, &str); 6] = [
         NO_INPUT,
         "no-input",
         "a key, identity, allow list, origin socket or input path that must exist is missing",
-        "link, send, receive, warp, tunnel, share, serve, git",
+        "link, send, receive, warp, tunnel, share, serve, git, relay",
     ),
     (
         UNAVAILABLE,

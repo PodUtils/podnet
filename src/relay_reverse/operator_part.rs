@@ -16,6 +16,7 @@ use super::Pair;
 use crate::exit::{fault, Fault};
 
 const PART: Words = Words {
+    missing: Fault::NoInput,
     make: "podnet relay pair --operator-file PATH writes it on the host of the node",
     private: "the file holds a token: chmod 600 it",
     again: "get the file of relay pair --operator-file again",
@@ -42,7 +43,7 @@ impl Operator {
 }
 
 /// Read the part of an operator from `path`, with the checks of the pair
-/// file: a file that is missing is 69; a symlink, a file of another user, a
+/// file: a file that is missing is 66; a symlink, a file of another user, a
 /// file that others can read, a large file and a file that is no part are
 /// 78. A whole pair file has the fields of the part too.
 pub fn read_operator_file(path: &Path) -> Result<Operator> {
@@ -267,7 +268,7 @@ mod tests {
         for (path, code) in [
             (link, 78),
             (dir.path().into(), 78),
-            (dir.path().join("no"), 69),
+            (dir.path().join("no"), 66),
         ] {
             let err = read_operator_file(&path).err().unwrap();
             assert_eq!(crate::exit::code_of(&err), code, "{path:?}: {err:#}");

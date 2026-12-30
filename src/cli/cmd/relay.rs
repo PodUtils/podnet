@@ -113,7 +113,7 @@ pub(crate) enum RelayCommand {
         pair: Option<String>,
         /// Read the name, the relay, the connect token, the end and the
         /// layer of the pair from this file (relay pair --operator-file). It
-        /// must be a file of this user with mode 0600.
+        /// must be a file of this user with mode 0600. A missing file gives exit 66.
         #[arg(long, value_name = "PATH")]
         pair_file: Option<PathBuf>,
         /// The connect token, as relay pair prints it: with the mark of the

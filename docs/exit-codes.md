@@ -8,7 +8,7 @@ two.
 | Code | Name | Meaning | Commands |
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
-| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git |
+| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git, relay |
 | 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
 | 71 | os-error | key or identity file permissions or ownership are wrong, or a path cannot be made | link, serve, share, cover |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
@@ -52,6 +52,9 @@ failed. 69 is for the command that needs the service, for example
   names the part that does not match.
 
 ## `podnet relay connect`
+
+A missing `--pair-file` or ways file gives 66. An unknown local pair name
+gives 69 for `relay connect` and `relay stop`.
 
 A program that has more than one way to a host reads the code to choose the
 next step:
