@@ -544,3 +544,36 @@ fn route_ready_update_warns_once() {
         "{log}"
     );
 }
+
+#[test]
+fn route_busy_endpoints_name_the_listener() {
+    test_host::need_loopback!();
+    let dir = test_host::private_dir().unwrap();
+    let d = dir.path();
+    let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let t = tcp.local_addr().unwrap();
+    let u = udp.local_addr().unwrap();
+    let mut bad = Vec::new();
+    for (kind, addr) in [("dns", u), ("dns", t), ("door", t), ("tcp", t), ("udp", u)] {
+        let body = match kind {
+            "dns"=>format!("doors:\n  - listen: 127.0.0.1:0\n    via: a\n    dns: {addr}\n    dns_upstream: 127.0.0.1:53"),
+            "door"=>format!("doors:\n  - listen: {addr}\n    via: a"),
+            _=>format!("guests:\n  - wire: unix:{}/g\n    net: 10.0.0.0/24\n    via: a\n    publish:\n      - {kind}:{addr}=10.0.0.2:22",d.display()),
+        };
+        let file = d.join("r.yml");
+        std::fs::write(&file, format!("networks:\n  a: direct\n{body}\n")).unwrap();
+        let out = route(d, &["--config", file.to_str().unwrap(), "--run-for", "2"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&out.stderr);
+        if out.status.code() != Some(69)
+            || log.lines().count() != 1
+            || !log.contains(&format!("{addr} reason=in-use"))
+            || (kind == "dns" && (!log.contains("resource=dns:") || log.contains("--dns")))
+        {
+            bad.push(log.into_owned());
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}

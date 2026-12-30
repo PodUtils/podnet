@@ -218,6 +218,7 @@ pub fn alias_table(aliases: &[Alias]) -> podnet_vnet::dns::Resolver {
 }
 
 mod udp;
+pub(crate) use udp::bind_dns_named;
 pub use udp::{bind_dns, serve_dns, serve_dns_on, serve_dns_with, serve_udp};
 
 #[cfg(test)]

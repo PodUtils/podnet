@@ -624,10 +624,13 @@ impl Router {
                 .await
                 .map_err(|e| (d.listen.to_string(), e))?;
             // The DNS door binds before the door serves (P2).
-            let dns = self
-                .bind_dns(d)
-                .await
-                .map_err(|e| (d.listen.to_string(), e))?;
+            let dns = self.bind_dns(d).await.map_err(|e| {
+                let at = d
+                    .dns
+                    .as_ref()
+                    .map_or_else(|| d.listen.to_string(), |(addr, _)| format!("dns:{addr}"));
+                (at, e)
+            })?;
             println!("podnet: route  door {bound}  via {}", d.label);
             let mut tasks = vec![self.live.spawn(id, true, "door", serve)];
             let weak = dns.as_ref().map(|(udp, _)| Arc::downgrade(udp));
@@ -641,7 +644,7 @@ impl Router {
     /// one.
     pub(super) async fn bind_dns(&self, d: &RouterDoor) -> Result<Option<DnsListeners>> {
         match &d.dns {
-            Some((addr, _)) => Ok(Some(crate::forwards::bind_dns(*addr).await?)),
+            Some((addr, _)) => Ok(Some(crate::forwards::bind_dns_named(*addr, "dns").await?)),
             None => Ok(None),
         }
     }

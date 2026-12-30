@@ -186,19 +186,26 @@ pub async fn serve_dns_with(
 /// same port. An address in use exits 69. The caller binds them before it
 /// says that the door serves.
 pub async fn bind_dns(addr: SocketAddr) -> Result<(Arc<UdpSocket>, tokio::net::TcpListener)> {
+    bind_dns_named(addr, "--dns").await
+}
+
+pub(crate) async fn bind_dns_named(
+    addr: SocketAddr,
+    key: &str,
+) -> Result<(Arc<UdpSocket>, tokio::net::TcpListener)> {
     // egress-exempt: the DNS door's listener
     let udp = UdpSocket::bind(addr)
         .await
-        .with_context(|| format!("--dns {addr}"))
+        .with_context(|| format!("{key} {addr}"))
         .map_err(crate::net::bind_fault_udp(addr.port()))?;
     // The TCP door takes the port of the UDP one (port 0: the port that the
     // kernel chose), so it needs the bound address.
     let bound = udp.local_addr().with_context(|| {
-        format!("--dns {addr}: the bound address of the UDP door (getsockname)")
+        format!("{key} {addr}: the bound address of the UDP door (getsockname)")
     })?;
     let tcp = tokio::net::TcpListener::bind(bound)
         .await
-        .with_context(|| format!("--dns {addr}"))
+        .with_context(|| format!("{key} {addr}"))
         .map_err(crate::net::bind_fault)?;
     Ok((Arc::new(udp), tcp))
 }
