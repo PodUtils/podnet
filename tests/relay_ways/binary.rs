@@ -519,7 +519,7 @@ async fn relay_stop_ends_each_node_of_the_host_and_tells_the_truth() {
         let (mut node, _) = fronts.node(home, &[name]).await;
         let mut connect = vec!["connect", name, "--token", text];
         connect.extend((!one).then_some("--no-relay"));
-        let _session = fronts.session(fronts.podnet("operator", &connect)).await;
+        let mut session = fronts.session(fronts.podnet("operator", &connect)).await;
         let run = |args: &[&str]| fronts.podnet(home, args);
         let output = |mut cmd: Command| async move {
             let out = timeout(LIMIT, cmd.output()).await.unwrap().unwrap();
@@ -548,6 +548,8 @@ async fn relay_stop_ends_each_node_of_the_host_and_tells_the_truth() {
             }
             // A pair with one way has the mark now too.
             assert_eq!(files(), [true, true]);
+            // An operator with the relay alone still tries it: its dials do not count.
+            session.kill().await.unwrap();
             // A new start dials no way.
             let before = dials();
             let (code, said) = output(run(&["node", name, "--to", "127.0.0.1:9"])).await;
