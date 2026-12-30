@@ -215,7 +215,7 @@ pub(crate) async fn forward(args: ForwardArgs) -> Result<()> {
                 podnet::net::claim_socket_path(path, false)?;
                 let listener = tokio::net::UnixListener::bind(path)
                     .with_context(|| format!("-L unix:{}", path.display()))
-                    .map_err(podnet::net::bind_fault)?;
+                    .map_err(podnet::net::bind_fault_unix(path))?;
                 {
                     use std::os::unix::fs::PermissionsExt as _;
                     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;

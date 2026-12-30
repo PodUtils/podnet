@@ -97,3 +97,24 @@ fn forward_carries_udp_over_the_way_of_the_process() {
         );
     }
 }
+
+#[test]
+fn forward_reports_a_missing_socket_directory() {
+    let dir = test_host::private_dir().unwrap();
+    let socket = dir.path().join("missing/x.sock");
+    let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+        .args([
+            "--no-proxy",
+            "forward",
+            "-L",
+            &format!("unix:{}=127.0.0.1:1", socket.display()),
+        ])
+        .output()
+        .unwrap();
+    let line = text(&out);
+    assert_eq!(out.status.code(), Some(69), "{line}");
+    assert!(
+        line.contains(socket.to_str().unwrap()) && line.contains("create"),
+        "{line}"
+    );
+}
