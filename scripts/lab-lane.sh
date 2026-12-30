@@ -1684,7 +1684,7 @@ for profile in "$@"; do
             test $control -ne 3 || code=77
             { test $control -eq 1 && test $try -eq 1; } || break
             cp "$log" "$log.first"
-            printf '%-22s %-17s once more: %s\n' "$profile" "$c" "$(tail -n 1 "$work/control.txt")"
+            printf '%-22s %-17s once more: %s\n' "$profile" "$c" "$(tail -n 1 "$work/control.txt")" >&2
         done
         case $code in
         0) result=pass ;;

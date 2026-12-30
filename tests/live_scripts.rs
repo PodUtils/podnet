@@ -354,12 +354,19 @@ fn a_later_step_with_a_quick_tunnel_does_not_run_after_the_control_answered() {
     }
 }
 /// The row `way-tunnel` of the gate with a lab that runs its command as it is:
-/// not judged when the client of Cloudflare fails too, else a failure. The notes
+/// not judged when the client of Cloudflare fails too. When that client works, podnet
+/// gets a second tunnel, and only its answer makes the row good. The notes
 /// of the release name a row that is not judged, and refuse a failure.
 #[test]
 fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (client, answers, down) in [(GIVES, 0, true), (GIVES, 200, false), ("", 0, false)] {
+    for (client, answers, down, second) in [
+        (GIVES, 0, true, false),
+        (GIVES, 200, false, false),
+        (GIVES, 200, false, true),
+        ("", 0, false, false),
+    ] {
+        let good = down || second;
         // The lane refuses a directory in /tmp: a lab hides it.
         let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         stand_ins(dir.path(), client, answers, true);
@@ -367,7 +374,7 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             ("podlab", "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n".into()),
             (
                 "podnet",
-                format!("#!/bin/sh\ncase $1 in\ndemo) echo {}; exit 0 ;;\nrelay) echo 'podnet: the relay refused the connect token'; exit 78 ;;\nesac\n", shell_quote(NO_NAME)),
+                format!("#!/bin/sh\ncase $1 in\ndemo) if [ -e {0}/tried ]; then echo {1}; else : > {0}/tried; echo {2}; fi; exit 0 ;;\nrelay) echo 'podnet: the relay refused the connect token'; exit 78 ;;\nesac\n", dir.path().display(), shell_quote(if second { "verified public URL" } else { NO_NAME }), shell_quote(NO_NAME)),
             ),
         ] {
             let file = dir.path().join(name);
@@ -392,13 +399,22 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             .find(|l| l.contains("way-tunnel"))
             .unwrap_or_else(|| panic!("{rows}{}", String::from_utf8_lossy(&out.stderr)));
         assert!(rows.contains("way-relay         pass"), "{rows}");
-        assert_eq!(out.status.code(), Some(i32::from(!down)), "{rows}");
+        assert_eq!(out.status.code(), Some(i32::from(!good)), "{rows}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            said.contains("once more: control: cloudflared works"),
+            answers == 200,
+            "{said}"
+        );
+        let one = rows.lines().filter(|l| l.contains(" way-tunnel "));
+        assert_eq!(one.count(), 1, "{rows}");
         assert_eq!(
             row.contains("n.a.: NOT JUDGED: the names of quick tunnels do not work"),
             down,
             "{row}"
         );
-        assert_eq!(row.contains(" fail (exit 1"), !down, "{row}");
+        assert_eq!(row.contains(" fail (exit 1"), !good, "{row}");
+        assert_eq!(row.ends_with(" pass"), second, "{row}");
         let lane = dir.path().join("lane.txt");
         std::fs::write(&lane, &out.stdout).unwrap();
         let notes = Command::new("sh")
@@ -407,7 +423,7 @@ fn the_gate_does_not_judge_a_quick_tunnel_when_the_service_is_down() {
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&notes.stdout);
-        assert_eq!(notes.status.success(), down, "{text}");
+        assert_eq!(notes.status.success(), good, "{text}");
         let loud = "**The row `way-out` `way-tunnel` is not judged.** NOT JUDGED: the names of quick tunnels do not work";
         assert_eq!(text.contains(loud), down, "{text}");
     }
