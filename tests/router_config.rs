@@ -532,3 +532,32 @@ fn route_listener_conflicts_name_both_keys() {
         );
     }
 }
+
+#[test]
+fn route_yaml_errors_name_the_location() {
+    let rows = [
+        ("", "line 1", "router"),
+        (
+            "doors:\n  - listen: 127.0.0.1:0\n    via: a\n    allow_shadowed_rules: maybe",
+            "doors[0].allow_shadowed_rules",
+            "line 4",
+        ),
+        ("health:\n  interval: ten", "health.interval", "line 2"),
+        (
+            "doors:\n  - listen: 127.0.0.1:0\n    viaa: a",
+            "doors[0].viaa",
+            "line 3",
+        ),
+        ("doors:\n  - listen: 127.0.0.1:0", "doors[0].via", "line 2"),
+    ];
+    for (text, key, line) in rows {
+        let err = podnet::router::parse(text).err().unwrap().to_string();
+        assert!(
+            err.contains(key)
+                && err.contains(line)
+                && !err.contains("u64")
+                && !err.contains("struct Config"),
+            "{err}"
+        );
+    }
+}

@@ -301,7 +301,7 @@ pub fn load(path: &Path) -> Result<Config> {
 /// Read a config of `text`.
 pub fn parse(text: &str) -> Result<Config> {
     let value = podnet_core::yaml::parse(text)?;
-    let config: Config = keys::read(value).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let config: Config = keys::read_file(value, text).map_err(|e| anyhow::anyhow!("{e}"))?;
     match &config.kernel {
         Some(kernel) => {
             kernel::Plan::new(kernel)?;
