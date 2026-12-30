@@ -163,6 +163,13 @@ pub fn split_secrets(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> (
         }
         i += 1;
     }
+    // A token copied on another system can have its line ends. The text of a host
+    // with several ways has one line break.
+    for (key, value) in &mut vars {
+        if key == crate::instances::CONNECT_TOKEN_VARIABLE {
+            *value = value.trim().replace("\r\n", "\n");
+        }
+    }
     (kept, vars)
 }
 

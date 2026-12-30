@@ -563,36 +563,66 @@ async fn relay_stop_ends_each_node_of_the_host_and_tells_the_truth() {
     }
 }
 
-/// `relay node --run-for` ends the node at DERP too, with its sessions there.
+/// `relay node --run-for`, and a stop signal, end the node at DERP too. Its operators
+/// hear of it at once: none waits for the time that a node keeps a session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn run_for_ends_the_node_on_each_way() {
+async fn the_planned_end_of_a_node_ends_its_sessions_on_each_way() {
     test_host::need_loopback!();
     let _alone = crate::rig::alone().await;
     let fronts = Fronts::new().await;
     let pair = ["pair", "--json", "--derp-server", &fronts.derp];
     let doc = fronts.json("node", &pair).await;
     let text = doc["connect_token"].as_str().unwrap();
-    let (mut node, _) = fronts.node("node", &[NAME, "--run-for", "20"]).await;
-    let mut sessions = Vec::new();
-    for off in ["--no-relay", "--no-derp"] {
-        let cmd = fronts.podnet("operator", &["connect", NAME, "--token", text, off]);
-        sessions.push(fronts.session(cmd).await);
+    for more in [&["--run-for", "20"][..], &[]] {
+        let args = [&[NAME][..], more].concat();
+        let (mut node, _) = fronts.node("node", &args).await;
+        let mut sessions = Vec::new();
+        for off in ["--no-relay", "--no-derp"] {
+            let cmd = fronts.podnet("operator", &["connect", NAME, "--token", text, off]);
+            sessions.push(fronts.session(cmd).await);
+        }
+        assert_eq!(fronts.rig.open(), 2);
+        if more.is_empty() {
+            // SAFETY: a signal to the child of this test.
+            unsafe { libc::kill(node.id().unwrap() as i32, libc::SIGTERM) };
+        }
+        let status = timeout(LIMIT, node.wait()).await.expect("the node ends");
+        assert_eq!(status.unwrap().code(), Some(0), "{more:?}");
+        crate::rig::wait_for(LIMIT, || fronts.rig.open() == 0).await;
+        for mut session in sessions {
+            // With its input open: `wait` would close it.
+            let _input = session.stdin.take();
+            let end = timeout(LIMIT, session.wait()).await;
+            let end = end.expect("the operator waits for a node that left");
+            assert_eq!(end.unwrap().code(), Some(69), "{more:?}");
+        }
+        let connect = ["connect", NAME, "--token", text, "--no-relay", "--wait"];
+        let connect = [&connect[..], &["0"]].concat();
+        let out = timeout(LIMIT, fronts.podnet("operator", &connect).output()).await;
+        let code = out.unwrap().unwrap().status.code();
+        assert!([Some(69), Some(75)].contains(&code), "{code:?}");
     }
-    assert_eq!(fronts.rig.open(), 2);
-    let status = timeout(LIMIT, node.wait()).await.expect("the node ends");
-    assert_eq!(status.unwrap().code(), Some(0));
-    crate::rig::wait_for(LIMIT, || fronts.rig.open() == 0).await;
-    let connect = [
-        "connect",
-        NAME,
-        "--token",
-        text,
-        "--no-relay",
-        "--wait",
-        "0",
-    ];
-    let out = timeout(LIMIT, fronts.podnet("operator", &connect).output()).await;
-    let code = out.unwrap().unwrap().status.code();
-    assert!([Some(69), Some(75)].contains(&code), "{code:?}");
-    assert_eq!(fronts.rig.connections(), 2);
+    assert_eq!(fronts.rig.connections(), 4);
+}
+
+/// A node that stood at no way before the end of `--run-for` did not start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_node_that_was_at_no_way_gives_124() {
+    test_host::need_loopback!();
+    let _alone = crate::rig::alone().await;
+    let fronts = Fronts::new().await;
+    let pair = ["pair", "--json", "--derp-server", &fronts.derp];
+    fronts.json("node", &pair).await;
+    for way in [Way::First, Way::Derp] {
+        fronts.rig.cut(way).set(State::Refused);
+    }
+    let to = fronts.rig.target.to_string();
+    for more in [&[][..], &["--no-relay"], &["--no-derp"]] {
+        let args = [&["node", NAME, "--to", &to, "--run-for", "3"][..], more].concat();
+        let out = timeout(LIMIT, fronts.podnet("node", &args).output()).await;
+        let out = out.unwrap().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(124), "{more:?}: {said}");
+        assert!(said.contains("before relay node was up"), "{said}");
+    }
 }

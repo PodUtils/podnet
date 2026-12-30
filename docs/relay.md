@@ -108,7 +108,9 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 * `podnet relay node --run-for SECONDS` stops the node that time after the
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
-  124 ([cli.md](cli.md)).
+  124 ([cli.md](cli.md)). For a host with several ways, a node that ends by
+  `--run-for` or a stop signal ends its sessions first: its operators exit 69 at
+  once. A node that is killed says nothing, and they wait for the time of `--keep`.
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
   connect token, the end and the layer, or each way of the host, from the
   operator file. The file must be

@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
+use tokio::sync::watch;
 
 use podnet::exit::{Fault, ResultExt};
 use podnet::ways::{self, NodeSetup, Off};
 
 use crate::cli::opts::DetachArgs;
-use crate::cli::signals::{before_the_signal, shutdown_signal, sleep_or_signal};
+use crate::cli::signals::{before_the_signal, deadline_of, shutdown_signal, sleep_or_signal};
 
 mod pair;
 mod stop;
@@ -302,10 +303,9 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                         let allow = read(allow)?;
                         setup.more = Some(Arc::new(move |k| allow.admits(k)));
                     }
-                    return tokio::select! {
-                        result = ways::run_derp_node(&dir, &name, &ways, setup) => result,
-                        _ = sleep_or_signal(run_for) => Ok(()),
-                    };
+                    let leave = leave_of(&mut setup);
+                    let node = ways::run_derp_node(&dir, &name, &ways, setup);
+                    return until_stop(node, leave, run_for).await;
                 }
             };
             podnet::report::hide(pair.node_token());
@@ -321,10 +321,8 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 let allow = read(allow)?;
                 setup.more = Some(Arc::new(move |k| allow.admits(k)));
             }
-            tokio::select! {
-                result = ways::run_node(follow, pair, setup) => result,
-                _ = sleep_or_signal(run_for) => Ok(()),
-            }
+            let leave = leave_of(&mut setup);
+            until_stop(ways::run_node(follow, pair, setup), leave, run_for).await
         }
         RelayCommand::Connect {
             pair: name,
@@ -496,6 +494,38 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
         }
         RelayCommand::Stop { name } => stop::stop(&dir, &name).await,
     }
+}
+
+/// How long a node that is stopped can take for the end of its sessions.
+const LEAVES: Duration = Duration::from_secs(5);
+
+/// The word that tells the node of `setup` to leave.
+fn leave_of(setup: &mut NodeSetup) -> watch::Sender<bool> {
+    let (say, leave) = watch::channel(false);
+    setup.leave = Some(leave);
+    say
+}
+
+/// Run `node` until it ends, or until a stop signal or `--run-for`. The node then
+/// ends its sessions, so that no operator waits for it. A node that was at no way
+/// before the end of `--run-for` gives 124.
+async fn until_stop(
+    node: impl std::future::Future<Output = Result<()>>,
+    leave: watch::Sender<bool>,
+    run_for: Option<u64>,
+) -> Result<()> {
+    let mut node = Box::pin(node);
+    tokio::select! {
+        result = &mut node => return result,
+        () = sleep_or_signal(run_for) => {}
+    }
+    let over = deadline_of(run_for).is_some_and(|at| tokio::time::Instant::now() >= at);
+    if over && !podnet::detach::was_ready() {
+        return Err(crate::cli::start::never_up("relay node", run_for));
+    }
+    leave.send_replace(true);
+    let _ = tokio::time::timeout(LEAVES, node).await;
+    Ok(())
 }
 
 /// The mode that the flags force; none: the pair says it.

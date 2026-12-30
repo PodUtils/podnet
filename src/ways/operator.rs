@@ -112,7 +112,7 @@ where
         // The layer ended well, and the channel had no end: the node left its target.
         Err(CarryError::Channel(pod_e2e::Error::Cut)) => Err(fault(
             Fault::Unavailable,
-            anyhow!("the node ended the session to {}: its pair ended or was stopped, or its target failed; the last bytes can be missing", host.name()),
+            anyhow!("the node ended the session to {}: the node or its pair was stopped, the pair is over, or the target failed; the last bytes can be missing", host.name()),
         )),
         // No way came back in the time that the node keeps the session.
         Err(CarryError::Ended(why)) => Err(fault(

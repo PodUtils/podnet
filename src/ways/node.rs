@@ -13,6 +13,7 @@ use pod_session::keep::Keeper;
 use pod_ways::{Door, DoorHealth, Open, Shared, Stand, State};
 use serde_json::{json, Value};
 use tokio::io::DuplexStream;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::ending::{Ending, Ends};
@@ -44,6 +45,9 @@ pub struct NodeSetup {
     pub road: Option<Road>,
     /// The key of the node. `None`: the key of this install.
     pub me: Option<Arc<Identity>>,
+    /// True: the node leaves. It ends its sessions while its ways stand, so that no
+    /// operator waits for it.
+    pub leave: Option<watch::Receiver<bool>>,
 }
 
 impl NodeSetup {
@@ -57,11 +61,23 @@ impl NodeSetup {
             more: None,
             road: None,
             me: None,
+            leave: None,
         }
     }
 }
 
 impl NodeSetup {
+    /// Why the node ends, when it leaves.
+    async fn leaves(&self) -> anyhow::Error {
+        let Some(leave) = &self.leave else {
+            return std::future::pending().await;
+        };
+        if leave.clone().wait_for(|leave| *leave).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+        anyhow!("the node was stopped")
+    }
+
     fn key(&self) -> Result<Arc<Identity>> {
         if let Some(me) = &self.me {
             return Ok(me.clone());
@@ -136,6 +152,7 @@ pub async fn run_node(follow: Option<&Path>, pair: Pair, setup: NodeSetup) -> Re
                     tokio::select! {
                         end = node => end.marked(),
                         why = part_ends(&same.name, part.as_deref()) => NodeEnd::failed(same.copy(), why),
+                        why = setup.leaves() => NodeEnd::failed(same.copy(), why),
                     }
                 }
             }
@@ -179,7 +196,7 @@ enum Ended {
     Next(&'static str),
     /// The relay says that the owner stopped the pair.
     Stopped,
-    /// The part of the node has the mark of a stop, or it is gone.
+    /// The part of the node has the mark of a stop, or it is gone; or the node leaves.
     Part(anyhow::Error),
 }
 
@@ -248,6 +265,7 @@ impl<'a> Host<'a> {
                     return end.marked();
                 }
                 why = part_ends(&self.name, part.as_deref()) => why,
+                why = self.setup.leaves() => why,
             };
             tokio::select! {
                 _ = node => {}
@@ -302,6 +320,7 @@ impl<'a> Host<'a> {
         };
         let end = tokio::select! {
             why = part_ends(&self.name, part) => Ended::Part(why),
+            why = self.setup.leaves() => Ended::Part(why),
             end = of_pair => end,
             () = ready => unreachable!("the ready does not end"),
         };

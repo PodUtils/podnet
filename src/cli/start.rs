@@ -143,6 +143,14 @@ fn slow_line(serving: &Serving) -> String {
     )
 }
 
+/// [`run_for_ended`] of the command `name`, which waits for a stop from its start on.
+pub(crate) fn never_up(name: &str, run_for: Option<u64>) -> anyhow::Error {
+    run_for_ended(&Serving {
+        name: name.to_string(),
+        run_for,
+    })
+}
+
 /// The error of a start that `--run-for` ended: exit 124.
 fn run_for_ended(serving: &Serving) -> anyhow::Error {
     podnet::exit::fault(

@@ -305,12 +305,20 @@ fn ready_doc(doc: serde_json::Value) -> serde_json::Value {
         .unwrap_or(doc)
 }
 
+static READIED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the command said that it is ready ([`ready`]).
+pub fn was_ready() -> bool {
+    READIED.load(Ordering::SeqCst)
+}
+
 /// The command is ready, with `doc` (a JSON object: `url`, or `listen`, and
 /// more). In a detached child, the first call leaves the terminal of the
 /// caller and sends the ready line; each other call, and a call in a
 /// process that is not a detached child, does nothing.
 pub fn ready(doc: serde_json::Value) {
     arm_stop();
+    READIED.store(true, Ordering::SeqCst);
     let mut doc = instances::envelope(ready_doc(doc));
     foreground::send(&doc);
     if REGISTERED.load(Ordering::SeqCst) && !is_child() {

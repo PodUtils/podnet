@@ -70,6 +70,15 @@ fn the_token_of_a_relay_connect_has_its_own_variable() {
         assert!(!kept.iter().any(|arg| arg.contains("token")), "{line}");
     }
 }
+/// A token with the line ends of another system goes into the file of an entry.
+#[test]
+fn a_token_that_was_copied_badly_is_a_good_variable() {
+    let args = ["relay", "connect", "NAME", "--token", " mark+\r\nword\r\n"];
+    let (_, vars) = split_secrets(&args.map(str::to_string), &|_| None);
+    assert_eq!(vars[0].1, "mark+\nword");
+    assert_eq!(parse_env(&env_text(&vars).unwrap()), vars);
+}
+
 /// The unit and the crontab lines of `pod-unit`: no secret, the run line,
 /// no restart after 64 and 78, a restart after a failure alone (no
 /// watchdog line in the crontab), and the log after the crontab line.
