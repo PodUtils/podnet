@@ -13378,7 +13378,7 @@ cargo test --test derp_road
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13404,9 +13404,17 @@ it is needed.
 An update with the umask 0002 and a rollback after it: exit 0, and the old version runs. Without the repair the test gives exit 69.
 
 ```sh
-cargo test --test update
+cargo test --test update_umask
 ```
 
+## Done
+
+2026-12-30, the take of podcrates `v0.101.0`, in `v0.4.0-beta.32`.
+
+- An update keeps the old program in a form that a rollback takes, also with the umask 0002. The test is
+  `a_binary_of_the_umask_0002_goes_back_and_forward` in `PodUtils/podcrates:crates/pod-release/src/keep/tests.rs`.
+- A file that an older version kept with the mode 775 is still refused (69). The line names the command: `chmod go-w`. The black-box pass
+  of `v0.4.0-beta.32` saw it.
 # T-1055: demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof
 
 **Source:** the release proofs and the run of `live` for `v0.4.0-beta.31`, 2026-12-29.
