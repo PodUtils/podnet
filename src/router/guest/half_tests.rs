@@ -179,7 +179,7 @@ async fn table(opened: Opened) {
     let dir = tempfile::tempdir().unwrap();
     let rules = dir.path().join("rules");
     std::fs::write(&rules, "domain:via.test=p\n").unwrap();
-    let file = format!("networks:\n  a: direct\n  p: http://127.0.0.1:{}\nguests:\n  - wire: tun:t1024\n    net: 10.66.0.0/24\n    via: a\n    dns: fake\n    rules: {}\n", proxy.port, rules.display());
+    let file = format!("networks:\n  a: direct\n  p: http://127.0.0.1:{}\nguests:\n  - wire: tun:t1024\n    net: 10.66.0.0/24\n    via: a\n    block_host: false\n    dns: fake\n    rules: {}\n", proxy.port, rules.display());
     let router = Router::up(&parse(&file).unwrap()).await.unwrap();
     let guest = router.guests[0].clone();
     guest.set_resolver(kit::names());
