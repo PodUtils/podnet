@@ -23776,7 +23776,7 @@ listens there; a guest with that wire or name; a name that is taken; a network t
 optional network uses; a rotate of an optional network that is not up),
 429 (a rotate too soon), 431 (a request head of more than 16 KiB), 502 (the network did not come up, the door could
 not bind, or the wire of the guest did not open; the router stays as it was), 503 (the router starts or stops), 504 (no
-result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router answers.
+result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit codes of the flags: 64 for 4xx except 429, 75 for 429, 69 when no router answers. A 502 for `--add-door` or `--add-guest` gives 64, also when a port is busy.
 
 ## Kernel mode
 

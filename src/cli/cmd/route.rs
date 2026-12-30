@@ -543,6 +543,11 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
         Err(e) => {
             let fault = match e.downcast_ref::<podnet::router::control::Answer>() {
                 Some(a) if a.code == 429 => Fault::TempFail,
+                Some(a)
+                    if a.code == 502 && matches!(route, "/route/add-door" | "/route/add-guest") =>
+                {
+                    Fault::Usage
+                }
                 Some(a) if a.code < 500 => Fault::Usage,
                 _ => Fault::Unavailable,
             };

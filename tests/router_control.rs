@@ -446,3 +446,50 @@ fn route_detach_json_prints_the_document() {
     assert!(listen.starts_with("tcp://127.0.0.1:"), "{doc}");
     assert_eq!(doc["listens"], json!([listen]));
 }
+
+#[test]
+fn route_refused_add_differs_from_no_answer() {
+    test_host::need_loopback!();
+    let dir = test_host::private_dir().unwrap();
+    let d = dir.path();
+    let ctl = format!("unix:{}/ctl", d.display());
+    let file = d.join("r.yml");
+    std::fs::write(&file, format!("{FILE}control: {ctl}\n")).unwrap();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = held.local_addr().unwrap();
+    let add = |flag: &str, body: &str| {
+        Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(["route", "--control", &ctl, flag, body])
+            .output()
+            .unwrap()
+    };
+    let door = format!("listen: {addr}\nvia: home");
+    assert_eq!(add("--add-door", &door).status.code(), Some(69));
+    let mut router = Command::new(env!("CARGO_BIN_EXE_podnet"))
+        .args(["route", "--config"])
+        .arg(file)
+        .args(["--run-for", "20"])
+        .spawn()
+        .unwrap();
+    for _ in 0..300 {
+        if d.join("ctl").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let guest = format!(
+        "wire: unix:{}/guest\nnet: 10.0.0.0/24\nvia: home\npublish:\n  - {addr}=10.0.0.2:22",
+        d.display()
+    );
+    let results = [add("--add-door", &door), add("--add-guest", &guest)];
+    let _ = router.kill();
+    let _ = router.wait();
+    for out in results {
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains("502") && err.contains(&addr.to_string()),
+            "{err}"
+        );
+        assert_eq!(out.status.code(), Some(64), "{err}");
+    }
+}
