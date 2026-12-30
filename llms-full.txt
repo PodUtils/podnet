@@ -5991,9 +5991,14 @@ podnet warp
 
   Commands:
     register    Register a device (or load the saved one) and print it
-    status      Print the device and the account (type, WARP+ state, quota)
-    license     Attach a WARP+ license key to the device
-    rotate      Make a new MASQUE key and enrol it. The old key stops working
+    status      Print the device and the account (type, WARP+ state, quota).
+                Exit 77 if the WARP API refuses the device (HTTP 401, 403 or
+                404)
+    license     Attach a WARP+ license key to the device. Exit 77 if the WARP
+                API refuses the device (HTTP 401, 403 or 404)
+    rotate      Make a new MASQUE key and enrol it. The old key stops working.
+                Exit 77 if the WARP API refuses the device (HTTP 401, 403 or
+                404)
     delete      Remove the device from the WARP service and delete the saved
                 file
     probe       Open the tunnel and test TCP connects through it. Exit 69 when
@@ -6457,7 +6462,8 @@ podnet warp register
     Give only one of --quiet, --verbose.
 
 podnet warp status
-  Print the device and the account (type, WARP+ state, quota).
+  Print the device and the account (type, WARP+ state, quota). Exit 77 if the
+  WARP API refuses the device (HTTP 401, 403 or 404).
 
   Usage: podnet warp status [OPTIONS]
 
@@ -6660,7 +6666,8 @@ podnet warp status
         $ podnet warp status
 
 podnet warp license
-  Attach a WARP+ license key to the device.
+  Attach a WARP+ license key to the device. Exit 77 if the WARP API refuses the
+  device (HTTP 401, 403 or 404).
 
   Usage: podnet warp license [OPTIONS] KEY
 
@@ -6862,7 +6869,8 @@ podnet warp license
     Give only one of --quiet, --verbose.
 
 podnet warp rotate
-  Make a new MASQUE key and enrol it. The old key stops working.
+  Make a new MASQUE key and enrol it. The old key stops working. Exit 77 if the
+  WARP API refuses the device (HTTP 401, 403 or 404).
 
   Usage: podnet warp rotate [OPTIONS]
 
@@ -19187,11 +19195,12 @@ EXIT STATUS
       of sessions. podnet route reached --start-timeout or its start watchdog
       stopped the start. Try again later.
   77 (no-permission)
-      A peer is not in the allow list of the link or of a sealed relay session
-      (default deny). Or a peer refused the key of this end: the link, relay
-      --seal, a PresharedKey of wg:FILE. Nothing of a service was offered to
-      it. podnet send and receive: the code did not match at the other end (the
-      code is spent).
+      warp status, rotate and license: the WARP API refused the device (HTTP
+      401, 403 or 404). A peer is not in the allow list of the link or of a
+      sealed relay session (default deny). Or a peer refused the key of this
+      end: the link, relay --seal, a PresharedKey of wg:FILE. Nothing of a
+      service was offered to it. podnet send and receive: the code did not
+      match at the other end (the code is spent).
   78 (config)
       A configuration that cannot be used: a variable of the environment such
       as PODNET_EDGE, or a configuration file given with --config. Also a
@@ -21118,6 +21127,10 @@ podnet warp down                    # stop it
   the device, which an admin of a team can remove). Each other answer, and no
   answer, keeps the file. An identity of another user is not rotated and not
   deleted.
+  For `status`, `rotate` and `license`, HTTP 401, 403 or 404 from the WARP API
+  gives exit 77. Check the identity file. If the device is gone, run
+  `podnet warp delete` and `podnet warp register` with that file.
+  HTTP 429 gives exit 75. A server error gives exit 69. Try again later.
 
 ## Zero Trust team
 
@@ -28031,7 +28044,9 @@ failed. 69 is for the command that needs the service, for example
   manager, and for a name that no service has.
 - 71: the identity file has a wide mode or the wrong owner. The line gives
   the mode to set.
+- 75: the WARP API limits requests from `warp status`, `rotate` or `license` (HTTP 429). Try again later.
 - 77: the peer is not in the allow list, or its authentication failed.
+  `podnet warp status`, `rotate` and `license` give 77 when the WARP API refuses the device (HTTP 401, 403 or 404).
   `podnet service install` and `podnet service remove` also give 77 when
   they run with no root: they change the services of the host. Run them
   with `sudo`.

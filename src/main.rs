@@ -365,7 +365,14 @@ fn main() {
         (false, 1) => "debug",
         (false, _) => "trace",
     };
-    let level = podnet::report::log_filter(word);
+    let mut level = podnet::report::log_filter(word);
+    use cli::cmd::warp::WarpCommand;
+    if word == "info"
+        && matches!(&cli.command, Command::Warp(args)
+        if matches!(args.command, WarpCommand::Status { .. } | WarpCommand::Rotate | WarpCommand::License { .. }))
+    {
+        level.push_str(",pod_warp::api=warn");
+    }
     let filter = match std::env::var("RUST_LOG") {
         Ok(value) if !value.is_empty() => {
             let own = podnet::report::rust_log(&value, word);

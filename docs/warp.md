@@ -88,6 +88,10 @@ podnet warp down                    # stop it
   the device, which an admin of a team can remove). Each other answer, and no
   answer, keeps the file. An identity of another user is not rotated and not
   deleted.
+  For `status`, `rotate` and `license`, HTTP 401, 403 or 404 from the WARP API
+  gives exit 77. Check the identity file. If the device is gone, run
+  `podnet warp delete` and `podnet warp register` with that file.
+  HTTP 429 gives exit 75. A server error gives exit 69. Try again later.
 
 ## Zero Trust team
 

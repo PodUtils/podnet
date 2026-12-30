@@ -11,12 +11,13 @@ pub use pod_warp::identity::warp_plus_label;
 pub use pod_warp::identity::{spki_from_cert, spki_from_pem, Identity};
 
 /// The class of a failed `warp license` (issue 173): the API refused the
-/// key (HTTP 4xx, other than 401, 403 and 429) is a usage error; else the
+/// key (HTTP 4xx, other than 401, 403, 404 and 429) is a usage error; else the
 /// service is not available.
 pub fn license_fault(err: &anyhow::Error) -> crate::exit::Fault {
     use crate::exit::Fault;
     match super::register::api_status(err) {
-        Some(401 | 403 | 429) => Fault::Unavailable,
+        Some(401 | 403 | 404) => Fault::NoPermission,
+        Some(429) => Fault::TempFail,
         Some(400..=499) => Fault::Usage,
         _ => Fault::Unavailable,
     }
@@ -94,7 +95,7 @@ mod tests {
             super::super::failed(failure)
         };
         assert!(matches!(license_fault(&api(400)), Fault::Usage));
-        assert!(matches!(license_fault(&api(403)), Fault::Unavailable));
+        assert!(matches!(license_fault(&api(403)), Fault::NoPermission));
         assert!(matches!(license_fault(&api(500)), Fault::Unavailable));
         assert!(matches!(
             license_fault(&anyhow::anyhow!("no route")),

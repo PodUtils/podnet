@@ -378,3 +378,48 @@ fn warp_stand_in_export_delete_ends_when_the_device_is_gone() {
     assert!(!device.exists());
     assert_eq!(world.api.asked("POST"), 1, "one device");
 }
+
+#[test]
+fn warp_saved_device_refusals() {
+    test_host::need_loopback!();
+    let world = World::new();
+    ok(&world.warp(&["register"]), "register");
+    let mut faults = Vec::new();
+    for status in [401, 403, 404, 429, 503] {
+        let api = format!("http://{}", refusing_api(status));
+        let code = match status {
+            401 | 403 | 404 => 77,
+            429 => 75,
+            _ => 69,
+        };
+        for args in [
+            &["status"][..],
+            &["status", "--json"],
+            &["rotate"],
+            &["license", "ABCDEFGH-12345678-ABCDEFGH"],
+        ] {
+            let out = world.warp_at(&api, args, None);
+            let line = text(&out.stderr);
+            let http = format!("HTTP {status}");
+            if out.status.code() != Some(code)
+                || line.lines().count() != 1
+                || line.matches(&http).count() != 1
+                || !line.contains(world.identity().to_str().unwrap())
+                || !line.contains(if code == 77 {
+                    "podnet warp register"
+                } else {
+                    "try again"
+                })
+            {
+                faults.push(format!("{args:?} {status}: {:?} {line}", out.status.code()));
+            }
+            if args.contains(&"--json") {
+                let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+                if doc["detail"].as_str().unwrap().matches(&http).count() != 1 {
+                    faults.push(doc.to_string());
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

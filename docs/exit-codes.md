@@ -49,7 +49,9 @@ failed. 69 is for the command that needs the service, for example
   manager, and for a name that no service has.
 - 71: the identity file has a wide mode or the wrong owner. The line gives
   the mode to set.
+- 75: the WARP API limits requests from `warp status`, `rotate` or `license` (HTTP 429). Try again later.
 - 77: the peer is not in the allow list, or its authentication failed.
+  `podnet warp status`, `rotate` and `license` give 77 when the WARP API refuses the device (HTTP 401, 403 or 404).
   `podnet service install` and `podnet service remove` also give 77 when
   they run with no root: they change the services of the host. Run them
   with `sudo`.

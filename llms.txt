@@ -66,9 +66,9 @@ llms-full.txt has the manual and the documents in one file.
 - `podnet net ts-shims`: The same files as passwd-shim, with getent and id, and the hints for tailscaled (Tailscale SSH)
 - `podnet warp`: Cloudflare WARP client: registration, account, proxy, run
 - `podnet warp register`: Register a device (or load the saved one) and print it
-- `podnet warp status`: Print the device and the account (type, WARP+ state, quota)
-- `podnet warp license`: Attach a WARP+ license key to the device
-- `podnet warp rotate`: Make a new MASQUE key and enrol it. The old key stops working
+- `podnet warp status`: Print the device and the account (type, WARP+ state, quota). Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404)
+- `podnet warp license`: Attach a WARP+ license key to the device. Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404)
+- `podnet warp rotate`: Make a new MASQUE key and enrol it. The old key stops working. Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404)
 - `podnet warp delete`: Remove the device from the WARP service and delete the saved file
 - `podnet warp probe`: Open the tunnel and test TCP connects through it. Exit 69 when a target fails
 - `podnet warp exit`: Open the tunnel and print its exit: the data center (colo), the country and the address that a destination sees (from http://1.1.1.1/cdn-cgi/trace). Also the IPv6 egress address (the trace at 2606:4700:4700::1111, else the TXT of whoami.cloudflare). Exit 69 when there is no answer

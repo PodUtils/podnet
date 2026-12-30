@@ -35,7 +35,10 @@ pub(crate) async fn saved(args: WarpArgs, path: &std::path::Path) -> Result<()> 
     let carrier = super::client::warp_carrier(&args).await?;
     let (mut saved, held) = podnet::warp::saved::open(path, carrier).await?;
     if matches!(args.command, WarpCommand::Rotate) {
-        saved.rotate(&held).await?;
+        saved
+            .rotate(&held)
+            .await
+            .map_err(|err| account_error(path, err, None))?;
         println!("key         rotated");
         print_device(&saved.client, Some(path), args.masque_endpoint);
         return Ok(());
@@ -45,44 +48,10 @@ pub(crate) async fn saved(args: WarpArgs, path: &std::path::Path) -> Result<()> 
         WarpCommand::Status { json } => {
             // QUIC-5: an enrolment failure and a transport failure have
             // distinct phases, JSON fields, and exit classes.
-            if let Err(err) = saved.client.refresh().await {
-                let enrol = podnet::warp::h3::enrolment(&err);
-                let masque_err = podnet::warp::masque::MasqueError::from_enrol_error(&enrol);
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&podnet::status::stamped(
-                            masque_err.status_json()
-                        ))?
-                    );
-                }
-                eprintln!("{}", masque_err.status_line());
-                return Err(podnet::exit::fault(
-                    podnet::warp::h3::enrolment_fault(&enrol),
-                    err,
-                ));
-            }
+            let report = |err| account_error(path, err, Some(json));
+            saved.client.refresh().await.map_err(report)?;
             saved.save_unless_changed().await?;
-            let mut account = match saved.client.account().await {
-                Ok(account) => account,
-                Err(err) => {
-                    let enrol = podnet::warp::h3::enrolment(&err);
-                    let masque_err = podnet::warp::masque::MasqueError::from_enrol_error(&enrol);
-                    if json {
-                        println!(
-                            "{}",
-                            serde_json::to_string_pretty(&podnet::status::stamped(
-                                masque_err.status_json()
-                            ))?
-                        );
-                    }
-                    eprintln!("{}", masque_err.status_line());
-                    return Err(podnet::exit::fault(
-                        podnet::warp::h3::enrolment_fault(&enrol),
-                        err,
-                    ));
-                }
-            };
+            let mut account = saved.client.account().await.map_err(report)?;
             // Issue 116: the instance of warp up, with the account.
             let instance = podnet::warp::up::instance_state();
             let tun = podnet::warp::live::instance::instance_state_tun();
@@ -168,7 +137,19 @@ pub(crate) async fn saved(args: WarpArgs, path: &std::path::Path) -> Result<()> 
                 ));
             }
             let account = saved.client.set_license(&key).await.map_err(|err| {
-                podnet::exit::fault(podnet::warp::identity::license_fault(&err), err)
+                if matches!(podnet::warp::identity::license_fault(&err), Fault::Usage) {
+                    podnet::exit::fault(
+                        Fault::Usage,
+                        anyhow::anyhow!(
+                            "The WARP API refused the license for {}. Check the license key.",
+                            path.display()
+                        ),
+                    )
+                } else if podnet::warp::register::api_status(&err).is_none() {
+                    podnet::exit::fault(Fault::Unavailable, err)
+                } else {
+                    account_error(path, err, None)
+                }
             })?;
             let field = |name: &str| account.get(name).map(plain_value).unwrap_or_default();
             match saved.save_unless_changed().await? {
@@ -188,6 +169,43 @@ pub(crate) async fn saved(args: WarpArgs, path: &std::path::Path) -> Result<()> 
         _ => unreachable!("warp() gives this function its commands only"),
     }
     Ok(())
+}
+
+/// Only status prints the state of enrolment. File errors keep their class.
+fn account_error(
+    path: &std::path::Path,
+    err: anyhow::Error,
+    status: Option<bool>,
+) -> anyhow::Error {
+    let (fault, reason, step) = match podnet::warp::register::api_status(&err) {
+        Some(code @ (401 | 403 | 404)) => (
+            Fault::NoPermission,
+            format!("the WARP API refused the device (HTTP {code})"),
+            "Check the identity. For a missing device, run podnet warp delete and podnet warp register.",
+        ),
+        Some(code) => (
+            if code == 429 { Fault::TempFail } else { Fault::Unavailable },
+            format!("the WARP API answered HTTP {code}"),
+            "Wait and try again.",
+        ),
+        None if status.is_none() => return err,
+        None => (
+            podnet::warp::h3::enrolment_fault(&podnet::warp::h3::enrolment(&err)),
+            podnet::exit::text(&err),
+            "Check the WARP API connection.",
+        ),
+    };
+    let detail = format!("{reason} for {}. {step}", path.display());
+    let line = if let Some(json) = status {
+        let failure = podnet::warp::masque::MasqueError::enrolment(detail);
+        if json {
+            println!("{}", podnet::status::stamped(failure.status_json()));
+        }
+        failure.status_line()
+    } else {
+        detail
+    };
+    podnet::exit::fault_whole(fault, anyhow::anyhow!(line))
 }
 
 /// The key of `podnet warp license KEY`, or of stdin for `-`.

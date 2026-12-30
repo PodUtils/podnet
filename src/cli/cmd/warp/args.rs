@@ -1,13 +1,11 @@
 //! The arguments of `podnet warp`: the global options and the subcommands.
 
-use std::path::PathBuf;
-
 use clap::{Args, Subcommand};
+use std::path::PathBuf;
 
 use crate::cli::opts::DetachArgs;
 
-/// A license key of the command line: one character or more (issue 178:
-/// an empty key went to the API).
+/// A license key must have at least one character.
 pub(crate) fn non_empty_key(value: &str) -> std::result::Result<String, String> {
     let key = value.trim();
     if key.is_empty() {
@@ -17,7 +15,6 @@ pub(crate) fn non_empty_key(value: &str) -> std::result::Result<String, String> 
 }
 
 /// The parsed value of `--probe`: either `off` or a target `IP:PORT`.
-/// Using a concrete enum avoids clap 4's `Option<Option<T>>` type mismatch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProbeSpec {
     Off,
@@ -358,12 +355,14 @@ pub(crate) enum WarpCommand {
         team: TeamArgs,
     },
     /// Print the device and the account (type, WARP+ state, quota).
+    /// Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404).
     Status {
         /// Print the account record as JSON.
         #[arg(long)]
         json: bool,
     },
     /// Attach a WARP+ license key to the device.
+    /// Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404).
     License {
         /// The license key, or - to read it from stdin (it is then not on
         /// the command line).
@@ -371,6 +370,7 @@ pub(crate) enum WarpCommand {
         key: String,
     },
     /// Make a new MASQUE key and enrol it. The old key stops working.
+    /// Exit 77 if the WARP API refuses the device (HTTP 401, 403 or 404).
     Rotate,
     /// Remove the device from the WARP service and delete the saved file.
     Delete,
