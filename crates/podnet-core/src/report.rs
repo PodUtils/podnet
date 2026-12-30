@@ -599,6 +599,7 @@ pub fn log_filter(level: &str) -> String {
         "pod_unit",
         "pod_derp",
         "pod_ways",
+        "pod_alloc",
         "pod_acme",
         "pod_egress",
         "pod_tor",
