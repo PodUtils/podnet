@@ -482,3 +482,32 @@ fn route_metrics_needs_status() {
         );
     }
 }
+
+#[test]
+fn offline_discovery_refuses_bad_addresses() {
+    let dir = test_host::private_dir().unwrap();
+    for args in [
+        vec![
+            "announce",
+            "--name",
+            "f",
+            "--address",
+            "x",
+            "--port",
+            "9",
+            "--to",
+            "bad",
+        ],
+        vec!["listen", "--bind", "bad"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(["offline", "discover"])
+            .args(args)
+            .env("XDG_STATE_HOME", dir.path())
+            .output()
+            .unwrap();
+        let line = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{line}");
+        assert!(line.contains("bad") && line.contains("IP:PORT"), "{line}");
+    }
+}

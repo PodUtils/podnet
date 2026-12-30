@@ -41,7 +41,7 @@ pub(crate) struct AnnounceArgs {
     pub(crate) key: Option<std::path::PathBuf>,
     /// The UDP destination: the mDNS group by default.
     #[arg(long, value_name = "IP:PORT", default_value = mdns::GROUP)]
-    pub(crate) to: String,
+    pub(crate) to: std::net::SocketAddr,
     /// Send the announcement this many times. Default 1.
     #[arg(long, value_name = "N", default_value_t = 1)]
     pub(crate) repeat: u32,
@@ -51,7 +51,7 @@ pub(crate) struct AnnounceArgs {
 pub(crate) struct ListenArgs {
     /// The UDP address to bind. The wildcard and the group join 224.0.0.251.
     #[arg(long, value_name = "IP:PORT", default_value = "0.0.0.0:5353")]
-    pub(crate) bind: String,
+    pub(crate) bind: std::net::SocketAddr,
     /// Seconds to listen.
     #[arg(long, value_name = "SECONDS", default_value_t = 5)]
     pub(crate) timeout: u64,
@@ -74,7 +74,7 @@ fn announce(args: AnnounceArgs) -> Result<()> {
         &args.name,
         &args.address,
         args.port,
-        &args.to,
+        &args.to.to_string(),
         args.repeat,
     )?;
     println!(
@@ -92,9 +92,11 @@ fn listen(args: ListenArgs) -> Result<()> {
     // GitHub #983: a stop signal ends the listen as its timeout does, and
     // the summary prints.
     let stop = crate::cli::signals::armed_stop();
-    let heard = mdns::listen(&args.bind, Duration::from_secs(args.timeout), &|| {
-        *stop.borrow()
-    })?;
+    let heard = mdns::listen(
+        &args.bind.to_string(),
+        Duration::from_secs(args.timeout),
+        &|| *stop.borrow(),
+    )?;
     let peers = heard.discovery.peers();
     if args.json {
         let rows: Vec<serde_json::Value> = peers
