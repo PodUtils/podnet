@@ -717,7 +717,7 @@ fn bench_counts_http_errors() {
     let out = env.run(&["--no-proxy", "bench", &url, "--json", "--duration", "1"]);
     assert!(!out.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(doc["errors"].as_u64().unwrap() > 0, "{doc}");
+    assert!((1..=8).contains(&doc["errors"].as_u64().unwrap()), "{doc}");
     assert_eq!(doc["ok"], false, "{doc}");
     assert_eq!(doc["ok_requests"], 0, "{doc}");
     assert_eq!(doc["first_error"], "HTTP 404", "{doc}");

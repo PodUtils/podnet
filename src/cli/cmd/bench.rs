@@ -23,7 +23,7 @@ pub(crate) struct BenchArgs {
     connections: u32,
     /// Seconds to send requests. A request that started in time ends. A stop
     /// signal (Ctrl-C) ends the run before: the result has the requests
-    /// done.
+    /// done. Each worker waits between failed requests.
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=3600))]
     duration: u64,
     /// The time limit of one request, in seconds.
@@ -70,6 +70,7 @@ async fn worker(
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) -> Tally {
     let mut tally = Tally::default();
+    let mut failures = 0u32;
     while Instant::now() < deadline && !*stop.borrow() {
         let request = podnet::fetch::Request::new("GET", url.clone()).timeout(timeout);
         let start = Instant::now();
@@ -81,6 +82,8 @@ async fn worker(
             Ok(response) if response.status < 400 => {
                 tally.good.push(start.elapsed().as_secs_f64());
                 tally.bytes += response.body.len() as u64;
+                failures = 0;
+                continue;
             }
             Ok(response) => {
                 tally.errors += 1;
@@ -92,6 +95,13 @@ async fn worker(
                 tally.errors += 1;
                 tally.first_error.get_or_insert(err);
             }
+        }
+        failures = failures.saturating_add(1);
+        let wait = pod_core::backoff::backoff(failures)
+            .min(deadline.saturating_duration_since(Instant::now()));
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {},
+            _ = stop.wait_for(|stop| *stop) => break,
         }
     }
     tally

@@ -210,7 +210,8 @@ start of `podnet route`"; [router.md](router.md), "Start, ready and stop").
 
 The exit codes follow sysexits.h. `podnet man exit-status` gives the full list, and
 [exit-codes.md](exit-codes.md) gives the codes that a script must tell apart. The codes of `podnet link` are
-in [link.md](link.md). `podnet doctor` and `podnet bench` give 1 (not 69) when no leg can work or no request
+in [link.md](link.md). Each bench worker waits after a failed request. A good request resets the retry delay.
+`podnet doctor` and `podnet bench` give 1 (not 69) when no leg can work or no request
 worked: their job is the check, and the check failed.
 
 `PODNET_ERROR_PROGRAM=/path/to/program` gives a JSON report of each failure
