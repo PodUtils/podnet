@@ -63,13 +63,10 @@ fn duplicate_publishes_fail_in_one_check() {
         "networks:\n  a: direct\nguests:\n  - wire: unix:{d}/g1.sock\n    net: 10.1.0.0/24\n    via: a\n    publish:\n      - 127.0.0.1:{port}=10.1.0.2:22\n  - wire: unix:{d}/g2.sock\n    net: 10.2.0.0/24\n    via: a\n    publish:\n      - 127.0.0.1:{port}=10.2.0.2:22\n",
         d = dir.path().display()
     );
-    let rows = check_bind(&parse(&text).unwrap(), None, None);
-    let publish: Vec<_> = rows.iter().filter(|r| r.stage == Stage::Publish).collect();
-    assert_eq!(publish.len(), 2);
-    assert!(
-        publish[0].busy.is_none() && publish[1].busy.is_some(),
-        "{rows:?}"
-    );
+    let error = parse(&text).unwrap_err().to_string();
+    for key in ["guests[0].publish[0]", "guests[1].publish[0]"] {
+        assert!(error.contains(key), "{error}");
+    }
 }
 
 /// A regular file at the wire path and a served control socket are busy;

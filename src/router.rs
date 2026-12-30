@@ -364,8 +364,6 @@ pub fn parse(text: &str) -> Result<Config> {
                 door.via
             );
         }
-        ProxyListen::parse(&door.listen).map_err(|e| anyhow::anyhow!("doors[{i}].listen: {e}"))?;
-        door.dns(i)?;
     }
     guest::check_file(&config.guests, |via| {
         config.networks.contains_key(via) || config.groups.contains_key(via)
@@ -407,6 +405,32 @@ pub fn parse(text: &str) -> Result<Config> {
 }
 
 fn check_listeners(config: &Config) -> Result<()> {
+    use guest::publish::Proto::{Tcp, Udp};
+    let mut seen = HashMap::new();
+    let mut reserve = |proto, addr: std::net::SocketAddr, key: String| -> Result<()> {
+        if addr.port() == 0 {
+            return Ok(());
+        }
+        if let Some(first) = seen.insert((proto, addr), key.clone()) {
+            bail!(
+                "{key} and {first} use {} {addr}. Give another port",
+                if proto == Tcp { "TCP" } else { "UDP" }
+            );
+        }
+        Ok(())
+    };
+    for (i, door) in config.doors.iter().enumerate() {
+        if let ProxyListen::Tcp(addr) = ProxyListen::parse(&door.listen)
+            .map_err(|e| anyhow::anyhow!("doors[{i}].listen: {e}"))?
+        {
+            reserve(Tcp, addr, format!("doors[{i}].listen"))?;
+        }
+        if let Some((addr, _)) = door.dns(i)? {
+            for proto in [Tcp, Udp] {
+                reserve(proto, addr, format!("doors[{i}].dns"))?;
+            }
+        }
+    }
     for (i, guest) in config.guests.iter().enumerate() {
         let what = format!("guests[{i}]");
         let net: guest::GuestNet = guest.net.parse()?;
@@ -415,6 +439,7 @@ fn check_listeners(config: &Config) -> Result<()> {
             .iter()
             .enumerate()
         {
+            reserve(entry.proto, entry.listen, format!("{what}.publish[{j}]"))?;
             let ip = *entry.to.ip();
             if ip == net.network || u32::from(ip) == broadcast {
                 bail!("{what}.publish[{j}]: {ip} is not a guest address of the net");

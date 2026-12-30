@@ -497,3 +497,38 @@ fn route_warp_syntax_lists_lanes() {
         .map(|spec| (file(spec, "a", ""), "warp:lanes=N"));
     each_file_exits_78(&rows);
 }
+
+#[test]
+fn route_listener_conflicts_name_both_keys() {
+    let dir = test_host::private_dir().unwrap();
+    let path = dir.path().join("r");
+    for (door, dns, proto, port, key) in [
+        (2222, 0, "tcp", 2222, "listen"),
+        (0, 2222, "tcp", 2222, "dns"),
+        (0, 2222, "udp", 2222, "dns"),
+        (2222, 2222, "tcp", 0, "dns"),
+        (0, 0, "tcp", 0, ""),
+        (2222, 0, "udp", 2222, ""),
+    ] {
+        let text=format!("networks:\n  a: direct\ndoors:\n  - listen: 127.0.0.1:{door}\n    via: a\n    dns: 127.0.0.1:{dns}\n    dns_upstream: 127.0.0.1:53\nguests:\n  - wire: unix:{}/g\n    net: 10.0.0.0/24\n    via: a\n    publish:\n      - {proto}:127.0.0.1:{port}=10.0.0.2:22\n",dir.path().display());
+        std::fs::write(&path, text).unwrap();
+        let out = podnet(
+            &["route", "--config", path.to_str().unwrap(), "--check"],
+            dir.path(),
+        );
+        if key.is_empty() {
+            assert!(out.status.success(), "{out:?}");
+            continue;
+        }
+        let other = if port == 0 {
+            "doors[0].listen"
+        } else {
+            "guests[0].publish[0]"
+        };
+        assert!(
+            faults(&out, 78, other).is_none()
+                && String::from_utf8_lossy(&out.stderr).contains(&format!("doors[0].{key}")),
+            "{out:?}"
+        );
+    }
+}
