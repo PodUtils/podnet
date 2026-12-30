@@ -163,13 +163,14 @@ impl Router {
             ));
         };
         let swap = Arc::new(Swap::new(way.dial));
-        self.live.add_net(
-            name,
-            Way {
-                dial: super::guest::guard::wrap(spec, swap.clone()),
-                addressing: way.addressing,
-            },
-        );
+        let way = Way {
+            dial: super::guest::guard::wrap(spec, swap.clone()),
+            addressing: way.addressing,
+        };
+        if let Some(routes) = self.live.guests.routes.get() {
+            routes.add(&way, &swap);
+        }
+        self.live.add_net(name, way);
         self.control.add_network(name, spec, swap, link).await;
         self.live.set_ways(&self.ways_now());
         eprintln!("podnet: route  add-network {name}");
@@ -201,6 +202,9 @@ impl Router {
                 409,
                 format!("{name}: it is the fallback of the network {user}"),
             ));
+        }
+        if let (Some(routes), Some(way)) = (self.live.guests.routes.get(), self.way_named(name)) {
+            routes.remove(&way);
         }
         self.live.drop_net(name);
         // The try of an optional network that runs ends first.

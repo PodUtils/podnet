@@ -96,7 +96,30 @@ impl Guard {
         port: u16,
         deadline: Instant,
     ) -> Result<Vec<SocketAddr>, Failure> {
-        let addrs = self.resolve.resolve(host, port, deadline).await?;
+        let addrs = self
+            .resolve
+            .resolve(host, port, deadline)
+            .await
+            .map_err(|e| {
+                let absent = pod_dns::Unresolved::of_error(&e).is_some_and(|u| {
+                    u.causes.iter().any(|c| {
+                        c.source == pod_dns::Source::Doh
+                            && c.kind == pod_dns::Kind::NoAddress
+                            && (c.words.ends_with(pod_dns::NXDOMAIN)
+                                || c.words.ends_with(&format!(" that {host} does not exist")))
+                    })
+                });
+                if absent && e.class != Class::Timeout {
+                    Failure::caused(
+                        Stage::Dns,
+                        Class::NotFound,
+                        format!("{host}: {}", pod_dns::NXDOMAIN),
+                        e,
+                    )
+                } else {
+                    e
+                }
+            })?;
         self.checked(host, addrs)
     }
 }

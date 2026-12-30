@@ -669,6 +669,7 @@ impl Router {
             Some(h) => h.egress_checks(config)?,
             None => HashMap::new(),
         };
+        let routes = guest::absent::Routes::new(&ways, &groups, &swaps, &optionals);
         let control = control::ControlState::new(
             swaps,
             &config.networks,
@@ -677,6 +678,7 @@ impl Router {
         );
         let control = Arc::new(control.with_optional(optionals));
         let live = Arc::new(live::Live::new(&doors));
+        let _ = live.guests.routes.set(Arc::new(routes));
         for (i, (g, c)) in guests.iter().zip(&config.guests).enumerate() {
             let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests, keep)?;
             live.guests.insert(g.clone(), spec);

@@ -383,8 +383,17 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
                 policy: policy.clone(),
                 resolve: guest.resolver(),
             };
-            let work = cutoff.scope(guard.scope(guest.dial.dial(&target, deadline)));
+            let dial = match &target {
+                crate::network::Target::Name { .. } => guest.layers.way_for(&target, false)?.dial,
+                _ => guest.dial.clone(),
+            };
+            let route = policy.absent.route(&guest.layers, &target, false, &dial);
+            let work = cutoff.scope(guard.scope(dial.dial(&target, deadline)));
             match tokio::time::timeout_at(deadline, work).await {
+                Ok(Err(e)) => {
+                    policy.absent.failed(route, &e);
+                    Err(e)
+                }
                 Ok(result) => result.map(|conn| Upstream {
                     io: conn.io,
                     cutoff,

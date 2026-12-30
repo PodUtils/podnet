@@ -4,6 +4,7 @@
 //! reconnect or a rotate reaches each group, each rule and each door.
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use tokio::time::Instant;
@@ -12,6 +13,7 @@ use super::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target
 
 /// A dialer that forwards to a dialer that can be replaced.
 pub struct Swap {
+    generation: Arc<AtomicU64>,
     inner: RwLock<Arc<dyn Dial>>,
     /// The label at each time; `None`: the label of the dialer now.
     label: Option<String>,
@@ -20,6 +22,7 @@ pub struct Swap {
 impl Swap {
     pub fn new(inner: Arc<dyn Dial>) -> Swap {
         Swap {
+            generation: Arc::default(),
             inner: RwLock::new(inner),
             label: None,
         }
@@ -37,10 +40,15 @@ impl Swap {
         self.inner.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    pub fn generation(&self) -> Arc<AtomicU64> {
+        self.generation.clone()
+    }
+
     /// Give new flows `inner`. The old dialer is returned: flows that use it
     /// go on.
     pub fn replace(&self, inner: Arc<dyn Dial>) -> Arc<dyn Dial> {
         let mut now = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        self.generation.fetch_add(1, Ordering::AcqRel);
         std::mem::replace(&mut *now, inner)
     }
 }

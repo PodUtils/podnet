@@ -227,7 +227,7 @@ impl Layers {
         }
     }
 
-    fn way_for(&self, target: &Target, datagram: bool) -> Result<Way, Failure> {
+    pub(super) fn way_for(&self, target: &Target, datagram: bool) -> Result<Way, Failure> {
         let pick = self.pick(target, datagram);
         let rule = pick.rule.unwrap_or_default();
         match pick.way {

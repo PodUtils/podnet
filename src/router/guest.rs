@@ -37,6 +37,7 @@ use super::user_rules::Keep;
 use crate::network::{Class, Dial, Failure, Stage, Target, Way};
 use crate::vnet::stack::window_buffer;
 
+pub(super) mod absent;
 pub mod alive;
 pub mod guard;
 pub mod halves;

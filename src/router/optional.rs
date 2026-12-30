@@ -117,7 +117,7 @@ pub struct Optional {
     pub name: String,
     /// The name of the fallback, or [`REJECT`].
     pub fallback: String,
-    out: Arc<Swap>,
+    pub(super) out: Arc<Swap>,
     /// The way of the network, for its checks.
     own: OnceLock<Arc<dyn Dial>>,
     /// The same for the flows ([`Own`]).

@@ -273,6 +273,7 @@ pub enum Pass {
 
 /// The policy of one guest wire.
 pub struct Policy {
+    pub(super) absent: super::absent::Absent,
     keys: Keys,
     /// The address of the router in the net of the guest.
     gateway: Ipv4Addr,
@@ -306,6 +307,7 @@ impl Policy {
     ) -> Policy {
         let (fake, kept) = keys.dns.then(open).unzip();
         Policy {
+            absent: Default::default(),
             keys,
             gateway: net.gateway(),
             fake: fake.map(Mutex::new),
@@ -328,6 +330,7 @@ impl Policy {
     /// and the link-local nets.
     pub fn none() -> Policy {
         Policy {
+            absent: Default::default(),
             keys: Keys::default(),
             gateway: Ipv4Addr::UNSPECIFIED,
             fake: None,
@@ -437,7 +440,7 @@ impl Policy {
         let fake = self.fake.as_ref()?;
         let query = dns::ParsedQuery::parse(message).ok()?;
         let name = dns::normalize(&query.name);
-        if !self.name_goes(&name) {
+        if !self.name_goes(&name) || self.absent.has(&name) {
             return Some(dns::build_response(&query, &[], dns::RCODE_NXDOMAIN));
         }
         let mut fake = fake.lock().unwrap_or_else(|e| e.into_inner());

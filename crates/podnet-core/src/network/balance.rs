@@ -210,6 +210,7 @@ pub struct Balance {
     split_fallbacks: AtomicU64,
     /// The index of the pinned member (T-180); `NO_PIN` for none.
     pinned: AtomicUsize,
+    selection: Arc<AtomicU64>,
     /// The addressing mode of each member, and so of the group.
     addressing: Addressing,
 }
@@ -273,6 +274,7 @@ impl Balance {
             split: None,
             split_sockets: AtomicU64::new(0),
             split_fallbacks: AtomicU64::new(0),
+            selection: Arc::default(),
             pinned: AtomicUsize::new(NO_PIN),
             addressing,
         })
@@ -333,8 +335,14 @@ impl Balance {
                 .position(|m| m.name == n)
                 .ok_or_else(|| usage(format!("the group {} has no member {n}", self.name)))?,
         };
-        self.pinned.store(at, Ordering::Relaxed);
+        if self.pinned.swap(at, Ordering::AcqRel) != at {
+            self.selection.fetch_add(1, Ordering::AcqRel);
+        }
         Ok(())
+    }
+
+    pub fn selection_generation(&self) -> Arc<AtomicU64> {
+        self.selection.clone()
     }
 
     /// The name of the pinned member.
@@ -746,53 +754,8 @@ impl Dial for Balance {
 /// A UDP socket, and the addresses of its target (none with no target).
 type Opened = (Arc<dyn Datagrams>, Vec<std::net::SocketAddr>);
 
-/// One group of `--group NAME=a*2,b*1`: the name, and each member with its
-/// weight (1 when the member has no `*N`).
-pub fn parse_group(spec: &str) -> Result<(String, Vec<(String, u32)>), Failure> {
-    let (name, list) = spec
-        .split_once('=')
-        .ok_or_else(|| usage(format!("--group {spec:?}: give NAME=MEMBER*WEIGHT,...")))?;
-    let name = name.trim();
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return Err(usage(format!(
-            "--group {spec:?}: the name is letters, digits, - and _"
-        )));
-    }
-    let mut members = Vec::new();
-    for item in list.split(',').map(str::trim).filter(|i| !i.is_empty()) {
-        let (member, weight) = match item.split_once('*') {
-            Some((m, w)) => {
-                let weight = w
-                    .trim()
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|w| (1..=1000).contains(w))
-                    .ok_or_else(|| {
-                        usage(format!("--group {name}: the weight of {m} is 1 to 1000"))
-                    })?;
-                (m.trim(), weight)
-            }
-            None => (item, 1),
-        };
-        if member.is_empty() {
-            return Err(usage(format!("--group {name}: a member has no name")));
-        }
-        if members.iter().any(|(m, _): &(String, u32)| m == member) {
-            return Err(usage(format!(
-                "--group {name}: the member {member} is there twice"
-            )));
-        }
-        members.push((member.to_string(), weight));
-    }
-    if members.is_empty() {
-        return Err(usage(format!("--group {name}: give one member or more")));
-    }
-    Ok((name.to_string(), members))
-}
+mod parse;
+pub use parse::parse_group;
 
 #[cfg(test)]
 mod tests;

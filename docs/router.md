@@ -498,6 +498,22 @@ for a name that the policy refuses, and SERVFAIL when the table is full (131072 
 can use the address of the router (the first host of `net`) as its resolver, or any other: each UDP datagram to
 port 53 gets the answer of the router, from the address that the guest asked.
 
+After a dial to a fake address fails, the fake-IP DNS answers NXDOMAIN for 60 seconds if the
+resolver reports that the target name does not exist. The source of this answer depends on the way.
+
+| Source | What the router can use |
+| --- | --- |
+| Local chain (direct, relay, TURN, SOCKS5 with local DNS, or a direct process dial) | An explicit NXDOMAIN from DNS over HTTPS. The system resolver can report the same error for an empty address family. Its error adds no record. |
+| A network with a DNS upstream, including WireGuard with a DNS line | NXDOMAIN in a DNS reply for the target question. |
+| WARP | The NXDOMAIN reply from the resolver inside the tunnel. |
+| HTTP CONNECT, SOCKS5h and roads | A refusal or an unreachable host gives no DNS status. |
+| NetBird in netstack mode, or WireGuard without a DNS line | The network needs an address and gives no DNS status. |
+
+A timeout, a silent resolver and a reply with no address for this family add no record.
+Each guest keeps at most 4096 absent names. The oldest goes first. A change of way clears the
+records. A group with several unpinned members can use a different resolver on each dial and keeps
+no record. The fake address stays with its name. Open flows continue.
+
 A name goes to the network of the flow (T-654):
 
 * A network that resolves names on this host (`direct`, `turn://`, `socks5://`, and `process` when the

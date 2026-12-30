@@ -91,7 +91,7 @@ impl Resolving {
                 .await
                 .map_err(|e| failed_lookup(host, &self.upstream, e))?;
             let mut found: Vec<IpAddr> = Vec::new();
-            let mut missing = 0;
+            let mut absent = false;
             for (id, kind) in [(0x5030u16, TYPE_A), (0x5031, TYPE_AAAA)] {
                 let query = build_query(id, host, kind)
                     .map_err(|e| dns(Class::Usage, format!("{host}: {e}")))?;
@@ -118,21 +118,28 @@ impl Resolving {
                     ));
                 }
                 if message[3] & 0x0f == 3 {
-                    missing += 1;
+                    let matches = podnet_netns::dns::ParsedQuery::parse(&message).is_ok_and(|q| {
+                        message[4..6] == [0, 1]
+                            && q.flags & 0xfa00 == 0x8000
+                            && q.qtype == kind
+                            && q.qclass == 1
+                            && q.name.eq_ignore_ascii_case(host)
+                    });
+                    if !matches {
+                        return Err(dns(Class::Protocol, format!("{host}: wrong DNS question")));
+                    }
+                    absent = true;
                     continue;
                 }
                 found.extend(parse_answers(&message).unwrap_or_default());
             }
             if found.is_empty() {
-                let what = if missing == 2 {
-                    "no such name"
+                let what = if absent {
+                    pod_dns::NXDOMAIN
                 } else {
                     "no address"
                 };
-                return Err(dns(
-                    Class::NotFound,
-                    format!("{host}: {what} through {}", self.inner.label()),
-                ));
+                return Err(dns(Class::NotFound, format!("{host}: {what}")));
             }
             let (v4, v6): (Vec<IpAddr>, Vec<IpAddr>) =
                 found.into_iter().partition(|ip| ip.is_ipv4());

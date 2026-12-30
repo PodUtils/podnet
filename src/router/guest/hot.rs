@@ -54,6 +54,7 @@ struct Entry {
 /// `add-guest` added.
 #[derive(Default)]
 pub struct Guests {
+    pub(in crate::router) routes: std::sync::OnceLock<Arc<super::absent::Routes>>,
     list: Mutex<Vec<Entry>>,
     next: Mutex<u64>,
     /// The net of each guest: a flow of a guest to one of them is refused.
@@ -74,6 +75,9 @@ impl Guests {
             *next += 1;
             *next
         };
+        if let Some(routes) = self.routes.get() {
+            let _ = spec.policy.absent.routes.set(routes.clone());
+        }
         self.nets.add(id, guest.net);
         guest.life.set_changed(self.changed.clone());
         lock(&self.list).push(Entry {
