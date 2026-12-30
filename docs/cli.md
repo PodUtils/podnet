@@ -56,7 +56,8 @@ directory only, and it never shows a token:
   for an entry of an old cache).
 * `pairs`: each pair of `podnet relay pair`: `name`, `relay` and `layered`
   (whether the pair states the resumable layer; null when it states nothing;
-  [relay.md](relay.md)). A pair file that podnet cannot read has `error` in
+  [relay.md](relay.md)). A host with DERP alone has `relay` null, and no time.
+  A pair file that podnet cannot read has `error` in
   place of the time.
 * Each token and each pair has `expires` (ms since the epoch), `expires_in`
   (s, 0 after the expiry), `left` (words) and `state`: `valid`, `expiring`

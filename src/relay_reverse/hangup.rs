@@ -100,7 +100,7 @@ impl Hangup {
     }
 
     /// Ready at [`Hangup::close`].
-    pub(super) fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+    pub(crate) fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut stop = self.stop.subscribe();
         async move {
             if stop.wait_for(|stop| *stop).await.is_err() {
@@ -110,7 +110,7 @@ impl Hangup {
     }
 
     /// The operator leaves a session after [`Hangup::close`].
-    pub(super) fn left(&self) {
+    pub(crate) fn left(&self) {
         self.left.store(true, Ordering::SeqCst);
     }
 

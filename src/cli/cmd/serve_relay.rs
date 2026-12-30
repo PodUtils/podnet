@@ -72,7 +72,7 @@ pub(super) async fn serve_relay(
     }));
     let (server, _file) = local.split();
     tokio::select! {
-        result = reverse::run_node_by_sign(follow, pair, &target, None, reverse::Places::default()) => result,
+        result = podnet::ways::run_node(follow, pair, podnet::ways::NodeSetup::new(target)) => result,
         _ = sleep_or_signal(run_for) => Ok(()),
         ended = server => {
             ended

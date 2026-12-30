@@ -105,6 +105,7 @@ impl Dial for RelayDialer {
                         io: Box::new(io),
                         peer: Some(*addr),
                         local: None,
+                        reset: None,
                     });
                 }
                 Target::Name { host, port } => (host, *port),

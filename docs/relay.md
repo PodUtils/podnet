@@ -11,8 +11,8 @@ only. The reverse mode of the WebSocket relay (`--relay`, default
 
 ```sh
 # On the host:
-podnet relay pair                                   # name, connect token; the node token stays in a 0600 file
-podnet relay node --to 127.0.0.1:22 --detach        # hold the node socket; one local connection for each session
+podnet relay pair                                   # name, connect token; the part of the node stays in 0600 files
+podnet relay node --to 127.0.0.1:22 --detach        # stand at the relay and at DERP; one local connection for each session
 
 # On the computer of the operator:
 export PODNET_RELAY_CONNECT_TOKEN=<connect token>
@@ -34,21 +34,30 @@ podnet relay node --to 127.0.0.1:22 --detach
 ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 ```
 
+* A new host has two ways: the relay and a DERP server. See
+  [Several ways to one host](#several-ways-to-one-host).
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
   72 h, and a node that runs renews it. The file is `relay/pair-NAME.json` in the state directory,
   with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
 * A new pair states that its node runs the resumable layer (next section).
   `podnet relay pair --plain` makes a pair that states the plain mode.
-* `podnet relay pair` prints the connect token in the form to give away: for a
-  pair with the layer, the mark `layer1+` is before the token. The mark is for
+* `podnet relay pair` prints the connect token in the form to give away. It
+  has each way of the host, in two lines: the mark `layer-ways1+`, and the parts
+  in base64url. Put it in quotes in a shell, and keep the line break: podnet
+  v0.4.0-beta.30 and older take the text in one line for a token and send it to
+  the relay. With the break, each released version refuses it before the dial.
+  For a pair with the relay alone, it is the token of the relay after the mark `layer1+`. The marks are for
   `relay connect` only. podnet sends the bare token to the relay.
 * `podnet relay pair --json` prints `name`, `relay`, `expires`, `file`,
-  `layered` (whether the pair states the layer), `connect_token` (the bare
-  token), `connect_token_text` (the form to give away) and `operator_file`
-  (null with no `--operator-file`). A bare token states nothing about the
-  layer: give `connect_token_text` to the operator.
+  `layered` (whether the pair states the layer), `ways` (the kind and the server
+  of each way), `connect_token`, `connect_token_text`, `relay_token` and
+  `operator_file` (null with no `--operator-file`). For a host with DERP,
+  `connect_token` and `connect_token_text` are the form to give away. For a pair
+  with the relay alone, `connect_token` is the bare token, which states nothing
+  about the layer: give `connect_token_text` to the operator. `relay_token` is
+  always the bare token of the relay.
 * `podnet relay pair --operator-file PATH` writes the part of the operator: the
-  name, the relay, the connect token, the end and the layer. The file has mode
+  name and each way with its token. The file has mode
   0600, and no token of the node. A path that exists exits 64 before the relay
   makes a pair. With `--replace`, a regular file of this user is replaced;
   each other thing at the path exits 78.
@@ -79,7 +88,9 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   again. Make a pair for each node.
 * A node with no pair name takes the next stored pair at the end of its pair (a
   pair that `podnet relay pair` made since), with no new start. Its operators
-  need the name and the connect token of the next pair. When the
+  need the name and the connect token of the next pair. For a node with the relay
+  alone (a node with DERP stays there,
+  [the end of a way](#the-end-of-a-way-and-of-an-access)): when the
   relay ends the pair (it expired with no next pair, or `podnet relay stop`
   ran), or refuses the node token (a 401 or 403 at the upgrade of the node
   socket), the node exits 78 and is not started again. A Close 1008 that
@@ -90,15 +101,17 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   on that route too (T-406): with a pair directory it takes the next stored
   pair, else it exits 69 and says to make a new pair or to use another relay.
 * `podnet relay node --json` prints one JSON line on stdout when the node is
-  connected to the relay: `event` (`ready`), `pair`, `relay`, `target`,
-  `expires` and `expires_in`. The node stays in the foreground. `--detach`
+  at its first way: `event` (`ready`), `pair`, `relay`, `target`,
+  `expires` and `expires_in`. For a host with DERP, `ways` has the `kind` of each
+  way, its server, and `up` (whether the node stands there now). The node stays in the foreground. `--detach`
   prints the same document and returns.
 * `podnet relay node --run-for SECONDS` stops the node that time after the
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
   124 ([cli.md](cli.md)).
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
-  connect token, the end and the layer from the operator file. The file must be
+  connect token, the end and the layer, or each way of the host, from the
+  operator file. The file must be
   a regular file of this user (no symlink) of at most 64 KiB that other users
   cannot read (`chmod 600`), else exit 78. A file that is missing exits 66. A
   NAME beside it must be the name in the file, else exit 64. The file wins over
@@ -154,6 +167,116 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   code of a way that failed. The sockets of a pair (`relay node`, `relay connect`) and its
   renewal have a token and do not count (read on 2026-12-29). A node carries 64 sessions at one
   time.
+
+## Several ways to one host
+
+`podnet relay pair` makes a host with two ways: the pair at the relay, and a home
+at a DERP server. The operator gets one text or one file with both. The commands
+stay the same.
+
+```sh
+# On the host:
+podnet relay pair --operator-file host.json
+podnet relay node --to 127.0.0.1:22 --detach
+# On the computer of the operator:
+ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
+```
+
+* The home is the first DERP server that answers, from the list of `podnet derp
+  node`. `relay pair --derp-server LIST` gives your own servers. When no server
+  answers in 10 s, the pair has the relay alone, one line says so, and the exit
+  code is 0.
+* The part of the node is `relay/pair-NAME.ways.json` beside the pair file, with
+  mode 0600: the public keys of the operators and the home. The key of the node is
+  the key of the install (`podnet link status`).
+* The part of the operator has a key of its own. Who has the text or the file can
+  open a session: keep it secret. Each `relay pair` makes a new key.
+* Each session has the resumable layer and the end-to-end channel, on each way.
+  Neither server can read it. The node dials the target only for a key that it
+  knows. On the host itself, `relay connect NAME` needs no token.
+* The node stands at both ways with one set of places (`--sessions`, `--keep`).
+  A lost way opens again by itself. [The end of a way](#the-end-of-a-way-and-of-an-access)
+  says what ends a way, and how to take an access away.
+* A new session tries the relay first, and DERP 2 s later, or at once when the
+  relay fails. The first way whose node answers takes the session.
+* When the way of a session is lost, the session goes on over the other one: no
+  byte is lost, and the target sees one connection. A way that goes silent with no
+  reset is found in some seconds. The session returns to the relay some minutes
+  after the relay is back.
+* With no way at all, a session waits for the time of `--keep`. Then `relay
+  connect` exits 69, and its line names each way with its cause.
+* At SIGHUP, SIGINT or SIGTERM, `relay connect` ends the session at the node over
+  the first way that answers, 5 s at most.
+
+The switches:
+
+| Switch | `relay pair` | `relay node`, `relay connect` |
+| --- | --- | --- |
+| `--no-derp` | the relay alone: resumable, not sealed, the token `layer1+...` | do not use DERP |
+| `--no-relay` | DERP alone: the relay is not asked, and the host has no end | do not use the relay |
+| `--plain` | the relay alone in the plain mode | `relay node`: as a pair with one way; `relay connect`: exit 64 |
+
+Switches that leave no way exit 64 before a dial, and before a listener is ready: both
+together, `--no-relay` for a pair with the relay alone, `--no-derp` for a host with DERP
+alone. `relay node --plain` for a host with DERP alone exits 64 too. An operator with podnet
+v0.4.0-beta.31 or older cannot read the ways: make its pair with `--no-derp`. A
+pair of such a version keeps its one way and its form.
+
+The exit codes of `relay connect` to a host with several ways:
+
+| Code | Cause |
+| --- | --- |
+| 75 | A way says that the node is offline, the node has no free place or leaves its pair, or the relay limits the requests (429) and no other way answers |
+| 69 | No way answers, no way came back in the time of `--keep`, or the node ended the session |
+| 77 | The node does not know the key of the operator, or the node has another key |
+| 78 | The pair is over or its token is refused, and no way says that the node is offline; or the file or the text is wrong |
+
+* `--wait SECONDS` is the time for a node that is offline, 5 s by default. One try
+  asks each way, and a way has 6 s to answer.
+* A DERP server that says nothing of a node that is gone looks like a server that
+  is away. The second try tells the two apart. `--wait 0` makes one try only, so
+  that a program with another way does not wait: with DERP alone it can then exit 69
+  after 6 s (measured), and not 75. With no `--wait`, the same node gives 75 after 12.5 s at
+  most (measured). A server that says that the node is not there gives 75 at once.
+
+### The end of a way, and of an access
+
+What ends the relay as a way of a node, for a host with both ways:
+
+| Cause | The node at DERP | Running sessions | Exit code of the node |
+| --- | --- | --- | --- |
+| The pair expired | stays, and the log says it | go on over DERP | none; 78 with `--no-derp` |
+| The next stored pair takes over (a node with no pair name) | stands for the new pair | end; the operators of the old pair are out (77) | none |
+| The owner stopped the pair | ends | end | 78 |
+| `--run-for SECONDS` | ends | end | 0 |
+| The relay refuses the pair before its end (403) | stays, and the log says it at first and each hour | go on over DERP | none; 78 with `--no-derp` |
+
+Each pair has its own operators and its own sessions: nothing goes from one pair to
+the next.
+
+To take the access of the operators of a pair away, run `podnet relay stop NAME` on
+the host of the node:
+
+1. It ends the detached nodes of the pair, and marks the pair as stopped in
+   `pair-NAME.ways.json`. Each other node of the pair on this host sees the mark
+   within 3 s and ends at the relay and at DERP, with its sessions and exit 78. This
+   needs no relay.
+2. It stops the pair at the relay. Then both files go away, and the exit code is 0.
+   Each new start of the node exits 69 (no pair).
+3. When the relay is away, it exits 69 and says how long the relay takes the connect
+   token. No node of this host answers it. The pair file stays: run the command
+   again. A new start of the node exits 78, with no dial.
+
+* At the node, a session ends at once. Its `relay connect` hears it over a way that
+  still stands, and exits 69 with the words "the node ended the session". With no such
+  way, it exits 78 when each way refuses the pair for 10 s. When a way is only away, it
+  waits for the time of `--keep`.
+* The mark does not reach a copy of the pair file on another host. A node there ends
+  when the relay says the stop on its socket (`1001 operator stopped reverse relay`).
+  When that node had no socket at that moment, the relay answers it later with the
+  same 403 as for a pair that it does not know, and the node stays at DERP. A relay
+  that says `reverse: pair stopped` in that 403 closes this gap. No relay says it now.
+* A pair with one way has no mark. Its node ends when the relay says the stop.
 
 ## Sessions past the limits of the relay: the resumable layer
 
@@ -225,8 +348,10 @@ loss of a leg. The two ends need no flag.
   when the relay took that one. The same signal again ends the command at once.
   The exit status is the one of the signal.
 * `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
-  session waiting: its place is free after the time of `--keep`, and 10 s more at
-  most.
+  session waiting. The node sees at once that the leg ended when the relay says so.
+  With a lost host, a silent way, or a killed operator over DERP, nothing says it: the
+  node then waits 30 s for a sign of life first. The place is free after that time, the
+  time of `--keep`, and 10 s more at most. So `--keep 4` can take 44 s.
 * `--sessions` and `--keep` need the resumable layer: with `--plain`, or for a
   pair that does not state the layer and no `--resume`, exit 64. A plain session
   ends with its leg.
@@ -257,8 +382,10 @@ loss of a leg. The two ends need no flag.
 `relay node --seal --allow FILE` and `relay connect --seal`
 run an end-to-end channel above the resumable layer (T-087;
 `podnet::relay_reverse::Seal`, over `pod-e2e` and `pod-relay` of
-PodUtils/podcrates). The relay then sees sealed messages only. It is off by
-default.
+PodUtils/podcrates). The relay then sees sealed messages only. It is for a pair
+with the relay alone, and it is off by default there. A host with several ways
+always has the channel, with the key of its token: `relay connect --seal` exits 64
+for it, and `relay node --seal --allow FILE` lets in the keys of the file too.
 
 ```sh
 # On the host: the fingerprint of the node key.

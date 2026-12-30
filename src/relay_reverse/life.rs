@@ -144,7 +144,7 @@ fn end_in(path: &Path, name: &str) -> Option<u64> {
 /// The lock of the pair file `path`: the file `pair-NAME.lock` beside it. The
 /// pair file itself cannot hold a lock, because a renewal replaces it. `None`
 /// when another program holds it, or when it cannot be made.
-pub(super) fn lock(path: &Path) -> Option<Held> {
+pub(crate) fn lock(path: &Path) -> Option<Held> {
     try_lock(&path.with_extension("lock")).unwrap_or_else(|why| {
         tracing::debug!("no lock of the pair file: {why:#}");
         None

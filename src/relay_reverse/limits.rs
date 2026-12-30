@@ -17,7 +17,7 @@ pub(super) const NODE_READS: Duration = Duration::from_secs(2);
 /// The most time that a session that is open waits for the document: a
 /// window that is too small costs more on a long copy, and the document is
 /// read one time a day.
-pub(super) const SESSION_WAITS: Duration = Duration::from_millis(500);
+pub(crate) const SESSION_WAITS: Duration = Duration::from_millis(500);
 
 /// The limits of the sessions of a pair at one relay. `None`: the relay
 /// published nothing, or its document was not read.
@@ -40,7 +40,7 @@ pub(super) fn published(relay: &Relay) -> Published {
 /// Read the document of the first host of `relay` within `limit`, when there
 /// is no document of the last day, and keep it. A failure is no failure of
 /// the session: the limits stay unknown.
-pub(super) async fn learn(relay: &Relay, limit: Duration) {
+pub(crate) async fn learn(relay: &Relay, limit: Duration) {
     let (ctx, host) = (relay.ctx(), relay.primary());
     if relay.wire() != Wire::Tls || kept::kept_now(&ctx.cache, host).is_some() {
         return;

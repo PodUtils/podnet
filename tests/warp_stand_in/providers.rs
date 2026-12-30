@@ -60,6 +60,7 @@ impl pod_core::Dial for Direct {
                 io: Box::new(tcp),
                 peer: Some(addr),
                 local: None,
+                reset: None,
             })
         })
     }

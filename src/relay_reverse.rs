@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result};
 use pod_relay::pair::PairContext;
 use pod_relay::reverse::{self as road, OperatorConfig, OperatorLimits, Outcome};
 use pod_ws::ConnectError;
@@ -36,11 +36,13 @@ use tokio::io::{AsyncRead, AsyncWrite};
 mod flush_each;
 pub use flush_each::{FlushEach, LayerGuard};
 mod resume;
+pub(crate) use resume::{carried, failed, say, tell, Watched};
 pub use resume::{
     carry, connect_resumable, connect_sealed, connect_until, layered, layered_with, node_settings,
     run_node_resumable, run_node_sealed, CarryError, Resume,
 };
 mod seal;
+pub(crate) use seal::{seal_above, DOOR, PAIR_ENDED};
 mod stdout;
 pub use seal::{carry_sealed, e2e_fault, layered_sealed, sealed, Seal};
 pub use stdout::{stdout, ClosesAtEnd};
@@ -48,32 +50,39 @@ pub use stdout::{stdout, ClosesAtEnd};
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
 
+mod door;
+pub(crate) use door::{PairDoor, Said};
 mod expiry;
 mod hangup;
 pub use hangup::{Hangup, Live};
 mod legs;
+pub(crate) use legs::{LEAVES_AFTER, LEAVES_WITHIN};
 mod life;
-mod limits;
+pub(crate) use life::lock as lock_pair;
+pub(crate) mod limits;
 pub use expiry::{expiry_line, left_words, WARN_BEFORE};
 pub use limits::Published;
 mod mode;
 mod node;
 pub use mode::{operator_layer, run_node_by_sign};
+pub(crate) use mode::{warn_forced, BySign};
 pub use node::serve_pair;
-use node::{node, run_pairs};
+pub(crate) use node::{node, run_pairs, NodeEnd};
 mod operator_part;
 pub use operator_part::{
     check_operator_file, hide_token, read_operator_file, read_token, write_operator_file, Operator,
 };
 mod pairfile;
 mod places;
+mod stop;
+pub use stop::{instances_of_pair, nodes_ended, stop};
 mod reach;
 pub mod ways_file;
-pub use pairfile::{file_of, load, remove, save};
+pub use pairfile::{file_of, load, load_to_stop, remove, save};
 pub use places::{Places, LONGEST_KEEP, MOST_SESSIONS};
 pub use pod_relay::reverse::local::{channel, ChannelHandler, Target};
 pub use pod_relay::reverse::{Handler, SessionId, EOF_IDLE, HALF_CLOSE_IDLE};
-pub use reach::{Reach, DEFAULT_WAIT};
+pub use reach::{Reach, DEFAULT_WAIT, SAYS_WITHIN};
 
 /// The environment variable with the connect token of the operator.
 pub const CONNECT_TOKEN_VARIABLE: &str = crate::instances::CONNECT_TOKEN_VARIABLE;
@@ -153,6 +162,31 @@ impl Pair {
     /// before [`save`] and before the part of the operator goes out.
     pub fn state_layer(&mut self, layer: bool) {
         self.inner.layered = Some(layer);
+    }
+
+    /// The part of the node for a pair with several ways, from the file beside
+    /// the pair file.
+    pub fn ways(&self) -> Result<Option<ways_file::NodeWays>> {
+        match &self.file {
+            Some(file) => ways_file::NodeWays::of(file),
+            None => Ok(None),
+        }
+    }
+
+    /// The file of [`Pair::ways`].
+    pub(crate) fn ways_file(&self) -> Option<PathBuf> {
+        self.file.as_deref().map(ways_file::beside)
+    }
+
+    /// The lock of the pair file, when no other program of this host has it.
+    pub(crate) fn lock(&self) -> Option<crate::instances::Held> {
+        self.file.as_deref().and_then(life::lock)
+    }
+
+    /// The same pair again.
+    pub(crate) fn copy(&self) -> Pair {
+        let inner = self.inner.with_expiry(self.inner.expires_ms);
+        Pair::of(inner, self.relay.clone(), self.file.clone())
     }
 
     /// The time that is left; zero when the pair expired.
@@ -244,19 +278,6 @@ pub fn pairs_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Stop the node of `pair` and its sessions at the relay
-/// (`POST /v1/stop/NAME` with the stop token).
-pub async fn stop(pair: &Pair) -> Result<()> {
-    if pair.stop_token().is_empty() {
-        bail!("the pair {} has no stop token", pair.name);
-    }
-    let relay = Relay::single(&pair.relay, None)?;
-    pod_relay::pair::stop(&pair_context(&relay), &pair.inner)
-        .await
-        .map(|_| ())
-        .map_err(|e| anyhow::anyhow!("the relay did not stop {}: {e}", pair.name))
-}
-
 /// The dial of a TCP target of a node: direct, with podnet's resolver of no
 /// DoH, as a local service is on this host or its network.
 fn direct_dialer() -> pod_proxy::Dialer {
@@ -308,7 +329,12 @@ pub fn node_ready(pair: &Pair, target: &Target) -> serde_json::Value {
     ready_document(&pair.name, &pair.relay, pair.expires, &target.to_string())
 }
 
-fn ready_document(name: &str, relay: &str, expires: u64, target: &str) -> serde_json::Value {
+pub(crate) fn ready_document(
+    name: &str,
+    relay: &str,
+    expires: u64,
+    target: &str,
+) -> serde_json::Value {
     serde_json::json!({
         "pair": name,
         "relay": relay,
@@ -316,24 +342,6 @@ fn ready_document(name: &str, relay: &str, expires: u64, target: &str) -> serde_
         "expires": expires,
         "expires_in": left_of(expires).as_secs(),
     })
-}
-
-/// The detached instances that serve the node of the pair `name` (issue
-/// 119: `relay stop` stops them too).
-pub fn instances_of_pair(records: &[crate::instances::Record], name: &str) -> Vec<String> {
-    records
-        .iter()
-        .filter(|r| r.command.starts_with("relay node"))
-        .filter(|r| {
-            r.ready
-                .as_ref()
-                .and_then(|d| d.get("pair"))
-                .and_then(|v| v.as_str())
-                .map(|p| p == name)
-                .unwrap_or_else(|| r.args.iter().any(|a| a == name))
-        })
-        .map(|r| r.name.clone())
-        .collect()
 }
 
 /// The operator side: open a session to the node `name`, wait for `ready`,
@@ -419,6 +427,9 @@ pub(crate) fn outcome_error(name: &str, outcome: Outcome) -> Option<anyhow::Erro
         // session that is not complete (it stops, or its target does not
         // read): then it gives a reason.
         Outcome::Ended { code: 1000, reason } if reason.starts_with("the node") => {
+            unavailable(format!("the session to {name} ended: {reason}"))
+        }
+        Outcome::Interrupted { reason, .. } => {
             unavailable(format!("the session to {name} ended: {reason}"))
         }
         outcome if outcome.is_success() => None,

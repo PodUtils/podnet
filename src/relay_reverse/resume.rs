@@ -114,13 +114,17 @@ pub fn layered<H: Handler>(inner: H) -> Layered<H> {
 /// [`layered`] with `places` in place of the default. The log says when the
 /// node has no place for a session, one time in a minute at most.
 pub fn layered_with<H: Handler>(inner: H, places: Places) -> Layered<H> {
-    let tell = Tell::new(Arc::new(log), "--sessions and --keep of relay node");
-    Layered::telling(inner, places.settings(), places.budget(), tell)
+    Layered::telling(inner, places.settings(), places.budget(), tell())
+}
+
+/// Where a node says that it has no place, and the flags that change it.
+pub(crate) fn tell() -> Tell {
+    Tell::new(Arc::new(log), "--sessions and --keep of relay node")
 }
 
 /// The lines of the layer on a node: its places with their level, and each
 /// resume with `-v`.
-fn log(event: Event) {
+pub(crate) fn log(event: Event) {
     match event.level {
         Level::Info => tracing::debug!(kind = event.kind, "{event}"),
         Level::Warn => tracing::warn!(kind = event.kind, "{event}"),
@@ -239,6 +243,11 @@ where
     // On the heap: the future of the layer is large for the stack of a
     // debug build.
     let outcome = Box::pin(resume::run(client, app, connect, note, &mut OsEntropy)).await;
+    carried(outcome)
+}
+
+/// How a session of the layer ended.
+pub(crate) fn carried(outcome: Outcome) -> Result<(), CarryError> {
     match outcome {
         Outcome::Plain(None) => Ok(()),
         Outcome::Plain(Some(e)) => Err(CarryError::Ended(format!("the session failed: {e}"))),
@@ -261,9 +270,9 @@ where
 }
 
 /// The application of a session: it notes a write that failed.
-struct Watched<'a, A> {
-    app: A,
-    unsure: &'a AtomicBool,
+pub(crate) struct Watched<'a, A> {
+    pub(crate) app: A,
+    pub(crate) unsure: &'a AtomicBool,
 }
 
 impl<A> Watched<'_, A> {
@@ -307,7 +316,7 @@ impl<A: AsyncWrite + Unpin> AsyncWrite for Watched<'_, A> {
 
 /// Say a step of the session: a loss and a resume always, a move and an
 /// attempt with `-v`.
-pub(super) fn say(note: Note) {
+pub(crate) fn say(note: Note) {
     match note {
         Note::Moved { bytes, age, resent } => tracing::debug!(
             bytes,
@@ -474,23 +483,31 @@ where
         Err(CarryError::Stopped(why)) if legs.refused() => {
             Err(fault(Fault::Config, anyhow::anyhow!(why)))
         }
-        Err(e @ CarryError::Refused(_)) => {
+        Err(e) => Err(failed(name, e)),
+    }
+}
+
+/// The error of the session to `name` that failed with `error`, with its exit
+/// class.
+pub(crate) fn failed(name: &str, error: CarryError) -> anyhow::Error {
+    match error {
+        e @ CarryError::Refused(_) => {
             let full = matches!(&e, CarryError::Refused(why) if no_place(why));
             let e = anyhow::Error::new(e).context(format!("the session to {name}"));
-            Err(match full {
+            match full {
                 true => no_place_error(e),
                 false => fault(Fault::Unavailable, e),
-            })
+            }
         }
         // 77 for a key that is refused at either end, 78 for no shared
         // suite.
-        Err(CarryError::Channel(e)) => {
-            Err(super::seal::e2e_fault(e).context(format!("the sealed session to {name}")))
+        CarryError::Channel(e) => {
+            super::seal::e2e_fault(e).context(format!("the sealed session to {name}"))
         }
-        Err(e) => Err(fault(
+        e => fault(
             Fault::Unavailable,
             anyhow::Error::new(e).context(format!("the session to {name}")),
-        )),
+        ),
     }
 }
 

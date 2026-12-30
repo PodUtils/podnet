@@ -176,6 +176,7 @@ pub mod transfer;
 pub mod tunnel;
 pub mod update;
 pub mod warp;
+pub mod ways;
 #[cfg(test)]
 mod wg_quick_tests;
 pub mod ws;

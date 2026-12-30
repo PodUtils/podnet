@@ -640,6 +640,7 @@ async fn a_new_pair_states_the_layer_and_writes_the_operator_file() {
         "--relay",
         &url,
         "pair",
+        "--no-derp",
     ];
     let marked = format!("layer1+{CONNECT_TOKEN}");
     let file = host.path("operator.json");
@@ -658,7 +659,9 @@ async fn a_new_pair_states_the_layer_and_writes_the_operator_file() {
         assert!(out.status.success(), "{out:?}");
         let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(doc["layered"], layered, "{doc}");
-        assert_eq!(doc["connect_token"], CONNECT_TOKEN, "the bare token");
+        for field in ["connect_token", "relay_token"] {
+            assert_eq!(doc[field], CONNECT_TOKEN, "the bare token: {field}");
+        }
         assert_eq!(doc["connect_token_text"], text, "{doc}");
         assert_eq!(doc["operator_file"], shown.as_str(), "{doc}");
         assert_eq!(

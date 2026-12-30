@@ -98,6 +98,15 @@ pub fn dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Whether `args` run `relay connect`: an option of `relay` can stand between the
+/// two words (`relay --relay URL connect`).
+fn is_relay_connect(args: &[String]) -> bool {
+    args.iter()
+        .skip_while(|arg| *arg != "relay")
+        .find(|arg| ["pair", "node", "connect", "stop"].contains(&arg.as_str()))
+        .is_some_and(|command| command == "connect")
+}
+
 /// The arguments and the variables of an entry: the secrets move from the
 /// arguments to the variables.
 pub fn split_secrets(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> (Vec<String>, Vars) {
@@ -115,10 +124,7 @@ pub fn split_secrets(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> (
         vars.push((key.to_string(), value));
     };
     // The token of `relay connect` has its own variable (T-199).
-    let token_key = if args
-        .windows(2)
-        .any(|w| w[0] == "relay" && w[1] == "connect")
-    {
+    let token_key = if is_relay_connect(args) {
         crate::instances::CONNECT_TOKEN_VARIABLE
     } else {
         "TUNNEL_TOKEN"
@@ -165,26 +171,44 @@ fn write_private(path: &Path, text: &str) -> Result<()> {
     crate::state::replace_file(path, text.as_bytes(), 0o600)
 }
 
-/// The text of the env file. A value with a newline is refused.
+/// The text of the env file. A value can have more lines (the connect token of
+/// a host with several ways): each next line starts with a space, and has no `=`.
+/// An older podnet passes over such a line. Each other value with a newline is
+/// refused.
 pub fn env_text(vars: &[(String, String)]) -> Result<String> {
     let mut out = String::from("# podnet autostart: the variables of this entry. Mode 0600.\n");
     for (k, v) in vars {
-        if v.contains('\n') || v.contains('\r') {
+        let more = v.split_once('\n').map_or("", |(_, more)| more);
+        if v.contains('\r') || more.contains('=') {
             bail!("the variable {k} has a newline");
         }
-        out.push_str(&format!("{k}={v}\n"));
+        out.push_str(&format!("{k}={}\n", v.replace('\n', "\n ")));
     }
     Ok(out)
 }
 
 /// Read an env file.
 pub fn parse_env(text: &str) -> Vars {
-    text.lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.trim().to_string(), v.to_string()))
-        .filter(|(k, _)| !k.is_empty())
-        .collect()
+    let mut vars = Vars::new();
+    for line in text.lines() {
+        if line.trim_start().starts_with('#') {
+            continue;
+        }
+        match (line.split_once('='), line.strip_prefix(' ')) {
+            (Some((k, v)), _) if !k.trim().is_empty() => {
+                vars.push((k.trim().to_string(), v.to_string()));
+            }
+            // The next line of a value (`env_text`).
+            (None, Some(more)) => {
+                if let Some((_, value)) = vars.last_mut() {
+                    value.push('\n');
+                    value.push_str(more);
+                }
+            }
+            _ => {}
+        }
+    }
+    vars
 }
 
 /// The mark of an older podnet: the first line of its unit, and the end of

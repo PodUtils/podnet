@@ -75,7 +75,9 @@ next step:
   resumable layer.
 
 `--wait SECONDS` sets the time for a node that is offline and for a relay that
-does not answer ([relay.md](relay.md)).
+does not answer ([relay.md](relay.md)). For a host with several ways, `relay
+connect` tries each way itself: 69 says that no way answers
+([relay.md](relay.md#several-ways-to-one-host)).
 
 ## The start of `podnet route`
 

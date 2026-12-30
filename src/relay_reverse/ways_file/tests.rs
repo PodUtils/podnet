@@ -38,12 +38,14 @@ fn files_and_text_keep_the_keys_and_order() {
     let keys = fs::read_to_string(&list).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&keys).unwrap(),
-        json!({"version":1,"operators":[host.seal().public().hex()]})
+        json!({"version":1,"operators":[host.seal().public().hex()],"derp":ticket(&id).server.to_string()})
     );
-    assert_eq!(NodeWays::read(&list).unwrap().operators(), node.operators());
+    let kept = NodeWays::read(&list).unwrap();
+    assert_eq!(kept.operators(), node.operators());
+    assert_eq!(kept.ticket(&id), Some(ticket(&id)));
     assert!(!body.contains(pair.node_token()) && !body.contains(pair.stop_token()));
     let line = host.text().unwrap();
-    assert!(line == format!("ways1+{}", BASE64.encode(&body)));
+    assert!(line == format!("layer-ways1+\n{}", BASE64.encode(&body)));
     for part in [
         HostWays::read(&path).unwrap(),
         HostWays::from_text(&line).unwrap(),
@@ -176,7 +178,7 @@ fn bad_parts_give_the_cause_without_the_secret() {
             why,
             secrets,
         );
-        let text = format!("ways1+{}", BASE64.encode(body));
+        let text = format!("layer-ways1+\n{}", BASE64.encode(body));
         refused(
             HostWays::from_text(&text).unwrap_err(),
             "ways text",
@@ -209,11 +211,17 @@ fn bad_parts_give_the_cause_without_the_secret() {
     let line = host.text().unwrap();
     for (text, why) in [
         (line.replace("ways1+", "ways2+"), "mark"),
-        (line[6..].to_string(), "mark"),
+        (line.replace("layer-ways1+", "ways1+"), "mark"),
+        (line["layer-ways1+\n".len()..].to_string(), "mark"),
+        (line.replace('\n', "\n="), "base64url"),
+        (format!("{}\n{}", &line[..40], &line[40..]), "base64url"),
         (format!("{line}="), "base64url"),
-        (format!("ways1+{}", "!".repeat(TEXT_LIMIT)), "too large"),
-        ("ways1+_w".into(), "UTF-8"),
-        ("ways1+ew".into(), "JSON"),
+        (
+            format!("layer-ways1+{}", "!".repeat(TEXT_LIMIT)),
+            "too large",
+        ),
+        ("layer-ways1+_w".into(), "UTF-8"),
+        ("layer-ways1+ew".into(), "JSON"),
     ] {
         refused(
             HostWays::from_text(&text).unwrap_err(),
@@ -222,6 +230,34 @@ fn bad_parts_give_the_cause_without_the_secret() {
             secrets,
         );
     }
+}
+
+/// No released podnet sends the text to a relay: the mark stops v0.4.0-beta.31,
+/// and the line break stops the older ones. The reader of a plain token, which is
+/// the code of beta.31, refuses it, with the break and with none.
+#[test]
+fn no_reader_of_a_plain_token_takes_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, id, host, _) = parts(dir.path());
+    let text = host.text().unwrap();
+    let (mark, word) = text.split_once('\n').unwrap();
+    assert_eq!(mark, "layer-ways1+");
+    assert!(!word.contains(char::is_whitespace));
+    let in_json: Value = serde_json::from_str(&json!({ "token": text }).to_string()).unwrap();
+    for copy in [
+        text.clone(),
+        in_json["token"].as_str().unwrap().to_string(),
+        format!("{mark}{word}"),
+        format!("{mark} {word}"),
+        format!("  {mark}\r\n{word}\r\n"),
+    ] {
+        assert!(HostWays::is_text(&copy));
+        assert_eq!(HostWays::from_text(&copy).unwrap().node(), id.public());
+        let error = relay::read_token(&copy).unwrap_err();
+        assert_eq!(code_of(&error), 78);
+        assert!(!format!("{error:#}").contains(word));
+    }
+    assert_eq!(crate::report::mask(word), "<hidden>");
 }
 
 #[test]

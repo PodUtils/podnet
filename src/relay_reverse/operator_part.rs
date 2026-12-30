@@ -140,7 +140,7 @@ pub fn read_token(text: &str) -> Result<(String, Option<bool>)> {
 pub fn hide_token(text: &str) {
     crate::report::hide(text);
     if let Some((_, token)) = text.rsplit_once('+') {
-        crate::report::hide(token);
+        crate::report::hide(token.trim());
     }
 }
 

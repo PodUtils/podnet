@@ -251,6 +251,7 @@ impl Dial for WgDialer {
                 local: Some(stream.local_addr()),
                 peer: Some(addr),
                 io: Box::new(stream),
+                reset: None,
             })
         })
     }

@@ -40,6 +40,12 @@ pub(crate) struct State {
     /// closes its node socket with `1001 pair expired` and refuses its tokens.
     /// A pair that is not here has no end.
     pub(crate) ends: HashMap<String, u64>,
+    /// The pairs that their owner stopped: as an end, with the words of a stop.
+    pub(crate) stopped: std::collections::HashSet<String>,
+    /// The 403 of each node socket from now on, with this body.
+    pub(crate) refuses: Option<&'static str>,
+    /// With `true`, a renewal gets no answer yet.
+    pub(crate) holds_renewals: bool,
     /// The life in ms that a renewal gives; `None`: this relay renews no pair
     /// (404).
     pub(crate) life: Option<u64>,
@@ -96,7 +102,7 @@ fn now_ms() -> u64 {
 /// Whether the pair `name` ended.
 fn over(state: &Mutex<State>, name: &str) -> bool {
     let state = state.lock().unwrap();
-    state.ends.get(name).is_some_and(|end| *end <= now_ms())
+    state.stopped.contains(name) || state.ends.get(name).is_some_and(|end| *end <= now_ms())
 }
 
 /// Answer `POST /v1/renew/NAME`: a new end, 404 with no renewal, or 403 for
@@ -109,9 +115,12 @@ async fn renew(mut socket: tokio::net::TcpStream, state: &Mutex<State>) {
     let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
     let name = path.trim_start_matches("/v1/renew/").to_string();
     let over = over(state, &name);
+    state.lock().unwrap().renewals += 1;
+    while state.lock().unwrap().holds_renewals {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let (status, body) = {
         let mut state = state.lock().unwrap();
-        state.renewals += 1;
         match state.life {
             None => ("404 Not Found", "not found".to_string()),
             Some(_) if over || !head.contains(NODE_TOKEN) => {
@@ -205,6 +214,12 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
         let good = (path.starts_with("/v1/node/") && token == NODE_TOKEN)
             || (path == format!("/v1/connect/{NAME}") && token == CONNECT_TOKEN);
         let name = path.rsplit('/').next().unwrap_or("").to_string();
+        let refuses = ends.lock().unwrap().refuses;
+        if let Some(body) = refuses.filter(|_| path.starts_with("/v1/node/")) {
+            let mut refused = ErrorResponse::new(Some(body.into()));
+            *refused.status_mut() = http::StatusCode::FORBIDDEN;
+            return Err(refused);
+        }
         if good && path.starts_with("/v1/node/") {
             let query = request.uri().query().unwrap_or("").to_string();
             let mut state = ends.lock().unwrap();
@@ -219,7 +234,8 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
         }
         let connects = path.starts_with("/v1/connect/");
         *seen.lock().unwrap() = path;
-        let offline = good && connects && {
+        // The relay does not know a pair that ended: 403, not offline.
+        let offline = good && connects && !over(&ends, &name) && {
             let state = ends.lock().unwrap();
             state.node.is_none() && !state.late_offline
         };
@@ -282,9 +298,14 @@ async fn serve(socket: tokio::net::TcpStream, state: Arc<Mutex<State>>, id: Stri
         tokio::spawn(async move {
             while !ending.is_closed() {
                 if over(&relay, &name) {
+                    let stopped = relay.lock().unwrap().stopped.contains(&name);
+                    let reason = match stopped {
+                        true => "operator stopped reverse relay",
+                        false => "pair expired",
+                    };
                     let _ = ending.send(Message::Close(Some(CloseFrame {
                         code: CloseCode::from(1001),
-                        reason: "pair expired".into(),
+                        reason: reason.into(),
                     })));
                     return;
                 }

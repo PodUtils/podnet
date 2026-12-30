@@ -48,12 +48,17 @@ pub fn save(pair: &Pair, dir: &Path) -> Result<PathBuf> {
         .map_err(|e| fault(Fault::Config, anyhow::anyhow!("{e}")))
 }
 
-/// Remove the pair file of `name` from `dir`, and its lock file.
+/// Remove the pair file of `name` from `dir`, then its ways and its lock file. A
+/// pair file with no ways would be a pair with one way.
 pub fn remove(dir: &Path, name: &str) -> Result<()> {
-    if let Ok(file) = file_of(dir, name) {
-        let _ = std::fs::remove_file(file.with_extension("lock"));
+    pod_relay::pair::remove(&store(dir), name).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let file = file_of(dir, name)?;
+    if file.exists() {
+        anyhow::bail!("{} is still there", file.display());
     }
-    pod_relay::pair::remove(&store(dir), name).map_err(|e| anyhow::anyhow!("{e}"))
+    let _ = std::fs::remove_file(super::ways_file::beside(&file));
+    let _ = std::fs::remove_file(file.with_extension("lock"));
+    Ok(())
 }
 
 /// The words of a file of a pair in its errors.
@@ -153,15 +158,16 @@ fn read(path: &Path) -> Result<Pair> {
 }
 
 /// Read the pair `name` from `dir`; with no name, the pair that has the
-/// most time left.
+/// most time left. A pair that the owner stopped is 78, and it is passed over with
+/// no name while there is another one.
 /// The class of each error (issue 249): a bad name is 64, no pair is 69, a
 /// pair file that cannot be read, is not safe or does not parse is 78.
 pub fn load(dir: &Path, name: Option<&str>) -> Result<Pair> {
     check_dir(dir)?;
     let label = match name {
         Some(name) => name.to_string(),
-        None => match pod_relay::pair::newest(&store(dir), None) {
-            Some((label, _)) => label,
+        None => match newest(dir, None) {
+            Some(label) => label,
             None => {
                 return Err(fault(
                     Fault::Unavailable,
@@ -170,13 +176,50 @@ pub fn load(dir: &Path, name: Option<&str>) -> Result<Pair> {
             }
         },
     };
-    read(&file_of(dir, &label)?)
+    let pair = read(&file_of(dir, &label)?)?;
+    match pair.ways() {
+        Ok(Some(ways)) if ways.is_stopped() => Err(super::ways_file::stopped_error(&label)),
+        _ => Ok(pair),
+    }
+}
+
+/// [`load`] of the pair `name` for its stop: also one that is marked as stopped.
+pub fn load_to_stop(dir: &Path, name: &str) -> Result<Pair> {
+    check_dir(dir)?;
+    read(&file_of(dir, name)?)
+}
+
+/// The label of the pair of `dir` with the most time left; with `after`, one that
+/// ends later and has time left. A pair that the owner stopped comes only when
+/// there is no other one, and never after another pair.
+fn newest(dir: &Path, after: Option<&pod_relay::pair::Pair>) -> Option<String> {
+    let store = store(dir);
+    let (last, _) = pod_relay::pair::newest(&store, after)?;
+    let stopped = |label: &str| {
+        let ways = file_of(dir, label).and_then(|file| super::ways_file::NodeWays::of(&file));
+        ways.is_ok_and(|ways| ways.is_some_and(|ways| ways.is_stopped()))
+    };
+    if !stopped(&last) {
+        return Some(last);
+    }
+    let floor = after.map_or(i64::MIN, |ending| {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        ending.expires_ms.max(now.as_millis() as i64)
+    });
+    let others = pod_relay::pair::labels(&store)
+        .into_iter()
+        .filter_map(|label| {
+            let pair = pod_relay::pair::load(&store, &label).ok().flatten()?;
+            (pair.expires_ms > floor && !stopped(&label)).then_some((pair.expires_ms, label))
+        });
+    let other = others.max().map(|(_, label)| label);
+    other.or_else(|| after.is_none().then_some(last))
 }
 
 /// The stored pair that a node takes at the expiry of `ending`: one that
 /// expires later and has time left.
 pub(super) fn next(dir: &Path, ending: &pod_relay::pair::Pair) -> Option<Pair> {
-    let (label, _) = pod_relay::pair::newest(&store(dir), Some(ending))?;
+    let label = newest(dir, Some(ending))?;
     load(dir, Some(&label)).ok()
 }
 

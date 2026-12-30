@@ -53,7 +53,7 @@ impl Reach {
     }
 
     /// The time for the `ready` of a node.
-    pub(super) fn answers(&self) -> Duration {
+    pub(crate) fn answers(&self) -> Duration {
         self.wait
             .map_or(ANSWERS_MOST, |wait| wait.clamp(ANSWERS, ANSWERS_MOST))
     }

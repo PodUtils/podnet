@@ -22,7 +22,7 @@
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use pod_core::{Event, Level};
@@ -31,12 +31,17 @@ use pod_identity::PublicKey;
 use pod_relay::reverse::{E2e, Layered, LocalHandler};
 use pod_session::client::{self, Client};
 use pod_session::resume::{Next, Note};
-use pod_session::{Ask, OsEntropy, Settings};
-use tokio::io::{AsyncRead, AsyncWrite};
+use pod_session::{Ask, Door, OsEntropy, Settings};
+use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 
 use super::resume::{carry_on, layered, CarryError};
 use crate::exit::{self, Fault};
 
+/// The door of this process: each node with a channel has it.
+pub(crate) static DOOR: LazyLock<Arc<Door>> = LazyLock::new(Door::new);
+
+/// Why a node gives no target while it leaves its pair.
+pub(crate) const PAIR_ENDED: &str = "the pair of this node ended";
 /// How long the end of the channel is awaited after the end of the layer.
 const CHANNEL_WAIT: Duration = Duration::from_secs(5);
 /// How long the end of the layer is awaited after a failure of the channel:
@@ -91,6 +96,7 @@ fn log(event: Event) {
 /// in the allow list gets a refusal, and the target is not dialed.
 pub fn sealed<H: pod_relay::reverse::Handler>(inner: H, seal: &Seal) -> E2e<H> {
     let mut node = Node::open_to_all(seal.identity.clone(), Arc::new(log));
+    node.door = DOOR.clone();
     let allows = seal.allows.clone();
     node.admit = Arc::new(move |key: &PublicKey, _ask: &pod_e2e::Ask| {
         if allows(key) {
@@ -149,6 +155,23 @@ where
     N: FnMut(bool) -> F,
     F: Future<Output = Next<L>>,
 {
+    let layer = |records| carry_on(client, records, steps, unsure);
+    seal_above(app, seal, unsure, layer).await
+}
+
+/// The channel of `seal` between `app` and the session that `layer` runs with
+/// the records of the channel. `unsure` is the one of [`carry_on`].
+pub(crate) async fn seal_above<A, S, R>(
+    app: A,
+    seal: &Seal,
+    unsure: &AtomicBool,
+    layer: S,
+) -> Result<(), CarryError>
+where
+    A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    S: FnOnce(DuplexStream) -> R,
+    R: Future<Output = Result<(), CarryError>>,
+{
     let allows = seal.allows.clone();
     let check = move |node: &PublicKey| {
         if allows(node) {
@@ -162,7 +185,7 @@ where
     };
     let (records, channel) = ends::operator(app, seal.identity.clone(), check);
     let mut channel = Box::pin(channel);
-    let mut layer = Box::pin(carry_on(client, records, steps, unsure));
+    let mut layer = Box::pin(layer(records));
     tokio::select! {
         ended = &mut channel => match ended {
             // The bytes of the channel ended with it, so the layer ends the
@@ -211,9 +234,19 @@ pub fn e2e_fault(error: pod_e2e::Error) -> anyhow::Error {
     use pod_core::Class;
     // T-967: a node at its limit of sessions refuses no key; a later try can
     // get in.
+    use pod_e2e::Refusal;
+    let ends = matches!(
+        &error,
+        pod_e2e::Error::Refused(Refusal::NoTarget(why)) if why.contains(PAIR_ENDED)
+    );
+    if ends {
+        let step = "try again soon: the node can take its next pair (exit 75)";
+        let ends = crate::hop::with_step(step, anyhow::anyhow!("{error}"));
+        return exit::fault(Fault::TempFail, ends);
+    }
     let full = matches!(
         &error,
-        pod_e2e::Error::Refused(pod_e2e::Refusal::Other(why)) if why == pod_relay::reverse::node::NO_ROOM
+        pod_e2e::Error::Refused(Refusal::Other(why)) if why == pod_relay::reverse::node::NO_ROOM
     );
     if full {
         let step = "try again when another session of the node ended (exit 75)";
@@ -241,6 +274,7 @@ mod tests {
         let full = pod_relay::reverse::node::NO_ROOM;
         for (error, code) in [
             (Error::Refused(Refusal::Other(full.into())), 75),
+            (Error::Refused(Refusal::NoTarget(PAIR_ENDED.into())), 75),
             (Error::Refused(Refusal::NotAllowed), 77),
             (Error::Refused(Refusal::Other("another cause".into())), 77),
         ] {

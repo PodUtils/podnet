@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as BASE64, Engine as _};
@@ -14,7 +14,7 @@ use super::{Pair, Seal};
 use crate::exit::{fault, Fault};
 use crate::report::hide;
 use crate::ws_relay::Relay;
-use pod_derp::Ticket;
+use pod_derp::{Server, Ticket};
 
 const VERSION: u8 = 1;
 
@@ -64,6 +64,12 @@ struct HostFile {
 struct NodeFile {
     version: u8,
     operators: Vec<String>,
+    /// The home of the node on DERP. With none, the host has no way over DERP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    derp: Option<String>,
+    /// The owner stopped the pair. No node stands for it on any way.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    stopped: bool,
 }
 
 /// The checked operator file. Keep the seed and the tokens private.
@@ -81,10 +87,13 @@ impl fmt::Debug for HostWays {
     }
 }
 
-/// The allow list beside the pair file.
+/// The part of the node beside the pair file: its allow list, and its home on
+/// DERP.
 #[derive(Debug)]
 pub struct NodeWays {
     operators: Vec<PublicKey>,
+    derp: Option<Server>,
+    stopped: bool,
 }
 
 fn bad(source: &Path, why: &str) -> anyhow::Error {
@@ -165,6 +174,9 @@ impl HostFile {
 impl NodeFile {
     fn check(self, source: &Path) -> Result<NodeWays> {
         version(source, self.version)?;
+        if self.stopped {
+            return Ok(NodeWays::stopped());
+        }
         if self.operators.is_empty() {
             return Err(bad(source, "give at least one operator key"));
         }
@@ -176,37 +188,77 @@ impl NodeFile {
             }
             operators.push(key);
         }
-        Ok(NodeWays { operators })
+        let derp = match self.derp {
+            Some(home) => {
+                Some(Server::parse(&home).map_err(|_| bad(source, "invalid DERP server"))?)
+            }
+            None => None,
+        };
+        Ok(NodeWays {
+            operators,
+            derp,
+            stopped: false,
+        })
     }
 }
 
 /// Use the pair name for the host. Make a new operator key for each call.
 pub fn make(pair: &Pair, ticket: &Ticket, node: &Identity) -> Result<(HostWays, NodeWays)> {
+    make_for(&pair.name, Some(pair), Some(ticket), node)
+}
+
+/// [`make`] for the host `name` with the ways that are given.
+pub fn make_for(
+    name: &str,
+    pair: Option<&Pair>,
+    ticket: Option<&Ticket>,
+    node: &Identity,
+) -> Result<(HostWays, NodeWays)> {
     let mut seed = [0; 32];
     getrandom::fill(&mut seed)
         .map_err(|_| fault(Fault::OsError, anyhow!("cannot make the operator key")))?;
+    let host = host_of(name, pair, ticket, node.public(), &seed)?;
+    let node = NodeWays {
+        operators: vec![host.operator.public()],
+        derp: ticket.map(|ticket| ticket.server.clone()),
+        stopped: false,
+    };
+    Ok((host, node))
+}
+
+fn host_of(
+    name: &str,
+    pair: Option<&Pair>,
+    ticket: Option<&Ticket>,
+    node: PublicKey,
+    seed: &[u8; 32],
+) -> Result<HostWays> {
     let operator_seed = BASE64.encode(seed);
     hide(&operator_seed);
-    hide(pair.connect_token());
-    let host = HostFile {
+    let relay = pair.map(|pair| {
+        hide(pair.connect_token());
+        Way::Relay {
+            url: pair.relay.clone(),
+            name: pair.name.clone(),
+            connect_token: pair.connect_token().into(),
+        }
+    });
+    let derp = ticket.map(|ticket| Way::Derp {
+        ticket: ticket.to_string(),
+    });
+    HostFile {
         version: VERSION,
-        name: pair.name.clone(),
-        node: node.public().hex(),
+        name: name.into(),
+        node: node.hex(),
         operator_seed,
-        ways: vec![
-            Way::Relay {
-                url: pair.relay.clone(),
-                name: pair.name.clone(),
-                connect_token: pair.connect_token().into(),
-            },
-            Way::Derp {
-                ticket: ticket.to_string(),
-            },
-        ],
+        ways: relay.into_iter().chain(derp).collect(),
     }
-    .check(Path::new("host ways"))?;
-    let operators = vec![host.operator.public()];
-    Ok((host, NodeWays { operators }))
+    .check(Path::new("host ways"))
+}
+
+/// The file of the ways beside the pair file `pair`: `pair-NAME.ways.json`.
+pub fn beside(pair: &Path) -> PathBuf {
+    pair.with_extension("ways.json")
 }
 
 impl HostWays {
@@ -229,6 +281,45 @@ impl HostWays {
 impl NodeWays {
     pub fn operators(&self) -> &[PublicKey] {
         &self.operators
+    }
+
+    /// The part of a pair that the owner stopped: it lets nobody in.
+    fn stopped() -> NodeWays {
+        NodeWays {
+            operators: Vec::new(),
+            derp: None,
+            stopped: true,
+        }
+    }
+
+    /// Whether the owner stopped the pair.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped
+    }
+
+    /// The home of the node on DERP.
+    pub fn derp(&self) -> Option<&Server> {
+        self.derp.as_ref()
+    }
+
+    /// The ticket of `node` at its home.
+    pub fn ticket(&self, node: &Identity) -> Option<Ticket> {
+        self.ticket_of(node.public())
+    }
+
+    fn ticket_of(&self, node: PublicKey) -> Option<Ticket> {
+        Some(Ticket {
+            node,
+            derp: pod_derp::Key::of_member(&node)?,
+            server: self.derp.clone()?,
+        })
+    }
+
+    /// The ways of this host from this host itself. The node lets in its own
+    /// key: who has it is the node.
+    pub fn here(&self, name: &str, pair: Option<&Pair>, node: &Identity) -> Result<HostWays> {
+        let ticket = self.ticket(node);
+        host_of(name, pair, ticket.as_ref(), node.public(), &node.seed())
     }
 
     pub fn seal(&self, node: &Identity) -> Seal {
@@ -269,9 +360,90 @@ impl HostWays {
     }
 }
 
+impl HostWays {
+    /// The ways of the file `path`; none for a file of one pair.
+    pub fn in_file(path: &Path) -> Result<Option<Self>> {
+        let text = super::pairfile::private_text(path, &PART)?;
+        let has = serde_json::from_str::<serde_json::Value>(&text)
+            .is_ok_and(|doc| doc.get("ways").is_some());
+        if !has {
+            return Ok(None);
+        }
+        parse::<HostFile>(path, &text)?.check(path).map(Some)
+    }
+
+    /// Whether `text` has a mark of the ways, of any version.
+    pub fn is_text(text: &str) -> bool {
+        text.trim_start().starts_with(MARKS)
+    }
+}
+
 impl NodeWays {
     pub fn read(path: &Path) -> Result<Self> {
         parse::<NodeFile>(path, &super::pairfile::private_text(path, &PART)?)?.check(path)
+    }
+
+    /// The part beside the pair file `pair`; none for a pair with one way.
+    pub fn of(pair: &Path) -> Result<Option<Self>> {
+        let path = beside(pair);
+        match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            _ => Self::read(&path).map(Some),
+        }
+    }
+}
+
+/// Mark the part of the node at `path` as stopped by the owner, in one step. Each
+/// node of the pair on this host then ends, and none starts. The file is not
+/// deleted alone: the pair file with no ways is a pair with one way.
+pub fn mark_stopped(path: &Path) -> Result<()> {
+    NodeWays::stopped().write(path, true)
+}
+
+/// The error of a pair that the owner stopped.
+pub fn stopped_error(name: &str) -> anyhow::Error {
+    let words = format!(
+        "the operator stopped the pair {name}: it has no way now; make a new pair (podnet relay pair)"
+    );
+    fault(Fault::Config, anyhow!(words))
+}
+
+/// The host `name` of `dir` that has no pair at a relay, with its name; with no
+/// name, the newest one. A host that the owner stopped is an error with its name,
+/// and is passed over with none.
+pub fn alone(dir: &Path, name: Option<&str>) -> Result<Option<(String, NodeWays)>> {
+    if let Some(name) = name {
+        return match alone_named(dir, name)? {
+            Some(ways) if ways.stopped => Err(stopped_error(name)),
+            ways => Ok(ways.map(|ways| (name.to_string(), ways))),
+        };
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Ok(None);
+    };
+    let mut names: Vec<_> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.file_name().into_string().ok()?;
+            let name = file.strip_prefix("pair-")?.strip_suffix(".ways.json")?;
+            Some((entry.metadata().ok()?.modified().ok()?, name.to_string()))
+        })
+        .collect();
+    names.sort();
+    let mut hosts = names.into_iter().rev().filter_map(|(_, name)| {
+        let ways = alone_named(dir, &name).ok().flatten()?;
+        (!ways.stopped).then_some((name, ways))
+    });
+    Ok(hosts.next())
+}
+
+/// The part of the node of the host `name` that has no pair at a relay, also when
+/// the owner stopped it.
+pub fn alone_named(dir: &Path, name: &str) -> Result<Option<NodeWays>> {
+    let pair = super::file_of(dir, name)?;
+    match std::fs::symlink_metadata(&pair) {
+        Ok(_) => Ok(None),
+        Err(_) => NodeWays::of(&pair),
     }
 }
 
@@ -313,31 +485,45 @@ fn write(path: &Path, replace: bool, part: &impl Serialize) -> Result<()> {
         })
 }
 
-const MARK: &str = "ways1+";
-const TEXT_LIMIT: usize = MARK.len() + (LIMIT * 4).div_ceil(3);
+/// The text goes to operators, and a released podnet must never send it to a
+/// relay as a token: it holds the key of the operator. v0.4.0-beta.31 refuses each
+/// mark that starts with `layer`. Older versions refuse a token with a line break.
+/// So the text is this mark, a line break and the file in base64url.
+const MARK: &str = "layer-ways1+";
+/// The start of the mark of each version.
+const MARKS: &str = "layer-ways";
+/// The mark, white space and the file.
+const TEXT_LIMIT: usize = MARK.len() + 16 + (LIMIT * 4).div_ceil(3);
 
 impl HostWays {
     pub fn write(&self, path: &Path, replace: bool) -> Result<()> {
         write(path, replace, &self.file)
     }
 
-    /// The operator can copy this line in place of the file.
+    /// The operator can copy these two lines in place of the file.
     pub fn text(&self) -> Result<String> {
         let body = json(Path::new("ways text"), &self.file)?;
-        let text = format!("{MARK}{}", BASE64.encode(body));
+        let word = BASE64.encode(body);
+        hide(&word);
+        let text = format!("{MARK}\n{word}");
         hide(&text);
         Ok(text)
     }
 
+    /// Read [`HostWays::text`]. People copy badly: other white space, or none, can
+    /// stand after the mark and at the ends.
     pub fn from_text(text: &str) -> Result<Self> {
         let source = Path::new("ways text");
         if text.len() > TEXT_LIMIT {
             return Err(bad(source, "the ways text is too large"));
         }
         hide(text);
+        let text = text.trim();
         let word = text
             .strip_prefix(MARK)
-            .ok_or_else(|| bad(source, "unknown ways mark"))?;
+            .ok_or_else(|| bad(source, "unknown ways mark"))?
+            .trim_start();
+        hide(word);
         let bytes = BASE64
             .decode(word)
             .map_err(|_| bad(source, "invalid base64url"))?;
@@ -351,6 +537,8 @@ impl NodeWays {
         let file = NodeFile {
             version: VERSION,
             operators: self.operators.iter().map(PublicKey::hex).collect(),
+            derp: self.derp.as_ref().map(Server::to_string),
+            stopped: self.stopped,
         };
         write(path, replace, &file)
     }

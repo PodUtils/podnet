@@ -1,0 +1,344 @@
+//! The operator of a host with several ways: the race of the ways, and one
+//! session that goes to another way when its own is away.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+use pod_core::Event;
+use pod_session::client::{self, Client};
+use pod_session::{Ask, OsEntropy, Settings};
+use pod_ways::{Cause, Farewell, Miss, Ways};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::time::Instant;
+
+use super::node::public_road;
+use super::{no_way, roads, Off};
+use crate::derp::{self, Road};
+use crate::exit::{fault, Fault};
+use crate::relay_reverse::ways_file::{HostWays, Way};
+use crate::relay_reverse::{self as reverse, limits, CarryError, FlushEach, Hangup, Reach};
+use crate::ws_relay::Relay;
+
+/// The time in which each way of a race has to give the greeting of the node
+/// (`pod_ways`): a race of this length was cut, and says nothing of the node.
+const CUT: Duration = Duration::from_secs(6);
+/// How long each way must be over before a running session ends. A relay that starts
+/// can refuse a good pair for a moment.
+const OVER: Duration = Duration::from_secs(10);
+/// The pause before the next race.
+const PAUSE: Duration = Duration::from_millis(500);
+/// The time of the last words of an operator that a signal ends, on ways of
+/// their own: with [`reverse::LEAVES_AFTER`] before them, less than the 5 s of
+/// [`Hangup`].
+const LAST_WORDS: Duration = Duration::from_millis(4200);
+
+/// Carry `input` and `output` to `host` over its ways, with the public servers
+/// of DERP, until the session ends or `hangup` stops the operator.
+pub async fn connect<R, W>(
+    host: &HostWays,
+    off: Off,
+    io: (R, W),
+    reach: Reach,
+    hangup: &Hangup,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    connect_over(host, off, &public_road(), io, reach, hangup).await
+}
+
+/// Refuse switches that leave no way to `host`, before a command says that it is
+/// ready.
+pub fn check(host: &HostWays, off: Off) -> Result<()> {
+    Roads::new(host, off, &public_road(), Reach::default()).map(drop)
+}
+
+/// [`connect`] with `road` as the way to DERP.
+pub async fn connect_over<R, W>(
+    host: &HostWays,
+    off: Off,
+    road: &Road,
+    (input, output): (R, W),
+    reach: Reach,
+    hangup: &Hangup,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let roads = Roads::new(host, off, road, reach)?;
+    let ways = &roads.ways;
+    // The session starts before the first byte of the input is read.
+    let client = roads.start(host.name(), reach).await?;
+    let farewell = Farewell::of(&client);
+    let unsure = AtomicBool::new(false);
+    // Each frame of the node reaches the reader at once (T-315).
+    let app = tokio::io::join(input, FlushEach::new(output));
+    let seal = host.seal();
+    let session = reverse::seal_above(app, &seal, &unsure, |app| async {
+        let app = reverse::Watched {
+            app,
+            unsure: &unsure,
+        };
+        reverse::carried(ways.carry(client, app, reverse::say, &mut OsEntropy).await)
+    });
+    let late = async {
+        hangup.stopped().await;
+        tokio::time::sleep(reverse::LEAVES_AFTER).await;
+        match &farewell {
+            Some(farewell) => farewell,
+            None => std::future::pending().await,
+        }
+    };
+    let result = tokio::select! {
+        result = session => result,
+        // As a session of a pair with one way, which ends at the first refusal.
+        () = roads.stay_over() => Err(CarryError::Ended("no way to the node is left".into())),
+        farewell = late => {
+            hangup.left();
+            let said = ways.leave(farewell, LAST_WORDS).await;
+            tracing::debug!(said, "the operator stopped and left its session");
+            return Ok(());
+        }
+    };
+    if let Some(farewell) = farewell.filter(|_| unsure.load(Ordering::SeqCst)) {
+        ways.leave(&farewell, reverse::LEAVES_WITHIN).await;
+    }
+    match result {
+        Ok(()) => Ok(()),
+        // The layer ended well, and the channel had no end: the node left its target.
+        Err(CarryError::Channel(pod_e2e::Error::Cut)) => Err(fault(
+            Fault::Unavailable,
+            anyhow!("the node ended the session to {}: its pair ended or was stopped, or its target failed; the last bytes can be missing", host.name()),
+        )),
+        // No way came back in the time that the node keeps the session.
+        Err(CarryError::Ended(why)) => Err(fault(
+            // With each way over, a new pair is necessary, as at the start.
+            match roads.is_over() {
+                true => Fault::Config,
+                false => Fault::Unavailable,
+            },
+            anyhow!(
+                "the session to {} ended: {why}; {}",
+                host.name(),
+                roads.causes()
+            ),
+        )),
+        Err(e) => Err(reverse::failed(host.name(), e)),
+    }
+}
+
+/// The ways of one session, with their names for the user.
+struct Roads {
+    ways: Ways,
+    /// The id of each road and its name.
+    names: Vec<(String, String)>,
+    /// The relays, whose limits can be unknown.
+    relays: Vec<Relay>,
+}
+
+impl Roads {
+    /// The ways of `host` that are on, in their order.
+    fn new(host: &HostWays, off: Off, road: &Road, reach: Reach) -> Result<Roads> {
+        let mut roads: Vec<Arc<dyn pod_ways::Road>> = Vec::new();
+        let (mut names, mut relays) = (Vec::new(), Vec::new());
+        for way in host.ways() {
+            let (new, name) = match way {
+                Way::Relay { .. } if off.relay => continue,
+                Way::Derp { .. } if off.derp => continue,
+                Way::Relay {
+                    url,
+                    name,
+                    connect_token,
+                } => {
+                    let relay = Relay::single(url, None).map_err(|e| fault(Fault::Config, e))?;
+                    let new = roads::relay_road(&relay, name, connect_token, reach)?;
+                    relays.push(relay);
+                    (new, format!("the relay {url}"))
+                }
+                Way::Derp { ticket } => {
+                    let ticket = derp::ticket_of(ticket)?;
+                    let new = roads::derp_road(&ticket, road)?;
+                    (new, format!("DERP at {}", ticket.server))
+                }
+            };
+            names.push((new.facts().id.clone(), name));
+            roads.push(new);
+        }
+        if roads.is_empty() {
+            return Err(no_way("the ways of the host that are on"));
+        }
+        let order: Vec<String> = names.iter().map(|(id, _)| id.clone()).collect();
+        Ok(Roads {
+            ways: Ways::new(roads, &order, Arc::new(log)).sealed(),
+            names,
+            relays,
+        })
+    }
+
+    /// A session of the layer on the first way whose node greets. While the time
+    /// of `reach` for an offline node lasts, the ways race again.
+    async fn start(&self, name: &str, reach: Reach) -> Result<Client<pod_core::BoxedIo>> {
+        let start = Instant::now();
+        // The limits of the relays, beside the race. A relay also says them on
+        // the leg.
+        for relay in &self.relays {
+            let relay = relay.clone();
+            tokio::spawn(async move { limits::learn(&relay, limits::SESSION_WAITS).await });
+        }
+        let given = Settings {
+            half_close: true,
+            spare_links: true,
+            move_age: pod_session::resume::MOVE_AGE,
+            ..Settings::default()
+        };
+        let wait = reach.wait.unwrap_or(reverse::DEFAULT_WAIT);
+        let (mut said, mut first, mut offline) = (false, true, None);
+        loop {
+            let race = Instant::now();
+            let once = async {
+                let link = self.ways.link().await.map_err(|miss| miss.to_string())?;
+                let settings = self.ways.settings(given);
+                client::start(link, Ask::New, settings, &mut OsEntropy)
+                    .await
+                    .map_err(|e| e.to_string())
+            };
+            let why = match once.await {
+                Ok(client) => return Ok(client),
+                Err(why) => why,
+            };
+            tracing::debug!("no way to {name} yet: {why}");
+            let (class, error) = self.away(name, &why);
+            let away = class == Fault::Unavailable;
+            // A race that its bound cut can be the first word of DERP: the server
+            // answers, and only the node is silent. The next race says so. A
+            // program with another way (`--wait 0`) does not wait for it.
+            let cut = std::mem::take(&mut first) && away && race.elapsed() >= CUT;
+            let ends = start.elapsed() + PAUSE > wait && !(cut && !wait.is_zero());
+            // What a way said of the node stays, also when a later race is cut.
+            offline = match class {
+                Fault::TempFail => Some(error),
+                _ if ends || self.is_over() => {
+                    return Err(offline.filter(|_| away).unwrap_or(error))
+                }
+                _ => offline,
+            };
+            if let Some(error) = offline.take_if(|_| ends) {
+                return Err(error);
+            }
+            if !std::mem::replace(&mut said, true) {
+                tracing::info!(
+                    "no way to {name} answers; the command tries again for {} s (--wait): {}",
+                    wait.as_secs(),
+                    self.causes()
+                );
+            }
+            tokio::time::sleep(PAUSE).await;
+        }
+    }
+
+    /// Ends when each way of a running session is over for [`OVER`]: the pair ended,
+    /// and no way comes back.
+    async fn stay_over(&self) {
+        let mut since = None;
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if !self.is_over() {
+                since = None;
+            } else if since.get_or_insert_with(Instant::now).elapsed() >= OVER {
+                return;
+            }
+        }
+    }
+
+    /// Whether no way can be good again soon.
+    fn is_over(&self) -> bool {
+        let over = |cause: Cause| class_of(cause) == Fault::Config;
+        self.states().iter().all(|(_, _, cause)| over(*cause))
+    }
+
+    /// Each way, its last failure and the class of it.
+    fn states(&self) -> Vec<(&str, String, Cause)> {
+        let health = self.ways.health();
+        let of = |id: &str| health.iter().find(|(facts, _)| facts.id == id);
+        self.names
+            .iter()
+            .map(
+                |(id, name)| match of(id).and_then(|(_, h)| h.failure.clone()) {
+                    Some(miss) => (
+                        name.as_str(),
+                        pod_core::text::one_line(&miss.to_string()),
+                        miss.cause(),
+                    ),
+                    None => (name.as_str(), "no answer".to_string(), Cause::Away),
+                },
+            )
+            .collect()
+    }
+
+    /// Each way with its cause, in one line.
+    fn causes(&self) -> String {
+        let states = self.states();
+        let words = states.iter().map(|(name, why, _)| format!("{name}: {why}"));
+        words.collect::<Vec<_>>().join("; ")
+    }
+
+    /// The error of a host that no way reached, and its class.
+    fn away(&self, name: &str, why: &str) -> (Fault, anyhow::Error) {
+        // As `Ways::link` of pod-ways: the cause that stands last in the list.
+        let causes = self.states().into_iter().map(|(_, _, cause)| cause);
+        let class = class_of(causes.max().unwrap_or(Cause::Away));
+        let causes = self.causes();
+        tracing::debug!("the last race: {why}");
+        let health = self.ways.health();
+        let busy = health
+            .iter()
+            .any(|(_, h)| h.failure.as_ref().is_some_and(is_busy));
+        if busy && class == Fault::Unavailable {
+            let class = Fault::TempFail;
+            let step = "try again in a minute (exit 75)";
+            let error =
+                anyhow!("the relay limits the requests, and {name} has no other way now: {causes}");
+            return (class, fault(class, crate::hop::with_step(step, error)));
+        }
+        let (words, step) = match class {
+            Fault::TempFail => (
+                format!("the node {name} is offline: {causes}"),
+                "try again soon, or start the node (podnet relay node); --wait SECONDS waits for it (exit 75)",
+            ),
+            Fault::Config => (
+                format!("the ways to {name} are over: {causes}"),
+                "make a new pair on the host of the node (podnet relay pair)",
+            ),
+            _ => {
+                let error = anyhow!("no way to {name} answers: {causes}");
+                return (class, fault(class, error));
+            }
+        };
+        let error = crate::hop::with_step(step, anyhow!(words));
+        (class, fault(class, error))
+    }
+}
+
+/// Whether the relay limits the requests of this address (429). A cause `Busy` of
+/// pod-ways replaces this comparison of words.
+fn is_busy(miss: &Miss) -> bool {
+    miss.cause() == Cause::Away && miss.to_string().contains("HTTP 429")
+}
+
+/// The exit class of a host whose ways failed with `cause`.
+fn class_of(cause: Cause) -> Fault {
+    match cause {
+        Cause::Offline => Fault::TempFail,
+        Cause::Away | Cause::Proxy | Cause::Clock => Fault::Unavailable,
+        Cause::Config | Cause::Expired | Cause::Stopped | Cause::Refused => Fault::Config,
+    }
+}
+
+/// The lines of the ways: with `-v`. A command that fails names each way itself.
+fn log(event: Event) {
+    tracing::info!(kind = event.kind, "{event}");
+}

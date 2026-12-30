@@ -160,7 +160,7 @@ impl Road for Relay {
                 let target = reverse::Target::Unix(path);
                 let follow = follow.then_some(pairs.as_path());
                 tokio::select! {
-                    node = reverse::run_node_by_sign(follow, pair, &target, None, reverse::Places::default()) => node,
+                    node = crate::ways::run_node(follow, pair, crate::ways::NodeSetup::new(target)) => node,
                     served = server => served,
                 }
             };

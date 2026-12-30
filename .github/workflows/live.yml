@@ -545,7 +545,7 @@ jobs:
           cat "$RUNNER_TEMP/relay_key.pub" >> ~/.ssh/authorized_keys
           chmod 600 ~/.ssh/authorized_keys
           export PODNET_RUN_DIR="$RUNNER_TEMP/relay-run"
-          target/release/podnet relay pair --json > pair.json
+          target/release/podnet relay pair --no-derp --json > pair.json
           name=$(jq -r .name pair.json)
           # The token with the mark of the resumable layer: the node runs it.
           token=$(jq -r .connect_token_text pair.json)
@@ -607,7 +607,9 @@ jobs:
             echo "the node instance runs after relay stop"; exit 1
           fi
       # T-091: the file server through the reverse relay: serve --ingress relay,
-      # and relay connect --listen on the side of the operator.
+      # and relay connect --listen on the side of the operator. This pair has the
+      # default ways, the relay and DERP (T-1047). The pairs of the other steps have
+      # the relay alone (--no-derp), because those steps test the relay.
       - name: File server through the reverse relay
         timeout-minutes: 4
         run: |
@@ -617,7 +619,9 @@ jobs:
           target/release/podnet relay pair --json > files-pair.json
           name=$(jq -r .name files-pair.json)
           echo "::add-mask::$name"
-          echo "::add-mask::$(jq -r .connect_token files-pair.json)"
+          # The connect token of a pair with several ways has two lines.
+          jq -r '.relay_token, (.connect_token | split("\n")[-1])' files-pair.json | sed 's/^/::add-mask::/'
+          jq -e '[.ways[].kind] == ["relay", "derp"]' files-pair.json > /dev/null || echo "::warning::no DERP server took the pair: this step ran over the relay alone"
           www="$RUNNER_TEMP/www-relay"
           mkdir -p "$www"
           printf 'over the relay' > "$www/a.txt"
@@ -641,7 +645,7 @@ jobs:
           set -eu
           export PODNET_RUN_DIR="$RUNNER_TEMP/resume-relay-run"
           umask 077
-          target/release/podnet relay pair --json > resume-pair.json
+          target/release/podnet relay pair --no-derp --json > resume-pair.json
           name=$(jq -r .name resume-pair.json)
           echo "::add-mask::$name"
           echo "::add-mask::$(jq -r .connect_token resume-pair.json)"
@@ -744,7 +748,7 @@ jobs:
           transfer transit "--no-listen --piping none" "--no-listen --piping none"
           # The podnet relay: a pair of this job, no transit relay and no
           # piping server, so the node of the pair carries the transit.
-          target/release/podnet relay pair --json > "$dir/pair.json"
+          target/release/podnet relay pair --no-derp --json > "$dir/pair.json"
           name=$(jq -r .name "$dir/pair.json")
           token=$(jq -r .connect_token "$dir/pair.json")
           echo "::add-mask::$name"
@@ -761,7 +765,7 @@ jobs:
           set -eu
           export PODNET_RUN_DIR="$RUNNER_TEMP/git-relay-run"
           umask 077
-          target/release/podnet relay pair --json > git-pair.json
+          target/release/podnet relay pair --no-derp --json > git-pair.json
           name=$(jq -r .name git-pair.json)
           echo "::add-mask::$name"
           echo "::add-mask::$(jq -r .connect_token git-pair.json)"

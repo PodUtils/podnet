@@ -39,9 +39,9 @@ const LAST_BYTES: Duration = Duration::from_secs(2);
 /// How long the last words of a stopped operator have on the leg of the session,
 /// before a leg of its own says them ([`Legs::leave`]). Its tries have the same
 /// pause.
-pub(super) const LEAVES_AFTER: Duration = Duration::from_millis(700);
+pub(crate) const LEAVES_AFTER: Duration = Duration::from_millis(700);
 /// The most time for that leg when no signal gives the limit.
-pub(super) const LEAVES_WITHIN: Duration = Duration::from_secs(8);
+pub(crate) const LEAVES_WITHIN: Duration = Duration::from_secs(8);
 /// How long the end of a leg is awaited after its last byte was taken.
 const LAST_FRAME: Duration = Duration::from_millis(100);
 

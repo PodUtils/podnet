@@ -22,6 +22,31 @@ use tokio::time::{sleep, timeout};
 
 use crate::{fake, test_host, CONNECT_TOKEN, NAME, NODE_TOKEN};
 
+/// The limit of a wait whose length proves nothing: it ends a hang only.
+pub const HANG: Duration = Duration::from_secs(120);
+
+/// The heavy tests run one after another: beside each other they would measure the
+/// machine.
+pub async fn alone() -> tokio::sync::MutexGuard<'static, ()> {
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    ONE.lock().await
+}
+
+/// `road` with a count of its dials.
+pub fn counted(road: &Road) -> (Road, Arc<AtomicUsize>) {
+    let (count, dial) = (Arc::<AtomicUsize>::default(), road.dial.clone());
+    let dials = count.clone();
+    let dial: Dial = Arc::new(move |server| {
+        dials.fetch_add(1, SeqCst);
+        dial(server)
+    });
+    let road = Road {
+        dial,
+        ..road.clone()
+    };
+    (road, count)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Up,
@@ -184,13 +209,26 @@ pub enum Mode {
     Lines(usize),
 }
 
-pub async fn target(mode: Mode, count: Arc<AtomicUsize>) -> SocketAddr {
+/// Counts one connection of the target while it lives.
+struct Open(Arc<AtomicUsize>);
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, SeqCst);
+    }
+}
+
+/// A target that counts its connections: all of them, and the ones of now.
+pub async fn target(mode: Mode, count: Arc<AtomicUsize>, now: Arc<AtomicUsize>) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             count.fetch_add(1, SeqCst);
+            now.fetch_add(1, SeqCst);
+            let open = Open(now.clone());
             tokio::spawn(async move {
+                let _open = open;
                 match mode {
                     Mode::Echo => {
                         let (mut read, mut write) = socket.split();
@@ -227,21 +265,25 @@ impl LocalRelay {
 pub struct Rig {
     cuts: [Cut; 3],
     relays: [LocalRelay; 2],
+    derp: Arc<StandIn>,
     pub road: Road,
     pub target: Target,
     connections: Arc<AtomicUsize>,
+    open: Arc<AtomicUsize>,
 }
 
 impl Rig {
     pub async fn new(mode: Mode) -> Self {
-        let connections = Arc::<AtomicUsize>::default();
+        let [connections, open] = [(); 2].map(|()| Arc::<AtomicUsize>::default());
+        let addr = target(mode, connections.clone(), open.clone()).await;
         let cuts = std::array::from_fn(|_| Cut::new());
         let relays = [
             LocalRelay::new(&cuts[0]).await,
             LocalRelay::new(&cuts[1]).await,
         ];
+        let derp = StandIn::new(0);
         let road = Road {
-            dial: cuts[2].wrap(StandIn::new(0).dial()),
+            dial: cuts[2].wrap(derp.dial()),
             servers: vec![StandIn::server()],
             events: derp::log_events(),
             probed: false,
@@ -249,9 +291,11 @@ impl Rig {
         Self {
             cuts,
             relays,
+            derp,
             road,
-            target: Target::parse(&target(mode, connections.clone()).await.to_string()).unwrap(),
+            target: Target::parse(&addr.to_string()).unwrap(),
             connections,
+            open,
         }
     }
 
@@ -263,13 +307,65 @@ impl Rig {
         self.connections.load(SeqCst)
     }
 
+    /// The connections of the target now: one for each session that the node has.
+    pub fn open(&self) -> usize {
+        self.open.load(SeqCst)
+    }
+
     pub fn url(&self, way: Way) -> &str {
         &self.relays[way as usize].url
     }
 
+    /// Whether the node has its socket at the relay of `way`.
+    pub fn has_node(&self, way: Way) -> bool {
+        self.relays[way as usize]
+            .state
+            .lock()
+            .unwrap()
+            .node
+            .is_some()
+    }
+
+    /// The pair ends at the relay of `way`.
+    pub fn end_pair(&self, way: Way) {
+        let mut state = self.relays[way as usize].state.lock().unwrap();
+        state.ends.insert(NAME.into(), 0);
+    }
+
+    /// Whether the DERP server says that a node is not there, as derper does.
+    pub fn not_here(&self, says: bool) {
+        self.derp.not_here.store(says, SeqCst);
+    }
+
+    /// Whether the way carries bytes now.
+    pub fn is_up(&self, way: Way) -> bool {
+        self.cuts[way as usize].state.borrow().0 == State::Up
+    }
+
+    /// The stand-in of the relay of `way`.
+    pub fn relay(&self, way: Way) -> std::sync::MutexGuard<'_, fake::State> {
+        self.relays[way as usize].state.lock().unwrap()
+    }
+
+    /// The owner stops the pair at the relay of `way`.
+    pub fn stop_pair(&self, way: Way) {
+        let mut state = self.relays[way as usize].state.lock().unwrap();
+        state.stopped.insert(NAME.into());
+    }
+
+    /// The connections at the DERP server.
+    pub fn at_derp(&self) -> usize {
+        self.derp.connected()
+    }
+
+    /// Write a pair of the relay of `way` to `dir`, with one hour left.
+    pub fn write_pair(&self, way: Way, dir: &std::path::Path) {
+        write_pair_of(self.url(way), dir, NAME, 1);
+    }
+
     /// Wait until the relay of `way` has no node and no leg.
     pub async fn forgets(&self, way: Way) {
-        wait_for(Duration::from_secs(5), || {
+        wait_for(HANG, || {
             let state = self.relays[way as usize].state.lock().unwrap();
             state.node.is_none() && state.operators.is_empty()
         })
@@ -293,17 +389,7 @@ impl Rig {
         } else {
             let url = self.url(way);
             let dir = test_host::private_dir().unwrap();
-            let expires =
-                SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + Duration::from_secs(3600);
-            let doc = serde_json::json!({
-                "relay": url, "name": NAME, "node_token": NODE_TOKEN,
-                "connect_token": CONNECT_TOKEN, "stop_token": "", "expires": expires.as_millis() as u64,
-            });
-            test_host::write_private(
-                dir.path().join(format!("pair-{NAME}.json")),
-                doc.to_string(),
-            )
-            .unwrap();
+            self.write_pair(way, dir.path());
             let pair = load(dir.path(), Some(NAME)).unwrap();
             let peer = node.public();
             let seal = Seal::new(&node, move |key| *key == admit);
@@ -312,7 +398,7 @@ impl Rig {
                     .await
                     .unwrap();
             });
-            wait_for(Duration::from_secs(5), || {
+            wait_for(HANG, || {
                 self.relays[way as usize]
                     .state
                     .lock()
@@ -339,6 +425,22 @@ impl Rig {
         };
         (user, task)
     }
+}
+
+/// Write the pair `name` of the relay `url` to `dir`, with `hours` left.
+pub fn write_pair_of(url: &str, dir: &std::path::Path, name: &str, hours: u64) {
+    write_pair_for(url, dir, name, Duration::from_secs(3600 * hours));
+}
+
+/// [`write_pair_of`] with `left` in place of hours.
+pub fn write_pair_for(url: &str, dir: &std::path::Path, name: &str, left: Duration) {
+    let expires = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + left;
+    let doc = serde_json::json!({
+        "relay": url, "name": name, "node_token": NODE_TOKEN,
+        "connect_token": CONNECT_TOKEN, "stop_token": "", "layered": true,
+        "expires": expires.as_millis() as u64,
+    });
+    test_host::write_private(dir.join(format!("pair-{name}.json")), doc.to_string()).unwrap();
 }
 
 pub async fn wait_for(limit: Duration, ready: impl Fn() -> bool) {

@@ -19,16 +19,85 @@ use crate::ws_relay::Relay;
 const REPLACED: &str = "another node of this pair took the name";
 
 /// How the node of a pair ended.
-pub(super) struct NodeEnd {
+pub(crate) struct NodeEnd {
     result: Result<()>,
     pair: Pair,
     /// A new pair helps: the pair is over, or the relay holds its name.
     next: Option<&'static str>,
+    /// The owner stopped the pair.
+    stopped: bool,
+}
+
+/// The words of `pod-relay` for a node whose token the relay refused.
+const TOKEN_REFUSED: &str = "the relay refused the node's token (";
+
+/// Whether `why` says that the relay refused the node's token.
+pub(super) fn token_refused(why: &str) -> bool {
+    why.starts_with(TOKEN_REFUSED)
+}
+
+/// Whether the relay refused the node's token because the owner stopped the pair:
+/// its 403 says so in these words alone. Each other 403 can have another cause.
+/// `Cause::Stopped` of pod-ways replaces this comparison (podcrates T-4656).
+pub(super) fn says_stopped(why: &str) -> bool {
+    why.strip_prefix(TOKEN_REFUSED)
+        .is_some_and(|said| said.starts_with("403: reverse: pair stopped)"))
+}
+
+impl NodeEnd {
+    /// The end of a node whose pair the owner stopped. No next pair helps.
+    pub(crate) fn stopped(pair: Pair) -> NodeEnd {
+        let words = super::ways_file::stopped_error(&pair.name);
+        NodeEnd {
+            stopped: true,
+            ..NodeEnd::failed(pair, words)
+        }
+    }
+
+    /// Mark a pair with several ways that the owner stopped: no new start of a node
+    /// stands at another way for it.
+    pub(crate) fn marked(self) -> NodeEnd {
+        let part = self
+            .pair
+            .ways_file()
+            .filter(|part| self.stopped && part.exists());
+        if let Some(Err(e)) = part.map(|part| super::ways_file::mark_stopped(&part)) {
+            tracing::warn!(
+                "the pair {} is stopped, and has no mark: {e:#}",
+                self.pair.name
+            );
+        }
+        self
+    }
+
+    /// The end of a node that a new pair does not help.
+    pub(crate) fn failed(pair: Pair, error: anyhow::Error) -> NodeEnd {
+        NodeEnd {
+            result: Err(error),
+            pair,
+            next: None,
+            stopped: false,
+        }
+    }
+
+    /// The end of a node that goes on with the next pair, for the reason `next`.
+    pub(crate) fn next(pair: Pair, next: &'static str) -> NodeEnd {
+        let over = anyhow::anyhow!(
+            "the pair {}: {next}; make a new pair (podnet relay pair)",
+            pair.name
+        );
+        NodeEnd {
+            result: Err(fault(Fault::Config, over)),
+            pair,
+            next: Some(next),
+            stopped: false,
+        }
+    }
 }
 
 /// Run `serve` for `pair` until the pair ends, and then for the next stored
 /// pair of `follow`. `serve` gives its pair back.
-pub(super) async fn run_pairs<'a>(
+pub(crate) async fn run_pairs<'a>(
     follow: Option<&Path>,
     pair: Pair,
     mut serve: impl FnMut(Pair) -> BoxFuture<'a, NodeEnd>,
@@ -68,7 +137,7 @@ pub async fn serve_pair<H: Handler>(pair: Pair, handler: Arc<H>, shown: &str) ->
 /// command, which sends its ready document when it is online and warns before
 /// the end of a pair that is not renewed; in it, the directory of the next
 /// pairs.
-pub(super) async fn node<H: Handler>(
+pub(crate) async fn node<H: Handler>(
     pair: Pair,
     handler: Arc<H>,
     shown: &str,
@@ -81,6 +150,7 @@ pub(super) async fn node<H: Handler>(
                 result: Err(fault(Fault::Config, err)),
                 pair,
                 next: None,
+                stopped: false,
             }
         }
     };
@@ -155,6 +225,11 @@ pub(super) async fn node<H: Handler>(
     let pair = Pair::of(inner, url.clone(), file);
     let name = &name;
     let mut next = None;
+    let stopped = match &exit {
+        Exit::PairStopped => true,
+        Exit::Forbidden(why) => says_stopped(why),
+        _ => false,
+    };
     let exit = match exit {
         // `pod-relay` cannot take a refusal for the end of the pair when it
         // does not know that end.
@@ -208,5 +283,6 @@ pub(super) async fn node<H: Handler>(
         result: Err(fault(class, anyhow::anyhow!(why))),
         pair,
         next,
+        stopped,
     }
 }

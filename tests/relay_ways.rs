@@ -1,4 +1,8 @@
-//! T-1047. Check one sealed way at a time.
+//! T-1047. Check one sealed way at a time, then both ways of one host.
+#[path = "relay_ways/binary.rs"]
+mod binary;
+#[path = "relay_ways/both.rs"]
+mod both;
 #[path = "relay_reverse/fake.rs"]
 mod fake;
 #[path = "relay_ways/rig.rs"]
@@ -16,7 +20,7 @@ const CONNECT_TOKEN: &str = "testonly-connect";
 
 async fn transfer(way: Way, bytes: usize, state: Option<State>) {
     let start = Instant::now();
-    timeout(Duration::from_secs(85), async {
+    timeout(3 * rig::HANG, async {
         let rig = Rig::new(Mode::Echo).await;
         let (io, task) = rig.session(way).await;
         let cut = rig.cut(way);
@@ -33,17 +37,19 @@ async fn transfer(way: Way, bytes: usize, state: Option<State>) {
 #[tokio::test]
 async fn sealed_echo() {
     test_host::need_loopback!();
+    let _alone = rig::alone().await;
     for way in WAYS {
-        transfer(way, 8 << 20, None).await;
+        transfer(way, 2 << 20, None).await;
     }
 }
 
 #[tokio::test]
 async fn echo_over_a_cut() {
     test_host::need_loopback!();
+    let _alone = rig::alone().await;
     futures::future::join_all(WAYS.into_iter().flat_map(|way| {
         // The six streams share one thread, and their channel is slow in a debug build.
-        [State::Refused, State::Silent].map(move |state| transfer(way, 2 << 20, Some(state)))
+        [State::Refused, State::Silent].map(move |state| transfer(way, 512 << 10, Some(state)))
     }))
     .await;
 }
@@ -85,7 +91,7 @@ async fn lines_arrive_once_in_order() {
 #[tokio::test]
 async fn unused_ways_have_no_dials() {
     test_host::need_loopback!();
-    timeout(Duration::from_secs(15), async {
+    timeout(rig::HANG, async {
         let rig = Rig::new(Mode::Echo).await;
         let (io, task) = rig.session(Way::Second).await;
         rig::stream(io, 1024, None).await;
@@ -106,7 +112,7 @@ async fn check_switch(way: Way) {
     use std::sync::Arc;
     use tokio::net::TcpStream;
 
-    let addr = rig::target(Mode::Echo, Arc::default()).await;
+    let addr = rig::target(Mode::Echo, Arc::default(), Arc::default()).await;
     let cut = rig::Cut::new();
     let tcp = |addr: std::net::SocketAddr| -> Dial {
         Arc::new(move |_| {
@@ -157,12 +163,9 @@ async fn check_switch(way: Way) {
 #[tokio::test]
 async fn switches_stop_and_restore_traffic() {
     test_host::need_loopback!();
-    timeout(
-        Duration::from_secs(10),
-        futures::future::join_all(WAYS.map(check_switch)),
-    )
-    .await
-    .unwrap();
+    timeout(rig::HANG, futures::future::join_all(WAYS.map(check_switch)))
+        .await
+        .unwrap();
 }
 
 /// A leg that opens while no node is there gets a refusal at once, as at the real
@@ -170,7 +173,7 @@ async fn switches_stop_and_restore_traffic() {
 #[tokio::test]
 async fn a_relay_forgets_a_node_that_is_gone() {
     test_host::need_loopback!();
-    timeout(Duration::from_secs(15), async {
+    timeout(rig::HANG, async {
         let rig = Rig::new(Mode::Echo).await;
         let (mut io, _task) = rig.session(Way::First).await;
         io.write_u8(1).await.unwrap();

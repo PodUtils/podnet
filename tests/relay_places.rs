@@ -25,6 +25,14 @@ const CONNECT_TOKEN: &str = "testonlyconnect0z9y8x7w";
 mod fake;
 
 const LIMIT: Duration = Duration::from_secs(20);
+
+/// The tests run one after another: each one starts many programs, and beside
+/// each other they would measure the machine.
+async fn alone() -> tokio::sync::MutexGuard<'static, ()> {
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    ONE.lock().await
+}
+
 /// What the target of [`target`] sends for the word `down`.
 const DOWN: usize = 300_000;
 
@@ -186,6 +194,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 /// command soon.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_end_of_an_operator_frees_its_place() {
+    let _one = alone().await;
     use std::os::unix::process::ExitStatusExt as _;
     test_host::need_loopback!();
     #[derive(Debug, Clone, Copy)]
@@ -305,6 +314,7 @@ async fn each_end_of_an_operator_frees_its_place() {
 /// both ways: the session ends at the node too, on whichever leg.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
+    let _one = alone().await;
     use podnet::relay_reverse::{connect_resumable, Hangup, Resume};
     test_host::need_loopback!();
     let rig = Rig::new(false).await;
@@ -386,6 +396,7 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
 /// limit is the one of the node socket, and in the plain mode.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_with_no_place_is_a_later_try() {
+    let _one = alone().await;
     test_host::need_loopback!();
     let rig = Rig::new(false).await;
     // The node reads the limit at its next socket.
@@ -415,6 +426,7 @@ async fn a_node_with_no_place_is_a_later_try() {
 /// `--seal`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_has_64_places_and_lost_operators_keep_them() {
+    let _one = alone().await;
     test_host::need_loopback!();
     for sealed in [false, true] {
         let rig = Rig::new(sealed).await;
@@ -439,6 +451,7 @@ async fn a_node_has_64_places_and_lost_operators_keep_them() {
 /// the burst, the node has all its places again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_burst_is_answered_or_refused_and_leaves_no_place_taken() {
+    let _one = alone().await;
     test_host::need_loopback!();
     const BURST: usize = 64;
     for (sealed, sessions) in [(false, BURST), (false, 8), (true, 8)] {
@@ -496,6 +509,7 @@ async fn a_burst_is_answered_or_refused_and_leaves_no_place_taken() {
 /// SIGKILL costs the time of `--keep`, and a node with no place says so.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_places_of_a_node_and_their_time_are_options() {
+    let _one = alone().await;
     test_host::need_loopback!();
     const KEEP: u64 = 2;
     let (url, state) = fake::fake_relay(None).await;
@@ -614,6 +628,7 @@ async fn speaks_first() -> String {
 /// the operator asked for the layer: an output that is cut is no exit 0.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cut_session_with_a_plain_node_is_an_error() {
+    let _one = alone().await;
     test_host::need_loopback!();
     let (url, state) = fake::fake_relay(None).await;
     let home = test_host::private_dir().unwrap();
@@ -659,6 +674,7 @@ async fn a_cut_session_with_a_plain_node_is_an_error() {
 /// holds its socket.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_does_not_answer_is_a_later_try() {
+    let _one = alone().await;
     test_host::need_loopback!();
     let rig = Rig::new(false).await;
     rig.state.lock().unwrap().mute = true;

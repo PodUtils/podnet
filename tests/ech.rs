@@ -74,6 +74,7 @@ impl Dial for LoopbackDial {
                 io: Box::new(tcp),
                 peer,
                 local,
+                reset: None,
             })
         })
     }

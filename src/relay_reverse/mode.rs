@@ -6,8 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
+use futures::future::BoxFuture;
+use pod_relay::reverse::{Layered, LocalHandler};
 
-use super::{layered_with, local_handler, node, run_pairs, Pair, Places, Target};
+use super::{layered_with, local_handler, node, run_pairs, NodeEnd, Pair, Places, Target};
 
 /// The mode of a node: the flag of the command line, else what the pair
 /// states. A pair that states nothing has a plain node.
@@ -32,7 +34,7 @@ pub fn operator_layer(name: &str, force: Option<bool>, states: Option<bool>) -> 
 
 /// Warn that the flag of the node is not what `pair` states: its operators
 /// follow the pair.
-pub(super) fn warn_forced(pair: &Pair, force: Option<bool>) {
+pub(crate) fn warn_forced(pair: &Pair, force: Option<bool>) {
     let name = &pair.name;
     match (force, pair.layer()) {
         (Some(true), Some(false)) => tracing::warn!(
@@ -57,19 +59,55 @@ pub async fn run_node_by_sign(
     force: Option<bool>,
     places: Places,
 ) -> Result<()> {
-    let shown = target.to_string();
-    let plain = Arc::new(local_handler(target));
-    // One replay budget for all the pairs of the node.
-    let layer = OnceLock::new();
-    run_pairs(follow, pair, |pair| {
-        warn_forced(&pair, force);
-        if node_layer(force, pair.layer()) {
-            let handler =
-                layer.get_or_init(|| Arc::new(layered_with(local_handler(target), places)));
-            Box::pin(node(pair, handler.clone(), &shown, Some(follow)))
-        } else {
-            Box::pin(node(pair, plain.clone(), &shown, Some(follow)))
+    let by_sign = BySign::new(follow, target, force, places);
+    run_pairs(follow, pair, |pair| by_sign.run(pair)).await
+}
+
+/// The nodes of the pairs of one command, each in its mode.
+pub(crate) struct BySign<'a> {
+    follow: Option<&'a Path>,
+    target: &'a Target,
+    force: Option<bool>,
+    places: Places,
+    shown: String,
+    plain: Arc<LocalHandler>,
+    /// One replay budget for all the pairs of the node.
+    layer: OnceLock<Arc<Layered<LocalHandler>>>,
+}
+
+impl<'a> BySign<'a> {
+    pub(crate) fn new(
+        follow: Option<&'a Path>,
+        target: &'a Target,
+        force: Option<bool>,
+        places: Places,
+    ) -> BySign<'a> {
+        BySign {
+            follow,
+            target,
+            force,
+            places,
+            shown: target.to_string(),
+            plain: Arc::new(local_handler(target)),
+            layer: OnceLock::new(),
         }
-    })
-    .await
+    }
+
+    /// The target, for a line.
+    pub(crate) fn shown(&self) -> &str {
+        &self.shown
+    }
+
+    /// The node of `pair` until the pair ends.
+    pub(crate) fn run(&self, pair: Pair) -> BoxFuture<'_, NodeEnd> {
+        warn_forced(&pair, self.force);
+        let command = Some(self.follow);
+        if node_layer(self.force, pair.layer()) {
+            let layered = || Arc::new(layered_with(local_handler(self.target), self.places));
+            let handler = self.layer.get_or_init(layered).clone();
+            Box::pin(node(pair, handler, &self.shown, command))
+        } else {
+            Box::pin(node(pair, self.plain.clone(), &self.shown, command))
+        }
+    }
 }

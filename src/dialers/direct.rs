@@ -40,6 +40,7 @@ impl Dial for Direct {
                 io: Box::new(podnet_netns::flows::hold(stream)),
                 peer,
                 local,
+                reset: None,
             })
         })
     }

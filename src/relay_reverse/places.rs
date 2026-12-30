@@ -40,12 +40,12 @@ impl Default for Places {
 
 impl Places {
     /// The most replay memory of the node.
-    pub(super) fn budget(&self) -> usize {
+    pub(crate) fn budget(&self) -> usize {
         self.sessions.saturating_mul(DEFAULT_CAPACITY)
     }
 
     /// The settings of the far end of the layer on the node.
-    pub(super) fn settings(&self) -> Settings {
+    pub(crate) fn settings(&self) -> Settings {
         Settings {
             resume_deadline: self.keep,
             ..Settings::default()

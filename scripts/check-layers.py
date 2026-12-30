@@ -71,6 +71,8 @@ LAYER = {
     "cover": "podnet", "defer": "podnet",
     # The DERP road over pod-derp (T-128).
     "derp": "podnet",
+    # The several ways to one host, over the relay and DERP (T-1047).
+    "ways": "podnet",
     "hostprobe": "podnet", "crashlog": "podnet", "stat": "podnet", "policy": "core",
     "initcfg": "podnet", "page": "podnet", "harness": "podnet",
     "status": "podnet", "bug_report": "podnet", "manual": "podnet",

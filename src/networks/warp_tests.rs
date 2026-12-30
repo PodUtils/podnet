@@ -70,6 +70,7 @@ impl Dial for Moved {
                 io: Box::new(tcp),
                 peer: Some(to),
                 local: None,
+                reset: None,
             })
         })
     }

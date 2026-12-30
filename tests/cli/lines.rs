@@ -62,8 +62,9 @@ fn a_derp_proxy_failure_has_one_cause() {
                 ticket,
                 "--server",
                 servers,
+                // Another host than each server, as a proxy is.
                 "--proxy",
-                "http://127.0.0.1:1",
+                "http://127.0.0.9:1",
             ])
             .output()
             .unwrap();

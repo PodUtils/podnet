@@ -27,12 +27,43 @@ fn the_secrets_leave_the_arguments() {
         &|_| None,
     );
     assert_eq!(kept, ["tunnel", "--proxy", "http://p:3128"]);
-    // The env file reads back; a newline is refused.
+    // The env file reads back, also a value of two lines, whose second line is no
+    // variable for an older podnet. No value can give another variable.
+    let mut vars = vars;
+    vars.insert(
+        1,
+        ("PODNET_RELAY_CONNECT_TOKEN".into(), "mark+\nword".into()),
+    );
     let text = env_text(&vars).unwrap();
     assert_eq!(parse_env(&text), vars);
-    assert!(env_text(&[("A".into(), "x\ny".into())]).is_err());
+    let old = text.lines().find(|line| line.contains("word")).unwrap();
+    assert!(old.split_once('=').is_none(), "{old}");
+    for value in ["x\nB=y", "x\ny\rz"] {
+        assert!(
+            env_text(&[("A".into(), value.into())]).is_err(),
+            "{value:?}"
+        );
+    }
 }
 
+/// The token goes to the variable that the command reads, wherever the options of
+/// `relay` stand.
+#[test]
+fn the_token_of_a_relay_connect_has_its_own_variable() {
+    let connect = crate::instances::CONNECT_TOKEN_VARIABLE;
+    for (line, key) in [
+        ("relay connect NAME --token T", connect),
+        ("relay --relay https://r.test connect NAME --token T", connect),
+        ("relay --relay=https://r.test connect node --token=T", connect),
+        ("relay node connect --token T", "TUNNEL_TOKEN"),
+        ("tunnel --token T --url http://127.0.0.1:80", "TUNNEL_TOKEN"),
+    ] {
+        let args: Vec<String> = line.split(' ').map(str::to_string).collect();
+        let (kept, vars) = split_secrets(&args, &|_| None);
+        assert_eq!(vars, [(key.to_string(), "T".to_string())], "{line}");
+        assert!(!kept.iter().any(|arg| arg.contains("token")), "{line}");
+    }
+}
 /// The unit and the crontab lines of `pod-unit`: no secret, the run line,
 /// no restart after 64 and 78, a restart after a failure alone (no
 /// watchdog line in the crontab), and the log after the crontab line.

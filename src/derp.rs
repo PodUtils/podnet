@@ -294,6 +294,7 @@ where
 fn e2e_node(keys: &Keys) -> ends::Node {
     let events: Arc<dyn Events> = log_events();
     let mut node = ends::Node::open_to_all(keys.me.clone(), events);
+    node.door = crate::relay_reverse::DOOR.clone();
     let allows = keys.allows.clone();
     node.admit = Arc::new(move |key: &PublicKey, _: &pod_e2e::Ask| {
         if allows(key) {

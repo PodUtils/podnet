@@ -58,23 +58,50 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
             .filter(|dir| dir.is_dir())
             .collect(),
     );
-    let pairs: Vec<Value> = pod_relay::pair::labels(&store)
-        .into_iter()
-        .map(|label| match pod_relay::pair::load(&store, &label) {
-            Ok(Some(pair)) => {
-                let mut doc = json!({
-                    "name": pair.name,
-                    "relay": pair.relay.name(),
-                    "layered": pair.layered,
-                });
-                add_lifetime(&mut doc, pair.expires_ms, now_ms);
+    let labels = pod_relay::pair::labels(&store);
+    // The file of the ways beside a pair file is no pair of its own.
+    let ways_of = |label: &str| {
+        let pair = label.strip_suffix(".ways")?;
+        labels.iter().any(|label| label == pair).then_some(())
+    };
+    let pairs: Vec<Value> = labels
+        .iter()
+        .filter(|label| ways_of(label).is_none())
+        .map(|label| match label.strip_suffix(".ways") {
+            // A host with DERP alone has no pair, and no end.
+            Some(name) => json!({ "name": name, "relay": null, "layered": true }),
+            None => {
+                let mut doc = pair_of(&store, label, now_ms);
+                let stopped = |dir: &std::path::PathBuf| {
+                    let file = dir.join("relay").join(format!("pair-{label}.json"));
+                    let ways = crate::relay_reverse::ways_file::NodeWays::of(&file);
+                    ways.is_ok_and(|ways| ways.is_some_and(|ways| ways.is_stopped()))
+                };
+                if dirs.iter().any(stopped) {
+                    doc["state"] = "stopped".into();
+                }
                 doc
             }
-            Ok(None) => json!({ "name": label, "error": "the pair file is gone or not private" }),
-            Err(err) => json!({ "name": label, "error": err.to_string() }),
         })
         .collect();
     json!({ "tokens": tokens, "pairs": pairs })
+}
+
+/// The stored pair `label`.
+fn pair_of(store: &Cache, label: &str, now_ms: i64) -> Value {
+    match pod_relay::pair::load(store, label) {
+        Ok(Some(pair)) => {
+            let mut doc = json!({
+                "name": pair.name,
+                "relay": pair.relay.name(),
+                "layered": pair.layered,
+            });
+            add_lifetime(&mut doc, pair.expires_ms, now_ms);
+            doc
+        }
+        Ok(None) => json!({ "name": label, "error": "the pair file is gone or not private" }),
+        Err(err) => json!({ "name": label, "error": err.to_string() }),
+    }
 }
 
 /// Add `expires` (ms since the epoch), `expires_in` (s, 0 after the
@@ -192,6 +219,7 @@ mod tests {
             .store_file("pair-gone.json", pair("gone", now - 1, "").as_bytes())
             .unwrap();
         store.store_file("pair-bad.json", b"not a pair").unwrap();
+        store.store_file("pair-long.ways.json", b"{}").unwrap();
         std::fs::write(pairs.join("pair-open.json"), pair("open", now, "")).unwrap();
         std::fs::set_permissions(
             pairs.join("pair-open.json"),

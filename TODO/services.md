@@ -13101,6 +13101,17 @@ no other command. Do the same at the start, and with both relays away for a time
 cargo test --test relay_ways
 ```
 
+**State, 2026-12-30.** The code is on a local branch, and the entry stays open until podcrates has a tag with `pod-ways`.
+
+- Done: `relay pair` makes a pair with the relay and DERP, `relay node` stands at both on one keeper, and `relay connect` goes on over
+  the other way. `--no-derp` and `--no-relay` turn a way off. `src/ways.rs` is the glue.
+- Done: the end of a pair, a stop by the owner and the next stored pair, on each way (`docs/relay.md`, "The end of a way, and of an
+  access").
+- Waits for the tag: the commits "LOCAL ONLY" name paths of podcrates (`next-101`, 04766bf05). The words of a stop in a 403 wait for
+  podcrates v0.102.0, and the cause of a 429 (`Busy`) for a cause in `pod-ways`: podnet compares words for both.
+- Not run: the test by hand of the Prove, the public relay and DERP servers, and a session with an older podnet at the other end.
+- Not made: a status verb that says which ways of a host answer now.
+
 # T-1048: derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them
 
 **Source:** a test of `podnet derp` as a second way beside the relay, 2026-12-29.

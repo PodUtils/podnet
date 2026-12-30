@@ -118,6 +118,7 @@ impl Dial for VnetDialer {
                 io: Box::new(stream),
                 peer: Some(SocketAddr::new(to.ip, to.port)),
                 local: Some(local),
+                reset: None,
             })
         })
     }

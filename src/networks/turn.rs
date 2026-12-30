@@ -557,6 +557,7 @@ impl TurnDialer {
             local: None,
             peer: Some(addr),
             io: Box::new(stream),
+            reset: None,
         })
     }
 
