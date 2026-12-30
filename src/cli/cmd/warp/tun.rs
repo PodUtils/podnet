@@ -41,7 +41,18 @@ pub(crate) fn carrier(mark: Option<u32>, dev: Option<&str>) -> Result<()> {
         pod_core::sockmark::set_device(dev)
             .context("--bind-dev")
             .fault(Fault::Usage)?;
-        println!("podnet: carrier  bound to {dev}");
+        let name = std::ffi::CString::new(dev).fault(Fault::Usage)?;
+        // SAFETY: name is a live C string.
+        if unsafe { libc::if_nametoindex(name.as_ptr()) } == 0 {
+            return Err(podnet::exit::fault_whole(
+                Fault::Usage,
+                anyhow::anyhow!(
+                    "--bind-dev {dev}: {}. Give a device in this network namespace.",
+                    std::io::Error::last_os_error()
+                ),
+            ));
+        }
+        println!("podnet: carrier  use {dev} for IP sockets");
     }
     Ok(())
 }

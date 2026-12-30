@@ -737,8 +737,8 @@ pub(crate) enum WarpCommand {
         /// writes that rule with kernel.carrier_mark. Needs CAP_NET_ADMIN
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         mark: Option<u32>,
-        /// Bind each socket of the carrier to the device DEV (SO_BINDTODEVICE),
-        /// for example the uplink eth0. Needs CAP_NET_ADMIN
+        /// Bind IP sockets to DEV (SO_BINDTODEVICE). Needs CAP_NET_ADMIN.
+        /// A missing device exits 64. Unix sockets do not use DEV.
         #[arg(long, value_name = "DEV")]
         bind_dev: Option<String>,
         /// Let new inbound flows in through the TUN. The default is closed: only

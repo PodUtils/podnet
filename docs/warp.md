@@ -500,8 +500,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   HTTP/3), the WireGuard leg, the relay and DNS over HTTPS, also after a failover to another front door. A rule
   `fwmark N lookup main` before a rule that sends all traffic into the TUN keeps the carrier on the host's route,
   so the tunnel does not loop into itself; the kernel mode of `podnet route` writes it with `kernel.carrier_mark: N`
-  ([router.md](router.md)). `--bind-dev DEV` binds each socket of the carrier to the device DEV
-  (`SO_BINDTODEVICE`). Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
+  ([router.md](router.md)). `--bind-dev DEV` binds each IP socket of the carrier to DEV with `SO_BINDTODEVICE`.
+  DEV must exist in this network namespace (exit 64). Unix sockets do not use DEV. Both need `CAP_NET_ADMIN`. A name that the system resolver looks up (getaddrinfo) does not
   take the mark: use a local stub resolver (127.0.0.53), whose own queries follow the host's rules.
 
 ### The names of `--default-route`

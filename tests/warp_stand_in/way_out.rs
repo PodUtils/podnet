@@ -234,3 +234,20 @@ fn warp_tun_checks_the_interface_before_registration() {
         assert_eq!(world.api.asked("POST"), 0);
     }
 }
+
+#[test]
+fn warp_tun_needs_a_carrier_device() {
+    test_host::need_loopback!();
+    let world = World::new();
+    let dev = "pn-absent417";
+    let addr = "127.0.0.1:1".parse().unwrap();
+    for proxy in ["http://127.0.0.1:1", "http+unix:/missing.sock"] {
+        let cmd = warp_cmd(&world, addr, &["--no-relay", "tun", "--bind-dev", dev]);
+        let out = with_proxy(&cmd, proxy).output().unwrap();
+        let line = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{line}");
+        assert!(!text(&out.stdout).contains("bound to"));
+        assert!(line.contains(dev) && line.contains("--bind-dev"), "{line}");
+        assert_eq!(line.lines().count(), 1, "{line}");
+    }
+}
