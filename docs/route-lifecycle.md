@@ -62,8 +62,8 @@ ends it (exit 0); the thread then does not rename its file. A watchdog thread bo
 start is not done then (a write or a rename that does not end, the kernel mode, a check of a path), the process ends.
 The exit is 0 when a stop signal came before the watchdog fired; else the watchdog prints the line of the start
 failure and the exit is 75. The watchdog needs no runtime: SIGTERM and SIGINT write to a pipe that it reads, and keep the time of the first stop.
-A stop signal that tokio takes before the watchdog installs its action (in the first moments of `route`) reaches
-the watchdog through the runtime: with a runtime that stalls and no `--start-timeout`, that stop has no bound (T-892).
+The router installs the watchdog action before the signal streams. A stop before the start of the
+watchdog thread counts from the time of the signal.
 It writes the line directly to a pipe, socket or terminal. For a regular file a helper thread writes the line.
 The watchdog waits at most 100 ms for the helper. A slow file can miss the line.
 An exit of the watchdog is the same as a SIGKILL for the ready file, the kernel mode and the socket

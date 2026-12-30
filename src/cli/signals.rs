@@ -48,6 +48,14 @@ fn signal_ignored(signal: libc::c_int) -> bool {
     }
 }
 
+/// Record a stop of the router even if the runtime never polls its streams.
+pub(crate) fn install_command_signals(route_start: bool, install_runtime: impl FnOnce()) {
+    if route_start {
+        podnet::router::life::watchdog::install(takes_hangup());
+    }
+    install_runtime();
+}
+
 /// At the start of the runtime: take SIGINT, SIGTERM and SIGHUP (issue
 /// 91). In a server command (from the start of its start guard, T-740),
 /// and after the ready of a command (or its first wait), each is in the

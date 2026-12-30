@@ -313,11 +313,10 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     let stall = std::env::var("PODNET_TEST_READY_STALL_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok());
-    // tokio takes the stop signals first; then the stop action of the
-    // watchdog joins them (signal-hook-registry runs both), so the default
-    // action of a signal is never the watchdog's alone (E50).
     let cancel = crate::cli::signals::stop_request();
-    podnet::router::life::watchdog::install(crate::cli::signals::takes_hangup());
+    if podnet::router::life::watchdog::stop_received() {
+        return Ok(());
+    }
     let opts = podnet::router::life::start::Options {
         config: Some(path.clone()),
         replace: args.detach.replace,

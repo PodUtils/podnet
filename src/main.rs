@@ -42,7 +42,7 @@ use cli::argv::{
 };
 use cli::help::{asks_help, error_json, json_wanted, print_error, top_command, usage_hints};
 use cli::opts::{detach_of, network_options, replaces_a_socket};
-use cli::signals::install_signals;
+use cli::signals::{install_command_signals, install_signals};
 use cli::{async_main, Cli, Command};
 
 /// The most time of the end of the process: the stop of the samples of the
@@ -422,7 +422,8 @@ fn main() {
         .context("starting the async runtime")
         .and_then(|runtime| {
             let result = runtime.block_on(async {
-                install_signals();
+                install_command_signals(matches!(&cli.command, Command::Route(r)
+                    if r.config.is_some() && !r.check && !r.check_bind && r.export.is_none() && r.to.is_none()), install_signals);
                 // T-739, T-740: --run-for and the stop signals cover the
                 // start of a server command.
                 cli::start::guard(serving, async_main(cli)).await

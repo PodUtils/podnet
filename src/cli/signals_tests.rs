@@ -43,3 +43,36 @@ async fn until_stop_or_ends_at_the_deadline() {
     .expect("the deadline ends the wait");
     assert!(out.is_none());
 }
+
+#[test]
+fn route_stop_before_arm_needs_no_runtime() {
+    use podnet::router::life::watchdog::{self, Watchdog};
+    if std::env::args().any(|s| s == "--skip=route-stop-probe-child") {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        crate::cli::signals::install_command_signals(true, || {
+            // SAFETY: send the signal to this child between the two installs.
+            unsafe {
+                libc::raise(libc::SIGTERM);
+            }
+            assert!(watchdog::stop_received());
+            install_signals();
+        });
+        let cancel = crate::cli::signals::stop_request();
+        let _watch = Watchdog::arm(None, None, Some(&cancel), Default::default()).unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        panic!("the stop did not reach the watchdog");
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            std::thread::current().name().unwrap(),
+            "--skip=route-stop-probe-child",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

@@ -7,13 +7,12 @@
 //! signal + 2 s. The exit is 0 when a stop signal came before it fired,
 //! else 75 with the one line of the start failure.
 //!
-//! The thread needs no runtime. [`install`] (called after tokio takes the
+//! The thread needs no runtime. [`install`] (called before tokio takes the
 //! same signals) registers an action for SIGTERM, SIGINT (and SIGHUP when
 //! tokio takes it) with
 //! `signal-hook-registry`: it keeps the `CLOCK_MONOTONIC` time of the
 //! first stop and writes one byte to a self-pipe. The thread waits with
-//! `poll` on that pipe; a stop that tokio took before the action existed
-//! comes through the stop request (a small task). The exit does no file work, takes no lock and
+//! `poll` on that pipe. The exit does no file work, takes no lock and
 //! allocates nothing: the lines are made at the arm; at the exit,
 //! `O_NONBLOCK` on stderr, one `write` (its result ignored), `_exit`. A
 //! helper thread checks stderr. For a regular file it writes the line.
@@ -94,10 +93,13 @@ fn on_stop() {
     }
 }
 
-/// Register the stop action and make the self-pipe, once for the process.
-/// `podnet route` calls it after tokio takes the same signals (`hangup`:
-/// tokio takes SIGHUP too), so `signal-hook-registry` runs both and the
-/// default action is never ours alone. False when it cannot.
+/// A stop can come before the runtime makes its signal streams.
+pub fn stop_received() -> bool {
+    STOP_NS.load(Ordering::SeqCst) != 0
+}
+
+/// Register the action before the signal streams. The same registry runs
+/// both actions. Leave SIGHUP alone when the command ignores it.
 pub fn install(hangup: bool) -> bool {
     *INSTALLED.get_or_init(|| {
         let mut fds = [0 as libc::c_int; 2];
@@ -166,8 +168,7 @@ impl Watchdog {
         });
         let lines = lines(timeout);
         DISARMED.store(false, Ordering::SeqCst);
-        // A stop that tokio took before the stop action existed reaches the
-        // watchdog through the stop request: now, or by a small task.
+        // The caller can also request a stop through the channel.
         let stopper = cancel.cloned().map(|mut cancel| {
             if *cancel.borrow() {
                 on_stop();
