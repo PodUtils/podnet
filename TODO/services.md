@@ -12538,6 +12538,8 @@ Needed: an asset with `relay pair`, `node`, `connect` and `stop` below 8 MB, for
 
 - Measured by the team: 55.4 MB, and 6 to 9 s to join with the download against 2 to 5 s without.
 - A sibling program of the team has 2.6 MB.
+- Measured (`docs/research/podnet/relay-asset.md`): a static program for x86_64 with the relay, DERP and the shared start has
+  8,164,168 bytes with fat LTO. The limit is 8 MiB (8,388,608 bytes). It uses the files of T-1047, so it comes after T-1047.
 
 ## Approach
 
