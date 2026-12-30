@@ -147,7 +147,7 @@ pub(super) fn services_of(
 ) -> Result<BTreeMap<String, Service>> {
     let usage = |text: String| exit::fault(Fault::Usage, anyhow!(text));
     let target =
-        |text: &str, flag: &str| Target::parse(text).map_err(|e| usage(format!("{flag} {e}")));
+        |text: &str, flag: &str| Target::parse(text).map_err(|e| usage(format!("{flag}: {e}")));
     let mut out = BTreeMap::new();
     if let Some(text) = to {
         out.insert(
@@ -203,7 +203,7 @@ pub(super) fn services_of(
                 env.into_iter().map(String::from).collect(),
             )?)
         } else {
-            Service::Target(target(text, "--service")?)
+            Service::Target(target(text, &format!("--service {name}"))?)
         };
         if out.insert(name.to_string(), found).is_some() {
             return Err(usage(format!(
@@ -619,5 +619,42 @@ impl Streams {
                 _ = tracked.cancelled() => stream.reset(link::ResetCode::CANCEL),
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::*;
+
+    #[test]
+    fn link_targets_name_the_accepted_form() {
+        for (value, error) in [
+            ("host:80", None),
+            ("[::1]:80", None),
+            ("unix:/p", None),
+            ("::1:80", Some("brackets")),
+            ("tcp:h:1", Some("host:port or unix:/path")),
+            ("udp:h:1", Some("host:port or unix:/path")),
+            ("h", Some("host:port or unix:/path")),
+        ] {
+            for to in [true, false] {
+                let mut args = ServiceArgs::default();
+                if !to {
+                    args.service.push(format!("web={value}"));
+                }
+                let result = services_of(to.then_some(value), &args, false);
+                match error {
+                    None => assert!(result.is_ok(), "{value}"),
+                    Some(hint) => {
+                        let text = result.err().expect(value).to_string();
+                        let flag = if to { "--to" } else { "--service web" };
+                        assert!(
+                            text.contains(flag) && text.contains(value) && text.contains(hint),
+                            "{text}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
