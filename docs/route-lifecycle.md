@@ -188,8 +188,9 @@ its device).
   lists a socket that listens (or a SEQPACKET socket) bound at that path, or bound in a staging directory `.pnb-*` of
   the same directory (the router binds there and then moves the socket to its path); else it is stale and free (the
   start takes it). The names are compared byte for byte; a relative name in the list is a doubt (busy). When
-  `/proc/net/unix` cannot be read, a socket file is busy (`unknown`). A socket of another network namespace is not in
-  that list: `--check-bind` cannot see it, and the start then fails with 69 (`in-use`).
+  `/proc/net/unix` cannot be read, a socket file is busy (`unknown`). The check also reads
+  `/proc/PID/net/unix` once for each other network namespace of this user. A read error gives `unknown`.
+  The check cannot see a namespace with no visible process of this user.
 * The ready file follows the rules of the start, and its directory must be writable.
 
 It releases each listener at the end, prints one line for each endpoint (`free` or `busy: WHY`) and exits 0 when each

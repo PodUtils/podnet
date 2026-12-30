@@ -307,3 +307,40 @@ fn a_relative_staging_name_is_busy() {
     let name = format!("{}/.pnb-1/s", dir.path().display()).into_bytes();
     assert!(super::served(&path, &[name]));
 }
+
+#[test]
+fn a_wire_in_another_namespace_is_busy() {
+    use std::io::BufRead as _;
+    use std::process::{Command, Stdio};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wire");
+    let listener = r#"
+import socket
+import sys
+with socket.socket(socket.AF_UNIX) as server:
+    server.bind(sys.argv[1])
+    server.listen()
+    print("ready", flush=True)
+    sys.stdin.read()
+"#;
+    let mut child = Command::new("unshare")
+        .args(["-rn", "python3", "-c", listener])
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    if line.is_empty() {
+        let _ = child.wait();
+        eprintln!("skip: no network namespace");
+        return;
+    }
+    let rows = check_bind(&file(dir.path(), "wire", &[]), None, None);
+    drop(child.stdin.take());
+    child.wait().unwrap();
+    assert!(of_stage(&rows, Stage::Wire).busy.is_some(), "{rows:?}");
+}

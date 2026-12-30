@@ -19,8 +19,7 @@
 //!   be read and a line of the list that does not parse are doubts
 //!   (busy). The check never connects. When
 //!   `/proc/net/unix` cannot be read, a socket file is busy (unknown). A
-//!   socket of another network namespace is not in that list: the check
-//!   cannot see it, and the start then fails with 69 (in use).
+//!   table of another network namespace of this user counts too.
 //!
 //! The check starts no network, resolves no name, writes no file and sends
 //! no ready signal. A free endpoint is free at the time of the check.
@@ -104,7 +103,7 @@ pub fn check_bind(
             }
         }
     }
-    let bound = bound_unix_paths();
+    let bound = std::cell::OnceCell::new();
     for (stage, path) in super::targets::sockets(config) {
         rows.push(unix_row(stage, &path, &bound));
     }
@@ -172,14 +171,52 @@ fn ready_row(
     }
 }
 
-/// The names of the bound sockets of this network namespace (each type),
-/// from `/proc/net/unix`, as bytes ([`crate::net::unix_table`]). A line that
-/// does not parse is an error: each socket path is then a doubt.
+/// Include each network namespace of this user once. Ignore a process
+/// that went away between the directory read and the lookup.
 pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
-    Ok(crate::net::unix_table::read()?
-        .into_iter()
-        .filter_map(|entry| entry.name)
-        .collect())
+    use crate::net::unix_table;
+    use std::os::unix::fs::MetadataExt as _;
+    let mut entries = unix_table::read()?;
+    let mut seen = std::collections::HashSet::from([dir_id(Path::new("/proc/self/ns/net"))?]);
+    let uid = std::fs::metadata("/proc/self")?.uid();
+    for item in std::fs::read_dir("/proc")? {
+        let item = item?;
+        if item.file_name().to_string_lossy().parse::<u32>().is_err() {
+            continue;
+        }
+        let dir = item.path();
+        let read = || -> std::io::Result<_> {
+            if item.metadata()?.uid() != uid {
+                return Ok(None);
+            }
+            let id = dir_id(&dir.join("ns/net"))?;
+            if seen.contains(&id) {
+                return Ok(None);
+            }
+            if dir_id(&dir.join("ns/mnt"))? != dir_id(Path::new("/proc/self/ns/mnt"))? {
+                return Err(std::io::Error::other(
+                    "the process uses another mount namespace",
+                ));
+            }
+            let table = unix_table::read_at(&dir.join("net/unix"))?;
+            Ok(Some((id, table)))
+        };
+        match read() {
+            Ok(Some((id, table))) => {
+                seen.insert(id);
+                entries.extend(table);
+            }
+            Ok(None) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(std::io::Error::other(format!(
+                    "cannot check the network namespace at {}: {e}",
+                    dir.display()
+                )))
+            }
+        }
+    }
+    Ok(entries.into_iter().filter_map(|entry| entry.name).collect())
 }
 
 /// The (device, inode) of the directory `dir`.
@@ -244,7 +281,11 @@ fn still_served(path: &Path) -> bool {
 }
 
 /// The row of a unix socket path, with no connect.
-fn unix_row(stage: Stage, path: &Path, bound: &std::io::Result<Vec<Vec<u8>>>) -> Row {
+fn unix_row(
+    stage: Stage,
+    path: &Path,
+    bound: &std::cell::OnceCell<std::io::Result<Vec<Vec<u8>>>>,
+) -> Row {
     let endpoint = format!("unix:{}", path.display());
     let dir = parent(path);
     if !std::fs::metadata(&dir).is_ok_and(|m| m.is_dir()) {
@@ -265,7 +306,7 @@ fn unix_row(stage: Stage, path: &Path, bound: &std::io::Result<Vec<Vec<u8>>>) ->
                     "a file of another kind is at the path".into(),
                 );
             }
-            match bound {
+            match bound.get_or_init(bound_unix_paths) {
                 Err(e) => busy(stage, endpoint, format!("unknown: /proc/net/unix: {e}")),
                 Ok(bound) if served(path, bound) && still_served(path) => {
                     busy(stage, endpoint, "a process serves the socket".into())

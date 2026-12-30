@@ -34,7 +34,12 @@ impl Entry {
 /// Each socket. A line that does not parse (a name with a line feed cuts its
 /// line in two) is an error.
 pub fn read() -> std::io::Result<Vec<Entry>> {
-    let text = std::fs::read("/proc/net/unix")?;
+    read_at(Path::new("/proc/net/unix"))
+}
+
+/// Read the table of a process in another network namespace.
+pub fn read_at(path: &Path) -> std::io::Result<Vec<Entry>> {
+    let text = std::fs::read(path)?;
     text.split(|&b| b == b'\n')
         .skip(1)
         .filter(|line| !line.is_empty())
@@ -42,7 +47,7 @@ pub fn read() -> std::io::Result<Vec<Entry>> {
             parse_line(line).ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
-                    "a line of /proc/net/unix does not parse",
+                    format!("a line of {} does not parse", path.display()),
                 )
             })
         })
