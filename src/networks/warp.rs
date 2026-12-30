@@ -65,15 +65,14 @@ pub fn is_warp(spec: &str) -> bool {
 /// Parse `warp`, `warp:identity=FILE`, `warp:tor=auto|webtunnel|meek`, or
 /// `warp:cfaccess=HOST[,HOST...]` (comma-combinable with `identity=FILE`).
 pub fn parse(spec: &str) -> Result<Spec, Failure> {
+    const FORMS: &str = "give warp, warp:identity=FILE, warp:lanes=N, warp:tor=auto|webtunnel|meek or warp:cfaccess=HOST";
     let usage = |why: &str| Failure::new(Stage::Connect, Class::Usage, format!("{spec}: {why}"));
     if spec == "warp" {
         return Ok(Spec::default());
     }
     let rest = spec.strip_prefix("warp:").unwrap_or_default();
     if rest.is_empty() {
-        return Err(usage(
-            "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
-        ));
+        return Err(usage(FORMS));
     }
     let mut pairs: Vec<(&str, String)> = Vec::new();
     for part in rest.split(',') {
@@ -85,13 +84,9 @@ pub fn parse(spec: &str) -> Result<Spec, Failure> {
                 last_v.push_str(part);
                 continue;
             }
-            return Err(usage(
-                "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
-            ));
+            return Err(usage(FORMS));
         } else {
-            return Err(usage(
-                "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
-            ));
+            return Err(usage(FORMS));
         }
     }
     let mut out = Spec::default();
@@ -136,9 +131,7 @@ pub fn parse(spec: &str) -> Result<Spec, Failure> {
                 out.carrier = Some(Carrier::CfAccess(hosts));
             }
             _ => {
-                return Err(usage(
-                    "the forms are warp, warp:identity=FILE, warp:tor=auto|webtunnel|meek and warp:cfaccess=HOST",
-                ));
+                return Err(usage(FORMS));
             }
         }
     }

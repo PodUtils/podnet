@@ -490,3 +490,10 @@ fn route_publish_needs_a_host_address() {
     }
     each_file_exits_78(&rows);
 }
+
+#[test]
+fn route_warp_syntax_lists_lanes() {
+    let rows = ["warp:", "warp:bad", "warp:lane=2", "warp:identity=x,bad"]
+        .map(|spec| (file(spec, "a", ""), "warp:lanes=N"));
+    each_file_exits_78(&rows);
+}
