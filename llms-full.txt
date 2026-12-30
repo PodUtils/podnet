@@ -6019,7 +6019,8 @@ podnet warp
     forward     Forward local listeners through WARP (as ssh -L): each
                 connection to LISTEN goes through the tunnel to HOST:PORT
     proxy       Run a local SOCKS5 and HTTP CONNECT proxy whose traffic goes
-                through WARP (the proxy mode of the WARP client)
+                through WARP. If the upstream proxy is out of reach, check
+                --proxy (exit 69)
     up          Start WARP for this sandbox, in the background: a detached warp
                 proxy on 127.0.0.1:PORT and on a unix socket, and an env file
                 with the proxy variables. Later shells join it with `eval
@@ -8336,8 +8337,8 @@ podnet warp forward
     Give only one of --quiet, --verbose.
 
 podnet warp proxy
-  Run a local SOCKS5 and HTTP CONNECT proxy whose traffic goes through WARP
-  (the proxy mode of the WARP client).
+  Run a local SOCKS5 and HTTP CONNECT proxy whose traffic goes through WARP. If
+  the upstream proxy is out of reach, check --proxy (exit 69).
 
   Usage: podnet warp proxy [OPTIONS]
 
@@ -21169,6 +21170,7 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
 
 ## Proxy
 
+* If the proxy for each MASQUE address is out of reach, check `--proxy` (exit 69).
 * `podnet warp proxy` listens on `tcp://127.0.0.1:40000` by default. Use
   `--listen unix:/path` on a host that refuses `AF_INET` binds. Each
   `--listen` is bound on its own: a listener that the host refuses is

@@ -453,7 +453,7 @@ pub(crate) enum WarpCommand {
         detach: DetachArgs,
     },
     /// Run a local SOCKS5 and HTTP CONNECT proxy whose traffic goes through
-    /// WARP (the proxy mode of the WARP client).
+    /// WARP. If the upstream proxy is out of reach, check --proxy (exit 69).
     Proxy {
         /// Where to accept clients: tcp://host:port or unix:/path.
         /// Repeatable: each listener serves the same WARP session.

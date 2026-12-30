@@ -14,6 +14,42 @@ use pod_core::{BoxFuture, Class, Connected, Dial, Failure, Stage, Target};
 use super::live;
 use crate::ws_relay::observe;
 
+const UNREACHABLE: &str = "could not reach the proxy";
+
+pub(super) fn proxy_retry(event: &pod_core::Event) -> bool {
+    matches!(event.kind, "warp.door" | "warp.leg") && event.text.contains(UNREACHABLE)
+}
+
+/// pod-warp joins the attempts and keeps only the last typed cause.
+/// Report the common proxy fault only when every usable path has it.
+pub(super) fn proxy_error(failure: &Failure) -> Option<anyhow::Error> {
+    if failure.stage != Stage::Proxy || !failure.text().contains("MASQUE front door") {
+        return None;
+    }
+    let chain = failure.chain();
+    let mut common = None;
+    for leg in chain.split("; and through the relay ") {
+        for attempt in leg.split("; the other address of the front door failed too: ") {
+            if attempt.ends_with("the relay has no IPv6 egress") {
+                continue;
+            }
+            let (_, cause) = attempt.split_once(UNREACHABLE)?;
+            if common.replace(cause).is_some_and(|old| old != cause) {
+                return None;
+            }
+        }
+    }
+    let cause = common?;
+    let why = match cause.split_once(": the proxy host ") {
+        Some((_, detail)) => format!("the proxy host {detail}"),
+        None => format!("{UNREACHABLE}{cause}"),
+    };
+    Some(crate::exit::fault_whole(
+        crate::exit::Fault::Unavailable,
+        anyhow::anyhow!("{why}. Check the proxy address and port or use --no-proxy."),
+    ))
+}
+
 /// The relay leg: TCP to an IPv4 address through the WebSocket relay.
 pub(super) struct RelayDial(pub(super) Arc<crate::ws_relay::Relay>);
 

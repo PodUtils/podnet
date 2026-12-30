@@ -140,6 +140,7 @@ podnet warp register --team-token-file team.jwt --team-sni door.example.com
 
 ## Proxy
 
+* If the proxy for each MASQUE address is out of reach, check `--proxy` (exit 69).
 * `podnet warp proxy` listens on `tcp://127.0.0.1:40000` by default. Use
   `--listen unix:/path` on a host that refuses `AF_INET` binds. Each
   `--listen` is bound on its own: a listener that the host refuses is

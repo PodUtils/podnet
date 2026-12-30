@@ -177,8 +177,8 @@ impl Faulted {
 pub fn fault(fault: Fault, err: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(Faulted {
         fault,
+        whole: is_whole(&err),
         inner: err,
-        whole: false,
     })
 }
 

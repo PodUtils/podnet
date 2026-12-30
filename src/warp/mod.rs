@@ -86,6 +86,9 @@ use crate::egress::Proxy;
 pub fn failed(failure: Failure) -> anyhow::Error {
     use crate::exit::Fault;
     use pod_core::Class;
+    if let Some(err) = relay_dial::proxy_error(&failure) {
+        return err;
+    }
     if failure.stage == pod_core::Stage::Dns && failure.class != Class::Usage {
         // A name with no address: no-host (68), not a missing file (66).
         let err = crate::hop::tag(crate::hop::Hop::Dns, anyhow::Error::new(failure));
@@ -120,6 +123,9 @@ pub fn report() -> pod_core::Report {
     pod_core::Report {
         events: Arc::new(|event: pod_core::Event| match event.level {
             pod_core::Level::Info => tracing::info!(kind = event.kind, "{}", event.text),
+            pod_core::Level::Warn if relay_dial::proxy_retry(&event) => {
+                tracing::debug!(kind = event.kind, "{}", event.text)
+            }
             pod_core::Level::Warn => tracing::warn!(kind = event.kind, "{}", event.text),
         }),
         observer: Arc::new(Decisions),

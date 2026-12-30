@@ -166,3 +166,40 @@ async fn warp_stand_in_nc_to_a_name_with_no_address_exits_68() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn warp_dead_proxy_has_one_cause() {
+    test_host::need_loopback!();
+    let (world, _edge) = world_and_edge().await;
+    ok(&world.warp(&["register"]), "register");
+    let dead = dead_proxy();
+    for relay in [&[][..], &["--no-relay"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(["--proxy", &dead])
+            .env("PODNET_RELAY", "https://127.0.0.1:1")
+            .arg("warp")
+            .args(relay)
+            .arg("--identity")
+            .arg(world.identity())
+            .args(["proxy", "--listen", "tcp://127.0.0.1:0", "--run-for", "1"])
+            .env("PODNET_WARP_API", format!("http://{}", world.served.addr()))
+            .env("PODNET_STATE_DIR", world.dir.path().join("state"))
+            .env("PODNET_RUN_DIR", world.dir.path().join("run"))
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .output()
+            .unwrap();
+        let line = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(69), "{line}");
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert_eq!(
+            line.matches(dead.trim_start_matches("http://")).count(),
+            1,
+            "{line}"
+        );
+        assert!(
+            line.contains("could not reach the proxy") && line.contains("Check"),
+            "{line}"
+        );
+    }
+}
