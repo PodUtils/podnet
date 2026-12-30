@@ -172,6 +172,8 @@ async fn a_client_that_a_signal_ends_frees_its_place() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(75), "{said}");
     assert!(said.contains("this node keeps 16"), "{said}");
+    assert!(!said.contains("resume deadline"), "{said}");
+    assert!(said.contains("no flags of derp node"), "{said}");
     ends(held.pop().unwrap(), libc::SIGHUP).await;
     client.session("the place that came free").await;
 }

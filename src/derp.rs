@@ -368,7 +368,7 @@ where
         }),
     };
     let settings = settings();
-    let tell = budget::Tell::new(road.events.clone(), budget::CHANGE);
+    let tell = budget::Tell::new(road.events.clone(), "no flags of derp node");
     let keeper = Arc::new(Keeper::new(settings.resume_deadline).with_tell(tell));
     far::serve_roaming(node, roam, Some(conn), settings, BUDGET, open, keeper).await
 }

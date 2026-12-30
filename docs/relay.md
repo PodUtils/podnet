@@ -351,7 +351,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   taken for 10 minutes: one that ends by SIGKILL or with a lost link, one that
   a signal ends before the session is open, and one whose bytes on their way
   need more than 3 s at the signal (a large upload on a slow path). A node with
-  no free place gives exit 75 and the reason.
+  no free place gives exit 75 and the reason. No flag changes this limit.
 * The end of the input of `derp connect` ends one direction only: the answer of
   the target still comes.
 * The end of the bytes of the target closes the standard output of `derp connect`, as for

@@ -46,6 +46,7 @@ pub(crate) enum DerpCommand {
     /// of this node, and connect each session of a client that the allow
     /// list admits to --to. The node moves to the next server when its
     /// server goes away, and prints its new ticket.
+    /// The node has 16 places for sessions. No flag changes this limit.
     Node {
         /// The local service: host:port or unix:/path.
         #[arg(long, value_name = "TARGET")]
