@@ -203,3 +203,34 @@ async fn warp_dead_proxy_has_one_cause() {
         );
     }
 }
+
+#[test]
+fn warp_tun_checks_the_interface_before_registration() {
+    test_host::need_loopback!();
+    let world = World::new();
+    for name in [
+        "averyveryverylongname0",
+        "bad/name",
+        "bad name",
+        "a:b",
+        ".",
+        "..",
+        "",
+    ] {
+        let out = world.warp(&[
+            "--no-relay",
+            "--masque-endpoint",
+            "127.0.0.1:1",
+            "tun",
+            "--interface",
+            name,
+        ]);
+        let line = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{name}: {line}");
+        assert!(
+            line.contains("--interface") && line.contains(name),
+            "{line}"
+        );
+        assert_eq!(world.api.asked("POST"), 0);
+    }
+}

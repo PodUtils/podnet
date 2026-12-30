@@ -717,8 +717,8 @@ pub(crate) enum WarpCommand {
     /// Make a TUN interface whose packets go through WARP. Needs
     /// CAP_NET_ADMIN and /dev/net/tun. Routes are not changed.
     Tun {
-        /// The interface name.
-        #[arg(long, default_value = "podnet0")]
+        /// The Linux interface name (1 to 15 bytes). A bad name exits 64.
+        #[arg(long, default_value = "podnet0", value_parser = super::tun::interface_name)]
         interface: String,
         /// Send the whole host through WARP: host routes keep the
         /// MASQUE connection outside, default routes go to the TUN (IPv4 and

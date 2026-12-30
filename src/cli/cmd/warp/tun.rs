@@ -13,6 +13,18 @@ use crate::cli::signals::shutdown_signal;
 #[cfg(target_os = "linux")]
 use podnet::warp::tun::firewall::Firewall;
 
+pub(super) fn interface_name(name: &str) -> std::result::Result<String, String> {
+    if matches!(name, "" | "." | "..")
+        || name.len() > pod_core::sockmark::MAX_DEVICE
+        || name
+            .bytes()
+            .any(|b| matches!(b, 0 | b'/' | b':') || b.is_ascii_whitespace())
+    {
+        return Err("give a Linux device name of 1 to 15 bytes without spaces, / or :".into());
+    }
+    Ok(name.to_owned())
+}
+
 /// The carrier mark and device of the process (`--mark`, `--bind-dev`;
 /// GitHub #1005 ask 1): each socket of the carrier takes them
 /// (`pod_core::sockmark`). A name of the system resolver (getaddrinfo) does
