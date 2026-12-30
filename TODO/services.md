@@ -10322,11 +10322,14 @@ cargo test --lib router
 
 - Seen by the QA pass with the candidate `ebcd4424`: 7 of 7 with no pause on one host, 0 of 10 on another; 3 of 3
   worked after a pause of 10 s.
+- Seen in `live` 52689439148 (2026-12-30), in both tries, on `6797cba5`: the session that came right after another one of
+  the same device opened and carried no packet for 5 s, in the step of the uploads and in `warp run`. podnet exited 69.
+- Read in `pod-warp` v0.99.0: `Warp::connect` opens one session, marks a silent door as bad and gives up.
 
 ## Approach
 
 1. Find out who keeps the old session: the relay host, the edge or the device. Then try a second session before the
-   command fails.
+   command fails. The second session belongs in `pod-warp`, so it comes with a take of podcrates (T-137).
 
 ## Prove
 
