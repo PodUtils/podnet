@@ -45,3 +45,34 @@ fn a_wide_pair_file_gives_one_step() {
         assert_eq!(line.matches("chmod 600").count(), 1, "{line}");
     }
 }
+
+#[test]
+fn a_derp_proxy_failure_has_one_cause() {
+    let dir = tempfile::tempdir().unwrap();
+    let ticket = "derp:ajmgmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmztgmciaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag5tcmrxfyyc4mboge";
+    for servers in ["127.0.0.1", "127.0.0.1,127.0.0.2,127.0.0.3"] {
+        let out = command()
+            .env("PODNET_STATE_DIR", dir.path())
+            .env("NO_PROXY", "")
+            .env("no_proxy", "")
+            .env_remove("RUST_LOG")
+            .args([
+                "derp",
+                "connect",
+                ticket,
+                "--server",
+                servers,
+                "--proxy",
+                "http://127.0.0.1:1",
+            ])
+            .output()
+            .unwrap();
+        let line = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(69), "{line}");
+        assert_eq!(
+            line.matches("could not reach the proxy").count(),
+            1,
+            "{line}"
+        );
+    }
+}

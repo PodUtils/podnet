@@ -334,6 +334,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   the node and to its clients, for example three servers.
 * `podnet derp connect TICKET` copies stdin and stdout to the node. Give it the
   same `--server` list as the node (or none).
+  If no link opens, the client lists each cause once. Use `-v` for each attempt.
 * Each session runs the resumable layer (`pod-session`), with the end-to-end
   channel of `pod-e2e` above it (Noise XX with the key of each install, as
   `relay --seal`). The server sees the keys, the sizes and the times only.

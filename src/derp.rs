@@ -158,6 +158,9 @@ pub fn settings() -> Settings {
 /// The lines of the road go to the log: info at `-v`, warn always.
 pub fn log_events() -> Arc<dyn Events> {
     Arc::new(|event: Event| match event.level {
+        Level::Info if event.kind == pod_derp::client::MISSED => {
+            tracing::debug!(kind = event.kind, "{event}")
+        }
         Level::Info => tracing::info!(kind = event.kind, "{event}"),
         Level::Warn => tracing::warn!(kind = event.kind, "{event}"),
     })
@@ -518,7 +521,26 @@ where
     drop(dialer);
     let _ = tokio::time::timeout(LAST_BYTES, gone.recv()).await;
     match carried {
-        Err(failure) => Err(unavailable(anyhow::Error::new(failure))),
+        Err(failure) => {
+            // The client gives one list of server errors. Keep other errors intact.
+            if let Some(list) = failure.text().strip_prefix("no link to the node: ") {
+                let mut misses = servers::Misses::default();
+                for item in list.split("; ") {
+                    let Some(server) = item
+                        .split_once(": ")
+                        .and_then(|(name, _)| Server::parse(name).ok())
+                    else {
+                        return Err(unavailable(anyhow::Error::new(failure)));
+                    };
+                    misses.add(&server, item.to_string().into(), 0);
+                }
+                return Err(unavailable(anyhow!(
+                    "no link to the node: {}",
+                    misses.grouped().join("; ")
+                )));
+            }
+            Err(unavailable(anyhow::Error::new(failure)))
+        }
         Ok(Outcome::Layer(ended)) => match &ended.end {
             End::Closed(why) if !why.is_empty() => {
                 let ended = anyhow!("the node ended the session: {why}");
