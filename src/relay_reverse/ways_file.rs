@@ -240,7 +240,6 @@ impl NodeWays {
 const PART: super::pairfile::Words = super::pairfile::Words {
     missing: Fault::NoInput,
     make: "get the ways file",
-    private: "use chmod 600 on the ways file",
     again: "get a new ways file",
 };
 const LIMIT: usize = pod_core::files::MAX_FILE as usize;

@@ -61,8 +61,6 @@ pub(super) struct Words {
     pub(super) missing: Fault,
     /// The command that makes a file that is missing.
     pub(super) make: &'static str,
-    /// The step for a file that is not private.
-    pub(super) private: &'static str,
     /// The step for a private file with a bad content.
     pub(super) again: &'static str,
 }
@@ -70,7 +68,6 @@ pub(super) struct Words {
 const PAIR: Words = Words {
     missing: Fault::Unavailable,
     make: "podnet relay pair",
-    private: "the file holds tokens: chmod 600 it, or make a new pair",
     again: "remove it and make a new pair (podnet relay pair)",
 };
 
@@ -112,11 +109,8 @@ pub(super) fn private_text(path: &Path, words: &Words) -> Result<String> {
         }
         Ok(_) => {}
     }
-    // A file that is not private (its mode, its owner, its size) keeps the
-    // advice of the mode. A private file whose content is no pair says so,
-    // and says to remove it (T-772).
     pod_relay::cache::read_private(path)
-        .map_err(|why| fault(Fault::Config, anyhow::anyhow!("{why} ({})", words.private)))
+        .map_err(|why| fault(Fault::Config, anyhow::anyhow!("{why}")))
 }
 
 /// The URL of the relay that `text` names. The store keeps the relay with no

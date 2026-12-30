@@ -18,7 +18,6 @@ use crate::exit::{fault, Fault};
 const PART: Words = Words {
     missing: Fault::NoInput,
     make: "podnet relay pair --operator-file PATH writes it on the host of the node",
-    private: "the file holds a token: chmod 600 it",
     again: "get the file of relay pair --operator-file again",
 };
 
