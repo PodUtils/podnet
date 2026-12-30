@@ -64,15 +64,11 @@ const LIVE_LIMIT: Duration = Duration::from_secs(3);
 /// Ask the control socket `socket` for its status. The token is in
 /// `token_file`, else in `SOCKET.token`.
 async fn live(socket: &Path, token_file: Option<&Path>) -> Result<Value> {
-    let token = match token_file {
-        Some(file) => link_ctl::read_token(file)?,
-        None => link_ctl::read_token(&link_ctl::token_path(socket))?,
-    };
     let exchange = async {
-        link_ctl::Client::connect(socket)
-            .await?
-            .call(&token, "status", json!({}))
-            .await
+        let mut client = link_ctl::Client::connect(socket).await?;
+        let default_file = link_ctl::token_path(socket);
+        let token = link_ctl::read_token(token_file.unwrap_or(&default_file))?;
+        client.call(&token, "status", json!({})).await
     };
     match tokio::time::timeout(LIVE_LIMIT, exchange).await {
         Ok(doc) => doc,
@@ -315,10 +311,6 @@ pub(crate) async fn mesh(ask: MeshAsk<'_>) -> Result<()> {
         ));
     };
     let socket = Path::new(path);
-    let token = match token_file {
-        Some(file) => link_ctl::read_token(file)?,
-        None => link_ctl::read_token(&link_ctl::token_path(socket))?,
-    };
     let mut args = serde_json::Map::new();
     if let Some(n) = max_nodes {
         args.insert("max_nodes".into(), n.into());
@@ -327,10 +319,10 @@ pub(crate) async fn mesh(ask: MeshAsk<'_>) -> Result<()> {
         args.insert("max_edges".into(), n.into());
     }
     let exchange = async {
-        link_ctl::Client::connect(socket)
-            .await?
-            .call(&token, "mesh", Value::Object(args))
-            .await
+        let mut client = link_ctl::Client::connect(socket).await?;
+        let default_file = link_ctl::token_path(socket);
+        let token = link_ctl::read_token(token_file.unwrap_or(&default_file))?;
+        client.call(&token, "mesh", Value::Object(args)).await
     };
     let view = match tokio::time::timeout(LIVE_LIMIT, exchange).await {
         Ok(view) => view?,

@@ -198,7 +198,11 @@ fn named_token(token: &str, source: &str) -> Result<podnet::config::Credentials>
 }
 
 pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
-    let relay_connect = command_name(argv).as_deref() == Some("relay connect");
+    let command = command_name(argv);
+    if matches!(command.as_deref(), Some("link status" | "link mesh")) {
+        return Ok(());
+    }
+    let relay_connect = command.as_deref() == Some("relay connect");
     let variable = if relay_connect {
         podnet::relay_reverse::CONNECT_TOKEN_VARIABLE
     } else {

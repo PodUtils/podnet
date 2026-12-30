@@ -36,7 +36,12 @@ impl Client {
     pub async fn connect(path: &Path) -> anyhow::Result<Client> {
         let stream = UnixStream::connect(path)
             .await
-            .with_context(|| format!("the control socket {}", path.display()))
+            .with_context(|| {
+                format!(
+                    "cannot connect to the control socket {}; check the path and start the link",
+                    path.display()
+                )
+            })
             .map_err(|e| exit::fault(Fault::Unavailable, e))?;
         Ok(Client {
             stream,

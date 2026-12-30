@@ -448,3 +448,26 @@ fn status_falls_back_to_the_record_when_the_socket_is_gone() {
     assert!(doc["links"][0]["live"].is_null(), "{doc}");
     let _ = server.run(&["link", "close", "lk"]);
 }
+
+#[test]
+fn link_reports_the_missing_control_socket() {
+    let dir = test_host::private_dir().unwrap();
+    let path = dir.path().join("absent.ctl");
+    for (verb, prefix) in [("status", ""), ("mesh", "unix:")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args([
+                "link",
+                verb,
+                "--control",
+                &format!("{prefix}{}", path.display()),
+            ])
+            .output()
+            .unwrap();
+        let line = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(69), "{line}");
+        assert!(
+            line.contains(path.to_str().unwrap()) && !line.contains(".token"),
+            "{line}"
+        );
+    }
+}
