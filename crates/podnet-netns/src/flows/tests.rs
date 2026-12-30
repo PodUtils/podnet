@@ -368,3 +368,26 @@ async fn a_carrier_that_fails_gives_each_byte_first() {
         assert_eq!(reads.await.unwrap(), 40_000, "{case}");
     }
 }
+
+/// The halves have their count and the age of the oldest end, and a flow that is
+/// gone is not one.
+#[tokio::test]
+async fn the_halves_have_a_count_and_an_age() {
+    let flows = Flows::<u32>::new("the test");
+    assert_eq!(flows.halves(), None);
+    let (old, new, _whole) = (flows.open(1, 1), flows.open(2, 1), flows.open(3, 1));
+    old.entry.close_half();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    new.entry.close_half();
+    // A second end of the same flow is not a new time.
+    old.entry.close_half();
+    let (count, age) = flows.halves().unwrap();
+    assert_eq!(count, 2);
+    assert!(age >= Duration::from_millis(60), "{age:?}");
+    drop(old);
+    let (count, age) = flows.halves().unwrap();
+    assert!(
+        count == 1 && age < Duration::from_millis(60),
+        "{count} {age:?}"
+    );
+}

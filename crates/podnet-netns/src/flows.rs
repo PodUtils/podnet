@@ -88,6 +88,8 @@ pub struct Entry {
     heard: AtomicU64,
     /// A side of the flow ended.
     half: AtomicBool,
+    /// The time of that end, in ms since `epoch`.
+    half_at: AtomicU64,
     halves: Arc<AtomicUsize>,
     /// The far side has each byte of the client and the end.
     handed: AtomicBool,
@@ -154,8 +156,9 @@ impl Entry {
         if self.half_closed() {
             return;
         }
-        // Before the mark: who sees the mark sees this time too.
+        // Before the mark: who sees the mark sees these times too.
         self.hear();
+        self.half_at.store(self.now(), Ordering::Relaxed);
         if !self.half.swap(true, Ordering::AcqRel) {
             self.halves.fetch_add(1, Ordering::Relaxed);
         }
@@ -325,6 +328,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             heard: AtomicU64::new(now.load(Ordering::Relaxed)),
             last: now,
             half: AtomicBool::new(false),
+            half_at: AtomicU64::new(0),
             halves: self.halves.clone(),
             handed: AtomicBool::new(false),
             lost: AtomicBool::new(false),
@@ -377,6 +381,20 @@ impl<K: Eq + Hash + Clone> Flows<K> {
     /// True while a flow has a side that ended, or a FIN of its peer.
     pub fn has_halves(&self) -> bool {
         self.halves.load(Ordering::Relaxed) > 0
+    }
+
+    /// The flows with a side that ended, and the longest time since such an end.
+    pub fn halves(&self) -> Option<(usize, Duration)> {
+        if !self.has_halves() {
+            return None;
+        }
+        let map = self.map();
+        let ages = map.values().filter(|e| e.half_closed());
+        let ages = ages.map(|e| e.since(&e.half_at));
+        ages.fold(None, |all, age| {
+            let (count, oldest) = all.unwrap_or_default();
+            Some((count + 1, age.max(oldest)))
+        })
     }
 
     /// End each half-closed flow whose peer sent no packet for `limit`.

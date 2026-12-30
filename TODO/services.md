@@ -5074,7 +5074,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
 - `docs/router.md:261-262`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:509-510`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:511-512`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5082,7 +5082,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:509-510`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:511-512`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -6002,7 +6002,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:870-872`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:872-874`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
@@ -12208,7 +12208,7 @@ cargo test --test router_config
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12233,8 +12233,18 @@ their age in `--status`.
 ## Prove
 
 ```sh
-cargo test --lib router::guest
+cargo test --lib router::guest::half_tests
 ```
+
+## Done
+
+2026-12-30, in the commit that names T-1024.
+
+- `guest_wire_half_close` is a table with the TCP of Linux in the guest: a direct way and a proxy, a FIN and a reset, 0 bytes to 12 MiB, and a
+  guest that reads at once, late, only at the end, or goes on to send. The guest gets each byte and the end in each case. No case needed a
+  repair, so the cause of the report is not found. What stays: a version before `v0.4.0-beta.31`, a program that does not read, or a far end that did not close.
+- `route --status` gives the count of the half-closed flows of each guest and the seconds since the oldest end, as JSON and as text. So the next
+  report can name its flow. `the_status_names_half_closed_flows` and `the_halves_have_a_count_and_an_age` hold them.
 
 # T-1025: podnet route: change the settings of a connected guest
 

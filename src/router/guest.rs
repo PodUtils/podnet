@@ -39,6 +39,7 @@ use crate::vnet::stack::window_buffer;
 
 pub mod alive;
 pub mod guard;
+pub mod halves;
 pub mod hot;
 pub mod icmp;
 pub mod life;
@@ -62,6 +63,8 @@ mod alive_tests;
 mod fake_udp_tests;
 #[cfg(test)]
 mod guard_tests;
+#[cfg(test)]
+mod half_tests;
 #[cfg(test)]
 mod hot_tests;
 #[cfg(test)]
@@ -581,6 +584,8 @@ pub struct RouterGuest {
     /// The dial of TCP over the layers.
     pub dial: Arc<dyn Dial>,
     pub stats: Arc<GuestStats>,
+    /// The flows with one side that ended.
+    pub halves: halves::Halves,
     /// The limits of the flows, and the flows of each group of sources.
     pub shares: Arc<Shares>,
     /// The resolver of a name whose network resolves on this host (T-654):
@@ -660,6 +665,7 @@ impl RouterGuest {
             layers,
             dial,
             stats: Arc::new(GuestStats::default()),
+            halves: halves::Halves::default(),
             shares: Shares::new(Arc::new(share::BySource), limits),
             resolve: std::sync::OnceLock::new(),
             publish: published,
@@ -719,6 +725,7 @@ impl RouterGuest {
     /// The status document of the guest.
     pub fn status(&self) -> serde_json::Value {
         let limits = self.shares.limits();
+        let (half_closed, half_closed_oldest) = self.halves.get();
         let mut status = serde_json::json!({
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
@@ -739,6 +746,8 @@ impl RouterGuest {
                 "udp": limits.udp,
                 "tcp_share": limits.tcp_share,
                 "udp_share": limits.udp_share,
+                "half_closed": half_closed,
+                "half_closed_oldest": half_closed_oldest,
             },
             "counters": self.stats.json(),
         });

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1013 entries: 109 open, 7 partial, 13 blocked, 884 done.**
+**1013 entries: 108 open, 7 partial, 13 blocked, 885 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 3 | 1 | 1 | 126 | 131 |
-| P2 | 16 | 4 | 5 | 436 | 461 |
+| P2 | 15 | 4 | 5 | 437 | 461 |
 | P3 | 90 | 2 | 7 | 321 | 420 |
-| **All** | 109 | 7 | 13 | 884 | 1013 |
+| **All** | 108 | 7 | 13 | 885 | 1013 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1025,7 +1025,7 @@ M8 Overlays, M9 Later.
 | [T-1021](services.md) | P2 | M | M6 | defect | done | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
 | [T-1022](services.md) | P2 | M | M6 | defect | open | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
 | [T-1023](services.md) | P2 | S | M6 | feature | done | podnet route: a `dial_timeout` key for a guest and a network |
-| [T-1024](services.md) | P2 | M | M6 | defect | open | podnet route: a half-closed connection of a guest can wait for ever |
+| [T-1024](services.md) | P2 | M | M6 | defect | done | podnet route: a half-closed connection of a guest can wait for ever |
 | [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
 | [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |
 | [T-1027](services.md) | P3 | M | M6 | feature | open | podnet route: a check that the router still passes traffic (`--alive`) |

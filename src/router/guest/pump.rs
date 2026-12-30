@@ -104,13 +104,16 @@ impl Pump {
             ..config
         };
         let stack = crate::vnet::stack::without_events(NetStack::over_link(config));
+        let tcp = tcp::State::new(&guest.wire.to_string());
+        let publish = publish::State::new(&guest.wire.to_string());
+        guest.halves.watch(&tcp.flows, &publish.flows);
         Ok(Pump {
             link_in: stack.link_in(),
             link_out: stack.link_out(),
             stack,
-            tcp: tcp::State::new(&guest.wire.to_string()),
+            tcp,
             udp: udp::State::new(),
-            publish: publish::State::new(&guest.wire.to_string()),
+            publish,
             icmp: icmp::State::default(),
             guest,
             policy,

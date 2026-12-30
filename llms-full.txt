@@ -22966,7 +22966,9 @@ guests:
   line), gets code 3; the socket opens before the lookup, so such a way sends the name to no resolver. A name that
   the member cannot resolve gets no error: the flow keeps its place for 5 s. A `race` or a `failover` gives the name
   to the first way that carries UDP only: when that way fails, the flow fails, and no other way gets the name.
-* `--status` shows each guest with its counters. The metrics have `podnet_route_guest_*` rows with the label
+* `--status` shows each guest with its counters. `flows` of a guest has `half_closed`, the TCP flows where one end closed
+  its side and the other one did not, and `half_closed_oldest`, the seconds since the oldest of these ends (null: none).
+  A program that waits for ever for its peer shows there. The metrics have `podnet_route_guest_*` rows with the label
   `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `tcp_ended_for_new`,
   `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are

@@ -601,6 +601,9 @@ fn print_state(status: &serde_json::Value, json: bool) {
             guest["counters"]["udp_open"],
             guest["counters"]["udp_flows"]
         );
+        if let Some(line) = half_closed_line(&guest["flows"]) {
+            println!("{line}");
+        }
         print_status_layers(&guest["layers"]);
     }
     for network in status["networks"].as_array().into_iter().flatten() {
@@ -651,6 +654,16 @@ fn print_state(status: &serde_json::Value, json: bool) {
             );
         }
     }
+}
+
+/// The line of the half-closed flows of a guest, when it has some: a program
+/// that waits for an end shows here.
+fn half_closed_line(flows: &serde_json::Value) -> Option<String> {
+    let count = flows["half_closed"].as_u64().filter(|n| *n > 0)?;
+    let oldest = flows["half_closed_oldest"].as_u64().unwrap_or(0);
+    Some(format!(
+        "  half-closed flows {count}, the oldest for {oldest} s: one end closed, the other one did not"
+    ))
 }
 
 /// The layers of a door or a guest under its line.
@@ -711,5 +724,23 @@ mod secret_parts_tests {
         ] {
             assert_eq!(secret_parts(spec), want, "{spec}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// T-1024: the text of the status names the half-closed flows and their age.
+    #[test]
+    fn the_status_names_half_closed_flows() {
+        let line = |flows| super::half_closed_line(&flows);
+        let none = serde_json::json!({"half_closed": 0, "half_closed_oldest": null});
+        assert_eq!(line(none), None);
+        assert_eq!(line(serde_json::json!({})), None);
+        let some = line(serde_json::json!({"half_closed": 2, "half_closed_oldest": 660}));
+        let some = some.unwrap();
+        assert!(
+            some.contains("half-closed flows 2, the oldest for 660 s"),
+            "{some}"
+        );
     }
 }
