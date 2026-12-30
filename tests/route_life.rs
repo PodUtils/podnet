@@ -504,3 +504,43 @@ fn the_notify_socket_gets_ready_and_stopping() {
         .unwrap();
     assert!(!log.contains("secret-notify-path"), "{log}");
 }
+
+#[test]
+fn route_ready_update_warns_once() {
+    let dir = test_host::private_dir().unwrap();
+    let d = dir.path();
+    let ready = d.join("ready.json");
+    let err = d.join("err");
+    let file = d.join("r.yml");
+    let ctl = format!("unix:{}/ctl", d.display());
+    std::fs::write(&file, format!("networks:\n  home: direct\ncontrol: {ctl}\ndoors:\n  - listen: unix:{}/door\n    via: home\n",d.display())).unwrap();
+    let mut child = spawn(d, &file, &err, &[]);
+    wait_doc(&ready, 30);
+    let other = d.join("other");
+    std::fs::write(&other, "other").unwrap();
+    std::fs::rename(other, &ready).unwrap();
+    let out = route(d, &["--control", &ctl, "--add-network", "lab=direct"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    for _ in 0..200 {
+        if std::fs::read_to_string(&err)
+            .unwrap()
+            .contains("another file")
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(term(&mut child), Some(0));
+    assert_eq!(std::fs::read_to_string(ready).unwrap(), "other");
+    let log = std::fs::read_to_string(err).unwrap();
+    assert_eq!(log.matches("another file").count(), 1, "{log}");
+    assert!(
+        log.contains("warning")
+            && log.contains("ready.json")
+            && !log.contains("route start failed")
+            && !log.contains("exit="),
+        "{log}"
+    );
+}

@@ -611,7 +611,10 @@ fn updater(
                     last = steady(&status["networks"]);
                 }
                 Err(e) => {
-                    eprintln!("podnet: route  {e}");
+                    eprintln!(
+                        "podnet: route warning: cannot update {}: {}",
+                        e.resource, e.detail
+                    );
                     if file.lost() {
                         return;
                     }

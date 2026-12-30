@@ -95,7 +95,7 @@ The rules of the path:
   and then replaces FILE with one rename: a reader sees a whole document. A file that cannot be written fails the
   start with 69.
 * After the first write, the router replaces only the file that it wrote last. When another file came to FILE, that
-  file stays and the router writes no more. When FILE went, the next write makes it again.
+  file stays. The router gives a warning and stops updates to FILE. When FILE went, the next write makes it again.
 * Limit: the router checks FILE, then renames its new file over it; at the stop it checks that FILE is its own, then
   removes it. These are two steps each. A file that another process of the same user puts at FILE between the check
   and the rename is replaced. A file that it puts there between the check of the owner and the removal at the stop
