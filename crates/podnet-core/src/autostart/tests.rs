@@ -53,8 +53,14 @@ fn the_token_of_a_relay_connect_has_its_own_variable() {
     let connect = crate::instances::CONNECT_TOKEN_VARIABLE;
     for (line, key) in [
         ("relay connect NAME --token T", connect),
-        ("relay --relay https://r.test connect NAME --token T", connect),
-        ("relay --relay=https://r.test connect node --token=T", connect),
+        (
+            "relay --relay https://r.test connect NAME --token T",
+            connect,
+        ),
+        (
+            "relay --relay=https://r.test connect node --token=T",
+            connect,
+        ),
         ("relay node connect --token T", "TUNNEL_TOKEN"),
         ("tunnel --token T --url http://127.0.0.1:80", "TUNNEL_TOKEN"),
     ] {

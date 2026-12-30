@@ -84,11 +84,20 @@ impl Seal {
     }
 }
 
+/// Whether the operator left with no end of the channel. `ssh` ends its
+/// `ProxyCommand` with a signal at each logout, so this is no fault.
+fn left(event: &Event) -> bool {
+    event.kind == ends::EVENT_ENDED
+        && event
+            .to_string()
+            .ends_with(&pod_e2e::Error::Cut.to_string())
+}
+
 /// The lines of the channel on a node go to the log.
 fn log(event: Event) {
     match event.level {
-        Level::Info => tracing::info!(kind = event.kind, "{event}"),
-        Level::Warn => tracing::warn!(kind = event.kind, "{event}"),
+        Level::Warn if !left(&event) => tracing::warn!(kind = event.kind, "{event}"),
+        _ => tracing::info!(kind = event.kind, "{event}"),
     }
 }
 
@@ -266,6 +275,19 @@ pub fn e2e_fault(error: pod_e2e::Error) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A logout of `ssh` is no warning, and each other end of a session is one.
+    #[test]
+    fn only_an_operator_that_left_is_no_warning() {
+        let ended =
+            |why: String| Event::warn(ends::EVENT_ENDED, format!("the session of K ended: {why}"));
+        assert!(left(&ended(pod_e2e::Error::Cut.to_string())));
+        assert!(!left(&ended("the node lets the key in no more".into())));
+        assert!(!left(&Event::warn(
+            ends::EVENT_IN,
+            pod_e2e::Error::Cut.to_string()
+        )));
+    }
     use pod_e2e::{Error, Refusal};
 
     /// T-967: a refusal for the limit of the node is not one for the key.
