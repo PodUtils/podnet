@@ -102,3 +102,36 @@ fn an_optional_network_names_the_cause_once() {
         "{line}"
     );
 }
+
+#[test]
+fn add_door_lists_the_door_keys() {
+    let out = command().args(["route", "--help"]).output().unwrap();
+    let help = String::from_utf8_lossy(&out.stdout);
+    let door = help
+        .split_once("--add-door <DOOR>")
+        .unwrap()
+        .1
+        .split("\n      --")
+        .next()
+        .unwrap();
+    for key in [
+        "listen",
+        "via",
+        "user_rules",
+        "rules",
+        "allow_shadowed_rules",
+        "dns",
+        "dns_upstream",
+        "dial_timeout",
+        "rate",
+        "quota",
+        "period",
+        "on_exhaust",
+    ] {
+        assert!(
+            door.split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| word == key),
+            "{key}: {door}"
+        );
+    }
+}

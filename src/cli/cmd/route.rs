@@ -62,8 +62,8 @@ pub(crate) struct RouteArgs {
     pub(crate) interval: Option<u64>,
     /// With --control: add a door while the router runs. DOOR holds its keys as
     /// YAML (listen, via, user_rules, rules, allow_shadowed_rules, dns,
-    /// dns_upstream) or as a JSON object. The door listens at once. Exit 64
-    /// when the router refuses it
+    /// dns_upstream, dial_timeout, rate, quota, period, on_exhaust) or as a
+    /// JSON object. The door listens at once. Exit 64 when the router refuses it
     #[arg(long, value_name = "DOOR", requires = "control")]
     pub(crate) add_door: Option<String>,
     /// With --control: stop the door that listens on LISTEN (as the file
