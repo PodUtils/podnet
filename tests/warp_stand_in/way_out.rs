@@ -135,6 +135,15 @@ fn warp_stand_in_nc_exits_69_when_warp_up_refuses() {
             "{args:?}: {}",
             text(&out.stderr)
         );
+        if args == ["nc", "203.0.113.9", "81"] {
+            let line = text(&out.stderr);
+            assert_eq!(line.lines().count(), 1, "{line}");
+            assert_eq!(line.matches("203.0.113.9:81").count(), 1, "{line}");
+            assert!(
+                line.contains("host unreachable (code 4)") && line.contains("Check"),
+                "{line}"
+            );
+        }
     }
 }
 

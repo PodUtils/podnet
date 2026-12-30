@@ -38,8 +38,19 @@ pub async fn via_running(at: &super::find::At, host: &str, port: u16) -> Result<
     let proxy = podnet_netns::Proxy::parse(&format!("socks5://unix:{}", socket.display()))?;
     let upstream = podnet_netns::upstream::connect_upstream_async(&[proxy], &target(host, port))
         .await
-        .with_context(|| format!("{host}:{port} through podnet warp up"))
-        .fault(Fault::Unavailable)?;
+        .map_err(|err| {
+            if let Some(refused) = err.downcast_ref::<podnet_netns::upstream::UpstreamRefused>() {
+                crate::exit::fault_whole(
+                    Fault::Unavailable,
+                    anyhow::anyhow!("{refused}. Check the destination and the proxy rules."),
+                )
+            } else {
+                crate::exit::fault(
+                    Fault::Unavailable,
+                    err.context(format!("{host}:{port} through podnet warp up")),
+                )
+            }
+        })?;
     Ok(Some(Box::new(upstream)))
 }
 

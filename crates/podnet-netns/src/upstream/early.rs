@@ -57,9 +57,21 @@ pub struct UpstreamRefused {
 
 impl std::fmt::Display for UpstreamRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // RFC 1928, section 6.
+        let reason = match self.code {
+            1 => "general SOCKS server failure",
+            2 => "connection not allowed by ruleset",
+            3 => "network unreachable",
+            4 => "host unreachable",
+            5 => "connection refused",
+            6 => "TTL expired",
+            7 => "command not supported",
+            8 => "address type not supported",
+            _ => "unknown reply",
+        };
         write!(
             f,
-            "SOCKS5 connect to {} failed: code {}",
+            "SOCKS5 connect to {} failed: {reason} (code {})",
             self.target, self.code
         )
     }

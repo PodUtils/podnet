@@ -112,7 +112,7 @@ async fn an_optimistic_hop_reports_the_code_of_a_refusal() {
     assert_eq!(err.kind(), io::ErrorKind::ConnectionRefused);
     assert_eq!(
         err.to_string(),
-        "SOCKS5 connect to example.test:443 failed: code 5"
+        "SOCKS5 connect to example.test:443 failed: connection refused (code 5)"
     );
     assert_eq!(code.load(Ordering::SeqCst), 5);
 }
@@ -154,4 +154,28 @@ async fn a_pipelined_hop_gives_the_typed_refusal() {
     let refused = err.downcast_ref::<UpstreamRefused>().expect("typed");
     assert_eq!(refused.code, 2);
     assert_eq!(refused.target, "1.2.3.4:80");
+}
+
+#[test]
+fn socks5_refusal_names_the_reason_and_code() {
+    for (code, reason) in [
+        (1, "general SOCKS server failure"),
+        (2, "connection not allowed by ruleset"),
+        (3, "network unreachable"),
+        (4, "host unreachable"),
+        (5, "connection refused"),
+        (6, "TTL expired"),
+        (7, "command not supported"),
+        (8, "address type not supported"),
+        (99, "unknown reply"),
+    ] {
+        let err = UpstreamRefused {
+            target: "example.test:443".into(),
+            code,
+        };
+        assert_eq!(
+            err.to_string(),
+            format!("SOCKS5 connect to example.test:443 failed: {reason} (code {code})")
+        );
+    }
 }

@@ -666,7 +666,7 @@ pub(crate) enum WarpCommand {
     /// A byte pipe from stdin and stdout to HOST:PORT through WARP, for
     /// `ssh -o ProxyCommand='podnet warp nc %h %p'` and git over SSH.
     /// It uses the running podnet warp up, else a WARP session of its
-    /// own.
+    /// own. A SOCKS5 CONNECT refusal gives the reason and the code.
     Nc {
         host: String,
         port: u16,

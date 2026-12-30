@@ -460,7 +460,8 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
 * `podnet warp nc HOST PORT`: a byte pipe from stdin and stdout to HOST:PORT
   through the running `podnet warp up` (else a WARP session of its own), for
   `ssh -o ProxyCommand='podnet warp nc %h %p'` and git over SSH where port 22
-  is closed. `--via-relay` goes through the WebSocket relay to HOST:PORT
+  is closed. If the SOCKS5 server refuses CONNECT, the line gives the reason and the RFC 1928 code.
+  `--via-relay` goes through the WebSocket relay to HOST:PORT
   with no WARP. `podnet warp ssh-config [--host PATTERN]` prints the SSH
   config block and a `GIT_SSH_COMMAND`. SSH checks the host key as on a
   direct connection. At the end of stdin, podnet sends no FIN: the pipe ends

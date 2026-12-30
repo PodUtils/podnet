@@ -81,7 +81,7 @@ llms-full.txt has the manual and the documents in one file.
 - `podnet warp env`: Print the proxy variables of the running podnet warp up, for `eval "$(podnet warp env)"`. Exit 69 with no output when warp up has no TCP listener (no proxy variables)
 - `podnet warp exec`: Run a program under the pod of the running podnet warp up: TCP, DNS and UDP go through WARP, also for static binaries. With --detach or --name, the pod is an instance (podnet ps, logs, stop): it lives until each process of the pod ends, also a daemon that the program started
 - `podnet warp shell`: Run $SHELL under the pod of the running podnet warp up. When it does not run, the shell starts as it is (with the proxy variables when the env file is there)
-- `podnet warp nc`: A byte pipe from stdin and stdout to HOST:PORT through WARP, for `ssh -o ProxyCommand='podnet warp nc %h %p'` and git over SSH. It uses the running podnet warp up, else a WARP session of its own
+- `podnet warp nc`: A byte pipe from stdin and stdout to HOST:PORT through WARP, for `ssh -o ProxyCommand='podnet warp nc %h %p'` and git over SSH. It uses the running podnet warp up, else a WARP session of its own. A SOCKS5 CONNECT refusal gives the reason and the code
 - `podnet warp ssh-config`: Print an SSH config block and GIT_SSH_COMMAND that use podnet warp nc. With --write, --remove or --check: own the block in the SSH config file, between two marker lines
 - `podnet warp tun`: Make a TUN interface whose packets go through WARP. Needs CAP_NET_ADMIN and /dev/net/tun. Routes are not changed
 - `podnet warp h3`: Serve the HTTP/3 shape: a QUIC listener with the `h3` ALPN, a control stream with SETTINGS that stays open, and a GET of the body. It uses no WARP identity and no WARP session
