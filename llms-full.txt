@@ -23016,8 +23016,8 @@ it. The checks, in this order:
 The default of `block_host` changes guest access. A new TCP or UDP flow to an interface address
 of the router host now gets the same refusal as a flow to a fixed block. The rule is `host:address`.
 The check covers IP literals and addresses that the router resolves for the target name. An entry
-of `allow_domains` opens the host address for its name and port. The fixed blocks and guest nets
-still apply. A proxy that resolves the name at its far end supplies no address to check.
+of `allow_domains` with one full name opens the host address for its name and port. An entry for all names
+under a domain does not. The fixed blocks and guest nets still apply. A proxy that resolves the name at its far end supplies no address to check.
 The router answers ICMP echo at its guest gateway only. Guest DNS, host gateway sockets, published
 ports and doors keep their usual rules.
 

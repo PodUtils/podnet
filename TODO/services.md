@@ -12373,7 +12373,7 @@ cargo test -p podnet-netns -j 2 --lib door:: -- --test-threads=1
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12418,7 +12418,7 @@ host".
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 

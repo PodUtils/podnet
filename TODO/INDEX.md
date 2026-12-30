@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1013 entries: 106 open, 7 partial, 13 blocked, 887 done.**
+**1013 entries: 104 open, 7 partial, 13 blocked, 889 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 3 | 1 | 1 | 126 | 131 |
-| P2 | 15 | 4 | 5 | 437 | 461 |
-| P3 | 88 | 2 | 7 | 323 | 420 |
-| **All** | 106 | 7 | 13 | 887 | 1013 |
+| P2 | 14 | 4 | 5 | 438 | 461 |
+| P3 | 87 | 2 | 7 | 324 | 420 |
+| **All** | 104 | 7 | 13 | 889 | 1013 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1029,8 +1029,8 @@ M8 Overlays, M9 Later.
 | [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
 | [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |
 | [T-1027](services.md) | P3 | M | M6 | feature | done | podnet route: a check that the router still passes traffic (`--alive`) |
-| [T-1028](services.md) | P2 | M | M6 | feature | open | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
-| [T-1029](services.md) | P3 | S | M6 | feature | open | podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN |
+| [T-1028](services.md) | P2 | M | M6 | feature | done | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
+| [T-1029](services.md) | P3 | S | M6 | feature | done | podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN |
 | [T-1030](services.md) | P3 | L | M5 | feature | open | relay: one command that copies files and folders between two hosts, with several streams and a resume |
 | [T-1031](services.md) | P3 | M | M5 | measurement | open | relay: one stream with `--resume` reaches 15 MB/s |
 | [T-1032](services.md) | P3 | M | M5 | feature | open | relay: an asset below 8 MB with the four relay commands |
