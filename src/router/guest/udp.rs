@@ -619,7 +619,7 @@ async fn open(
         policy: policy.clone(),
         resolve: guest.resolver(),
     };
-    let route = policy.absent.route(&guest.layers, &target, true, &way.dial);
+    let route = policy.absent.route(&guest.layers, &target, &way.dial);
     let work = guard.clone().scope(way.dial.datagrams_to(&target));
     let (socket, addrs) = bounded(&target, limit, work)
         .await

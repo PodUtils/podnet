@@ -92,7 +92,11 @@ impl Routes {
     }
 
     pub(in crate::router) fn remove(&self, way: &Way) {
-        let path = self.paths.lock().unwrap_or_else(|e| e.into_inner()).remove(&key(&way.dial));
+        let path = self
+            .paths
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key(&way.dial));
         if let Some(path) = path {
             for generation in &path.versions {
                 generation.fetch_add(1, Ordering::AcqRel);
@@ -106,16 +110,12 @@ pub(super) struct Route {
     version: u64,
     layers: Arc<Layers>,
     target: Target,
-    udp: bool,
     way: Arc<dyn Dial>,
 }
 
 impl Route {
     fn current(&self) -> bool {
-        self.layers
-            .pick(&self.target, self.udp)
-            .way
-            .is_some_and(|w| Arc::ptr_eq(&w.dial, &self.way))
+        self.layers.same_name_way(&self.target, &self.way)
     }
 }
 
@@ -137,7 +137,6 @@ impl Absent {
         &self,
         layers: &Arc<Layers>,
         target: &Target,
-        udp: bool,
         way: &Arc<dyn Dial>,
     ) -> Option<Route> {
         if !matches!(target, Target::Name { .. }) {
@@ -160,7 +159,6 @@ impl Absent {
             version,
             layers: layers.clone(),
             target: target.clone(),
-            udp,
             way: way.clone(),
         })
     }
@@ -275,7 +273,6 @@ guests:
         let route = p.absent.route(
             layers,
             &target,
-            false,
             &layers.pick(&target, false).way.unwrap().dial,
         );
         p.absent.failed(
@@ -362,7 +359,6 @@ guests:
         let old = p.absent.route(
             layers,
             &target,
-            true,
             &layers.pick(&target, true).way.unwrap().dial,
         );
         fail(&r, "n.test");
@@ -378,6 +374,19 @@ guests:
             ),
         );
         assert!(!p.absent.has("n.test"));
+    }
+
+    #[test]
+    fn a_port_on_another_network_keeps_the_name_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let rules = dir.path().join("guest.rules");
+        std::fs::write(&rules, "tcp:n.test:443=b\n").unwrap();
+        let config = parse(&format!("networks:\n  a: direct\n  b: direct\nguests:\n  - wire: unix:/one\n    net: 10.1.0.0/24\n    via: a\n    dns: fake\n    rules: {}",rules.display())).unwrap();
+        let r = Router::plan(&config).unwrap();
+        fail(&r, "other.test");
+        assert!(r.live.guests.policy(0).absent.has("other.test"));
+        fail(&r, "n.test");
+        assert!(!r.live.guests.policy(0).absent.has("n.test"));
     }
 
     #[test]

@@ -323,6 +323,17 @@ impl Matcher for PodRule {
         }
     }
 
+    fn matches_some_port(&self, target: &Target) -> bool {
+        let Target::Name { host, .. } = target else {
+            return self.matches(target);
+        };
+        match &self.rule {
+            RuleMatch::Port(_, _) => true,
+            RuleMatch::Tcp(_, port) => self.rule.matches(host, None, Some(*port)),
+            _ => self.matches(target),
+        }
+    }
+
     /// A datagram flow has no port for the rules (T-328).
     fn matches_datagram(&self, target: &Target) -> bool {
         match target {

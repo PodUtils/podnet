@@ -24,6 +24,11 @@ pub trait Matcher: Send + Sync {
     /// `names_inside`).
     fn matches(&self, target: &Target) -> bool;
 
+    /// True when a TCP port of this target can match the rule.
+    fn matches_some_port(&self, target: &Target) -> bool {
+        self.matches(target)
+    }
+
     /// True when the rule matches `target` for a datagram flow. A rule of
     /// a port matches a TCP connection only (T-328): the default is
     /// [`Matcher::matches`], which a rule of a port overrides.
@@ -113,6 +118,27 @@ impl Rules {
     /// them (T-328).
     pub fn choose_datagram(&self, target: &Target) -> Choice<'_> {
         self.choose_with(|m| m.matches_datagram(target))
+    }
+
+    /// Can one DNS result serve every port of this name? None continues at
+    /// the next layer. A datagram name rule also matches every TCP port.
+    pub fn same_name_way(&self, target: &Target, dial: &Arc<dyn Dial>) -> Option<bool> {
+        for rule in &self.rules {
+            let all = rule.matcher.matches_datagram(target);
+            if all || rule.matcher.matches_some_port(target) {
+                if !rule
+                    .way
+                    .as_ref()
+                    .is_some_and(|w| Arc::ptr_eq(&w.dial, dial))
+                {
+                    return Some(false);
+                }
+                if all {
+                    return Some(true);
+                }
+            }
+        }
+        None
     }
 
     fn choose_with(&self, matches: impl Fn(&dyn Matcher) -> bool) -> Choice<'_> {

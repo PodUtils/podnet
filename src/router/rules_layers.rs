@@ -227,6 +227,20 @@ impl Layers {
         }
     }
 
+    pub(super) fn same_name_way(&self, target: &Target, dial: &Arc<dyn Dial>) -> bool {
+        let user = self.user.as_ref().map(UserRules::rules);
+        let rules = self.rules.as_ref().map(|r| r.rules());
+        let decision = [
+            user.as_deref(),
+            rules.as_deref(),
+            self.tailscale.as_ref().map(|t| &t.rules),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(|r| r.same_name_way(target, dial));
+        decision.unwrap_or_else(|| Arc::ptr_eq(&self.default.dial, dial))
+    }
+
     pub(super) fn way_for(&self, target: &Target, datagram: bool) -> Result<Way, Failure> {
         let pick = self.pick(target, datagram);
         let rule = pick.rule.unwrap_or_default();
