@@ -362,7 +362,7 @@ pub(super) async fn up(
     let stack = crate::vnet::stack::without_events(NetStack::over_link(stack_config));
     let state: Shared = Arc::new(Mutex::new(tunnel));
     let dead = Arc::new(AtomicBool::new(false));
-    let tasks = tasks(&stack, &sock, &state, &dead);
+    let tasks = tasks(&stack, &sock, &state, &dead, config.mtu);
     let dialer = Arc::new(WgDialer {
         label: label.clone(),
         stack,
@@ -403,11 +403,13 @@ fn tasks(
     sock: &Arc<Sock>,
     state: &Shared,
     dead: &Arc<AtomicBool>,
+    mtu: usize,
 ) -> Vec<tokio::task::JoinHandle<()>> {
     let (link_in, link_out) = (stack.link_in(), stack.link_out());
     let (rx_sock, rx_state) = (sock.clone(), state.clone());
     let incoming = tokio::spawn(async move {
-        let mut buf = vec![0u8; 2048];
+        // The data header and tag take 32 bytes. The payload has 16-byte alignment.
+        let mut buf = vec![0u8; mtu.next_multiple_of(16) + 32];
         loop {
             let Ok(n) = rx_sock.recv(&mut buf).await else {
                 return;

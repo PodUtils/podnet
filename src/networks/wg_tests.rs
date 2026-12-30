@@ -93,12 +93,16 @@ async fn peer(
 }
 
 /// The service behind the peer: one answer for each connection.
-async fn serve(mut listener: TcpListener) {
+async fn serve(mut listener: TcpListener, large: bool) {
     while let Ok(mut stream) = listener.accept().await {
         tokio::spawn(async move {
             let mut head = [0u8; 512];
             let _ = stream.read(&mut head).await;
-            let body = "behind the peer";
+            let body = if large {
+                "x".repeat(8000)
+            } else {
+                "behind the peer".to_owned()
+            };
             let answer = format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -177,14 +181,14 @@ async fn start_psk(
             ..Subnet::default()
         },
         local_v4: "10.9.0.1".parse().unwrap(),
-        mtu: 1420,
+        mtu: 9000,
         ..StackConfig::default()
     });
     let listener = stack
         .listen(SERVICE.parse::<SocketAddr>().unwrap())
         .await
         .unwrap();
-    tokio::spawn(serve(listener));
+    tokio::spawn(serve(listener, interface.contains("MTU = 9000")));
     let dns = stack
         .listen("10.9.0.1:53".parse::<SocketAddr>().unwrap())
         .await
@@ -463,4 +467,14 @@ async fn wg_network_refuses_a_preshared_key_that_differs() {
         assert!(text.contains("PresharedKey"), "{text}");
         assert!(started.elapsed() < Duration::from_secs(5), "{text}");
     }
+}
+
+#[tokio::test]
+async fn wg_network_receives_a_large_packet() {
+    crate::test_host::need_loopback!();
+    let dir = tempfile::tempdir().unwrap();
+    let (file, _) = start_at(dir.path(), None, "MTU = 9000").await;
+    let network = parse(&format!("wg:{}", file.display())).unwrap();
+    let text = get(&network, &Ctx::default()).await;
+    assert!(text.ends_with(&"x".repeat(8000)));
 }
