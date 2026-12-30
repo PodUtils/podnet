@@ -3310,7 +3310,7 @@ podnet route
         identity, make before break.
     --interval SECONDS
         With --control: the seconds between two probes (1 to 86400). The router
-        needs a health section.
+        needs a health section or the auto probe of a group.
     --add-door DOOR
         With --control: add a door while the router runs. DOOR holds its keys
         as YAML (listen, via, user_rules, rules, allow_shadowed_rules, dns,
@@ -3349,10 +3349,10 @@ podnet route
     --check-bind
         The checks of --check, then a trial of each endpoint with no start:
         bind each published listener, each TCP door and each DNS door together,
-        read each unix path with no connect, and release each one. Each doubt
-        is busy: a unix path is free only when no file is there. Exit 0 when
-        each is free now, 69 with each busy endpoint. It starts no network and
-        writes no file.
+        read each unix path with no connect, and release each one. A missing
+        path or a stale socket is free. Each doubt is busy. Exit 0 when each is
+        free now, 69 with each busy endpoint. It starts no network and writes
+        no file.
     --ready-file FILE
         Write the ready document to FILE when the router is ready (mode 0600,
         one rename): its pid and its start, the digest of the program, each

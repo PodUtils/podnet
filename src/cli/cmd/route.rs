@@ -65,7 +65,7 @@ pub(crate) struct RouteArgs {
     #[arg(long, value_name = "MEMBER", requires = "control", conflicts_with_all = ["select", "rotate", "interval"])]
     pub(crate) reconnect: Option<String>,
     /// With --control: the seconds between two probes (1 to 86400). The
-    /// router needs a health section
+    /// router needs a health section or the auto probe of a group
     #[arg(long, value_name = "SECONDS", requires = "control", conflicts_with_all = ["select", "rotate", "reconnect"])]
     pub(crate) interval: Option<u64>,
     /// With --control: add a door while the router runs. DOOR holds its keys as
@@ -115,7 +115,7 @@ pub(crate) struct RouteArgs {
     /// The checks of --check, then a trial of each endpoint with no start:
     /// bind each published listener, each TCP door and each DNS door
     /// together, read each unix path with no connect, and release each one.
-    /// Each doubt is busy: a unix path is free only when no file is there.
+    /// A missing path or a stale socket is free. Each doubt is busy.
     /// Exit 0 when each is free now, 69 with each busy endpoint. It starts
     /// no network and writes no file
     #[arg(long, conflicts_with_all = ["status", "control", "to", "export"])]

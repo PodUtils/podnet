@@ -266,7 +266,7 @@ impl ControlState {
         *self.links.lock().await = links;
     }
 
-    /// The seconds between two probes now; `None` with no health section.
+    /// The seconds between two probes now; `None` with no probe.
     pub fn interval(&self) -> Option<Duration> {
         match self.interval.load(Ordering::Relaxed) {
             0 => None,
@@ -349,7 +349,10 @@ impl ControlState {
     /// Set the seconds between two probes.
     fn set_interval(&self, seconds: u64) -> Result<(), Answer> {
         if self.interval().is_none() {
-            return Err(Answer::new(409, "the file has no health section".into()));
+            return Err(Answer::new(
+                409,
+                "give a health section or use the auto probe of a group".into(),
+            ));
         }
         if seconds == 0 || seconds > 86_400 {
             return Err(Answer::new(400, "seconds: give 1 to 86400".into()));

@@ -561,3 +561,19 @@ fn route_yaml_errors_name_the_location() {
         );
     }
 }
+
+#[test]
+fn route_help_describes_probes_and_stale_sockets() {
+    let dir = test_host::private_dir().unwrap();
+    let out = podnet(&["route", "--help"], dir.path());
+    let help = String::from_utf8_lossy(&out.stdout);
+    for word in ["auto probe", "stale socket"] {
+        assert!(
+            help.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(word),
+            "{word}"
+        );
+    }
+}

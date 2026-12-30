@@ -386,6 +386,10 @@ async fn route_control_select_and_interval() {
         .await
         .unwrap_err();
     assert_eq!(err.code, 409);
+    assert!(
+        err.text.contains("auto probe") && err.text.contains("health"),
+        "{err}"
+    );
 }
 
 /// A router over the WARP network of the stand-in edge and `direct`: the
