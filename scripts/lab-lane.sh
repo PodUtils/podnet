@@ -1664,22 +1664,28 @@ for profile in "$@"; do
     fi
     for c in $cases; do
         log="$work/$profile.$c.txt"
-        : >"$work/proxy.txt"
-        if test -z "$lab"; then
-            LANE_DIRECT_NAME=$host_name LANE_PROFILE=$profile /bin/sh "$self" --case "$c" "$podnet" "$work/$profile-$c" >"$log" 2>&1
-        else
-            # shellcheck disable=SC2086
-            PODNET_NETNS_TEST_MEM=$mem_hook LANE_PROFILE=$profile "$podlab" run $lab -- /bin/sh "$self" --case "$c" "$podnet" "$work/$profile-$c" >"$log" 2>&1
-        fi
-        code=$?
         # A quick tunnel has a control outside the lab: the client of
-        # Cloudflare. Only when neither name answers, the row is n.a.
-        if test "$c" = way-tunnel && test $code -eq 1; then
+        # Cloudflare. Only when neither name answers, the row is n.a. When that
+        # client works, podnet gets one more tunnel in the same minutes: some names
+        # of the service get no record, for each client. A second failure stays.
+        for try in 1 2; do
+            : >"$work/proxy.txt"
+            if test -z "$lab"; then
+                LANE_DIRECT_NAME=$host_name LANE_PROFILE=$profile /bin/sh "$self" --case "$c" "$podnet" "$work/$profile-$c-$try" >"$log" 2>&1
+            else
+                # shellcheck disable=SC2086
+                PODNET_NETNS_TEST_MEM=$mem_hook LANE_PROFILE=$profile "$podlab" run $lab -- /bin/sh "$self" --case "$c" "$podnet" "$work/$profile-$c-$try" >"$log" 2>&1
+            fi
+            code=$?
+            { test "$c" = way-tunnel && test $code -eq 1; } || break
             sh "${self%/*}/quick-tunnel-control.sh" "$log" >"$work/control.txt" 2>&1
             control=$?
             cat "$work/control.txt" >>"$log"
             test $control -ne 3 || code=77
-        fi
+            { test $control -eq 1 && test $try -eq 1; } || break
+            cp "$log" "$log.first"
+            printf '%-22s %-17s once more: %s\n' "$profile" "$c" "$(tail -n 1 "$work/control.txt")"
+        done
         case $code in
         0) result=pass ;;
         77) result="n.a.: $(tail -n 1 "$log")" ;;
