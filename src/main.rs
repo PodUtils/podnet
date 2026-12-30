@@ -28,7 +28,7 @@ macro_rules! eprintln {
 mod cli;
 
 use anyhow::Context;
-use clap::FromArgMatches as _;
+use clap::{FromArgMatches as _, Parser as _};
 use tracing_subscriber::EnvFilter;
 
 use cli::argv::{
@@ -67,6 +67,13 @@ fn main() {
     if let Err(err) = podnet::policy::install_from_env() {
         eprintln!("podnet: {err}");
         std::process::exit(podnet::exit::CONFIG);
+    }
+    if let Some(result) = cli::cmd::route::supervisor(&args) {
+        if let Err(err) = result {
+            eprintln!("podnet: {}", podnet::exit::text(&err));
+            std::process::exit(podnet::exit::code_of(&err));
+        }
+        return;
     }
     // GitHub #725: each dial of a pod (netns, seccomp, `--serve`) asks the
     // same policy before the rules of `-r`.
@@ -133,9 +140,22 @@ fn main() {
         pod_names();
         std::process::exit(podnet_netns::main_with_args(&argv[2..]));
     }
-    let parsed = top_command()
-        .try_get_matches_from(&args)
-        .and_then(|matches| Cli::from_arg_matches(&matches));
+    // The supervisor deadline includes the launch. Use the same parser
+    // without building the help examples for every command.
+    let supervisor =
+        argv.iter().any(|arg| arg == "route") && argv.iter().any(|arg| arg == "--alive");
+    let quick = supervisor
+        .then(|| Cli::try_parse_from(&args).ok())
+        .flatten()
+        .filter(|cli| matches!(&cli.command, Command::Route(r) if r.alive));
+    let parsed = quick.map_or_else(
+        || {
+            top_command()
+                .try_get_matches_from(&args)
+                .and_then(|matches| Cli::from_arg_matches(&matches))
+        },
+        Ok,
+    );
     // Issue 612: expose stands for another command. main runs that command
     // with its own argument line: --detach and --name after `--` work.
     let (argv, parsed) = match parsed {
@@ -173,7 +193,12 @@ fn main() {
             std::process::exit(code);
         }
     };
-    let command = command_name(&argv);
+    let supervisor = matches!(&cli.command, Command::Route(r) if r.alive);
+    let command = if supervisor {
+        Some("route".to_string())
+    } else {
+        command_name(&argv)
+    };
     LOG_JSON.store(
         cli.log_format == "json",
         std::sync::atomic::Ordering::Relaxed,
@@ -376,8 +401,15 @@ fn main() {
     ) {
         tracing::info!("{line}");
     }
-    let serving = cli::start::serving(&argv);
-    let result = tokio::runtime::Builder::new_multi_thread()
+    let (serving, mut builder) = if supervisor {
+        (None, tokio::runtime::Builder::new_current_thread())
+    } else {
+        (
+            cli::start::serving(&argv),
+            tokio::runtime::Builder::new_multi_thread(),
+        )
+    };
+    let result = builder
         .enable_all()
         .build()
         .context("starting the async runtime")

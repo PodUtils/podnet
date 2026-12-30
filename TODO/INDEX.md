@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1013 entries: 107 open, 7 partial, 13 blocked, 886 done.**
+**1013 entries: 106 open, 7 partial, 13 blocked, 887 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 3 | 1 | 1 | 126 | 131 |
 | P2 | 15 | 4 | 5 | 437 | 461 |
-| P3 | 89 | 2 | 7 | 322 | 420 |
-| **All** | 107 | 7 | 13 | 886 | 1013 |
+| P3 | 88 | 2 | 7 | 323 | 420 |
+| **All** | 106 | 7 | 13 | 887 | 1013 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1028,7 +1028,7 @@ M8 Overlays, M9 Later.
 | [T-1024](services.md) | P2 | M | M6 | defect | done | podnet route: a half-closed connection of a guest can wait for ever |
 | [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
 | [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |
-| [T-1027](services.md) | P3 | M | M6 | feature | open | podnet route: a check that the router still passes traffic (`--alive`) |
+| [T-1027](services.md) | P3 | M | M6 | feature | done | podnet route: a check that the router still passes traffic (`--alive`) |
 | [T-1028](services.md) | P2 | M | M6 | feature | open | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
 | [T-1029](services.md) | P3 | S | M6 | feature | open | podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN |
 | [T-1030](services.md) | P3 | L | M5 | feature | open | relay: one command that copies files and folders between two hosts, with several streams and a resume |

@@ -12319,7 +12319,7 @@ cargo test --test relay_reverse
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12337,13 +12337,27 @@ Needed: `route --control PATH --alive [--guest NAME]`. It answers within 2 s wit
 ## Approach
 
 1. Probe each part from inside the router, each with a limit.
-2. Print the first part that does not answer.
+2. Print each part that does not answer.
 
 ## Prove
 
 ```sh
-cargo test --test router_control
+cargo test -p podnet -j 2 --test router_alive --test router_control -- --test-threads=1
+cargo test -p podnet-netns -j 2 --lib door:: -- --test-threads=1
 ```
+
+## Done
+
+2026-12-30, the commit "T-1027: Check a running router from a supervisor".
+
+- All five supervisor tests, four control tests and 48 door tests passed on loopback. The supervisor answered
+  all 20 checks with 40 open flows and one slow reader.
+- Treating a timeout as success failed all eight rows of the stall table and the required-network test.
+  Dropping the pump reply failed the load test. Extending the control deadline failed the slow-control test.
+  Removing the old-router message failed the compatibility test. Requiring a free door slot failed the
+  full-door test. All six tests passed after restoration.
+- Four stalled-pump checks took 1.12 to 1.28 s. Two silent-control checks took 1.75 to 1.77 s.
+  All six commands gave exit 69. The old-router test used a local HTTP server.
 
 # T-1028: podnet route: a guest does not reach the addresses of its own host (`block_host`)
 

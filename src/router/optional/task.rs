@@ -439,6 +439,8 @@ impl Job {
     }
 
     async fn run(mut self, first: Try) {
+        #[cfg(debug_assertions)]
+        crate::router::alive::stall_for_test("network").await;
         let mut first = Some(first);
         let mut failures = 0u32;
         let mut lost = false;
@@ -700,6 +702,7 @@ impl Job {
                 }
             };
             let seen = tokio::select! {
+                () = self.optional.answer_question() => continue,
                 () = tokio::time::sleep(look) => continue,
                 () = self.optional.doubt.notified() => {
                     next = next.min(ended + DOUBT_GAP);

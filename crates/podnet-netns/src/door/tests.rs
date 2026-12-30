@@ -451,3 +451,38 @@ fn door_socks_reply_code_by_cause() {
         assert_eq!(socks_code(&failure), want, "{name}: {}", failure.chain());
     }
 }
+
+/// A local check uses the accept loop while a real client holds the last
+/// slot. The check sends no target and leaves the client's stream open.
+#[tokio::test]
+async fn supervisor_at_the_client_limit() {
+    let (_, dial) = door();
+    let door = Arc::new(
+        Door::new(dial.clone())
+            .with_client_limit(1)
+            .with_local_check(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("full.sock");
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    let serve = tokio::spawn(door.clone().serve_unix(listener));
+    let mut client = tokio::net::UnixStream::connect(path).await.unwrap();
+    client.write_all(&[5, 1, 0]).await.unwrap();
+    let mut method = [0; 2];
+    client.read_exact(&mut method).await.unwrap();
+    assert_eq!(method, [5, 0]);
+    tokio::time::timeout(Duration::from_secs(1), door.local_check())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(dial.seen.lock().unwrap().is_empty());
+    assert_eq!((door.turned_away(), door.ended_for_new()), (0, 0));
+    client
+        .write_all(&[5, 1, 0, 1, 127, 0, 0, 1, 0, 80])
+        .await
+        .unwrap();
+    let mut reply = [0; 10];
+    client.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply[1], 0);
+    serve.abort();
+}

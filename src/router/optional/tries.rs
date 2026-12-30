@@ -80,6 +80,7 @@ impl Job {
         loop {
             let more = tries.len() < BESIDE;
             tokio::select! {
+                () = self.optional.answer_question() => continue,
                 Some(done) = tries.next() => match done {
                     Ok(link) => return link,
                     Err(e) => {

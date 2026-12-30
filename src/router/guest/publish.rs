@@ -163,7 +163,7 @@ pub(super) type Accepted = (tokio::net::TcpStream, SocketAddrV4, u64);
 
 /// The connections that wait for the pump: the others wait in the listen
 /// queue of the kernel.
-const ACCEPT_QUEUE: usize = 64;
+pub(super) const ACCEPT_QUEUE: usize = 64;
 
 /// The bytes of a datagram that waits, held in the budget `queued`.
 pub(super) struct Queued {
@@ -325,7 +325,8 @@ impl Pump {
                 bound
             }
         };
-        for one in bound {
+        let checks = self.guest.life.published_checks();
+        for (one, (_, questions)) in bound.into_iter().zip(checks) {
             let entry = one.entry;
             let mut attached = self.guest.life.attached();
             let mut session = self.publish.session.subscribe();
@@ -335,34 +336,9 @@ impl Pump {
                     let listener = tokio::net::TcpListener::from_std(listener)?;
                     let listener = self.guest.life.held(listener);
                     let tx = self.publish.tx.clone();
-                    let task = tokio::spawn(async move {
-                        loop {
-                            // With no peer, a connection waits in the
-                            // listen queue of the kernel.
-                            if attached.wait_for(|on| *on).await.is_err() {
-                                return;
-                            }
-                            // The session before the accept: a connection
-                            // of an older session goes nowhere.
-                            let gen = *session.borrow_and_update();
-                            let got = tokio::select! {
-                                got = listener.accept() => got,
-                                _ = attached.wait_for(|on| !*on) => continue,
-                                _ = session.changed() => continue,
-                            };
-                            match got {
-                                Ok((stream, _)) => {
-                                    if tx.send((stream, entry.to, gen)).await.is_err() {
-                                        return;
-                                    }
-                                }
-                                Err(e) => {
-                                    tracing::debug!("publish {}: {e}", entry.listen);
-                                    tokio::time::sleep(Duration::from_millis(100)).await;
-                                }
-                            }
-                        }
-                    });
+                    let task = tokio::spawn(super::publish_check::tcp(
+                        listener, attached, session, tx, entry.to, questions,
+                    ));
                     self.publish.listeners.push(Abort(task));
                 }
                 super::life::Socket::Udp(socket) => {
@@ -378,8 +354,14 @@ impl Pump {
                     let task = tokio::spawn(async move {
                         let mut buf = vec![0u8; 65536];
                         let mut on = *attached.borrow_and_update();
-                        let drain = |buf: &mut [u8]| {
-                            while socket.try_recv_from(buf).is_ok() {
+                        #[cfg(debug_assertions)]
+                        crate::router::alive::stall_for_test("udp").await;
+                        let mut probe = super::publish_check::Datagram::default();
+                        let drain = |buf: &mut [u8], probe: &mut super::publish_check::Datagram| {
+                            while let Ok((n, from)) = socket.try_recv_from(buf) {
+                                if probe.received(from, &buf[..n]) {
+                                    continue;
+                                }
                                 stats.add(&stats.publish_udp_no_peer);
                             }
                         };
@@ -390,10 +372,14 @@ impl Pump {
                             // number: no datagram of the old peer gets it.
                             let gen = *session.borrow_and_update();
                             if gen != seen {
-                                drain(&mut buf);
+                                drain(&mut buf, &mut probe);
                                 seen = gen;
                             }
                             let got = tokio::select! {
+                                reply = questions.next() => {
+                                    probe.send(entry.listen, reply);
+                                    continue;
+                                }
                                 changed = attached.changed() => {
                                     if changed.is_err() {
                                         return;
@@ -402,7 +388,7 @@ impl Pump {
                                     if now && !on {
                                         // The datagrams that came with no
                                         // peer go: none reaches the new one.
-                                        drain(&mut buf);
+                                        drain(&mut buf, &mut probe);
                                     }
                                     on = now;
                                     continue;
@@ -419,6 +405,7 @@ impl Pump {
                                 got = socket.recv_from(&mut buf) => got,
                             };
                             match got {
+                                Ok((n, from)) if probe.received(from, &buf[..n]) => {}
                                 Ok(_) if !on => {
                                     stats.add(&stats.publish_udp_no_peer);
                                 }

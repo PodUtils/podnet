@@ -31,6 +31,8 @@ pub struct Entry {
     /// The door itself: the counts of a full cap.
     door: Arc<Door>,
     pub stats: Arc<DoorStats>,
+    dns_address: Option<std::net::SocketAddr>,
+    socket_id: Option<(u64, u64)>,
     pub(super) tasks: Vec<JoinHandle<()>>,
     /// The UDP socket of its DNS door: its flows hold it too.
     pub(super) dns: Option<std::sync::Weak<tokio::net::UdpSocket>>,
@@ -198,6 +200,8 @@ impl Live {
             layers: d.layers.clone(),
             door: d.door.clone(),
             stats: d.stats.clone(),
+            socket_id: None,
+            dns_address: d.dns.as_ref().map(|(addr, _)| *addr),
             tasks: Vec::new(),
             dns: None,
         });
@@ -345,9 +349,22 @@ impl Live {
         tasks: Vec<JoinHandle<()>>,
         dns: Option<std::sync::Weak<tokio::net::UdpSocket>>,
     ) {
+        let socket_id = listen.strip_prefix("unix:").and_then(|p| {
+            use std::os::unix::fs::MetadataExt;
+            let meta = std::fs::symlink_metadata(p).ok()?;
+            Some((meta.dev(), meta.ino()))
+        });
         if let Some(e) = lock(&self.doors).iter_mut().find(|e| e.id == id) {
             e.listen = listen;
+            e.socket_id = socket_id;
             e.tasks = tasks;
+            if let Some(addr) = dns
+                .as_ref()
+                .and_then(|weak| weak.upgrade())
+                .and_then(|udp| udp.local_addr().ok())
+            {
+                e.dns_address = Some(addr);
+            }
             e.dns = dns;
         }
     }
@@ -375,6 +392,18 @@ impl Live {
             task.abort();
         }
         Some(entry)
+    }
+
+    pub(super) fn door_checks(&self) -> Vec<super::alive::DoorCheck> {
+        lock(&self.doors)
+            .iter()
+            .map(|e| super::alive::DoorCheck {
+                name: e.listen.clone(),
+                door: e.door.clone(),
+                dns: e.dns_address,
+                socket_id: e.socket_id,
+            })
+            .collect()
     }
 
     /// The doors with their counters, for the status document.
@@ -470,15 +499,18 @@ impl Live {
         self: &Arc<Self>,
         id: u64,
         file: bool,
+        kind: &'static str,
         serve: impl std::future::Future<Output = Result<()>> + Send + 'static,
     ) -> JoinHandle<()> {
         let live = self.clone();
         tokio::spawn(async move {
+            #[cfg(debug_assertions)]
+            super::alive::stall_for_test(kind).await;
             // A panic of the task is a failure of the door too.
             let text = match std::panic::AssertUnwindSafe(serve).catch_unwind().await {
                 Ok(Ok(())) => return,
                 Ok(Err(e)) => format!("{e:#}"),
-                Err(_) => "the task of the door panicked".to_string(),
+                Err(_) => format!("the task of the {kind} panicked"),
             };
             if file {
                 live.fail(text);
@@ -597,7 +629,7 @@ impl Router {
                 .await
                 .map_err(|e| (d.listen.to_string(), e))?;
             println!("podnet: route  door {bound}  via {}", d.label);
-            let mut tasks = vec![self.live.spawn(id, true, serve)];
+            let mut tasks = vec![self.live.spawn(id, true, "door", serve)];
             let weak = dns.as_ref().map(|(udp, _)| Arc::downgrade(udp));
             tasks.extend(self.start_dns(id, true, d, dns));
             self.live.opened(id, bound.to_string(), tasks, weak);
@@ -627,7 +659,7 @@ impl Router {
         let (udp, tcp) = listeners?;
         println!("podnet: route  dns {addr}  via {}  to {upstream}", d.label);
         let serve = crate::forwards::serve_dns_on(udp, tcp, d.dial.clone(), upstream.clone(), None);
-        Some(self.live.spawn(id, file, serve))
+        Some(self.live.spawn(id, file, "DNS door", serve))
     }
 
     /// Resolve when a door or a guest of the file stops: the error that ends

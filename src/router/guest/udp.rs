@@ -381,7 +381,7 @@ impl Pump {
             gate: self.udp.gate.clone(),
             peer: self.udp.peer,
         };
-        let task = tokio::spawn(port_task(socket, inbox, first_rx, ctx, last.clone()));
+        let task = tokio::spawn(port_task(socket, inbox, first_rx, ctx, last.clone(), port));
         self.udp.ports.insert(port, Port { task, firsts, last });
         true
     }
@@ -401,7 +401,7 @@ impl Pump {
         self.udp.ports.retain(|port, open| {
             let idle =
                 now.saturating_sub(open.last.load(Ordering::Relaxed)) >= IDLE.as_millis() as u64;
-            let keep = used.contains(port) || !idle;
+            let keep = (*port == 53 && self.policy.fake_dns()) || used.contains(port) || !idle;
             if !keep {
                 open.task.abort();
             }
@@ -444,11 +444,19 @@ async fn port_task(
     mut firsts: mpsc::Receiver<First>,
     ctx: Ctx,
     last: Arc<AtomicU64>,
+    port: u16,
 ) {
+    #[cfg(debug_assertions)]
+    if port == 53 && ctx.policy.fake_dns() {
+        crate::router::alive::stall_for_test("dns").await;
+    }
     let mut buf = vec![0u8; 65536];
     loop {
         tokio::select! {
             biased;
+            reply = ctx.guest.life.dns.next(), if port == 53 && ctx.policy.fake_dns() => {
+                let _ = reply.send(dns_question(&ctx.policy));
+            }
             Some(first) = firsts.recv() => {
                 last.store(ctx.now_ms(), Ordering::Relaxed);
                 deliver(&ctx, first.from, first.to, first.data, first.admission);
@@ -477,6 +485,24 @@ async fn port_task(
             }
         }
     }
+}
+
+fn dns_question(policy: &Policy) -> anyhow::Result<String> {
+    use podnet_netns::dns;
+    let query = dns::build_query(1027, "alive.invalid", 16)?;
+    let answer = policy
+        .answer(&query)
+        .ok_or_else(|| anyhow::anyhow!("no DNS answer"))?;
+    anyhow::ensure!(
+        answer.len() >= 12 && answer[..2] == query[..2] && answer[2] & 128 != 0,
+        "invalid DNS answer"
+    );
+    anyhow::ensure!(
+        matches!(answer[3] & 15, dns::RCODE_NOERROR | dns::RCODE_NXDOMAIN),
+        "the guest DNS refused a local query"
+    );
+    dns::parse_answers(&answer)?;
+    Ok("answered".into())
 }
 
 /// Give a datagram of the guest to its flow. The flow is made when it is

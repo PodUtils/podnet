@@ -113,6 +113,7 @@ struct Record {
 
 /// One optional network of a router.
 pub struct Optional {
+    pub(super) questions: super::alive::Questions,
     pub name: String,
     /// The name of the fallback, or [`REJECT`].
     pub fallback: String,
@@ -146,6 +147,7 @@ impl Optional {
         let doubt = Arc::new(Notify::new());
         let refuse: Arc<dyn Dial> = Arc::new(Reject(name.to_string()));
         Optional {
+            questions: Default::default(),
             name: name.to_string(),
             fallback: fallback.to_string(),
             out: Arc::new(Swap::new(refuse).labelled(format!("{name} (else {fallback})"))),
@@ -208,6 +210,16 @@ impl Optional {
         }
     }
 
+    async fn answer_question(&self) {
+        let reply = self.questions.next().await;
+        let record = self.record();
+        let mut why = record.state.word().to_string();
+        if record.state != State::Up || record.suspect {
+            why.push_str(&format!(" (fallback {})", self.fallback));
+        }
+        let _ = reply.send(Ok(why));
+    }
+
     /// Wait for `time`, or until [`Optional::try_now`].
     async fn pause(&self, time: Duration) {
         let hurry = self.hurry.notified();
@@ -217,9 +229,13 @@ impl Optional {
             hurry.as_mut().enable();
             record.phase = Phase::Waiting;
         }
-        tokio::select! {
-            () = tokio::time::sleep(time) => {}
-            () = hurry => {}
+        let until = Instant::now() + time;
+        loop {
+            tokio::select! {
+                () = self.answer_question() => {}
+                () = tokio::time::sleep_until(until) => break,
+                () = &mut hurry => break,
+            }
         }
         self.record().phase = Phase::Trying;
     }

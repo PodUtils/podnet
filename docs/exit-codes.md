@@ -14,6 +14,11 @@ two.
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
 | 78 | config | a schema, policy, protocol or suite mismatch | init, rules, status, harness, link |
 
+The router supervisor check (`podnet route --control unix:/PATH --alive`)
+gives 0 when all local parts answer. It gives 69 when a part fails or the
+control socket does not answer. An unknown guest or an unsupported request
+gives 64.
+
 ## Why the codes stay distinct
 
 A script that retries a failure with code 77 makes a different decision from

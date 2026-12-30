@@ -33,6 +33,7 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use tokio::time::Instant;
 
+pub use super::alive::{AlivePart, AliveReport};
 use super::optional::{Optional, Optionals};
 use super::Router;
 use crate::network::{Ctx, Failure, Link, Network, Swap};
@@ -89,6 +90,7 @@ pub struct ControlState {
     swaps: Mutex<HashMap<String, Arc<Swap>>>,
     specs: Mutex<BTreeMap<String, String>>,
     state_dir: Option<PathBuf>,
+    checking: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     links: tokio::sync::Mutex<HashMap<String, Link>>,
     /// The state that the link of each network gave at its start (the
     /// login state of a tailnet daemon), for the status document.
@@ -124,6 +126,7 @@ impl ControlState {
             swaps: Mutex::new(swaps),
             specs: Mutex::new(specs.clone()),
             state_dir,
+            checking: Default::default(),
             links: Default::default(),
             observed: Default::default(),
             optional: Default::default(),
@@ -207,6 +210,7 @@ impl ControlState {
     /// that the flows on it can end.
     pub(super) async fn remove_network(&self, name: &str) {
         lock(&self.swaps).remove(name);
+        lock(&self.checking).remove(name);
         lock(&self.specs).remove(name);
         lock(&self.last_rotate).remove(name);
         lock(&self.last_renew).remove(name);
@@ -215,6 +219,35 @@ impl ControlState {
         lock(&self.optional).remove(name);
         let old = self.links.lock().await.remove(name);
         self.drain_link(old);
+    }
+
+    pub(super) async fn check_network(&self, name: String) -> Result<String> {
+        let swap = lock(&self.swaps).get(&name).cloned();
+        let (alive, state) = {
+            let links = self.links.lock().await;
+            let link = links
+                .get(&name)
+                .ok_or_else(|| anyhow::anyhow!("no active link"))?;
+            (
+                link.alive.clone(),
+                link.status["state"].as_str().map(str::to_owned),
+            )
+        };
+        // A stalled adapter can hold only one blocking thread for this network.
+        let checking = lock(&self.checking).entry(name).or_default().clone();
+        let permit = checking.lock_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let dial = swap
+                .ok_or_else(|| anyhow::anyhow!("no active dialer"))?
+                .current();
+            let udp = dial.carries_udp();
+            Ok(alive
+                .map(|f| format!("{:?}", f()))
+                .or(state)
+                .unwrap_or_else(|| if udp { "UDP supported" } else { "TCP only" }.into()))
+        })
+        .await?
     }
 
     /// The name and the spec of each network now.
@@ -489,11 +522,11 @@ impl Router {
             "/route/status" | "/route/guests" => "GET",
             "/route/select" | "/route/rotate" | "/route/reconnect" | "/route/add-door"
             | "/route/remove-door" | "/route/add-network" | "/route/remove-network"
-            | "/route/add-guest" | "/route/remove-guest" => "POST",
+            | "/route/add-guest" | "/route/remove-guest" | "/route/alive" => "POST",
             "/route/interval" => "PATCH",
             _ => return Err(Answer::new(
                 404,
-                "the control socket answers /route/status, metrics, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
+                "the control socket answers /route/status, alive, metrics, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
                     .into(),
             )),
         };
@@ -511,6 +544,22 @@ impl Router {
         // A verb that changes the router runs only between the commit of
         // its start and its stop; its stop waits for it (E21).
         let _ticket = self.live.enter()?;
+        if route == "/route/alive" {
+            if !body
+                .as_object()
+                .is_some_and(|fields| fields.keys().all(|key| key == "guest"))
+            {
+                return Err(Answer::new(
+                    400,
+                    "give an object with an optional guest name".into(),
+                ));
+            }
+            let guest = body
+                .get("guest")
+                .map(|_| string_of(&body, "guest"))
+                .transpose()?;
+            return Ok(serde_json::json!(self.check_alive(guest.as_deref()).await?));
+        }
         let mut note = None;
         match route {
             "/route/select" => {

@@ -18,6 +18,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+mod check;
 mod splice;
 pub mod tail;
 mod udp;
@@ -75,6 +76,7 @@ pub type Users = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
 
 /// A front door over `dial`.
 pub struct Door {
+    local: Option<check::Local>,
     dial: Arc<dyn Dial>,
     users: Option<Users>,
     request_limit: Duration,
@@ -101,6 +103,7 @@ pub type ErrorHook = Arc<dyn Fn(&anyhow::Error) + Send + Sync>;
 impl Door {
     pub fn new(dial: Arc<dyn Dial>) -> Door {
         Door {
+            local: None,
             dial,
             users: None,
             request_limit: REQUEST_LIMIT,
@@ -226,7 +229,10 @@ impl Door {
     /// Serve each client of `listener` until it fails.
     pub async fn serve_unix(self: Arc<Self>, listener: tokio::net::UnixListener) -> Result<()> {
         loop {
-            let (stream, _) = listener.accept().await.context("the door listener")?;
+            let (stream, _) = self
+                .accept(listener.accept())
+                .await
+                .context("the door listener")?;
             let fd = stream.as_raw_fd();
             self.clone().spawn_at(stream, Some(fd));
         }
@@ -236,7 +242,10 @@ impl Door {
     /// silent client whether it is still there ([`flows::keepalive`]).
     pub async fn serve_tcp(self: Arc<Self>, listener: tokio::net::TcpListener) -> Result<()> {
         loop {
-            let (stream, _) = listener.accept().await.context("the door listener")?;
+            let (stream, _) = self
+                .accept(listener.accept())
+                .await
+                .context("the door listener")?;
             let fd = stream.as_raw_fd();
             flows::keepalive(fd);
             self.clone().spawn_at(stream, Some(fd));

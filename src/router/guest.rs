@@ -46,6 +46,7 @@ pub mod life;
 pub mod names;
 pub mod policy;
 pub mod publish;
+mod publish_check;
 mod publish_tcp;
 pub mod pump;
 pub mod room;

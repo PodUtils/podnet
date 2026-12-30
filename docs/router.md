@@ -1065,6 +1065,39 @@ labels `group` and `member`:
 | `podnet_route_door_ended_for_new_total` | counter | The silent flows that ended for a new client at the limit of clients (label `door`). |
 | `podnet_route_door_turned_away_total` | counter | The clients that the door refused at the limit of clients (label `door`). |
 
+## Supervisor check
+
+A supervisor can run this command at each check interval. It exits 0 when all
+parts answer. On exit 69, the output names each part that failed. A busy host can
+delay an answer: restart the router only after three failed checks in a row.
+
+```sh
+podnet route --control unix:/run/r.ctl --alive
+```
+
+The router starts all checks together. Each part has 1 s. The command has
+2 s from launch. This includes the control exchange, the report and exit. It sends no traffic to the
+internet or to a program in a guest.
+
+| Part | What answers |
+| --- | --- |
+| Guest pump | The packet loop, or the loop that waits for a peer. |
+| Guest DNS | The UDP port task answers a local DNS question when fake DNS is on. |
+| Published port | The TCP task accepts a local connection. If a client already waits for a guest with no peer, the task reports the queued connection. The UDP task receives a local datagram. |
+| Door | The SOCKS accept loop gives a local greeting to the request parser. The check uses no client slot. A DNS door accepts and closes an empty TCP request. |
+| Network | The optional network task reports its state during a check, a link attempt or a retry delay. For a network without this task, the router asks the active dialer for its UDP capability and the link for its session state when available. |
+
+A guest with no peer can answer. A network can answer while it is down or
+uses its fallback. Use `--json` to read these states in `why`. The text
+on success is `alive: N parts answered`. Add `--guest NAME` to check only
+that guest's pump, DNS and published ports. For an unnamed guest, give its
+wire. An unknown guest or a router that does not support the request gives
+exit 64.
+
+The [JSON schema](schema/route-alive.schema.json) gives the fields of the
+report. Each part has its elapsed time in milliseconds. A control socket
+that does not answer appears as a failed `control` part.
+
 ## Control: `--control`
 
 `podnet route --control unix:/PATH` changes a running router with no restart. Flows that run go on. Give one of
@@ -1098,6 +1131,7 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | Request | Body |
 | --- | --- |
 | `GET /route/status` | none |
+| `POST /route/alive` | `{}` or `{"guest":"b2"}`. The answer holds `alive` and `parts`. |
 | `GET /route/metrics` | none; the answer is the text format of Prometheus, not JSON |
 | `POST /route/select` | `{"group": "egress", "member": "proxy"}`; `"member": null` or `"auto"` frees the group |
 | `POST /route/rotate` | `{"member": "proxy"}` |

@@ -1,6 +1,6 @@
 # Handoff
 
-The current state for the next session, at 2026-12-29. Replace the content of this file at the end of each turn; do
+The current state for the next session, at 2026-12-30. Replace the content of this file at the end of each turn; do
 not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each entry is in `TODO/INDEX.md`.
 
 ## In flight

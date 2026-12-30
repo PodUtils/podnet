@@ -117,6 +117,22 @@ impl Guests {
             .sum()
     }
 
+    pub(in crate::router) fn for_probe(&self) -> Vec<(String, Arc<RouterGuest>, bool)> {
+        lock(&self.list)
+            .iter()
+            .map(|e| {
+                (
+                    e.spec
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| e.guest.wire.to_string()),
+                    e.guest.clone(),
+                    e.spec.policy.fake_dns(),
+                )
+            })
+            .collect()
+    }
+
     /// Each guest now.
     pub(in crate::router) fn all(&self) -> Vec<Arc<RouterGuest>> {
         lock(&self.list).iter().map(|e| e.guest.clone()).collect()

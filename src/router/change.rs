@@ -93,7 +93,7 @@ impl Router {
                 return Err(Answer::new(502, format!("{e:#}")));
             }
         };
-        let mut tasks = vec![self.live.spawn(id, false, serve)];
+        let mut tasks = vec![self.live.spawn(id, false, "door", serve)];
         let weak = dns.as_ref().map(|(udp, _)| Arc::downgrade(udp));
         tasks.extend(self.start_dns(id, false, &door, dns));
         self.live.opened(id, bound.to_string(), tasks, weak);

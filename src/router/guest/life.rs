@@ -83,6 +83,7 @@ struct Peer {
 
 #[derive(Clone)]
 struct Listening {
+    check: crate::router::alive::Questions,
     proto: Proto,
     listen: SocketAddr,
     bound: bool,
@@ -90,6 +91,8 @@ struct Listening {
 
 /// The peer and the listeners of one guest.
 pub struct GuestLife {
+    pub(in crate::router) pump: crate::router::alive::Questions,
+    pub(in crate::router) dns: crate::router::alive::Questions,
     peer: Mutex<Peer>,
     listeners: Mutex<Vec<Listening>>,
     prebound: Mutex<Option<Vec<Bound>>>,
@@ -119,6 +122,8 @@ impl<S> std::ops::Deref for Held<S> {
 impl Default for GuestLife {
     fn default() -> Self {
         GuestLife {
+            pump: Default::default(),
+            dns: Default::default(),
             peer: Mutex::default(),
             listeners: Mutex::default(),
             prebound: Mutex::default(),
@@ -221,6 +226,7 @@ impl GuestLife {
         *lock(&self.listeners) = bound
             .iter()
             .map(|b| Listening {
+                check: Default::default(),
                 proto: b.entry.proto,
                 listen: b.local(),
                 bound: true,
@@ -234,6 +240,18 @@ impl GuestLife {
             l.bound = false;
         }
         lock(&self.prebound).take();
+    }
+
+    pub(in crate::router) fn published_checks(
+        &self,
+    ) -> Vec<(String, crate::router::alive::Questions)> {
+        lock(&self.listeners)
+            .iter()
+            .map(|l| {
+                let proto = if l.proto == Proto::Tcp { "tcp" } else { "udp" };
+                (format!("{proto}:{}", l.listen), l.check.clone())
+            })
+            .collect()
     }
 
     /// The count of the listeners that are bound.

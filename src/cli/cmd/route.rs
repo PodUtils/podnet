@@ -9,12 +9,15 @@ use podnet_netns::listen::ProxyListen;
 use crate::cli::opts::DetachArgs;
 use crate::cli::signals::sleep_or_signal;
 
+mod alive;
+pub(crate) use alive::supervisor;
 mod check;
 
 use check::{check_target, print_faults, print_layers};
 
 #[derive(Args, Debug)]
-#[command(group = clap::ArgGroup::new("change").args(["select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
+#[command(group = clap::ArgGroup::new("change").args(["alive", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
+#[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
     /// guest wires (YAML; docs/router.md names the keys).
@@ -34,14 +37,18 @@ pub(crate) struct RouteArgs {
     /// Prometheus) in place of the state
     #[arg(long, requires = "status", conflicts_with = "json")]
     pub(crate) metrics: bool,
-    /// Change a running router through its control socket (the key `control`
-    /// of its file; mode 0600, the same user or root). Give one of --select,
+    /// Check or change a running router through its control socket (the key `control`
+    /// of its file; mode 0600, the same user or root). Give one of --alive, --select,
     /// --rotate, --reconnect, --interval, --add-door, --remove-door,
     /// --add-network, --remove-network, --add-guest and --remove-guest.
     /// Exit 69 when no router answers,
     /// 64 when it refuses the request, 75 when a rotate came too soon
     #[arg(long, value_name = "unix:/PATH", conflicts_with_all = ["config", "check", "status"])]
     pub(crate) control: Option<String>,
+    /// Check each local router task within two seconds. Exit 69 if a part or
+    /// the control socket does not answer. Use --guest NAME for one guest
+    #[arg(long, requires = "control")]
+    pub(crate) alive: bool,
     /// With --control: pin a group to one member, GROUP=MEMBER; GROUP=auto
     /// gives the choice back to the policy. A pinned member that is down
     /// refuses the flows (no direct way)
@@ -142,10 +149,15 @@ pub(crate) struct RouteArgs {
     /// With --to: only the door at this position of the file (from 0)
     #[arg(long, value_name = "INDEX", requires = "to")]
     pub(crate) door: Option<usize>,
-    /// With --to: only the guest at this position of the file (from 0). Exit
-    /// 1 when it refuses the target
-    #[arg(long, value_name = "INDEX", requires = "to", conflicts_with = "door")]
-    pub(crate) guest: Option<usize>,
+    /// With --alive, check the guest with this name. With --to, check the
+    /// guest at this position in the file (from 0)
+    #[arg(
+        long,
+        value_name = "NAME_OR_INDEX",
+        requires = "guest_scope",
+        conflicts_with = "door"
+    )]
+    pub(crate) guest: Option<String>,
     /// Stop this many seconds after the start (a start not done then exits 124).
     #[arg(long, value_name = "SECONDS")]
     pub(crate) run_for: Option<u64>,
@@ -156,6 +168,15 @@ pub(crate) struct RouteArgs {
 /// Run the router until a signal or --run-for.
 pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     std::sync::LazyLock::force(&START);
+    let guest_index = match args.guest.as_deref() {
+        Some(value) if args.to.is_some() => Some(
+            value
+                .parse::<usize>()
+                .context("--guest: give a guest index")
+                .fault(Fault::Usage)?,
+        ),
+        _ => None,
+    };
     if let Some(control) = &args.status {
         return print_status(control, args.json, args.metrics).await;
     }
@@ -239,7 +260,7 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     })?;
     if let Some(to) = &args.to {
         print_faults(&dry);
-        return check_target(&dry, to, args.door, args.guest);
+        return check_target(&dry, to, args.door, guest_index);
     }
     if args.check || args.check_bind {
         println!(
@@ -430,6 +451,9 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     let Ok(ProxyListen::Unix(path)) = ProxyListen::parse(control) else {
         return Err(anyhow::anyhow!("--control {control:?}: give unix:/PATH")).fault(Fault::Usage);
     };
+    if args.alive {
+        return alive::run(&path, args.guest.as_deref(), args.json).await;
+    }
     let (method, route, body) = if let Some(spec) = &args.select {
         let Some((group, member)) = spec
             .split_once('=')
@@ -498,7 +522,7 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
         ("POST", "/route/remove-guest", body)
     } else {
         return Err(anyhow::anyhow!(
-            "--control: give one of --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
+            "--control: give one of --alive, --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
         ))
         .fault(Fault::Usage);
     };

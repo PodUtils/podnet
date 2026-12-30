@@ -142,6 +142,9 @@ impl Pump {
         // The listeners close with the pump.
         let _closing = Closing(self.guest.clone());
         self.bind_published().await?;
+        if self.policy.fake_dns() && !self.ensure_udp(53).await {
+            bail!("the guest DNS port did not open");
+        }
         let wire = self.guest.wire.to_string();
         match opened {
             Opened::Packets(fd) => {
@@ -168,7 +171,9 @@ impl Pump {
                 #[cfg(test)]
                 test_hook(&self.guest.wire).await?;
                 served();
-                let mut io = listener.accept().await?;
+                #[cfg(debug_assertions)]
+                crate::router::alive::stall_for_test("pump").await;
+                let mut io = self.next_peer(&listener).await?;
                 self.guest.life.attach();
                 loop {
                     // A new connection replaces the old one (T-868); the
@@ -203,6 +208,7 @@ impl Pump {
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tokio::select! {
+                reply = self.guest.life.pump.next() => { let _ = reply.send(Ok("no peer".into())); }
                 next = listener.accept() => return next,
                 _ = tick.tick() => self.tcp_housekeeping(),
             }
@@ -217,6 +223,9 @@ impl Pump {
         listener: Option<&Listener>,
     ) -> std::io::Result<Option<PacketFd>> {
         self.new_peer();
+        if self.policy.fake_dns() && !self.ensure_udp(53).await {
+            return Err(std::io::Error::other("the guest DNS port did not open"));
+        }
         self.link_out.clear();
         let out = self.link_out.clone();
         let gate = self.udp.gate();
@@ -265,6 +274,7 @@ impl Pump {
         loop {
             tokio::select! {
                 biased;
+                reply = self.guest.life.pump.next() => { let _ = reply.send(Ok("answered".into())); }
                 Some(done) = self.tcp.dials.recv() => self.dial_done(done).await,
                 Some(stream) = self.tcp.accepted.recv() => self.accept(stream),
                 Some((host, to, gen)) = self.publish.rx.recv() => {
