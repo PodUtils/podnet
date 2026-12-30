@@ -489,8 +489,12 @@ fn host_addresses_apply_to_new_flows() {
 fn host_list_includes_the_loopback_interface() {
     let nets = GuestNets::default();
     let addresses = nets.host.addresses();
-    assert!(
+    // A namespace can have no loopback that is up. It has no such address then.
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    let up = socket.connect((Ipv4Addr::LOCALHOST, 9)).is_ok();
+    assert_eq!(
         addresses.contains(&IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        up,
         "{addresses:?}"
     );
 }
