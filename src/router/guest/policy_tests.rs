@@ -432,7 +432,7 @@ fn host_addresses_apply_to_new_flows() {
     let off = policy("10.66.0.0/24", "    block_host: false\n", &nets);
     let by_name = policy(
         "10.66.0.0/24",
-        "    allow_domains:\n      - svc.test:443\n",
+        "    allow_domains:\n      - svc.test:443\n      - .wide.test:443\n",
         &nets,
     );
     let config = crate::router::parse(
@@ -475,6 +475,13 @@ fn host_addresses_apply_to_new_flows() {
             present
         );
         assert!(by_name.resolved("svc.test", (link, 443).into()).is_err());
+        // Who controls the DNS of a domain does not open the host.
+        assert_eq!(
+            by_name
+                .resolved("a.wide.test", (public, 443).into())
+                .is_err(),
+            present
+        );
     }
 }
 

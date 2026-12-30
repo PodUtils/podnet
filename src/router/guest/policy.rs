@@ -538,6 +538,14 @@ impl Policy {
             .any(|(rule, p)| rule.holds(name) && p.is_none_or(|p| p == port))
     }
 
+    /// True when the file names this host itself. A rule for each name under a
+    /// domain does not count: who controls the DNS of the domain picks the address.
+    fn names_exactly(&self, name: &str, port: u16) -> bool {
+        self.keys.domains.iter().any(|(rule, p)| {
+            matches!(rule, NameRule::Exact(_)) && rule.holds(name) && p.is_none_or(|p| p == port)
+        })
+    }
+
     /// The check of an address that the router resolved for the name `host`
     /// of a guest flow (T-654): the nets of the guests and the default
     /// blocks, as for an IP literal of the guest. `allow_cidrs` does not
@@ -569,7 +577,7 @@ impl Policy {
             }
         }
         if self.keys.block_host
-            && !self.allows_name(host, addr.port())
+            && !self.names_exactly(host, addr.port())
             && self
                 .nets
                 .host

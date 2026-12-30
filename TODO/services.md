@@ -12399,6 +12399,18 @@ the start. `--status` names them.
 cargo test --lib router::guest::policy
 ```
 
+## Done
+
+2026-12-30, the commits "T-1028: Block new guest flows to host addresses by default" and "T-1028: Only a full name opens the
+host".
+
+- `block_host` is `true` by default. A new TCP or UDP flow of a guest to an interface address of the router host is refused
+  with the rule `host:address`. The list follows netlink events and a read each 5 s. `--status` has `host_addresses` and the
+  key of each guest.
+- An entry of `allow_domains` with one full name opens the host for its name and port. An entry for a whole domain does not.
+- `host_addresses_apply_to_new_flows` and `guest_listener_on_host_address` fail without the check. The second one ran with a
+  public address in a namespace of its own; it says so and ends when a host has no such address.
+- With polling alone, a new address was in the list after 4.17 s.
 # T-1029: podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN
 
 **Source:** the list of the team of #1075, 2026-12-29, point 12.
@@ -12430,6 +12442,16 @@ Needed: after a dial that fails with "no such name", answer NXDOMAIN for that na
 cargo test --lib router::guest::names
 ```
 
+## Done
+
+2026-12-30, the commits "T-1029: Return NXDOMAIN after a confirmed name failure" and "T-1029: Keep a name open when its ports
+use different networks".
+
+- After a dial that failed because the resolver said "no such name", the DNS of this guest answers NXDOMAIN for 60 s.
+  `docs/router.md` lists which networks can say it.
+- A timeout, a silent resolver and a refusal of a proxy add no record. A change of the way clears the records. A guest keeps
+  4096 names at most.
+- The five tests of `src/router/guest/absent.rs` fail without the check that they cover.
 # T-1030: relay: one command that copies files and folders between two hosts, with several streams and a resume
 
 **Source:** the list of the team of #1075, 2026-12-29, point 13.
