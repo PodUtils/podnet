@@ -298,9 +298,21 @@ pub fn load(path: &Path) -> Result<Config> {
     parse(&text).with_context(|| path.display().to_string())
 }
 
+mod config_json;
+
+/// Read the document for the file check and the mask of network specs.
+pub fn config_value(text: &str) -> Result<serde_json::Value> {
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim_start().starts_with('{') {
+        Ok(config_json::parse(text)?)
+    } else {
+        Ok(podnet_core::yaml::parse(text)?)
+    }
+}
+
 /// Read a config of `text`.
 pub fn parse(text: &str) -> Result<Config> {
-    let value = podnet_core::yaml::parse(text)?;
+    let value = config_value(text)?;
     let config: Config = keys::read_file(value, text).map_err(|e| anyhow::anyhow!("{e}"))?;
     match &config.kernel {
         Some(kernel) => {

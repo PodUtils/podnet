@@ -26,15 +26,26 @@ fn said(path: &str, cause: &str) -> String {
 }
 
 pub(super) fn read_file<T: DeserializeOwned>(value: Value, text: &str) -> Result<T, String> {
+    let input = text.trim_start_matches('\u{feff}');
+    if input.trim_start().starts_with('{') {
+        let mut parser = serde_json::Deserializer::from_str(input);
+        return serde_path_to_error::deserialize(&mut parser).map_err(|error| {
+            let source = error.inner();
+            let line = source.line();
+            let suffix = format!(" at line {line} column {}", source.column());
+            let full = source.to_string();
+            let message = file_message(error.path(), full.strip_suffix(&suffix).unwrap_or(&full));
+            format!("{message} (line {line})")
+        });
+    }
     serde_path_to_error::deserialize(value).map_err(|error| {
         let line = source_line(text, error.path());
-        let message = file_message(error.path(), error.inner());
+        let message = file_message(error.path(), &error.inner().to_string());
         format!("{message} (line {line})")
     })
 }
 
-fn file_message(path: &serde_path_to_error::Path, error: &serde_json::Error) -> String {
-    let cause = error.to_string();
+fn file_message(path: &serde_path_to_error::Path, cause: &str) -> String {
     let expected = cause.rsplit_once(", expected ").map(|(_, kind)| kind);
     let kind = match expected {
         Some("u8" | "u16" | "u32" | "u64" | "usize") => "a nonnegative whole number",
@@ -43,7 +54,7 @@ fn file_message(path: &serde_path_to_error::Path, error: &serde_json::Error) -> 
         Some("a sequence") => "a list",
         Some("a map") => "a mapping",
         Some(name) if name.starts_with("struct ") => "a mapping",
-        _ => return said(&path.to_string(), &cause),
+        _ => return said(&path.to_string(), cause),
     };
     let key = path.to_string();
     let key = if key == "." { "router" } else { &key };

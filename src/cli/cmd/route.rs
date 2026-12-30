@@ -20,8 +20,8 @@ use check::{check_target, print_faults, print_layers};
 #[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
-    /// guest wires (YAML; docs/router.md names the keys). A kernel router needs CAP_NET_ADMIN.
-    /// Run one kernel router per network namespace.
+    /// guest wires (YAML, or a JSON object; docs/router.md names the keys). A kernel router
+    /// needs CAP_NET_ADMIN. Run one kernel router per network namespace.
     #[arg(long, value_name = "FILE", required_unless_present_any = ["status", "control"])]
     pub(crate) config: Option<std::path::PathBuf>,
     /// Print the state of a running router: each group and member (health,
@@ -203,7 +203,7 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     // their lines.
     let starting = !(args.check || args.check_bind || args.export.is_some() || args.to.is_some());
     // The specs of the file, to hide in a line, also when the file does not
-    // load (E21 finding 9). A file that is not YAML gives no spec: its line
+    // load (E21 finding 9). An invalid document gives no spec: its line
     // gives only the place of the fault, not the text of the parser (E28
     // finding 9).
     // The file is read once (a FIFO or a file that changes gives one text):
@@ -213,11 +213,16 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         Ok(text) => raw_specs(text),
         Err(_) => Some(Vec::new()),
     };
+    let json_file = text.as_ref().is_ok_and(|s| {
+        s.trim_start_matches('\u{feff}')
+            .trim_start()
+            .starts_with('{')
+    });
     let config_fault = |e: anyhow::Error| -> anyhow::Error {
         let text = format!("{e:#}");
         let detail = match &raw_specs {
             Some(_) => text.clone(),
-            None => yaml_fault(&text),
+            None => syntax_fault(&text, if json_file { "JSON" } else { "YAML" }),
         };
         match starting {
             true => StartFailure::new(
@@ -352,11 +357,11 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
 static START: std::sync::LazyLock<std::time::SystemTime> =
     std::sync::LazyLock::new(std::time::SystemTime::now);
 
-/// The network specs of the text of the file, read as YAML with no check:
+/// The network specs of the text of the file, read with no check:
 /// the words to hide in the line of a file that does not load. `None` for
-/// a text that is not YAML: it can hold a secret at any place.
+/// an invalid document: it can hold a secret at any place.
 fn raw_specs(text: &str) -> Option<Vec<String>> {
-    let doc = podnet_core::yaml::parse(text).ok()?;
+    let doc = podnet::router::config_value(text).ok()?;
     Some(
         doc["networks"]
             .as_object()
@@ -397,7 +402,7 @@ fn secret_parts(spec: &str) -> Vec<String> {
 
 /// The text of a file that is not YAML: only the place of the fault
 /// (`line N column M`), never a part of the file.
-fn yaml_fault(text: &str) -> String {
+fn syntax_fault(text: &str, format: &str) -> String {
     let number_after = |word: &str| -> Option<String> {
         let at = text.find(word)? + word.len();
         let digits: String = text[at..]
@@ -407,9 +412,9 @@ fn yaml_fault(text: &str) -> String {
         (!digits.is_empty()).then_some(digits)
     };
     match (number_after("line "), number_after("column ")) {
-        (Some(l), Some(c)) => format!("the file is not valid YAML (line {l} column {c})"),
-        (Some(l), None) => format!("the file is not valid YAML (line {l})"),
-        _ => "the file is not valid YAML".to_string(),
+        (Some(l), Some(c)) => format!("the file is not valid {format} (line {l} column {c})"),
+        (Some(l), None) => format!("the file is not valid {format} (line {l})"),
+        _ => format!("the file is not valid {format}"),
     }
 }
 

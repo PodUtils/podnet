@@ -3275,7 +3275,7 @@ podnet route
   Options:
     --config FILE
         The config file of the router: networks, groups, health, doors and
-        guest wires (YAML; docs/router.md names the keys).
+        guest wires. Give YAML or a JSON object. See docs/router.md.
     --status unix:/PATH
         Print the state of a running router: each group and member (health,
         round-trip time, flows), from its control socket (the key `control` of
@@ -22586,7 +22586,7 @@ environment as one object. `net ts-shims` writes the same files, with
 
 # Router: `podnet route`
 
-`podnet route --config FILE` runs a router from a YAML file. The router has networks, groups of
+`podnet route --config FILE` runs a router from a YAML file or a JSON object. The router has networks, groups of
 networks, health probes, policies and doors. A door is a SOCKS5 and HTTP CONNECT listener. A guest wire lets a guest use the router as its gateway. Each flow
 that comes to a door goes out through the network or the group that the door names. The kernel mode
 writes policy routing for WANs, with no `ip` program.
@@ -22660,10 +22660,12 @@ doors:
     dial_timeout: 20s           # optional: the time that a dial of the door can take (1s to 30s)
 ```
 
-* The file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
+* If the first character after white space is `{`, the router reads a JSON object with the same keys and checks.
+  Otherwise the file uses the YAML reader of podnet (block mappings and sequences, comments; no flow collections
   except `[]` and `{}`). A file that is missing or cannot be read, an unknown key, a bad value and a network spec
   that the start refuses exit 78 (a configuration fault, with or without `--check`), and the error names the path of
-  the key (`doors[2].via`) or the line. The check comes before a network comes up and before a door opens.
+  the key (`doors[2].via`) or the line. For a wrong value type or an unknown key, the error gives the key and line.
+  For a missing key in YAML, it gives the line of the parent. The check comes before a network comes up and before a door opens.
 * Give each door and published listener its own address and port for each protocol. DNS uses TCP and UDP.
   Port 0 lets the host select a port. The check rejects a conflict with exit 78.
 * A name is letters, digits, `-` and `_`. A group and a network cannot have the same name.

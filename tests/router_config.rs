@@ -563,6 +563,27 @@ fn route_yaml_errors_name_the_location() {
 }
 
 #[test]
+fn route_config_accepts_json_objects() {
+    let dir = test_host::private_dir().unwrap();
+    let file = dir.path().join("r");
+    let duplicate = r#"{"networks":{"home":"direct","home":"direct"},"doors":[{"listen":"127.0.0.1:0","via":"home"}]}"#;
+    let error = podnet::router::parse(duplicate).unwrap_err().to_string();
+    assert!(error.contains("duplicate key"), "{error}");
+    for (via, code) in [("home", 0), ("missing", 78)] {
+        let doc = serde_json::json!({"networks":{"home":"direct"},"doors":[{"listen":"127.0.0.1:0","via":via}]});
+        std::fs::write(&file, format!(" \n{doc}")).unwrap();
+        let out = podnet(
+            &["route", "--config", file.to_str().unwrap(), "--check"],
+            dir.path(),
+        );
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        if code == 78 {
+            assert!(faults(&out, code, "doors[0].via").is_none());
+        }
+    }
+}
+
+#[test]
 fn route_help_describes_probes_and_stale_sockets() {
     let dir = test_host::private_dir().unwrap();
     let out = podnet(&["route", "--help"], dir.path());
