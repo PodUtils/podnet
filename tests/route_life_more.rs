@@ -220,6 +220,11 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
     let run = |listen: &str, last: &[&str]| {
         let file = dir.path().join("r.yml");
         let text = format!("networks:\n  a: direct\ndoors:\n  - listen: {listen}\n    via: a\n");
+        let text = if listen == "publish" {
+            format!("networks:\n  a: direct\nguests:\n  - wire: unix:{}/g\n    net: 10.0.0.0/24\n    via: a\n    publish:\n      - 127.0.0.1:0=10.0.0.2:22\n",dir.path().display())
+        } else {
+            text
+        };
         std::fs::write(&file, text).unwrap();
         let mut args = vec!["--config", file.to_str().unwrap()];
         args.extend_from_slice(last);
@@ -254,6 +259,10 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(69), "{text}");
     assert!(text.contains("tcp:127.0.0.1:1080: busy:"), "{text}");
+    for last in [&["--check-bind"][..], &["--run-for", "1"][..]] {
+        let out = run("publish", last).unwrap();
+        assert_eq!(out.status.code(), Some(69), "{out:?}");
+    }
     let unix = format!("unix:{}", dir.path().join("d.sock").display());
     let out = run(&unix, &["--run-for", "1"]).unwrap();
     assert_eq!(

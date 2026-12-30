@@ -361,7 +361,7 @@ async fn steps(
         };
         let (_, net) = g.check(&what).map_err(invalid)?;
         let entries = guest::publish::parse(&what, &g.publish, net).map_err(invalid)?;
-        let bound = guest::life::bind_all(&entries).map_err(|(entry, e)| {
+        let bound = super::bind_publish(&entries).map_err(|(entry, e)| {
             let why = match e.kind() {
                 std::io::ErrorKind::AddrInUse => reason::IN_USE,
                 _ => reason::REFUSED,

@@ -59,7 +59,7 @@ pub fn check_bind(
         if let Ok(entries) = guest::publish::parse(&what, &g.publish, net) {
             for entry in &entries {
                 let endpoint = guest::life::shown(entry);
-                match guest::life::bind_all([entry]) {
+                match super::bind_publish([entry]) {
                     Ok(bound) => {
                         held.extend(bound);
                         rows.push(free(Stage::Publish, endpoint));
