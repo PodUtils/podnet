@@ -9763,8 +9763,8 @@ cores.
 
 ## Approach
 
-1. Choose the allocator of the release builds together with podcrates and podssh (`docs/decisions.md`, 2026-12-25). The
-   owner decides. Compare the memory and the start time too.
+1. The allocator of the release builds is `pod-alloc` of podcrates since `v0.4.0-beta.32`: mimalloc in its secure mode (podcrates,
+   C2435). Measure the CPU of the node, the memory and the start time with it.
 2. Then measure again. Fewer large buffers for each message are the work of podcrates.
 
 ## Prove

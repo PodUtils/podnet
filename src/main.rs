@@ -27,6 +27,11 @@ macro_rules! eprintln {
 
 mod cli;
 
+/// One allocator for the static binaries of PodUtils. On another target than musl it is the
+/// one of the system.
+#[global_allocator]
+static ALLOC: pod_alloc::Alloc = pod_alloc::Alloc;
+
 use anyhow::Context;
 use clap::{FromArgMatches as _, Parser as _};
 use tracing_subscriber::EnvFilter;
@@ -413,9 +418,7 @@ fn main() {
             tokio::runtime::Builder::new_multi_thread(),
         )
     };
-    let result = builder
-        .enable_all()
-        .build()
+    let result = pod_alloc::runtime(builder.enable_all())
         .context("starting the async runtime")
         .and_then(|runtime| {
             let result = runtime.block_on(async {
@@ -503,4 +506,13 @@ fn pod_names() {
         env!("PODNET_BUILD_COMMIT"),
         ")"
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    /// The allocator that runs is the one that a static binary ships.
+    #[test]
+    fn the_allocator_is_the_one_that_ships() {
+        assert_eq!(pod_alloc::secure_level(), pod_alloc::SHIPS);
+    }
 }

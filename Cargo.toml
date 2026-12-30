@@ -145,6 +145,9 @@ pod-identity = { git = "https://github.com/PodUtils/podcrates", tag = "v0.101.0"
 pod-offline = { git = "https://github.com/PodUtils/podcrates", tag = "v0.101.0", version = "0.101.0" }
 # The resumable layer (T-263): offsets that never reset, a 256-bit secret
 # and the 10-minute window. The glue is src/session.rs.
+# The allocator of the static binaries (src/main.rs): the one of musl takes fresh memory from
+# the kernel for each large message.
+pod-alloc = { git = "https://github.com/PodUtils/podcrates", tag = "v0.101.0", version = "0.101.0", features = ["tokio"] }
 pod-session = { git = "https://github.com/PodUtils/podcrates", tag = "v0.101.0", version = "0.101.0" }
 # The DERP road (T-128): DERP over a WebSocket at a server of Tailscale's
 # fleets or of the user's own, the adapter under the resumable layer, the
