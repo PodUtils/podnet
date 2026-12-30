@@ -177,6 +177,13 @@ fn each_doubt_is_busy() {
     );
     let row = rows.iter().find(|r| r.stage == Stage::Ready).unwrap();
     assert!(row.busy.is_none(), "{rows:?}");
+    let row = ready_row(
+        &file(dir.path(), "g3.sock", &[]),
+        Some(&config),
+        &dir.path().join("ready.json"),
+        Default::default,
+    );
+    assert!(row.busy.unwrap().contains("/proc"));
     // A DNS door: UDP free, TCP of the same port held.
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();

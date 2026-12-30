@@ -12,7 +12,8 @@ at a step undoes each step before it: the tasks stop and the router waits for th
 kernel mode goes.
 
 1. The ready file (`--ready-file`), when the command has one: see "The ready file". A path that is not good fails the
-   start with 78, before any bind.
+   start with 78. If the process identity is incomplete, the start exits 69 before it binds a listener.
+   `--check-bind` checks the same identity.
 2. The published listeners of each guest, all or none.
 3. Each network. They come up at the same time; when more than one fails, the line names the first one by name. An
    optional network ([router.md](router.md), "Optional networks") starts here and goes on in the background: the start

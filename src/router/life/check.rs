@@ -109,7 +109,9 @@ pub fn check_bind(
         rows.push(unix_row(stage, &path, &bound));
     }
     if let Some(path) = ready_file {
-        rows.push(ready_row(config, config_file, path));
+        rows.push(ready_row(config, config_file, path, || {
+            super::ready::Identity::of_self(0)
+        }));
     }
     // Each trial listener closes here, after the last bind.
     drop((held, ip, dns));
@@ -150,10 +152,17 @@ fn parent(path: &Path) -> PathBuf {
 }
 
 /// The row of the ready file.
-fn ready_row(config: &Config, config_file: Option<&Path>, path: &Path) -> Row {
+fn ready_row(
+    config: &Config,
+    config_file: Option<&Path>,
+    path: &Path,
+    identity: impl FnOnce() -> super::ready::Identity,
+) -> Row {
+    let file = super::ready::ReadyFile::new(path);
     let endpoint = format!("file:{}", path.display());
     let checked = super::targets::check_ready_path(config, config_file, path)
-        .and_then(|()| super::ready::ReadyFile::new(path).check());
+        .and_then(|()| file.check())
+        .and_then(|()| file.check_identity(&identity()));
     if let Err(e) = checked {
         return busy(Stage::Ready, endpoint, e.detail);
     }

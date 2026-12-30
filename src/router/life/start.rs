@@ -326,7 +326,7 @@ async fn steps(
         armed: true,
     });
     // The digest of the program reads the whole file: on a thread of its
-    // own, after the cheap checks, while the networks come up. Only a
+    // own, after the path checks and before the first bind. Only a
     // ready file and the document of an instance (`--detach`, `--name`)
     // carry it.
     let started = opts.started;
@@ -338,6 +338,13 @@ async fn steps(
         })),
         None => None,
     };
+    let identity = match identity {
+        Some(task) => task.await.unwrap_or_default(),
+        None => Identity::default(),
+    };
+    if let Some(file) = &ready {
+        file.check_identity(&identity)?;
+    }
     set(Stage::Publish);
     let mut prebound = Vec::new();
     for (i, g) in config.guests.iter().enumerate() {
@@ -455,10 +462,6 @@ async fn steps(
         apply_kernel(&plan).map_err(kernel_fail)?;
     }
     set(Stage::Ready);
-    let identity = match identity {
-        Some(task) => task.await.unwrap_or_default(),
-        None => Identity::default(),
-    };
     Ok(Made {
         router,
         control: control_listener,
@@ -492,16 +495,6 @@ impl Made {
         hidden: &[String],
     ) -> Result<Running, StartFailure> {
         let id = Arc::new(std::mem::take(&mut self.identity));
-        if self.ready.is_some() && !id.complete() {
-            return Err(StartFailure::new(
-                Stage::Ready,
-                format!("file:{}", opts.ready_file.as_deref().unwrap_or(std::path::Path::new("-")).display()),
-                reason::UNWRITABLE,
-                69,
-                "the identity of the process is not whole (pid, boot_id, start_ticks, exe_sha256): /proc gives no answer, or the program cannot be read",
-                &[],
-            ));
-        }
         let ctx = ready::Context {
             config: opts.config.clone(),
             control: config.control.clone(),

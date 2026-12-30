@@ -185,7 +185,8 @@ async fn the_commit_obeys_the_deadline_and_the_stop() {
 async fn a_ready_file_needs_a_whole_identity() {
     crate::test_host::need_loopback!();
     let dir = tempfile::tempdir().unwrap();
-    let config = parse(&text(dir.path(), &[free_port()])).unwrap();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let config = parse(&text(dir.path(), &[held.local_addr().unwrap().port()])).unwrap();
     let opts = Options {
         identity: Some(Arc::new(|| Identity {
             pid: std::process::id(),

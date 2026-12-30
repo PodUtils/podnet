@@ -298,6 +298,13 @@ impl ReadyFile {
         self.fail(reason::UNWRITABLE, crate::exit::UNAVAILABLE, text)
     }
 
+    pub(super) fn check_identity(&self, id: &Identity) -> Result<(), StartFailure> {
+        if !id.complete() {
+            return Err(self.unwritable("the identity of the process is not whole (pid, boot_id, start_ticks, exe_sha256). Check /proc and read access to the program"));
+        }
+        Ok(())
+    }
+
     fn turn(&self) -> std::sync::MutexGuard<'_, Last> {
         self.turn.lock().unwrap_or_else(|e| e.into_inner())
     }
