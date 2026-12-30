@@ -7442,7 +7442,7 @@ cargo test --lib route_kernel_left_rules
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7490,6 +7490,11 @@ The same occurs with `--proxy http://nosuch.invalid:3128` and `--proxy http://19
 cargo test --test error_words relay
 ```
 
+## Done
+
+2026-12-30, the commit "relay node: a planned end ends the sessions first, a start that is not done gives 124".
+
+- `a_node_that_was_at_no_way_gives_124` (`tests/relay_ways/binary.rs`) runs a node whose ways are down, with both ways and with each one alone.
 # T-922: podnet route --check: an error of a wrong value type names no key and no line (GitHub #1055)
 
 **Source:** GitHub #1055 (the black-box QA pass of 0.4.0-beta.29).
@@ -8664,7 +8669,7 @@ cargo test --test offline_bundle
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8726,6 +8731,11 @@ Exit 66 for a file that is absent and 78 for a file that podnet cannot use, as t
 cargo test --test error_words token
 ```
 
+## Done
+
+2026-12-30, the commit "relay: one node of a pair has each way".
+
+- A token file that is missing gives 66 for `tunnel` and `relay connect` (`tests/cli/net.rs`). A file that is empty or too large stays 64.
 # T-939: warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072)
 
 **Source:** GitHub #1072 (the black-box QA pass of 0.4.0-beta.29).
@@ -13056,7 +13066,7 @@ cargo test -p podnet-vnet --lib routes
 **Milestone:** M5
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13101,17 +13111,22 @@ no other command. Do the same at the start, and with both relays away for a time
 cargo test --test relay_ways
 ```
 
-**State, 2026-12-30.** The code is on a local branch, and the entry stays open until podcrates has a tag with `pod-ways`.
+## Done
 
-- Done: `relay pair` makes a pair with the relay and DERP, `relay node` stands at both on one keeper, and `relay connect` goes on over
-  the other way. `--no-derp` and `--no-relay` turn a way off. `src/ways.rs` is the glue.
-- Done: the end of a pair, a stop by the owner and the next stored pair, on each way (`docs/relay.md`, "The end of a way, and of an
-  access").
-- Waits for the tag: the commits "LOCAL ONLY" name paths of podcrates (`next-101`, 04766bf05). The words of a stop in a 403 wait for
-  podcrates v0.102.0, and the cause of a 429 (`Busy`) for a cause in `pod-ways`: podnet compares words for both.
-- Not run: the test by hand of the Prove, the public relay and DERP servers, and a session with an older podnet at the other end.
-- Not made: a status verb that says which ways of a host answer now.
+2026-12-30, the commit "T-1047: One name with several ways: the relay and DERP side by side" and the commits after it, with podcrates
+`v0.101.0`.
 
+- `relay pair` makes a pair with the relay and a DERP server. `relay node` stands at both with one set of places, and a session of
+  `relay connect` goes on over the other way. `--no-derp` and `--no-relay` turn a way off (`src/ways.rs`, `docs/relay.md`).
+- By hand, on two guests, over the public relay and a public DERP server, with the `ssh` of OpenSSH: 600 lines in order and a copy of 1 GB
+  with the same SHA-256, both with exit 0, while the relay was cut at 60 s, DERP at 180 s and the relay at 300 s, for 60 s each. The longest
+  silence was 5.9 s. A road 3 and a time with no road were tested with stand-ins.
+- With v0.4.0-beta.31 at one end: a pair of `--no-derp` and a pair of that version work in both directions. That version refuses a pair with
+  two ways before it sends a byte (78).
+- `cargo test --test relay_ways`: 31 tests. Two whole-file readings by others and one black-box pass gave their findings; T-1059 has the
+  small ones that stay.
+- Not made: a verb that says which ways of a host answer now (T-1058). podnet compares words for a stop in a 403 and for a 429 until
+  podcrates has a cause for each.
 # T-1048: derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them
 
 **Source:** a test of `podnet derp` as a second way beside the relay, 2026-12-29.
@@ -13319,7 +13334,7 @@ The cases: `tests/cli/lines.rs`, `tests/derp_places.rs`, `src/relay_reverse/oper
 **Milestone:** M5
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13348,6 +13363,14 @@ of the old ticket tries the list from its start, and gives up after 30 s. The no
 cargo test --test derp_road
 ```
 
+## Done
+
+2026-12-30, the take of podcrates `v0.101.0`, whose `pod-derp` has the repair.
+
+- The node comes back at the server of its ticket. The black-box pass of `v0.4.0-beta.32` blocked a node for 190 s: it came back at its
+  first server, and `ssh` with the old ticket worked with no `--server`.
+- The tests of the repair are in `PodUtils/podcrates:crates/pod-derp/tests/derp_return.rs`: `stranded_node_tries_home_before_due` and
+  `a_stranded_node_tries_home_between_servers_that_hang`.
 # T-1054: podnet update --rollback: a binary that its group can write is refused
 
 **Source:** the check of the published `v0.4.0-beta.31`, 2026-12-29.
@@ -13498,4 +13521,66 @@ By hand, this command 16 times at one time against a node whose target counts th
 
 ```sh
 podnet relay connect --pair-file operator.json --resume < copy.bin
+```
+
+# T-1058: relay: a verb that says which ways of a host answer now
+
+**Source:** the approach of T-1047, step 5.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A host has two ways. A user learns that one of them is away only from the log of the node, or when the other one is away too.
+
+## Premise
+
+- Read: the ready document of `relay node --json` has `ways` with `up`, as it was at the start. `podnet status` does not ask a way.
+
+## Approach
+
+1. `podnet relay status NAME` (or `--pair-file PATH`) asks each way for the node, and prints one line for each. Join it with T-1034.
+
+## Prove
+
+```sh
+cargo test --test relay_ways
+```
+
+# T-1059: relay: the small findings of the readings of the several ways
+
+**Source:** the second reading and the black-box pass of `v0.4.0-beta.32`, 2026-12-30.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+1. When the next pair takes over, a running operator reads that the node "was likely restarted". The node did not restart.
+2. While the relay is away, the node writes a line for each try, some 120 in an hour.
+3. `relay node --plain` for a pair with two ways says "each operator needs --plain". Such an operator exits 64: it needs a pair of
+   `relay pair --plain`.
+4. A cut token text gives "invalid base64url" with no next step.
+5. `relay connect --token-file` reads a file that others can read, with no word. `--pair-file` refuses it.
+6. A refused proxy is named four times, and a 429 gives two pieces of advice.
+7. The new release refuses nothing here, but v0.4.0-beta.31 reads an operator file with two ways as "no operator's part of a pair".
+
+## Premise
+
+- Each one was seen with the binary by the reader that reported it. 1 and 3 each time, 2 in one run of 210 s.
+
+## Approach
+
+1. One line for each cause, with the next step.
+2. The first failure of a way and its return, and one line each hour between them.
+
+## Prove
+
+```sh
+cargo test --test relay_ways
 ```

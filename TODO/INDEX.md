@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1013 entries: 104 open, 7 partial, 13 blocked, 889 done.**
+**1015 entries: 102 open, 7 partial, 13 blocked, 893 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 3 | 1 | 1 | 126 | 131 |
+| P1 | 1 | 1 | 1 | 128 | 131 |
 | P2 | 14 | 4 | 5 | 438 | 461 |
-| P3 | 87 | 2 | 7 | 324 | 420 |
-| **All** | 104 | 7 | 13 | 889 | 1013 |
+| P3 | 87 | 2 | 7 | 326 | 422 |
+| **All** | 102 | 7 | 13 | 893 | 1015 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -922,7 +922,7 @@ M8 Overlays, M9 Later.
 | [T-918](services.md) | P2 | S | M6 | defect | done | podnet route: a second router takes the guest wire of a router that runs, and the first one stays up with no guest (GitHub #1051) |
 | [T-919](services.md) | P1 | S | M6 | defect | done | podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe (GitHub #1052) |
 | [T-920](services.md) | P2 | S | M6 | defect | done | podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed (GitHub #1053) |
-| [T-921](services.md) | P3 | S | M6 | defect | open | podnet relay node --run-for: a node that never reached the relay exits 0, not 124 (GitHub #1054) |
+| [T-921](services.md) | P3 | S | M6 | defect | done | podnet relay node --run-for: a node that never reached the relay exits 0, not 124 (GitHub #1054) |
 | [T-922](services.md) | P3 | S | M6 | defect | open | podnet route --check: an error of a wrong value type names no key and no line (GitHub #1055) |
 | [T-923](services.md) | P3 | S | M6 | defect | open | podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 (GitHub #1056) |
 | [T-924](services.md) | P3 | S | M6 | defect | open | podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times (GitHub #1057) |
@@ -939,7 +939,7 @@ M8 Overlays, M9 Later.
 | [T-935](services.md) | P3 | S | M6 | defect | open | warp tun: --bind-dev with a device that does not exist prints "bound to" the device (GitHub #1068) |
 | [T-936](services.md) | P3 | S | M6 | defect | open | offline discover: a bad --to or --bind address exits 1, not 64 (GitHub #1069) |
 | [T-937](services.md) | P3 | S | M6 | defect | open | offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070) |
-| [T-938](services.md) | P3 | S | M6 | defect | open | tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071) |
+| [T-938](services.md) | P3 | S | M6 | defect | done | tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071) |
 | [T-939](services.md) | P3 | S | M6 | defect | open | warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072) |
 | [T-940](services.md) | P3 | S | M6 | defect | open | a claim of a unix socket path waits with no limit when the backlog of the socket is full |
 | [T-941](services.md) | P3 | S | M6 | defect | open | warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4") |
@@ -1048,14 +1048,16 @@ M8 Overlays, M9 Later.
 | [T-1044](services.md) | P2 | S | M6 | defect | done | podnet route: a rules file that a writer has emptied gives no rule until the next look |
 | [T-1045](services.md) | P3 | S | M7 | defect | open | The test of an optional process network fails at times on a busy host |
 | [T-1046](services.md) | P2 | S | M6 | defect | open | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |
-| [T-1047](services.md) | P1 | L | M5 | feature | open | relay: one name with several relays, and a change by itself when a relay is away |
+| [T-1047](services.md) | P1 | L | M5 | feature | done | relay: one name with several relays, and a change by itself when a relay is away |
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
 | [T-1050](services.md) | P1 | S | M7 | release | done | The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet |
 | [T-1051](services.md) | P3 | S | M6 | defect | open | derp connect: a node that is stopped gives exit 124, and the line does not say what to do |
 | [T-1052](services.md) | P3 | S | M6 | defect | done | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |
-| [T-1053](services.md) | P1 | M | M5 | defect | open | derp node: after some minutes with no network, no client of the old ticket finds the node |
+| [T-1053](services.md) | P1 | M | M5 | defect | done | derp node: after some minutes with no network, no client of the old ticket finds the node |
 | [T-1054](services.md) | P2 | S | M5 | defect | open | podnet update --rollback: a binary that its group can write is refused |
 | [T-1055](services.md) | P2 | S | M5 | defect | done | demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof |
 | [T-1056](services.md) | P3 | S | M5 | defect | done | relay pair: a relay that limits new pairs gives exit 69, not 75 |
 | [T-1057](services.md) | P3 | M | M5 | measurement | open | relay: 16 uploads at one time into one node are slower in all than 4 |
+| [T-1058](services.md) | P3 | S | M5 | feature | open | relay: a verb that says which ways of a host answer now |
+| [T-1059](services.md) | P3 | M | M5 | defect | open | relay: the small findings of the readings of the several ways |

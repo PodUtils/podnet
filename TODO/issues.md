@@ -718,7 +718,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1051 | [qa 0.4.0-beta.29] podnet route: a second router takes the guest wire of a router that runs, and the first one stays up with no guest | closed (T-918 done, this commit) | T-918 |
 | #1052 | [qa 0.4.0-beta.29] podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe | closed (T-919 done, this commit) | T-919 |
 | #1053 | [qa 0.4.0-beta.29] podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed | closed (T-920 done, this commit) | T-920 |
-| #1054 | [qa 0.4.0-beta.29] podnet relay node --run-for: a node that never reached the relay exits 0, not 124 | open (a finding of the QA pass of 0.4.0-beta.29) | T-921 |
+| #1054 | [qa 0.4.0-beta.29] podnet relay node --run-for: a node that never reached the relay exits 0, not 124 | closed (T-921 done, this commit) | T-921 |
 | #1055 | [qa 0.4.0-beta.29] podnet route --check: an error of a wrong value type names no key and no line | open (a finding of the QA pass of 0.4.0-beta.29) | T-922 |
 | #1056 | [qa 0.4.0-beta.29] podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-923 |
 | #1057 | [qa 0.4.0-beta.29] podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times | open (a finding of the QA pass of 0.4.0-beta.29) | T-924 |
@@ -735,7 +735,7 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1068 | [qa 0.4.0-beta.29] warp tun: --bind-dev with a device that does not exist prints "bound to" the device | open (a finding of the QA pass of 0.4.0-beta.29) | T-935 |
 | #1069 | [qa 0.4.0-beta.29] offline discover: a bad --to or --bind address exits 1, not 64 | open (a finding of the QA pass of 0.4.0-beta.29) | T-936 |
 | #1070 | [qa 0.4.0-beta.29] offline job collect: a queued job gives the advice for a service that refuses | open (a finding of the QA pass of 0.4.0-beta.29) | T-937 |
-| #1071 | [qa 0.4.0-beta.29] tunnel: a missing --token-file exits 64; the manual gives 66 or 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-938 |
+| #1071 | [qa 0.4.0-beta.29] tunnel: a missing --token-file exits 64; the manual gives 66 or 78 | closed (T-938 done, this commit) | T-938 |
 | #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | open (a finding of the QA pass of 0.4.0-beta.29) | T-939 |
 | #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
 | #1074 | COORD-199: podnet v0.4.0-beta.29 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |

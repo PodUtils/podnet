@@ -752,7 +752,7 @@
 1051 issue closed
 1052 issue closed
 1053 issue closed
-1054 issue open
+1054 issue closed
 1055 issue open
 1056 issue open
 1057 issue open
@@ -769,7 +769,7 @@
 1068 issue open
 1069 issue open
 1070 issue open
-1071 issue open
+1071 issue closed
 1072 issue open
 1073 issue open
 1074 issue open
