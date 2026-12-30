@@ -477,3 +477,16 @@ fn status(control: &str, home: &Path) -> String {
     let out = podnet(&["route", "--status", &format!("unix:{control}")], home);
     String::from_utf8(out.stdout).unwrap()
 }
+
+#[test]
+fn route_publish_needs_a_host_address() {
+    let mut rows = Vec::new();
+    for (prefix, last) in [(24, 255), (30, 3)] {
+        for end in [0, last] {
+            for proto in ["tcp", "udp"] {
+                rows.push((format!("networks:\n  a: direct\nguests:\n  - wire: unix:SOCK\n    net: 10.66.0.0/{prefix}\n    via: a\n    publish:\n      - {proto}:127.0.0.1:2222=10.66.0.{end}:22\n"),"is not a guest address of the net"));
+            }
+        }
+    }
+    each_file_exits_78(&rows);
+}

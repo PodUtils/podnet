@@ -23339,6 +23339,8 @@ guests:
 
 ### Published ports
 
+The target of `publish` must be a host of the guest net. Do not give the network, gateway or broadcast address.
+
 Each entry of `publish` is a TCP or a UDP listener of the host. The start binds each listener of each guest before
 the router is ready; a listener that cannot bind fails the start (exit 69, stage `publish`) before any network comes
 up, and each listener bound before it closes. The listeners stay open while peers of the wire come and go.

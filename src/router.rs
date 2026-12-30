@@ -370,6 +370,7 @@ pub fn parse(text: &str) -> Result<Config> {
     guest::check_file(&config.guests, |via| {
         config.networks.contains_key(via) || config.groups.contains_key(via)
     })?;
+    check_listeners(&config)?;
     if let Some(probe) = &config.probe {
         if probe != "auto" && probe != "off" {
             bail!("probe: {probe:?} is not auto or off");
@@ -403,6 +404,24 @@ pub fn parse(text: &str) -> Result<Config> {
         }
     }
     Ok(config)
+}
+
+fn check_listeners(config: &Config) -> Result<()> {
+    for (i, guest) in config.guests.iter().enumerate() {
+        let what = format!("guests[{i}]");
+        let net: guest::GuestNet = guest.net.parse()?;
+        let broadcast = u32::from(net.network) | (u32::MAX >> net.prefix);
+        for (j, entry) in guest::publish::parse(&what, &guest.publish, net)?
+            .iter()
+            .enumerate()
+        {
+            let ip = *entry.to.ip();
+            if ip == net.network || u32::from(ip) == broadcast {
+                bail!("{what}.publish[{j}]: {ip} is not a guest address of the net");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The DNS server of the network `name` (`resolvers.NAME`), or `None`.
