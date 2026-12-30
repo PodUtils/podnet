@@ -772,7 +772,8 @@ pub(crate) enum WarpCommand {
     Run {
         /// The backend: auto, netns-raw, netns, netns-kernel or seccomp.
         /// netns-raw moves the raw packets of a namespace through WARP (TCP,
-        /// UDP, ICMP, IPv6; no root). auto takes netns-raw when it works and
+        /// UDP, ICMP, IPv6; no root). Setup failure exits 3. Try --backend seccomp.
+        /// auto takes netns-raw when it works and
         /// there is no -r and no --inbound-dir, else seccomp, so that UDP
         /// goes through WARP too.
         #[arg(long, default_value = "auto")]

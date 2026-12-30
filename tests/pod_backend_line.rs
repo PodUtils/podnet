@@ -552,3 +552,38 @@ fn the_doctor_and_the_start_agree_where_netns_cannot_run() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+#[test]
+fn warp_raw_needs_a_namespace_before_registration() {
+    use std::os::unix::process::CommandExt as _;
+    let host = Host::new();
+    for lanes in ["1", "2"] {
+        let mut command = podnet();
+        command
+            .args([
+                "warp",
+                "--no-proxy",
+                "--no-relay",
+                "run",
+                "--lanes",
+                lanes,
+                "--backend",
+                "netns-raw",
+                "--",
+                "true",
+            ])
+            .env("PODNET_STATE_DIR", host.dir.path())
+            .env("PODNET_WARP_API", "http://127.0.0.1:1");
+        // SAFETY: the filter uses only system calls in the child.
+        unsafe { command.pre_exec(seccomp_refuse_unshare) };
+        let out = command.output().unwrap();
+        let line = stderr(&out);
+        assert_eq!(out.status.code(), Some(3), "{line}");
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert!(
+            (line.contains("unshare") || line.contains("/dev/net/tun"))
+                && line.contains("--backend seccomp"),
+            "{line}"
+        );
+    }
+}

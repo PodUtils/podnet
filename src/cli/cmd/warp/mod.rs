@@ -55,6 +55,11 @@ pub(crate) async fn warp(mut args: WarpArgs, network: &[String]) -> Result<()> {
     }
     client::validate_carrier_args(&args)?;
     run::check(&args.command)?;
+    if matches!(&args.command, WarpCommand::Run { backend, .. } if backend == "netns-raw") {
+        if let Err(err) = podnet_netns::raw::check_host() {
+            run::no_raw(err);
+        }
+    }
     // Issue 145: the resolvers of the tunnel.
     let resolvers = podnet::warp::proxy::parse_resolvers(&args.resolver).fault(Fault::Usage)?;
     podnet::warp::proxy::set_resolvers(resolvers);

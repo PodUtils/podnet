@@ -59,9 +59,21 @@ pub struct RawPod<T = std::os::fd::OwnedFd> {
 
 /// Whether this host can make the namespace and the TUN, with no root.
 pub fn available() -> bool {
-    std::path::Path::new("/dev/net/tun").exists()
-        && (crate::doctor::probe_unshare(libc::CLONE_NEWNET).ok
-            || crate::doctor::probe_unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET).ok)
+    check_host().is_ok()
+}
+
+/// Check the host before a caller opens a session.
+pub fn check_host() -> Result<()> {
+    if !std::path::Path::new("/dev/net/tun").exists() {
+        bail!("/dev/net/tun is missing");
+    }
+    if !crate::doctor::probe_unshare(libc::CLONE_NEWNET).ok {
+        let user = crate::doctor::probe_unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET);
+        if !user.ok {
+            bail!("{}: {}", user.name, user.detail);
+        }
+    }
+    Ok(())
 }
 
 /// The exit code of `pid` when it ended, with no wait.

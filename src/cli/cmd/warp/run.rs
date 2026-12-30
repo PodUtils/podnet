@@ -53,6 +53,11 @@ pub(crate) fn check(command: &WarpCommand) -> Result<()> {
     ))
 }
 
+pub(crate) fn no_raw(err: anyhow::Error) -> ! {
+    eprintln!("podnet: warp run: netns-raw setup failed ({err:#}). Use --backend seccomp or run podnet pod doctor.");
+    std::process::exit(podnet::exit::NO_BACKEND)
+}
+
 /// Whether `warp run` takes the raw backend. `auto` takes it when this host
 /// can make the namespace, and when no flag needs the pod with a proxy
 /// ([`check`]).
@@ -84,7 +89,7 @@ pub(crate) async fn run(args: WarpArgs, client: podnet::warp::WarpClient) -> Res
                 inbound_dir.as_deref(),
                 podnet_netns::raw::available,
             ) {
-                let ran = warp_run_raw(&client, &program, keep_proxy_env).await;
+                let ran = warp_run_raw(&client, &program, keep_proxy_env, backend == "auto").await;
                 if ran.is_err() {
                     // T-906: a stop ended the start: no other pod starts.
                     podnet_netns::end_if_stopped();
@@ -171,6 +176,7 @@ async fn warp_run_raw(
     client: &podnet::warp::WarpClient,
     program: &[String],
     keep_proxy_env: bool,
+    auto: bool,
 ) -> Result<i32> {
     let v4 = client
         .device()
@@ -196,7 +202,14 @@ async fn warp_run_raw(
             "PODNET_TEST_TUN_FAILS is set"
         );
         Ok(podnet::warp::tun::Tun::from_fd(tun, "eth0")?)
-    })?;
+    })
+    .inspect_err(|_| podnet_netns::end_if_stopped());
+    let pod = match pod {
+        Err(err) if !auto && err.downcast_ref::<podnet_netns::raw::ExecError>().is_none() => {
+            no_raw(err)
+        }
+        result => result?,
+    };
     let (pid, tun) = (pod.pid, pod.tun);
     tracing::info!(pid, "the program runs in a raw pod (netns-raw)");
     let carry = async {

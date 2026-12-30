@@ -359,6 +359,7 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   WARP addresses and the default routes, and the program gets a
   `resolv.conf` with 1.1.1.1. `--backend auto` takes it when this host can
   make the namespace (and no `-r` and no `--inbound-dir` is given), else the pod ([pods.md](pods.md)).
+  If setup fails, the command exits 3. Try `--backend seccomp`.
   It applies no rule and makes no socket directory: `--backend netns-raw` with `-r` or `--inbound-dir` exits 64.
 * `podnet warp run` starts the proxy on a unix socket and runs the program with
   `podnet pod` (`auto` takes the `seccomp` backend first, for UDP). It passes

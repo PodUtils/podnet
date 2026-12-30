@@ -1,6 +1,8 @@
 #[allow(unused_imports)]
 use crate::prelude::*;
 
+use std::io::{Read, Write};
+
 use super::{PROBE_NO_IOCTL_SOCKET, PROBE_NO_LOOPBACK, PROBE_NO_TUN, PROBE_VETH};
 
 /// The variable that makes a started podnet process run one namespace probe
@@ -80,13 +82,26 @@ impl ChildProbe {
 /// would otherwise take the probe process out of the host's network
 /// namespace for ever.
 pub(super) fn run_child_probe(probe: ChildProbe) -> i32 {
-    let status = std::process::Command::new("/proc/self/exe")
+    let Ok(mut child) = std::process::Command::new("/proc/self/exe")
         .env(CHILD_VARIABLE, probe.name())
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .status();
-    status.ok().and_then(|s| s.code()).unwrap_or(-1)
+        .spawn()
+    else {
+        return -1;
+    };
+    let mut result = [0u8; 1];
+    let reported = child
+        .stdout
+        .take()
+        .is_some_and(|mut pipe| pipe.read_exact(&mut result).is_ok());
+    match child.wait() {
+        Ok(status) => status.code().unwrap_or(-1),
+        // The kernel reaps the child when the parent ignores SIGCHLD.
+        Err(err) if reported && err.raw_os_error() == Some(libc::ECHILD) => i32::from(result[0]),
+        Err(_) => -1,
+    }
 }
 
 /// Runs before `main` in each process of this program (a test program
@@ -102,6 +117,9 @@ extern "C" fn probe_child_start() {
     };
     if let Some(probe) = ChildProbe::ALL.into_iter().find(|p| p.name() == name) {
         let code = probe.run();
+        let mut output = std::io::stdout().lock();
+        let _ = output.write_all(&[code as u8]);
+        let _ = output.flush();
         // SAFETY: _exit(2) ends the process at once, with no destructors.
         unsafe { libc::_exit(code) };
     }
