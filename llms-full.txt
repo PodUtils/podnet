@@ -19144,7 +19144,7 @@ EXIT STATUS
       violation on stderr.
   64 (usage)
       A bad command line: an unknown command or flag, a missing or bad value.
-      Nothing was done.
+      podnet route found a file of another kind at a socket path.
   65 (data-error)
       Input that podnet refuses: podnet receive got an entry with a bad name or
       kind, or a name that exists (the receiver never overwrites). Also more
@@ -19163,7 +19163,9 @@ EXIT STATUS
       A service or a network path is not available: no edge leg worked for
       podnet tunnel, podnet warp or another command that starts a session. Or
       the quick-tunnel service, the WARP API or the MASQUE endpoint did not
-      answer. podnet doctor and podnet bench give 1 in place of 69.
+      answer. podnet doctor and podnet bench give 1 in place of 69. podnet
+      route could not bind a door, wire, control socket or published port,
+      start a network or write the ready file.
   71 (os-error)
       A file of the host cannot be used: a key file or an allow list with a
       mode that lets other users change it (the key: any access), a symbolic
@@ -19178,7 +19180,8 @@ EXIT STATUS
       or does not know the new quick tunnel. Also: --detach lost the pipe to
       the command that started it. Also: relay connect found the node offline
       or with no answer, the relay limits requests, or the node is at its limit
-      of sessions. Try again later.
+      of sessions. podnet route reached --start-timeout or its start watchdog
+      stopped the start. Try again later.
   77 (no-permission)
       A peer is not in the allow list of the link or of a sealed relay session
       (default deny). Or a peer refused the key of this end: the link, relay
@@ -19189,7 +19192,8 @@ EXIT STATUS
       A configuration that cannot be used: a variable of the environment such
       as PODNET_EDGE, or a configuration file given with --config. Also a
       tunnel token or a credentials file (as a flag or as a key of the file).
-      Also a roots file of --ca-file or SSL_CERT_FILE.
+      Also a roots file of --ca-file or SSL_CERT_FILE. podnet route refused the
+      config or the path of the ready file.
   124 (timeout)
       A time limit ended, as timeout(1) exits. --run-for ended before the
       server command was up: --run-for counts from the start of the command,

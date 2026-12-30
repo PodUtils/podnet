@@ -317,3 +317,25 @@ fn exit_69_is_an_unknown_name() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+#[test]
+fn route_start_codes_in_the_manual() {
+    let dir = test_host::private_dir().unwrap();
+    let out = podnet(&["man", "exit-status", "--json"], dir.path(), &[]);
+    let man: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    for (code, word) in [
+        (64, "socket"),
+        (69, "publish"),
+        (75, "--start-timeout"),
+        (78, "ready file"),
+    ] {
+        let row = man["exits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["code"]["value"] == code)
+            .unwrap();
+        let text = row["meaning"].as_str().unwrap();
+        assert!(text.contains("route") && text.contains(word), "{text}");
+    }
+}
