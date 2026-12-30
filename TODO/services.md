@@ -13568,7 +13568,10 @@ cargo test --test relay_ways
 4. A cut token text gives "invalid base64url" with no next step.
 5. `relay connect --token-file` reads a file that others can read, with no word. `--pair-file` refuses it.
 6. A refused proxy is named four times, and a 429 gives two pieces of advice.
-7. The new release refuses nothing here, but v0.4.0-beta.31 reads an operator file with two ways as "no operator's part of a pair".
+7. An operator whose target ended, and whose input is still open, does not hear the stop of the pair. It waits for the time of `--keep`.
+8. A session of a pair with two ways needs one round trip more at its start than one of `--no-derp` (0.89 s and 0.76 s for a login by
+   `ssh`, medians of 25). The first message of the channel could go with the opening of the layer (podcrates).
+9. The new release refuses nothing here, but v0.4.0-beta.31 reads an operator file with two ways as "no operator's part of a pair".
 
 ## Premise
 
