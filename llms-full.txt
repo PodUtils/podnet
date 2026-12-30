@@ -3311,8 +3311,9 @@ podnet route
     --add-door DOOR
         With --control: add a door while the router runs. DOOR holds its keys
         as YAML (listen, via, user_rules, rules, allow_shadowed_rules, dns,
-        dns_upstream) or as a JSON object. The door listens at once. Exit 64
-        when the router refuses it.
+        dns_upstream, dial_timeout, rate, quota, period, on_exhaust) or as a
+        JSON object. The door listens at once. Exit 64 when the router refuses
+        it.
     --remove-door LISTEN
         With --control: stop the door that listens on LISTEN (as the file
         writes it). Its open flows end at their own end; the other doors are
@@ -11414,7 +11415,7 @@ podnet relay connect
     --pair-file PATH
         Read the name, the relay, the connect token, the end and the layer of
         the pair from this file (relay pair --operator-file). It must be a file
-        of this user with mode 0600.
+        of this user with mode 0600. A missing file gives exit 66.
     --token TOKEN
         The connect token, as relay pair prints it: with the mark of the
         resumable layer, or bare. Prefer --pair-file, the variable or
@@ -11634,7 +11635,8 @@ podnet derp
     node     Serve a local service at a DERP server: print the ticket
              (derp:...) of this node, and connect each session of a client that
              the allow list admits to --to. The node moves to the next server
-             when its server goes away, and prints its new ticket
+             when its server goes away, and prints its new ticket. The node has
+             16 places for sessions. No flag changes this limit
     connect  Open a session to the node of a ticket and copy stdin and stdout
              (an SSH ProxyCommand). The node must prove the key of the ticket,
              and admit the key of this install (else exit 77). The session goes
@@ -11704,7 +11706,8 @@ podnet derp node
   Serve a local service at a DERP server: print the ticket (derp:...) of this
   node, and connect each session of a client that the allow list admits to
   --to. The node moves to the next server when its server goes away, and prints
-  its new ticket.
+  its new ticket. The node has 16 places for sessions. No flag changes this
+  limit.
 
   Usage: podnet derp node [OPTIONS]
 
@@ -22714,6 +22717,7 @@ guests:
 
 A network of the file must come up before the router is ready, and one that does not come up ends the start (69).
 A start whose WARP side shows another key tries again first ([route-lifecycle.md](route-lifecycle.md)).
+When an optional network fails, the router names the fallback and gives the cause once.
 The key `optional` names a network that can fail, with its fallback:
 
 ```yaml
@@ -23597,7 +23601,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--rotate MEMBER` | Makes a new identity of the network (WARP: a new MASQUE key for the stored device). The router brings up the new link first, gives it to the new flows, and ends the old link after 30 s (a flow on it can end before). The network keeps its state directory (`state_dir/NETWORK`), so it registers no new device. One rotate for each network and minute: a second one gets exit 75. Each rotate is logged on stderr. An optional network that is not up cannot rotate: exit 64. |
 | `--reconnect MEMBER` | Makes a new link of the network with the same identity, make before break. For an optional network that is not up, it ends the wait for the next try. The answer has a line `note` (JSON: the key `note`) that says what goes on: the next try starts now, a try runs now, or the network is up again and must be stable first. |
 | `--interval SECONDS` | Sets the seconds between two probes (1 to 86400). The wait of the probe ends at once. The router needs a probe: a `health` section, or the auto probe of a group. |
-| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`, `dial_timeout`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
+| `--add-door DOOR` | Adds a door. The value has the keys of a door of the file (`listen`, `via`, `user_rules`, `rules`, `allow_shadowed_rules`, `dns`, `dns_upstream`, `dial_timeout`, `rate`, `quota`, `period`, `on_exhaust`) as a JSON object or as YAML text. The door listens at once. A `via` is a network or a group of the file, or a network that `--add-network` added. With port 0 the router picks a port; `--status` shows it. |
 | `--remove-door LISTEN` | Removes the door that listens on `LISTEN` (the text of `--status`). The listener stops and the unix socket file goes. The flows that the door has open end at their own end. The other doors are not cut. A door of the file can be removed too. |
 | `--add-network NAME=SPEC` | Brings up a network (a spec of [egress.md](egress.md)) with the name `NAME`. A door can use it at once as `via` or in its rules. It is not a member of a group. It has a swap, so `--rotate` and `--reconnect` reach it. The identity goes in `state_dir/NAME`. |
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
@@ -24110,7 +24114,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
   connect token, the end and the layer from the operator file. The file must be
   a regular file of this user (no symlink) of at most 64 KiB that other users
-  cannot read (`chmod 600`), else exit 78. A file that is missing exits 69. A
+  cannot read (`chmod 600`), else exit 78. A file that is missing exits 66. A
   NAME beside it must be the name in the file, else exit 64. The file wins over
   `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
 * `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token
@@ -24344,6 +24348,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   the node and to its clients, for example three servers.
 * `podnet derp connect TICKET` copies stdin and stdout to the node. Give it the
   same `--server` list as the node (or none).
+  If no link opens, the client lists each cause once. Use `-v` for each attempt.
 * Each session runs the resumable layer (`pod-session`), with the end-to-end
   channel of `pod-e2e` above it (Noise XX with the key of each install, as
   `relay --seal`). The server sees the keys, the sizes and the times only.
@@ -24360,7 +24365,7 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   taken for 10 minutes: one that ends by SIGKILL or with a lost link, one that
   a signal ends before the session is open, and one whose bytes on their way
   need more than 3 s at the signal (a large upload on a slow path). A node with
-  no free place gives exit 75 and the reason.
+  no free place gives exit 75 and the reason. No flag changes this limit.
 * The end of the input of `derp connect` ends one direction only: the answer of
   the target still comes.
 * The end of the bytes of the target closes the standard output of `derp connect`, as for
@@ -27705,7 +27710,7 @@ two.
 | Code | Name | Meaning | Commands |
 | --- | --- | --- | --- |
 | 64 | usage | an unknown or malformed command, flag or value | each command |
-| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git |
+| 66 | no-input | a key, identity, allow list, origin socket or input path that must exist is missing | link, send, receive, warp, tunnel, share, serve, git, relay |
 | 69 | unavailable | a carrier, listener or relay disabled by policy, or not answering | link, relay, init, harness, service |
 | 71 | os-error | key or identity file permissions or ownership are wrong, or a path cannot be made | link, serve, share, cover |
 | 77 | no-perm | authentication failed or the peer is not in the allow list | link, send, receive, relay, service |
@@ -27749,6 +27754,9 @@ failed. 69 is for the command that needs the service, for example
   names the part that does not match.
 
 ## `podnet relay connect`
+
+A missing `--pair-file` or ways file gives 66. An unknown local pair name
+gives 69 for `relay connect` and `relay stop`.
 
 A program that has more than one way to a host reads the code to choose the
 next step:
@@ -27809,8 +27817,9 @@ Changes from v0.4.0-beta.27:
   that the file or the build cannot give stays 78.
 - A published listener that cannot bind exits 69 before the ready signals.
   Before, the router became ready, then ended with exit 1.
-- 124 stays the code of `--run-for` and of the `--ready-timeout` of
-  `--detach`; 75 is the code of `--start-timeout`.
+- 124 stays the code of a `--run-for` that ends before the router is ready, and
+  of the `--ready-timeout` of `--detach`; 75 is the code of `--start-timeout`. A
+  `--run-for` that ends after it exits 0.
 
 `--check` keeps its lines and its codes (0, 78). `--check-bind` exits 69
 when an endpoint is busy.

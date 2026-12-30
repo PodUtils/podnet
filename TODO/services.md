@@ -13219,7 +13219,7 @@ cargo test --test derp_road
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13244,6 +13244,17 @@ cargo test --test derp_road
 ```sh
 cargo test --test cli
 ```
+
+## Done
+
+2026-12-30, commits `e797345` to `476d795`. One commit for each fault, and each has a case that fails without it.
+
+- A `--pair-file` that is missing gives 66. An unknown name of a pair keeps 69, for `relay connect` and `relay stop`.
+- `chmod 600` stands once in a line. `derp connect` lists each cause once, and `-v` each server.
+- The router gives the cause of a network that is down once, at the start and at each try.
+- The help of `--add-door` has each key. `derp node` names no flag for its 16 places, because it has none.
+
+The cases: `tests/cli/lines.rs`, `tests/derp_places.rs`, `src/relay_reverse/operator_part.rs`.
 
 # T-1053: derp node: after some minutes with no network, no client of the old ticket finds the node
 

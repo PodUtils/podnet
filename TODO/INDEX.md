@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1013 entries: 108 open, 7 partial, 13 blocked, 885 done.**
+**1013 entries: 107 open, 7 partial, 13 blocked, 886 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 3 | 1 | 1 | 126 | 131 |
 | P2 | 15 | 4 | 5 | 437 | 461 |
-| P3 | 90 | 2 | 7 | 321 | 420 |
-| **All** | 108 | 7 | 13 | 885 | 1013 |
+| P3 | 89 | 2 | 7 | 322 | 420 |
+| **All** | 107 | 7 | 13 | 886 | 1013 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1053,7 +1053,7 @@ M8 Overlays, M9 Later.
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
 | [T-1050](services.md) | P1 | S | M7 | release | done | The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet |
 | [T-1051](services.md) | P3 | S | M6 | defect | open | derp connect: a node that is stopped gives exit 124, and the line does not say what to do |
-| [T-1052](services.md) | P3 | S | M6 | defect | open | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |
+| [T-1052](services.md) | P3 | S | M6 | defect | done | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |
 | [T-1053](services.md) | P1 | M | M5 | defect | open | derp node: after some minutes with no network, no client of the old ticket finds the node |
 | [T-1054](services.md) | P2 | S | M5 | defect | open | podnet update --rollback: a binary that its group can write is refused |
 | [T-1055](services.md) | P2 | S | M5 | defect | done | demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof |

@@ -115,8 +115,9 @@ Changes from v0.4.0-beta.27:
   that the file or the build cannot give stays 78.
 - A published listener that cannot bind exits 69 before the ready signals.
   Before, the router became ready, then ended with exit 1.
-- 124 stays the code of `--run-for` and of the `--ready-timeout` of
-  `--detach`; 75 is the code of `--start-timeout`.
+- 124 stays the code of a `--run-for` that ends before the router is ready, and
+  of the `--ready-timeout` of `--detach`; 75 is the code of `--start-timeout`. A
+  `--run-for` that ends after it exits 0.
 
 `--check` keeps its lines and its codes (0, 78). `--check-bind` exits 69
 when an endpoint is busy.
