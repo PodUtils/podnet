@@ -11808,13 +11808,15 @@ command ends: `quick tunnel hostname label is invalid`. A new start gets a new n
 
 ## Premise
 
-- Seen two times, in runs 51953500962 and 52541634108. The log of CI hides `B.trycloudflare.com`. Three requests after it, and the runs before
+- Seen three times, in runs 51953500962, 52541634108 and 52689439148 (2026-12-30). Eight requests from one host on the same day gave
+  one label each. The log of CI hides `B.trycloudflare.com`. Three requests after it, and the runs before
   it, gave one label.
 - Read: `validate_quick_hostname` in `PodUtils/podcrates:crates/pod-cloudflare/src/quicktunnel.rs`.
 
 ## Approach
 
-1. Find whether such a name works: its certificate, its DNS and its edge. podcrates then takes it, or asks for another name.
+1. `pod-cloudflare` asks the service for another name, at most three times in all. A host outside the zone ends the command at once,
+   as today. The change comes with a take of podcrates (T-137).
 
 ## Prove
 
