@@ -214,21 +214,24 @@ echo "== an upload of 16 MiB with each congestion controller (issue 134)"
 # was corrupt (the TLS peer answered bad record mac).
 head -c 16777216 /dev/urandom > "$dir/up16"
 for cc in none reno cubic; do
-    "$podnet" warp --identity "$dir/a.json" --cc "$cc" proxy --listen tcp://127.0.0.1:40012 --run-for 120 > "$dir/cc.log" 2>&1 &
-    pid=$!
-    pids="$pids $pid"
-    wait_port 40012 "$dir/cc.log"
-    # Up to 3 tries: the public endpoint can drop one connection (HTTP 000).
+    # Up to 3 tries, each with its own proxy: the public endpoint can drop one
+    # connection (HTTP 000), and podnet ends when its new session carries no
+    # packet for 5 s.
     for try in 1 2 3; do
+        "$podnet" warp --identity "$dir/a.json" --cc "$cc" proxy --listen tcp://127.0.0.1:40012 --run-for 120 > "$dir/cc.log" 2>&1 &
+        pid=$!
+        pids="$pids $pid"
+        wait_port 40012 "$dir/cc.log"
         out=$(curl -sS -o /dev/null -w '%{http_code} %{speed_upload}' --max-time 90 \
             -x socks5h://127.0.0.1:40012 --data-binary @"$dir/up16" https://speed.cloudflare.com/__up) || true
         echo "upload cc $cc (try $try): HTTP ${out%% *}, $(echo "${out#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+        kill "$pid" 2> /dev/null || true
+        wait "$pid" 2> /dev/null || true
         [ "${out%% *}" = 200 ] && break
+        tail -n 5 "$dir/cc.log"
         sleep 2
     done
-    kill "$pid" 2> /dev/null || true
-    wait "$pid" 2> /dev/null || true
-    [ "${out%% *}" = 200 ] || { echo "the upload failed with cc $cc"; tail -n 20 "$dir/cc.log"; exit 1; }
+    [ "${out%% *}" = 200 ] || { echo "the upload failed with cc $cc"; exit 1; }
 done
 
 echo "== MASQUE over HTTP/3 (issue 157; a report, not a check yet)"
