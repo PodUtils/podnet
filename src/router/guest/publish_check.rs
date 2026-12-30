@@ -9,7 +9,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::life::Held;
 use super::publish::Accepted;
-use crate::router::alive::{local, Questions, Reply};
+use crate::router::alive::{local, Questions, Reply, NOT_PERMITTED};
 
 /// Keep the source socket until the accept. A late connection stays local.
 struct Pending {
@@ -20,6 +20,7 @@ struct Pending {
 
 fn connect(addr: SocketAddr, reply: Reply) -> Option<Pending> {
     let open = || -> std::io::Result<_> {
+        // egress-exempt: a socket for this published listener.
         let socket = if addr.is_ipv4() {
             TcpSocket::new_v4()?
         } else {
@@ -32,8 +33,11 @@ fn connect(addr: SocketAddr, reply: Reply) -> Option<Pending> {
     };
     match open() {
         Ok((source, socket)) => {
+            if crate::policy::permit_io(&addr.ip().to_string(), addr.port()).is_err() {
+                let _ = reply.send(Ok(NOT_PERMITTED.into()));
+                return None;
+            }
             let connect = Box::pin(async move {
-                // egress-exempt: connect to this published listener.
                 match socket.connect(addr).await {
                     Ok(_client) => std::future::pending().await,
                     Err(e) => e,
@@ -150,6 +154,7 @@ impl Datagram {
             if self.source.is_none() {
                 let mut ephemeral = addr;
                 ephemeral.set_port(0);
+                // egress-exempt: the source of the datagrams to this listener.
                 let source = std::net::UdpSocket::bind(ephemeral)?;
                 source.set_nonblocking(true)?;
                 let addr = source.local_addr()?;

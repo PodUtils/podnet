@@ -27,6 +27,10 @@ pub(super) async fn stall_for_test(kind: &str) {
 
 pub(super) type Reply = oneshot::Sender<Result<String>>;
 
+/// The egress policy refuses the own port of the router. This is no fault of
+/// the part, so a supervisor must not restart the router for it.
+pub(super) const NOT_PERMITTED: &str = "no local connection: the egress policy refuses it";
+
 /// The task that does the work takes each question from this queue.
 #[derive(Clone)]
 pub(super) struct Questions {
@@ -97,8 +101,11 @@ impl DoorCheck {
 /// Close the write side before sending a query. The TCP DNS handler reads
 /// the end of the stream and closes its side without contacting its upstream.
 async fn dns_door(addr: SocketAddr) -> Result<String> {
-    // egress-exempt: the bound address of this router's DNS door.
-    let mut stream = tokio::net::TcpStream::connect(local(addr)).await?;
+    let addr = local(addr);
+    if crate::policy::permit_io(&addr.ip().to_string(), addr.port()).is_err() {
+        return Ok(NOT_PERMITTED.into());
+    }
+    let mut stream = tokio::net::TcpStream::connect(addr).await?;
     stream.shutdown().await?;
     anyhow::ensure!(stream.read(&mut [0]).await? == 0, "unexpected DNS data");
     Ok("accepted".into())

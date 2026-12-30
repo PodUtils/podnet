@@ -13,10 +13,15 @@ use route_life_kit::{route, wait_doc, KillOnDrop};
 use serde_json::Value;
 
 fn check(dir: &Path, args: &[&str]) -> Output {
+    check_with(dir, args, None)
+}
+
+fn check_with(dir: &Path, args: &[&str], policy: Option<&Path>) -> Output {
     let at = format!("unix:{}", dir.join("ctl").display());
     let now = Instant::now();
     let out = route(dir, &["--control", &at, "--alive"])
         .args(args)
+        .envs(policy.map(|file| ("PODNET_POLICY", file)))
         .output()
         .unwrap();
     assert!(
@@ -36,6 +41,10 @@ struct Fixture {
 
 impl Fixture {
     fn new(stall: &str) -> Self {
+        Self::with_policy(stall, None)
+    }
+
+    fn with_policy(stall: &str, policy: Option<&str>) -> Self {
         let dir = test_host::private_dir().unwrap();
         let path = dir.path();
         let root = path.display();
@@ -46,6 +55,11 @@ impl Fixture {
         let file = path.join("route.yml");
         std::fs::write(&file, config).unwrap();
         let ready = path.join("ready.json");
+        let rules = policy.map(|text| {
+            let file = path.join("policy.json");
+            std::fs::write(&file, text).unwrap();
+            file
+        });
         let child = route(
             path,
             &[
@@ -56,6 +70,7 @@ impl Fixture {
             ],
         )
         .env("PODNET_TEST_ROUTE_STALL", stall)
+        .envs(rules.map(|file| ("PODNET_POLICY", file)))
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
@@ -234,6 +249,29 @@ fn healthy_with_and_without_a_peer_and_under_load() {
         .iter()
         .any(|p| p["kind"] == "pump" && p["why"] == "answered"));
     drop((queued, flows));
+}
+
+/// A policy that refuses each destination refuses the own ports of the
+/// router too. No part is dead for that reason, and a stalled part still is.
+#[cfg(debug_assertions)]
+#[test]
+fn a_strict_policy_is_no_fault() {
+    test_host::need_loopback!();
+    let refuse = Some(r#"{"default":"refuse","rules":[]}"#);
+    for (stall, code) in [("", 0), ("tcp", 69)] {
+        let fix = Fixture::with_policy(stall, refuse);
+        let path = fix.dir.path();
+        let rules = path.join("policy.json");
+        let doc = report(&check_with(path, &["--json"], Some(&rules)), code);
+        let parts = doc["parts"].as_array().unwrap();
+        let refused = parts
+            .iter()
+            .filter(|p| p["why"].as_str().unwrap().contains("the egress policy refuses it"))
+            .count();
+        assert_eq!(refused, if stall.is_empty() { 2 } else { 1 }, "{doc}");
+        let dead: Vec<_> = parts.iter().filter(|p| p["ok"] == false).collect();
+        assert_eq!(dead.len(), stall.split_terminator(',').count(), "{doc}");
+    }
 }
 
 /// A required adapter supplies its own session state. Exercise its actual

@@ -1087,6 +1087,9 @@ internet or to a program in a guest.
 | Door | The SOCKS accept loop gives a local greeting to the request parser. The check uses no client slot. A DNS door accepts and closes an empty TCP request. |
 | Network | The optional network task reports its state during a check, a link attempt or a retry delay. For a network without this task, the router asks the active dialer for its UDP capability and the link for its session state when available. |
 
+With an egress policy that refuses the address of a published port or of a DNS door, the check opens no connection to it.
+The part then counts as good, and `why` names the policy.
+
 A guest with no peer can answer. A network can answer while it is down or
 uses its fallback. Use `--json` to read these states in `why`. The text
 on success is `alive: N parts answered`. Add `--guest NAME` to check only
