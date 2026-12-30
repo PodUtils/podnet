@@ -135,7 +135,7 @@ impl Job {
             self.changed.notify_one();
         }
         let specs = self.control.spec_texts();
-        let mut detail = crate::router::life::fail::clean(&format!("{err:#}"), &specs);
+        let mut detail = crate::router::life::fail::clean(&crate::exit::text(err), &specs);
         if !hint.is_empty() {
             detail = format!("{detail} ({reason})");
         }

@@ -76,3 +76,29 @@ fn a_derp_proxy_failure_has_one_cause() {
         );
     }
 }
+
+#[test]
+fn an_optional_network_names_the_cause_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("route.yml");
+    std::fs::write(&file, "networks:\n  home: direct\n  out: process\noptional:\n  out: home\nhealth:\n  target: 127.0.0.1:4321\ndoors:\n  - listen: unix:d.sock\n    via: out\n").unwrap();
+    let out = command()
+        .current_dir(dir.path())
+        .env("HTTPS_PROXY", "http://127.0.0.1:1")
+        .env_remove("PODNET_PROXY")
+        .env("NO_PROXY", "")
+        .env("no_proxy", "")
+        .args(["route", "--config", "route.yml", "--run-for", "1"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    let line = text
+        .lines()
+        .find(|s| s.contains("fallback home:"))
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(
+        line.matches("could not reach the proxy").count(),
+        1,
+        "{line}"
+    );
+}

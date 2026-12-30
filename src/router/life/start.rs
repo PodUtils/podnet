@@ -645,7 +645,14 @@ fn network_failure(err: anyhow::Error, hidden: &[String]) -> StartFailure {
         crate::exit::CONFIG => (reason::INVALID, crate::exit::CONFIG),
         _ => (reason::DOWN, crate::exit::UNAVAILABLE),
     };
-    StartFailure::new(Stage::Network, name, why, code, &format!("{err:#}"), hidden)
+    StartFailure::new(
+        Stage::Network,
+        name,
+        why,
+        code,
+        &crate::exit::text(&err),
+        hidden,
+    )
 }
 
 /// The failure of a bind or of the kernel mode at `stage`.
