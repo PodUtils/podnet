@@ -16,14 +16,14 @@
 //! comes through the stop request (a small task). The exit does no file work, takes no lock and
 //! allocates nothing: the lines are made at the arm; at the exit,
 //! `O_NONBLOCK` on stderr, one `write` (its result ignored), `_exit`. A
-//! short helper thread checks stderr (SIGTTOU blocked): a line goes only to a
-//! pipe, a socket or a terminal; to a regular file, another kind or a
-//! stderr not checked yet, no line: the exit code 75 says it. A ready file and the
+//! helper thread checks stderr. For a regular file it writes the line.
+//! The watchdog waits at most 100 ms for that write. A ready file and the
 //! kernel mode stay, as after a SIGKILL (a ready file is valid only while
 //! its process lives); the next start takes the stale sockets over. The
 //! start disarms the watchdog when it ends: after `READY=1`, or at its
 //! failure.
 
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -65,7 +65,7 @@ static PIPE_WRITE: AtomicI32 = AtomicI32::new(-1);
 /// The start ended: the thread must not end the process.
 static DISARMED: AtomicBool = AtomicBool::new(false);
 /// What stderr is, as the thread found it: 0 not checked, 1 a pipe, a
-/// socket or a terminal, 2 another kind.
+/// socket or a terminal, 2 another kind, 3 a regular file.
 static STDERR: AtomicU8 = AtomicU8::new(0);
 static INSTALLED: OnceLock<bool> = OnceLock::new();
 
@@ -178,19 +178,12 @@ impl Watchdog {
                 }
             })
         });
-        // The check of stderr on a short thread of its own: the watchdog
-        // never waits for it; until it ends, no line.
-        let _ = std::thread::Builder::new()
-            .name("route-stderr".into())
-            .spawn(|| {
-                block_sigttou();
-                STDERR.store(stderr_kind(), Ordering::SeqCst);
-            });
+        let log = log_thread(&lines);
         std::thread::Builder::new()
             .name("route-watchdog".into())
             .spawn(move || {
                 block_sigttou();
-                watch(late, &lines, &stage)
+                watch(late, &lines, &stage, log)
             })?;
         Ok(Watchdog(stopper))
     }
@@ -223,13 +216,61 @@ fn block_sigttou() {
     }
 }
 
-/// 1 when stderr is a pipe, a socket or a terminal; else 2.
+/// The helper stops on EOF when the watchdog disarms. A byte selects
+/// the line. The reply means the write returned.
+fn log_thread(lines: &[Vec<u8>]) -> Option<UnixStream> {
+    use std::io::{Read as _, Write as _};
+    let (watch, mut writer) = UnixStream::pair().ok()?;
+    watch.set_nonblocking(true).ok()?;
+    let lines = lines.to_vec();
+    std::thread::Builder::new()
+        .name("route-stderr".into())
+        .spawn(move || {
+            block_sigttou();
+            let kind = stderr_kind();
+            STDERR.store(kind, Ordering::SeqCst);
+            let mut index = [0];
+            if kind == 3 && writer.read_exact(&mut index).is_ok() {
+                if let Some(line) = lines.get(usize::from(index[0])) {
+                    // SAFETY: fd 2 and the line are valid for this write.
+                    unsafe {
+                        libc::write(2, line.as_ptr().cast(), line.len());
+                    }
+                }
+                let _ = writer.write_all(&index);
+            }
+        })
+        .ok()?;
+    Some(watch)
+}
+
+fn log_file(stream: &UnixStream, index: u8) {
+    use std::os::fd::AsRawFd as _;
+    let fd = stream.as_raw_fd();
+    let mut pfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one nonblocking send on the local socket. One poll with
+    // a valid descriptor. A signal can shorten the wait.
+    unsafe {
+        if libc::send(fd, [index].as_ptr().cast(), 1, libc::MSG_NOSIGNAL) == 1 {
+            libc::poll(&mut pfd, 1, 100);
+        }
+    }
+}
+
+/// 1 when stderr is a pipe, a socket or a terminal, 3 for a regular file, else 2.
 fn stderr_kind() -> u8 {
     // SAFETY: fstat on fd 2 into a zeroed stat; isatty on fd 2.
     let line = unsafe {
         let mut st: libc::stat = std::mem::zeroed();
         libc::fstat(2, &mut st) == 0 && {
             let kind = st.st_mode & libc::S_IFMT;
+            if kind == libc::S_IFREG {
+                return 3;
+            }
             kind == libc::S_IFIFO || kind == libc::S_IFSOCK || libc::isatty(2) == 1
         }
     };
@@ -249,7 +290,7 @@ fn drain(fd: libc::c_int) {
 
 /// The loop of the thread: wait on the pipe until the first bound, then end
 /// the process; return at the disarm.
-fn watch(late: Option<u64>, lines: &[Vec<u8>], stage: &StageCell) {
+fn watch(late: Option<u64>, lines: &[Vec<u8>], stage: &StageCell, log: Option<UnixStream>) {
     let read = PIPE_READ.load(Ordering::SeqCst);
     let grace = u64::try_from(GRACE.as_nanos()).unwrap_or(u64::MAX);
     loop {
@@ -296,6 +337,13 @@ fn watch(late: Option<u64>, lines: &[Vec<u8>], stage: &StageCell) {
             let line = Stage::ALL
                 .iter()
                 .position(|s| *s == stage.get())
+                .inspect(|&i| {
+                    if STDERR.load(Ordering::SeqCst) == 3 {
+                        if let Some(stream) = &log {
+                            log_file(stream, i as u8);
+                        }
+                    }
+                })
                 .and_then(|i| lines.get(i))
                 .filter(|_| STDERR.load(Ordering::SeqCst) == 1);
             hard_exit(line.map(Vec::as_slice), crate::exit::TEMPFAIL)

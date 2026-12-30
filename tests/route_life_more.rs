@@ -559,40 +559,52 @@ fn the_config_file_is_read_once() {
 fn the_watchdog_ends_a_stuck_start() {
     test_host::need_loopback!();
     let dir = test_host::private_dir().unwrap();
-    let file = fixture(dir.path(), "toolkit-out.yml", free_port());
-    let ready = dir.path().join("ready.json");
-    // The digest of a large test program takes time on a slow host: the
-    // deadline is long enough for the steps, so the stall is the wait.
-    let timeout = 10;
-    let at = Instant::now();
-    let out = route(
-        dir.path(),
-        &[
-            "--config",
-            file.to_str().unwrap(),
-            "--ready-file",
-            ready.to_str().unwrap(),
-            "--start-timeout",
-            &timeout.to_string(),
-        ],
-    )
-    .env("PODNET_TEST_READY_STALL_MS", "600000")
-    .stdout(Stdio::null())
-    .output()
-    .unwrap();
-    let took = at.elapsed();
-    let err = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(out.status.code(), Some(75), "{err}");
-    assert!(
-        took < Duration::from_secs(timeout + 3) + Duration::from_millis(500),
-        "{took:?}"
-    );
-    assert_eq!(err.matches("route start failed").count(), 1, "{err}");
-    assert!(
-        err.contains("stage=ready") && err.contains("reason=deadline"),
-        "{err}"
-    );
-    assert!(!ready.exists());
+    for file_log in [true, false] {
+        let log = dir.path().join("watch.log");
+        let file = fixture(dir.path(), "toolkit-out.yml", free_port());
+        let ready = dir.path().join("ready.json");
+        // The digest of a large test program takes time on a slow host: the
+        // deadline is long enough for the steps, so the stall is the wait.
+        let timeout = 10;
+        let at = Instant::now();
+        let out = route(
+            dir.path(),
+            &[
+                "--config",
+                file.to_str().unwrap(),
+                "--ready-file",
+                ready.to_str().unwrap(),
+                "--start-timeout",
+                &timeout.to_string(),
+            ],
+        )
+        .env("PODNET_TEST_READY_STALL_MS", "600000")
+        .stdout(Stdio::null())
+        .stderr(if file_log {
+            Stdio::from(std::fs::File::create(&log).unwrap())
+        } else {
+            Stdio::piped()
+        })
+        .output()
+        .unwrap();
+        let took = at.elapsed();
+        let err = if file_log {
+            std::fs::read_to_string(log).unwrap()
+        } else {
+            String::from_utf8_lossy(&out.stderr).into_owned()
+        };
+        assert_eq!(out.status.code(), Some(75), "{err}");
+        assert!(
+            took < Duration::from_secs(timeout + 3) + Duration::from_millis(500),
+            "{took:?}"
+        );
+        assert_eq!(err.matches("route start failed").count(), 1, "{err}");
+        assert!(
+            err.contains("stage=ready") && err.contains("reason=deadline"),
+            "{err}"
+        );
+        assert!(!ready.exists());
+    }
 }
 
 /// E42 item 4: a stop signal while a start waits after its commit point

@@ -64,9 +64,9 @@ The exit is 0 when a stop signal came before the watchdog fired; else the watchd
 failure and the exit is 75. The watchdog needs no runtime: SIGTERM and SIGINT write to a pipe that it reads, and keep the time of the first stop.
 A stop signal that tokio takes before the watchdog installs its action (in the first moments of `route`) reaches
 the watchdog through the runtime: with a runtime that stalls and no `--start-timeout`, that stop has no bound (T-892).
-It writes its line only to a stderr that is a pipe, a socket or a terminal; to a regular file it writes no line (the
-exit code 75 says it). Its exit
-does no file work: an exit of the watchdog is the same as a SIGKILL for the ready file, the kernel mode and the socket
+It writes the line directly to a pipe, socket or terminal. For a regular file a helper thread writes the line.
+The watchdog waits at most 100 ms for the helper. A slow file can miss the line.
+An exit of the watchdog is the same as a SIGKILL for the ready file, the kernel mode and the socket
 files. They stay, and the next start takes the stale sockets over. `--start-timeout` takes 1 to 86400 seconds; another value exits 64. A deadline that ends after the commit changes nothing. Without the flag, the start has no limit, except for the tries after another key of WARP (below). With `--detach`, the first of
 `--start-timeout` (exit 75) and `--ready-timeout` (exit 124, from the start of the command) ends the start, and the
 parent waits for its child to end.
