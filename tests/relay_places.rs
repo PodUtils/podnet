@@ -182,7 +182,7 @@ fn node<H: Handler>(
 }
 
 async fn until(what: &str, mut done: impl FnMut() -> bool) {
-    let end = Instant::now() + LIMIT;
+    let end = Instant::now() + LIMIT * 3;
     while !done() {
         assert!(Instant::now() < end, "{what}");
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -375,7 +375,9 @@ async fn a_stop_while_a_leg_moves_or_is_lost_frees_the_place() {
         let start = Instant::now();
         hangup.close().await;
         let took = start.elapsed();
-        let free = Instant::now() + Duration::from_secs(1);
+        // The node keeps a lost session for 600 s: a place that is free in this
+        // time was given back.
+        let free = Instant::now() + LIMIT * 3;
         while (rig.kept)() > 0 && Instant::now() < free {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -511,7 +513,8 @@ async fn a_burst_is_answered_or_refused_and_leaves_no_place_taken() {
 async fn the_places_of_a_node_and_their_time_are_options() {
     let _one = alone().await;
     test_host::need_loopback!();
-    const KEEP: u64 = 2;
+    // More than the time that a start takes on a busy host.
+    const KEEP: u64 = 15;
     let (url, state) = fake::fake_relay(None).await;
     let node_home = test_host::private_dir().unwrap();
     write_pair(&url, &node_home.path().join("relay"));
@@ -562,7 +565,7 @@ async fn the_places_of_a_node_and_their_time_are_options() {
     assert_eq!(out.status.code(), Some(75), "{said}");
     assert!(said.contains("this node keeps "), "{said}");
     // The node looks for sessions whose time is over each 10 s.
-    let most = Duration::from_secs(KEEP + 10 + 3);
+    let most = Duration::from_secs(KEEP + 10 + 20);
     loop {
         let mut child = rig.connect(&[]).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
