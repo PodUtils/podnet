@@ -13577,9 +13577,7 @@ cargo test --test relay_ways
 5. `relay connect --token-file` reads a file that others can read, with no word. `--pair-file` refuses it.
 6. A refused proxy is named four times, and a 429 gives two pieces of advice.
 7. An operator whose target ended, and whose input is still open, does not hear the stop of the pair. It waits for the time of `--keep`.
-8. A session of a pair with two ways needs one round trip more at its start than one of `--no-derp` (0.89 s and 0.76 s for a login by
-   `ssh`, medians of 25). The first message of the channel could go with the opening of the layer (podcrates).
-9. The new release refuses nothing here, but v0.4.0-beta.31 reads an operator file with two ways as "no operator's part of a pair".
+8. The new release refuses nothing here, but v0.4.0-beta.31 reads an operator file with two ways as "no operator's part of a pair".
 
 ## Premise
 
@@ -13591,6 +13589,42 @@ cargo test --test relay_ways
 2. The first failure of a way and its return, and one line each hour between them.
 
 ## Prove
+
+```sh
+cargo test --test relay_ways
+```
+
+# T-1060: relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31`
+
+**Source:** the measurement before `v0.4.0-beta.32`, 2026-12-30. The owner's order is no loss of speed.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A pair with two ways is the default, and its sessions are sealed. The handshake of the channel starts after the opening of the layer, so a
+session needs one round trip more before its first byte.
+
+## Premise
+
+- Measured with the release code, 25 logins by `ssh` for each, in turn, two guests, the public relay. Medians: `v0.4.0-beta.31` 0.79 s, a
+  pair with two ways 0.89 s, a pair of `--no-derp` 0.76 s.
+- Download and upload are equal to `v0.4.0-beta.31`.
+
+## Approach
+
+1. podcrates: the first message of the channel goes with the opening of the layer. It is the first point of `v0.102.0`. It needs a look at
+   replay, and at what a peer without a proof can cause.
+2. podnet alone, before that: find what the start of a session waits for (the race of the ways, the greeting, the target), and do two steps
+   at the same time where one does not need the other.
+
+## Prove
+
+By hand, 25 logins for each version in turn. The median of a pair with two ways is at or below 0.79 s, on the path where `v0.4.0-beta.31`
+has 0.79 s.
 
 ```sh
 cargo test --test relay_ways

@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 1015 entries: 101 open, 7 partial, 13 blocked, 894 done.
+`TODO/INDEX.md` holds 1016 entries: 102 open, 7 partial, 13 blocked, 894 done.
 
 ## State
 
@@ -72,7 +72,7 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** the asks of the team of #1075, in their order: T-960, T-1030, T-1026, T-1031, T-1025 and T-1032. Then T-980, T-1013, T-1016, T-1022,
+2. **M5, the fixes:** the asks of the team of #1075, in their order: T-1060 (no loss of speed), then T-960, T-1030, T-1026, T-1031, T-1025 and T-1032. Then T-980, T-1013, T-1016, T-1022,
    T-1033 to T-1039, T-1041, T-1042, T-1045, T-1046, T-1049, T-1051 and T-1057 to T-1059, then the open P3 entries of the QA passes (T-849,
    T-852 to T-855, T-893 to T-905, T-907, T-922 to T-943, T-945 to T-950, T-952). What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
    in `live`).
