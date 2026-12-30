@@ -292,7 +292,10 @@ goes to the first address that the policy of the guest lets go ([router.md](rout
   WireGuard. `podnet warp export --check` runs the WireGuard leg of podnet
   with the bytes and with zeros, with a TCP connect to the target of
   `--probe` through each. It prints `device ok` (exit 0), `needs reserved
-  bytes` (exit 1) or `device data path dead, use --new` (exit 69). The
+  bytes` (exit 1) or `device data path dead, use --new` (exit 69).
+  The last result requires successful handshakes. If the handshake fails
+  and the test with zeros does not pass, check UDP access to the endpoint
+  (port 2408 by default, exit 69). The test cannot confirm a device fault. The
   TCP probe of `--probe` also runs on the stack of `--transport
   wireguard`: a leg with fresh handshakes and no TCP gets a new session.
 * `--masque-transport h3` (a flag of `podnet warp`, before or after the subcommand; `PODNET_WARP_MASQUE_TRANSPORT`): the MASQUE

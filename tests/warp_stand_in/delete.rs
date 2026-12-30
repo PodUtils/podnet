@@ -423,3 +423,31 @@ fn warp_saved_device_refusals() {
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+#[test]
+fn warp_export_check_requires_a_handshake() {
+    test_host::need_loopback!();
+    let world = World::new();
+    use base64::Engine as _;
+    world
+        .api
+        .serve_key(&base64::engine::general_purpose::STANDARD.encode([9u8; 32]));
+    let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let addr = silent.local_addr().unwrap().to_string();
+    let out = world.warp(&[
+        "export",
+        "--check",
+        "--endpoint",
+        &addr,
+        "--probe",
+        "127.0.0.1:1",
+    ]);
+    let said = both(&out);
+    assert_eq!(out.status.code(), Some(69), "{said}");
+    assert!(
+        said.contains("UDP") && said.contains(&addr) && said.contains("handshake"),
+        "{said}"
+    );
+    assert!(!said.contains("--new") && !said.contains("dead"), "{said}");
+    assert_eq!(said.trim().lines().count(), 1, "{said}");
+}

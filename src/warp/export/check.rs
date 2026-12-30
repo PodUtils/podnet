@@ -22,7 +22,9 @@ pub enum Verdict {
     Ok,
     /// TCP goes only with the reserved bytes.
     NeedsReserved,
-    /// TCP goes in neither leg.
+    /// A handshake failed. The TCP tests cannot show the cause.
+    Unverified,
+    /// TCP goes in neither leg after the handshakes.
     Dead,
 }
 
@@ -41,6 +43,7 @@ impl Verdict {
         match self {
             Verdict::Ok => "device ok",
             Verdict::NeedsReserved => "needs reserved bytes",
+            Verdict::Unverified => "WireGuard handshake failed. Check UDP access to the endpoint.",
             Verdict::Dead => "device data path dead, use --new",
         }
     }
@@ -53,12 +56,19 @@ pub fn zeroed(peer: &Peer) -> Peer {
     zero
 }
 
+#[derive(Debug)]
+struct Handshake;
+
+impl std::fmt::Display for Handshake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the WireGuard handshake")
+    }
+}
+
 /// One leg: the handshake with `peer`, then a TCP connect to `target`
 /// through a stack on the leg, in `limit`. The time of the connect.
 pub async fn probe(peer: &Peer, target: SocketAddr, limit: Duration) -> Result<Duration> {
-    let session = crate::warp::wg::session(peer)
-        .await
-        .context("the WireGuard handshake")?;
+    let session = crate::warp::wg::session(peer).await.context(Handshake)?;
     if peer.v4.is_none() && peer.v6.is_none() {
         bail!("the WireGuard device has no address");
     }
@@ -93,7 +103,15 @@ pub async fn run(peer: &Peer, target: SocketAddr, limit: Duration) -> Report {
         Some(probe(peer, target, limit).await)
     };
     let zeros = probe(&zeroed(peer), target, limit).await;
-    let verdict = Verdict::of(reserved.as_ref().is_some_and(|r| r.is_ok()), zeros.is_ok());
+    let handshake_failed = reserved
+        .iter()
+        .chain([&zeros])
+        .any(|r| matches!(r, Err(err) if err.is::<Handshake>()));
+    let verdict = if zeros.is_err() && handshake_failed {
+        Verdict::Unverified
+    } else {
+        Verdict::of(reserved.as_ref().is_some_and(|r| r.is_ok()), zeros.is_ok())
+    };
     Report {
         reserved,
         zeros,

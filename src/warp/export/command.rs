@@ -38,6 +38,7 @@ pub struct Args {
     /// and wg-quick send). Each test is a TCP connect to the target of --probe
     /// (default 1.1.1.1:443). Prints "device ok" (exit 0), "needs reserved
     /// bytes" (exit 1) or "device data path dead, use --new" (exit 69).
+    /// If the handshake fails, check UDP access to the endpoint (exit 69).
     #[arg(long, conflicts_with_all = ["delete", "out"])]
     pub check: bool,
 }
@@ -137,18 +138,24 @@ async fn check(args: &Args, path: &std::path::Path) -> Result<()> {
     let probe = crate::warp::live::DEFAULT_PROBE;
     let target = crate::warp::live::probe().map_or(probe.target, |p| p.target);
     let report = super::check::run(&peer, target, probe.limit).await;
-    for line in report.lines(target) {
-        println!("{line}");
-    }
     use super::check::Verdict;
+    if matches!(report.verdict, Verdict::Ok | Verdict::NeedsReserved) {
+        for line in report.lines(target) {
+            println!("{line}");
+        }
+    }
     match report.verdict {
         Verdict::Ok => Ok(()),
         Verdict::NeedsReserved => anyhow::bail!(
             "the device needs the reserved bytes: kernel WireGuard and wg-quick send zeros; use a client that sends them (podnet warp --transport wireguard does)"
         ),
-        Verdict::Dead => Err(crate::exit::fault(
+        Verdict::Unverified => Err(crate::exit::fault_whole(
             Fault::Unavailable,
-            anyhow::anyhow!("the device carries no TCP; podnet warp export --new registers a new one"),
+            anyhow::anyhow!("WireGuard handshake failed for {}. Check UDP access to this address and port.", peer.endpoint),
+        )),
+        Verdict::Dead => Err(crate::exit::fault_whole(
+            Fault::Unavailable,
+            anyhow::anyhow!("device data path dead, use --new. The handshakes with {} succeeded but TCP to {target} failed.", peer.endpoint),
         )),
     }
 }
