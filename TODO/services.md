@@ -5159,8 +5159,8 @@ $ podnet man exit-status | sed -n '/^  75/,/^  77/p'
 **What the documents promise**
 
 - `podnet route --help`, `--start-timeout`: "a start not done then undoes each step and exits 75".
-- `docs/exit-codes.md:81`: "| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended
-  before the commit |", and `docs/exit-codes.md:115-116`: "75 is the code of `--start-timeout`."
+- `docs/exit-codes.md:83`: "| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended
+  before the commit |", and `docs/exit-codes.md:117-118`: "75 is the code of `--start-timeout`."
 - `docs/exit-codes.md:35`: "`podnet man exit-status` gives the full list."
 - The QA rule: each exit code is one that `podnet man exit-status` documents.
 
@@ -5328,7 +5328,7 @@ podnet: route  check-bind door dns:127.0.0.1:31053: busy: Address in use (os err
 
 **What the documents promise**
 
-- `docs/exit-codes.md:81-82`: "RESOURCE names the file, the path, the address or the network (one word, with no
+- `docs/exit-codes.md:83-84`: "RESOURCE names the file, the path, the address or the network (one word, with no
   secret)."
 - `docs/exit-codes.md:76`: "| door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP)
   that cannot bind (69) ...".
@@ -5415,7 +5415,7 @@ The same for the DNS door of a door (UDP or TCP in use): `reason=refused`.
 
 **What the documents promise**
 
-- `docs/exit-codes.md:81-82`: "REASON is a word of the table."
+- `docs/exit-codes.md:83-84`: "REASON is a word of the table."
 - `docs/exit-codes.md:76-77`: door: "in-use, refused, not-a-socket"; publish: "in-use, refused".
 - `docs/route-lifecycle.md:27-28`: a socket that answers is "refused (69, reason `in-use`)": `in-use` is the word
   of an endpoint that another process holds.
@@ -6257,7 +6257,7 @@ exit 69
   error names the key or the line. The check comes before a network comes up and before a door opens."
 - The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
 - `docs/route-lifecycle.md:169-170` (`--check-bind`): "two entries at one address fail here".
-- `docs/exit-codes.md:83`: "TEXT is the cause".
+- `docs/exit-codes.md:85`: "TEXT is the cause".
 
 **What happened instead**
 
