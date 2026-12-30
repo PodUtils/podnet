@@ -192,13 +192,21 @@ fn direct(ip: IpAddr, port: u16) -> Hint {
 /// The addresses of the interfaces of the host: no loopback and no
 /// link-local address, which another host cannot dial.
 pub fn addresses() -> Vec<IpAddr> {
+    let mut out = interface_addresses().unwrap_or_default();
+    out.retain(|ip| !ip.is_loopback() && !link_local(ip));
+    out.dedup();
+    out
+}
+
+/// Read the addresses of all interfaces in this network namespace.
+pub(crate) fn interface_addresses() -> std::io::Result<Vec<IpAddr>> {
     let mut out = Vec::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills `list` with a list that freeifaddrs frees;
     // each node is read while the list lives.
     unsafe {
         if libc::getifaddrs(&mut list) != 0 {
-            return out;
+            return Err(std::io::Error::last_os_error());
         }
         let mut at = list;
         while !at.is_null() {
@@ -220,9 +228,7 @@ pub fn addresses() -> Vec<IpAddr> {
         }
         libc::freeifaddrs(list);
     }
-    out.retain(|ip| !ip.is_loopback() && !link_local(ip));
-    out.dedup();
-    out
+    Ok(out)
 }
 
 fn link_local(ip: &IpAddr) -> bool {

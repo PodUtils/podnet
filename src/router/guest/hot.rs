@@ -174,6 +174,14 @@ impl Guests {
         lock(&self.list)[index].spec.policy.clone()
     }
 
+    pub(in crate::router) fn watch_host(&self) {
+        self.nets.host.watch();
+    }
+
+    pub(in crate::router) fn host_addresses(&self) -> Vec<std::net::IpAddr> {
+        self.nets.host.addresses()
+    }
+
     /// The guests that run, in the order of their start.
     pub fn list(&self) -> Vec<Arc<RouterGuest>> {
         lock(&self.list).iter().map(|e| e.guest.clone()).collect()

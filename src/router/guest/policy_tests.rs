@@ -423,3 +423,67 @@ async fn guest_policy_host_gateway_reaches_only_its_socket() {
     assert_eq!(err.kind(), std::io::ErrorKind::ConnectionRefused);
     assert!(a.dialed().is_empty(), "a flow of the pinhole went out");
 }
+
+/// The check uses the last list that the router read. Each guest has its own key.
+#[test]
+fn host_addresses_apply_to_new_flows() {
+    let nets: Arc<GuestNets> = Arc::default();
+    let on = policy("10.66.0.0/24", "", &nets);
+    let off = policy("10.66.0.0/24", "    block_host: false\n", &nets);
+    let by_name = policy(
+        "10.66.0.0/24",
+        "    allow_domains:\n      - svc.test:443\n",
+        &nets,
+    );
+    let config = crate::router::parse(
+        "networks:\n  a: direct\nguests:\n  - wire: unix:/one\n    net: 10.66.0.0/24\n    via: a",
+    )
+    .unwrap();
+    let router = crate::router::Router::plan(&config).unwrap();
+    let public = "198.51.100.90".parse::<IpAddr>().unwrap();
+    let v6 = "2001:db8::90".parse::<IpAddr>().unwrap();
+    let link = "169.254.2.8".parse::<IpAddr>().unwrap();
+    for (addresses, present) in [
+        (vec![link], false),
+        (vec![link, public, v6], true),
+        (vec![link], false),
+    ] {
+        nets.host.replace(Ok(addresses));
+        nets.host.replace(Err(std::io::Error::other("read failed")));
+        for (p, block) in [(&on, present), (&off, false)] {
+            for (ip, denied) in [(public, block), (v6, block), (link, true)] {
+                assert_eq!(
+                    p.resolved("x.test", (ip, 443).into()).is_err(),
+                    denied,
+                    "{ip}"
+                );
+                if let IpAddr::V4(ip) = ip {
+                    let echo = super::icmp_tests::ping([10, 66, 0, 7], ip.octets(), 1, 1, b"ping");
+                    assert_eq!(
+                        super::pump::screen(&router.guests[0], p, &echo),
+                        super::pump::Verdict::Drop,
+                        "ICMP {ip}"
+                    );
+                    assert_eq!(p.tcp(ip, 443).is_err(), denied, "TCP {ip}");
+                    assert_eq!(p.udp(ip, 53).is_err(), denied, "UDP {ip}");
+                }
+            }
+        }
+        assert!(by_name.resolved("svc.test", (public, 443).into()).is_ok());
+        assert_eq!(
+            by_name.resolved("svc.test", (public, 80).into()).is_err(),
+            present
+        );
+        assert!(by_name.resolved("svc.test", (link, 443).into()).is_err());
+    }
+}
+
+#[test]
+fn host_list_includes_the_loopback_interface() {
+    let nets = GuestNets::default();
+    let addresses = nets.host.addresses();
+    assert!(
+        addresses.contains(&IpAddr::V4(Ipv4Addr::LOCALHOST)),
+        "{addresses:?}"
+    );
+}

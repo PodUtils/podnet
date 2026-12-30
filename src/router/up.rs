@@ -143,6 +143,7 @@ impl Router {
             }
         };
         let router = Router::build(config, ways)?;
+        router.live.guests.watch_host();
         router.control.set_connector(connect);
         router.control.keep(links).await;
         if !router.tcp_splits.is_empty() {

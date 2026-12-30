@@ -139,6 +139,7 @@ impl Pump {
                 let _ = ack.send(());
             }
         };
+        self.policy.watch_host();
         // The listeners close with the pump.
         let _closing = Closing(self.guest.clone());
         self.bind_published().await?;

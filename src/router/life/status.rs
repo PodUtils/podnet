@@ -38,6 +38,7 @@ impl Router {
             "doors": self.live.doors_json(),
             "groups": groups,
             "guests": self.live.guests.json(),
+            "host_addresses": self.live.guests.host_addresses(),
             "interval": self.control.interval().map(|d| d.as_secs()),
             "pid": std::process::id(),
             "podnet": podnet_core::build::version(),

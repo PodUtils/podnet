@@ -611,6 +611,10 @@ fn print_state(status: &serde_json::Value, json: bool) {
         );
         print_status_layers(&door["layers"]);
     }
+    if let Some(addrs) = status["host_addresses"].as_array() {
+        let words: Vec<_> = addrs.iter().filter_map(|a| a.as_str()).collect();
+        println!("host_addresses {}", words.join(" "));
+    }
     for guest in status["guests"].as_array().into_iter().flatten() {
         let name = guest["name"]
             .as_str()
@@ -625,6 +629,9 @@ fn print_state(status: &serde_json::Value, json: bool) {
             guest["counters"]["udp_open"],
             guest["counters"]["udp_flows"]
         );
+        if let Some(on) = guest["policy"]["block_host"].as_bool() {
+            println!("  block_host {on}");
+        }
         if let Some(line) = half_closed_line(&guest["flows"]) {
             println!("{line}");
         }

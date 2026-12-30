@@ -317,6 +317,7 @@ guests:
       - .npmjs.org:443
     allow_cidrs:              # optional: the IPv4 nets of a restricted guest
       - 93.184.216.0/24:443
+    block_host: true          # optional
     default_blocks: true      # optional
     dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
     host_gateway:             # optional: pinholes to unix sockets of the host
@@ -340,7 +341,8 @@ guests:
 | `dns` | `fake`: the fake-IP DNS of the router answers each UDP datagram of the guest to port 53 (below). `off`: the DNS of the guest is a UDP flow as each other. Default: `fake` when the guest has `allow_domains` or `host_gateway`, else `off`. `allow_domains` needs `fake`. |
 | `allow_domains` | A list of `NAME:PORT`. `*.NAME:PORT` or `.NAME:PORT` is each name under `NAME`; the port `*` is each port. |
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
-| `default_blocks` | `true` (the default) or `false`. With `false`, only the loopback and the link-local nets (with the metadata address) stay blocked. |
+| `block_host` | The default is `true`. Block the IPv4 and IPv6 addresses of the router host on each port. Use `false` to turn off this check. |
+| `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address) stay in the fixed blocks. The host and guest address checks have their own rules. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
 | `dial_timeout` | The time that a dial of the guest can take, 1 s to 30 s. Default 30 s ("The time of a dial" above). |
@@ -476,6 +478,19 @@ it. The checks, in this order:
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
 
+The default of `block_host` changes guest access. A new TCP or UDP flow to an interface address
+of the router host now gets the same refusal as a flow to a fixed block. The rule is `host:address`.
+The check covers IP literals and addresses that the router resolves for the target name. An entry
+of `allow_domains` opens the host address for its name and port. The fixed blocks and guest nets
+still apply. A proxy that resolves the name at its far end supplies no address to check.
+The router answers ICMP echo at its guest gateway only. Guest DNS, host gateway sockets, published
+ports and doors keep their usual rules.
+
+The router reads its interface addresses at start, after a netlink address event and after five
+seconds without an event. New flows use the list in memory. An open flow continues when the list
+changes. A failed read keeps the last list and logs one warning until a read succeeds. Without
+a first list, the host check refuses addresses. Use `block_host: false` for the previous behavior.
+
 The wire of a guest carries IPv4 only: `--check --to` with an IPv6 address prints `reject` for a guest, with the rule
 `guest:ipv4-only`.
 
@@ -512,7 +527,7 @@ resolver reports that the target name does not exist. The source of this answer 
 A timeout, a silent resolver and a reply with no address for this family add no record.
 Each guest keeps at most 4096 absent names. The oldest goes first. A change of way clears the
 records. A group with several unpinned members can use a different resolver on each dial and keeps
-no record. The fake address stays with its name. Open flows continue.
+no record. A name whose TCP ports take different ways also keeps no record. The fake address stays with its name. Open flows continue.
 
 A name goes to the network of the flow (T-654):
 
@@ -534,6 +549,7 @@ A name goes to the network of the flow (T-654):
 * A network with an entry of `resolvers`: the router checks each address of the answer of the far resolver the same
   way.
 
+The router status lists `host_addresses` once. Each guest shows `block_host` in its policy.
 The status of each guest has `name`, `policy` (the keys of the policy) and `layers` (the layers of its rules).
 
 ### The layers of the rules

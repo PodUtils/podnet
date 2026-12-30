@@ -2,6 +2,8 @@
 //! `--check-bind` on a router that runs, the identity of the process, and
 //! the change of version with v0.4.0-beta.27 (`PODNET_STOCK_BIN`).
 
+#[path = "route_life_kit/block_host.rs"]
+mod block_host;
 mod route_life_kit;
 mod test_host;
 

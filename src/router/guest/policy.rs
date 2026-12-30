@@ -96,7 +96,10 @@ pub fn embedded_v4(ip: IpAddr) -> Vec<Ipv4Addr> {
 /// The nets of the guests of a router (T-633): a flow of a guest to the
 /// net of a guest is refused, also to a net of another wire.
 #[derive(Default)]
-pub struct GuestNets(Mutex<Vec<(u64, GuestNet)>>);
+pub struct GuestNets {
+    guests: Mutex<Vec<(u64, GuestNet)>>,
+    pub(super) host: super::host::Host,
+}
 
 impl GuestNets {
     pub fn add(&self, id: u64, net: GuestNet) {
@@ -121,7 +124,7 @@ impl GuestNets {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(u64, GuestNet)>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.guests.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -140,6 +143,7 @@ pub struct Keys {
     restricted: bool,
     dns: bool,
     blocks: bool,
+    block_host: bool,
     domains: Vec<(NameRule, Option<u16>)>,
     cidrs: Vec<(Net, Option<u16>)>,
     pinholes: Vec<Pinhole>,
@@ -245,6 +249,7 @@ impl Keys {
         let text = serde_json::json!({
             "egress": if restricted { "restricted" } else { "open" },
             "dns": if dns { "fake" } else { "off" },
+            "block_host": config.block_host.unwrap_or(true),
             "default_blocks": config.default_blocks.unwrap_or(true),
             "allow_domains": config.allow_domains,
             "allow_cidrs": config.allow_cidrs,
@@ -254,6 +259,7 @@ impl Keys {
             restricted,
             dns,
             blocks: config.default_blocks.unwrap_or(true),
+            block_host: config.block_host.unwrap_or(true),
             domains,
             cidrs,
             pinholes,
@@ -305,6 +311,9 @@ impl Policy {
         nets: Arc<GuestNets>,
         open: impl FnOnce() -> (FakeDns, Option<names::Closer>),
     ) -> Policy {
+        if keys.block_host {
+            nets.host.load();
+        }
         let (fake, kept) = keys.dns.then(open).unzip();
         Policy {
             absent: Default::default(),
@@ -336,6 +345,12 @@ impl Policy {
             fake: None,
             kept: None,
             nets: Arc::default(),
+        }
+    }
+
+    pub(super) fn watch_host(&self) {
+        if self.keys.block_host {
+            self.nets.host.watch();
         }
     }
 
@@ -509,15 +524,18 @@ impl Policy {
         if let Some(rule) = denies().check_name(&name) {
             return Err(refuse(&shown, rule));
         }
-        let allowed = self
-            .keys
-            .domains
-            .iter()
-            .any(|(rule, p)| rule.holds(&name) && p.is_none_or(|p| p == port));
+        let allowed = self.allows_name(&name, port);
         if self.keys.restricted && !allowed {
             return Err(refuse(&shown, "guest:allow_domains"));
         }
         Ok(Pass::Out(Target::Name { host: name, port }))
+    }
+
+    fn allows_name(&self, name: &str, port: u16) -> bool {
+        self.keys
+            .domains
+            .iter()
+            .any(|(rule, p)| rule.holds(name) && p.is_none_or(|p| p == port))
     }
 
     /// The check of an address that the router resolved for the name `host`
@@ -542,13 +560,22 @@ impl Policy {
         {
             return Err(refuse(&shown, "guest:guest-net"));
         }
-        for ip in inner.into_iter().map(IpAddr::V4).chain([addr.ip()]) {
+        for ip in inner.iter().copied().map(IpAddr::V4).chain([addr.ip()]) {
             match block_rule(ip) {
                 Some(rule) if self.keys.blocks || ALWAYS.contains(&rule.as_str()) => {
                     return Err(refuse(&shown, &rule));
                 }
                 _ => {}
             }
+        }
+        if self.keys.block_host
+            && !self.allows_name(host, addr.port())
+            && self
+                .nets
+                .host
+                .contains(inner.into_iter().map(IpAddr::V4).chain([addr.ip()]))
+        {
+            return Err(refuse(&shown, "host:address"));
         }
         Ok(())
     }
@@ -562,6 +589,9 @@ impl Policy {
             if self.keys.blocks || ALWAYS.contains(&rule.as_str()) {
                 return Err(refuse(&shown, &rule));
             }
+        }
+        if self.keys.block_host && self.nets.host.contains([ip.into()]) {
+            return Err(refuse(&shown, "host:address"));
         }
         let allowed = self
             .keys

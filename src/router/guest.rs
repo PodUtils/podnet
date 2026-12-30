@@ -41,6 +41,7 @@ pub(super) mod absent;
 pub mod alive;
 pub mod guard;
 pub mod halves;
+mod host;
 pub mod hot;
 pub mod icmp;
 pub mod life;
@@ -200,6 +201,9 @@ pub struct GuestConfig {
     /// loopback and the link-local nets.
     #[serde(default)]
     pub default_blocks: Option<bool>,
+    /// Block the addresses of the router host. The default is true.
+    #[serde(default)]
+    pub block_host: Option<bool>,
     /// The pinholes to unix sockets of the host: `NAME:PORT=unix:/PATH`.
     #[serde(default)]
     pub host_gateway: Vec<String>,
