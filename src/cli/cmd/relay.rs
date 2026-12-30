@@ -37,8 +37,8 @@ pub(crate) enum RelayCommand {
     /// files of mode 0600 in the state directory. The pair at the relay lasts
     /// 72 h, and a node that runs renews it.
     Pair {
-        /// Print the pair as JSON (with no node token). `connect_token` is
-        /// the token to give to the operator: it has each way of the host.
+        /// Print the pair as JSON (with no node token). `connect_token_text`
+        /// is the token to give to the operator: it has each way of the host.
         /// `relay_token` is the bare token of the relay, `ways` names the
         /// ways, and `layered` says whether the pair states the resumable
         /// layer.

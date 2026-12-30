@@ -58,7 +58,7 @@ pub use hangup::{Hangup, Live};
 mod legs;
 pub(crate) use legs::{LEAVES_AFTER, LEAVES_WITHIN};
 mod life;
-pub(crate) use life::lock as lock_pair;
+pub(crate) use life::{alone as alone_here, lock as lock_pair};
 pub(crate) mod limits;
 pub use expiry::{expiry_line, left_words, WARN_BEFORE};
 pub use limits::Published;
@@ -176,6 +176,11 @@ impl Pair {
     /// The file of [`Pair::ways`].
     pub(crate) fn ways_file(&self) -> Option<PathBuf> {
         self.file.as_deref().map(ways_file::beside)
+    }
+
+    /// The pair file.
+    pub(crate) fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
     }
 
     /// The lock of the pair file, when no other program of this host has it.

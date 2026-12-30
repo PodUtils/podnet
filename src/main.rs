@@ -101,7 +101,11 @@ fn main() {
         .collect();
     if let Err(err) = apply_token_files(&argv) {
         eprintln!("podnet: {}", podnet::exit::text(&err));
-        std::process::exit(podnet::exit::USAGE);
+        // A file that is missing is no fault of the command line (66).
+        std::process::exit(match podnet::exit::code_of(&err) {
+            podnet::exit::NO_INPUT => podnet::exit::NO_INPUT,
+            _ => podnet::exit::USAGE,
+        });
     }
     // T-222: `--help --json` prints the JSON of the command from the model
     // of pod-manual, as `podnet man --json COMMAND` does. For `pod`, only the

@@ -59,10 +59,15 @@ pub(super) async fn stop(dir: &Path, name: &str) -> Result<()> {
             file.display()
         ))
         .fault(Fault::Unavailable),
-        Err(e) if several => {
+        Err(e) => {
+            // A pair with one way gets its mark now: a node in the foreground ends too.
+            let ended = match several {
+                true => ended,
+                false => end_here(&file, name).await?,
+            };
             let here = match ended {
-                true => "DERP and each node of this host have ended, and no node of this host answers its connect token",
-                false => "DERP and the nodes of this host end at their mark, and one of them did not end yet",
+                true => "each node of this host has ended on each way, and no node of this host answers its connect token",
+                false => "the nodes of this host end at their mark, and one of them did not end yet",
             };
             Err(e)
                 .with_context(|| {
@@ -70,14 +75,6 @@ pub(super) async fn stop(dir: &Path, name: &str) -> Result<()> {
                 })
                 .fault(Fault::Unavailable)
         }
-        Err(e) => Err(e)
-            .with_context(|| {
-                format!(
-                    "the relay side of {name} is live for {left} more; the pair file {} stays",
-                    file.display()
-                )
-            })
-            .fault(Fault::Unavailable),
     }
 }
 

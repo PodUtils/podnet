@@ -26,6 +26,8 @@ use crate::relay_reverse::{Places, Seal, Target};
 
 /// How often a node looks at its doors.
 const LOOK: Duration = Duration::from_secs(1);
+/// How long a start waits for the end of another node of its pair on this host.
+const OTHER: Duration = Duration::from_secs(30);
 /// How often a node says that its relay refuses its pair.
 const SAY_AGAIN: Duration = Duration::from_secs(3600);
 
@@ -115,8 +117,9 @@ pub async fn run_node(follow: Option<&Path>, pair: Pair, setup: NodeSetup) -> Re
     reverse::run_pairs(follow, pair, |pair| {
         let (one, one_sealed, setup) = (&one, &one_sealed, &setup);
         Box::pin(async move {
-            // The part of the node, which the owner can mark: with `--plain` too.
-            let part = pair.ways_file().filter(|part| part.exists());
+            // The part of the node, which the owner can mark: with `--plain` too. A
+            // pair with one way has it only after its stop.
+            let part = pair.ways_file();
             let ways = match pair.ways() {
                 Ok(Some(ways)) if ways.is_stopped() => {
                     let stopped = ways_file::stopped_error(&pair.name);
@@ -151,7 +154,7 @@ pub async fn run_node(follow: Option<&Path>, pair: Pair, setup: NodeSetup) -> Re
                     };
                     tokio::select! {
                         end = node => end.marked(),
-                        why = part_ends(&same.name, part.as_deref()) => NodeEnd::failed(same.copy(), why),
+                        why = part_ends(&same.name, part.as_deref(), true) => NodeEnd::failed(same.copy(), why),
                         why = setup.leaves() => NodeEnd::failed(same.copy(), why),
                     }
                 }
@@ -181,12 +184,24 @@ pub async fn run_derp_node(
         return Err(no_way("the host has DERP alone, and it is off"));
     };
     let pair = reverse::file_of(dir, name)?;
+    alone(name, Some(&pair)).await?;
     let _lock = reverse::lock_pair(&pair);
     let part = ways_file::beside(&pair);
     match host.stand(None, ticket, Some(&part), None).await {
         Ended::Part(why) => Err(why),
         // The other ends are of a pair at a relay.
         Ended::Next(_) | Ended::Stopped => Err(ways_file::stopped_error(name)),
+    }
+}
+
+/// Refuse a second node of the pair `name` on this host, before it stands at a way.
+async fn alone(name: &str, file: Option<&Path>) -> Result<()> {
+    match file {
+        Some(file) if !reverse::alone_here(file, OTHER).await => Err(fault(
+            Fault::Unavailable,
+            anyhow!("another node of the pair {name} runs on this host (podnet ps lists the detached ones): stop it first, or make a pair for each node (podnet relay pair)"),
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -264,7 +279,7 @@ impl<'a> Host<'a> {
                     self.ending.end(|| 0).await;
                     return end.marked();
                 }
-                why = part_ends(&self.name, part.as_deref()) => why,
+                why = part_ends(&self.name, part.as_deref(), false) => why,
                 why = self.setup.leaves() => why,
             };
             tokio::select! {
@@ -273,6 +288,9 @@ impl<'a> Host<'a> {
             }
             return NodeEnd::failed(same, why);
         };
+        if let Err(e) = alone(&self.name, pair.file()).await {
+            return NodeEnd::failed(pair, e);
+        }
         let (door, _lock) = match off.relay {
             true => (None, pair.lock()),
             false => match PairDoor::new(&pair).await {
@@ -319,7 +337,7 @@ impl<'a> Host<'a> {
             std::future::pending::<()>().await;
         };
         let end = tokio::select! {
-            why = part_ends(&self.name, part) => Ended::Part(why),
+            why = part_ends(&self.name, part, false) => Ended::Part(why),
             why = self.setup.leaves() => Ended::Part(why),
             end = of_pair => end,
             () = ready => unreachable!("the ready does not end"),
@@ -395,17 +413,20 @@ pub(super) fn public_road() -> Road {
 }
 
 /// Look at the file `part` of the node until the owner stops the pair: the mark, or
-/// no file that can be read. This needs no relay. Why the node ends.
-async fn part_ends(name: &str, part: Option<&Path>) -> anyhow::Error {
+/// no file that can be read. This needs no relay. Why the node ends. With `one`, the
+/// pair can have one way, and no such file.
+async fn part_ends(name: &str, part: Option<&Path>, one: bool) -> anyhow::Error {
     let Some(part) = part else {
         return std::future::pending().await;
     };
+    let one = one && !part.exists();
     let mut lost = false;
     loop {
         tokio::time::sleep(LOOK).await;
         match NodeWays::read(part) {
             Ok(ways) if ways.is_stopped() => return ways_file::stopped_error(name),
             Ok(_) => lost = false,
+            Err(_) if one && !part.exists() => {}
             // Once more: the host can be short of file descriptors for a moment.
             Err(_) if !std::mem::replace(&mut lost, true) => {}
             Err(e) => {
@@ -433,6 +454,14 @@ async fn door_ends(stand: &Stand, pair: &Pair, door: &PairDoor, follow: Option<&
         };
         match relay.failure.as_ref().map(Said::of) {
             Some(Said::Stopped) => return Ended::Stopped,
+            // Two nodes of one pair would give each operator another target at each
+            // way. The new node has the name, so this one leaves DERP too.
+            Some(Said::Taken) => {
+                if door.has_next(follow, pair) {
+                    return Ended::Next("another node took the name");
+                }
+                return Ended::Part(fault(Fault::Config, anyhow!("another node took the name {name} at the relay: two nodes use one pair; this one ends on each way; make a pair for each node (podnet relay pair)")));
+            }
             Some(Said::Over(why)) => {
                 if door.has_next(follow, pair) {
                     return Ended::Next("the pair is over");

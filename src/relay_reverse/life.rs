@@ -141,6 +141,24 @@ fn end_in(path: &Path, name: &str) -> Option<u64> {
         .flatten()
 }
 
+/// Whether another program holds the lock of the pair file `path`.
+fn taken(path: &Path) -> bool {
+    matches!(try_lock(&path.with_extension("lock")), Ok(None))
+}
+
+/// Wait until no other node of this host runs the pair file `path`, for `limit` at
+/// most: a new start can meet the end of the node before it.
+pub(crate) async fn alone(path: &Path, limit: Duration) -> bool {
+    let end = tokio::time::Instant::now() + limit;
+    while taken(path) {
+        if tokio::time::Instant::now() >= end {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    true
+}
+
 /// The lock of the pair file `path`: the file `pair-NAME.lock` beside it. The
 /// pair file itself cannot hold a lock, because a renewal replaces it. `None`
 /// when another program holds it, or when it cannot be made.

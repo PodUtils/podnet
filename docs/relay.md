@@ -77,7 +77,8 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   file names, also when another program renewed the pair and the file is old.
 * While a node runs, it holds the lock `relay/pair-NAME.lock`. A new start of
   the node then takes the place of its own older socket at the relay at once. A
-  second node of the same pair on this host does not hold the lock, and waits.
+  second node of the same pair on this host does not hold the lock, and waits. For
+  a host with several ways it stands at no way in that time, and exits 69 after 30 s.
 * A node that loses its link with no Close takes the place of its lost socket at
   once too, also while the relay still holds that socket. This needs a relay that
   takes `?replace=1` (the default relay and `podrelay` name it in their
@@ -85,7 +86,8 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
 * Two hosts with a copy of one pair file: the node that started last has the name.
   The other one does not take it back. It waits 30 s for the name, then it takes
   the next stored pair (with no pair name), or it exits 78 and is not started
-  again. Make a pair for each node.
+  again. With several ways it leaves DERP too. While the relay is away, two such
+  hosts can both stand at DERP. Make a pair for each node.
 * A node with no pair name takes the next stored pair at the end of its pair (a
   pair that `podnet relay pair` made since), with no new start. Its operators
   need the name and the connect token of the next pair. For a node with the relay
@@ -230,6 +232,7 @@ The exit codes of `relay connect` to a host with several ways:
 | --- | --- |
 | 75 | A way says that the node is offline, the node has no free place or leaves its pair, or the relay limits the requests (429) and no other way answers |
 | 69 | No way answers, no way came back in the time of `--keep`, or the node ended the session |
+| 68 | The name of no server resolves: this host has no network or no DNS |
 | 77 | The node does not know the key of the operator, or the node has another key |
 | 78 | The pair is over or its token is refused, and no way says that the node is offline; or the file or the text is wrong |
 
@@ -458,9 +461,8 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   does not go back by itself. A client of the old ticket and of the same list
   tries the other servers of the list after the server of the ticket, 6 s for
   each, and stops after 30 s. So it finds the node only at one of the first
-  servers of the list. A host that was some minutes with no network can come
-  back far down the list (T-1053): give the same short list with `--server` to
-  the node and to its clients, for example three servers.
+  servers of the list. After some minutes with no network, a node comes back at the
+  server of its ticket.
 * `podnet derp connect TICKET` copies stdin and stdout to the node. Give it the
   same `--server` list as the node (or none).
   If no link opens, the client lists each cause once. Use `-v` for each attempt.

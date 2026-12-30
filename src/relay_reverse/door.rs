@@ -21,8 +21,10 @@ use crate::ws_relay::Relay;
 pub(crate) enum Said {
     /// The owner stopped it.
     Stopped,
-    /// It is over at the relay, or another node has its name.
+    /// It is over at the relay.
     Over(String),
+    /// Another node of the pair took its name, as on a new host.
+    Taken,
     /// The relay refuses it before its end.
     Refused(String),
     /// Nothing: the relay is away.
@@ -34,6 +36,7 @@ impl Said {
         let why = miss.to_string();
         match miss {
             _ if miss.cause() == Cause::Stopped || says_stopped(&why) => Said::Stopped,
+            Miss::Over(Cause::Refused, _) => Said::Taken,
             Miss::Over(..) => Said::Over(why),
             Miss::Again(Cause::Refused, _) if token_refused(&why) => Said::Refused(why),
             Miss::Again(Cause::Refused, _) if why == PASSED => Said::Over(why),

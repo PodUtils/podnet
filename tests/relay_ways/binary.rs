@@ -503,18 +503,22 @@ async fn relay_stop_ends_each_node_of_the_host_and_tells_the_truth() {
     test_host::need_loopback!();
     let _alone = crate::rig::alone().await;
     let fronts = Fronts::new().await;
-    for (home, alone, away) in [
-        ("there", false, false),
-        ("away", false, true),
-        ("alone", true, false),
+    let derp = ["--derp-server", &fronts.derp];
+    let alone = ["--no-relay", derp[0], derp[1]];
+    for (home, ways, away) in [
+        ("there", &derp[..], false),
+        ("away", &derp, true),
+        ("alone", &alone, false),
+        ("one", &["--no-derp"], true),
     ] {
-        let mut pair = vec!["pair", "--json", "--derp-server", &fronts.derp];
-        pair.extend(alone.then_some("--no-relay"));
+        let one = home == "one";
+        let pair = [&["pair", "--json"][..], ways].concat();
         let doc = fronts.json(home, &pair).await;
         let name = doc["name"].as_str().unwrap();
-        let text = doc["connect_token"].as_str().unwrap();
+        let text = doc["connect_token_text"].as_str().unwrap();
         let (mut node, _) = fronts.node(home, &[name]).await;
-        let connect = ["connect", name, "--token", text, "--no-relay"];
+        let mut connect = vec!["connect", name, "--token", text];
+        connect.extend((!one).then_some("--no-relay"));
         let _session = fronts.session(fronts.podnet("operator", &connect)).await;
         let run = |args: &[&str]| fronts.podnet(home, args);
         let output = |mut cmd: Command| async move {
@@ -542,6 +546,7 @@ async fn relay_stop_ends_each_node_of_the_host_and_tells_the_truth() {
             for words in ["no node of this host answers", "again", "min more"] {
                 assert!(said.contains(words), "{words}: {said}");
             }
+            // A pair with one way has the mark now too.
             assert_eq!(files(), [true, true]);
             // A new start dials no way.
             let before = dials();
@@ -624,5 +629,51 @@ async fn a_node_that_was_at_no_way_gives_124() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(124), "{more:?}: {said}");
         assert!(said.contains("before relay node was up"), "{said}");
+    }
+}
+
+/// Two nodes of one pair never stand at two ways of it: a second one on this host does
+/// not start, and the pair on a new host takes both ways from the old one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_node_of_a_pair_has_each_way() {
+    test_host::need_loopback!();
+    let _alone = crate::rig::alone().await;
+    let fronts = Fronts::new().await;
+    // As the real relay: one socket has the name, and the older one hears that it lost it.
+    fronts.rig.relay(Way::First).holds = true;
+    let pair = ["pair", "--json", "--derp-server", &fronts.derp];
+    let doc = fronts.json("node", &pair).await;
+    let text = doc["connect_token"].as_str().unwrap();
+    let (mut node, _) = fronts.node("node", &[NAME]).await;
+    // The first node also asks the relay for its pair, so only DERP counts.
+    let dials = || fronts.rig.cut(Way::Derp).counts().0;
+    // The node is ready at its first way. The other one comes soon.
+    sleep(Duration::from_secs(4)).await;
+    let before = dials();
+    for off in [&[][..], &["--no-relay"]] {
+        let args = [&["node", NAME, "--to", "127.0.0.1:9"][..], off].concat();
+        let out = timeout(LIMIT, fronts.podnet("node", &args).output()).await;
+        let out = out.unwrap().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(69), "{off:?}: {said}");
+        assert!(said.contains("another node of the pair"), "{said}");
+    }
+    assert_eq!(dials(), before, "the second node dialed");
+    // The state directory on another host.
+    let copy = std::process::Command::new("cp")
+        .arg("-a")
+        .args([
+            fronts.dir.path().join("node"),
+            fronts.dir.path().join("new"),
+        ])
+        .status();
+    assert!(copy.unwrap().success());
+    let (_new, _) = fronts.node("new", &[NAME]).await;
+    let status = timeout(LIMIT, node.wait()).await;
+    let status = status.expect("the old node stays at a way");
+    assert_eq!(status.unwrap().code(), Some(78));
+    for off in ["--no-relay", "--no-derp"] {
+        let cmd = fronts.podnet("operator", &["connect", NAME, "--token", text, off]);
+        fronts.session(cmd).await;
     }
 }

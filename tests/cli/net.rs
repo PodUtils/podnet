@@ -223,6 +223,13 @@ fn a_token_comes_from_a_file() {
         assert_eq!(out.status.code(), Some(78), "{err}");
         assert!(!err.contains("bad*token*value"), "{err}");
     }
+    for command in [&["tunnel"][..], &["relay", "connect", "testnode"]] {
+        let out = run(
+            &[command, &["--token-file", "/no/such/token"]].concat(),
+            None,
+        );
+        assert_eq!(out.status.code(), Some(66), "{}", stderr(&out));
+    }
     std::fs::write(&file, " \n").unwrap();
     let out = run(&["tunnel", "--token-file", path], None);
     assert_eq!(out.status.code(), Some(64), "{}", stderr(&out));
