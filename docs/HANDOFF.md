@@ -3,6 +3,8 @@
 The current state for the next session, at 2026-12-31. Replace the content of this file at the end of each turn; do
 not add a log. Git keeps the history. The work order is `TODO/PROGRESS.md`; each entry is in `TODO/INDEX.md`.
 
+If the checkout has a local `.tmp/HANDOVER.md`, read it before the work order. It holds the work in progress that is not on `main`.
+
 ## In flight
 
 - `v0.4.0-beta.32` is out. `main` has its code and no change of the program after it. The next beta is `v0.4.0-beta.33`.
