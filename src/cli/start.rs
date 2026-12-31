@@ -48,7 +48,6 @@ const ONE_TASK: &[&str] = &[
 /// with no flag of [`ONE_TASK`]. None for each other command, and for a
 /// command line that does not parse.
 pub(crate) fn serving(argv: &[String]) -> Option<Serving> {
-    use clap::CommandFactory;
     let own = argv.iter().take_while(|arg| *arg != "--");
     if own.into_iter().any(|arg| {
         ONE_TASK
@@ -57,9 +56,9 @@ pub(crate) fn serving(argv: &[String]) -> Option<Serving> {
     }) {
         return None;
     }
-    let mut command = crate::cli::Cli::command();
+    let mut command = crate::cli::tree::of(argv);
     command.build();
-    let matches = command.clone().try_get_matches_from(argv).ok()?;
+    let matches = command.try_get_matches_from_mut(argv).ok()?;
     let (mut leaf, mut found) = (&command, &matches);
     let mut words = Vec::new();
     while let Some((name, sub)) = found.subcommand() {

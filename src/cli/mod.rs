@@ -8,12 +8,13 @@ pub(crate) mod help;
 pub(crate) mod opts;
 pub(crate) mod signals;
 pub(crate) mod start;
+pub(crate) mod tree;
 pub(crate) mod way;
 
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 use podnet::exit::Fault;
 
@@ -47,6 +48,24 @@ use cmd::warp::{warp, WarpArgs};
     about = "Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving"
 )]
 pub(crate) struct Cli {
+    #[command(flatten)]
+    pub(crate) global: Global,
+
+    #[command(subcommand)]
+    pub(crate) command: Command,
+}
+
+impl std::ops::Deref for Cli {
+    type Target = Global;
+
+    fn deref(&self) -> &Global {
+        &self.global
+    }
+}
+
+// The options of each command. A doc comment here would replace the help of podnet.
+#[derive(Args, Debug)]
+pub(crate) struct Global {
     /// A file of TLS roots (PEM). podnet uses only these roots for each
     /// connection that it opens as a client. Without it, podnet reads SSL_CERT_FILE, else podnet-ca.pem
     /// beside the binary, the system bundle and the compiled-in roots. A
@@ -121,9 +140,6 @@ pub(crate) struct Cli {
     /// line).
     #[arg(long, global = true, default_value = "text", value_parser = ["text", "json"])]
     pub(crate) log_format: String,
-
-    #[command(subcommand)]
-    pub(crate) command: Command,
 }
 
 // The variants are the clap tree of the commands. `Link` is the largest

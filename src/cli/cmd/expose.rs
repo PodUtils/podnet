@@ -181,6 +181,8 @@ pub(crate) fn resolve(
 /// `outer` with the command of `inner`, and each global option that
 /// `inner` sets.
 fn merge(outer: crate::cli::Cli, inner: crate::cli::Cli) -> crate::cli::Cli {
+    let command = inner.command;
+    let (outer, inner) = (outer.global, inner.global);
     let pick = |inner: String, outer: String, default: &str| {
         if inner == default {
             outer
@@ -188,7 +190,7 @@ fn merge(outer: crate::cli::Cli, inner: crate::cli::Cli) -> crate::cli::Cli {
             inner
         }
     };
-    crate::cli::Cli {
+    let global = crate::cli::Global {
         ca_file: inner.ca_file.or(outer.ca_file),
         proxy: inner.proxy.or(outer.proxy),
         no_proxy: inner.no_proxy || outer.no_proxy,
@@ -204,8 +206,8 @@ fn merge(outer: crate::cli::Cli, inner: crate::cli::Cli) -> crate::cli::Cli {
         verbose: inner.verbose.max(outer.verbose),
         color: pick(inner.color, outer.color, "auto"),
         log_format: pick(inner.log_format, outer.log_format, "text"),
-        command: inner.command,
-    }
+    };
+    crate::cli::Cli { global, command }
 }
 
 /// Run the command that `args` names.

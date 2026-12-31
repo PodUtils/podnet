@@ -33,7 +33,7 @@ mod cli;
 static ALLOC: pod_alloc::Alloc = pod_alloc::Alloc;
 
 use anyhow::Context;
-use clap::{FromArgMatches as _, Parser as _};
+use clap::FromArgMatches as _;
 use tracing_subscriber::EnvFilter;
 
 use cli::argv::{
@@ -149,15 +149,9 @@ fn main() {
         pod_names();
         std::process::exit(podnet_netns::main_with_args(&argv[2..]));
     }
-    // The supervisor deadline includes the launch. Use the same parser
-    // without building the help examples for every command.
-    let supervisor =
-        argv.iter().any(|arg| arg == "route") && argv.iter().any(|arg| arg == "--alive");
-    let quick = supervisor
-        .then(|| Cli::try_parse_from(&args).ok())
-        .flatten()
-        .filter(|cli| matches!(&cli.command, Command::Route(r) if r.alive));
-    let parsed = quick.map_or_else(
+    // A login or a health check starts one process each time, so a good
+    // command line builds no help. The full tree gives each refusal its text.
+    let parsed = cli::tree::parse(&args).map_or_else(
         || {
             top_command()
                 .try_get_matches_from(&args)

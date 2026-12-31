@@ -332,53 +332,58 @@ pub(crate) fn foreground_hint(
 
 /// The command of `argv` for the report: `tunnel`, `warp run`, or `None`.
 pub(crate) fn command_name(argv: &[String]) -> Option<String> {
-    use clap::CommandFactory;
-    let root = Cli::command();
-    let mut cmd = &root;
-    let mut words = Vec::new();
+    let tree = crate::cli::tree::of(argv);
+    let (mut cmd, mut words) = (&tree, Vec::new());
     let mut rest = argv.iter().skip(1);
+    while let Some(word) = next_word(&tree, cmd, &mut rest) {
+        let Some(sub) = cmd.find_subcommand(word) else {
+            break;
+        };
+        words.push(word.clone());
+        cmd = sub;
+    }
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// The next word of `rest` that is no option of `cmd`, no global option of
+/// `root` and no value of one. None at `--` and at another option.
+pub(crate) fn next_word<'a>(
+    root: &clap::Command,
+    cmd: &clap::Command,
+    rest: &mut impl Iterator<Item = &'a String>,
+) -> Option<&'a String> {
     // Issue 181: an option before the subcommand (podnet -q tunnel, podnet
     // --proxy URL warp run) is skipped, with its value; before, the name
     // stopped at the first option.
     while let Some(arg) = rest.next() {
         if arg == "--" {
-            break;
+            return None;
         }
-        if let Some(option) = arg.strip_prefix('-') {
-            let (name, inline) = match option.split_once('=') {
-                Some((n, _)) => (n, true),
-                None => (option, false),
-            };
-            // A global option can also come between two command names.
-            let mut options = cmd.get_arguments().chain(
-                root.get_arguments()
-                    .filter(|a| !words.is_empty() && a.is_global_set()),
-            );
-            let found = match name.strip_prefix('-') {
-                Some(long) => options.find(|a| a.get_long() == Some(long)),
-                // -vv, -q: the first letter names the option.
-                None => name
-                    .chars()
-                    .next()
-                    .and_then(|c| options.find(|a| a.get_short() == Some(c))),
-            };
-            let Some(found) = found else { break };
-            let takes_value = found.get_action().takes_values();
-            let short_with_value = !name.starts_with('-') && name.chars().count() > 1;
-            if takes_value && !inline && !short_with_value {
-                rest.next();
-            }
-            continue;
-        }
-        match cmd.find_subcommand(arg) {
-            Some(sub) => {
-                words.push(arg.clone());
-                cmd = sub;
-            }
-            None => break,
+        let Some(option) = arg.strip_prefix('-') else {
+            return Some(arg);
+        };
+        let (name, inline) = match option.split_once('=') {
+            Some((n, _)) => (n, true),
+            None => (option, false),
+        };
+        // A global option can also come between two command names.
+        let globals = root.get_arguments().filter(|a| a.is_global_set());
+        let mut options = cmd.get_arguments().chain(globals);
+        let found = match name.strip_prefix('-') {
+            Some(long) => options.find(|a| a.get_long() == Some(long)),
+            // -vv, -q: the first letter names the option.
+            None => name
+                .chars()
+                .next()
+                .and_then(|c| options.find(|a| a.get_short() == Some(c))),
+        }?;
+        let takes_value = found.get_action().takes_values();
+        let short_with_value = !name.starts_with('-') && name.chars().count() > 1;
+        if takes_value && !inline && !short_with_value {
+            rest.next();
         }
     }
-    (!words.is_empty()).then(|| words.join(" "))
+    None
 }
 
 /// The global network option of `podnet OPTION pod`, which the pod does not
