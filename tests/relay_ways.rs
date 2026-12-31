@@ -1,4 +1,6 @@
 //! T-1047. Check one sealed way at a time, then both ways of one host.
+#[path = "relay_ways/again.rs"]
+mod again;
 #[path = "relay_ways/binary.rs"]
 mod binary;
 #[path = "relay_ways/both.rs"]
