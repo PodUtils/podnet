@@ -43,7 +43,7 @@ use cli::argv::{
 use cli::help::{asks_help, error_json, json_wanted, print_error, top_command, usage_hints};
 use cli::opts::{detach_of, network_options, replaces_a_socket};
 use cli::signals::{install_command_signals, install_signals};
-use cli::{async_main, Cli, Command};
+use cli::{async_main, Cli, Command, VERSION};
 
 /// The most time of the end of the process: the stop of the samples of the
 /// data path and the shutdown of the runtime together (T-869).
@@ -148,6 +148,13 @@ fn main() {
         }
         pod_names();
         std::process::exit(podnet_netns::main_with_args(&argv[2..]));
+    }
+    // A program asks for the version often, to compare it with its own pin.
+    if let [_, flag] = args.as_slice() {
+        if flag == "--version" || flag == "-V" {
+            println!("podnet {VERSION}");
+            return;
+        }
     }
     // A login or a health check starts one process each time, so a good
     // command line builds no help. The full tree gives each refusal its text.

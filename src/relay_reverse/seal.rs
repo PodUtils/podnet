@@ -26,12 +26,12 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use pod_core::{Event, Level};
-use pod_e2e::ends::{self, Node};
+use pod_e2e::ends::{self, Node, Operator};
 use pod_identity::PublicKey;
 use pod_relay::reverse::{E2e, Layered, LocalHandler};
 use pod_session::client::{self, Client};
 use pod_session::resume::{Next, Note};
-use pod_session::{Ask, Door, OsEntropy, Settings};
+use pod_session::{Door, OsEntropy, Settings};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 
 use super::resume::{carry_on, layered, CarryError};
@@ -81,6 +81,30 @@ impl Seal {
     /// The public key of this end.
     pub fn public(&self) -> PublicKey {
         self.identity.public()
+    }
+
+    /// The operator's end of one session, with its first message: it goes with the
+    /// opening of the layer, and that saves a round trip.
+    pub(crate) fn begin(&self) -> Result<Begun, CarryError> {
+        let begun = Operator::new(self.identity.clone()).begin();
+        Ok(Begun {
+            channel: begun.map_err(CarryError::Channel)?,
+            allows: self.allows.clone(),
+        })
+    }
+}
+
+/// The channel of an operator before its session.
+pub(crate) struct Begun {
+    channel: ends::Begun,
+    allows: Arc<Allows>,
+}
+
+impl Begun {
+    /// The bytes for `client::start_early`, the same for each try. They say
+    /// nothing of the operator, and a copy of them opens nothing.
+    pub(crate) fn first(&self) -> &[u8] {
+        self.channel.first()
     }
 }
 
@@ -142,20 +166,21 @@ where
     N: FnMut(bool) -> F,
     F: Future<Output = Next<L>>,
 {
-    let client = client::start(first, Ask::New, settings, &mut OsEntropy)
+    let begun = seal.begin()?;
+    let client = client::start_early(first, settings, &mut OsEntropy, begun.first())
         .await
         .map_err(CarryError::Start)?;
     let unsure = AtomicBool::new(false);
-    seal_on(client, app, (next, super::resume::say), seal, &unsure).await
+    seal_on(client, app, (next, super::resume::say), begun, &unsure).await
 }
 
-/// [`carry_sealed`] of a session whose layer started on its first leg. `unsure`
-/// is the one of [`carry_on`].
+/// [`carry_sealed`] of a session whose layer started on its first leg, with the first
+/// message of `begun`. `unsure` is the one of [`carry_on`].
 pub(super) async fn seal_on<L, A, N, F>(
     client: Client<L>,
     app: A,
     steps: (N, impl FnMut(Note)),
-    seal: &Seal,
+    begun: Begun,
     unsure: &AtomicBool,
 ) -> Result<(), CarryError>
 where
@@ -165,14 +190,14 @@ where
     F: Future<Output = Next<L>>,
 {
     let layer = |records| carry_on(client, records, steps, unsure);
-    seal_above(app, seal, unsure, layer).await
+    seal_above(app, begun, unsure, layer).await
 }
 
-/// The channel of `seal` between `app` and the session that `layer` runs with
-/// the records of the channel. `unsure` is the one of [`carry_on`].
+/// The channel of `begun` between `app` and the session that `layer` runs with
+/// the records of the channel. The session started with [`Begun::first`]. `unsure` is the one of [`carry_on`].
 pub(crate) async fn seal_above<A, S, R>(
     app: A,
-    seal: &Seal,
+    begun: Begun,
     unsure: &AtomicBool,
     layer: S,
 ) -> Result<(), CarryError>
@@ -181,7 +206,7 @@ where
     S: FnOnce(DuplexStream) -> R,
     R: Future<Output = Result<(), CarryError>>,
 {
-    let allows = seal.allows.clone();
+    let Begun { channel, allows } = begun;
     let check = move |node: &PublicKey| {
         if allows(node) {
             Ok(())
@@ -192,7 +217,8 @@ where
             ))
         }
     };
-    let (records, channel) = ends::operator(app, seal.identity.clone(), check);
+    let no_grant = |_, _| std::future::ready(None);
+    let (records, channel) = channel.bound(app, check, no_grant, |_| {});
     let mut channel = Box::pin(channel);
     let mut layer = Box::pin(layer(records));
     tokio::select! {

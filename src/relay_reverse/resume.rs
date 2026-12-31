@@ -31,6 +31,7 @@ use pod_relay::relay::{is_unlimited, reverse_move_bytes, reverse_window};
 use pod_relay::reverse::Layered;
 use pod_session::budget::Tell;
 use pod_session::client::{self, ClientError, Found, Outcome};
+use pod_session::early::{ssh_line, Early};
 use pod_session::resume::{self, Next, Note};
 use pod_session::{Ask, End, Ended, GiveUp, OsEntropy, Settings};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -411,13 +412,28 @@ where
     // A bad move of the caller is an error before the first dial.
     resume.settings(Published::default())?;
     let mut tries = resume.reach.tries(relay, name);
+    let begun = seal.map(Seal::begin).transpose();
+    let begun = begun.map_err(|e| failed(name, e))?;
+    let mut input = Early::new(input);
     // The layer starts before the first byte of the input is read, so a node
     // that is offline costs a try and no byte.
     let (client, settings) = loop {
         let first = tries.open(|| open_first(&legs)).await?;
         let settings = resume.settings(limits::published(relay))?;
-        let e = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
-            Ok(client) => break (client, settings),
+        let early = match &begun {
+            Some(begun) => begun.first().to_vec(),
+            None => {
+                input.beside(std::future::ready(())).await;
+                ssh_line(input.held()).to_vec()
+            }
+        };
+        let e = match client::start_early(first, settings, &mut OsEntropy, &early).await {
+            Ok(client) => {
+                if begun.is_none() {
+                    input.went(early.len());
+                }
+                break (client, settings);
+            }
             Err(e) => e,
         };
         // The leg ended before the handshake: its outcome says why (a node
@@ -456,9 +472,9 @@ where
     let farewell = client.established().map(Farewell::of);
     let unsure = AtomicBool::new(false);
     let session = async {
-        match seal {
+        match begun {
             None => carry_on(client, app, (next, note), &unsure).await,
-            Some(seal) => seal_on(client, app, (next, note), seal, &unsure).await,
+            Some(begun) => seal_on(client, app, (next, note), begun, &unsure).await,
         }
     };
     let late = async {

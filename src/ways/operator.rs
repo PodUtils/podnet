@@ -9,7 +9,7 @@ use anyhow::{anyhow, Result};
 use pod_core::Event;
 use pod_relay::cache::Cache;
 use pod_session::client::{self, Client};
-use pod_session::{Ask, OsEntropy, Settings};
+use pod_session::{OsEntropy, Settings};
 use pod_ways::{Cause, Farewell, Miss, Ways};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
@@ -93,8 +93,9 @@ where
     let ways = &roads.ways;
     let away = Away::of(cache, host.name());
     away.known().iter().for_each(|id| ways.doubt(id));
+    let begun = host.seal().begin().map_err(|e| reverse::failed(host.name(), e))?;
     // The session starts before the first byte of the input is read.
-    let client = roads.start(host.name(), reach).await?;
+    let client = roads.start(host.name(), reach, begun.first()).await?;
     if let Some(won) = ways.current() {
         let order: Vec<String> = roads.names.iter().map(|(id, _)| id.clone()).collect();
         away.learn(&order, &won.id);
@@ -103,8 +104,7 @@ where
     let unsure = AtomicBool::new(false);
     // Each frame of the node reaches the reader at once (T-315).
     let app = tokio::io::join(input, FlushEach::new(output));
-    let seal = host.seal();
-    let session = reverse::seal_above(app, &seal, &unsure, |app| async {
+    let session = reverse::seal_above(app, begun, &unsure, |app| async {
         let app = reverse::Watched {
             app,
             unsure: &unsure,
@@ -210,9 +210,15 @@ impl Roads {
         })
     }
 
-    /// A session of the layer on the first way whose node greets. While the time
-    /// of `reach` for an offline node lasts, the ways race again.
-    async fn start(&self, name: &str, reach: Reach) -> Result<Client<pod_core::BoxedIo>> {
+    /// A session of the layer on the first way whose node greets; `first` goes
+    /// with its opening. While the time of `reach` for an offline node lasts, the
+    /// ways race again.
+    async fn start(
+        &self,
+        name: &str,
+        reach: Reach,
+        first: &[u8],
+    ) -> Result<Client<pod_core::BoxedIo>> {
         let start = Instant::now();
         // The limits of the relays, beside the race. A relay also says them on
         // the leg.
@@ -227,13 +233,13 @@ impl Roads {
             ..Settings::default()
         };
         let wait = reach.wait.unwrap_or(reverse::DEFAULT_WAIT);
-        let (mut said, mut first, mut offline) = (false, true, None);
+        let (mut said, mut alone, mut offline) = (false, true, None);
         loop {
             let race = Instant::now();
             let once = async {
                 let link = self.ways.link().await.map_err(|miss| miss.to_string())?;
                 let settings = self.ways.settings(given);
-                client::start(link, Ask::New, settings, &mut OsEntropy)
+                client::start_early(link, settings, &mut OsEntropy, first)
                     .await
                     .map_err(|e| e.to_string())
             };
@@ -247,7 +253,7 @@ impl Roads {
             // A race that its bound cut can be the first word of DERP: the server
             // answers, and only the node is silent. The next race says so. A
             // program with another way (`--wait 0`) does not wait for it.
-            let cut = std::mem::take(&mut first) && away && race.elapsed() >= CUT;
+            let cut = std::mem::take(&mut alone) && away && race.elapsed() >= CUT;
             let ends = start.elapsed() + PAUSE > wait && !(cut && !wait.is_zero());
             // What a way said of the node stays, also when a later race is cut.
             offline = match class {

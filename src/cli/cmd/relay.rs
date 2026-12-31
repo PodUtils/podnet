@@ -10,6 +10,7 @@ use tokio::sync::watch;
 
 use podnet::exit::{Fault, ResultExt};
 use podnet::ways::{self, NodeSetup, Off};
+use pod_session::early::Early;
 
 use crate::cli::opts::DetachArgs;
 use crate::cli::signals::{before_the_signal, deadline_of, shutdown_signal, sleep_or_signal};
@@ -423,7 +424,11 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                             }
                         })
                     }));
-                    let (live, input) = hangup.session(tokio::io::stdin());
+                    // The first read runs beside the dial: the first line of ssh goes
+                    // with the opening of the session.
+                    let mut input = Early::new(tokio::io::stdin());
+                    input.beside(std::future::ready(())).await;
+                    let (live, input) = hangup.session(input);
                     let io = (input, hangup.output(reverse::stdout()));
                     let result = to.session(io, reach, &hangup).await;
                     hangup.ended(live).await;

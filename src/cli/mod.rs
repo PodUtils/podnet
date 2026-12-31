@@ -41,10 +41,18 @@ use cmd::ssh_relay::{ssh_relay, SshRelayArgs};
 use cmd::tunnel::{tunnel, TunnelArgs};
 use cmd::warp::{warp, WarpArgs};
 
+/// The version and the commit of this program.
+pub(crate) const VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    " (",
+    env!("PODNET_BUILD_COMMIT"),
+    ")"
+);
+
 #[derive(Parser, Debug)]
 #[command(
     name = "podnet",
-    version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("PODNET_BUILD_COMMIT"), ")"),
+    version = VERSION,
     about = "Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving"
 )]
 pub(crate) struct Cli {
