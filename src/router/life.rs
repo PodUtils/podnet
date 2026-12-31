@@ -50,18 +50,3 @@ pub fn remove_socket_file(path: &Path) {
         let _ = std::fs::remove_file(path);
     }
 }
-
-/// The same bind and loopback check at the start and at --check-bind.
-fn bind_publish<'a>(
-    entries: impl IntoIterator<Item = &'a super::guest::publish::Publish>,
-) -> Result<Vec<super::guest::life::Bound>, (super::guest::publish::Publish, std::io::Error)> {
-    use super::guest::{life, publish::Proto};
-    let bound = life::bind_all(entries)?;
-    for b in &bound {
-        if b.entry.proto == Proto::Tcp {
-            crate::net::loopback::check(b.local().ip(), "publish")
-                .map_err(|e| (b.entry, std::io::Error::other(e)))?;
-        }
-    }
-    Ok(bound)
-}

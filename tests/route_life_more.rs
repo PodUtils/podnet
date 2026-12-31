@@ -217,7 +217,7 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
     use std::os::unix::process::CommandExt as _;
     test_host::need_loopback!();
     let dir = test_host::private_dir().unwrap();
-    let run = |listen: &str, last: &[&str]| {
+    let command = |listen: &str, last: &[&str]| {
         let file = dir.path().join("r.yml");
         let text = format!("networks:\n  a: direct\ndoors:\n  - listen: {listen}\n    via: a\n");
         let text = if listen == "publish" {
@@ -225,7 +225,12 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
         } else {
             text
         };
-        std::fs::write(&file, text).unwrap();
+        let control = dir.path().join("ctl");
+        std::fs::write(
+            &file,
+            format!("{text}control: unix:{}\n", control.display()),
+        )
+        .unwrap();
         let mut args = vec!["--config", file.to_str().unwrap()];
         args.extend_from_slice(last);
         let mut cmd = route(dir.path(), &args);
@@ -240,8 +245,9 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
                 Err(std::io::Error::last_os_error())
             });
         }
-        cmd.output()
+        cmd
     };
+    let run = |listen: &str, args: &[&str]| command(listen, args).output();
     let out = match run("127.0.0.1:0", &["--run-for", "1"]) {
         Ok(out) => out,
         Err(e) => {
@@ -271,6 +277,25 @@ fn a_tcp_door_that_no_client_reaches_does_not_start() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let ready = dir.path().join("ready.json");
+    let child = command(&unix, &["--ready-file", ready.to_str().unwrap()])
+        .spawn()
+        .map(KillOnDrop)
+        .unwrap();
+    wait_doc_of(&ready, child.id(), 30);
+    let control = format!("unix:{}", dir.path().join("ctl").display());
+    let guest = serde_json::json!({
+        "wire": format!("unix:{}", dir.path().join("guest").display()),
+        "net": "10.0.0.0/24", "via": "a", "publish": ["127.0.0.1:0=10.0.0.2:22"]
+    });
+    let out = route(
+        dir.path(),
+        &["--control", &control, "--add-guest", &guest.to_string()],
+    )
+    .output()
+    .unwrap();
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no client can reach the listener"));
 }
 
 /// T-985: the optional network `process` with a proxy in `HTTPS_PROXY` is up

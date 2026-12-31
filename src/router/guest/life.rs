@@ -63,6 +63,12 @@ pub fn bind_all<'a>(
             Err(e) => return Err((*entry, e)),
         }
     }
+    for listener in &out {
+        if listener.entry.proto == Proto::Tcp {
+            crate::net::loopback::check(listener.local().ip(), "publish")
+                .map_err(|e| (listener.entry, std::io::Error::other(e)))?;
+        }
+    }
     Ok(out)
 }
 
