@@ -4,5 +4,7 @@ __pycache__/
 
 # The state of the agent watchers (CLAUDE.md, Talk with the other sessions).
 .work/
+# The local hand-over of the work in progress (AGENTS.md).
+.tmp/
 # The git worktrees of the agents of a session (CLAUDE.md, Git).
 .claude/worktrees/

@@ -9534,6 +9534,8 @@ again: it must restart.
 1. The same process runs the new program (`execve`) and keeps the listeners and the descriptor of each guest.
 2. The new program checks the file first. When it refuses the file, the old one goes on.
 3. The guest is online within 5 s. Try to keep the open TCP flows.
+4. The local branch `local-t960` has `route --takeover` with 15 tests of its own. A second reading repaired it. Before the join: read it as
+   a whole, put it on `main`, and run the whole suite.
 
 ## Prove
 
@@ -10343,6 +10345,9 @@ cargo test --lib router
 
 1. Find out who keeps the old session: the relay host, the edge or the device. Then try a second session before the
    command fails. The second session belongs in `pod-warp`, so it comes with a take of podcrates (T-137).
+2. The change of `pod-warp` is written and waits for podcrates: up to three sessions after a silent check, and a clean end of the session.
+3. After the take: wait for `WarpNet::shutdown` before a command exits. `src/warp/nc.rs` and `src/cli/cmd/warp/up.rs` call
+   `process::exit` and skip it.
 
 ## Prove
 
@@ -12164,6 +12169,9 @@ One line at the load and in `--status` for each rule that can never count.
      published ports of other guests (T-1028).
    - A restricted guest reaches the open net by name with no `allow_cidrs`.
    - An open flow outlives its rule, and a rule that is too wide gets no line. Say both.
+4. The local branch `local-b31-opens-probes` has one probe for each fault (six tests with the name `sec_*`) and a first repair of the
+   first two. Each probe shows what the code does, so turn it into a test of the right behaviour with its repair.
+
 ## Prove
 
 ```sh
@@ -13668,4 +13676,67 @@ By hand: a dry run of `release.yml`, then `release-proofs.yml` on the published 
 
 ```sh
 python3 -I scripts/check-install.py
+```
+
+# T-1062: docs: one machine and many clients over one pair
+
+**Source:** the questions of a team that puts one machine behind the relay for many clients, 2026-12-30.
+**Category:** docs
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`docs/relay.md` has no part for one machine that many clients reach with stock `ssh`. A user must find four things alone: the lines of
+`~/.ssh/config`, the client for Windows, how to take one client back, and how a pair moves to a new machine.
+
+## Premise
+
+- Measured with `v0.4.0-beta.31` on three hosts: `ssh`, `scp`, `sftp` and `rsync` through one pair, and the move of a pair to a new
+  machine with 47 logins and no failure.
+- podnet has no Windows program. `podssh operator NAME --no-e2e --pair-file FILE` of podssh is the client there. Measured on Linux, not
+  on Windows.
+
+## Approach
+
+1. Add one part to `docs/relay.md`: the host, a Linux client, a Windows client, the end of one client, the move of a pair.
+2. Say that a client that lost its SSH key still has the connect token, and that a new pair takes that right back.
+
+## Prove
+
+By hand: each command of the part, on two hosts.
+
+```sh
+python3 scripts/doc-commands.py --check
+```
+
+# T-1063: warp down: after a killed `warp tun`, the resolver file of a network namespace keeps the address of the tunnel
+
+**Source:** a run of the ignored tests of `tests/warp_tun.rs`, 2026-12-30.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After a kill of `podnet warp tun`, `podnet warp down` left `1.1.1.1` in the resolver file of the namespace. It must put the old address back
+(T-974).
+
+## Premise
+
+- Seen one time, on a guest, with the code of the local branch `local-set-warp`. The same tests passed for T-974. Not run again on `main`,
+  so the cause can be the branch, the guest or the program.
+
+## Approach
+
+1. Run the test on `main` as root, 10 times. When it fails there, find who writes the file last.
+
+## Prove
+
+```sh
+cargo test --test warp_tun -- --ignored
 ```

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1017 entries: 103 open, 7 partial, 13 blocked, 894 done.**
+**1019 entries: 105 open, 7 partial, 13 blocked, 894 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 2 | 1 | 1 | 128 | 132 |
 | P2 | 14 | 4 | 5 | 439 | 462 |
-| P3 | 87 | 2 | 7 | 326 | 422 |
-| **All** | 103 | 7 | 13 | 894 | 1017 |
+| P3 | 89 | 2 | 7 | 326 | 424 |
+| **All** | 105 | 7 | 13 | 894 | 1019 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1063,3 +1063,5 @@ M8 Overlays, M9 Later.
 | [T-1059](services.md) | P3 | M | M5 | defect | open | relay: the small findings of the readings of the several ways |
 | [T-1060](services.md) | P1 | M | M5 | defect | open | relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31` |
 | [T-1061](services.md) | P2 | S | M5 | release | open | release: two files of a release have no line in `SHA256SUMS` |
+| [T-1062](services.md) | P3 | S | M5 | docs | open | docs: one machine and many clients over one pair |
+| [T-1063](services.md) | P3 | S | M6 | defect | open | warp down: after a killed `warp tun`, the resolver file of a network namespace keeps the address of the tunnel |
