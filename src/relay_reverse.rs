@@ -45,7 +45,7 @@ mod seal;
 pub(crate) use seal::{seal_above, DOOR, PAIR_ENDED};
 mod stdout;
 pub use seal::{carry_sealed, e2e_fault, layered_sealed, sealed, Seal};
-pub use stdout::{stdout, ClosesAtEnd};
+pub use stdout::{let_go_of_ssh, stdout, ClosesAtEnd};
 
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;

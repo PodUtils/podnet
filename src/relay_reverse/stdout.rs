@@ -88,12 +88,56 @@ fn end_output(fd: std::os::fd::RawFd) -> io::Result<()> {
     }
 }
 
+/// Give the standard error back when `ssh` left: a program that reads what
+/// `ssh` says waits for the end of that pipe, which this process shares, and the
+/// last words of a session take two round trips more. This never ends.
+pub async fn let_go_of_ssh() {
+    // The output can have its end already, and the input shows the end of `ssh`.
+    while !gone(libc::STDIN_FILENO) && !gone(libc::STDOUT_FILENO) {
+        tokio::time::sleep(LOOK).await;
+    }
+    // With -v, the lines after the end are wanted.
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        let _ = end_output(libc::STDERR_FILENO);
+    }
+    std::future::pending().await
+}
+/// How often [`let_go_of_ssh`] looks: `ssh` closes its pipes about the time of
+/// its signal.
+const LOOK: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// Whether `fd` is a pipe or a socket whose other end is closed.
+fn gone(fd: std::os::fd::RawFd) -> bool {
+    let mut poll = libc::pollfd {
+        fd,
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: one valid pollfd and no wait.
+    let ready = unsafe { libc::poll(&mut poll, 1, 0) };
+    ready == 1 && poll.revents & (libc::POLLERR | libc::POLLHUP) != 0
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::fd::AsRawFd as _;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
+
+    /// A pipe or a socket shows that its other end is closed, and a file never does.
+    #[test]
+    fn an_end_that_left_is_seen() {
+        let (read, write) = std::io::pipe().unwrap();
+        let (near, far) = UnixStream::pair().unwrap();
+        let null = std::fs::File::create("/dev/null").unwrap();
+        for fd in [write.as_raw_fd(), near.as_raw_fd(), null.as_raw_fd()] {
+            assert!(!super::gone(fd));
+        }
+        drop((read, far));
+        assert!(super::gone(write.as_raw_fd()));
+        assert!(super::gone(near.as_raw_fd()));
+    }
 
     /// One end of a socket pair is the input and the output (libssh): the
     /// client gets the end of the output, and its bytes still come in.

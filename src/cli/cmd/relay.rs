@@ -414,7 +414,15 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             };
             match listen {
                 None => {
-                    before_the_signal(Box::new(move || Box::pin(last_words())));
+                    before_the_signal(Box::new(move || {
+                        let words = last_words();
+                        Box::pin(async move {
+                            tokio::select! {
+                                () = words => {}
+                                () = reverse::let_go_of_ssh() => {}
+                            }
+                        })
+                    }));
                     let (live, input) = hangup.session(tokio::io::stdin());
                     let io = (input, hangup.output(reverse::stdout()));
                     let result = to.session(io, reach, &hangup).await;
