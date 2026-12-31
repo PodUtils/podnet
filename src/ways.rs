@@ -24,6 +24,7 @@ mod node;
 mod operator;
 mod pair;
 mod roads;
+pub mod state;
 
 pub use node::{run_derp_node, run_node, NodeSetup};
 pub use operator::{check, connect, connect_noting, connect_over};

@@ -11,6 +11,10 @@ mod fake;
 mod quiet;
 #[path = "relay_ways/rig.rs"]
 mod rig;
+#[path = "relay_ways/schema.rs"]
+mod schema;
+#[path = "relay_ways/status.rs"]
+mod status;
 mod test_host;
 
 use rig::{Mode, Rig, State, Way, WAYS};

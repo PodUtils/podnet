@@ -81,6 +81,12 @@ does not answer ([relay.md](relay.md)). For a host with several ways, `relay
 connect` tries each way itself: 69 says that no way answers
 ([relay.md](relay.md#several-ways-to-one-host)).
 
+## `podnet relay status`
+
+Each state of a pair has its own code: 0 the node stands, 73 it has no free place, 75 it is
+absent, 78 the pair is over or stopped, 69 no way answers
+([relay.md](relay.md#the-state-of-a-pair-podnet-relay-status)).
+
 ## The start of `podnet route`
 
 A start of `podnet route --config FILE` that fails gives one line on stderr

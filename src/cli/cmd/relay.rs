@@ -16,6 +16,7 @@ use crate::cli::opts::DetachArgs;
 use crate::cli::signals::{before_the_signal, deadline_of, shutdown_signal, sleep_or_signal};
 
 mod pair;
+mod status;
 mod stop;
 mod to;
 use to::{given_file, given_name, Given, To};
@@ -208,6 +209,11 @@ pub(crate) enum RelayCommand {
         #[command(flatten)]
         detach: DetachArgs,
     },
+    /// Say whether the node of a pair stands at each of its ways now, with one
+    /// word and one exit code for the state. It opens no session. Exit codes: 0
+    /// the node stands, 73 it has no free place, 75 it is absent, 78 the pair
+    /// is over or stopped, 69 no way answers.
+    Status(status::StatusArgs),
     /// Take the access away. Each node of the pair on this host ends, at the
     /// relay and at DERP, with its sessions. Then the pair stops at the relay
     /// (POST /v1/stop), and its files go. When the relay is away, the nodes end
@@ -508,6 +514,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 }
             }
         }
+        RelayCommand::Status(args) => status::status(&dir, relay, args).await,
         RelayCommand::Stop { name } => stop::stop(&dir, &name).await,
     }
 }

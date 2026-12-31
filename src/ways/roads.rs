@@ -2,6 +2,7 @@
 //! operator and a door of a node for each. No other file of podnet names them.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use pod_derp::far::{Node, Roam};
@@ -14,9 +15,11 @@ use pod_relay::reverse::OperatorLimits;
 use pod_ways::derp::{DerpDoor, DerpRoad};
 use pod_ways::relay::{NodeWith, RelayDoor, RelayRoad};
 use pod_ways::Door;
+use tokio::time::{timeout_at, Instant};
 
 use crate::derp::{self, Road, Server, Ticket};
 use crate::exit::{fault, Fault};
+use crate::relay_reverse::reason::Reason;
 use crate::relay_reverse::{PairDoor, Reach, TIMEOUT};
 use crate::ws_relay::Relay;
 
@@ -61,6 +64,42 @@ pub(super) fn derp_road(ticket: &Ticket, road: &Road) -> Result<Arc<dyn pod_ways
     let dialer = Dialer::new(ticket, &road.servers, dial, events, derp::names())
         .map_err(|e| fault(Fault::OsError, anyhow!("{e}")))?;
     Ok(Arc::new(DerpRoad::new(facts, dialer)))
+}
+
+/// Whether the node of `ticket` greets on a new link within `limit`. It opens no
+/// session. The error says why there is no greeting.
+pub(super) async fn derp_greets(
+    ticket: &Ticket,
+    road: &Road,
+    limit: Duration,
+) -> Result<(), (Reason, String)> {
+    let end = Instant::now() + limit;
+    let (dial, events) = (road.dial.clone(), road.events.clone());
+    let dialer = Dialer::new(ticket, &road.servers, dial, events, derp::names())
+        .map_err(|e| (Reason::OsError, e.to_string()))?;
+    let greeted = async {
+        let link = dialer.link_within(limit).await.map_err(|why| {
+            // A server that took this client says that the node is missing.
+            let reason = if dialer.node_missing() {
+                Reason::NodeAbsent
+            } else if pod_derp::servers::at_proxy(&why) {
+                Reason::ProxyRefused
+            } else {
+                Reason::RelayUnreachable
+            };
+            (reason, pod_core::text::one_line(&why.chain()))
+        })?;
+        let silent = |why: String| (Reason::NodeAbsent, why);
+        match timeout_at(end, pod_session::client::greeted(link)).await {
+            Ok(Ok(greeting)) if greeting.layer() => Ok(()),
+            Ok(Ok(_)) => Err(silent("the node gave no greeting of a session".into())),
+            Ok(Err(e)) => Err(silent(e.to_string())),
+            Err(_) => Err(silent("the node did not answer in time".into())),
+        }
+    };
+    let greeted = greeted.await;
+    dialer.close().await;
+    greeted
 }
 
 /// The door of a node at the relay of its pair.

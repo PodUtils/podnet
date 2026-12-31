@@ -74,9 +74,12 @@ pub use operator_part::{
 };
 mod pairfile;
 mod places;
+mod presence;
+pub use presence::{presence, Presence, Unasked, RELAY_SESSIONS};
 mod stop;
 pub use stop::{instances_of_pair, nodes_ended, stop};
 mod reach;
+pub mod reason;
 pub mod ways_file;
 pub(crate) use pairfile::plain_names;
 pub use pairfile::{file_in, file_of, load, load_to_stop, remove, save};

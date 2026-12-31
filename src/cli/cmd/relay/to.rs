@@ -15,8 +15,8 @@ use podnet::ws_relay::Relay;
 pub(super) struct One {
     name: String,
     /// The bare token.
-    token: String,
-    relay: Relay,
+    pub(super) token: String,
+    pub(super) relay: Relay,
     /// What the pair or the token states about the layer.
     pub(super) states: Option<bool>,
 }

@@ -45,18 +45,18 @@ fn tls(ca_file: &Path) -> tokio_rustls::TlsAcceptor {
 
 /// The rig with TLS before its first relay, which also makes pairs, and before
 /// its DERP server, which also answers a probe.
-struct Fronts {
-    rig: Arc<Rig>,
-    relay: String,
-    derp: String,
+pub struct Fronts {
+    pub rig: Arc<Rig>,
+    pub relay: String,
+    pub derp: String,
     ca: PathBuf,
-    dir: tempfile::TempDir,
+    pub dir: tempfile::TempDir,
     /// The requests for a pair.
     pairs: Arc<AtomicUsize>,
 }
 
 impl Fronts {
-    async fn new() -> Fronts {
+    pub async fn new() -> Fronts {
         let rig = Arc::new(Rig::new(Mode::Echo).await);
         let dir = test_host::private_dir().unwrap();
         let ca = dir.path().join("ca.pem");
@@ -80,7 +80,7 @@ impl Fronts {
     }
 
     /// `podnet relay` with the state directory `home`.
-    fn podnet(&self, home: &str, args: &[&str]) -> Command {
+    pub fn podnet(&self, home: &str, args: &[&str]) -> Command {
         self.program(
             home,
             &[&["relay", "--relay", &self.relay][..], args].concat(),
@@ -88,7 +88,7 @@ impl Fronts {
     }
 
     /// `podnet` with the state directory `home`.
-    fn program(&self, home: &str, args: &[&str]) -> Command {
+    pub fn program(&self, home: &str, args: &[&str]) -> Command {
         let home = self.dir.path().join(home);
         podnet::state::make_dirs(&home).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
@@ -105,7 +105,7 @@ impl Fronts {
         cmd
     }
 
-    async fn json(&self, home: &str, args: &[&str]) -> serde_json::Value {
+    pub async fn json(&self, home: &str, args: &[&str]) -> serde_json::Value {
         let out = self.podnet(home, args).output();
         let out = timeout(LIMIT, out).await.unwrap().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
@@ -114,7 +114,7 @@ impl Fronts {
     }
 
     /// A node, and its ready document.
-    async fn node(&self, home: &str, more: &[&str]) -> (Child, serde_json::Value) {
+    pub async fn node(&self, home: &str, more: &[&str]) -> (Child, serde_json::Value) {
         let to = self.rig.target.to_string();
         let args = [&["node", "--to", &to, "--json"][..], more].concat();
         let mut cmd = self.podnet(home, &args);
@@ -127,7 +127,7 @@ impl Fronts {
     }
 
     /// An operator that echoed a word.
-    async fn session(&self, mut cmd: Command) -> Child {
+    pub async fn session(&self, mut cmd: Command) -> Child {
         let mut child = cmd.spawn().unwrap();
         let stdin = child.stdin.as_mut().unwrap();
         stdin.write_all(b"hello").await.unwrap();
@@ -175,6 +175,7 @@ async fn serve(
     let mut head = vec![0; 8192];
     let n = tls.read(&mut head).await.ok()?;
     let head = &head[..n];
+    let mut refused = "";
     let body = match way {
         // The stop of a pair at a relay that is there.
         _ if head.starts_with(b"POST /v1/stop/") => {
@@ -183,6 +184,23 @@ async fn serve(
             }
             rig.stop_pair(way);
             serde_json::json!({ "stopped": true, "sessions": 0 }).to_string()
+        }
+        // What the relay says of the pair, for its connect token alone.
+        _ if head.starts_with(b"GET /v1/status/") => {
+            if !rig.is_up(way) {
+                return None;
+            }
+            let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+            let good = head.contains(&format!("x-relay-token: {CONNECT_TOKEN}\r\n"));
+            let state = rig.relay(way);
+            if !good || state.stopped.contains(NAME) {
+                refused = "403 Forbidden";
+                "reverse: forbidden".to_string()
+            } else {
+                let sessions = state.says_sessions.unwrap_or(state.operators.len());
+                serde_json::json!({ "online": state.node.is_some(), "sessions": sessions })
+                    .to_string()
+            }
         }
         Way::Derp if head.starts_with(b"GET /generate_204") => String::new(),
         _ if head.starts_with(b"POST /v1/pair") => {
@@ -213,7 +231,9 @@ async fn serve(
             return Some(());
         }
     };
-    let status = if body.is_empty() {
+    let status = if !refused.is_empty() {
+        refused
+    } else if body.is_empty() {
         "204 No Content"
     } else {
         "200 OK"

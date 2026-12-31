@@ -103,6 +103,7 @@ docs/proxies.md 5b065c3f7f live-manual a quick tunnel and WARP; /etc/corp-root.p
 docs/relay.md da8e6aae60 live-manual the relay service of pod-services; <connect token> and NAME are placeholders; two hosts
 docs/relay.md b7758d2a01 live-manual the relay service and a DERP server; USER and HOST are placeholders; two hosts
 docs/relay.md 6e79fb84ff live-manual the relay service; USER and HOST are placeholders; two hosts
+docs/relay.md b65128c634 live-manual the relay service; NAME, operator.json and token are placeholders
 docs/relay.md 3d89e6e0eb live-manual the relay service; NAME and NODE-FINGERPRINT are placeholders
 docs/relay.md dfcc6deb5c live-manual a DERP server of the fleet or a derper; CLIENT-FINGERPRINT, TICKET, USER and HOST are placeholders; two hosts
 docs/relay.md c4ec711fcc live-manual an SSH reverse tunnel service; /run/user/1000 and relay.example.net are placeholders

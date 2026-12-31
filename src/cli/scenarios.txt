@@ -73,6 +73,7 @@ receive | live:100 MiB by code through the mailbox, a transit relay and the podn
 relay pair | live:SSH through the reverse relay; live:File server through the reverse relay; live:200 MiB each way through the reverse relay with --resume; live:100 MiB by code through the mailbox, a transit relay and the podnet relay; live:Git over SSH through the reverse relay; live:Router with WARP, the relay and a failover
 relay node | live:SSH through the reverse relay; live:200 MiB each way through the reverse relay with --resume
 relay connect | live:SSH through the reverse relay; live:File server through the reverse relay; live:200 MiB each way through the reverse relay with --resume; live:Git over SSH through the reverse relay; lane:way-relay; lane:way-relay-refused
+relay status | live:SSH through the reverse relay
 relay stop | live:SSH through the reverse relay; live:File server through the reverse relay; live:200 MiB each way through the reverse relay with --resume; live:100 MiB by code through the mailbox, a transit relay and the podnet relay; live:Git over SSH through the reverse relay
 route | live:Router with WARP, the relay and a failover
 send | live:100 MiB by code through the mailbox, a transit relay and the podnet relay; live:The DERP road through a derper on the runner

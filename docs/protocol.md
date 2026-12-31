@@ -600,6 +600,8 @@ and 128 and the number of a signal.
 | 68 | `no-host` |
 | 69 | `unavailable` |
 | 71 | `os-error` |
+| 73 | `no-place` |
+| 74 | `cut` |
 | 75 | `tempfail` |
 | 77 | `no-permission` |
 | 78 | `config` |

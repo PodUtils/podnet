@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "State of a relay pair (podnet relay status --json)",
+  "type": "object",
+  "required": [
+    "schema",
+    "podnet",
+    "name",
+    "state",
+    "exit",
+    "reason",
+    "expires",
+    "expires_in",
+    "ways"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "podnet": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "stands",
+        "full",
+        "absent",
+        "over",
+        "unreachable"
+      ]
+    },
+    "exit": {
+      "enum": [
+        0,
+        73,
+        75,
+        78,
+        69
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expires": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "expires_in": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "ways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "way",
+          "server",
+          "state",
+          "reason",
+          "message",
+          "sessions",
+          "limit"
+        ],
+        "properties": {
+          "way": {
+            "enum": [
+              "relay",
+              "derp"
+            ]
+          },
+          "server": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "stands",
+              "full",
+              "absent",
+              "over",
+              "unreachable"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

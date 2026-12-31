@@ -44,7 +44,7 @@ MIN_FILES = 100
 
 LAYER = {
     # core: process, files, network, supervisor
-    "exit": "core", "hop": "core", "state": "core", "report": "core",
+    "exit": "core", "told": "core", "hop": "core", "state": "core", "report": "core",
     "decisions": "core", "metrics": "core", "rlimit": "core", "self_exe": "core", "yaml": "core",
     "saver": "core",
     "race": "core", "util": "core", "qr": "core", "ports": "core",

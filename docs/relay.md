@@ -176,6 +176,38 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   renewal have a token and do not count (read on 2026-12-29). A node carries 64 sessions at one
   time.
 
+## The state of a pair: `podnet relay status`
+
+`podnet relay status` says whether the node stands at each way now. It opens no
+session, and it asks all ways at one time, 6 s at most.
+
+```sh
+podnet relay status                               # on the host of the node: the pair with the most time left
+podnet relay status NAME                          # on the host of the node
+podnet relay status --pair-file operator.json     # for the holder of the operator file
+podnet relay status NAME --token-file token       # for the holder of the connect token
+```
+
+| State | Exit code | Meaning |
+| --- | --- | --- |
+| `stands` | 0 | The node stands at one way or more, and has a place there |
+| `full` | 73 | The node is there, and the relay carries its most sessions of one node (64) |
+| `absent` | 75 | A server answers, and the node is not there or does not answer |
+| `over` | 78 | The pair ended or was stopped, or the relay refuses the token |
+| `unreachable` | 69 | No way answers |
+
+* The state of the host is the first one of the table that one of its ways has.
+* `--json` prints one document ([`docs/schema/relay-status.schema.json`](schema/relay-status.schema.json)):
+  `name`, `state`, `exit`, `reason` (null for `stands`), `expires` and `expires_in` (the end of the pair, null when
+  nobody says it) and `ways`. Each way has `way` (`relay` or `derp`), `server`, `state`, `reason` and `message`. For the
+  relay, `sessions` and `limit` are the sessions that it carries for the node and the most of them.
+* The relay answers from its own table. For a node whose host is gone, it says `stands` until its
+  pings find the loss. A DERP server is asked for the greeting of the node, so a node there answers itself.
+* The relay counts a session while an operator has its socket. A session that waits
+  for a lost operator is not in the count of the relay.
+* After `podnet relay stop` on the host of the node, the state there is `over`, with no request.
+* `--no-relay` and `--no-derp` leave one way out of the question.
+
 ## Several ways to one host
 
 `podnet relay pair` makes a host with two ways: the pair at the relay, and a home

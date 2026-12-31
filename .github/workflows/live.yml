@@ -602,6 +602,8 @@ jobs:
           # Issue 119: the ready document names the pair; relay stop stops
           # the node instance too.
           target/release/podnet ps --json | jq -e '.instances[] | select(.name == "relaynode") | .ready.pair' > /dev/null
+          # T-1034: the state of the pair for a program, before and after the stop.
+          target/release/podnet relay status "$name" --json | jq -e '.state == "stands" and .ways[0].limit == 64' > /dev/null
           target/release/podnet relay stop "$name" | sed "s/$name/<pair>/"
           if target/release/podnet ps --json | jq -e '.instances[] | select(.name == "relaynode")' > /dev/null; then
             echo "the node instance runs after relay stop"; exit 1

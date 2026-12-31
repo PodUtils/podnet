@@ -75,6 +75,8 @@ pub(crate) struct State {
     /// With `true`, no `open` reaches the node: its host is gone, and the
     /// relay does not know it yet.
     pub(crate) mute: bool,
+    /// The count that the status address gives, in place of the true one.
+    pub(crate) says_sessions: Option<usize>,
 }
 
 impl State {

@@ -18,12 +18,16 @@
 //!   the edge, the quick-tunnel service, the WARP API or its MASQUE endpoint.
 //! * 71 (`EX_OSERR`): a file of the host cannot be used: a key file with a
 //!   wide mode, a link instead of a file, or a file of another user.
+//! * 73 (`EX_CANTCREAT`): `relay status` found a node with no free place.
+//! * 74 (`EX_IOERR`): a session that had started was cut.
 //! * 77 (`EX_NOPERM`): a peer that the allow list does not admit.
 //! * 78 (`EX_CONFIG`): a configuration that cannot be used: a variable of the
 //!   environment (for example `PODNET_EDGE`) or a configuration file.
 //!
 //! An error with no class exits 1. `podnet pod` and `podnet warp run` give the
 //! status of the program that they run, and 3 when no backend can run it.
+
+use crate::told::Told;
 
 /// The class of a failure. Attach it to an error with [`fault`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +53,8 @@ pub enum Fault {
     NoPermission,
     /// Input that podnet refuses (65).
     DataError,
+    /// A session that had started was cut (74): bytes can be missing.
+    Cut,
 }
 
 impl Fault {
@@ -65,7 +71,27 @@ impl Fault {
             Fault::OsError => OS_ERROR,
             Fault::NoPermission => NO_PERM,
             Fault::DataError => DATA_ERROR,
+            Fault::Cut => IO_ERROR,
         }
+    }
+
+    /// The class of the exit code `code`.
+    fn of_code(code: i32) -> Option<Fault> {
+        [
+            Fault::Usage,
+            Fault::Unavailable,
+            Fault::Config,
+            Fault::TempFail,
+            Fault::Timeout,
+            Fault::NoInput,
+            Fault::NoHost,
+            Fault::OsError,
+            Fault::NoPermission,
+            Fault::DataError,
+            Fault::Cut,
+        ]
+        .into_iter()
+        .find(|class| class.code() == code)
     }
 }
 
@@ -82,6 +108,10 @@ pub const NO_HOST: i32 = 68;
 pub const UNAVAILABLE: i32 = 69;
 /// A file of the host cannot be used (EX_OSERR).
 pub const OS_ERROR: i32 = 71;
+/// `relay status`: the node is there, and it has no free place (EX_CANTCREAT).
+pub const NO_PLACE: i32 = 73;
+/// A session that had started was cut (EX_IOERR).
+pub const IO_ERROR: i32 = 74;
 /// A peer that the allow list does not admit (EX_NOPERM).
 pub const NO_PERM: i32 = 77;
 pub const CONFIG: i32 = 78;
@@ -150,6 +180,8 @@ pub struct Faulted {
     inner: anyhow::Error,
     /// The text is the whole line of the failure ([`fault_whole`]).
     whole: bool,
+    /// What the error says to a program ([`tell`]).
+    told: Option<Box<Told>>,
 }
 
 /// The text is the outermost message of the error; the causes come through
@@ -179,6 +211,7 @@ pub fn fault(fault: Fault, err: anyhow::Error) -> anyhow::Error {
         fault,
         whole: is_whole(&err),
         inner: err,
+        told: None,
     })
 }
 
@@ -190,6 +223,35 @@ pub fn fault_whole(fault: Fault, err: anyhow::Error) -> anyhow::Error {
         fault,
         inner: err,
         whole: true,
+        told: None,
+    })
+}
+
+/// Give `err` the part for a program `told`. The text and the exit code stay. An
+/// error with no class stays as it is.
+pub fn tell(mut err: anyhow::Error, told: Told) -> anyhow::Error {
+    let told = Some(Box::new(told));
+    if let Some(faulted) = err.downcast_mut::<Faulted>() {
+        faulted.told = told;
+        return err;
+    }
+    let Some(class) = Fault::of_code(code_of(&err)) else {
+        return err;
+    };
+    let whole = is_whole(&err);
+    anyhow::Error::new(Faulted {
+        fault: class,
+        inner: err,
+        whole,
+        told,
+    })
+}
+
+/// The part for a program of [`tell`], the outermost one.
+pub fn told_of(err: &anyhow::Error) -> Option<&Told> {
+    err.chain().find_map(|e| {
+        let faulted = e.downcast_ref::<Faulted>()?;
+        faulted.told.as_deref().or_else(|| told_of(&faulted.inner))
     })
 }
 
