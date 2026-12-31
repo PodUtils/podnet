@@ -67,9 +67,10 @@ async fn new_host(
             false => reverse::pair(relay).await.map(Some),
         }
     };
+    let named = options.derp_server.is_some();
     let home = async {
         match &me {
-            Some(me) => Ok(Some(ways::home(me.key(), &Road::out(servers)).await)),
+            Some(me) => Ok(Some(ways::home(me.key(), &Road::out(servers), named).await)),
             None => Ok(None),
         }
     };

@@ -190,9 +190,10 @@ podnet relay node --to 127.0.0.1:22 --detach
 ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
 ```
 
-* The home is the first DERP server that answers, from the list of `podnet derp
-  node`. `relay pair --derp-server LIST` gives your own servers. When no server
-  answers in 10 s, the pair has the relay alone, one line says so, and the exit
+* The home is the nearest DERP server, the first that answers of the four servers of
+  tailcat, which are asked at one time; when none does, the next one of the list of
+  `podnet derp node`. `relay pair --derp-server LIST` gives your own servers, in their
+  order. When no server answers in 10 s, the pair has the relay alone, one line says so, and the exit
   code is 0.
 * The part of the node is `relay/pair-NAME.ways.json` beside the pair file, with
   mode 0600: the public keys of the operators and the home. The key of the node is

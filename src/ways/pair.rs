@@ -13,10 +13,17 @@ use crate::relay_reverse::Pair;
 /// The time to find a home on DERP for a new pair.
 pub const HOME_WITHIN: Duration = Duration::from_secs(10);
 
-/// The ticket of the key `me` at the first server of `road` that answers. The
-/// error says why there is none within [`HOME_WITHIN`].
-pub async fn home(me: &Identity, road: &Road) -> Result<Ticket> {
-    match tokio::time::timeout(HOME_WITHIN, derp::online(me, road)).await {
+/// The ticket of the key `me` at the nearest server of `road`, or at the first one
+/// that answers when the user `named` them. The error says why there is none within
+/// [`HOME_WITHIN`].
+pub async fn home(me: &Identity, road: &Road, named: bool) -> Result<Ticket> {
+    let online = async {
+        match named {
+            true => derp::online(me, road).await,
+            false => derp::online_near(me, road).await,
+        }
+    };
+    match tokio::time::timeout(HOME_WITHIN, online).await {
         Ok(online) => online.map(|online| online.ticket),
         Err(_) => Err(fault(
             Fault::Unavailable,

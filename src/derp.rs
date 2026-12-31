@@ -27,6 +27,9 @@
 //! Exit codes: a usage error 64; no server, no node or no target 69; a node
 //! with no free place 75; a key that an end refuses 77; no shared suite 78 ([`crate::relay_reverse::e2e_fault`]).
 
+mod near;
+pub use near::online_near;
+
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
