@@ -110,7 +110,8 @@ impl FromStr for Publish {
 
 /// Check the `publish` entries of a guest of the net `net`.
 pub fn parse(what: &str, entries: &[String], net: GuestNet) -> Result<Vec<Publish>> {
-    let mut out: Vec<Publish> = Vec::new();
+    let mut out = Vec::new();
+    let mut listeners = HashMap::new();
     for (i, text) in entries.iter().enumerate() {
         let entry: Publish = text
             .parse()
@@ -130,11 +131,13 @@ pub fn parse(what: &str, entries: &[String], net: GuestNet) -> Result<Vec<Publis
                 entry.listen
             );
         }
-        if out
-            .iter()
-            .any(|p| p.proto == entry.proto && p.listen == entry.listen)
-        {
-            bail!("{what}.publish[{i}]: {} is published twice", entry.listen);
+        if entry.listen.port() != 0 {
+            if let Some(first) = listeners.insert((entry.proto, entry.listen), i) {
+                bail!(
+                    "{what}.publish[{i}] and {what}.publish[{first}]: {} is published twice",
+                    entry.listen
+                );
+            }
         }
         out.push(entry);
     }

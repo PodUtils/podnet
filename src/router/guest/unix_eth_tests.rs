@@ -64,7 +64,14 @@ fn publish_entries_are_checked() {
         assert!(parse(&text).is_err(), "{bad}");
     }
     let twice = "    publish:\n      - 127.0.0.1:2022=192.168.127.2:22\n      - 127.0.0.1:2022=192.168.127.2:23\n";
-    assert!(parse(&file("unix-eth:/tmp/x.sock", twice)).is_err());
+    let error = parse(&file("unix-eth:/tmp/x.sock", twice))
+        .unwrap_err()
+        .to_string();
+    for key in ["guests[0].publish[0]", "guests[0].publish[1]"] {
+        assert!(error.contains(key), "{error}");
+    }
+    let dynamic = twice.replace(":2022=", ":0=");
+    parse(&file("unix-eth:/tmp/x.sock", &dynamic)).unwrap();
 }
 
 /// A packet to a guest address with no MAC address becomes an ARP request on
