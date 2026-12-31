@@ -446,16 +446,11 @@ fn check_listeners(config: &Config) -> Result<()> {
     for (i, guest) in config.guests.iter().enumerate() {
         let what = format!("guests[{i}]");
         let net: guest::GuestNet = guest.net.parse()?;
-        let broadcast = u32::from(net.network) | (u32::MAX >> net.prefix);
         for (j, entry) in guest::publish::parse(&what, &guest.publish, net)?
             .iter()
             .enumerate()
         {
             reserve(entry.proto, entry.listen, format!("{what}.publish[{j}]"))?;
-            let ip = *entry.to.ip();
-            if ip == net.network || u32::from(ip) == broadcast {
-                bail!("{what}.publish[{j}]: {ip} is not a guest address of the net");
-            }
         }
     }
     Ok(())

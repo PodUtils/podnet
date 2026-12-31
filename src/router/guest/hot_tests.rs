@@ -196,6 +196,19 @@ async fn guest_wires_add_and_remove_refuse_with_a_code() {
         ("/route/remove-guest", json!({"wire": free}), 404),
         ("/route/remove-guest", json!({"name": "b9"}), 404),
     ];
+    for (prefix, last) in [(24, 255), (30, 3)] {
+        for end in [0, last] {
+            for proto in ["tcp", "udp"] {
+                let body = json!({
+                    "wire": free, "via": "a", "net": format!("10.67.0.0/{prefix}"),
+                    "publish": [format!("{proto}:127.0.0.1:2222=10.67.0.{end}:22")]
+                });
+                let error = router.add_guest(body).await.unwrap_err();
+                assert_eq!(error.code, 400);
+                assert!(error.to_string().contains("guest.publish[0]"), "{error}");
+            }
+        }
+    }
     for (route, body, code) in cases {
         assert_eq!(
             post(&router, route, body.clone()).await.err(),

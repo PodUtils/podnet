@@ -116,7 +116,8 @@ pub fn parse(what: &str, entries: &[String], net: GuestNet) -> Result<Vec<Publis
             .parse()
             .map_err(|e| anyhow::anyhow!("{what}.publish[{i}]: {e}"))?;
         let ip = *entry.to.ip();
-        if !net.contains(ip) || ip == net.gateway() {
+        let broadcast = Ipv4Addr::from(u32::from(net.network) | !net.mask());
+        if !net.contains(ip) || ip == net.gateway() || ip == net.network || ip == broadcast {
             bail!("{what}.publish[{i}]: {ip} is not a guest address of the net");
         }
         // A UDP answer goes from the address that the listener binds: a
