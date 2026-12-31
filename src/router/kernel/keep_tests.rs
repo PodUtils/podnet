@@ -196,3 +196,25 @@ fn route_kernel_keeper_restores_deleted_rules_in_a_namespace() {
         "route_kernel_keeper_restores_deleted_rules_in_a_namespace",
     );
 }
+
+#[test]
+fn keeper_reads_wan_address_changes() {
+    let mut plan = plan_at(6000);
+    plan.wans[0].dev = "lo".into();
+    let index = crate::router::kernel::ifindex("lo").unwrap();
+    for (kind, family, dev, matches) in [
+        (libc::RTM_NEWADDR, AF_INET, index, true),
+        (libc::RTM_DELADDR, AF_INET, index, true),
+        (libc::RTM_DELADDR, AF_INET, 0, false),
+        (libc::RTM_NEWADDR, libc::AF_INET6 as u8, index, false),
+    ] {
+        let mut body = vec![family, 24, 0, 0];
+        body.extend(dev.to_ne_bytes());
+        let batch = crate::router::kernel::message(kind, 0, body);
+        let want: Vec<_> = matches
+            .then(|| Change::Link("lo".into()))
+            .into_iter()
+            .collect();
+        assert_eq!(changes(&plan, &batch), want);
+    }
+}

@@ -1325,7 +1325,7 @@ Know these limits before you use failover:
 - A failed probe takes a WAN out after `down_after` misses. One pass puts it back in `probation`, and failover
   gives it the aggregate route again at that pass. The kernel mode does not use the policy `protect` of the groups.
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
-  failover moves only when the device of a WAN goes away or admin down, loses its address, or loses its carrier. When no WAN has a carrier,
+  failover moves only when the device of a WAN goes away or admin down, loses its address, or loses its carrier. The keeper checks the routes when a WAN gains or loses an IPv4 address. When no WAN has a carrier,
   failover uses the first WAN with a route. Each WAN keeps its table for the probe.
 - While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
   one `health.timeout`.

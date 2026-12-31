@@ -64,7 +64,9 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn open() -> Result<Monitor> {
-        Monitor::open_groups(RTMGRP_LINK | RTMGRP_IPV4_ROUTE | RTMGRP_IPV4_RULE)
+        Monitor::open_groups(
+            libc::RTMGRP_IPV4_IFADDR as u32 | RTMGRP_LINK | RTMGRP_IPV4_ROUTE | RTMGRP_IPV4_RULE,
+        )
     }
 
     pub(super) fn open_groups(groups: u32) -> Result<Monitor> {
@@ -108,6 +110,17 @@ pub fn changes(plan: &Plan, data: &[u8]) -> Vec<Change> {
     let tables = plan.tables();
     let mut out = Vec::new();
     for (kind, body) in messages(data) {
+        if matches!(kind, libc::RTM_NEWADDR | libc::RTM_DELADDR) {
+            if body.len() >= 8 && body[0] == AF_INET {
+                let index = u32_of(&body[4..]);
+                for wan in &plan.wans {
+                    if super::failover::device(&wan.dev).is_ok_and(|i| i.is_some() && i == index) {
+                        out.push(Change::Link(wan.dev.clone()));
+                    }
+                }
+            }
+            continue;
+        }
         if (kind == RTM_NEWLINK || kind == RTM_DELLINK) && body.len() >= 16 {
             // struct ifinfomsg (16 bytes), then IFLA_IFNAME
             let name = super::attrs(&body[16..])
