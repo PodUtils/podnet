@@ -10069,6 +10069,9 @@ cargo test --lib router::guest::names
   with a kill at some moments).
 - A program of the guest that holds an address for more than 24 hours with no use can reach the newer name. `docs/router.md`
   says it.
+- Reported by a user on 2026-12-31, not measured here: two guests with a small Docker build, `apt-get update` and one `npm` or `pip`
+  download each 10 minutes asked for 26 different names in 24 hours, 21 of them in the first half hour, with about 1100 queries an
+  hour. It is a lower bound: a guest that browses or installs much asks for more. The pool has 122880 names.
 
 # T-974: warp tun: in a network namespace it changes the DNS of the host
 
@@ -13628,4 +13631,41 @@ has 0.79 s.
 
 ```sh
 cargo test --test relay_ways
+```
+
+# T-1061: release: two files of a release have no line in `SHA256SUMS`
+
+**Source:** the files of `v0.4.0-beta.32`, 2026-12-31. podssh has the same gap and its own entry for it.
+**Category:** release
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`THIRD-PARTY-LICENSES.md` and `provenance.sigstore.json` are files of the release, but `SHA256SUMS` does not name them. A user who checks
+all files with `sha256sum -c` gets no word about these two. The signature of `SHA256SUMS` does not cover them.
+
+## Premise
+
+- Compared: the release has 18 files, `SHA256SUMS` has 14 lines. The other two files with no line are `SHA256SUMS` and its own signature
+  bundle, which cannot be in it.
+- Read: `.github/workflows/release.yml` writes `SHA256SUMS` before it makes the provenance. `release-index.json` names each file of
+  `SHA256SUMS` but itself, and `release-proofs.yml` counts the lines.
+
+## Approach
+
+1. Agree on one form with podssh: the same files, the same order of the steps.
+2. Make the provenance of the binaries before `SHA256SUMS`. Then write the lines of both files, and name both in `release-index.json`.
+3. `release-proofs.yml` accepts the older releases without the two lines, and asks for them from `v0.4.0-beta.33` on.
+4. Check that `podnet update` and the installer of `v0.4.0-beta.32` read the longer `SHA256SUMS`.
+
+## Prove
+
+By hand: a dry run of `release.yml`, then `release-proofs.yml` on the published release. Each file but `SHA256SUMS` and
+`SHA256SUMS.sigstore.json` has its line.
+
+```sh
+python3 -I scripts/check-install.py
 ```
