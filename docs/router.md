@@ -1327,8 +1327,7 @@ Know these limits before you use failover:
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
   failover moves only when the device of a WAN goes away or admin down, loses its address, or loses its carrier. The keeper checks the routes when a WAN gains or loses an IPv4 address. When no WAN has a carrier,
   failover uses the first WAN with a route. Each WAN keeps its table for the probe.
-- While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
-  one `health.timeout`.
+- The keeper restores deleted rules and routes while a probe runs. It uses the result of the last complete round.
 
 `gateway: auto` takes the next hop of a WAN from the default route of the main table by its device (a DHCP lease
 writes it there) at each write of the route. A WAN with `auto` and no such route is left out of the routes, as a

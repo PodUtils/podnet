@@ -543,3 +543,52 @@ fn route_kernel_one_owner() {
         });
     });
 }
+
+#[test]
+fn route_kernel_repairs_during_probe() {
+    namespaced("route_kernel_repairs_during_probe", || {
+        let sock = Socket::open().unwrap();
+        bridge(&sock, "t119a", [192, 0, 2, 2]);
+        bridge(&sock, "t119b", [198, 51, 100, 2]);
+        let plan = plan_at(6000);
+        apply(&plan, None).unwrap();
+        runtime().block_on(async {
+            let target = "192.0.2.99:80".parse().unwrap();
+            let watch = Watch::new(
+                plan.clone(),
+                target,
+                Thresholds {
+                    timeout: Duration::from_secs(5),
+                    ..Thresholds::default()
+                },
+            )
+            .unwrap();
+            let keeper = tokio::spawn(keep::run(plan.clone(), Some(watch)));
+            let pause = Duration::from_millis(20);
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while !std::fs::read_to_string("/proc/net/arp")
+                    .unwrap()
+                    .contains("192.0.2.99")
+                {
+                    tokio::time::sleep(pause).await;
+                }
+            })
+            .await
+            .expect("the probe did not start");
+            let rule = plan.rules()[2];
+            assert_eq!(sock.ack(&del_rule_request(&rule)).unwrap(), 0);
+            tokio::time::timeout(Duration::from_secs(1), async {
+                while !read_rules(rule.priority, rule.priority)
+                    .unwrap()
+                    .contains(&rule)
+                {
+                    tokio::time::sleep(pause).await;
+                }
+            })
+            .await
+            .expect("the rule did not return during the probe");
+            keeper.abort();
+        });
+        remove(&plan).unwrap();
+    });
+}

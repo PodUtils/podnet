@@ -308,14 +308,10 @@ fn reason(changes: &[Change]) -> String {
 /// Write again what is missing, and print one line when something was. An
 /// error gets a line when it is not `said` already: a WAN that lost its
 /// address gives the same one at each check.
-fn repair(plan: &Plan, watch: Option<&Watch>, why: &str, said: &mut String) {
+fn repair(plan: &Plan, routed: &[bool], why: &str, said: &mut String) {
     super::coexist::hold_now(plan);
-    let routed = match watch {
-        Some(w) => w.routed_flags().to_vec(),
-        None => vec![true; plan.wans.len()],
-    };
     let mut done = Vec::new();
-    let result = restore_into(plan, &routed, &mut done);
+    let result = restore_into(plan, routed, &mut done);
     if !done.is_empty() {
         println!(
             "podnet: route  kernel  {why}: wrote again {}",
@@ -361,21 +357,32 @@ pub async fn run(plan: Plan, mut watch: Option<Watch>) -> Result<()> {
     });
     let (mut said, mut said_probe) = (String::new(), String::new());
     loop {
-        tokio::select! {
-            Some(mut changes) = rx.recv() => {
-                tokio::time::sleep(SETTLE).await;
-                while let Ok(more) = rx.try_recv() {
-                    changes.extend(more);
+        let routed = watch
+            .as_ref()
+            .map(|w| w.routed_flags().to_vec())
+            .unwrap_or_default();
+        let round = async {
+            let (Some(timer), Some(w)) = (probe.as_mut(), watch.as_mut()) else {
+                return std::future::pending().await;
+            };
+            timer.tick().await;
+            w.round_and_print(tokio::time::Instant::now()).await
+        };
+        tokio::pin!(round);
+        loop {
+            tokio::select! {
+                result = &mut round => {
+                    say("podnet: route  kernel  probe: the aggregate route stays as it is", result, &mut said_probe);
+                    break;
                 }
-                repair(&plan, watch.as_ref(), &reason(&changes), &mut said);
-            }
-            _ = verify.tick() => repair(&plan, watch.as_ref(), "check", &mut said),
-            _ = async { probe.as_mut().expect("guarded").tick().await }, if probe.is_some() => {
-                if let Some(w) = watch.as_mut() {
-                    let result = w.round_and_print(tokio::time::Instant::now()).await;
-                    let line = "podnet: route  kernel  probe: the aggregate route stays as it is";
-                    say(line, result, &mut said_probe);
+                Some(mut changes) = rx.recv() => {
+                    tokio::time::sleep(SETTLE).await;
+                    while let Ok(more) = rx.try_recv() {
+                        changes.extend(more);
+                    }
+                    repair(&plan, &routed, &reason(&changes), &mut said);
                 }
+                _ = verify.tick() => repair(&plan, &routed, "check", &mut said),
             }
         }
     }
