@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rustc-env=PODNET_BUILD_COMMIT={commit}");
     let target = std::env::var("TARGET").unwrap_or_else(|_| "unknown".into());
     println!("cargo:rustc-env=PODNET_BUILD_TARGET={target}");
+    pack_relocations(&target);
     // The harness names the compiler of the run in the conditions of a
     // measurement, so the number travels with the binary.
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
@@ -37,6 +38,18 @@ fn main() {
         .or_else(commit_date)
         .unwrap_or_default();
     println!("cargo:rustc-env=PODNET_BUILD_DATE={date}");
+}
+
+/// The table of the relocations of a static program in its short form: 2 MB less
+/// to load and to read at each start. The start code of musl reads it. The linker
+/// of zig (cargo-zigbuild) does not know the option.
+fn pack_relocations(target: &str) {
+    const LINKER: &str = "CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER";
+    println!("cargo:rerun-if-env-changed={LINKER}");
+    let zig = std::env::var(LINKER).is_ok_and(|linker| linker.contains("zig"));
+    if target == "x86_64-unknown-linux-musl" && !zig {
+        println!("cargo:rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
+    }
 }
 
 /// The version of the tag `vX.Y.Z` of the line of `pod-core` in a manifest.
