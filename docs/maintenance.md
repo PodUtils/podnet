@@ -357,7 +357,7 @@ Betas are allowed; there is no crates.io release (`docs/decisions.md`,
    job stops at the first test binary that fails): `sh scripts/restricted-host.sh --no-fail-fast` and
    `unshare -rn cargo test --offline --workspace --no-fail-fast`. A test that binds the loopback skips through
    `tests/test_host` (T-795). On a session host as root, the router tests, the tests of another uid and the git tests
-   fail for causes of the host (`docs/HANDOFF.md`, Notes for the session host).
+   fail for causes of the host. Run them as a user with no root (`docs/hosted-sessions.md`, Test machines).
    When a fix changes how a command reads an input (for example a secret that must have mode 0600, T-769), search
    `scripts/lab-lane.sh`, `scripts/doc-scenarios/` and `tests/` for each place that writes that input, and change
    them in the same commit (T-796).

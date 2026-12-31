@@ -72,9 +72,13 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes:** the asks of the team of #1075, in their order: T-1060 (no loss of speed), then T-961, T-960, T-1030, T-1026, T-1031, T-1025 and T-1032. Then T-1061 (for `v0.4.0-beta.33`), T-980, T-1013, T-1016, T-1022,
-   T-1033 to T-1039, T-1041, T-1042, T-1045, T-1046, T-1049, T-1051 and T-1057 to T-1059, T-1062 and T-1063, then the open P3 entries of the QA passes (T-849,
-   T-852 to T-855, T-893 to T-905, T-907, T-922 to T-943, T-945 to T-950, T-952). What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
+2. **M5, the fixes.** First, for `v0.4.0-beta.33`, in this order: T-1060 (no loss of speed), T-960, the small defects whose repairs are on the
+   local branches `local-set-*` (T-849, T-852 to T-854, T-867, T-888, T-889, T-892 to T-898, T-901 to T-905, T-907, T-909, T-922 to T-943, T-948 to T-950, T-952,
+   T-1038, T-1046; not each one has a repair), T-1061, T-1022, T-1057 and T-1059.
+   Then T-961, and the asks of the team of #1075 in their order: T-1030, T-1026, T-1031, T-1025 and T-1032. Then T-980, T-1013, T-1016, T-1033 to T-1037, T-1039,
+   T-1041, T-1042, T-1045, T-1049, T-1051, T-1058, T-1062 and T-1063, then the P3 entries of the QA passes that are still open (T-855, T-899, T-900, T-945 to T-947).
+   Then each other open entry, P2 before P3: T-873, T-881, T-883, T-884, T-959, T-966, then T-872, T-874, T-875, T-878 to T-880, T-882, T-885, T-890, T-891, T-910,
+   T-912, T-914, T-968 and T-993. T-856, T-868 and T-871 are partial. What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
    in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
