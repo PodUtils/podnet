@@ -37,7 +37,7 @@ pub struct Running {
     /// The ready document of `--detach` and `--name`, with the identity.
     pub ready_doc: serde_json::Value,
     pub(super) servers: JoinSet<Result<()>>,
-    pub(super) kernel: Option<kernel::Plan>,
+    pub(super) kernel: Option<(kernel::Plan, std::os::unix::net::UnixDatagram)>,
     pub(super) watch: Option<Watch>,
     pub(super) updater: Option<tokio::task::JoinHandle<()>>,
     pub(super) notices: Arc<Notices>,
@@ -100,7 +100,7 @@ impl Running {
         live.guests.save(until).await;
         // The try of an optional network that registers a device saves it.
         crate::router::optional::settled().await;
-        if let Some(plan) = self.kernel.take() {
+        if let Some((plan, _lock)) = self.kernel.take() {
             if let Err(e) = kernel::remove(&plan) {
                 eprintln!("podnet: route  kernel: {e:#}");
             }
@@ -139,7 +139,7 @@ impl Drop for Running {
         }
         self.servers.abort_all();
         self.router.live.halt();
-        if let Some(plan) = self.kernel.take() {
+        if let Some((plan, _lock)) = self.kernel.take() {
             let _ = kernel::remove(&plan);
         }
         if let Some(file) = &self.ready {

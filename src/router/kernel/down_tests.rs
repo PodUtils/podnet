@@ -517,3 +517,27 @@ fn route_kernel_prefers_a_carrier() {
         remove(&plan).unwrap();
     });
 }
+
+#[test]
+fn route_kernel_one_owner() {
+    namespaced("route_kernel_one_owner", || {
+        netkit::up("lo");
+        runtime().block_on(async {
+            use crate::router::life::start::{start, Options};
+            let config = |priority, aggregate| crate::router::parse(&format!(
+                "kernel:\n  priority: {priority}\n  table: {aggregate}\n  wans:\n    - name: a\n      dev: lo\n      mark: {aggregate}\n      table: {priority}\n"
+            )).unwrap();
+            let first = config(6000, 200);
+            let next = config(7000, 201);
+            let start_one = |file| start(file, Options::default(), crate::router::control::registry());
+            let running = start_one(&first).await.unwrap();
+            let before = read_rules(6000, 6002).unwrap();
+            let e = start_one(&next).await.err().expect("second start passed");
+            assert_eq!((e.code, e.reason), (69, "in-use"), "{e}");
+            assert_eq!(read_rules(6000, 6002).unwrap(), before);
+            assert!(read_default(201).unwrap().is_none());
+            running.stop().await;
+            start_one(&next).await.unwrap().stop().await;
+        });
+    });
+}

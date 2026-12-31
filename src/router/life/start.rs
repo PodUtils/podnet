@@ -82,7 +82,7 @@ pub struct Options {
 struct Undo {
     router: Option<Arc<Router>>,
     servers: JoinSet<Result<()>>,
-    kernel: Option<kernel::Plan>,
+    kernel: Option<(kernel::Plan, std::os::unix::net::UnixDatagram)>,
     armed: bool,
 }
 
@@ -96,7 +96,7 @@ impl Drop for Undo {
             router.live.set_phase(Phase::Closing);
             router.live.halt();
         }
-        if let Some(plan) = self.kernel.take() {
+        if let Some((plan, _lock)) = self.kernel.take() {
             if let Err(e) = kernel::remove(&plan) {
                 eprintln!("podnet: route  kernel: {e:#}");
             }
@@ -126,7 +126,7 @@ impl Undo {
             }
         }
         crate::router::optional::settled().await;
-        if let Some(plan) = self.kernel.take() {
+        if let Some((plan, _lock)) = self.kernel.take() {
             if let Err(e) = kernel::remove(&plan) {
                 eprintln!("podnet: route  kernel: {e:#}");
             }
@@ -449,8 +449,9 @@ async fn steps(
         .await
         .map_err(kernel_fail)?;
     if let Some(plan) = plan {
+        let lock = kernel::coexist::namespace_lock().map_err(kernel_fail)?;
         // Arm the undo before the first write.
-        with(slot, |u| u.kernel = Some(plan.clone()));
+        with(slot, |u| u.kernel = Some((plan.clone(), lock)));
         apply_kernel(&plan).map_err(kernel_fail)?;
     }
     set(Stage::Ready);

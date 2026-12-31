@@ -1294,9 +1294,9 @@ block of the rules of its plan, with the same marks and tables. A line names the
 and so do the rules of a router that runs: each router holds a lock in its network namespace. A router of
 v0.4.0-beta.28 or before holds no lock: stop it before you start a newer one.
 
-Run one router with a `kernel` section in each network namespace. Each one writes the table `podnet_router` of
-nf_tables: a second router replaces the table of the first one, and the stop of one of them deletes it. The start gives
-a line when another router has the same tables, at the same or at another first priority.
+Run one router with a `kernel` section in each network namespace. The router holds a namespace lock
+until it removes its rules and the table `podnet_router`. A second start exits 69 with reason
+`in-use`. Stop the first router before you start the second. Stop older versions that lack this lock too.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.

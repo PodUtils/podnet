@@ -21,6 +21,7 @@ use check::{check_target, print_faults, print_layers};
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
     /// guest wires (YAML; docs/router.md names the keys). A kernel router needs CAP_NET_ADMIN.
+    /// Run one kernel router per network namespace.
     #[arg(long, value_name = "FILE", required_unless_present_any = ["status", "control"])]
     pub(crate) config: Option<std::path::PathBuf>,
     /// Print the state of a running router: each group and member (health,

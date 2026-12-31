@@ -194,6 +194,12 @@ pub(super) fn lock(name: &str) -> std::io::Result<UnixDatagram> {
     UnixDatagram::bind_addr(&SocketAddr::from_abstract_name(name)?)
 }
 
+/// Hold the namespace until the stop removes the kernel plan.
+pub(crate) fn namespace_lock() -> Result<UnixDatagram> {
+    use anyhow::Context as _;
+    lock("podnet-route-kernel").context("kernel: cannot take the network namespace lock. Stop the other kernel router or use a separate network namespace")
+}
+
 /// Say that the rules of `plan` belong to a live router (T-920). `false`:
 /// another process has the lock, thus another router has these rules.
 pub(super) fn hold(plan: &Plan) -> bool {
