@@ -70,7 +70,9 @@ impl Watch {
     /// The names of the WANs that the aggregate route holds (by the mode:
     /// one WAN in failover).
     pub fn routed(&self) -> Vec<String> {
-        let present = match super::failover::aggregate_pool(&self.plan) {
+        let present = match super::read::defaults()
+            .and_then(|d| super::failover::aggregate_pool(&self.plan, &d))
+        {
             Ok(hops) => hops.iter().map(Option::is_some).collect(),
             Err(_) => vec![true; self.plan.wans.len()],
         };

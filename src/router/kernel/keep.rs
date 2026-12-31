@@ -28,9 +28,8 @@ use anyhow::{bail, Result};
 
 use super::watch::Watch;
 use super::{
-    check, describe, guard, messages, new_route_request, new_rule_request, read_default,
-    read_rules, u32_of, NextHop, Plan, Socket, AF_INET, FRA_PRIORITY, FRA_TABLE, RTA_TABLE,
-    RTM_DELROUTE, RTM_DELRULE,
+    check, describe, guard, messages, new_route_request, new_rule_request, read_rules, u32_of,
+    NextHop, Plan, Socket, AF_INET, FRA_PRIORITY, FRA_TABLE, RTA_TABLE, RTM_DELROUTE, RTM_DELRULE,
 };
 
 /// The wait after the first message of a burst.
@@ -212,8 +211,9 @@ fn restore_into(plan: &Plan, routed: &[bool], done: &mut Vec<String>) -> Result<
         Err(e) => note(e),
     };
     let mut unread = None;
+    let defaults = super::read::defaults()?;
     for w in &plan.wans {
-        let (index, gateway, weight) = match super::failover::wan_hop(w) {
+        let (index, gateway, weight) = match super::failover::wan_from(w, &defaults) {
             Ok(Ok(hop)) => hop,
             // A device that is absent or down now: its table waits for its
             // link message.
@@ -223,10 +223,8 @@ fn restore_into(plan: &Plan, routed: &[bool], done: &mut Vec<String>) -> Result<
                 continue;
             }
         };
-        match read_default(w.table) {
-            Ok(have) if have == Some(vec![(index, gateway, 1)]) => {}
-            Ok(_) => write(w.table, &[(index, gateway, weight)]),
-            Err(e) => unread = unread.or(Some(e)),
+        if defaults.get(&w.table).map(Vec::as_slice) != Some(&[(index, gateway, 1)][..]) {
+            write(w.table, &[(index, gateway, weight)]);
         }
     }
     let norm = |mut hops: Vec<NextHop>| {
@@ -239,14 +237,16 @@ fn restore_into(plan: &Plan, routed: &[bool], done: &mut Vec<String>) -> Result<
     };
     // After the tables of the WANs: a WAN whose table has no route now is
     // not in the aggregate route.
-    let want = super::failover::aggregate_hops(plan, routed);
-    match (want, read_default(plan.aggregate)) {
-        (Ok(want), Ok(have)) => {
+    let mut current = super::read::defaults()?;
+    let want = super::failover::aggregate_from(plan, routed, &current);
+    match want {
+        Ok(want) => {
+            let have = current.remove(&plan.aggregate);
             if !want.is_empty() && norm(want.clone()) != norm(have.unwrap_or_default()) {
                 write(plan.aggregate, &want);
             }
         }
-        (Err(e), _) | (_, Err(e)) => unread = unread.or(Some(e)),
+        Err(e) => unread = unread.or(Some(e)),
     }
     if let Some(e) = unread {
         note(e);

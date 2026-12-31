@@ -233,7 +233,9 @@ fn new_gateway() {
     netkit::default_via(new, "t119a");
     let hop = |gateway| Some((ia, Some(gateway), 1));
     assert_eq!(failover::present(&plan).unwrap()[0], hop(old));
+    ROUTE_DUMPS.set(0);
     let done = restore(&plan, &[true, true]).unwrap();
+    assert!(ROUTE_DUMPS.get() <= 3, "{} route dumps", ROUTE_DUMPS.get());
     assert_eq!(done, ["table 100", "table 200"]);
     assert_eq!(failover::present(&plan).unwrap()[0], hop(new));
     assert_eq!(read_default(200).unwrap(), Some(vec![hop(new).unwrap()]));

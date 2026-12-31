@@ -63,7 +63,15 @@ pub fn aggregate_wans(mode: Mode, routed: &[bool], present: &[bool]) -> Vec<usiz
 /// [`aggregate_wans`] that are [`present`]. An error when podnet cannot read
 /// the state of a WAN: the aggregate route then stays as it is.
 pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
-    let hops = aggregate_pool(plan)?;
+    aggregate_from(plan, routed, &super::read::defaults()?)
+}
+
+pub(super) fn aggregate_from(
+    plan: &Plan,
+    routed: &[bool],
+    defaults: &super::read::Defaults,
+) -> Result<Vec<NextHop>> {
+    let hops = aggregate_pool(plan, defaults)?;
     let there: Vec<bool> = hops.iter().map(Option::is_some).collect();
     Ok(aggregate_wans(plan.mode, routed, &there)
         .into_iter()
@@ -73,8 +81,11 @@ pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
 
 /// Prefer a WAN with a carrier in failover mode. Keep the normal order
 /// when none has a carrier. Each WAN keeps its own route for the probe.
-pub(super) fn aggregate_pool(plan: &Plan) -> Result<Vec<Option<NextHop>>> {
-    let hops = present(plan)?;
+pub(super) fn aggregate_pool(
+    plan: &Plan,
+    defaults: &super::read::Defaults,
+) -> Result<Vec<Option<NextHop>>> {
+    let hops = present_from(plan, defaults)?;
     if plan.mode == Mode::Failover {
         let mut running = hops.clone();
         for (hop, wan) in running.iter_mut().zip(&plan.wans) {
@@ -96,14 +107,18 @@ pub(super) fn aggregate_pool(plan: &Plan) -> Result<Vec<Option<NextHop>>> {
 /// gateway is the one of the table: a new gateway of `auto` that is not
 /// written yet, or that the kernel refuses, takes no WAN out.
 pub fn present(plan: &Plan) -> Result<Vec<Option<NextHop>>> {
+    present_from(plan, &super::read::defaults()?)
+}
+
+fn present_from(plan: &Plan, defaults: &super::read::Defaults) -> Result<Vec<Option<NextHop>>> {
     plan.wans
         .iter()
         .map(|w| {
-            let Ok((index, _, weight)) = wan_hop(w)? else {
+            let Ok((index, _, weight)) = wan_from(w, defaults)? else {
                 return Ok(None);
             };
-            let held = read_default(w.table)?.unwrap_or_default();
-            let hop = held.into_iter().find(|hop| hop.0 == index);
+            let held = defaults.get(&w.table).into_iter().flatten();
+            let hop = held.copied().find(|hop| hop.0 == index);
             Ok(hop.map(|(_, gateway, _)| (index, gateway, weight)))
         })
         .collect()
@@ -119,15 +134,31 @@ pub type Look = std::result::Result<NextHop, anyhow::Error>;
 /// The outer error: podnet cannot read that state (for example no free
 /// descriptor); it says nothing about the WAN.
 pub fn wan_hop(w: &Wan) -> Result<Look> {
-    look(&Hop {
-        dev: w.dev.clone(),
-        gateway: w.gateway,
-        weight: w.weight,
-        auto_gateway: w.auto_gateway,
-    })
+    if w.auto_gateway {
+        wan_from(w, &super::read::defaults()?)
+    } else {
+        wan_from(w, &super::read::Defaults::new())
+    }
 }
 
-fn look(h: &Hop) -> Result<Look> {
+pub(super) fn wan_from(w: &Wan, defaults: &super::read::Defaults) -> Result<Look> {
+    look(
+        &Hop {
+            dev: w.dev.clone(),
+            gateway: w.gateway,
+            weight: w.weight,
+            auto_gateway: w.auto_gateway,
+        },
+        |i| {
+            Ok(gateway(
+                defaults.get(&MAIN).map(Vec::as_slice).unwrap_or_default(),
+                i,
+            ))
+        },
+    )
+}
+
+fn look(h: &Hop, main_gateway: impl FnOnce(u32) -> Result<Option<Ipv4Addr>>) -> Result<Look> {
     let Some(index) = device(&h.dev)? else {
         return Ok(Err(anyhow!(
             "kernel: the interface {:?} does not exist",
@@ -154,7 +185,7 @@ fn look(h: &Hop) -> Result<Look> {
 
 /// One hop of [`Plan::routes`] for the start: each fault is an error.
 pub fn resolve(h: &Hop) -> Result<NextHop> {
-    look(h)?
+    look(h, main_gateway)?
 }
 
 /// The errno of "no such device".
@@ -199,9 +230,12 @@ fn link_flag(dev: &str, flag: i32) -> Result<bool> {
 /// `index`.
 fn main_gateway(index: u32) -> Result<Option<Ipv4Addr>> {
     let hops = read_default(MAIN)?.unwrap_or_default();
-    Ok(hops
-        .iter()
-        .find_map(|(i, gateway, _)| gateway.filter(|_| *i == index)))
+    Ok(gateway(&hops, index))
+}
+
+fn gateway(hops: &[NextHop], index: u32) -> Option<Ipv4Addr> {
+    hops.iter()
+        .find_map(|(i, gateway, _)| gateway.filter(|_| *i == index))
 }
 
 #[cfg(test)]

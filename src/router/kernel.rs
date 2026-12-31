@@ -564,6 +564,10 @@ impl Socket {
 
     /// Send a dump request: the bodies of the answers of `kind`.
     fn dump(&self, kind: u16, body: Vec<u8>) -> Result<Vec<Vec<u8>>> {
+        #[cfg(test)]
+        if kind == RTM_GETROUTE {
+            ROUTE_DUMPS.set(ROUTE_DUMPS.get() + 1);
+        }
         self.send(&message(kind, NLM_F_DUMP, body))?;
         let mut out = Vec::new();
         loop {
@@ -581,6 +585,11 @@ impl Socket {
             }
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ROUTE_DUMPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The (type, body) of each message of a netlink answer.

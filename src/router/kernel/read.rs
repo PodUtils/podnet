@@ -89,6 +89,14 @@ pub fn read_rules(from: u32, to: u32) -> Result<Vec<Rule>> {
 /// The next hops (ifindex, gateway, weight) of the default route of `table`;
 /// `None` when the table has none.
 pub fn read_default(table: u32) -> Result<Option<Vec<NextHop>>> {
+    Ok(defaults()?.remove(&table))
+}
+
+pub(super) type Defaults = std::collections::BTreeMap<u32, Vec<NextHop>>;
+
+/// The first IPv4 unicast default in each table of one dump.
+pub(super) fn defaults() -> Result<Defaults> {
+    let mut defaults = Defaults::new();
     let sock = Socket::open()?;
     let gateway = |d: &[u8]| <[u8; 4]>::try_from(d).ok().map(Ipv4Addr::from);
     for body in sock.dump(RTM_GETROUTE, vec![AF_INET, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])? {
@@ -122,13 +130,13 @@ pub fn read_default(table: u32) -> Result<Option<Vec<NextHop>>> {
                 _ => {}
             }
         }
-        if t == table {
-            return Ok(Some(if hops.is_empty() {
+        defaults.entry(t).or_insert_with(|| {
+            if hops.is_empty() {
                 vec![(oif, gw, 1)]
             } else {
                 hops
-            }));
-        }
+            }
+        });
     }
-    Ok(None)
+    Ok(defaults)
 }
