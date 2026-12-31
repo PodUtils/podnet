@@ -485,3 +485,35 @@ fn route_kernel_requires_net_admin() {
         assert!(e.detail.contains("CAP_NET_ADMIN"), "{e}");
     });
 }
+
+#[test]
+fn route_kernel_prefers_a_carrier() {
+    namespaced("route_kernel_prefers_a_carrier", || {
+        let peer = netkit::Ns::new();
+        netkit::veth("t119a", "other", &peer);
+        netkit::up("t119a");
+        netkit::addr("t119a", Ipv4Addr::new(192, 0, 2, 2), 24);
+        netkit::veth("t119b", "backup", &peer);
+        netkit::up("t119b");
+        peer.run(|| netkit::up("backup"));
+        netkit::addr("t119b", Ipv4Addr::new(198, 51, 100, 2), 24);
+        let b = ifindex("t119b").unwrap();
+        let plan = plan_at(6000);
+        apply(&plan, None).unwrap();
+        let a = ifindex("t119a").unwrap();
+        assert_eq!(read_default(200).unwrap().unwrap()[0].0, b);
+        for (carrier, expected) in [(true, a), (false, b)] {
+            peer.run(|| {
+                if carrier {
+                    netkit::up("other")
+                } else {
+                    netkit::down("other")
+                }
+            });
+            restore(&plan, &[true, true]).unwrap();
+            assert_eq!(read_default(200).unwrap().unwrap()[0].0, expected);
+            assert!(read_default(100).unwrap().is_some());
+        }
+        remove(&plan).unwrap();
+    });
+}

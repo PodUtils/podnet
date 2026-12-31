@@ -63,12 +63,30 @@ pub fn aggregate_wans(mode: Mode, routed: &[bool], present: &[bool]) -> Vec<usiz
 /// [`aggregate_wans`] that are [`present`]. An error when podnet cannot read
 /// the state of a WAN: the aggregate route then stays as it is.
 pub fn aggregate_hops(plan: &Plan, routed: &[bool]) -> Result<Vec<NextHop>> {
-    let hops = present(plan)?;
+    let hops = aggregate_pool(plan)?;
     let there: Vec<bool> = hops.iter().map(Option::is_some).collect();
     Ok(aggregate_wans(plan.mode, routed, &there)
         .into_iter()
         .filter_map(|i| hops[i])
         .collect())
+}
+
+/// Prefer a WAN with a carrier in failover mode. Keep the normal order
+/// when none has a carrier. Each WAN keeps its own route for the probe.
+pub(super) fn aggregate_pool(plan: &Plan) -> Result<Vec<Option<NextHop>>> {
+    let hops = present(plan)?;
+    if plan.mode == Mode::Failover {
+        let mut running = hops.clone();
+        for (hop, wan) in running.iter_mut().zip(&plan.wans) {
+            if hop.is_some() && !link_flag(&wan.dev, libc::IFF_RUNNING)? {
+                *hop = None;
+            }
+        }
+        if running.iter().any(Option::is_some) {
+            return Ok(running);
+        }
+    }
+    Ok(hops)
 }
 
 /// The route by its device that the own table of each WAN holds now, else
@@ -116,7 +134,7 @@ fn look(h: &Hop) -> Result<Look> {
             h.dev
         )));
     };
-    if !link_up(&h.dev)? {
+    if !link_flag(&h.dev, libc::IFF_UP)? {
         return Ok(Err(anyhow!("kernel: the device {} is down", h.dev)));
     }
     let gateway = match h.auto_gateway {
@@ -157,9 +175,8 @@ pub(super) fn device(dev: &str) -> Result<Option<u32>> {
     }
 }
 
-/// The device `dev` is admin up (`IFF_UP`). A device with no carrier is up:
-/// the probe tells if its WAN works.
-fn link_up(dev: &str) -> Result<bool> {
+/// Check one flag of the device.
+fn link_flag(dev: &str, flag: i32) -> Result<bool> {
     // egress-exempt: a local socket for an ioctl; it sends nothing
     let socket = std::net::UdpSocket::bind("0.0.0.0:0")
         .with_context(|| format!("kernel: the flags of {dev}: socket"))?;
@@ -174,7 +191,7 @@ fn link_up(dev: &str) -> Result<bool> {
                 e => bail!("kernel: the flags of {dev}: {e}"),
             };
         }
-        Ok((*request).ifr_ifru.ifru_flags & libc::IFF_UP as libc::c_short != 0)
+        Ok((*request).ifr_ifru.ifru_flags & flag as libc::c_short != 0)
     }
 }
 

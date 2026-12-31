@@ -659,10 +659,13 @@ pub fn apply(new: &Plan, old: Option<&Plan>) -> Result<()> {
     coexist::hold(new);
     let sock = Socket::open()?;
     for (table, hops) in new.routes() {
-        let mut resolved = Vec::new();
-        for h in &hops {
-            resolved.push(failover::resolve(h)?);
-        }
+        let resolved = if table == new.aggregate && new.mode == failover::Mode::Failover {
+            failover::aggregate_hops(new, &[])?
+        } else {
+            hops.iter()
+                .map(failover::resolve)
+                .collect::<Result<Vec<_>>>()?
+        };
         let what = format!("route default table {table}");
         check(&what, sock.ack(&new_route_request(table, &resolved)), &[])?;
     }
