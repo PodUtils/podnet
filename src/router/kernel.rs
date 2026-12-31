@@ -644,6 +644,14 @@ fn describe(rule: &Rule) -> String {
 
 // ── apply, remove, read ─────────────────────────────────────────────────────
 
+/// Check the effective capability before the start arms the rollback.
+pub(crate) fn require_net_admin() -> Result<()> {
+    if pod_hostprobe::sys::capget().is_ok_and(|caps| caps.effective & (1 << 12) == 0) {
+        anyhow::bail!("kernel: start the router with CAP_NET_ADMIN in its network namespace");
+    }
+    Ok(())
+}
+
 /// Write `new` to the kernel of this network namespace. With `old` (the plan
 /// that was applied before), the rules and the tables that `new` does not
 /// hold go away after the new ones are in place.

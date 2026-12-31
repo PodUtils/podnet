@@ -1193,7 +1193,7 @@ result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit c
 ## Kernel mode
 
 The key `kernel` makes the router write policy routing with rtnetlink (no `ip` program). It needs
-`CAP_NET_ADMIN`. At the end of the run, the router removes what it wrote.
+`CAP_NET_ADMIN`. Without this capability, the start exits 69. If the global rp_filter is positive, one line names the affected WAN devices. At the end of the run, the router removes what it wrote.
 
 ```yaml
 kernel:

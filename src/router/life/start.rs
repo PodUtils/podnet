@@ -315,6 +315,10 @@ async fn steps(
         check_ready_path(config, opts.config.as_deref(), &file.path)?;
         file.check()?;
     }
+    if config.kernel.is_some() {
+        kernel::require_net_admin()
+            .map_err(|e| endpoint_failure(Stage::Kernel, "kernel", e, hidden))?;
+    }
     *lock(slot) = Some(Undo {
         router: None,
         servers: JoinSet::new(),
@@ -726,7 +730,7 @@ fn apply_kernel(plan: &kernel::Plan) -> Result<()> {
     let g = plan.guard;
     let on = |b: bool| if b { "on" } else { "off" };
     println!(
-        "podnet: route  kernel  masquerade {}, mss clamp {}, kill switch {}, rp_filter 0 {}",
+        "podnet: route  kernel  masquerade {}, mss clamp {}, kill switch {}, per-device rp_filter 0 {}",
         on(g.masquerade),
         on(g.mss_clamp),
         on(g.kill_switch),

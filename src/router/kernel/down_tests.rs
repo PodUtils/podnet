@@ -474,3 +474,14 @@ fn route_kernel_target_lookup() {
         );
     });
 }
+
+#[test]
+fn route_kernel_requires_net_admin() {
+    namespaced("route_kernel_requires_net_admin", || {
+        netkit::up("lo");
+        net_admin(false);
+        let e = failed_start("kernel:\n  wans:\n    - name: a\n      dev: lo\n");
+        assert_eq!(e.code, 69, "{e}");
+        assert!(e.detail.contains("CAP_NET_ADMIN"), "{e}");
+    });
+}

@@ -154,14 +154,6 @@ fn set_rp_filter(dev: &str) -> Result<()> {
         saved.entry(path.clone()).or_insert(old);
     }
     std::fs::write(&path, "0").with_context(|| format!("{path}: write 0"))?;
-    if let Ok(all) = std::fs::read_to_string(rp_path("all")) {
-        if all.trim() != "0" {
-            eprintln!(
-                "podnet: route  kernel: rp_filter of all is {}; the kernel uses the larger value",
-                all.trim()
-            );
-        }
-    }
     Ok(())
 }
 
@@ -632,6 +624,17 @@ pub(super) fn apply_host(new: &Plan, old: Option<&Plan>) -> Result<()> {
     if new.guard.rp_filter {
         for w in &new.wans {
             set_rp_filter(&w.dev)?;
+        }
+        if let Ok(all) = read_rp_filter("all") {
+            if all != 0 {
+                let devices = new
+                    .wans
+                    .iter()
+                    .map(|w| w.dev.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                eprintln!("podnet: route  kernel: rp_filter is {all} on {devices}. Check net.ipv4.conf.all.rp_filter");
+            }
         }
     }
     if new.nft() || old.is_some_and(|o| o.nft()) {

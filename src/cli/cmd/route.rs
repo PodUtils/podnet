@@ -20,7 +20,7 @@ use check::{check_target, print_faults, print_layers};
 #[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
-    /// guest wires (YAML; docs/router.md names the keys).
+    /// guest wires (YAML; docs/router.md names the keys). A kernel router needs CAP_NET_ADMIN.
     #[arg(long, value_name = "FILE", required_unless_present_any = ["status", "control"])]
     pub(crate) config: Option<std::path::PathBuf>,
     /// Print the state of a running router: each group and member (health,
