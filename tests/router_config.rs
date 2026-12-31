@@ -599,3 +599,15 @@ fn route_help_describes_probes_and_stale_sockets() {
         );
     }
 }
+
+#[test]
+fn a_json_syntax_error_uses_the_line_in_the_file() {
+    let dir = test_host::private_dir().unwrap();
+    let path = dir.path().join("route line 7.json");
+    std::fs::write(&path, "{").unwrap();
+    let out = podnet(&["route", "--config", path.to_str().unwrap()], dir.path());
+    assert!(
+        faults(&out, 78, "not valid JSON (line 1 column 1)").is_none(),
+        "{out:?}"
+    );
+}

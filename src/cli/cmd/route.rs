@@ -222,7 +222,15 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         let text = format!("{e:#}");
         let detail = match &raw_specs {
             Some(_) => text.clone(),
-            None => syntax_fault(&text, if json_file { "JSON" } else { "YAML" }),
+            None if json_file => match e.downcast_ref::<serde_json::Error>() {
+                Some(err) => format!(
+                    "the file is not valid JSON (line {} column {})",
+                    err.line(),
+                    err.column()
+                ),
+                None => "the file is not valid JSON".into(),
+            },
+            None => syntax_fault(&e.root_cause().to_string(), "YAML"),
         };
         match starting {
             true => StartFailure::new(
