@@ -18,6 +18,7 @@
 //! Exit codes: 75 when a way says that the node is offline, or the node has no
 //! place, 69 when no way answers, 77 for a key that an end refuses, 78 for a pair that ended.
 
+mod away;
 mod ending;
 mod node;
 mod operator;
@@ -25,7 +26,7 @@ mod pair;
 mod roads;
 
 pub use node::{run_derp_node, run_node, NodeSetup};
-pub use operator::{check, connect, connect_over};
+pub use operator::{check, connect, connect_noting, connect_over};
 pub use pair::{home, make, new_name, HOME_WITHIN};
 
 use anyhow::{anyhow, Result};

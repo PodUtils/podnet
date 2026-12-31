@@ -7,12 +7,14 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use pod_core::Event;
+use pod_relay::cache::Cache;
 use pod_session::client::{self, Client};
 use pod_session::{Ask, OsEntropy, Settings};
 use pod_ways::{Cause, Farewell, Miss, Ways};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
+use super::away::Away;
 use super::node::public_road;
 use super::{no_way, roads, Off};
 use crate::derp::{self, Road};
@@ -47,7 +49,8 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    connect_over(host, off, &public_road(), io, reach, hangup).await
+    let cache = crate::ws_relay::context().cache.clone();
+    connect_noting(host, off, (&public_road(), cache), io, reach, hangup).await
 }
 
 /// Refuse switches that leave no way to `host`, before a command says that it is
@@ -56,11 +59,28 @@ pub fn check(host: &HostWays, off: Off) -> Result<()> {
     Roads::new(host, off, &public_road(), Reach::default()).map(drop)
 }
 
-/// [`connect`] with `road` as the way to DERP.
+/// [`connect`] with `road` as the way to DERP, and no note of the ways that did
+/// not answer.
 pub async fn connect_over<R, W>(
     host: &HostWays,
     off: Off,
     road: &Road,
+    io: (R, W),
+    reach: Reach,
+    hangup: &Hangup,
+) -> Result<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    connect_noting(host, off, (road, Cache::none()), io, reach, hangup).await
+}
+
+/// [`connect_over`] with the note of the ways that did not answer in `cache`.
+pub async fn connect_noting<R, W>(
+    host: &HostWays,
+    off: Off,
+    (road, cache): (&Road, Cache),
     (input, output): (R, W),
     reach: Reach,
     hangup: &Hangup,
@@ -71,8 +91,14 @@ where
 {
     let roads = Roads::new(host, off, road, reach)?;
     let ways = &roads.ways;
+    let away = Away::of(cache, host.name());
+    away.known().iter().for_each(|id| ways.doubt(id));
     // The session starts before the first byte of the input is read.
     let client = roads.start(host.name(), reach).await?;
+    if let Some(won) = ways.current() {
+        let order: Vec<String> = roads.names.iter().map(|(id, _)| id.clone()).collect();
+        away.learn(&order, &won.id);
+    }
     let farewell = Farewell::of(&client);
     let unsure = AtomicBool::new(false);
     // Each frame of the node reaches the reader at once (T-315).

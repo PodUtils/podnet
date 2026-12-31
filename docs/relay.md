@@ -207,7 +207,9 @@ ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
   relay is away, and the return. `RUST_LOG=podnet=debug` shows each try. [The end of a way](#the-end-of-a-way-and-of-an-access)
   says what ends a way, and how to take an access away.
 * A new session tries the relay first, and DERP 2 s later, or at once when the
-  relay fails. The first way whose node answers takes the session.
+  relay fails. The first way whose node answers takes the session. A way that lost
+  this race gives no head start to the sessions of the next 10 minutes: they try both
+  ways at one time, until it answers (`ways-away-NAME.json` in the state directory).
 * When the way of a session is lost, the session goes on over the other one: no
   byte is lost, and the target sees one connection. A way that goes silent with no
   reset is found in some seconds. The session returns to the relay some minutes
