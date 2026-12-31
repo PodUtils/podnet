@@ -93,7 +93,10 @@ where
     let ways = &roads.ways;
     let away = Away::of(cache, host.name());
     away.known().iter().for_each(|id| ways.doubt(id));
-    let begun = host.seal().begin().map_err(|e| reverse::failed(host.name(), e))?;
+    let begun = host
+        .seal()
+        .begin()
+        .map_err(|e| reverse::failed(host.name(), e))?;
     // The session starts before the first byte of the input is read.
     let client = roads.start(host.name(), reach, begun.first()).await?;
     if let Some(won) = ways.current() {

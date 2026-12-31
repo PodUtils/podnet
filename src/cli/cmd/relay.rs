@@ -8,9 +8,9 @@ use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use tokio::sync::watch;
 
+use pod_session::early::Early;
 use podnet::exit::{Fault, ResultExt};
 use podnet::ways::{self, NodeSetup, Off};
-use pod_session::early::Early;
 
 use crate::cli::opts::DetachArgs;
 use crate::cli::signals::{before_the_signal, deadline_of, shutdown_signal, sleep_or_signal};

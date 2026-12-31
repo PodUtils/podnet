@@ -132,7 +132,11 @@ mod tests {
             ("podnet --nothing relay", false, false),
             ("podnet", false, false),
         ] {
-            assert_eq!(tree(line), (if one { 1 } else { tree("podnet").0 }, good), "{line}");
+            assert_eq!(
+                tree(line),
+                (if one { 1 } else { tree("podnet").0 }, good),
+                "{line}"
+            );
         }
     }
 }

@@ -40,7 +40,10 @@ async fn the_next_operator_does_not_wait_for_a_silent_way() {
     assert_eq!(files(), 1);
     let second = login().await;
     // The head start is 2 s.
-    assert!(second + Duration::from_secs(1) < first, "{first:?} {second:?}");
+    assert!(
+        second + Duration::from_secs(1) < first,
+        "{first:?} {second:?}"
+    );
     host.rig.cut(Way::First).set(State::Up);
     // DERP can win one race against a relay that is just back.
     for _ in 0..5 {
