@@ -78,6 +78,20 @@ fn source_line(text: &str, path: &serde_path_to_error::Path) -> usize {
         pointer.push_str(&key);
     }
     if pointer.is_empty() {
+        for (index, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+            let mut words = line.split_whitespace();
+            let Some(first) = words.next() else { continue };
+            if first.starts_with('#') {
+                continue;
+            }
+            if matches!(first, "---" | "...")
+                && line.starts_with(first)
+                && words.next().is_none_or(|word| word.starts_with('#'))
+            {
+                continue;
+            }
+            return index + 1;
+        }
         return 1;
     }
     let ends: Vec<_> = text

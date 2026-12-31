@@ -537,6 +537,7 @@ fn route_listener_conflicts_name_both_keys() {
 fn route_yaml_errors_name_the_location() {
     let rows = [
         ("", "line 1", "router"),
+        ("# Heading\n---\n\n42", "line 4", "router"),
         (
             "doors:\n  - listen: 127.0.0.1:0\n    via: a\n    allow_shadowed_rules: maybe",
             "doors[0].allow_shadowed_rules",
