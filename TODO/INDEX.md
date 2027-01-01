@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1053 entries: 77 open, 9 partial, 13 blocked, 954 done.**
+**1054 entries: 77 open, 9 partial, 13 blocked, 955 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 6 | 1 | 1 | 130 | 138 |
 | P2 | 11 | 4 | 5 | 449 | 469 |
-| P3 | 60 | 4 | 7 | 373 | 444 |
-| **All** | 77 | 9 | 13 | 954 | 1053 |
+| P3 | 60 | 4 | 7 | 374 | 445 |
+| **All** | 77 | 9 | 13 | 955 | 1054 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1099,3 +1099,4 @@ M8 Overlays, M9 Later.
 | [T-1095](services.md) | P3 | M | M6 | feature | open | route: a home PC as the way out, with WARP as the second way |
 | [T-1096](services.md) | P3 | M | M6 | feature | open | route: ways by name |
 | [T-1097](services.md) | P3 | M | M6 | feature | open | route: live rules by name, with a log |
+| [T-1098](services.md) | P3 | S | M5 | defect | done | live: the check of the download fails while a tag has no release |

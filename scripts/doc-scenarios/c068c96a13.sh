@@ -8,17 +8,23 @@
 LIMIT=60
 
 setup() {
-    tag=$(curl -fsSL https://github.com/PodUtils/podnet/releases.atom |
-        grep -o 'releases/tag/v[^"<]*' | head -n 1 | cut -d/ -f3)
-    if [ -z "$tag" ]; then
-        tag=$(curl -fsSL 'https://api.github.com/repos/PodUtils/podnet/releases?per_page=1' |
+    tags=$(curl -fsSL https://github.com/PodUtils/podnet/releases.atom |
+        grep -o 'releases/tag/v[^"<]*' | cut -d/ -f3 | uniq | head -n 5)
+    if [ -z "$tags" ]; then
+        tags=$(curl -fsSL 'https://api.github.com/repos/PodUtils/podnet/releases?per_page=1' |
             sed -n 's/^ *"tag_name": "\(v[^"]*\)".*/\1/p' | head -n 1)
     fi
+    # The feed also lists a tag that has no release (yet).
+    tag=
+    for t in $tags; do
+        if curl -fsSLO "https://github.com/PodUtils/podnet/releases/download/$t/SHA256SUMS"; then
+            tag=$t
+            break
+        fi
+    done
     if [ -z "$tag" ]; then
-        echo "doc-scenario: the feed of the releases gives no tag" >&2
+        echo "doc-scenario: the feed of the releases gives no tag with files" >&2
         return 1
     fi
-    for f in SHA256SUMS "podnet-$(uname -m)-unknown-linux-musl"; do
-        curl -fsSLO "https://github.com/PodUtils/podnet/releases/download/$tag/$f"
-    done
+    curl -fsSLO "https://github.com/PodUtils/podnet/releases/download/$tag/podnet-$(uname -m)-unknown-linux-musl"
 }

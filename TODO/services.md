@@ -14911,3 +14911,36 @@ A user wants to change rules by name while the router runs, and to read a log of
 ```sh
 cargo test -p podnet --test router_config
 ```
+
+# T-1098: live: the check of the download fails while a tag has no release
+
+**Source:** GitHub #1081 (`live` failed two times in a row), 2027-01-01.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`live` runs the command of `docs/install.md` that checks the downloaded files. Its set-up takes the first tag of the feed of the releases. The feed also
+lists a tag that has no release. Then the download gives 404, and the run is red with no fault of podnet.
+
+## Premise
+
+- Seen: `live` 53137175152 failed in this block only, with exit 22 of `curl`, before the release of the tag was out.
+
+## Approach
+
+1. Take the newest tag of the feed that has `SHA256SUMS`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test live_scripts
+```
+
+## Done
+
+2027-01-01, the commit of this entry. The set-up takes the newest tag whose `SHA256SUMS` exists. Test:
+`the_check_of_the_download_takes_the_newest_tag_that_has_files`, which failed with exit 22 on the set-up before. `live` 53161809874 passed on `main` after the release.

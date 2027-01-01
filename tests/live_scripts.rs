@@ -637,6 +637,35 @@ fn a_page_for_a_browser_is_no_result_of_podnet() {
     }
 }
 
+/// T-1098: the feed of the releases lists a tag that has no release too.
+#[test]
+fn the_check_of_the_download_takes_the_newest_tag_that_has_files() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = tempfile::tempdir().unwrap();
+    let curl = r#"#!/bin/sh
+for url; do :; done
+case $url in
+*.atom) printf '<a href="x/releases/tag/%s">\n' v3 v2 v2 v1 ;;
+*/v3/*) exit 22 ;;
+*) echo "$url" > "${url##*/}" ;;
+esac
+"#;
+    let fake = dir.path().join("curl");
+    std::fs::write(&fake, curl).unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = Command::new("sh")
+        .args(["-c", ". \"$0\"; set -e; setup; cat SHA256SUMS podnet-*"])
+        .arg(root.join("scripts/doc-scenarios/c068c96a13.sh"))
+        .env("PATH", path_with(dir.path()))
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{said}{out:?}");
+    assert_eq!(said.lines().count(), 2, "{said}");
+    assert!(said.lines().all(|l| l.contains("/v2/")), "{said}");
+}
+
 /// `text` in single quotes for sh.
 fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
