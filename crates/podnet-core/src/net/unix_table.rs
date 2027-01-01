@@ -14,6 +14,8 @@ pub struct Entry {
     pub kind: u32,
     /// 1: not connected.
     pub state: u32,
+    /// The same number in the table of each process of one network namespace.
+    pub inode: u64,
     /// The name, each byte as it is; `None` for a socket with no name.
     pub name: Option<Vec<u8>>,
 }
@@ -80,11 +82,12 @@ pub fn parse_line(line: &[u8]) -> Option<Entry> {
         Some([b' ', name @ ..]) if !name.is_empty() => Some(name.to_vec()),
         _ => return None,
     };
-    let [_, _, _, flags, kind, state, _] = fields;
+    let [_, _, _, flags, kind, state, inode] = fields;
     Some(Entry {
         flags: flags as u32,
         kind: kind as u32,
         state: state as u32,
+        inode,
         name,
     })
 }

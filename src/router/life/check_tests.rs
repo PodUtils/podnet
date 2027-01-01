@@ -308,6 +308,25 @@ fn a_relative_staging_name_is_busy() {
     assert!(super::served(&path, &[name]));
 }
 
+/// The namespaces of `systemd --user` cannot be read. One socket that both
+/// tables have says that it is the same network; a table with others is a doubt.
+#[test]
+fn a_shared_socket_shows_the_same_network() {
+    let table = |inodes: &[u64]| -> Vec<unix_table::Entry> {
+        let line = |i| format!("0000000000000000: 00000002 00000000 00010000 0001 01 {i} /a");
+        let parse = |i| unix_table::parse_line(line(i).as_bytes()).unwrap();
+        inodes.iter().map(|i| parse(*i)).collect()
+    };
+    let known = table(&[1, 2, 3]);
+    for (other, same) in [(&[3, 9][..], true), (&[], true), (&[8, 9], false)] {
+        assert_eq!(
+            super::same_network(&table(other), &known),
+            same,
+            "{other:?}"
+        );
+    }
+}
+
 #[test]
 fn a_wire_in_another_namespace_is_busy() {
     use std::io::BufRead as _;

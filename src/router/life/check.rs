@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use podnet_netns::listen::ProxyListen;
 
 use super::fail::Stage;
+use crate::net::unix_table;
 use crate::router::guest;
 use crate::router::Config;
 
@@ -172,9 +173,10 @@ fn ready_row(
 }
 
 /// Include each network namespace of this user once. Ignore a process
-/// that went away between the directory read and the lookup.
+/// that went away between the directory read and the lookup. The namespaces
+/// of a process with more capabilities (`systemd --user`) cannot be read: its
+/// table says whether it is in a network that was read.
 pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
-    use crate::net::unix_table;
     use std::os::unix::fs::MetadataExt as _;
     let mut entries = unix_table::read()?;
     let mut seen = std::collections::HashSet::from([dir_id(Path::new("/proc/self/ns/net"))?]);
@@ -189,7 +191,17 @@ pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
             if item.metadata()?.uid() != uid {
                 return Ok(None);
             }
-            let id = dir_id(&dir.join("ns/net"))?;
+            let id = match dir_id(&dir.join("ns/net")) {
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    let table = unix_table::read_at(&dir.join("net/unix"))?;
+                    return if same_network(&table, &entries) {
+                        Ok(None)
+                    } else {
+                        Err(e)
+                    };
+                }
+                id => id?,
+            };
             if seen.contains(&id) {
                 return Ok(None);
             }
@@ -217,6 +229,13 @@ pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
         }
     }
     Ok(entries.into_iter().filter_map(|entry| entry.name).collect())
+}
+
+/// True when `table` has no socket, or has one that `known` also has: the two
+/// tables are of one network namespace.
+fn same_network(table: &[unix_table::Entry], known: &[unix_table::Entry]) -> bool {
+    let known: std::collections::HashSet<u64> = known.iter().map(|entry| entry.inode).collect();
+    table.is_empty() || table.iter().any(|entry| known.contains(&entry.inode))
 }
 
 /// The (device, inode) of the directory `dir`.
