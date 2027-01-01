@@ -13848,7 +13848,7 @@ cargo test --test relay_ways
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -13868,7 +13868,6 @@ all files with `sha256sum -c` gets no word about these two. The signature of `SH
 2. Make the provenance of the binaries before `SHA256SUMS`. Then write the lines of both files, and name both in `release-index.json`.
 3. `release-proofs.yml` accepts the older releases without the two lines, and asks for them from `v0.4.0-beta.33` on.
 4. Check that `podnet update` and the installer of `v0.4.0-beta.32` read the longer `SHA256SUMS`.
-5. Done so far: `aeead674` is in `v0.4.0-beta.34`, and each file but `SHA256SUMS` and its signature has its line. The entry waits for the proofs run 53143026515.
 
 ## Prove
 
@@ -13878,6 +13877,12 @@ By hand: a dry run of `release.yml`, then `release-proofs.yml` on the published 
 ```sh
 python3 -I scripts/check-install.py
 ```
+
+## Done
+
+2027-01-01, `aeead674`, in `v0.4.0-beta.34`. `SHA256SUMS` has 16 lines for 18 files: each file but itself and its signature bundle. The release run checked it
+before the publish, and the proofs run 53143026515 is green. `podnet update` of `v0.4.0-beta.32` and the installer of `v0.4.0-beta.34` read the longer list: both
+installed the published binary. The installer of `v0.4.0-beta.32` was not run.
 
 # T-1062: docs: one machine and many clients over one pair
 

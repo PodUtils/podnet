@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1053 entries: 77 open, 10 partial, 13 blocked, 953 done.**
+**1053 entries: 77 open, 9 partial, 13 blocked, 954 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 6 | 1 | 1 | 130 | 138 |
-| P2 | 11 | 5 | 5 | 448 | 469 |
+| P2 | 11 | 4 | 5 | 449 | 469 |
 | P3 | 60 | 4 | 7 | 373 | 444 |
-| **All** | 77 | 10 | 13 | 953 | 1053 |
+| **All** | 77 | 9 | 13 | 954 | 1053 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1062,7 +1062,7 @@ M8 Overlays, M9 Later.
 | [T-1058](services.md) | P3 | S | M5 | feature | done | relay: a verb that says which ways of a host answer now |
 | [T-1059](services.md) | P3 | M | M5 | defect | done | relay: the small findings of the readings of the several ways |
 | [T-1060](services.md) | P1 | M | M5 | defect | done | relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31` |
-| [T-1061](services.md) | P2 | S | M5 | release | partial | release: two files of a release have no line in `SHA256SUMS` |
+| [T-1061](services.md) | P2 | S | M5 | release | done | release: two files of a release have no line in `SHA256SUMS` |
 | [T-1062](services.md) | P3 | S | M5 | docs | open | docs: one machine and many clients over one pair |
 | [T-1063](services.md) | P3 | S | M6 | defect | open | warp down: after a killed `warp tun`, the resolver file of a network namespace keeps the address of the tunnel |
 | [T-1064](services.md) | P1 | M | M6 | feature | done | podnet route: the status names the way in use, an event comes at each change, and `fallback: reject` (TOOL-120) |
