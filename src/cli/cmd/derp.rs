@@ -89,7 +89,7 @@ pub(crate) enum DerpCommand {
         /// connect --json (docs/schema/relay-failure.schema.json).
         #[arg(long)]
         json: bool,
-        /// Read nothing of stdin before the node let the session in, as relay
+        /// Send nothing of stdin before the node let the session in, as relay
         /// connect --hold-stdin.
         #[arg(long)]
         hold_stdin: bool,

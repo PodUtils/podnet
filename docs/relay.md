@@ -224,24 +224,19 @@ table below) and `commands` (the flags of each command, from the parser). A prog
   was written to stdout. The caller can then take another way, and nothing is lost.
 * After the first byte, each failure is 74. The word of the cause stays.
 
-The first bytes of the client go beside the handshakes of the session, before the node said yes: that saves a round trip. What
-this does to the rule depends on the input:
+podnet takes no byte of stdin before the node lets the session in, so each failure before that has the code of its cause. This
+holds for a pipe, a socket, a file and a terminal. The next program on the same stdin reads each byte:
 
-| Input | Before the node said yes | A failure there |
-| --- | --- | --- |
-| a pipe or a socket (`ssh`, a program) | podnet looks at the bytes and leaves them there (`tee`, `MSG_PEEK`) | the code of the cause: the next command on the same pipe reads each byte |
-| a terminal, a file, a kernel with no `tee` | podnet reads the bytes | 74 |
-| each one, with `--hold-stdin` | podnet neither looks nor reads | the code of the cause |
-
-* `--hold-stdin` costs one round trip more. Give it when the caller has another way and its input is no pipe and no socket.
-* The bytes of a pipe or a socket are read when the far side answers with its first byte, when more than 16 KiB came (less for a
-  small pipe), or 30 s after the first one.
-* When the input ends before the far side answers, the session gets the bytes and the end at once. The bytes leave the pipe with
-  the answer. A command that exits 0 took each byte that its session had, also when the far side sent nothing, and no byte after
-  them. After a refusal, they stay in the pipe.
+* podnet can look at the bytes of a pipe or a socket and leave them there (`tee`, `MSG_PEEK`). It sends the first 16 KiB of them
+  (less for a small pipe) beside the handshakes, before the node said yes. That saves a round trip: `ssh` sends its first line at
+  once.
+* The bytes of a terminal, a file or a kernel with no `tee` cannot be seen in their place. They are read and sent after the yes.
+* `--hold-stdin` sends nothing of a pipe or a socket either before the yes. It costs one round trip more.
+* A node that stands at the relay alone, with no `--seal`, says yes before it reached its target. podnet takes the bytes when the
+  target sends its first one, or 1 s after that yes. A target that fails later than that gives 74.
 * Bytes that podnet only looked at count as read when the session had started and was then lost: the far side can have them.
-* The node of a pair with the relay alone says yes before it reaches its target. With `--hold-stdin`, a terminal or a file there
-  is read after the first byte of the target, or after 5 s.
+* When the input ends before the far side answers, the session gets the bytes and the end at once. A command that exits 0 took
+  each byte that its session had, also when the far side sent nothing, and no byte after them.
 
 `podnet connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule. They read stdin only after their dial, and a
 read takes the bytes.

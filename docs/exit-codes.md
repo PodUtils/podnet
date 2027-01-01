@@ -85,8 +85,7 @@ connect` tries each way itself: 69 says that no way answers
 
 These codes come only while no byte was read from stdin and none was written to
 stdout: another way then loses nothing. After the first byte, each failure is 74.
-A terminal or a file as the input is read before the node said yes: with
-`--hold-stdin` it is read after it
+podnet reads no kind of input before the node lets the session in
 ([relay.md](relay.md#the-exit-code-of-a-command-on-stdin-and-stdout)). `derp connect`,
 `connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule.
 

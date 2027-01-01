@@ -414,7 +414,7 @@ where
         .tries(relay, name)
         .open(|| road::operator::start(&config, io.clone()))
         .await?;
-    crate::stdio::said_yes();
+    crate::stdio::said_layer();
     // A drop of this future stops the session.
     let _stop = reach::Stop(task.abort_handle());
     let outcome = task.await;

@@ -73,38 +73,50 @@ async fn bytes_are_taken_only_after_the_far_side_answers() {
     }
 }
 
-/// A caller that sends much does not wait for the answer, and the end of an input
-/// comes after its bytes, also when nothing was taken.
+/// No kind of input is taken before the far side answers, also when more waits there
+/// than a look holds. The bytes that can be seen come before that, and the rest comes
+/// after the answer, in order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_long_input_is_taken_and_a_short_one_ends() {
-    for socket in [false, true] {
-        let moved: &'static Moved = Box::leak(Box::default());
-        let (mut caller, own) = ends(socket);
-        let (mut input, _output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
-        let sent = vec![7u8; 1 << 20];
-        let writer = std::thread::spawn(move || {
-            // Small writes, as a program with no buffer does them.
-            sent.chunks(1000)
-                .try_for_each(|part| caller.write_all(part))
-        });
-        let mut got = Vec::new();
-        let all = timeout(LIMIT, input.read_to_end(&mut got)).await;
-        all.expect("no end").unwrap();
-        writer.join().unwrap().unwrap();
-        assert_eq!(got.len(), 1 << 20, "socket {socket}");
-        assert!(moved.taken.load(SeqCst), "socket {socket}");
-
-        let moved: &'static Moved = Box::leak(Box::default());
-        let (mut caller, own) = ends(socket);
-        let (mut input, _output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
-        caller.write_all(b"abc").unwrap();
-        drop(caller);
-        let mut got = Vec::new();
-        let all = timeout(LIMIT, input.read_to_end(&mut got)).await;
-        all.expect("no end").unwrap();
-        assert_eq!(got, b"abc", "socket {socket}");
-        assert!(!moved.taken.load(SeqCst), "socket {socket}");
-        assert_eq!(left(&own, 3), b"abc", "socket {socket}");
+async fn no_input_is_taken_before_the_answer() {
+    const ALL: usize = 60_000;
+    let sent: Vec<u8> = (0..ALL).map(|n| n as u8).collect();
+    for kind in ["pipe", "socket", "file"] {
+        for answers in [false, true] {
+            let row = format!("{kind}, answers {answers}");
+            let moved: &'static Moved = Box::leak(Box::default());
+            let own = match kind {
+                "file" => {
+                    let mut file = tempfile::tempfile().unwrap();
+                    file.write_all(&sent).unwrap();
+                    std::io::Seek::rewind(&mut file).unwrap();
+                    file
+                }
+                kind => {
+                    let (mut caller, own) = ends(kind == "socket");
+                    caller.write_all(&sent).unwrap();
+                    own
+                }
+            };
+            let (mut input, mut output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
+            let mut got = Vec::new();
+            let early = input.read_to_end(&mut got);
+            assert!(
+                timeout(Duration::from_millis(300), early).await.is_err(),
+                "{row}"
+            );
+            assert_eq!(got.is_empty(), kind == "file", "{row}");
+            assert!(!moved.taken.load(SeqCst), "{row}");
+            if answers {
+                output.write_all(b"yes").await.unwrap();
+                let rest = timeout(LIMIT, input.read_to_end(&mut got)).await;
+                rest.expect("no end").unwrap();
+                assert!(got == sent, "{row}: {}", got.len());
+                assert!(moved.taken.load(SeqCst), "{row}");
+            } else {
+                drop((input, output));
+                assert!(left(&own, ALL) == sent, "{row}");
+            }
+        }
     }
 }
 
@@ -153,9 +165,9 @@ fn a_failure_after_a_byte_has_its_own_code() {
 async fn an_input_that_waits_is_read_after_the_word_of_the_node() {
     let moved: &'static Moved = Box::leak(Box::default());
     let (mut caller, own) = ends(false);
-    let (mut input, _output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
-    let yes = YES.get_or_init(Arc::default).clone();
-    input.waits = Some(yes);
+    let (mut input, output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
+    HELD.set(output.gate.clone().unwrap()).ok().unwrap();
+    input.holds = true;
     caller.write_all(b"first").unwrap();
     let (mut channel, records) = tokio::io::duplex(1024);
     let mut layer = Verdict::new(records);
@@ -170,6 +182,9 @@ async fn an_input_that_waits_is_read_after_the_word_of_the_node() {
     assert!(!moved.seen.load(SeqCst));
     layer.write_all(b"yes").await.unwrap();
     assert_eq!(read(&mut input, 5).await, b"first");
+    // The read after the word is the yes: the bytes are taken with no byte of output.
+    output.gate.as_ref().unwrap().finish();
+    assert!(moved.taken.load(SeqCst));
 }
 
 /// The caller sent bytes and closed its end before the far side answered. The session
@@ -178,14 +193,12 @@ async fn an_input_that_waits_is_read_after_the_word_of_the_node() {
 /// reader of the input gets each one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_bytes_of_an_ended_input_go_with_their_session() {
-    // A few bytes, more of them after the first look, and more than a look holds.
+    // A few bytes, and more of them after the first look.
     for (socket, parts) in [
         (false, &[5][..]),
         (false, &[5, 7]),
-        (false, &[60_000]),
         (true, &[5]),
         (true, &[5, 7]),
-        (true, &[60_000]),
     ] {
         for how in ["answer", "good end", "failure"] {
             let row = format!("socket {socket}, {parts:?}, {how}");
@@ -216,8 +229,7 @@ async fn the_bytes_of_an_ended_input_go_with_their_session() {
             }
             let mut left = Vec::new();
             own.read_to_end(&mut left).unwrap();
-            // More than a look holds is taken before the answer.
-            let stays = how == "failure" && sent <= HOLD;
+            let stays = how == "failure";
             assert_eq!(left.len(), if stays { sent } else { 0 }, "{row}");
             assert_eq!(moved.taken.load(SeqCst), !stays, "{row}");
         }

@@ -1,7 +1,7 @@
 //! The input of `relay connect` before the node said yes, in each of its two forms.
 //! The usual one is fast: the first bytes of the input go beside the handshakes. With
-//! `--hold-stdin`, the input waits for the word of the node, one round trip longer, and
-//! a failure has the code of its cause with each kind of input.
+//! `--hold-stdin`, nothing of it goes out before the word of the node, one round trip
+//! longer. Each form takes no byte of any input before that word.
 
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::process::Stdio;
@@ -82,11 +82,10 @@ enum Kind {
     File,
 }
 
-/// Once a byte of the input was read, each failure is 74 with the word of its cause. A
-/// pipe is only looked at, and a file is read, unless the input waits. Then the caller
-/// has each byte again.
+/// A failure before the word of the node has the code of its cause with each kind of
+/// input, and the caller has each byte again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_failure_has_the_code_of_its_cause_until_a_byte_is_read() {
+async fn a_failure_has_the_code_of_its_cause_with_each_input() {
     test_host::need_loopback!();
     let _alone = crate::rig::alone().await;
     for several in [true, false] {
@@ -115,11 +114,11 @@ async fn a_failure_has_the_code_of_its_cause_until_a_byte_is_read() {
                 let args = ["connect", "--pair-file", &file];
                 holds = Some(fronts.session(fronts.podnet("operator", &args)).await);
             }
-            for (kind, hold, code) in [
-                (Kind::Pipe, false, by_cause),
-                (Kind::Pipe, true, by_cause),
-                (Kind::File, false, 74),
-                (Kind::File, true, by_cause),
+            for (kind, hold) in [
+                (Kind::Pipe, false),
+                (Kind::Pipe, true),
+                (Kind::File, false),
+                (Kind::File, true),
             ] {
                 let row = format!("several {several}, {cause}, {kind:?}, hold {hold}");
                 let mut args = vec!["connect", "--pair-file", &file, "--json", "--wait", "0"];
@@ -137,14 +136,12 @@ async fn a_failure_has_the_code_of_its_cause_until_a_byte_is_read() {
                 let out = timeout(HANG, cmd.stdin(input).output()).await;
                 let out = out.unwrap_or_else(|_| panic!("{row}: no end")).unwrap();
                 let said = String::from_utf8_lossy(&out.stderr);
-                assert_eq!(out.status.code(), Some(code), "{row}: {said}");
-                let doc = last_line(&said, code, &row);
+                assert_eq!(out.status.code(), Some(by_cause), "{row}: {said}");
+                let doc = last_line(&said, by_cause, &row);
                 assert_eq!(doc["reason"], cause, "{row}: {doc}");
-                let sides: &[&str] = if code == 74 { &["stdin"] } else { &[] };
-                assert_eq!(doc["moved_sides"], serde_json::json!(sides), "{row}: {doc}");
+                assert_eq!(doc["moved_sides"], serde_json::json!([]), "{row}: {doc}");
                 if kind == Kind::File {
-                    let at = lines.stream_position().unwrap();
-                    assert_eq!(at > 0, code == 74, "{row}: the file is at {at}");
+                    assert_eq!(lines.stream_position().unwrap(), 0, "{row}");
                 }
                 drop(caller);
             }

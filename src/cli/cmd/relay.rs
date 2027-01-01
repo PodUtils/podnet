@@ -216,11 +216,11 @@ pub(crate) enum RelayCommand {
         /// the node keeps the session (relay node --keep, 600 s).
         #[arg(long, value_name = "SECONDS", conflicts_with = "plain", value_parser = clap::value_parser!(u64).range(0..=podnet::relay_reverse::LONGEST_KEEP.as_secs()))]
         resume_wait: Option<u64>,
-        /// Read nothing of stdin before the node let the session in. It costs one
-        /// round trip more. A failure then has the exit code of its cause with each
-        /// kind of input, and the caller can take another way. Without it, this
-        /// holds for a pipe and a socket, whose bytes podnet sees and leaves there,
-        /// and not for a terminal or a file.
+        /// Send nothing of stdin before the node let the session in. It costs
+        /// one round trip more. Without it, the first bytes of a pipe or a
+        /// socket go beside the handshakes. They stay in the input until the
+        /// node let the session in. So a failure before that has the exit code
+        /// of its cause with each kind of input.
         #[arg(long, conflicts_with = "listen")]
         hold_stdin: bool,
         /// Give one JSON object on each line of stderr for a program: why the
@@ -497,8 +497,8 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     }));
                     // The first read runs beside the dial: the first line of ssh goes
                     // with the opening of the session. No byte is taken from the
-                    // caller before the node answers, and with --hold-stdin none is
-                    // looked at before the node said yes.
+                    // caller before the node said yes, and with --hold-stdin none is
+                    // sent before it.
                     let (input, output) = podnet::stdio::held(reverse::stdout(), hold_stdin);
                     let mut input = Early::new(input);
                     input.beside(std::future::ready(())).await;

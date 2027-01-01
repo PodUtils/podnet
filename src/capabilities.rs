@@ -61,11 +61,8 @@ pub const CAPABILITIES: [Capability; 22] = [
     ),
     can("relay.connect.wait", "relay connect", "--wait"),
     does("relay.connect.code-74-after-a-byte", "relay connect"),
-    // The default looks at the bytes of a pipe and a socket, and leaves them there.
-    does(
-        "relay.connect.code-of-cause.pipe-and-socket",
-        "relay connect",
-    ),
+    // With each kind of input: no byte of it is taken before the node said yes.
+    does("relay.connect.code-of-cause.each-input", "relay connect"),
     can("relay.connect.events", "relay connect", "--events"),
     can("relay.node.exit-on-eof", "relay node", "--exit-on-eof"),
     can(

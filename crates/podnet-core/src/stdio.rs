@@ -1,22 +1,22 @@
-//! The standard input and output of a command that carries a session on them
-//! (`relay connect`, `derp connect`), and whether a byte of them moved.
+//! The standard input and output of a command that carries a session there, and the rule
+//! of its exit code: a cause has its own code only while no byte was taken from the
+//! input and none was written to the output. The caller can then take another way, and
+//! nothing is lost. After the first byte, each failure is [`exit::IO_ERROR`].
 //!
-//! The caller of such a command often has another way. It may take it with nothing
-//! lost only while no byte was read from its input and none written to its output. So
-//! a failure has the exit code of its cause only until then, and 74 after it
-//! ([`settle`]).
+//! [`held`] takes no byte of the input before the node lets the session in. Where the
+//! bytes can be seen in their place (`tee` for a pipe, `MSG_PEEK` for a socket), the
+//! reader gets the first [`HOLD`] of them before that, and can send them with the opening
+//! of its session, while they are still in the input of the caller. A terminal, a file
+//! and a kernel with no `tee` have no such look: the first read there waits.
 //!
-//! To keep that time long, [`held`] looks at the bytes of the input and does not take
-//! them: `tee` for a pipe, and `MSG_PEEK` for a socket. The reader gets them, and can
-//! send them with the opening of its session, while they are still in the pipe of the
-//! caller. They are taken when the far side answers with its first byte, when more
-//! than [`HOLD`] bytes came, some time after the first ones, or at the good end of the
-//! session ([`finish`]). A terminal, a file and
-//! a kernel with no `tee` have no such look: the first read there takes the bytes.
+//! The yes of the node is the first read of the session after the verdict of the node
+//! ([`Verdict`]), or the first byte of the far side. A session with no end-to-end channel
+//! has only the yes of its layer, and the node can still fail to reach its target: the
+//! bytes are taken [`UNSURE`] later ([`said_layer`]). The good end of a session takes the
+//! bytes that it had ([`finish`]). A refusal takes none.
 //!
-//! A caller that wants the code of the cause with each kind of input says so
-//! (`--hold-stdin`): then no byte is read or looked at before the node said yes
-//! ([`said_yes`]), which costs a round trip.
+//! With `--hold-stdin`, no byte is looked at either before the yes, so none is sent. It
+//! costs a round trip.
 
 use std::io;
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
@@ -34,15 +34,14 @@ use crate::told::Told;
 
 /// The most bytes that wait in the pipe of the caller while the reader has them.
 const HOLD: usize = 16 * 1024;
-/// How long the bytes wait there when the far side says nothing.
-const HOLD_FOR: Duration = Duration::from_secs(30);
 /// How often the input is looked at while bytes wait there: a pipe does not say
 /// that it got more.
 const LOOK: (Duration, Duration) = (Duration::from_millis(5), Duration::from_millis(20));
 /// The most time in which [`finish`] waits for the bytes to be taken.
 const FINISH: Duration = Duration::from_secs(1);
-/// How long an input with no look waits for the answer of a target that can be refused.
-const UNSURE: Duration = Duration::from_secs(5);
+/// How long the bytes stay in the input after the yes of the layer alone: the word of a
+/// node that could not reach its target comes in this time.
+const UNSURE: Duration = Duration::from_secs(1);
 /// The bytes of one read, and the reads that wait for the session.
 const CHUNK: usize = 64 * 1024;
 const CHUNKS: usize = 4;
@@ -121,12 +120,19 @@ pub fn finish() {
 }
 
 /// Opens when the bytes of the input are to be taken.
+#[derive(Default)]
 struct Gate {
     open: AtomicBool,
     /// Bytes that the session has are still in the input.
     waits: AtomicBool,
     /// The session ended: no byte is taken that it did not have.
     over: AtomicBool,
+    /// The node, or the layer of the session there, said yes.
+    said: AtomicBool,
+    /// The word was the one of the layer alone.
+    layer: AtomicBool,
+    /// The reader of the input, which waits for the word.
+    reader: Mutex<Option<Waker>>,
     /// An eventfd that wakes the reader.
     wake: Option<OwnedFd>,
 }
@@ -138,10 +144,8 @@ impl Gate {
         // SAFETY: a good descriptor of this call that nobody else has.
         let wake = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
         Arc::new(Gate {
-            open: AtomicBool::new(false),
-            waits: AtomicBool::new(false),
-            over: AtomicBool::new(false),
             wake,
+            ..Gate::default()
         })
     }
 
@@ -170,56 +174,24 @@ impl Gate {
         }
     }
 
-    /// Wait until it opens, up to `end`.
-    fn wait(&self, end: Option<Instant>) {
-        let Some(wake) = &self.wake else { return };
+    /// Wait until it opens.
+    fn wait(&self) {
         while !self.is_open() {
-            let left = end.map(|end| end.saturating_duration_since(Instant::now()));
-            if left.is_some_and(|left| left.is_zero()) {
-                return;
-            }
+            let Some(wake) = &self.wake else {
+                std::thread::sleep(LOOK.0);
+                continue;
+            };
             let mut wake = libc::pollfd {
                 fd: wake.as_raw_fd(),
                 events: libc::POLLIN,
                 revents: 0,
             };
-            let limit = left.map_or(-1, |left| left.as_millis() as i32 + 1);
             // SAFETY: one valid entry.
-            unsafe { libc::poll(&mut wake, 1, limit) };
+            unsafe { libc::poll(&mut wake, 1, -1) };
         }
     }
-}
 
-/// The standard input: each byte is taken when it is read.
-pub fn stdin() -> Input {
-    Input::new(libc::STDIN_FILENO, None, &MOVED)
-}
-
-/// The standard input and `output` of one session, which takes no byte of the input
-/// before the far side answers. With `hold`, the input gives no byte before
-/// [`said_yes`].
-pub fn held<W>(output: W, hold: bool) -> (Input, Output<W>) {
-    let (mut input, output) = held_on(libc::STDIN_FILENO, output, &MOVED);
-    if let Some(gate) = &output.gate {
-        let _ = HELD.set(gate.clone());
-    }
-    input.waits = hold.then(|| YES.get_or_init(Arc::default).clone());
-    (input, output)
-}
-
-/// The word of the node that lets the session in.
-#[derive(Default)]
-struct Yes {
-    said: AtomicBool,
-    /// The node can still refuse: its word was for the layer, and not for its target.
-    layer: AtomicBool,
-    reader: Mutex<Option<Waker>>,
-}
-
-/// The one that the input of the command waits for, with `hold`.
-static YES: OnceLock<Arc<Yes>> = OnceLock::new();
-
-impl Yes {
+    /// The word of the node came.
     fn say(&self) {
         self.said.store(true, SeqCst);
         let reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
@@ -228,7 +200,8 @@ impl Yes {
         }
     }
 
-    fn poll(&self, cx: &mut Context<'_>) -> Poll<()> {
+    /// Wait for the word of the node.
+    fn poll_said(&self, cx: &mut Context<'_>) -> Poll<()> {
         // The waker first: a word that comes between the two is seen.
         let mut reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
         *reader = Some(cx.waker().clone());
@@ -239,27 +212,38 @@ impl Yes {
     }
 }
 
-/// The node let the session of this command in: its input can be read.
-pub fn said_yes() {
-    if let Some(yes) = YES.get() {
-        yes.say();
+/// The standard input: each byte is taken when it is read.
+pub fn stdin() -> Input {
+    Input::new(libc::STDIN_FILENO, None, &MOVED)
+}
+
+/// The standard input and `output` of one session, which takes no byte of the input
+/// before the node lets it in. With `hold`, the input gives no byte before that.
+pub fn held<W>(output: W, hold: bool) -> (Input, Output<W>) {
+    let (mut input, output) = held_on(libc::STDIN_FILENO, output, &MOVED);
+    if let Some(gate) = &output.gate {
+        let _ = HELD.set(gate.clone());
     }
+    input.holds = hold;
+    (input, output)
 }
 
 /// The node took the session of this command, and says later whether it reached its
-/// target. An input whose bytes can be seen can be looked at. Another one is read after
-/// the first byte of the far side, or after [`UNSURE`].
+/// target.
 pub fn said_layer() {
-    if let Some(yes) = YES.get() {
-        yes.layer.store(true, SeqCst);
-        yes.say();
-    }
+    let Some(gate) = HELD.get() else { return };
+    gate.layer.store(true, SeqCst);
+    gate.say();
+    tokio::spawn(async {
+        tokio::time::sleep(UNSURE).await;
+        gate.open();
+    });
 }
 
 /// The records of an end-to-end channel on their way to the layer under it. The node
 /// answers the channel, this end proves its key, and the next record of the node is its
-/// yes ([`said_yes`]). A refusal is that record too: it ends the channel, which then
-/// reads no more of its input.
+/// verdict. A refusal ends the channel, which then reads no more of its input. So the
+/// next read of the input is the yes.
 pub struct Verdict<A> {
     records: A,
     answered: bool,
@@ -299,7 +283,9 @@ impl<A: AsyncWrite + Unpin> AsyncWrite for Verdict<A> {
         if let Poll::Ready(Ok(1..)) = written {
             self.answered = true;
             if self.proved {
-                said_yes();
+                if let Some(gate) = HELD.get() {
+                    gate.say();
+                }
             }
         }
         written
@@ -337,8 +323,10 @@ pub fn output<W>(inner: W) -> Output<W> {
 /// The input of a session. A thread of its own reads it from the first read on, so a
 /// read that waits does not hold the end of the process.
 pub struct Input {
-    /// What the first read waits for.
-    waits: Option<Arc<Yes>>,
+    /// No byte is given before the word of the node.
+    holds: bool,
+    /// The gate that the first read after the word opens.
+    gate: Option<Arc<Gate>>,
     start: Option<Reader>,
     chunks: mpsc::Receiver<io::Result<Vec<u8>>>,
     chunk: Vec<u8>,
@@ -348,8 +336,6 @@ pub struct Input {
 struct Reader {
     fd: RawFd,
     gate: Option<Arc<Gate>>,
-    /// The node did not say yet whether it reached its target.
-    unsure: bool,
     moved: &'static Moved,
     to: mpsc::Sender<io::Result<Vec<u8>>>,
 }
@@ -358,11 +344,11 @@ impl Input {
     fn new(fd: RawFd, gate: Option<Arc<Gate>>, moved: &'static Moved) -> Input {
         let (to, chunks) = mpsc::channel(CHUNKS);
         Input {
-            waits: None,
+            holds: false,
+            gate: gate.clone(),
             start: Some(Reader {
                 fd,
                 gate,
-                unsure: false,
                 moved,
                 to,
             }),
@@ -379,12 +365,15 @@ impl AsyncRead for Input {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        if let Some(yes) = &self.waits {
-            ready!(yes.poll(cx));
-            let unsure = yes.layer.load(SeqCst);
-            self.waits = None;
-            if let Some(reader) = &mut self.start {
-                reader.unsure = unsure;
+        if let Some(gate) = self.gate.clone() {
+            if self.holds {
+                ready!(gate.poll_said(cx));
+            }
+            if gate.said.load(SeqCst) {
+                if !gate.layer.load(SeqCst) {
+                    gate.open();
+                }
+                self.gate = None;
             }
         }
         if let Some(reader) = self.start.take() {
@@ -494,8 +483,8 @@ enum Next {
     /// Take the `usize` bytes that the session has, and go on.
     Take(usize),
     /// The input ended, or the session is gone. The session has the `usize` bytes: take
-    /// them when the gate opens, or at this time.
-    Ended(usize, Option<Instant>),
+    /// them when the gate opens.
+    Ended(usize),
 }
 
 impl Reader {
@@ -503,12 +492,12 @@ impl Reader {
         if let Some(gate) = self.gate.clone() {
             match self.look(&gate) {
                 Next::Take(seen) => self.drain(&gate, seen),
-                Next::Ended(seen, until) => {
+                Next::Ended(seen) => {
                     let Reader { fd, moved, to, .. } = self;
                     // The session gets the end of its input now.
                     drop(to);
                     if seen > 0 {
-                        gate.wait(until);
+                        gate.wait();
                         drain(fd, moved, seen);
                         gate.waits.store(false, SeqCst);
                     }
@@ -528,27 +517,18 @@ impl Reader {
         gate.waits.store(false, SeqCst);
     }
 
-    /// Wait until the far side answers, for [`UNSURE`] at most, when the node can still
-    /// refuse the session.
-    fn sure(&self, gate: &Gate) {
-        if self.unsure {
-            gate.wait(Some(Instant::now() + UNSURE));
-        }
-    }
-
     /// Give the bytes and leave them in the input, until the gate opens.
     fn look(&self, gate: &Gate) -> Next {
-        let Some((look, most)) = Look::of(self.fd) else {
-            self.sure(gate);
-            return Next::Take(0);
-        };
-        let Some(wake) = gate.wake.as_ref().filter(|_| most > 0) else {
+        let (Some((look, most)), Some(wake)) = (Look::of(self.fd), &gate.wake) else {
+            gate.wait();
             return Next::Take(0);
         };
         let (mut seen, mut first) = (0, None::<Instant>);
         loop {
-            let held_long = first.is_some_and(|at| at.elapsed() >= HOLD_FOR);
-            if gate.is_open() || seen >= most || held_long {
+            if seen >= most {
+                gate.wait();
+            }
+            if gate.is_open() {
                 return Next::Take(seen);
             }
             let limit = match first {
@@ -585,13 +565,11 @@ impl Reader {
                 gate.waits.store(true, SeqCst);
                 if self.to.blocking_send(Ok(bytes[seen..].to_vec())).is_err() {
                     gate.waits.store(seen > 0, SeqCst);
-                    return Next::Ended(seen, None);
+                    return Next::Ended(seen);
                 }
                 seen = bytes.len();
-            } else if self.to.is_closed() {
-                return Next::Ended(seen, None);
-            } else if ended {
-                return Next::Ended(seen, first.map(|at| at + HOLD_FOR));
+            } else if ended || self.to.is_closed() {
+                return Next::Ended(seen);
             }
         }
     }
