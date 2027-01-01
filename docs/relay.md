@@ -206,7 +206,8 @@ podnet relay status NAME --token-file token       # for the holder of the connec
 * The relay answers from its own table. For a node whose host is gone, it says `stands` until its
   pings find the loss. A DERP server is asked for the greeting of the node, so a node there answers itself.
 * The relay counts a session while an operator has its socket. A session that waits
-  for a lost operator is not in the count of the relay.
+  for a lost operator is not in the count of the relay. So a node whose places are all held by such sessions "stands", and a
+  new `relay connect` can get `node_full` (75) until the first of them gives its place, after 15 s.
 * After `podnet relay stop` on the host of the node, the state there is `over`, with no request.
 * `--no-relay` and `--no-derp` leave one way out of the question.
 
