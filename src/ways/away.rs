@@ -24,7 +24,7 @@ struct Note {
 pub(super) struct Away {
     cache: Cache,
     file: String,
-    /// The ways that the last operators saw away.
+    /// The ways that an operator saw away.
     known: Vec<String>,
 }
 
@@ -49,8 +49,10 @@ impl Away {
     }
 
     /// The way `won` carries the session. `order` has the ways in their order:
-    /// each one before `won` had its time and did not answer. A failure to write
-    /// is no failure of the session.
+    /// each one before `won` had its time and did not answer. A known way that lost
+    /// again had no head start: its note keeps its time, so that the way gets the
+    /// whole chance again when the note is over. A failure to write is no failure of
+    /// the session.
     pub(super) fn learn(&self, order: &[String], won: &str) {
         self.learn_at(order, won, now_ms());
     }
@@ -62,6 +64,9 @@ impl Away {
             if !self.known.is_empty() {
                 pod_relay::cache::remove_named_from(self.cache.dirs(), &self.file);
             }
+            return;
+        }
+        if away.iter().all(|id| self.known.contains(id)) {
             return;
         }
         let note = Note {
@@ -97,6 +102,8 @@ mod tests {
         learn("derp", 5);
         assert_eq!(known(6), ["relay"]);
         assert!(Away::at(cache.clone(), "other", 6).known().is_empty());
+        // It lost again with no head start: the note is not younger for it.
+        learn("derp", COUNTS_MS - 1);
         // The end of its time, and a clock that went back.
         assert!(known(5 + COUNTS_MS).is_empty());
         assert!(known(4).is_empty());

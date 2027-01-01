@@ -45,10 +45,9 @@ async fn the_next_operator_does_not_wait_for_a_silent_way() {
         "{first:?} {second:?}"
     );
     host.rig.cut(Way::First).set(State::Up);
-    // DERP can win one race against a relay that is just back.
-    for _ in 0..5 {
-        login().await;
-    }
+    // On the loopback, DERP can win each race.
+    host.rig.cut(Way::Derp).set(State::Silent);
+    login().await;
     assert_eq!(files(), 0);
 }
 
