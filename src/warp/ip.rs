@@ -27,8 +27,11 @@ pub const TUNNEL_MTU: usize = pod_warp::MTU;
 pub const TCP_BURST_VARIABLE: &str = "PODNET_WARP_TCP_BURST";
 
 /// The variable with the per-flow TCP send/receive buffer of the WARP stack
-/// in bytes (64 KiB to 16 MiB; default: `pod_warp::net::TCP_BUFFER`, 512 KiB).
+/// in bytes (64 KiB to 16 MiB; default: [`TCP_BUFFER`]).
 pub const TCP_BUFFER_VARIABLE: &str = "PODNET_WARP_TCP_BUFFER";
+/// The buffer when the variable is not there. Over a relay, one download needs more than
+/// 512 KiB; more than 1 MiB gives no more speed. Only the pages with data take memory.
+pub const TCP_BUFFER: usize = 1024 * 1024;
 const MIN_TCP_BUFFER: usize = 64 * 1024;
 const MAX_TCP_BUFFER: usize = 16 * 1024 * 1024;
 
@@ -122,7 +125,7 @@ pub fn parse_tcp_buffer(raw: &str) -> Result<usize> {
 fn tcp_buffer() -> Result<usize> {
     match std::env::var(TCP_BUFFER_VARIABLE) {
         Ok(v) if !v.trim().is_empty() => parse_tcp_buffer(&v),
-        _ => Ok(pod_warp::net::TCP_BUFFER),
+        _ => Ok(TCP_BUFFER),
     }
 }
 
