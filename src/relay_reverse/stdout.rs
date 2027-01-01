@@ -72,10 +72,16 @@ fn close_stdout() -> io::Result<()> {
 /// output (libssh does): the input holds that socket open, so the shutdown of
 /// its write side ends the bytes, and the input goes on.
 fn end_output(fd: std::os::fd::RawFd) -> io::Result<()> {
-    use std::os::fd::AsRawFd as _;
     // SAFETY: a call on a descriptor. A pipe, a file or a terminal gives
     // ENOTSOCK, and nothing changes.
     let _ = unsafe { libc::shutdown(fd, libc::SHUT_WR) };
+    give_back(fd)
+}
+
+/// Put `/dev/null` in the place of `fd`. The file or the socket of `fd` itself stays
+/// as it is for the other processes that have it.
+fn give_back(fd: std::os::fd::RawFd) -> io::Result<()> {
+    use std::os::fd::AsRawFd as _;
     let done = match std::fs::OpenOptions::new().write(true).open("/dev/null") {
         // SAFETY: both descriptors are open; dup2 replaces `fd` in one step.
         Ok(null) => unsafe { libc::dup2(null.as_raw_fd(), fd) },
@@ -96,9 +102,10 @@ pub async fn let_go_of_ssh() {
     while !gone(libc::STDIN_FILENO) && !gone(libc::STDOUT_FILENO) {
         tokio::time::sleep(LOOK).await;
     }
-    // With -v, the lines after the end are wanted.
+    // With -v, the lines after the end are wanted. No `shutdown` here: the standard
+    // error of a service is one socket of the journal, and its other programs write on.
     if !tracing::enabled!(tracing::Level::DEBUG) {
-        let _ = end_output(libc::STDERR_FILENO);
+        let _ = give_back(libc::STDERR_FILENO);
     }
     std::future::pending().await
 }

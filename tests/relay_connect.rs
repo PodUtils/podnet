@@ -227,8 +227,12 @@ async fn an_operator_that_a_signal_ends_leaves_no_session_at_the_node() {
 
 /// A session that echoed a word.
 async fn session(host: &Host) -> Child {
-    let mut child = host
-        .podnet(&["relay", "connect", NAME])
+    session_of(&mut host.podnet(&["relay", "connect", NAME])).await
+}
+
+/// [`session`] of `command`.
+async fn session_of(command: &mut Command) -> Child {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -286,6 +290,71 @@ async fn a_target_that_the_node_cannot_reach_exits_69_with_the_reason() {
             let row = format!("layered {layered}, as ssh {as_ssh}, {}: {said}", out.status);
             assert_eq!(out.status.code(), Some(69), "{row}");
             assert!(said.contains(&closed), "{row}");
+        }
+    }
+}
+
+/// `ssh` left. The program that reads what `ssh` says gets its end at once, while the
+/// operator still waits to say its last words: over a pipe and over a socket. Another
+/// program that has the same socket, as each one of a service has the one of the
+/// journal, still writes to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_of_ssh_gives_the_standard_error_back() {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    test_host::need_loopback!();
+    let (url, state) = fake::fake_relay(None).await;
+    let host = Host::new(&url, true);
+    let _node = host.node(&echo().await);
+    while state.lock().unwrap().node.is_none() {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    for (row, socket, shared) in [
+        ("a pipe", false, false),
+        ("a socket", true, false),
+        ("a socket of a service", true, true),
+    ] {
+        let (mut reader, writer): (std::fs::File, OwnedFd) = match socket {
+            true => {
+                let (reader, writer) = UnixStream::pair().unwrap();
+                (OwnedFd::from(reader).into(), writer.into())
+            }
+            false => {
+                let (reader, writer) = std::io::pipe().unwrap();
+                (OwnedFd::from(reader).into(), writer.into())
+            }
+        };
+        let other = shared.then(|| std::fs::File::from(writer.try_clone().unwrap()));
+        let mut command = host.podnet(&["relay", "connect", NAME]);
+        let mut child = session_of(command.stderr(writer)).await;
+        drop(command);
+        {
+            // The way of the operator is full: its last words take seconds.
+            let mut state = state.lock().unwrap();
+            state.stuck = state.operators.keys().cloned().collect();
+        }
+        drop((child.stdin.take(), child.stdout.take()));
+        // SAFETY: a signal to the child of this test.
+        unsafe { libc::kill(child.id().unwrap() as i32, libc::SIGHUP) };
+        if let Some(mut other) = other {
+            tokio::time::timeout(LIMIT, child.wait())
+                .await
+                .unwrap()
+                .unwrap();
+            other.write_all(b"still here").expect(row);
+        }
+        let read = tokio::task::spawn_blocking(move || {
+            let mut said = String::new();
+            reader.read_to_string(&mut said).map(|_| said)
+        });
+        let said = tokio::time::timeout(LIMIT, read).await;
+        let said = said.expect(row).unwrap().expect(row);
+        assert_eq!(said.ends_with("still here"), shared, "{row}: {said}");
+        if !shared {
+            let lives = child.try_wait().unwrap().is_none();
+            assert!(lives, "{row}: the end came with the end of the process");
+            child.kill().await.unwrap();
         }
     }
 }
