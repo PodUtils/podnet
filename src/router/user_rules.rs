@@ -28,7 +28,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context as _, Result};
@@ -37,7 +37,7 @@ use podnet_core::saver::Saver;
 use podnet_netns::rules::{Net, RuleMatch};
 use podnet_vnet::dialer::PodRule;
 pub use podnet_vnet::routes::SETTLE;
-use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, Pending, Stamp, LOOK};
+use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, OnChange, Pending, Stamp, LOOK};
 use sha2::{Digest as _, Sha256};
 
 use crate::network::{Rules, Way};
@@ -194,6 +194,7 @@ struct UserFile {
     state: Mutex<State>,
     /// What the state had after the last look.
     now: Mutex<InForce>,
+    changed: OnceLock<OnChange>,
 }
 
 impl UserRules {
@@ -260,6 +261,7 @@ impl UserRules {
             on_disk,
             saver,
             quiet: keep.is_dry(),
+            changed: OnceLock::new(),
             settle: SETTLE,
             now: Mutex::new(none.clone()),
             state: Mutex::new(State {
@@ -290,6 +292,16 @@ impl UserRules {
 
     pub fn path(&self) -> &Path {
         &self.file.path
+    }
+
+    /// Run `tell` at each change. Only the first call counts.
+    pub fn on_change(&self, tell: OnChange) {
+        let _ = self.file.changed.set(tell);
+    }
+
+    /// The rules in force, with no look at the file.
+    pub fn standing(&self) -> Arc<Rules> {
+        self.file.now().rules.clone()
     }
 
     /// The rules for a new flow.
@@ -347,7 +359,12 @@ impl UserFile {
     /// that did not stand still for `settle` waits for a later look.
     fn look(&self, state: &mut State, wait: bool) {
         self.judge(state, wait);
-        *self.now() = state.now.clone();
+        let before = std::mem::replace(&mut *self.now(), state.now.clone());
+        if !Arc::ptr_eq(&before.rules, &state.now.rules) {
+            if let Some(tell) = self.changed.get() {
+                tell();
+            }
+        }
     }
 
     fn judge(&self, state: &mut State, wait: bool) {
@@ -512,8 +529,12 @@ impl UserFile {
             Ok((whole, lines, left_out))
         });
         match read {
-            Ok((whole, lines, out)) => {
+            Ok((whole, mut lines, out)) => {
                 on_disk.has = Some(whole);
+                // The copy has no comments: its lines are not those of the file.
+                for line in &mut lines {
+                    line.rule = copy_of(line).rule.at(None, &line.action);
+                }
                 self.take(state, lines, Source::LastGood);
                 state.now.fault = left_out(&out).map(Fault::of);
                 state.left_out = out;

@@ -16,10 +16,12 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::guard::Flow;
 use super::wire::{seqpacket_pair, Opened, PacketFd, PACKET_MAX};
 use crate::network::{
     BoxFuture, Class, Connected, Datagrams, Dial, Failure, RecvMeta, Stage, Target, Transmit, Way,
 };
+use crate::router::rules_layers::Layers;
 use crate::router::{parse, Router};
 
 pub const GUEST: &str = "10.66.0.4";
@@ -280,6 +282,18 @@ impl pod_core::Resolve for Names {
                 more: false,
             })
         })
+    }
+}
+
+/// A TCP flow over `way`, with no rule.
+pub fn plain(way: Way) -> Flow {
+    Flow {
+        layers: Arc::new(Layers::via("a", way.clone())),
+        way,
+        opened: false,
+        named: false,
+        datagram: false,
+        mark: Default::default(),
     }
 }
 

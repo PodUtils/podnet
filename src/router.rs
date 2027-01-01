@@ -76,6 +76,7 @@ mod keys;
 pub mod life;
 pub mod live;
 pub mod metrics;
+pub mod opens;
 pub mod optional;
 mod probe;
 pub mod resolving;
@@ -526,6 +527,7 @@ impl RouterDoor {
             allow_shadowed: door.allow_shadowed_rules,
             tailscale: None,
             via: &door.via,
+            opens: None,
         };
         let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
         let ledger = Arc::new(carry::Ledger::default());

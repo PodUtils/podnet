@@ -23,6 +23,7 @@ use crate::router::{parse, Router};
 const TUNNEL: &[(&str, [u8; 4])] = &[
     ("quic.test", [93, 184, 216, 9]),
     ("inside-loop.test", [127, 0, 0, 1]),
+    ("open.test", [100, 64, 0, 9]),
 ];
 
 /// The rules of the guest: a name for `direct`, for a way with no UDP, for
@@ -334,4 +335,57 @@ async fn a_new_peer_gets_a_dns_answer_on_the_port_of_the_old_one() {
         assert_eq!(dns::parse_answers(&buf[28..n]).unwrap().len(), 1);
     }
     served.abort();
+}
+
+/// T-1022: `road` is not up, and its fallback resolves names in its tunnel. A
+/// name that the tunnel gives an address of the open net of `road` gets nothing
+/// over the fallback, as the address itself. Another name goes over it.
+#[tokio::test]
+async fn a_name_does_not_reach_an_open_net_over_a_far_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let rules = dir.path().join("g.rules");
+    let lines = "domain:quic.test=road\ndomain:open.test=road\ncidr:100.64.0.0/10=road\n";
+    std::fs::write(&rules, lines).unwrap();
+    let text = format!(
+        "networks:\n  road: direct\n  f: warp\noptional:\n  road: f\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: f\n    dns: fake\n    rule_opens: rules\n    rules: {}\n",
+        rules.display()
+    );
+    let w = Arc::new(Warp {
+        tcp: Fake::new("W"),
+        udp: Loop::new(true),
+        asked: Mutex::new(Vec::new()),
+    });
+    let road = Fake::new("ROAD");
+    let ways = HashMap::from([
+        ("road".to_string(), road.way()),
+        ("f".to_string(), Way::destination(w.clone())),
+    ]);
+    let router = Router::build(&parse(&text).unwrap(), ways).unwrap();
+    router.guests[0].set_resolver(names());
+    let (near, far) = seqpacket_pair().unwrap();
+    let policy = router.live.guests.policy(0);
+    let guest = router.guests[0].clone();
+    let served = tokio::spawn(guest.serve_with(Opened::Packets(near), policy));
+    let inner = Fake::new("P");
+    let opens = AtomicUsize::new(0);
+    let rig = Wire {
+        router,
+        w,
+        a: road,
+        p: Arc::new(NoUdp { inner, opens }),
+        wire: PacketFd::new(far).unwrap(),
+        served,
+        _dir: dir,
+    };
+    let open = rig.fake("open.test");
+    let quic = rig.fake("quic.test");
+    for (port, to) in [(45000, [100, 64, 0, 9]), (45001, open), (45002, quic)] {
+        let sent = rig.wire.send(&udp(ME, port, to, 443, b"q")).await;
+        sent.unwrap();
+        rig.got(500).await;
+    }
+    let sent = [(SocketAddr::from(([93, 184, 216, 9], 443)), b"q".to_vec())];
+    assert_eq!(rig.w.udp.sent(), sent);
+    assert!(rig.a.udp.sent().is_empty());
+    assert_eq!(*rig.w.asked.lock().unwrap(), ["open.test", "quic.test"]);
 }

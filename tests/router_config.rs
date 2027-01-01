@@ -96,6 +96,11 @@ fn route_check_exits_78_for_a_wrong_key() {
             file("direct", "a", "dial_timeout:\n  b: 8s\n"),
             "dial_timeout.b: not a network of the file",
         ),
+        (
+            "networks:\n  a: direct\nguests:\n  - wire: unix:SOCK\n    net: 10.66.0.0/24\n    via: a\n    rule_opens: yes\n"
+                .to_string(),
+            "guests[0].rule_opens: ",
+        ),
     ];
     each_file_exits_78(&rows);
     let home = test_host::private_dir().unwrap();
@@ -370,6 +375,106 @@ fn route_check_shows_the_layers() {
             want < 64 && !more.contains(&"--door"),
             "{more:?}"
         );
+    }
+}
+
+/// T-1022: `--check` and a start name each rule that opens a private net, and
+/// each rule that a block hides. `--check --to` gives the way of an open net, and
+/// the block of another one.
+#[test]
+fn route_names_what_a_rule_opens() {
+    let dir = test_host::private_dir().unwrap();
+    let at = |name: &str| dir.path().join(name).display().to_string();
+    std::fs::write(
+        at("rules"),
+        "cidr:100.64.0.0/10=road\ncidr:127.0.0.0/8=out\n",
+    )
+    .unwrap();
+    let config = at("r.yml");
+    let run = |opens: &str, more: &[&str]| {
+        let text = format!(
+            "networks:\n  out: direct\n  road: direct\nguests:\n  - wire: unix:{}\n    name: vm\n    net: 10.66.0.0/24\n    via: out\n    rules: {}\n    rule_opens: {opens}\n",
+            at("g.sock"),
+            at("rules")
+        );
+        std::fs::write(&config, text).unwrap();
+        let mut args = vec!["route", "--config", &config];
+        args.extend(more);
+        let out = podnet(&args, dir.path());
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let lost = "rules line 2: cidr:127.0.0.0/8=out has no effect for a guest: the block fixed:loopback always refuses it";
+    let shut = "rules line 1: cidr:100.64.0.0/10=road has no effect for a guest: the default block fixed:cgnat refuses it; rule_opens: rules opens it";
+    let open = "rules line 1 opens 100.64.0.0/10 over road";
+    for (opens, first) in [("none", shut), ("rules", open)] {
+        for (more, who) in [
+            (&["--check"][..], "guest 0"),
+            (&["--run-for", "1"], "guest vm"),
+        ] {
+            let (code, text) = run(opens, more);
+            assert_eq!(code, 0, "{opens} {more:?}: {text}");
+            for line in [first, lost] {
+                let line = format!("podnet: route  {who}: {line}\n");
+                assert_eq!(text.matches(&line).count(), 1, "{line:?}: {text}");
+            }
+        }
+    }
+    // The document of --check --json has a row for each of the two rules.
+    let (code, text) = run("rules", &["--check", "--json"]);
+    assert_eq!(code, 0, "{text}");
+    let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let guest = &document["guests"][0];
+    assert_eq!(guest["name"], "vm");
+    assert_eq!(guest["policy"]["rule_opens"], "rules");
+    let layer = &guest["layers"][0];
+    assert_eq!(layer["layer"], "rules");
+    let rows = serde_json::json!([
+        {
+            "line": 1, "rule": "cidr:100.64.0.0/10=road", "way": "road", "effect": "opens",
+            "net": "100.64.0.0/10", "port": null, "block": null, "reason": null,
+        },
+        {
+            "line": 2, "rule": "cidr:127.0.0.0/8=out", "way": "out", "effect": "no_effect",
+            "net": null, "port": null, "block": "fixed:loopback",
+            "reason": "the block fixed:loopback always refuses it",
+        },
+    ]);
+    assert_eq!(layer["effects"], rows);
+    assert_eq!(layer["effects_left_out"], 0);
+    let (code, text) = run("rules", &["--check", "--json", "--to", "100.64.0.9:443"]);
+    assert_eq!(code, 64, "{text}");
+    for (opens, to, want, row) in [
+        (
+            "rules",
+            "100.64.0.9:443",
+            0,
+            "\tcidr:100.64.0.0/10\troad\t-\t-\trules\n",
+        ),
+        (
+            "none",
+            "100.64.0.9:443",
+            1,
+            "\tfixed:cgnat\treject\t-\t-\tpolicy\n",
+        ),
+        (
+            "rules",
+            "10.1.2.3:443",
+            1,
+            "\tfixed:private\treject\t-\t-\tpolicy\n",
+        ),
+        (
+            "rules",
+            "100.100.100.200:80",
+            1,
+            "\tfixed:metadata\treject\t-\t-\tpolicy\n",
+        ),
+    ] {
+        let (code, text) = run(opens, &["--check", "--to", to, "--guest", "0"]);
+        assert_eq!(code, want, "{opens} {to}: {text}");
+        assert!(text.contains(row), "{opens} {to}: {text}");
     }
 }
 

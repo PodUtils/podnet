@@ -54,7 +54,7 @@ pub use health::{failed, probe, probe_egress, ProbeResult, Step, Thresholds, Tra
 pub use meter::OpenGuard;
 pub use policy::Policy;
 pub use race::Race;
-pub use rules::{matcher, Choice, Matcher, Rule, Rules};
+pub use rules::{matcher, Choice, Matcher, Place, Rule, Rules, Scope};
 pub use split::{Split, SplitDatagrams};
 pub use swap::Swap;
 

@@ -6,6 +6,9 @@
 //! 3. `tailscale`: the rules for a stock Tailscale in the guest;
 //! 4. `via`: the way of each other target.
 //!
+//! A rule can also open its net of the default blocks of a guest
+//! ([`super::opens`]).
+//!
 //! The lint of shadowed rules reads one file. A rule of a user that is before
 //! a rule of a later layer is intended.
 //!
@@ -23,15 +26,19 @@
 //! and only a real address goes over NETWORK.
 
 use std::collections::HashMap;
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use podnet_vnet::dialer::PodRule;
-use podnet_vnet::routes::RulesFile;
+use podnet_vnet::routes::{OnChange, RulesFile};
 use serde_json::{json, Value};
 use tokio::time::Instant;
 
+use super::opens::effects::Effects;
+use super::opens::flows::{Held, Went};
+use super::opens::Opens;
 use super::user_rules::{InForce, Keep, UserRules};
 use super::Router;
 use crate::network::{
@@ -54,6 +61,8 @@ pub struct Keys<'a> {
     pub allow_shadowed: bool,
     pub tailscale: Option<&'a str>,
     pub via: &'a str,
+    /// For a guest: what its rules open of the default blocks.
+    pub opens: Option<Arc<Opens>>,
 }
 
 /// The rules of `tailscale: NETWORK`.
@@ -93,6 +102,33 @@ pub struct Layers {
     tailscale: Option<Tailscale>,
     via: String,
     default: Way,
+    /// `None`: a door, which has no blocks.
+    opens: Option<Arc<Opens>>,
+}
+
+/// The rules in force of the two files at one time.
+#[derive(Clone, Default)]
+pub struct Standing {
+    pub user: Option<Arc<Rules>>,
+    pub rules: Option<Arc<Rules>>,
+}
+
+impl Standing {
+    /// True when both have the same rules.
+    pub fn same(&self, other: &Standing) -> bool {
+        let same = |a: &Option<Arc<Rules>>, b: &Option<Arc<Rules>>| match (a, b) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        same(&self.user, &other.user) && same(&self.rules, &other.rules)
+    }
+
+    /// True when a rule of the user decided for a target that a `reject` of the
+    /// operator matches: it opens nothing.
+    fn barred(&self, pick: &Pick, target: &Target, datagram: bool) -> bool {
+        let rules = self.rules.as_ref();
+        pick.layer == USER_RULES && rules.is_some_and(|rules| rules.rejects(target, datagram))
+    }
 }
 
 /// The layer that decided, its rule, and the way (`None`: refused).
@@ -145,6 +181,7 @@ impl Layers {
             tailscale,
             via: keys.via.to_string(),
             default,
+            opens: keys.opens.clone(),
         })
     }
 
@@ -156,7 +193,118 @@ impl Layers {
             tailscale: None,
             via: via.to_string(),
             default,
+            opens: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn opens(&self) -> Option<&Opens> {
+        self.opens.as_deref()
+    }
+
+    /// Say what the rules open now, and at each change of a file.
+    pub(super) fn watch(self: &Arc<Self>) {
+        let Some(opens) = &self.opens else { return };
+        let tell = || -> OnChange {
+            let layers = Arc::downgrade(self);
+            Box::new(move || {
+                if let Some(layers) = layers.upgrade() {
+                    if let Some(opens) = &layers.opens {
+                        opens.tell(&layers);
+                    }
+                }
+            })
+        };
+        if let Some(user) = &self.user {
+            user.on_change(tell());
+        }
+        if let Some(rules) = &self.rules {
+            rules.on_change(tell());
+        }
+        opens.tell(self);
+    }
+
+    /// The rules in force, with no look at the files.
+    pub(super) fn standing(&self) -> Standing {
+        Standing {
+            user: self.user.as_ref().map(UserRules::standing),
+            rules: self.rules.as_ref().map(|file| file.standing()),
+        }
+    }
+
+    /// The rules for a new flow.
+    fn current(&self) -> Standing {
+        Standing {
+            user: self.user.as_ref().map(UserRules::rules),
+            rules: self.rules.as_ref().map(|file| file.rules()),
+        }
+    }
+
+    /// The way of the rule that opens `ip`:`port` for a flow, when the rule
+    /// that decides for this address is an opening one ([`super::opens`]).
+    pub fn opening(&self, ip: Ipv4Addr, port: u16, datagram: bool) -> Option<Way> {
+        let can = self.opens.as_ref().is_some_and(|opens| opens.can_open(ip));
+        can.then(|| self.opening_in(&self.current(), ip, port, datagram))?
+    }
+
+    fn opening_in(&self, now: &Standing, ip: Ipv4Addr, port: u16, datagram: bool) -> Option<Way> {
+        let opens = self.opens.as_ref()?;
+        let target = Target::Addr((ip, port).into());
+        let pick = self.pick_in(now, &target, datagram);
+        let opening = opens.can_open(ip)
+            && opens.opens(pick.layer, pick.rule.as_deref()?)
+            && !now.barred(&pick, &target, datagram);
+        pick.way.filter(|_| opening)
+    }
+
+    /// The way for a flow to `target`, and whether a rule of a layer that opens
+    /// has the name: then its address can be one that a rule opens.
+    pub(super) fn choose(&self, target: &Target, datagram: bool) -> Result<(Way, bool), Failure> {
+        let now = self.current();
+        let pick = self.pick_in(&now, target, datagram);
+        let named = self.names(&now, &pick, target, datagram);
+        Ok((self.way_of(pick, target)?, named))
+    }
+
+    fn names(&self, now: &Standing, pick: &Pick, target: &Target, datagram: bool) -> bool {
+        let opens = self.opens.as_ref();
+        let of_name = |rule: &str| rule.starts_with("domain:") || rule.starts_with("tcp:");
+        matches!(target, Target::Name { .. })
+            && opens.is_some_and(|opens| opens.has(pick.layer))
+            && pick.rule.as_deref().is_some_and(of_name)
+            && !now.barred(pick, target, datagram)
+    }
+
+    /// True when the rules `now` still open the addresses of the flow `went`,
+    /// over its way.
+    pub(super) fn goes_on(&self, now: &Standing, went: &Went) -> bool {
+        let same = |way: Option<Way>| way.is_some_and(|w| Arc::ptr_eq(&w.dial, &went.way.dial));
+        let named = |name: &Target| {
+            let pick = self.pick_in(now, name, went.datagram);
+            self.names(now, &pick, name, went.datagram) && same(pick.way)
+        };
+        went.name.as_ref().is_none_or(named)
+            && (went.ips.iter()).all(|ip| same(self.opening_in(now, *ip, went.port, went.datagram)))
+    }
+
+    /// Put the flow of `went` in the list of the flows that a rule opened, until
+    /// the drop of its place.
+    pub(super) fn hold(&self, went: Went) -> Option<Held> {
+        self.opens.as_ref().map(|opens| opens.flows.hold(went))
+    }
+
+    /// The open flows that a rule opened, and how many of them no rule opens
+    /// now. `None` for a door.
+    pub fn opened_flows(&self) -> Option<(usize, usize)> {
+        let now = self.standing();
+        let flows = &self.opens.as_ref()?.flows;
+        Some(flows.count(&now, |went| self.goes_on(&now, went)))
+    }
+
+    /// The rules in force that name a net of the blocks of the guest.
+    pub fn effects(&self) -> Option<Arc<Effects>> {
+        let opens = self.opens.as_ref()?;
+        Some(opens.effects(&self.standing()))
     }
 
     /// Take the ways that the router has now ([`UserRules::set_ways`]).
@@ -193,11 +341,13 @@ impl Layers {
     /// The layer that decides for `target`: a TCP flow, or the datagrams of
     /// a flow (no rule of a port matches them).
     pub fn pick(&self, target: &Target, datagram: bool) -> Pick {
-        let user = self.user.as_ref().map(UserRules::rules);
-        let rules = self.rules.as_ref().map(|file| file.rules());
+        self.pick_in(&self.current(), target, datagram)
+    }
+
+    fn pick_in(&self, now: &Standing, target: &Target, datagram: bool) -> Pick {
         let layers = [
-            (USER_RULES, user.as_deref()),
-            (RULES, rules.as_deref()),
+            (USER_RULES, now.user.as_deref()),
+            (RULES, now.rules.as_deref()),
             (TAILSCALE, self.tailscale.as_ref().map(|t| &t.rules)),
         ];
         for (layer, rules) in layers {
@@ -247,7 +397,10 @@ impl Layers {
     }
 
     pub(super) fn way_for(&self, target: &Target, datagram: bool) -> Result<Way, Failure> {
-        let pick = self.pick(target, datagram);
+        self.way_of(self.pick(target, datagram), target)
+    }
+
+    fn way_of(&self, pick: Pick, target: &Target) -> Result<Way, Failure> {
         let rule = pick.rule.unwrap_or_default();
         match pick.way {
             Some(way) => {
@@ -311,6 +464,9 @@ impl Layers {
             list.push(json!({"layer": TAILSCALE, "network": tailscale.network}));
         }
         list.push(json!({"layer": VIA, "network": self.via}));
+        if let Some(effects) = self.effects() {
+            list.iter_mut().for_each(|layer| effects.merge(layer));
+        }
         list.into()
     }
 
@@ -474,8 +630,9 @@ impl Router {
         };
         // A guest that went has no policy: its layers alone say the way.
         let policy = self.live.guests.policy_of(&self.guests[index]);
-        match policy.map_or(Ok(None), |p| p.verdict(target, datagram)) {
-            Ok(None) => Ok(self.guests[index].layers.pick(target, datagram)),
+        let layers = &self.guests[index].layers;
+        match policy.map_or(Ok(None), |p| p.verdict(target, layers, datagram)) {
+            Ok(None) => Ok(layers.pick(target, datagram)),
             Ok(Some(hole)) => Err(by_policy(
                 "host_gateway".into(),
                 Some(format!("unix:{}", hole.display())),

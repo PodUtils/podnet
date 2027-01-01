@@ -5,6 +5,8 @@
 #[path = "route_life_kit/block_host.rs"]
 mod block_host;
 mod route_life_kit;
+#[path = "route_life_kit/rule_opens.rs"]
+mod rule_opens;
 mod test_host;
 
 use std::process::Stdio;

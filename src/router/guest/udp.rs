@@ -49,15 +49,15 @@ use std::time::{Duration, Instant};
 use pod_netstack::UdpSocket;
 use tokio::sync::mpsc;
 
-use super::guard::Guard;
-use super::icmp::{decide, Refusal};
+use super::icmp::Refusal;
 use super::policy::Policy;
 use super::pump::{Abort, Pump};
 use super::share::{BySource, Held, Kind, Shares};
 use super::RouterGuest;
-use crate::network::{recv_from, send_to, Class, Datagrams, Failure, Stage, Target};
+use crate::network::{recv_from, send_to, Datagrams, Failure};
 
 mod gate;
+mod open;
 
 pub use gate::Gate;
 
@@ -594,75 +594,6 @@ fn deliver_new(ctx: &Ctx, table: &mut FlowTable, key: Key, data: Vec<u8>, admiss
     table.map.insert(key, flow);
 }
 
-/// The socket of a flow to `dst`, and the address that its datagrams go
-/// to: the policy first (T-634), with the decision of the pump
-/// ([`decide`]), asked again. A fake address goes out as its name
-/// (T-887): the way resolves it
-/// ([`crate::network::Dial::datagrams_to`]; a way that resolves on this
-/// host does it under the [`Guard`] of the flow, as for TCP), the policy
-/// checks each address that the way gives, and the flow takes the first
-/// one. The open of an address and of a name has the same limit
-/// ([`bounded`]). A refusal of a policy by the way ([`Class::Policy`]) is a
-/// refusal too; each other failure is for now.
-async fn open(
-    guest: &RouterGuest,
-    policy: &Arc<Policy>,
-    dst: SocketAddr,
-) -> Result<(Arc<dyn Datagrams>, SocketAddr), (Failure, Option<Refusal>)> {
-    let (way, target) = decide(guest, policy, dst).map_err(|(e, refusal)| (e, Some(refusal)))?;
-    let limit = guest.open_limit();
-    let dial = guest.dial_of(&way, &target, true);
-    let Target::Name { host, .. } = &target else {
-        let socket = bounded(&target, limit, dial.datagrams()).await?;
-        return Ok((socket, dst));
-    };
-    let guard = Guard {
-        policy: policy.clone(),
-        resolve: guest.resolver(),
-    };
-    let route = policy.absent.route(&guest.layers, &target, &way.dial);
-    let work = guard.clone().scope(dial.datagrams_to(&target));
-    let (socket, addrs) = bounded(&target, limit, work)
-        .await
-        .inspect_err(|(e, _)| policy.absent.failed(route, e))?;
-    match guard.checked(host, addrs).map_err(refused)?.first() {
-        Some(far) => Ok((socket, *far)),
-        None => {
-            let text = format!("{target}: {} gave no address", way.label());
-            Err((Failure::new(Stage::Dns, Class::NotFound, text), None))
-        }
-    }
-}
-
-/// `work` (the open of the socket of a flow to `target`) within `limit`
-/// ([`RouterGuest::open_limit`]). A refusal keeps its ICMP error
-/// ([`refused`]); the end of the time is a failure for now: no error, and
-/// the flow keeps its place for [`FAIL_HOLD`].
-async fn bounded<T>(
-    target: &Target,
-    limit: Duration,
-    work: impl std::future::Future<Output = Result<T, Failure>>,
-) -> Result<T, (Failure, Option<Refusal>)> {
-    match tokio::time::timeout(limit, work).await {
-        Ok(opened) => opened.map_err(refused),
-        Err(_) => {
-            let text = format!("{target}: the open took more than {limit:?}");
-            Err((Failure::new(Stage::Connect, Class::Timeout, text), None))
-        }
-    }
-}
-
-/// The ICMP error of a failed open: a refusal of a policy, or a way that
-/// carries no UDP; none for a failure for now.
-fn refused(e: Failure) -> (Failure, Option<Refusal>) {
-    let refusal = match e.class {
-        Class::Policy => Some(Refusal::Policy),
-        Class::Unsupported => Some(Refusal::NoUdp),
-        _ => None,
-    };
-    (e, refusal)
-}
-
 /// One flow: send its datagrams out, and bring the answers of `dst` back.
 /// The drop of the state of its peer aborts it at its next wait (an open,
 /// a send, a receive), and its [`Abort`] guard aborts the task of its
@@ -678,7 +609,7 @@ async fn flow(
     let stats = ctx.guest.stats.clone();
     // The flow opens again when its socket ends: an optional network that
     // comes up can end the socket on its fallback.
-    let opened = crate::router::optional::moves(open(&ctx.guest, &ctx.policy, dst)).await;
+    let opened = crate::router::optional::moves(open::open(&ctx.guest, &ctx.policy, dst)).await;
     let refused = match &opened {
         Err((e, Some(refusal))) => Some((*refusal, Failure::new(e.stage, e.class, e.text()))),
         _ => None,
@@ -696,7 +627,8 @@ async fn flow(
                 stats.add(&stats.udp_refused);
             }
         }
-        Ok((socket, far)) => {
+        // The mark stays until the end of the flow.
+        Ok((socket, far, _mark)) => {
             // A flow counts when its socket opens: a refused flow is none.
             stats.add(&stats.udp_flows);
             last.store(ctx.now_ms(), Ordering::Relaxed);

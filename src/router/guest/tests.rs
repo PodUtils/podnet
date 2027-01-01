@@ -11,6 +11,7 @@ use super::kit::*;
 use super::pump::{screen, Verdict};
 use super::wire::{self, Opened, WireSpec};
 use super::*;
+use crate::network::Target;
 
 const DST: &str = "93.184.216.34";
 

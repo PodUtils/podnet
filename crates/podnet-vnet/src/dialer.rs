@@ -20,8 +20,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use podnet_core::network::{
-    BoxFuture, Class, Connected, Datagrams, Dial, Failure, Matcher, Stage, Target,
+    BoxFuture, Class, Connected, Datagrams, Dial, Failure, Matcher, Place, Scope, Stage, Target,
 };
+use podnet_netns::rules::TcpHost;
 use podnet_netns::tailscale;
 use podnet_netns::upstream::{self, Proxy, ProxyKind};
 use podnet_netns::RuleMatch;
@@ -276,6 +277,7 @@ impl Dial for Tailnet {
 pub struct PodRule {
     spec: String,
     rule: RuleMatch,
+    place: Option<Place>,
 }
 
 impl PodRule {
@@ -284,6 +286,7 @@ impl PodRule {
         Ok(PodRule {
             spec: spec.to_string(),
             rule: RuleMatch::parse(spec)?,
+            place: None,
         })
     }
 
@@ -293,6 +296,16 @@ impl PodRule {
         PodRule {
             spec: spec.to_string(),
             rule,
+            place: None,
+        }
+    }
+
+    /// The rule at its place in a file.
+    pub fn at(self, line: Option<usize>, way: &str) -> PodRule {
+        let way = way.to_string();
+        PodRule {
+            place: Some(Place { line, way }),
+            ..self
         }
     }
 
@@ -333,6 +346,23 @@ impl Matcher for PodRule {
             RuleMatch::Tcp(_, port) => self.rule.matches(host, None, Some(*port)),
             _ => self.matches(target),
         }
+    }
+
+    fn scope(&self) -> Option<Scope> {
+        Some(match &self.rule {
+            RuleMatch::Domain(name) => Scope::Name(name.clone(), None),
+            RuleMatch::Cidr(nets) => {
+                Scope::Nets(nets.iter().map(|net| (net.addr, net.prefix)).collect())
+            }
+            RuleMatch::Port(first, last) => Scope::Ports(*first, *last),
+            RuleMatch::Tcp(TcpHost::Name(name), port) => Scope::Name(name.clone(), Some(*port)),
+            // The rule of an IPv4-mapped address matches the IPv4 address.
+            RuleMatch::Tcp(TcpHost::Ip(ip), port) => Scope::Address(ip.to_canonical(), *port),
+        })
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.place.clone()
     }
 
     /// A datagram flow has no port for the rules (T-328).

@@ -33,6 +33,7 @@ use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
 use super::RouterGuest;
 use crate::network::{BoxedIo, Class, Failure, Stage};
+use crate::router::opens::flows::Mark;
 
 /// The time that a released SYN waits for its stream.
 const RELEASED_TTL: Duration = Duration::from_secs(30);
@@ -54,6 +55,8 @@ const ENDING: usize = 32;
 pub(super) struct Upstream {
     io: BoxedIo,
     cutoff: Cutoff,
+    /// The place of the flow in the list of the flows that a rule opened.
+    mark: Mark,
 }
 
 type Dialed = (SynKey, Result<Upstream, Failure>);
@@ -154,7 +157,7 @@ impl Pump {
         }
         // The policy refuses before a dial and before the share: a RST at
         // once (T-634).
-        let pass = match self.policy.tcp(key.2, key.3) {
+        let pass = match self.policy.tcp_over(key.2, key.3, Some(&self.guest.layers)) {
             Ok(pass) => pass,
             Err(e) => {
                 stats.add(&stats.policy_refused);
@@ -375,20 +378,28 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
             format!("{what}: the dial took more than {limit:?}"),
         )
     };
-    match pass {
+    // One choice of the way: the dial and the guard of the addresses use it.
+    let pass = match pass {
         Pass::Out(target) => {
+            let flow = guest.flow(&target, false)?;
+            Ok((target, flow))
+        }
+        Pass::Opened(target, way) => Ok((target, guest.opened(way.0, false))),
+        Pass::Pinhole(path) => Err(path),
+    };
+    match pass {
+        Ok((target, flow)) => {
             // A name that a network resolves on this host is checked
             // address by address (T-654).
+            let (way, mark) = (flow.way.clone(), flow.mark.clone());
+            flow.begins(&target);
             let guard = Guard {
                 policy: policy.clone(),
                 resolve: guest.resolver(),
+                flow,
             };
-            let dial = match &target {
-                crate::network::Target::Name { .. } => guest.layers.way_for(&target, false)?.dial,
-                _ => guest.layers.dial(),
-            };
-            let route = policy.absent.route(&guest.layers, &target, &dial);
-            let dial = guest.ledger.owned(dial);
+            let route = policy.absent.route(&guest.layers, &target, &way.dial);
+            let dial = guest.dial_of(&way, &target, false);
             let work = cutoff.scope(guard.scope(dial.dial(&target, deadline)));
             match tokio::time::timeout_at(deadline, work).await {
                 Ok(Err(e)) => {
@@ -398,16 +409,18 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
                 Ok(result) => result.map(|conn| Upstream {
                     io: conn.io,
                     cutoff,
+                    mark,
                 }),
                 Err(_) => Err(late(target.to_string())),
             }
         }
-        Pass::Pinhole(path) => {
+        Err(path) => {
             let shown = format!("unix:{}", path.display());
             match tokio::time::timeout_at(deadline, tokio::net::UnixStream::connect(&path)).await {
                 Ok(Ok(stream)) => Ok(Upstream {
                     io: Box::new(stream),
                     cutoff,
+                    mark: Mark::default(),
                 }),
                 Ok(Err(e)) => Err(Failure::new(
                     Stage::Connect,
@@ -443,7 +456,7 @@ async fn flow(
 ) {
     let upstream = match upstream {
         Some(upstream) => Ok(upstream),
-        None => match policy.tcp(key.2, key.3) {
+        None => match policy.tcp_over(key.2, key.3, Some(&guest.layers)) {
             Ok(pass) => dial(guest, policy, pass).await,
             Err(e) => {
                 guest.stats.add(&guest.stats.policy_refused);
@@ -461,7 +474,12 @@ async fn flow(
         }
     };
     let mut done = {
-        let Upstream { io, cutoff } = upstream;
+        // The flow stays in the list of the opened flows until its end.
+        let Upstream {
+            io,
+            cutoff,
+            mark: _mark,
+        } = upstream;
         let mut client = open.watch(&mut stream, OnError::Reset);
         let mut far = open.far(io).takes_reset(cutoff.holds());
         let (done, short) = tokio::select! {

@@ -129,6 +129,37 @@ pub fn status(ctl: &Path) -> Value {
     serde_json::from_slice(&out.stdout).unwrap_or(Value::Null)
 }
 
+/// A guest stack at 10.66.0.2 on the wire `unix:WIRE`, and the task that moves its
+/// packets.
+pub fn guest_on(wire: &Path) -> (pod_netstack::NetStack, tokio::task::JoinHandle<()>) {
+    use pod_netstack::{NetStack, StackConfig, Subnet};
+    use podnet::router::guest::wire::{connect_seqpacket, PacketFd, PACKET_MAX};
+    let fd = PacketFd::new(connect_seqpacket(wire).unwrap()).unwrap();
+    let guest = NetStack::over_link(StackConfig {
+        local_v4: [10, 66, 0, 2].into(),
+        subnet: Subnet {
+            v4: [10, 66, 0, 0].into(),
+            v4_prefix: 0,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let (up, down) = (guest.link_out(), guest.link_in());
+    let pump = tokio::spawn(async move {
+        let mut buf = vec![0; PACKET_MAX];
+        loop {
+            tokio::select! {
+                packet = up.recv() => fd.send(&packet).await.unwrap(),
+                result = fd.recv(&mut buf) => match result {
+                    Ok(n) if n > 0 => { down.push(buf[..n].to_vec()); }
+                    _ => break,
+                }
+            }
+        }
+    });
+    (guest, pump)
+}
+
 /// The ready file of the process `pid`, once it is there.
 pub fn wait_doc_of(path: &Path, pid: u32, secs: u64) -> Value {
     let end = Instant::now() + Duration::from_secs(secs);

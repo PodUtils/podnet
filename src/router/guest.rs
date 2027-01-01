@@ -32,9 +32,10 @@ use anyhow::{bail, Result};
 use serde::Deserialize;
 
 use super::carry::{self, Ledger};
+use super::opens::Opens;
 use super::rules_layers::{self, Layers};
 use super::user_rules::Keep;
-use crate::network::{Class, Dial, Failure, Stage, Target, Way};
+use crate::network::{Dial, Target, Way};
 use crate::vnet::stack::window_buffer;
 
 pub(super) mod absent;
@@ -98,6 +99,7 @@ mod unix_eth_tests;
 #[cfg(test)]
 mod veth_tests;
 
+pub use guard::Flow;
 pub use share::{FlowLimits, Groups, Shares};
 pub use stats::{GuestStats, COUNTERS};
 pub use wire::{Opened, WireSpec};
@@ -212,6 +214,10 @@ pub struct GuestConfig {
     /// Block the addresses of the router host. The default is true.
     #[serde(default)]
     pub block_host: Option<bool>,
+    /// Which rules open the private net that they name: `all`, `rules` or
+    /// `none` (the default; [`super::opens`]).
+    #[serde(default)]
+    pub rule_opens: Option<String>,
     /// The pinholes to unix sockets of the host: `NAME:PORT=unix:/PATH`.
     #[serde(default)]
     pub host_gateway: Vec<String>,
@@ -400,8 +406,12 @@ impl RouterGuest {
             allow_shadowed: config.allow_shadowed_rules,
             tailscale: config.tailscale.as_deref(),
             via: &config.via,
+            opens: Some(Opens::of(what, config)?),
         };
         let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
+        if !keep.is_dry() {
+            layers.watch();
+        }
         let ledger = Arc::new(Ledger::default());
         ledger.change(config.fallback);
         let dial = ledger.owned(layers.dial());
@@ -481,22 +491,6 @@ impl RouterGuest {
         self.open_limit.get().copied().unwrap_or(DIAL_TIMEOUT)
     }
 
-    /// The way for the datagrams of `target`: the rule that matches, else
-    /// `via`. A rule that rejects the target is an error.
-    pub fn way_for(&self, target: &Target) -> Result<Way, Failure> {
-        let pick = self.layers.pick(target, true);
-        pick.way.ok_or_else(|| {
-            Failure::new(
-                Stage::Connect,
-                Class::Policy,
-                format!(
-                    "{target} is refused by {}",
-                    pick.rule.as_deref().unwrap_or("the rules")
-                ),
-            )
-        })
-    }
-
     /// The dial of `way` for one flow of the guest to `target`: it counts the flow,
     /// and it has the key `fallback`.
     pub fn dial_of(&self, way: &Way, target: &Target, datagram: bool) -> Arc<dyn Dial> {
@@ -513,6 +507,7 @@ impl RouterGuest {
     pub fn status(&self) -> serde_json::Value {
         let limits = self.shares.limits();
         let (half_closed, half_closed_oldest) = self.halves.get();
+        let (opened, outlived) = self.layers.opened_flows().unwrap_or_default();
         let mut status = serde_json::json!({
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
@@ -536,6 +531,8 @@ impl RouterGuest {
                 "udp_share": limits.udp_share,
                 "half_closed": half_closed,
                 "half_closed_oldest": half_closed_oldest,
+                "rule_opened": opened,
+                "rule_outlived": outlived,
             },
             "used": carry::json(&self.ledger.used()),
             "counters": self.stats.json(),

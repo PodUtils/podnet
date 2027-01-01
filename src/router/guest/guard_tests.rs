@@ -48,6 +48,7 @@ fn guard(extra: &str) -> Guard {
     Guard {
         policy: Arc::new(Policy::new(keys, config.net.parse().unwrap(), nets)),
         resolve: names(),
+        flow: plain(Fake::new("A").way()),
     }
 }
 

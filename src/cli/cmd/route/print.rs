@@ -48,6 +48,7 @@ pub(super) fn print_state(status: &serde_json::Value, json: bool) {
             println!("{line}");
         }
         print_status_layers(&guest["layers"]);
+        super::check::print_effects(guest);
         if guest["fallback"] == "reject" {
             println!("  fallback reject: no flow takes a fallback");
         }

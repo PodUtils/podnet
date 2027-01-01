@@ -3,6 +3,7 @@
 
 use anyhow::Result;
 use podnet::exit::{Fault, ResultExt};
+use podnet::router::opens::effects;
 
 /// Each door and each guest of the file, with the layers of its rules.
 fn layers_of(
@@ -26,6 +27,9 @@ pub(super) fn print_layers(router: &podnet::router::Router) {
         {
             println!("podnet: route  {what}: layer {}: {line}", n + 1);
         }
+        for line in effects::lines(&layers.json()) {
+            println!("podnet: route  {what}: {line}");
+        }
     }
 }
 
@@ -43,6 +47,62 @@ pub(super) fn print_faults(router: &podnet::router::Router) {
                 );
             }
         }
+    }
+}
+
+/// `route --check --json`: the doors, the guests with their policy, the networks
+/// and the groups of the file `path`, in one document. The keys are those of the
+/// status of a router that runs.
+pub(super) fn print_json(
+    router: &podnet::router::Router,
+    config: &podnet::router::Config,
+    path: &std::path::Path,
+) {
+    use serde_json::json;
+    let doors = router.doors.iter().map(|door| {
+        json!({
+            "listen": door.listen.to_string(),
+            "via": door.via,
+            "layers": door.layers.json(),
+        })
+    });
+    let guests = router
+        .guests
+        .iter()
+        .zip(&config.guests)
+        .map(|(guest, keys)| {
+            json!({
+                "wire": guest.wire.to_string(),
+                "name": keys.name,
+                "net": format!("{}/{}", guest.net.network, guest.net.prefix),
+                "via": guest.via,
+                "policy": router.live.guest_policy(guest),
+                "layers": guest.layers.json(),
+            })
+        });
+    let networks = config
+        .networks
+        .keys()
+        .map(|name| json!({"name": name, "fallback": config.optional.get(name)}));
+    let document = json!({
+        "file": path.display().to_string(),
+        "doors": doors.collect::<Vec<_>>(),
+        "guests": guests.collect::<Vec<_>>(),
+        "networks": networks.collect::<Vec<_>>(),
+        "groups": config.groups.keys().collect::<Vec<_>>(),
+    });
+    println!("{document:#}");
+}
+
+/// The lines of the status of a guest about its rules that open a private net.
+pub(super) fn print_effects(guest: &serde_json::Value) {
+    let flows = &guest["flows"];
+    if let Some(open) = flows["rule_opened"].as_u64().filter(|n| *n > 0) {
+        let outlived = flows["rule_outlived"].as_u64().unwrap_or(0);
+        println!("  open flows to an address that a rule opened {open}, with no such rule now {outlived}");
+    }
+    for line in effects::lines(&guest["layers"]) {
+        println!("  {line}");
     }
 }
 

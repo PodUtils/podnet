@@ -14,7 +14,7 @@ pub(crate) use alive::supervisor;
 mod check;
 mod print;
 
-use check::{check_target, print_faults, print_layers};
+use check::{check_target, print_faults, print_json, print_layers};
 use print::print_state;
 
 #[derive(Args, Debug)]
@@ -31,7 +31,7 @@ pub(crate) struct RouteArgs {
     /// of its file). Exit 69 when no router answers
     #[arg(long, value_name = "unix:/PATH", conflicts_with_all = ["config", "check"])]
     pub(crate) status: Option<String>,
-    /// With --status or a control flag: print the JSON document. With
+    /// With --status, a control flag or --check: print the JSON document. With
     /// --detach it changes nothing: the start prints the JSON document
     #[arg(long)]
     pub(crate) json: bool,
@@ -197,9 +197,10 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
         return control_write(control, &args).await;
     }
     // GitHub #642: with --detach the start prints the JSON document anyway.
-    if args.json && !args.detach.detach {
+    let json_check = args.check && !args.check_bind && args.to.is_none();
+    if args.json && !args.detach.detach && !json_check {
         return Err(anyhow::anyhow!(
-            "--json needs --status, --control or --detach (the detached document is JSON)"
+            "--json needs --status, --check, --control or --detach (the detached document is JSON)"
         ))
         .fault(Fault::Usage);
     }
@@ -287,6 +288,10 @@ pub(crate) async fn route(args: RouteArgs) -> Result<()> {
     if let Some(to) = &args.to {
         print_faults(&dry);
         return check_target(&dry, to, args.door, guest_index);
+    }
+    if args.json && json_check {
+        print_json(&dry, &config, path);
+        return Ok(());
     }
     if args.check || args.check_bind {
         println!(

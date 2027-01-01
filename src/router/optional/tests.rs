@@ -594,11 +594,12 @@ async fn a_name_resolves_by_the_rules_of_its_carrier() {
     );
     let lab = Lab::new([Act::After(Duration::from_secs(5))]);
     let router = lab.router(&text).await;
+    let target: Target = "private.test:443".parse().unwrap();
     let guard = Guard {
         policy: router.live.guests.policy(0),
         resolve: names(),
+        flow: router.guests[0].flow(&target, false).unwrap(),
     };
-    let target: Target = "private.test:443".parse().unwrap();
     let dial = router.guests[0].dial.clone();
     let soon = Instant::now() + Duration::from_secs(60);
     let refused = guard.clone().scope(dial.dial(&target, soon)).await;

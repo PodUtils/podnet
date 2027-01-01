@@ -408,6 +408,12 @@ impl Live {
         Some(entry)
     }
 
+    /// The keys of the policy of `guest`, as in its status.
+    pub fn guest_policy(&self, guest: &Arc<super::guest::RouterGuest>) -> serde_json::Value {
+        let policy = self.guests.policy_of(guest);
+        policy.map_or(serde_json::Value::Null, |policy| policy.json())
+    }
+
     pub(super) fn door_checks(&self) -> Vec<super::alive::DoorCheck> {
         lock(&self.doors)
             .iter()

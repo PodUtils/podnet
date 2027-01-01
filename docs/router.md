@@ -360,6 +360,7 @@ guests:
       - 93.184.216.0/24:443
     block_host: true          # optional
     default_blocks: true      # optional
+    rule_opens: none          # optional: all, rules or none ("A rule that opens a private net")
     dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
     fallback: allow           # optional: allow or reject
     host_gateway:             # optional: pinholes to unix sockets of the host
@@ -386,6 +387,7 @@ guests:
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
 | `block_host` | The default is `true`. Block the IPv4 and IPv6 addresses of the router host on each port. Use `false` to turn off this check. |
 | `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address) stay in the fixed blocks. The host and guest address checks have their own rules. |
+| `rule_opens` | `none` (the default), `rules` or `all`: which rules open the private net that they name ("A rule that opens a private net" below). Another value exits 78. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
 | `dial_timeout` | The time that a dial of the guest can take, 1 s to 30 s. Default 30 s ("The time of a dial" above). |
@@ -500,7 +502,7 @@ guests:
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
   `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire. `fake_names` is the
   number of the names that have a fake address.
-* `--check` prints a line for each guest.
+* `--check` prints a line for each guest, and a line for each of its rules that opens a private net or can never count.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
 
@@ -517,7 +519,7 @@ it. The checks, in this order:
 3. The default blocks of an address: the fixed denies of `pod_core::deny::DenyList` (PodUtils/podcrates), with its
    nets of IPv6 that carry an IPv4 address. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
    cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
-   services) is refused, and the fake-IP DNS gives it NXDOMAIN.
+   services) is refused, and the fake-IP DNS gives it NXDOMAIN. With `rule_opens`, a rule can open a private net.
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
 
@@ -532,7 +534,8 @@ ports and doors keep their usual rules.
 The router reads its interface addresses at start, after a netlink address event and after five
 seconds without an event. New flows use the list in memory. An open flow continues when the list
 changes. A failed read keeps the last list and logs one warning until a read succeeds. Without
-a first list, the host check refuses addresses. Use `block_host: false` for the previous behavior.
+a first list, the host check refuses addresses. Use `block_host: false` for the previous behavior. An address that a rule
+opens with `rule_opens` keeps the check in each case, also for a full name of `allow_domains`.
 
 The wire of a guest carries IPv4 only: `--check --to` with an IPv6 address prints `reject` for a guest, with the rule
 `guest:ipv4-only`.
@@ -582,6 +585,7 @@ A name goes to the network of the flow (T-654):
   `64:ff9b:1::/48`, 6to4) gets each check of that IPv4 address too. An address of `64:ff9b:1::/48` gives the IPv4
   address of each layout of RFC 6052 (a prefix of 48, 56, 64 and 96 bits), and one that a check refuses refuses the
   address, so a public address in that net can be refused by error.
+  A rule can open an address with `rule_opens` (below), and then `allow_cidrs` needs it too. For each other address,
   `allow_cidrs` does not apply: the name passed `allow_domains`. The router dials the addresses that pass, IPv4
   first, as IP literals; the TLS of the guest is end to end, so its SNI and its `Host` keep the name. A name with no
   address that passes gets a RST, and the log has one warning with each address and its rule
@@ -606,7 +610,75 @@ The first layer that has a rule for the target of a flow decides:
 
 A rule of the user can come before a rule of a later layer: this is intended, and it gives no warning. The lint of
 shadowed rules reads one file at a time. The policy of a guest (above) comes before all layers: no rule opens what the
-policy refuses. `--check`, `--check --to` and `--status` show the layers.
+policy refuses, except a private net with `rule_opens` (below). `--check`, `--check --to` and `--status` show the
+layers.
+
+### A rule that opens a private net
+
+The default blocks refuse each private net, also when a rule names one. `default_blocks: false` opens all of them. The
+key `rule_opens` opens only the nets that the rules name:
+
+```yaml
+networks:
+  out: process
+  road: http://192.0.2.10:8088
+optional:
+  road: reject
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: out
+    rule_opens: rules         # none (the default), rules or all
+    rules: /etc/r.rules       # with the line: cidr:100.64.0.0/10=road
+```
+
+* `rules` counts the rules of the file `rules` only. `all` counts the rules of `user_rules` too: then the user of the
+  guest can open a private net of your networks. A `reject` of `rules` holds against each rule of the user: no rule of
+  `user_rules` opens an address, a port or a name that a `reject` of `rules` matches.
+* A rule opens when it has the form `cidr:NET=WAY` or `tcp:IP:PORT=WAY`, and NET is inside `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16` or `100.64.0.0/10`. It opens for TCP and UDP; a `tcp:` rule opens one TCP port. A
+  wider rule (`cidr:0.0.0.0/0=WAY`), a rule of `tailscale`, `cidr:@FILE` and `reject` open nothing.
+* The rule that decides for the flow opens, and the flow goes over its WAY. A rule that an earlier rule hides opens
+  nothing.
+* These stay closed, whatever a rule says: the address of the router, the net of each guest, the loopback, the link-local
+  nets, each metadata address (`169.254.169.254`, and `100.100.100.200` inside `100.64.0.0/10`), and each other private
+  net. ICMP to an open net is dropped, as to each other address.
+* Each address of the host of the router stays closed too (`host:address`), over each WAY and also with
+  `block_host: false`: the services of the host, the doors of the router and the published ports of other guests are
+  there. An address that only the routes of the host make local (`ip route add local`) is not in the list of its
+  interfaces: give it a `reject` rule.
+* An open flow takes no fallback of an optional network: on the fallback, the same address can be another machine. The
+  guest gets a RST while the network is not up. The router gives a name no address of the open net there. With `fallback: reject`
+  of the guest, no other flow takes the fallback either ("No fallback" above).
+* A name that the router resolves reaches an open net only when a rule names it too, with the same WAY:
+  `domain:.example.ts.net=road` beside `cidr:100.64.0.0/10=road`. So a name server that answers with a private address
+  opens nothing for another name. A WAY whose far end resolves names (an `http://` proxy) gets the name, and needs the
+  `domain:` rule only.
+* A restricted guest needs the net in `allow_cidrs` too, for an address and for a name: `allow_domains` names the name
+  only.
+* A change of a file counts for new flows. A flow that is open when its rule goes away stays open until it ends. The log
+  says how many do, and `flows` of the guest in `--status` counts them: `rule_opened` (the open flows to an address that a rule
+  opened) and `rule_outlived` (those of them that no rule opens now).
+
+The start, each change of a file, `--check` and `--status` give one line for each of these rules:
+
+| `effect` | The rule |
+| --- | --- |
+| `opens` | It opens its net, or the part of it that no earlier rule has. |
+| `no_effect` | It can never count for the guest: a block refuses each address or name of it, an earlier rule has all of it, or it is of IPv6. The line names the block or the rule. |
+| `opens_nothing` | With `rule_opens`: it counts for public addresses, and it opens no private net, because it is too wide or of a FILE. |
+
+```text
+podnet: route  guest vm: rules line 1 opens 100.64.0.0/10 over road
+podnet: route  guest vm: rules line 2: cidr:127.0.0.0/8=out has no effect for a guest: the block fixed:loopback always refuses it
+podnet: route  guest vm: rules line 3: cidr:0.0.0.0/0=out opens no private net: it is wider than each net that a rule can open
+```
+
+In the JSON of `--status --json` and of `--check --json`, the layers `user_rules` and `rules` of a guest have a list
+`effects`. Each row has each of these keys, null when it has no value: `effect`, `rule` (`MATCH=WAY`), `line` (null for the
+last good content after a restart), `way`, `net` and `port` (what it opens; no port: each one), `block` (the rule of the
+policy that hides it, for example `fixed:loopback`) and `reason`. A file shows 64 rules that open nothing, and
+`effects_left_out` counts the others. Each rule that opens a net has its row.
 
 ### The rules of a user
 
@@ -1044,7 +1116,12 @@ parser of the start, and it reads each group, door, rules file and guest. It exi
 text in its line of a start failure (stage `config`).
 
 For a door or a guest with `user_rules` or `tailscale`, `--check` prints a line for each layer, in the order in which
-they decide. It also prints the fault of a `user_rules` file; the exit code stays 0.
+they decide. It also prints the fault of a `user_rules` file; the exit code stays 0. For a guest, it prints a line for each
+rule that opens a private net and for each rule that can never count ("A rule that opens a private net" above).
+
+`--check --json` prints one JSON document in place of the lines: `file`, `doors` (`listen`, `via`, `layers`), `guests`
+(`wire`, `name`, `net`, `via`, `policy`, `layers`), `networks` (`name`, `fallback`) and `groups` (the names). `policy` and
+`layers` have the form of `--status --json`. It takes no `--to` and no `--check-bind` (exit 64).
 
 `--check --to HOST:PORT` adds a dry run for one target. It prints, for each door (`--door INDEX` selects
 one, counted from 0), the rule, the network or the group, the member, its health and the layer that decided
@@ -1074,7 +1151,8 @@ answers. `--status` cannot be used with `--config`.
 
 `route --config FILE --detach` prints the detached document (JSON, with or without `--json`): the state of each
 door, with `listen` and `listens`, and `identity` (`pid`, `boot_id`, `start_ticks`, `exe_sha256`, `started`), as in
-the ready file. A second start with or without `--json` uses the same instance. `--json` with `--config` and no `--detach` exits 64.
+the ready file. A second start with or without `--json` uses the same instance. `--json` with `--config` needs `--detach`
+or `--check`: else it exits 64.
 
 The document of `--status --json` has `pid`, `podnet` (the version line), `networks` (each network: `name`, `kind`,
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)

@@ -4,6 +4,7 @@
 //! `pod -r` and `NO_PROXY` have this form.
 
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -29,12 +30,45 @@ pub trait Matcher: Send + Sync {
         self.matches(target)
     }
 
+    /// What the rule matches, for a look at the rules with no target.
+    fn scope(&self) -> Option<Scope> {
+        None
+    }
+
+    /// The place of the rule in its file.
+    fn place(&self) -> Option<Place> {
+        None
+    }
+
     /// True when the rule matches `target` for a datagram flow. A rule of
     /// a port matches a TCP connection only (T-328): the default is
     /// [`Matcher::matches`], which a rule of a port overrides.
     fn matches_datagram(&self, target: &Target) -> bool {
         self.matches(target)
     }
+}
+
+/// What a rule matches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Each address of the nets (an address and its prefix), at each port, for
+    /// TCP and UDP.
+    Nets(Vec<(IpAddr, u8)>),
+    /// One address at one TCP port.
+    Address(IpAddr, u16),
+    /// The TCP ports from the first to the last one, of each host.
+    Ports(u16, u16),
+    /// A name, at one TCP port or at each port.
+    Name(String, Option<u16>),
+}
+
+/// The place of a rule in its file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The number of the line, when the rules are of the file itself.
+    pub line: Option<usize>,
+    /// The way as the file writes it.
+    pub way: String,
 }
 
 /// A [`Matcher`] of a function.
@@ -107,6 +141,23 @@ impl Rules {
             .collect();
         Addressing::Destination.admit(&ways)?;
         Ok(Rules { rules, default })
+    }
+
+    /// The rules, in their order.
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+
+    /// True when a rule refuses `target`, also one that an earlier rule is
+    /// before.
+    pub fn rejects(&self, target: &Target, datagram: bool) -> bool {
+        self.rules.iter().any(|rule| {
+            rule.way.is_none()
+                && match datagram {
+                    false => rule.matcher.matches(target),
+                    true => rule.matcher.matches_datagram(target),
+                }
+        })
     }
 
     /// The choice for `target`.

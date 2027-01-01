@@ -21,14 +21,17 @@
 //! of a guest flow.
 
 use std::future::Future;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use tokio::time::Instant;
 
 use super::policy::Policy;
+use super::RouterGuest;
 use crate::egress::ProxyKind;
-use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target};
+use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target, Way};
+use crate::router::opens::flows::{Mark, Went};
+use crate::router::rules_layers::Layers;
 use pod_core::Resolve;
 use podnet_netns::flows;
 
@@ -36,11 +39,138 @@ tokio::task_local! {
     static GUARD: Guard;
 }
 
-/// The policy of the guest of a flow, and the resolver of the router.
+/// The one choice of a way for a flow of a guest.
+#[derive(Clone)]
+pub struct Flow {
+    pub way: Way,
+    /// A rule opened the address of the flow ([`crate::router::opens`]).
+    pub opened: bool,
+    /// A rule names the name of the flow: its address can be one that another
+    /// rule opens with the same way.
+    pub named: bool,
+    pub datagram: bool,
+    pub layers: Arc<Layers>,
+    /// The place of the flow in the list of the flows that a rule opened.
+    pub mark: Mark,
+}
+
+impl Flow {
+    /// True when an address that the name of this flow gave is open: the user
+    /// named the name, the rule that decides for the address opens it, and both
+    /// have one way. So a name server that answers with a private address
+    /// (DNS rebinding) opens nothing for a name that no rule has.
+    fn opens(&self, ip: Ipv4Addr, port: u16) -> bool {
+        self.named
+            && self
+                .layers
+                .opening(ip, port, self.datagram)
+                .is_some_and(|way| Arc::ptr_eq(&way.dial, &self.way.dial))
+    }
+
+    /// The dial to `target` begins: a flow to an address that a rule opened is in
+    /// the list from now.
+    pub fn begins(&self, target: &Target) {
+        if let (true, Target::Addr(SocketAddr::V4(at))) = (self.opened, target) {
+            self.hold(None, vec![*at.ip()], at.port());
+        }
+    }
+
+    /// A rule opened the addresses `ips` for this flow.
+    fn hold(&self, name: Option<Target>, ips: Vec<Ipv4Addr>, port: u16) {
+        if self.mark.get().is_some() {
+            return;
+        }
+        let went = Went {
+            name,
+            ips,
+            port,
+            datagram: self.datagram,
+            way: self.way.clone(),
+        };
+        if let Some(held) = self.layers.hold(went) {
+            let _ = self.mark.set(held);
+        }
+    }
+}
+
+/// The policy of the guest of a flow, the resolver of the router and the
+/// choice of its way.
 #[derive(Clone)]
 pub struct Guard {
     pub policy: Arc<Policy>,
     pub resolve: Arc<dyn Resolve>,
+    pub flow: Flow,
+}
+
+impl RouterGuest {
+    /// The way for a flow to `target`, chosen one time: the dial and the guard
+    /// of its addresses use this choice.
+    pub fn flow(&self, target: &Target, datagram: bool) -> Result<Flow, Failure> {
+        let (way, named) = self.layers.choose(target, datagram)?;
+        Ok(Flow {
+            way,
+            opened: false,
+            named,
+            datagram,
+            layers: self.layers.clone(),
+            mark: Mark::default(),
+        })
+    }
+
+    /// The flow to an address that a rule opened with `way`.
+    pub fn opened(&self, way: Way, datagram: bool) -> Flow {
+        Flow {
+            way,
+            opened: true,
+            named: false,
+            datagram,
+            layers: self.layers.clone(),
+            mark: Mark::default(),
+        }
+    }
+}
+
+/// Run `work`, the dial of a flow to `target` on the fallback of an optional
+/// network. An address that a rule opened takes no fallback, and a name does not
+/// reach such an address there: the rule names another way, and on the fallback
+/// the same address can be a machine beside the host.
+pub async fn on_fallback<T>(
+    target: Option<&Target>,
+    work: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    let guard = Guard::current().filter(|guard| guard.flow.opened || guard.flow.named);
+    let Some(mut guard) = guard else {
+        return work.await;
+    };
+    if guard.flow.opened {
+        return Err(Failure::new(
+            Stage::Connect,
+            Class::Policy,
+            "the network is not up, and an address that a rule opened takes no fallback",
+        ));
+    }
+    guard.flow.named = false;
+    if let Some(Target::Addr(addr)) = target {
+        guard.checked(&addr.ip().to_string(), vec![*addr])?;
+    }
+    guard.scope(work).await
+}
+
+/// [`on_fallback`] for the datagrams to a name: the addresses that the far end
+/// of the fallback gave get the same check as those of this host.
+pub async fn udp_on_fallback<S>(
+    target: &Target,
+    work: impl Future<Output = Result<(S, Vec<SocketAddr>), Failure>>,
+) -> Result<(S, Vec<SocketAddr>), Failure> {
+    let checked = async {
+        let (socket, addrs) = work.await?;
+        let addrs = match (target, Guard::current()) {
+            (Target::Name { host, .. }, Some(guard)) => guard.checked(host, addrs)?,
+            _ => addrs,
+        };
+        Ok((socket, addrs))
+    };
+    on_fallback(Some(target), checked).await
 }
 
 impl Guard {
@@ -59,11 +189,24 @@ impl Guard {
     pub fn checked(&self, host: &str, addrs: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Failure> {
         let mut passed = Vec::new();
         let mut refused = Vec::new();
+        let mut open = Vec::new();
+        let port = addrs.first().map_or(0, SocketAddr::port);
         for addr in addrs {
-            match self.policy.resolved(host, addr) {
-                Ok(()) => passed.push(addr),
+            let opens = |ip, port| self.flow.opens(ip, port);
+            match self.policy.resolved_over(host, addr, &opens) {
+                Ok(by_rule) => {
+                    open.extend(by_rule);
+                    passed.push(addr);
+                }
                 Err(e) => refused.push(e.text().to_string()),
             }
+        }
+        if !open.is_empty() {
+            let name = Target::Name {
+                host: host.to_string(),
+                port,
+            };
+            self.flow.hold(Some(name), open, port);
         }
         passed.sort_by_key(|a| a.is_ipv6());
         if passed.is_empty() && !refused.is_empty() {

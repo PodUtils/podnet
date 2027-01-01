@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
@@ -97,6 +97,7 @@ pub fn read_lines(
                 ),
             },
         };
+        let rule = rule.at(Some(n + 1), action);
         places.push((n + 1, line));
         lines.push(Line {
             rule,
@@ -274,7 +275,12 @@ struct Source {
     /// Only a look holds this lock, also while it reads the disk.
     current: Mutex<Current>,
     now: Mutex<InForce>,
+    changed: OnceLock<OnChange>,
 }
+
+/// What runs each time that other rules of a file are in force. It runs on the
+/// thread that looks at the file, so it must not wait for a look.
+pub type OnChange = Box<dyn Fn() + Send + Sync>;
 
 /// A rules file that is read again when it changes ([`Stamp`]). A file
 /// that cannot be read or parsed keeps the rules before it, with a warning, and
@@ -312,6 +318,16 @@ impl RulesFile {
 
     pub fn path(&self) -> &Path {
         &self.source.path
+    }
+
+    /// Run `tell` at each change. Only the first call counts.
+    pub fn on_change(&self, tell: OnChange) {
+        let _ = self.source.changed.set(tell);
+    }
+
+    /// The rules in force, with no look at the file.
+    pub fn standing(&self) -> Arc<Rules> {
+        self.source.now().rules.clone()
     }
 
     /// Why the file as it is now is not in force, if it is not.
@@ -354,6 +370,7 @@ impl Source {
                 rules: Arc::new(rules),
                 fault: None,
             }),
+            changed: OnceLock::new(),
         })
     }
 
@@ -405,6 +422,9 @@ impl Source {
                     rules: Arc::new(rules),
                     fault: None,
                 };
+                if let Some(tell) = self.changed.get() {
+                    tell();
+                }
             }
             Err(e) => self.refuse(format!("{e:#}")),
         }

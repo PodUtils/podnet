@@ -20,6 +20,7 @@ use tokio::time::Instant;
 use super::{Optional, REJECT};
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target};
 use crate::router::carry::{fell, strict};
+use crate::router::guest::guard::{on_fallback, udp_on_fallback, Guard};
 
 tokio::task_local! {
     static MOVES: ();
@@ -73,7 +74,8 @@ impl Dial for Fallback {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             self.refuse(&target.to_string())?;
-            fell(&self.of, self.inner.dial(target, deadline)).await
+            let work = on_fallback(Some(target), self.inner.dial(target, deadline));
+            fell(&self.of, work).await
         })
     }
 
@@ -84,7 +86,8 @@ impl Dial for Fallback {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             self.refuse(&target.to_string())?;
-            fell(&self.of, self.inner.dial_http(target, deadline)).await
+            let work = on_fallback(Some(target), self.inner.dial_http(target, deadline));
+            fell(&self.of, work).await
         })
     }
 
@@ -96,7 +99,16 @@ impl Dial for Fallback {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             self.refuse(host)?;
-            fell(&self.of, self.inner.dial_addrs(host, addrs, deadline)).await
+            let work = on_fallback(None, async move {
+                // The check of the addresses was for the way of the network.
+                let checked = match Guard::current() {
+                    Some(guard) => Some(guard.checked(host, addrs.to_vec())?),
+                    None => None,
+                };
+                let addrs = checked.as_deref().unwrap_or(addrs);
+                self.inner.dial_addrs(host, addrs, deadline).await
+            });
+            fell(&self.of, work).await
         })
     }
 
@@ -112,7 +124,8 @@ impl Dial for Fallback {
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
         Box::pin(async move {
             self.refuse("a UDP flow")?;
-            Ok(self.socket(fell(&self.of, self.inner.datagrams()).await?))
+            let work = on_fallback(None, self.inner.datagrams());
+            Ok(self.socket(fell(&self.of, work).await?))
         })
     }
 
@@ -122,7 +135,8 @@ impl Dial for Fallback {
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
             self.refuse(&target.to_string())?;
-            let (socket, addrs) = fell(&self.of, self.inner.datagrams_to(target)).await?;
+            let work = udp_on_fallback(target, self.inner.datagrams_to(target));
+            let (socket, addrs) = fell(&self.of, work).await?;
             Ok((self.socket(socket), addrs))
         })
     }
