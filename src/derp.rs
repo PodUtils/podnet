@@ -55,6 +55,7 @@ use tokio::sync::mpsc;
 use crate::exit::{self, Fault};
 use crate::relay_reverse::reason::Reason;
 use crate::relay_reverse::{self, Target};
+use crate::stdio::Verdict;
 
 /// The name of podnet in DERP's client info and in the words of the crate.
 pub const APP: &str = "podnet";
@@ -421,7 +422,7 @@ where
     let me = Arc::new(Identity::from_seed(&me.seed()));
     let (records, channel) = ends::operator(app, me, check);
     let mut channel = Box::pin(channel);
-    let mut layer = Box::pin(carry(ticket, road, records));
+    let mut layer = Box::pin(carry(ticket, road, Verdict::new(records)));
     let carried = tokio::select! {
         ended = &mut channel => match ended {
             // The bytes of the channel ended with it, so the layer ends the

@@ -414,6 +414,7 @@ where
         .tries(relay, name)
         .open(|| road::operator::start(&config, io.clone()))
         .await?;
+    crate::stdio::said_yes();
     // A drop of this future stops the session.
     let _stop = reach::Stop(task.abort_handle());
     let outcome = task.await;
@@ -545,7 +546,11 @@ pub(crate) fn no_place_error(err: anyhow::Error) -> anyhow::Error {
 
 /// The error of an operator socket that did not open.
 pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
-    Reason::of_connect(&err).tell(connect_words(name, err))
+    let told = crate::told::Told {
+        retry_after_s: err.retry_after().map(|wait| wait.as_secs()),
+        ..Reason::of_connect(&err).told()
+    };
+    crate::exit::tell(connect_words(name, err), told)
 }
 
 fn connect_words(name: &str, err: ConnectError) -> anyhow::Error {

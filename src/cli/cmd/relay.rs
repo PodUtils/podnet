@@ -216,6 +216,13 @@ pub(crate) enum RelayCommand {
         /// the node keeps the session (relay node --keep, 600 s).
         #[arg(long, value_name = "SECONDS", conflicts_with = "plain", value_parser = clap::value_parser!(u64).range(0..=podnet::relay_reverse::LONGEST_KEEP.as_secs()))]
         resume_wait: Option<u64>,
+        /// Read nothing of stdin before the node let the session in. It costs one
+        /// round trip more. A failure then has the exit code of its cause with each
+        /// kind of input, and the caller can take another way. Without it, this
+        /// holds for a pipe and a socket, whose bytes podnet sees and leaves there,
+        /// and not for a terminal or a file.
+        #[arg(long, conflicts_with = "listen")]
+        hold_stdin: bool,
         /// Give one JSON object on each line of stderr for a program: why the
         /// command failed, with a word of a closed list, the exit code and each
         /// way (docs/schema/relay-failure.schema.json). With --listen, the
@@ -377,6 +384,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             no_relay,
             wait,
             resume_wait,
+            hold_stdin,
             json,
             events: place,
             owner,
@@ -485,8 +493,9 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     }));
                     // The first read runs beside the dial: the first line of ssh goes
                     // with the opening of the session. No byte is taken from the
-                    // caller before the node answers.
-                    let (input, output) = podnet::stdio::held(reverse::stdout());
+                    // caller before the node answers, and with --hold-stdin none is
+                    // looked at before the node said yes.
+                    let (input, output) = podnet::stdio::held(reverse::stdout(), hold_stdin);
                     let mut input = Early::new(input);
                     input.beside(std::future::ready(())).await;
                     let (live, input) = hangup.session(input);
@@ -516,7 +525,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                             let err = to.explain(err, reach).await;
                             // Nobody counts the bytes of the client here.
                             let err = match podnet::told::Told::of(&err).started {
-                                true => podnet::stdio::moved(err),
+                                true => podnet::stdio::moved(err, Vec::new()),
                                 false => err,
                             };
                             let line = podnet::report::error_line_in(&err, Some("relay connect"));

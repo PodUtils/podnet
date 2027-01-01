@@ -9,6 +9,8 @@ mod both;
 mod failures;
 #[path = "relay_reverse/fake.rs"]
 mod fake;
+#[path = "relay_ways/hold.rs"]
+mod hold;
 #[path = "relay_ways/killed.rs"]
 mod killed;
 #[path = "relay_ways/owner.rs"]

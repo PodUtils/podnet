@@ -89,6 +89,10 @@ pub(crate) enum DerpCommand {
         /// connect --json (docs/schema/relay-failure.schema.json).
         #[arg(long)]
         json: bool,
+        /// Read nothing of stdin before the node let the session in, as relay
+        /// connect --hold-stdin.
+        #[arg(long)]
+        hold_stdin: bool,
     },
 }
 
@@ -179,7 +183,10 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
             }
         }
         DerpCommand::Connect {
-            ticket, servers, ..
+            ticket,
+            servers,
+            hold_stdin,
+            ..
         } => {
             let ticket = derp::ticket_of(&ticket)?;
             let list = servers.servers()?;
@@ -196,7 +203,7 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
                 })
             });
             // No byte of the input is taken before the node answers.
-            let (input, output) = podnet::stdio::held(podnet::relay_reverse::stdout());
+            let (input, output) = podnet::stdio::held(podnet::relay_reverse::stdout(), hold_stdin);
             let (live, input) = hangup.session(input);
             let app = tokio::io::join(input, output);
             let result = derp::connect(&ticket, &road, app, me.key()).await;

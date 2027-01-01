@@ -122,24 +122,52 @@ fn a_failure_after_a_byte_has_its_own_code() {
     let absent = || of("node_absent", false, Fault::TempFail, "absent");
     let cut = || of("cut", true, Fault::Unavailable, "cut");
     let plain = || exit::fault(Fault::Config, anyhow::anyhow!("no word"));
-    // What was taken, seen and written, and whether each error is one after a byte.
+    // What was taken, seen and written, and the sides that moved before each error.
+    let (none, input, output) = (&[][..], &["stdin"][..], &["stdout"][..]);
     for (taken, seen, written, want) in [
-        (false, false, false, [false, false, false]),
-        (false, true, false, [false, true, true]),
-        (true, true, false, [true; 3]),
-        (false, false, true, [true; 3]),
+        (false, false, false, [none, none, none]),
+        (false, true, false, [none, input, input]),
+        (true, true, false, [input; 3]),
+        (false, false, true, [output; 3]),
+        (true, true, true, [&["stdin", "stdout"][..]; 3]),
     ] {
         let moved = Moved {
             taken: taken.into(),
             seen: seen.into(),
             written: written.into(),
         };
-        let got = [absent(), cut(), plain()].map(|err| moved.after(&err));
+        let got = [absent(), cut(), plain()].map(|err| moved.before(&err));
         assert_eq!(got, want, "taken {taken}, seen {seen}, written {written}");
     }
-    let err = super::moved(absent());
+    let err = super::moved(absent(), vec!["stdin"]);
     assert_eq!(exit::code_of(&err), exit::IO_ERROR);
     let told = exit::told_of(&err).unwrap();
     assert_eq!((told.reason, told.started), ("node_absent", true));
+    assert_eq!(told.moved, ["stdin"]);
     assert!(exit::text(&err).contains("absent"), "{err:#}");
+}
+
+/// An input that waits gives no byte, and starts no look, before the node said yes. The
+/// word comes with the record after the proof of this end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_input_that_waits_is_read_after_the_word_of_the_node() {
+    let moved: &'static Moved = Box::leak(Box::default());
+    let (mut caller, own) = ends(false);
+    let (mut input, _output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
+    let yes = YES.get_or_init(Arc::default).clone();
+    input.waits = Some(yes);
+    caller.write_all(b"first").unwrap();
+    let (mut channel, records) = tokio::io::duplex(1024);
+    let mut layer = Verdict::new(records);
+    let mut buf = [0; 8];
+    // The answer of the node, the proof of this end, and the word of the node.
+    layer.write_all(b"answer").await.unwrap();
+    channel.read_exact(&mut buf[..6]).await.unwrap();
+    channel.write_all(b"proof").await.unwrap();
+    layer.read_exact(&mut buf[..5]).await.unwrap();
+    let early = timeout(Duration::from_millis(200), input.read(&mut buf)).await;
+    assert!(early.is_err(), "{early:?}");
+    assert!(!moved.seen.load(SeqCst));
+    layer.write_all(b"yes").await.unwrap();
+    assert_eq!(read(&mut input, 5).await, b"first");
 }

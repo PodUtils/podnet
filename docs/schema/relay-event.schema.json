@@ -142,6 +142,15 @@
         "null"
       ],
       "minimum": 0
+    },
+    "moved_sides": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "stdin",
+          "stdout"
+        ]
+      }
     }
   }
 }

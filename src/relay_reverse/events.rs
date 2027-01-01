@@ -187,6 +187,7 @@ pub fn failure(err: &anyhow::Error, line: &str) -> Value {
         "reason": told.reason,
         "exit": code,
         "moved": code == crate::exit::IO_ERROR,
+        "moved_sides": told.moved,
         "message": message.join("; "),
         "ways": ways(&told.ways),
         "retry_after_s": told.retry_after_s,

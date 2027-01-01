@@ -12,13 +12,17 @@
 //! caller. They are taken when the far side answers with its first byte, when more
 //! than [`HOLD`] bytes came, or some time after the first ones. A terminal, a file and
 //! a kernel with no `tee` have no such look: the first read there takes the bytes.
+//!
+//! A caller that wants the code of the cause with each kind of input says so
+//! (`--hold-stdin`): then no byte is read or looked at before the node said yes
+//! ([`said_yes`]), which costs a round trip.
 
 use std::io;
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::Arc;
-use std::task::{ready, Context, Poll};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::task::{ready, Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -34,6 +38,8 @@ const HOLD_FOR: Duration = Duration::from_secs(30);
 /// How often the input is looked at while bytes wait there: a pipe does not say
 /// that it got more.
 const LOOK: (Duration, Duration) = (Duration::from_millis(5), Duration::from_millis(20));
+/// How long an input with no look waits for the answer of a target that can be refused.
+const UNSURE: Duration = Duration::from_secs(5);
 /// The bytes of one read, and the reads that wait for the session.
 const CHUNK: usize = 64 * 1024;
 const CHUNKS: usize = 4;
@@ -66,14 +72,16 @@ static MOVED: Moved = Moved {
 };
 
 impl Moved {
-    /// Whether the caller cannot take another way with nothing lost after `err`. The
-    /// bytes that were only seen count when the session had started, as the far side
-    /// can have them, and when `err` does not say whether it had.
-    fn after(&self, err: &anyhow::Error) -> bool {
+    /// The sides whose bytes moved before `err`: with one, the caller cannot take
+    /// another way with nothing lost. The bytes of the input that were only seen count
+    /// when the session had started, as the far side can have them, and when `err` does
+    /// not say whether it had.
+    fn before(&self, err: &anyhow::Error) -> Vec<&'static str> {
         let at_far_side = || exit::told_of(err).is_none_or(|told| told.started);
-        self.taken.load(SeqCst)
-            || self.written.load(SeqCst)
-            || (self.seen.load(SeqCst) && at_far_side())
+        let input = self.taken.load(SeqCst) || (self.seen.load(SeqCst) && at_far_side());
+        let sides = [(input, "stdin"), (self.written.load(SeqCst), "stdout")];
+        let moved = sides.into_iter().filter(|(moved, _)| *moved);
+        moved.map(|(_, side)| side).collect()
     }
 }
 
@@ -81,16 +89,17 @@ impl Moved {
 /// The cause stays as the word of the error. An error of a command that did not use
 /// [`stdin`], [`held`] or [`output`] stays as it is.
 pub fn settle(err: anyhow::Error) -> anyhow::Error {
-    match MOVED.after(&err) {
-        true => moved(err),
-        false => err,
+    match MOVED.before(&err) {
+        sides if sides.is_empty() => err,
+        sides => moved(err, sides),
     }
 }
 
-/// `err` of a session whose bytes moved.
-pub fn moved(err: anyhow::Error) -> anyhow::Error {
+/// `err` of a session whose bytes moved on `sides`; none: nobody counted them.
+pub fn moved(err: anyhow::Error, sides: Vec<&'static str>) -> anyhow::Error {
     let mut told = Told::of(&err);
     told.started = true;
+    told.moved = sides;
     let step = "bytes of the session moved before this: look at what ran at the other end before a new try (exit 74)";
     let err = crate::hop::with_step(step, err);
     exit::tell(exit::fault(Fault::Cut, err), told)
@@ -137,9 +146,119 @@ pub fn stdin() -> Input {
 }
 
 /// The standard input and `output` of one session, which takes no byte of the input
-/// before the far side answers.
-pub fn held<W>(output: W) -> (Input, Output<W>) {
-    held_on(libc::STDIN_FILENO, output, &MOVED)
+/// before the far side answers. With `hold`, the input gives no byte before
+/// [`said_yes`].
+pub fn held<W>(output: W, hold: bool) -> (Input, Output<W>) {
+    let (mut input, output) = held_on(libc::STDIN_FILENO, output, &MOVED);
+    input.waits = hold.then(|| YES.get_or_init(Arc::default).clone());
+    (input, output)
+}
+
+/// The word of the node that lets the session in.
+#[derive(Default)]
+struct Yes {
+    said: AtomicBool,
+    /// The node can still refuse: its word was for the layer, and not for its target.
+    layer: AtomicBool,
+    reader: Mutex<Option<Waker>>,
+}
+
+/// The one that the input of the command waits for, with `hold`.
+static YES: OnceLock<Arc<Yes>> = OnceLock::new();
+
+impl Yes {
+    fn say(&self) {
+        self.said.store(true, SeqCst);
+        let reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(reader) = reader.as_ref() {
+            reader.wake_by_ref();
+        }
+    }
+
+    fn poll(&self, cx: &mut Context<'_>) -> Poll<()> {
+        // The waker first: a word that comes between the two is seen.
+        let mut reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
+        *reader = Some(cx.waker().clone());
+        match self.said.load(SeqCst) {
+            true => Poll::Ready(()),
+            false => Poll::Pending,
+        }
+    }
+}
+
+/// The node let the session of this command in: its input can be read.
+pub fn said_yes() {
+    if let Some(yes) = YES.get() {
+        yes.say();
+    }
+}
+
+/// The node took the session of this command, and says later whether it reached its
+/// target. An input whose bytes can be seen can be looked at. Another one is read after
+/// the first byte of the far side, or after [`UNSURE`].
+pub fn said_layer() {
+    if let Some(yes) = YES.get() {
+        yes.layer.store(true, SeqCst);
+        yes.say();
+    }
+}
+
+/// The records of an end-to-end channel on their way to the layer under it. The node
+/// answers the channel, this end proves its key, and the next record of the node is its
+/// yes ([`said_yes`]). A refusal is that record too: it ends the channel, which then
+/// reads no more of its input.
+pub struct Verdict<A> {
+    records: A,
+    answered: bool,
+    proved: bool,
+}
+
+impl<A> Verdict<A> {
+    pub fn new(records: A) -> Verdict<A> {
+        Verdict {
+            records,
+            answered: false,
+            proved: false,
+        }
+    }
+}
+
+impl<A: AsyncRead + Unpin> AsyncRead for Verdict<A> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let read = Pin::new(&mut self.records).poll_read(cx, buf);
+        self.proved |= self.answered && buf.filled().len() > before;
+        read
+    }
+}
+
+impl<A: AsyncWrite + Unpin> AsyncWrite for Verdict<A> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let written = Pin::new(&mut self.records).poll_write(cx, buf);
+        if let Poll::Ready(Ok(1..)) = written {
+            self.answered = true;
+            if self.proved {
+                said_yes();
+            }
+        }
+        written
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.records).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.records).poll_shutdown(cx)
+    }
 }
 
 fn held_on<W>(fd: RawFd, output: W, moved: &'static Moved) -> (Input, Output<W>) {
@@ -165,6 +284,8 @@ pub fn output<W>(inner: W) -> Output<W> {
 /// The input of a session. A thread of its own reads it from the first read on, so a
 /// read that waits does not hold the end of the process.
 pub struct Input {
+    /// What the first read waits for.
+    waits: Option<Arc<Yes>>,
     start: Option<Reader>,
     chunks: mpsc::Receiver<io::Result<Vec<u8>>>,
     chunk: Vec<u8>,
@@ -174,6 +295,8 @@ pub struct Input {
 struct Reader {
     fd: RawFd,
     gate: Option<Arc<Gate>>,
+    /// The node did not say yet whether it reached its target.
+    unsure: bool,
     moved: &'static Moved,
     to: mpsc::Sender<io::Result<Vec<u8>>>,
 }
@@ -182,9 +305,11 @@ impl Input {
     fn new(fd: RawFd, gate: Option<Arc<Gate>>, moved: &'static Moved) -> Input {
         let (to, chunks) = mpsc::channel(CHUNKS);
         Input {
+            waits: None,
             start: Some(Reader {
                 fd,
                 gate,
+                unsure: false,
                 moved,
                 to,
             }),
@@ -201,6 +326,14 @@ impl AsyncRead for Input {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        if let Some(yes) = &self.waits {
+            ready!(yes.poll(cx));
+            let unsure = yes.layer.load(SeqCst);
+            self.waits = None;
+            if let Some(reader) = &mut self.start {
+                reader.unsure = unsure;
+            }
+        }
         if let Some(reader) = self.start.take() {
             let thread = std::thread::Builder::new().name("stdin".into());
             thread.spawn(move || reader.run())?;
@@ -323,9 +456,24 @@ impl Reader {
         self.take(seen);
     }
 
+    /// Wait until the far side answers, for [`UNSURE`] at most, when the node can still
+    /// refuse the session.
+    fn sure(&self, gate: &Gate) {
+        if let Some(wake) = gate.wake.as_ref().filter(|_| self.unsure) {
+            let mut wake = libc::pollfd {
+                fd: wake.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: one valid entry.
+            unsafe { libc::poll(&mut wake, 1, UNSURE.as_millis() as i32) };
+        }
+    }
+
     /// Give the bytes and leave them in the input, until the gate opens.
     fn look(&self, gate: &Gate) -> Next {
         let Some((look, most)) = Look::of(self.fd) else {
+            self.sure(gate);
             return Next::Take(0);
         };
         let Some(wake) = gate.wake.as_ref().filter(|_| most > 0) else {

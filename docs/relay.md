@@ -200,7 +200,8 @@ podnet relay status NAME --token-file token       # for the holder of the connec
 * The state of the host is the first one of the table that one of its ways has.
 * `--json` prints one document ([`docs/schema/relay-status.schema.json`](schema/relay-status.schema.json)):
   `name`, `state`, `exit`, `reason` (null for `stands`), `expires` and `expires_in` (the end of the pair, null when
-  nobody says it) and `ways`. Each way has `way` (`relay` or `derp`), `server`, `state`, `reason` and `message`. For the
+  nobody says it), `expires_from` and `ways`. `expires_from` says who names the end: `relay`, `node_file` (a node writes
+  each renewal there) or `operator_file` (the end of the day when the pair was made: a renewal moves the true one). Each way has `way` (`relay` or `derp`), `server`, `state`, `reason` and `message`. For the
   relay, `sessions` and `limit` are the sessions that it carries for the node and the most of them.
 * The relay answers from its own table. For a node whose host is gone, it says `stands` until its
   pings find the loss. A DERP server is asked for the greeting of the node, so a node there answers itself.
@@ -219,18 +220,25 @@ table below) and `commands` (the flags of each command, from the parser). A prog
 
 `relay connect` and `derp connect` carry a session on stdin and stdout. Their caller can have another way. One rule holds:
 
-* A failure has the exit code of its cause (64, 66, 68, 69, 71, 75, 77, 78, 124) only while no byte was taken from stdin and none was
-  written to stdout. The caller can then take another way, and nothing is lost.
+* A failure has the exit code of its cause (64, 66, 68, 69, 71, 75, 77, 78, 124) only while no byte was read from stdin and none
+  was written to stdout. The caller can then take another way, and nothing is lost.
 * After the first byte, each failure is 74. The word of the cause stays.
 
-What counts as taken:
+The first bytes of the client go beside the handshakes of the session, before the node said yes: that saves a round trip. What
+this does to the rule depends on the input:
 
-* podnet looks at stdin and leaves the bytes there (`tee` for a pipe, `MSG_PEEK` for a socket) until the far side answers with
-  its first byte. So the first bytes of the client can go with the opening of the session, and a failure before the answer
-  leaves them in the pipe of the caller: the next command on the same pipe reads them.
-* podnet takes them before an answer when the client sent more than 16 KiB (less for a small pipe), or 30 s after the first byte.
-* Bytes that podnet only looked at count as taken when the session had started and was then lost: the far side can have them.
-* A terminal, a regular file and a kernel with no `tee` have no such look: there, the first read takes the bytes.
+| Input | Before the node said yes | A failure there |
+| --- | --- | --- |
+| a pipe or a socket (`ssh`, a program) | podnet looks at the bytes and leaves them there (`tee`, `MSG_PEEK`) | the code of the cause: the next command on the same pipe reads each byte |
+| a terminal, a file, a kernel with no `tee` | podnet reads the bytes | 74 |
+| each one, with `--hold-stdin` | podnet neither looks nor reads | the code of the cause |
+
+* `--hold-stdin` costs one round trip more. Give it when the caller has another way and its input is no pipe and no socket.
+* The bytes of a pipe or a socket are read when the far side answers with its first byte, when more than 16 KiB came (less for a
+  small pipe), or 30 s after the first one.
+* Bytes that podnet only looked at count as read when the session had started and was then lost: the far side can have them.
+* The node of a pair with the relay alone says yes before it reaches its target. With `--hold-stdin`, a terminal or a file there
+  is read after the first byte of the target, or after 5 s.
 
 `podnet connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule. They read stdin only after their dial, and a
 read takes the bytes.
@@ -243,10 +251,11 @@ text ([`docs/schema/relay-failure.schema.json`](schema/relay-failure.schema.json
 `-q` too:
 
 ```json
-{"event":"failed","reason":"node_absent","exit":75,"moved":false,"message":"...","ways":[{"way":"relay","server":"https://...","reason":"node_absent"},{"way":"derp","server":"...","reason":"node_absent"}],"retry_after_s":null,"schema":1,"podnet":"..."}
+{"event":"failed","reason":"node_absent","exit":75,"moved":false,"moved_sides":[],"message":"...","ways":[{"way":"relay","server":"https://...","reason":"node_absent"},{"way":"derp","server":"...","reason":"node_absent"}],"retry_after_s":null,"schema":1,"podnet":"..."}
 ```
 
-`moved` says whether a byte of the session moved (exit 74). `ways` has each way that was tried. `retry_after_s` is the
+`moved` says whether a byte of the session moved (exit 74), and `moved_sides` names the sides that had one: `stdin`,
+`stdout`. For a session of `--listen` nobody counts the sides, and the list is empty. `ways` has each way that was tried. `retry_after_s` is the
 time that the relay asks for, when it names one. With `--log-format json`, the last line has the keys `reason` and `ways`
 in `fields`.
 
@@ -316,8 +325,8 @@ both ways and for one of `--no-derp`: `expires` (milliseconds since the epoch), 
 | `podnet ps --json`, for a node with `--detach` or `--name` | the record changes |
 | a line on stdout of `relay node --json`: `{"event":"renewed","pair":...,"expires":...,"expires_in":...,"renewed_at":...}` | one line for each renewal |
 
-The tokens stay the same, so an operator needs nothing. A holder of the operator file gets `expires` only from a relay
-that says it: `podrelay` does, and the default relay does not.
+The tokens stay the same, so an operator needs nothing. A holder of the operator file gets the new end only from a relay
+that says it: `podrelay` does, and the default relay does not. `expires_from` of `relay status` tells the two apart.
 
 ### The ready file, and the end with the owner
 

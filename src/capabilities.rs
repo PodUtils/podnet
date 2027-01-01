@@ -32,11 +32,13 @@ const fn does(name: &'static str, command: &'static str) -> Capability {
 }
 
 /// Each capability, by name.
-pub const CAPABILITIES: [Capability; 19] = [
+pub const CAPABILITIES: [Capability; 22] = [
     does("derp.connect.code-74-after-a-byte", "derp connect"),
+    can("derp.connect.hold-stdin", "derp connect", "--hold-stdin"),
     does("derp.connect.node-absent-75", "derp connect"),
     can("detach.log-max", "relay node", "--log-max"),
     can("relay.connect.failure-json", "relay connect", "--json"),
+    can("relay.connect.hold-stdin", "relay connect", "--hold-stdin"),
     can(
         "relay.connect.listen.exit-on-eof",
         "relay connect",
@@ -59,6 +61,11 @@ pub const CAPABILITIES: [Capability; 19] = [
     ),
     can("relay.connect.wait", "relay connect", "--wait"),
     does("relay.connect.code-74-after-a-byte", "relay connect"),
+    // The default looks at the bytes of a pipe and a socket, and leaves them there.
+    does(
+        "relay.connect.code-of-cause.pipe-and-socket",
+        "relay connect",
+    ),
     can("relay.connect.events", "relay connect", "--events"),
     can("relay.node.exit-on-eof", "relay node", "--exit-on-eof"),
     can(

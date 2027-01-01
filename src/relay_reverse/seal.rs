@@ -37,6 +37,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::resume::{carry_on, layered, CarryError};
 use crate::exit::{self, Fault};
+use crate::stdio::Verdict;
 
 /// The door of this process: each node with a channel has it.
 pub(crate) static DOOR: LazyLock<Arc<Door>> = LazyLock::new(Door::new);
@@ -207,7 +208,7 @@ pub(crate) async fn seal_above<A, S, R>(
 ) -> Result<(), CarryError>
 where
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: FnOnce(Pipe) -> R,
+    S: FnOnce(Verdict<Pipe>) -> R,
     R: Future<Output = Result<(), CarryError>>,
 {
     let Begun { channel, allows } = begun;
@@ -224,7 +225,7 @@ where
     let no_grant = |_, _| std::future::ready(None);
     let (records, channel) = channel.bound(app, check, no_grant, |_| {});
     let mut channel = Box::pin(channel);
-    let mut layer = Box::pin(layer(records));
+    let mut layer = Box::pin(layer(Verdict::new(records)));
     tokio::select! {
         ended = &mut channel => match ended {
             // The bytes of the channel ended with it, so the layer ends the

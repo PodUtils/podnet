@@ -210,10 +210,7 @@ pub(crate) fn apply_token_files(argv: &[String]) -> Result<()> {
     if matches!(command.as_deref(), Some("link status" | "link mesh")) {
         return Ok(());
     }
-    let relay_connect = matches!(
-        command.as_deref(),
-        Some("relay connect" | "relay status")
-    );
+    let relay_connect = matches!(command.as_deref(), Some("relay connect" | "relay status"));
     let variable = if relay_connect {
         podnet::relay_reverse::CONNECT_TOKEN_VARIABLE
     } else {

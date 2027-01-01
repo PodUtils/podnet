@@ -442,6 +442,7 @@ where
             Ok(client) => {
                 if begun.is_none() {
                     input.went(early.len());
+                    crate::stdio::said_layer();
                 }
                 break (client, settings);
             }

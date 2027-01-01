@@ -9,6 +9,8 @@ pub struct Told {
     pub reason: &'static str,
     /// Whether the session had started: bytes can be at the other end.
     pub started: bool,
+    /// The sides of the command that had a byte before the failure: `stdin`, `stdout`.
+    pub moved: Vec<&'static str>,
     /// Each way that was tried.
     pub ways: Vec<WayTold>,
     /// The seconds that a service asks to wait.
@@ -54,6 +56,7 @@ impl Told {
         Told {
             reason,
             started: false,
+            moved: Vec::new(),
             ways: Vec::new(),
             retry_after_s: None,
         }

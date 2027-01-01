@@ -397,6 +397,7 @@ impl Roads {
         };
         let told = Told {
             ways: self.told(),
+            retry_after_s: retry_after(&self.causes()),
             ..reason.told()
         };
         (class, exit::tell(error, told))
@@ -445,6 +446,12 @@ impl Roads {
 fn proxy_of(why: &str) -> Option<&str> {
     let (_, rest) = why.split_once("the proxy ")?;
     Some(rest.split_whitespace().next()?.trim_end_matches(':'))
+}
+
+/// The seconds that a relay asks to wait, in the words of its 429 (`pod-ws`).
+fn retry_after(why: &str) -> Option<u64> {
+    let (_, rest) = why.split_once("(Retry-After: ")?;
+    rest.split_once(" s)")?.0.parse().ok()
 }
 
 /// The kind and the server of the way `id`, whose name for the user is `name`: `the

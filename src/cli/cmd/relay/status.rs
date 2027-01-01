@@ -60,6 +60,9 @@ struct Asked {
     given: Option<Given>,
     /// The state of the node that runs the pair on this host.
     node: Option<Value>,
+    /// The file that names the end: a node writes each renewal into `node_file`, and
+    /// `operator_file` has the end of the day when the pair was made.
+    source: &'static str,
 }
 
 /// The pair `name` of this host, or the one with the most time left.
@@ -88,6 +91,7 @@ fn of_this_host(dir: &Path, name: Option<String>, relay: Relay) -> Result<Asked>
         expires,
         given,
         node: board::running(&file),
+        source: "node_file",
     })
 }
 
@@ -116,6 +120,7 @@ fn asked(dir: &Path, relay: Relay, args: StatusArgs) -> Result<Asked> {
         expires: Some(expires).filter(|end| *end > 0),
         given: Some(given),
         node: None,
+        source: "operator_file",
     })
 }
 
@@ -128,6 +133,7 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
         expires,
         given,
         node,
+        source,
     } = asked(dir, relay, args)?;
     let (ways, reason) = match &given {
         None => (Vec::new(), Some(Reason::PairOver)),
@@ -149,7 +155,11 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
         None => Stands::Over,
         Some(_) => Stands::of_ways(&ways),
     };
-    let expires = ways.iter().find_map(|way| way.expires).or(expires);
+    let (expires, from) = match (ways.iter().find_map(|way| way.expires), expires) {
+        (Some(end), _) => (Some(end), Some("relay")),
+        (None, Some(end)) => (Some(end), Some(source)),
+        (None, None) => (None, None),
+    };
     let reason = reason.or_else(|| {
         let of_state = ways.iter().find(|way| way.state == state);
         of_state.and_then(|way| way.reason)
@@ -161,6 +171,7 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
             "exit": state.code(),
             "reason": reason.map(Reason::word),
             "expires": expires,
+            "expires_from": from,
             "expires_in": expires.map(|end| left(end).as_secs()),
             "renewed_at": node.as_ref().map(|node| &node["renewed_at"]),
             "ways": ways.iter().map(WayState::json).collect::<Vec<Value>>(),

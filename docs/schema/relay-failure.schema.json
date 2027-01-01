@@ -9,6 +9,7 @@
     "reason",
     "exit",
     "moved",
+    "moved_sides",
     "message",
     "ways",
     "retry_after_s"
@@ -118,6 +119,15 @@
     },
     "moved": {
       "type": "boolean"
+    },
+    "moved_sides": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "stdin",
+          "stdout"
+        ]
+      }
     }
   }
 }

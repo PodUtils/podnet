@@ -79,6 +79,8 @@ async fn an_operator_learns_that_its_node_was_killed() {
         );
         let doc = last_line(&said, 74, &row);
         assert_eq!(doc["reason"], "cut", "{row}");
+        let sides = serde_json::json!(["stdin", "stdout"]);
+        assert_eq!(doc["moved_sides"], sides, "{row}");
         assert_eq!(doc["ways"][0]["reason"], "node_absent", "{row}");
         assert_eq!(said.matches("has no way for").count(), 1, "{row}");
         assert!(start.elapsed() < Duration::from_secs(25), "{row}");
