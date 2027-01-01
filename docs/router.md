@@ -622,11 +622,12 @@ A name goes to the network of the flow (T-654):
   first, as IP literals; the TLS of the guest is end to end, so its SNI and its `Host` keep the name. A name with no
   address that passes gets a RST, and the log has one warning with each address and its rule
   (`NAME:PORT at 127.0.0.1 is refused by the policy of the guest (fixed:loopback)`).
-* A network whose far end resolves names (`http://`, `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads of
+* A network whose far end resolves names (`http://`, `socks5h://`, `https://`, the roads of
   [egress.md](egress.md)): the name goes as it is, and the far end resolves it. The router does not see that
   address: the proxy or the far network decides what the name reaches.
-* A network with an entry of `resolvers`: the router checks each address of the answer of the far resolver the same
-  way.
+* `warp`, `wg:FILE` with a `DNS` line, and a network with an entry of `resolvers`: podnet asks the resolver in the tunnel
+  or at the far end, and checks each address of the answer the same way. So a name with a private address in your WARP
+  network needs `rule_opens` with a rule for the net and one for the name (below), or `default_blocks: false`.
 
 The router status lists `host_addresses` once. Each guest shows `block_host` in its policy.
 The status of each guest has `name`, `policy` (the keys of the policy) and `layers` (the layers of its rules).

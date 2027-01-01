@@ -11,7 +11,8 @@
 //! nets of the guests and the default blocks), and dials the checked
 //! addresses only. The TLS of the guest is end to end: only the TCP target
 //! changes. A network whose far end resolves the name (`http://`,
-//! `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads) gets the name.
+//! `socks5h://`, `https://`, the roads) gets the name. WARP and a network with a DNS
+//! server of its own ask it here, and its answer gets the same check.
 //!
 //! The guard of a flow is task-local: a door of the router has no guest
 //! policy, and its flows pass, unless its rules refuse addresses
