@@ -76,7 +76,8 @@ where
                 let Some((host, port, payload)) = socks::socks5_udp_unwrap(&up[..n]) else {
                     continue;
                 };
-                let Some(to) = names.resolve(&host, port, datagrams.local_addr().ok()).await else {
+                let local = datagrams.local_addr().ok();
+                let Some(to) = names.resolve(&host, port, local, &peers).await else {
                     continue;
                 };
                 if !peers.contains(&to) && peers.len() >= MAX_PEERS {
@@ -146,10 +147,8 @@ where
             let Some((host, port, payload)) = socks::socks5_udp_unwrap(&frame) else {
                 continue;
             };
-            let Some(to) = names
-                .resolve(&host, port, datagrams.local_addr().ok())
-                .await
-            else {
+            let local = datagrams.local_addr().ok();
+            let Some(to) = names.resolve(&host, port, local, &peers).await else {
                 continue;
             };
             if !peers.contains(&to) && peers.len() >= MAX_PEERS {
@@ -218,16 +217,28 @@ impl Names<'_> {
         }
     }
 
-    /// The address of a datagram; `None`: the datagram is dropped.
+    /// The address of a datagram; `None`: the datagram is dropped. The rules see
+    /// each address that is not in `peers`, and each name.
     async fn resolve(
         &mut self,
         host: &ProxyHost,
         port: u16,
         local: Option<SocketAddr>,
+        peers: &HashSet<SocketAddr>,
     ) -> Option<SocketAddr> {
-        let name = match host {
-            ProxyHost::Ip(ip) => return Some(SocketAddr::new(*ip, port)),
-            ProxyHost::Domain(name) => name.clone(),
+        let target = match host {
+            ProxyHost::Ip(ip) => Target::Addr(SocketAddr::new(*ip, port)),
+            ProxyHost::Domain(name) => crate::host::target(name, port).ok()?,
+        };
+        let known = matches!(&target, Target::Addr(to) if peers.contains(to));
+        let admit = self.door.datagrams.as_ref().filter(|_| !known);
+        if admit.is_some_and(|admit| !admit(&target)) {
+            tracing::debug!("a datagram of the door to {target}: a rule refuses it");
+            return None;
+        }
+        let name = match target {
+            Target::Addr(to) => return Some(to),
+            Target::Name { host, .. } => host,
         };
         let key = (name, port);
         let now = Instant::now();

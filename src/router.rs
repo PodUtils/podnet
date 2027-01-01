@@ -553,7 +553,12 @@ impl RouterDoor {
         if let ProxyListen::Tcp(addr) = &listen {
             udp_door = udp_door.with_udp_bind(addr.ip());
         }
-        let udp_door = door_names::wrap(udp_door, &layers, door.fallback, ways, ends);
+        let mut udp_door = door_names::wrap(udp_door, &layers, door.fallback, ways, ends);
+        // An association goes over `via`, and a `reject` holds for it too.
+        if layers.rules().is_some() || layers.user().is_some() {
+            let layers = layers.clone();
+            udp_door = udp_door.with_datagram_rules(Arc::new(move |to: &Target| layers.lets(to)));
+        }
         Ok(RouterDoor {
             listen,
             door: Arc::new(udp_door),
@@ -778,6 +783,8 @@ mod health_tests;
 mod renew_tests;
 #[cfg(test)]
 mod resolver_tests;
+#[cfg(test)]
+mod spelling_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

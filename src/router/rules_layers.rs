@@ -36,6 +36,7 @@ use podnet_vnet::routes::{OnChange, RulesFile};
 use serde_json::{json, Value};
 use tokio::time::Instant;
 
+use super::guest::policy::embedded_v4;
 use super::opens::effects::Effects;
 use super::opens::flows::{Held, Went};
 use super::opens::Opens;
@@ -328,9 +329,8 @@ impl Layers {
     /// the rules file, or the way of `via`.
     pub fn dial(self: &Arc<Self>) -> Arc<dyn Dial> {
         match &self.rules {
-            _ if self.layered() => self.clone(),
-            Some(rules) => rules.clone(),
-            None => self.default.dial.clone(),
+            None if !self.layered() => self.default.dial.clone(),
+            _ => self.clone(),
         }
     }
 
@@ -344,7 +344,26 @@ impl Layers {
         self.pick_in(&self.current(), target, datagram)
     }
 
+    /// True when no rule refuses a datagram to `target`.
+    pub(super) fn lets(&self, target: &Target) -> bool {
+        self.pick(target, true).way.is_some()
+    }
+
     fn pick_in(&self, now: &Standing, target: &Target, datagram: bool) -> Pick {
+        // An IPv6 address that carries an IPv4 address gets its refusal too.
+        if let Target::Addr(std::net::SocketAddr::V6(at)) = target {
+            for ip in embedded_v4((*at.ip()).into()) {
+                let inner = Target::Addr((ip, at.port()).into());
+                let pick = self.pick_as_is(now, &inner, datagram);
+                if pick.way.is_none() {
+                    return pick;
+                }
+            }
+        }
+        self.pick_as_is(now, target, datagram)
+    }
+
+    fn pick_as_is(&self, now: &Standing, target: &Target, datagram: bool) -> Pick {
         let layers = [
             (USER_RULES, now.user.as_deref()),
             (RULES, now.rules.as_deref()),
@@ -507,6 +526,9 @@ pub fn status_lines(layers: &Value) -> Vec<String> {
 
 impl Dial for Layers {
     fn label(&self) -> String {
+        if let Some(rules) = self.rules.as_ref().filter(|_| !self.layered()) {
+            return rules.label();
+        }
         let mut parts = Vec::new();
         if let Some(user) = &self.user {
             parts.push(format!("user rules of {}", user.path().display()));

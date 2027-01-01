@@ -130,6 +130,12 @@ pub(super) fn check_target(
         .parse()
         .map_err(|_| anyhow::anyhow!("--to {to:?}: give HOST:PORT"))
         .fault(Fault::Usage)?;
+    // A door and the DNS of a guest read the host in the same way.
+    let target = match target {
+        podnet::network::Target::Name { host, port } => podnet_netns::host::target(&host, port)
+            .map_err(|e| anyhow::anyhow!("each door and each guest refuses {to}: {e}"))?,
+        target => target,
+    };
     let doors = match guest {
         Some(_) => Vec::new(),
         None => positions("door", router.doors.len(), door)?,

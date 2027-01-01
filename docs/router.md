@@ -127,8 +127,15 @@ doors:
   of a group or by a rule), this host gets no name: the datagram is dropped. An association asks a way for a name again after
   60 s. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
   HTTP proxy), and 0x02 (not allowed) when the group has no member that takes flows. The bytes count
-  for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
-  a UDP association goes over `via`.
+  for the member that carries the socket. The rules of the door choose the way by the target of a CONNECT only:
+  a UDP association goes over `via`. A rule with `reject` holds for each datagram: the door drops it.
+* A door reads the host of a request (SOCKS5, CONNECT, an `http://` URL, a datagram) before the rules. An address that
+  the client gives as a name (`10.1.2.3`, `10.1.2.3.`, `::ffff:10.1.2.3`) is that address, so `cidr:10.0.0.0/8=reject`
+  holds for it. An IPv6 address that carries an IPv4 address (mapped, compatible, NAT64, 6to4) gets the `reject` of
+  that IPv4 address too. A host that a proxy, a resolver or a URL reader can read in another way is refused (SOCKS5
+  0x02, HTTP 403): `10.1`, `0x0a010203`, `167838211` and `0177.0.0.1` (the last label is a number), a name that is not
+  ASCII (give its `xn--` form), a zone (`fe80::1%eth0`), `%2e`, a space or a control character. `--check --to` reads a
+  target in the same way.
 * `via` names the network or the group for a target that no rule matches.
 * A dial of a door that fails gives the client its SOCKS5 reply code, and gives the log one warning line
   with the door, the way, the target and the cause (`door tcp://127.0.0.1:1080 via home: ...`). A door

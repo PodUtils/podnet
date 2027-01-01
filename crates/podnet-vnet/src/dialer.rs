@@ -277,17 +277,26 @@ impl Dial for Tailnet {
 pub struct PodRule {
     spec: String,
     rule: RuleMatch,
+    /// The address of a `domain:` rule that names one: a target with an address is
+    /// never a name.
+    address: Option<IpAddr>,
     place: Option<Place>,
+}
+
+fn address_of(rule: &RuleMatch) -> Option<IpAddr> {
+    match rule {
+        RuleMatch::Domain(name) => match podnet_netns::host::read(name) {
+            Ok(podnet_netns::host::Host::Ip(ip)) => Some(ip.to_canonical()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl PodRule {
     /// Parse `spec` as `podnet pod -r` does.
     pub fn parse(spec: &str) -> anyhow::Result<PodRule> {
-        Ok(PodRule {
-            spec: spec.to_string(),
-            rule: RuleMatch::parse(spec)?,
-            place: None,
-        })
+        Ok(PodRule::of(spec, RuleMatch::parse(spec)?))
     }
 
     /// The rule `rule` with the text `spec`: a `cidr:@FILE` whose prefixes
@@ -295,6 +304,7 @@ impl PodRule {
     pub fn of(spec: &str, rule: RuleMatch) -> PodRule {
         PodRule {
             spec: spec.to_string(),
+            address: address_of(&rule),
             rule,
             place: None,
         }
@@ -316,6 +326,11 @@ impl PodRule {
 }
 
 impl PodRule {
+    fn is_address(&self, addr: &std::net::SocketAddr) -> bool {
+        self.address
+            .is_some_and(|ip| ip == addr.ip().to_canonical())
+    }
+
     /// The matcher, for the lint of shadowed rules.
     pub fn matcher(&self) -> &RuleMatch {
         &self.rule
@@ -331,8 +346,10 @@ impl Matcher for PodRule {
         match target {
             Target::Name { host, port } => self.rule.matches(host, None, Some(*port)),
             Target::Addr(addr) => {
-                self.rule
-                    .matches(&addr.ip().to_string(), Some(addr.ip()), Some(addr.port()))
+                self.is_address(addr)
+                    || self
+                        .rule
+                        .matches(&addr.ip().to_string(), Some(addr.ip()), Some(addr.port()))
             }
         }
     }
@@ -350,7 +367,10 @@ impl Matcher for PodRule {
 
     fn scope(&self) -> Option<Scope> {
         Some(match &self.rule {
-            RuleMatch::Domain(name) => Scope::Name(name.clone(), None),
+            RuleMatch::Domain(name) => match self.address {
+                Some(ip) => Scope::Nets(vec![(ip, if ip.is_ipv4() { 32 } else { 128 })]),
+                None => Scope::Name(name.clone(), None),
+            },
             RuleMatch::Cidr(nets) => {
                 Scope::Nets(nets.iter().map(|net| (net.addr, net.prefix)).collect())
             }
@@ -369,9 +389,10 @@ impl Matcher for PodRule {
     fn matches_datagram(&self, target: &Target) -> bool {
         match target {
             Target::Name { host, .. } => self.rule.matches(host, None, None),
-            Target::Addr(addr) => self
-                .rule
-                .matches(&addr.ip().to_string(), Some(addr.ip()), None),
+            Target::Addr(addr) => {
+                let ip = addr.ip();
+                self.is_address(addr) || self.rule.matches(&ip.to_string(), Some(ip), None)
+            }
         }
     }
 }

@@ -95,6 +95,8 @@ pub struct Door {
     extension: Option<Arc<dyn Extension>>,
     udp_in_stream: bool,
     early: Option<Admit>,
+    /// The rules for the target of a datagram.
+    datagrams: Option<Admit>,
     on_error: Option<ErrorHook>,
 }
 
@@ -121,6 +123,7 @@ impl Door {
             extension: None,
             udp_in_stream: false,
             early: None,
+            datagrams: None,
             on_error: None,
         }
     }
@@ -182,6 +185,13 @@ impl Door {
     /// call, as with no option.
     pub fn with_early_reply(mut self, admit: Admit) -> Door {
         self.early = Some(admit);
+        self
+    }
+
+    /// Drop a datagram to a target that `admit` refuses. An association has one
+    /// way for all its targets, so the dialer does not ask the rules.
+    pub fn with_datagram_rules(mut self, admit: Admit) -> Door {
+        self.datagrams = Some(admit);
         self
     }
 
@@ -343,7 +353,10 @@ impl Door {
         };
         match request {
             Request::Socks(req) => {
-                let target = self.target_of(&req);
+                let target = match self.target_of(&req) {
+                    Ok(target) => target,
+                    Err(e) => return socks::socks5_reply(&mut stream, socks_code(&e), None).await,
+                };
                 if self.admits_early(&target) {
                     return self.dial_early(&mut stream, fd, &target, true).await;
                 }
@@ -374,7 +387,10 @@ impl Door {
                 }
             }
             Request::Http(HttpRequest::Connect(req)) => {
-                let target = self.target_of(&req);
+                let target = match self.target_of(&req) {
+                    Ok(target) => target,
+                    Err(e) => return http_failure(&mut stream, &e).await,
+                };
                 if self.admits_early(&target) {
                     return self.dial_early(&mut stream, fd, &target, false).await;
                 }
@@ -391,7 +407,10 @@ impl Door {
                     .await?;
             }
             Request::Http(HttpRequest::Forward { request, head }) => {
-                let target = self.target_of(&request);
+                let target = match self.target_of(&request) {
+                    Ok(target) => target,
+                    Err(e) => return http_failure(&mut stream, &e).await,
+                };
                 match self
                     .dial_http_to(&target, Instant::now() + DIAL_LIMIT)
                     .await
@@ -467,19 +486,17 @@ impl Door {
     }
 
     /// The target of a request of a client: a name stays a name (the dialer
-    /// resolves it where its way says). Port 0 takes the default port.
-    fn target_of(&self, req: &ProxyRequest) -> Target {
+    /// resolves it where its way says), and an address that the client gave as a
+    /// name is the address ([`crate::host`]). Port 0 takes the default port.
+    fn target_of(&self, req: &ProxyRequest) -> Result<Target, Failure> {
         let port = if req.port == 0 {
             self.default_port
         } else {
             req.port
         };
         match &req.host {
-            ProxyHost::Ip(ip) => Target::Addr(std::net::SocketAddr::new(*ip, port)),
-            ProxyHost::Domain(name) => Target::Name {
-                host: name.clone(),
-                port,
-            },
+            ProxyHost::Ip(ip) => Ok(Target::Addr(std::net::SocketAddr::new(*ip, port))),
+            ProxyHost::Domain(name) => crate::host::target(name, port),
         }
     }
 
