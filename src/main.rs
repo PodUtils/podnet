@@ -275,6 +275,9 @@ fn main() {
             }
         }
     }
+    if let Some(max) = detach_of(&cli.command).and_then(|d| d.log_max) {
+        podnet::detach::set_log_max(max);
+    }
     if let Some(detach) = detach_of(&cli.command).filter(|d| d.detach) {
         let name = command.clone().unwrap_or_default();
         if !podnet::detach::is_child() {
@@ -316,6 +319,10 @@ fn main() {
             }
             None if detach.no_restart => {
                 eprintln!("podnet: --no-restart needs --detach or {flag}");
+                std::process::exit(podnet::exit::USAGE);
+            }
+            None if detach.log_max.is_some() => {
+                eprintln!("podnet: --log-max needs --detach or {flag}");
                 std::process::exit(podnet::exit::USAGE);
             }
             None => {}

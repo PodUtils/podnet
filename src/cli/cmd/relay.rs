@@ -15,6 +15,7 @@ use podnet::relay_reverse::events;
 use podnet::ways::{self, NodeSetup, Off};
 
 use crate::cli::opts::DetachArgs;
+use crate::cli::owner::{Owner, OwnerArgs};
 use crate::cli::signals::{before_the_signal, deadline_of, shutdown_signal, sleep_or_signal};
 
 mod pair;
@@ -137,6 +138,8 @@ pub(crate) enum RelayCommand {
         #[arg(long, value_name = "SECONDS")]
         run_for: Option<u64>,
         #[command(flatten)]
+        owner: OwnerArgs,
+        #[command(flatten)]
         detach: DetachArgs,
     },
     /// Open a session to a node and copy stdin and stdout (an SSH
@@ -225,6 +228,9 @@ pub(crate) enum RelayCommand {
         /// (docs/schema/relay-event.schema.json).
         #[arg(long, value_name = "FD|PATH", conflicts_with = "detach")]
         events: Option<String>,
+        /// --ready-file, --exit-with-parent and --exit-on-eof need --listen.
+        #[command(flatten)]
+        owner: OwnerArgs,
         /// With --listen: --detach, --name, --replace, --no-restart and
         /// --ready-timeout, as `connect -L`. They have no effect without
         /// --listen.
@@ -284,6 +290,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             keep,
             json,
             run_for,
+            owner,
             ..
         } => {
             let off = Off::of(no_relay, no_derp)?;
@@ -295,8 +302,11 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             if let Some(keep) = keep {
                 places.keep = Duration::from_secs(keep);
             }
+            let owner = owner.start()?;
             {
+                let owner = owner.clone();
                 board::on_change(move |change, doc| {
+                    owner.show(doc);
                     if json {
                         say_change(change, doc);
                     }
@@ -333,7 +343,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     }
                     let leave = leave_of(&mut setup);
                     let node = ways::run_derp_node(&dir, &name, &ways, setup);
-                    return until_stop(node, leave, run_for).await;
+                    return owner.run(until_stop(node, leave, run_for)).await;
                 }
             };
             podnet::report::hide(pair.node_token());
@@ -351,7 +361,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             }
             let leave = leave_of(&mut setup);
             let node = ways::run_node(follow, pair, setup);
-            until_stop(node, leave, run_for).await
+            owner.run(until_stop(node, leave, run_for)).await
         }
         RelayCommand::Connect {
             pair: name,
@@ -369,13 +379,21 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             resume_wait,
             json,
             events: place,
+            owner,
             detach,
             ..
         } => {
             let off = Off::of(no_relay, no_derp)?;
+            if listen.is_none() && owner.any() {
+                return Err(anyhow::anyhow!(
+                    "--ready-file, --exit-with-parent and --exit-on-eof need --listen: a session on stdin and stdout ends with its input"
+                ))
+                .fault(Fault::Usage);
+            }
             if let Some(place) = &place {
                 events::open(place)?;
             }
+            let owner = owner.start()?;
             let reach = reverse::Reach {
                 wait: wait.map(Duration::from_secs),
                 resume: resume_wait.map(Duration::from_secs),
@@ -514,12 +532,13 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                         tracing::warn!(error = %err, "accept failed");
                         Err(anyhow::anyhow!("accept failed: {err}")).fault(Fault::Unavailable)
                     };
+                    let shown = &owner;
                     let serving = async {
                         match listen {
                             podnet::vnet::proxy::ProxyListen::Tcp(addr) => {
                                 let listener = podnet::net::bind_tcp(addr).await?;
                                 let local = format!("tcp://{}", listener.local_addr()?);
-                                listens(&name, &local, json);
+                                listens(&name, &local, json, shown);
                                 loop {
                                     tokio::select! {
                                         got = listener.accept() => match got {
@@ -538,7 +557,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                                 let (listener, _file) =
                                     super::connect::unix_listener(&path, detach.replace)?;
                                 let local = format!("unix:{}", path.display());
-                                listens(&name, &local, json);
+                                listens(&name, &local, json, shown);
                                 loop {
                                     tokio::select! {
                                         got = listener.accept() => match got {
@@ -554,7 +573,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                             }
                         }
                     };
-                    serving.await
+                    owner.run(serving).await
                 }
             }
         }
@@ -564,7 +583,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
 }
 
 /// Say that the listener `local` of `name` is ready.
-fn listens(name: &str, local: &str, json: bool) {
+fn listens(name: &str, local: &str, json: bool, owner: &Owner) {
     if json {
         ready_line();
     } else {
@@ -572,6 +591,7 @@ fn listens(name: &str, local: &str, json: bool) {
     }
     let doc = serde_json::json!({ "pair": name, "listen": local });
     podnet::detach::arm_stop();
+    owner.show(&doc);
     podnet::detach::ready(doc);
 }
 

@@ -308,11 +308,31 @@ both ways and for one of `--no-derp`: `expires` (milliseconds since the epoch), 
 | Place | When |
 | --- | --- |
 | `relay status NAME --json` on the host of the node | at each question |
+| the ready file (`--ready-file`) | written again |
 | `podnet ps --json`, for a node with `--detach` or `--name` | the record changes |
 | a line on stdout of `relay node --json`: `{"event":"renewed","pair":...,"expires":...,"expires_in":...,"renewed_at":...}` | one line for each renewal |
 
 The tokens stay the same, so an operator needs nothing. A holder of the operator file gets `expires` only from a relay
 that says it: `podrelay` does, and the default relay does not.
+
+### The ready file, and the end with the owner
+
+`relay node` and `relay connect --listen` have these options:
+
+* `--ready-file PATH` writes the ready document when the command is ready, with mode 0600 and in one step
+  ([`docs/schema/relay-ready.schema.json`](schema/relay-ready.schema.json)). It is there before the ready line on stdout.
+  It has the identity of the process (`pid`, `start_ticks`, `boot_id`, `started`) and `seq`, the number of the write. The
+  node writes it again when a way comes or goes, at a renewal and for the next pair. It goes at the end. After a SIGKILL it
+  stays: compare the identity. A path that is not a regular file of this user exits 78.
+* `--exit-with-parent` stops the command, as at SIGTERM, when the parent process ends, also by SIGKILL. The kernel says it
+  (a pidfd). A kernel with no pidfd (before 5.3) says it for the thread that started podnet. Give the process id
+  (`--exit-with-parent=PID`): podnet then exits 69 when another process is its parent, because the owner ended before podnet
+  looked.
+* `--exit-on-eof FD` stops the command when the descriptor FD gives its end. The owner holds the other end of a pipe. Give 0
+  for stdin. A descriptor that is not open exits 64.
+* `--log-max SIZE` with `--detach` or `--name` sets the size of the log ([background.md](background.md)).
+
+`--exit-with-parent` and `--exit-on-eof` do not go with `--detach`: a detached command has no owner.
 
 ### When one end is killed
 

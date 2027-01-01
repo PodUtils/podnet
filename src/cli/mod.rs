@@ -6,6 +6,7 @@ pub(crate) mod argv;
 pub(crate) mod cmd;
 pub(crate) mod help;
 pub(crate) mod opts;
+pub(crate) mod owner;
 pub(crate) mod signals;
 pub(crate) mod start;
 pub(crate) mod tree;

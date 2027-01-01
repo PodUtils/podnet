@@ -238,6 +238,18 @@ pub(crate) struct DetachArgs {
     /// supervisor.
     #[arg(long)]
     pub(crate) no_restart: bool,
+    /// The most bytes of the log of the instance; its part before goes to
+    /// NAME.log.1, with the same limit: bytes, or a number with k, m, g or t, at
+    /// least 4k. Default: 1m.
+    #[arg(long, value_name = "SIZE", value_parser = log_max)]
+    pub(crate) log_max: Option<u64>,
+}
+
+/// The value of `--log-max`.
+fn log_max(text: &str) -> Result<u64, String> {
+    use pod_core::number::{check, Kind, Rule, SIZE};
+    let rule = Rule::new("--log-max", SIZE, Kind::Bytes, 4096, u64::MAX);
+    check(&rule, text.trim())
 }
 
 /// [`DetachArgs`] of a command that has its own `--name` (`forward`,
@@ -269,6 +281,11 @@ pub(crate) struct InstanceDetachArgs {
     /// --instance and no --detach, there is no supervisor.
     #[arg(long)]
     pub(crate) no_restart: bool,
+    /// The most bytes of the log of the instance; its part before goes to
+    /// NAME.log.1, with the same limit: bytes, or a number with k, m, g or t, at
+    /// least 4k. Default: 1m.
+    #[arg(long, value_name = "SIZE", value_parser = log_max)]
+    pub(crate) log_max: Option<u64>,
 }
 
 impl InstanceDetachArgs {
@@ -280,6 +297,7 @@ impl InstanceDetachArgs {
             ready_timeout: self.ready_timeout,
             replace: self.replace,
             no_restart: self.no_restart,
+            log_max: self.log_max,
         }
     }
 }

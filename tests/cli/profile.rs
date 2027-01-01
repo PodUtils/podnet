@@ -86,6 +86,7 @@ fn connector_profile_is_pinned() {
         "--leg-failover",
         "--listen",
         "--log-format",
+        "--log-max",
         "--masque-endpoint",
         "--name",
         "--no-proxy",

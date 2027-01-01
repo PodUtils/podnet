@@ -64,8 +64,8 @@ or a container that kills each process of its run also ends it.
   `run` in the state directory (mode 0700): `NAME.json` (0600), `NAME.lock`
   (held while the instance runs), `NAME.secrets` (0600, only when the
   instance has a token or a proxy password: the variables that hold them)
-  and `NAME.log` (0600, cut at 1 MiB; the
-  part before goes to `NAME.log.1`). Each start writes a line
+  and `NAME.log` (0600, cut at 1 MiB, or at the size of `--log-max SIZE`; the
+  part before goes to `NAME.log.1`). The size is read each 5 s, so a log can pass it by what comes in that time. Each start writes a line
   `podnet: ---- start TIME pid PID name NAME ----`, then its log lines from
   the start (also the lines before the ready, which the start shows too).
   The log has no colour codes.
@@ -93,7 +93,8 @@ or a container that kills each process of its run also ends it.
   at boot too. It copies the arguments of the record and the secrets of
   `INSTANCE.secrets`.
 * `podnet status` lists the instances. Each has the keys of `podnet ps --json` (`name`, `state`, `pid`,
-  `supervisor`, `command`, `restarts`, `log`) and `url`, `listen` and `listens` of its ready document. `podnet ps
+  `supervisor`, `command`, `restarts`, `log`) and `url`, `listen` and `listens` of its ready document. A relay node adds `pair`,
+  `expires`, `expires_in` and `renewed_at` ([relay.md](relay.md#the-end-of-the-pair)). `podnet ps
   --json` has the same keys, and `args`, `cwd`, `started` and the whole `ready` document.
 * `--name NAME` with no `--detach` registers the process in the foreground
   (for a program that runs podnet as its child): it is not forked and not
@@ -131,7 +132,7 @@ podnet autostart remove web
   `/var/tmp` is kept across a reboot. The unit quotes for systemd (`%` and
   `$` are escaped), the crontab line for `sh`.
 * An entry runs in the foreground under its service manager: `add`
-  removes `--detach`, `--name`, `--ready-timeout` and `--no-restart`, and
+  removes `--detach`, `--name`, `--ready-timeout`, `--log-max` and `--no-restart`, and
   says so.
 * A systemd user manager stops at logout unless linger is on:
   `loginctl enable-linger`.

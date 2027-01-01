@@ -11,6 +11,8 @@ mod failures;
 mod fake;
 #[path = "relay_ways/killed.rs"]
 mod killed;
+#[path = "relay_ways/owner.rs"]
+mod owner;
 #[path = "relay_ways/quiet.rs"]
 mod quiet;
 #[path = "relay_ways/rig.rs"]

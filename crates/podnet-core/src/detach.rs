@@ -59,8 +59,6 @@ pub fn provision_budget(budget: Duration) -> Duration {
 
 /// The start of the ready line on the pipe.
 const READY: &str = "podnet-detached-ready ";
-/// The log is cut at this size; the part before goes to `.log.1`.
-pub const LOG_CAP: u64 = 1 << 20;
 /// Exit code: no ready in time, or the pipe to the parent closed.
 pub const TEMPFAIL: i32 = crate::exit::TEMPFAIL;
 
@@ -384,26 +382,6 @@ fn open_private(path: &Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
-/// Past [`LOG_CAP`], copy the log to `.log.1` and cut it (checked each
-/// minute).
-fn cap(path: PathBuf, file: std::fs::File) {
-    let _ = std::thread::Builder::new()
-        .name("detach-log".into())
-        .spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(60));
-            let Ok(meta) = file.metadata() else { return };
-            if meta.len() > LOG_CAP {
-                let mut aside = path.clone().into_os_string();
-                aside.push(".1");
-                let _ = std::fs::copy(&path, &aside);
-                if file.set_len(0).is_ok() {
-                    let _ = (&file)
-                        .write_all(b"podnet: the log passed 1 MiB; its part before is in .log.1\n");
-                }
-            }
-        });
-}
-
 /// The ways to run this binary again: `/proc/self/exe` (this image, also
 /// after `podnet update` replaced the file), then the path of the system,
 /// then `argv[0]` (a host with no `/proc`, T-401).
@@ -527,7 +505,7 @@ pub fn name_flag(command: &str) -> &'static str {
 }
 
 /// The arguments of `command` with no `--detach`, the instance name (its
-/// [`name_flag`]), `--ready-timeout`, `--replace` or `--no-restart` (and
+/// [`name_flag`]), `--ready-timeout`, `--log-max`, `--replace` or `--no-restart` (and
 /// their values). The words after `--` (a program and its arguments) stay.
 pub fn without_detach_options(args: &[String], command: &str) -> Vec<String> {
     strip(args, &["--detach", "--replace", "--no-restart"], command)
@@ -558,7 +536,9 @@ fn strip(args: &[String], flags: &[&str], command: &str) -> Vec<String> {
         match flag {
             "--json" if command == "route" => {}
             f if flags.contains(&f) => {}
-            f if f == name || f == "--ready-timeout" => skip = !arg.contains('='),
+            f if f == name || matches!(f, "--ready-timeout" | "--log-max") => {
+                skip = !arg.contains('=')
+            }
             _ => out.push(arg.clone()),
         }
     }
@@ -774,6 +754,9 @@ pub fn previous_of(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+mod cap;
+use cap::cap;
+pub use cap::{set_log_max, LOG_CAP};
 mod copy;
 pub mod foreground;
 pub use foreground::register;
