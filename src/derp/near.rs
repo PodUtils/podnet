@@ -5,7 +5,7 @@ use futures::stream::{FuturesUnordered, StreamExt as _};
 use pod_identity::Identity;
 
 use super::{online_with, probe, Online, Probing, Road, Server};
-/// [`online`] for a node whose home stays with its pair: the servers of tailcat's
+/// [`super::online`] for a node whose home stays with its pair: the servers of tailcat's
 /// fleet in `road` are asked at one time, and the first answer, the nearest server,
 /// goes first. Each round trip of each session over DERP passes the home.
 pub async fn online_near(me: &Identity, road: &Road) -> Result<Online> {

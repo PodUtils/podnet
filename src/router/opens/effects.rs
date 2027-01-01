@@ -150,7 +150,7 @@ pub fn lines(layers: &Value) -> Vec<String> {
 #[derive(Debug, Default)]
 pub struct Effects {
     pub list: Vec<Effect>,
-    /// The rules over [`MOST`] of a file that open nothing.
+    /// The rules over the limit of a file that open nothing.
     pub left_out: BTreeMap<&'static str, u64>,
 }
 

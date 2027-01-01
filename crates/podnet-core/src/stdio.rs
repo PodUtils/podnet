@@ -5,14 +5,14 @@
 //!
 //! [`held`] takes no byte of the input before the node lets the session in. Where the
 //! bytes can be seen in their place (`tee` for a pipe, `MSG_PEEK` for a socket), the
-//! reader gets the first [`HOLD`] of them before that, and can send them with the opening
+//! reader gets the first 16 KiB of them before that, and can send them with the opening
 //! of its session, while they are still in the input of the caller. A terminal, a file
 //! and a kernel with no `tee` have no such look: the first read there waits.
 //!
 //! The yes of the node is the first read of the session after the verdict of the node
 //! ([`Verdict`]), or the first byte of the far side. A session with no end-to-end channel
 //! has only the yes of its layer, and the node can still fail to reach its target: the
-//! bytes are taken [`UNSURE`] later ([`said_layer`]). The good end of a session takes the
+//! bytes are taken 1 s later ([`said_layer`]). The good end of a session takes the
 //! bytes that it had ([`finish`]). A refusal takes none.
 //!
 //! With `--hold-stdin`, no byte is looked at either before the yes, so none is sent. It

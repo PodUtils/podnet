@@ -245,7 +245,7 @@ impl Opens {
         effects
     }
 
-    /// Say the [`Opens::news`].
+    /// Say the news of the rules.
     pub fn tell(&self, layers: &Layers) {
         for line in self.news(layers) {
             say(&format!("route  {}: {line}", self.what));
