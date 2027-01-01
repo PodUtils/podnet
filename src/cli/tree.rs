@@ -139,4 +139,53 @@ mod tests {
             );
         }
     }
+
+    /// A line that the small tree takes gives what the full tree gives: each command with
+    /// each option of its own, and each global one before and after the command.
+    #[test]
+    fn a_line_has_one_meaning_in_the_two_trees() {
+        fn lines(cmd: &clap::Command, path: &str, out: &mut Vec<String>) {
+            let top = !path.contains(' ');
+            let named = |arg: &&clap::Arg| !arg.is_positional() && (top || !arg.is_global_set());
+            // Words for the places of a command that needs them.
+            for places in ["", " a 1", " -- -q 1"] {
+                out.push(format!("{path}{places}"));
+                for arg in cmd.get_arguments().filter(named) {
+                    let values = arg.get_possible_values();
+                    let value = values.first().map_or("1", |value| value.get_name());
+                    let long = arg.get_long().map(|long| format!("--{long}"));
+                    let short = arg.get_short().map(|short| format!("-{short}"));
+                    for name in long.into_iter().chain(short) {
+                        for form in [format!("{name} {value}"), format!("{name}={value}"), name] {
+                            out.push(format!("{path} {form}{places}"));
+                            if arg.is_global_set() {
+                                out.push(format!("{form} {path}{places}"));
+                            }
+                        }
+                    }
+                }
+            }
+            for sub in cmd.get_subcommands() {
+                lines(sub, &format!("{path} {}", sub.get_name()), out);
+            }
+        }
+        let mut full = Cli::command();
+        full.build();
+        let (mut all, mut good) = (Vec::new(), 0);
+        for word in WORDS {
+            lines(full.find_subcommand(word).unwrap(), word, &mut all);
+        }
+        for line in all {
+            let words = std::iter::once("podnet").chain(line.split(' '));
+            let args: Vec<OsString> = words.map(OsString::from).collect();
+            if let Some(small) = parse(&args) {
+                good += 1;
+                let full = full.try_get_matches_from_mut(&args);
+                let full = full.and_then(|matches| Cli::from_arg_matches(&matches));
+                let full = full.unwrap_or_else(|e| panic!("{line}: {e}"));
+                assert_eq!(format!("{small:?}"), format!("{full:?}"), "{line}");
+            }
+        }
+        assert!(good > 500, "{good}");
+    }
 }
