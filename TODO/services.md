@@ -14499,7 +14499,7 @@ The x86_64 program has the short table of relocations (RELR). It was not run on 
 cargo test -p podnet --test signals
 ```
 
-# T-1083: pod: `-r` direct takes a name at `0.0.0.0` to the loopback of the host
+# T-1083: pod: `-r` direct refuses a name at `0.0.0.0`, and the cause is not known
 
 **Source:** the readings and the black-box pass of `v0.4.0-beta.33` and `v0.4.0-beta.34`, 2027-01-01.
 **Category:** defect
@@ -14510,7 +14510,7 @@ cargo test -p podnet --test signals
 
 ## Problem
 
-`podnet pod -r` with `direct` connects a name at `0.0.0.0` to the loopback of the host, as `docs/pods.md` says.
+A run of `podnet pod -r` with a `direct` rule refused a name whose address is `0.0.0.0`. This is the safe result. The code that refuses it was not found, so no test holds it.
 
 ## Premise
 
@@ -14518,7 +14518,7 @@ cargo test -p podnet --test signals
 
 ## Approach
 
-1. Reproduce it, then repair it with a test.
+1. Find the check that refuses it, and hold it with a test.
 
 ## Prove
 

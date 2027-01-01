@@ -1084,7 +1084,7 @@ M8 Overlays, M9 Later.
 | [T-1080](services.md) | P3 | S | M6 | defect | open | warp nc: a dial that fails ends with no word |
 | [T-1081](services.md) | P3 | S | M5 | defect | open | relay: the choice of the nearest DERP server asks twice |
 | [T-1082](services.md) | P3 | S | M9 | measurement | open | build: the short table of relocations is not tried on an old kernel |
-| [T-1083](services.md) | P3 | S | M7 | defect | open | pod: `-r` direct takes a name at `0.0.0.0` to the loopback of the host |
+| [T-1083](services.md) | P3 | S | M7 | defect | open | pod: `-r` direct refuses a name at `0.0.0.0`, and the cause is not known |
 | [T-1084](services.md) | P3 | S | M6 | defect | open | route: a `domain:` rule that no reader takes as an address loads and never matches |
 | [T-1085](services.md) | P3 | S | M5 | defect | open | relay: `--exit-on-eof` on a descriptor that is at its end from the start gives 143 |
 | [T-1086](services.md) | P3 | S | M7 | chore | open | tests: the lab row `bench-no-name` needs more time than the DNS of the lab |
