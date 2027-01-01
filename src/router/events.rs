@@ -27,8 +27,6 @@ use super::Router;
 pub const SCHEMA: u64 = 1;
 /// The lines that wait for one reader.
 pub const QUEUE: usize = 256;
-/// The most readers at one time.
-pub const READERS: usize = 32;
 
 /// How often the router looks whether a reader that sends no more is there.
 const LOOK: Duration = Duration::from_secs(2);
@@ -96,17 +94,10 @@ impl Events {
 }
 
 impl Router {
-    /// A reader of the events with its first line; an [`Answer`] when each place
-    /// is taken.
+    /// A reader of the events with its first line; an [`Answer`] when the router stops.
     pub fn events(&self) -> Result<(Line, broadcast::Receiver<Line>), Answer> {
         let reader = self.board.reader();
-        let reader = reader.ok_or_else(|| Answer::new(503, "the router stops".into()))?;
-        // With this one: two that come at the same moment see each other.
-        if self.live.guests.events.tx.receiver_count() > READERS {
-            let text = format!("{READERS} readers of the events are there");
-            return Err(Answer::new(503, text));
-        }
-        Ok(reader)
+        reader.ok_or_else(|| Answer::new(503, "the router stops".into()))
     }
 
     /// Give the events to `stream` until its peer goes or the router stops.

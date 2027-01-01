@@ -1308,8 +1308,7 @@ runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit
   way have `kind` (`guest` or `network`), `name`, `layer` (`via` or `tailscale`, null for a network), `asked`, `from`,
   `now`, `fallback_in_use` and `reason`. The [JSON schema](schema/route-event.schema.json) gives all keys.
 * A change of an optional network gives one line for the network and one for each guest that asks for it.
-* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made. 32
-  readers can be there at one time; one more gets 503.
+* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made.
 * The log has one line for each change of a way too: `podnet: route  way warp  now out, a fallback (its checks fail)
   guests vm`.
 

@@ -190,29 +190,17 @@ fn the_numbers_are_in_order() {
     }
 }
 
-/// The places of the readers have a limit, and an event with no reader makes no
-/// line.
+/// Each reader gets each event, also with many of them, and an event with no reader makes
+/// no line.
 #[tokio::test(start_paused = true)]
-async fn the_readers_have_a_limit() {
+async fn many_readers_get_each_event() {
     let lab = Lab::new([]);
     let router = lab.router(FILE).await;
     let events = &router.live.guests.events;
     events.send("test", || unreachable!("nobody reads"));
-    let readers: Vec<_> = (0..READERS).map(|_| router.events().unwrap()).collect();
-    assert_eq!(router.events().unwrap_err().code, 503);
-    drop(readers);
-    assert!(router.events().is_ok());
-    // Also when they come at the same moment.
-    for _ in 0..50 {
-        let start = std::sync::Barrier::new(READERS + 8);
-        let readers: Vec<_> = std::thread::scope(|scope| {
-            let one = || {
-                start.wait();
-                router.events().ok()
-            };
-            let all: Vec<_> = (0..READERS + 8).map(|_| scope.spawn(one)).collect();
-            all.into_iter().filter_map(|t| t.join().unwrap()).collect()
-        });
-        assert!(readers.len() <= READERS, "{}", readers.len());
+    let mut readers: Vec<_> = (0..500).map(|_| router.events().unwrap()).collect();
+    events.send("test", || json!({ "name": "one" }));
+    for (_, rx) in &mut readers {
+        assert!(rx.try_recv().unwrap().contains("\"one\""));
     }
 }
