@@ -5,7 +5,8 @@
 # (scripts/check-layers.py), the docs (cargo doc, as CI) and the class of each
 # sh block of the documents (scripts/doc-commands.py --check), and the man page
 # with groff and mandoc when both exist, the installer core
-# (scripts/check-install.py), the rules of the workflows, and the
+# (scripts/check-install.py), the check of the files of a release
+# (scripts/release-sums.py), the rules of the workflows, and the
 # shell scripts with shellcheck when it exists (as CI). Print each
 # exit code, and the first faults; exit 1 on a fault. With the argument notest, the tests are skipped.
 #
@@ -70,6 +71,8 @@ else
 fi
 python3 -I scripts/check-install.py > "$log/install.log" 2>&1; i=$?
 echo "install $i"; [ "$i" -eq 0 ] || { rc=1; head -20 "$log/install.log"; }
+python3 -I scripts/release-sums.py --self-test > "$log/sums.log" 2>&1; u=$?
+echo "release-sums $u"; [ "$u" -eq 0 ] || { rc=1; head -20 "$log/sums.log"; }
 wf_py=python3
 if ! "$wf_py" -c 'import yaml' > /dev/null 2>&1 &&
    [ -x /usr/bin/python3 ] &&

@@ -348,102 +348,7 @@ jobs:
           cp "$RUNNER_TEMP/notes/THIRD-PARTY-LICENSES.md" dist/THIRD-PARTY-LICENSES.md
           test -s dist/THIRD-PARTY-LICENSES.md
           test -s "$RUNNER_TEMP/notes/changes.md"
-      # The installer of the release: scripts/install.sh with the pins of the
-      # files (scripts/install/pins.py stamp, docs/install.md). SHA256SUMS
-      # then has a line for podnet-install.sh too.
-      - name: checksums and the installer with the pins
-        run: |
-          set -eu
-          python3 -I scripts/check-install.py
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
-          cd dist
-          sha256sum podnet-* podnet.1 llms.txt llms-full.txt pod-report.schema.json > SHA256SUMS
-          python3 -I ../scripts/install/pins.py stamp ../scripts/install.sh --version "$version" --assets . \
-            --out podnet-install.sh
-          # T-540: the release index names each file with its SHA-256, size and
-          # target, before SHA256SUMS: the signature of SHA256SUMS signs it too.
-          echo "401c9975304391ff02d7c3169470e4f09790ea708fc55a237791983f5f766aee  ../.podcrates/scripts/release-index.py" |
-            sha256sum -c -
-          python3 -I ../.podcrates/scripts/release-index.py --project "$GITHUB_REPOSITORY" --version "v$version" \
-            --dir . --date "$(git -C .. log -1 --format=%ct)" --commit "$GITHUB_SHA" --out release-index.json \
-            podnet-* podnet.1 llms.txt llms-full.txt pod-report.schema.json
-          sha256sum podnet-* podnet.1 llms.txt llms-full.txt pod-report.schema.json release-index.json > SHA256SUMS
-          cat SHA256SUMS
-          # Each file of the index has its line in SHA256SUMS, and the index
-          # names each file of SHA256SUMS but itself.
-          python3 -I - <<'PY'
-          import json
-          index = json.load(open("release-index.json"))
-          sums = dict(reversed(line.split("  ", 1)) for line in open("SHA256SUMS").read().splitlines())
-          named = {f["name"]: f["sha256"] for f in index["files"]}
-          assert set(named) == set(sums) - {"release-index.json"}, (sorted(named), sorted(sums))
-          for name, digest in named.items():
-              assert sums[name] == digest, name
-          print(f"release-index.json: {len(named)} files, each as SHA256SUMS")
-          PY
-      # The published installer installs from the files, and a second run
-      # changes nothing.
-      - name: the installer installs
-        run: |
-          set -eu
-          p="$RUNNER_TEMP/prefix"
-          sh dist/podnet-install.sh --offline dist --prefix "$p"
-          sh dist/podnet-install.sh --offline dist --prefix "$p" > "$RUNNER_TEMP/second.txt"
-          grep -q 'is already installed' "$RUNNER_TEMP/second.txt"
-          "$p/podnet" --version
-      - name: the provenance of the binaries
-        id: attest
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: |
-            dist/podnet-*
-      - name: the provenance bundle, beside the files
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE" dist/provenance.sigstore.json
-      - name: the provenance, checked
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
-          verify() {
-            gh attestation verify "$1" --repo "$GITHUB_REPOSITORY" --bundle dist/provenance.sigstore.json \
-              --signer-workflow "$signer" --source-ref "$GITHUB_REF" > /dev/null
-          }
-          for f in dist/podnet-*; do
-            verify "$f"
-            echo "ok   $f"
-          done
-          cp dist/podnet-x86_64-unknown-linux-musl "$RUNNER_TEMP/changed"
-          echo changed >> "$RUNNER_TEMP/changed"
-          if verify "$RUNNER_TEMP/changed" 2> /dev/null; then echo "a changed copy verified"; exit 1; fi
-          echo "each binary names $signer at $GITHUB_REF; a changed copy fails"
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v3.1.4
-      - name: the signature of the checksums
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          set -eu
-          cd dist
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
-          issuer=https://token.actions.githubusercontent.com
-          workflow="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml"
-          check() {
-            cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$1" \
-              --certificate-oidc-issuer "$issuer" "$2"
-          }
-          check "$workflow@$GITHUB_REF" SHA256SUMS
-          awk 'NR == 1 { $0 = (substr($0, 1, 1) == "0" ? "1" : "0") substr($0, 2) } { print }' SHA256SUMS \
-            > "$RUNNER_TEMP/changed"
-          if check "$workflow@$GITHUB_REF" "$RUNNER_TEMP/changed"; then echo "a changed copy verified"; exit 1; fi
-          if check "$workflow@refs/heads/main" SHA256SUMS; then echo "a branch identity verified"; exit 1; fi
-          echo "signed by $workflow@$GITHUB_REF; a changed copy and a branch identity fail"
+      # The body can add CHANGES.md to the files, so it comes before the checksums.
       - name: the tag
         run: |
           set -eu
@@ -487,6 +392,109 @@ jobs:
             head -c "$((budget - 200))" "$RUNNER_TEMP/notes/changes.md" | sed '$d' >> "$RUNNER_TEMP/body.md"
           fi
           test "$(wc -c < "$RUNNER_TEMP/body.md")" -lt 125000
+      # The installer of the release: scripts/install.sh with the pins of the
+      # files (scripts/install/pins.py stamp, docs/install.md). The SHA256SUMS of
+      # this step is for the pins only: "the checksums" writes the one of the release.
+      - name: the installer with the pins
+        run: |
+          set -eu
+          python3 -I scripts/check-install.py
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          cd dist
+          sha256sum podnet-* podnet.1 llms.txt llms-full.txt pod-report.schema.json > SHA256SUMS
+          python3 -I ../scripts/install/pins.py stamp ../scripts/install.sh --version "$version" --assets . \
+            --out podnet-install.sh
+      # The published installer installs from the files, and a second run
+      # changes nothing.
+      - name: the installer installs
+        run: |
+          set -eu
+          p="$RUNNER_TEMP/prefix"
+          sh dist/podnet-install.sh --offline dist --prefix "$p"
+          sh dist/podnet-install.sh --offline dist --prefix "$p" > "$RUNNER_TEMP/second.txt"
+          grep -q 'is already installed' "$RUNNER_TEMP/second.txt"
+          "$p/podnet" --version
+      - name: the provenance of the binaries
+        id: attest
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/podnet-*
+      - name: the provenance bundle, beside the files
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/provenance.sigstore.json
+      # A dry run signs nothing. This file stands in for the bundle, so that the
+      # checks see each file of a release.
+      - name: a stand-in for the provenance bundle, in a dry run
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: echo '{"note":"a dry run makes no provenance"}' > dist/provenance.sigstore.json
+      - name: the provenance, checked
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          verify() {
+            gh attestation verify "$1" --repo "$GITHUB_REPOSITORY" --bundle dist/provenance.sigstore.json \
+              --signer-workflow "$signer" --source-ref "$GITHUB_REF" > /dev/null
+          }
+          for f in dist/podnet-*; do
+            verify "$f"
+            echo "ok   $f"
+          done
+          cp dist/podnet-x86_64-unknown-linux-musl "$RUNNER_TEMP/changed"
+          echo changed >> "$RUNNER_TEMP/changed"
+          if verify "$RUNNER_TEMP/changed" 2> /dev/null; then echo "a changed copy verified"; exit 1; fi
+          echo "each binary names $signer at $GITHUB_REF; a changed copy fails"
+      # T-1061: each file of the release has a line in SHA256SUMS, but SHA256SUMS and
+      # its signature bundle, and release-index.json names the same files (T-540).
+      # After this step no file comes into dist but that bundle.
+      - name: the checksums
+        run: |
+          set -eu
+          python3 -I scripts/release-sums.py --self-test
+          cd dist
+          rm SHA256SUMS
+          names=$(python3 -I ../scripts/release-sums.py names .)
+          echo "401c9975304391ff02d7c3169470e4f09790ea708fc55a237791983f5f766aee  ../.podcrates/scripts/release-index.py" |
+            sha256sum -c -
+          # No name of a file has a space (release-sums.py check).
+          # shellcheck disable=SC2086
+          python3 -I ../.podcrates/scripts/release-index.py --project "$GITHUB_REPOSITORY" --version "$TAG" \
+            --dir . --date "$(git -C .. log -1 --format=%ct)" --commit "$GITHUB_SHA" --out release-index.json $names
+          python3 -I ../scripts/release-sums.py write .
+          cat SHA256SUMS
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: the signature of the checksums
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -eu
+          cd dist
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          issuer=https://token.actions.githubusercontent.com
+          workflow="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          check() {
+            cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$1" \
+              --certificate-oidc-issuer "$issuer" "$2"
+          }
+          check "$workflow@$GITHUB_REF" SHA256SUMS
+          awk 'NR == 1 { $0 = (substr($0, 1, 1) == "0" ? "1" : "0") substr($0, 2) } { print }' SHA256SUMS \
+            > "$RUNNER_TEMP/changed"
+          if check "$workflow@$GITHUB_REF" "$RUNNER_TEMP/changed"; then echo "a changed copy verified"; exit 1; fi
+          if check "$workflow@refs/heads/main" SHA256SUMS; then echo "a branch identity verified"; exit 1; fi
+          echo "signed by $workflow@$GITHUB_REF; a changed copy and a branch identity fail"
+      - name: each file of the release has its line
+        run: |
+          set -eu
+          for f in THIRD-PARTY-LICENSES.md provenance.sigstore.json podnet-install.sh; do test -s "dist/$f"; done
+          python3 -I scripts/release-sums.py check dist "$TAG"
       - name: publish
         if: startsWith(github.ref, 'refs/tags/v')
         env:

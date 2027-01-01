@@ -13,7 +13,7 @@ a tag has. Each release also has these files:
 
 | File | Contents |
 | --- | --- |
-| `SHA256SUMS` | The SHA-256 of each binary, of `podnet-install.sh`, of `podnet.1`, of the llms files, of `pod-report.schema.json` and of `release-index.json`. |
+| `SHA256SUMS` | The SHA-256 of each file of the release, but itself and its signature bundle. Up to `v0.4.0-beta.32` it has no line for `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`. |
 | `SHA256SUMS.sigstore.json` | The keyless cosign signature of `SHA256SUMS`. |
 | `provenance.sigstore.json` | The SLSA provenance of the binaries. |
 | `podnet-install.sh` | The install script with the pins of the release (see "Install script"). |

@@ -194,6 +194,25 @@ fn the_bundle_of_a_release() {
     );
 }
 
+/// T-1061: a list with a line for each file of a release gives the binary its one
+/// SHA-256, and no line hides another.
+#[test]
+fn a_list_with_each_file_of_a_release_is_read() {
+    let names = ["THIRD-PARTY-LICENSES.md", "provenance.sigstore.json"];
+    let own = String::from_utf8(SUMS_FIXTURE.to_vec()).unwrap();
+    let more = names.map(|name| format!("{}  {name}\n", "ab".repeat(32)));
+    let binary = "podnet-x86_64-unknown-linux-musl";
+    let sums = |text: String| pod_release::Sums::parse(text.as_bytes()).unwrap();
+    let want = sums(own.clone()).get(binary).unwrap();
+    for text in [more.concat() + &own, own + &more.concat()] {
+        let all = sums(text);
+        assert_eq!(all.get(binary).unwrap(), want);
+        for name in names {
+            assert_eq!(all.get(name).unwrap(), [0xab; 32]);
+        }
+    }
+}
+
 /// The bundle `bundle` with the change `how`.
 fn change(bundle: &[u8], how: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
     let mut v: serde_json::Value = serde_json::from_slice(bundle).unwrap();

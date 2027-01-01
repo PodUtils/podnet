@@ -3,9 +3,10 @@ name: release proofs
 # The proofs of a published release, checked on a fresh runner as docs/install.md
 # tells a user to check them:
 #
-# * SHA256SUMS has one line for each binary (and for podnet.1 when the release
-#   has it), and each line is correct. A release-index.json has its line, and
-#   names each other file with the SHA-256 of SHA256SUMS (T-540).
+# * SHA256SUMS has one correct line for each file of the release, but SHA256SUMS and
+#   its signature bundle (T-1061; scripts/release-sums.py says what a release
+#   before v0.4.0-beta.33 can leave out). release-index.json names the same files
+#   with the same SHA-256 (T-540).
 # * The provenance of each binary names release.yml at the tag and the commit
 #   of the tag. It is checked through the API and with the bundle of the
 #   release.
@@ -57,6 +58,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+      # An older tag does not have this script.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .main
+          sparse-checkout: scripts
+          persist-credentials: false
       - name: the published files
         run: |
           set -eu
@@ -64,49 +71,13 @@ jobs:
           cd "$RUNNER_TEMP/release"
           timeout 300 gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
           ls -la
-      - name: SHA256SUMS against each binary
+      - name: SHA256SUMS against each file
         working-directory: ${{ runner.temp }}/release
         run: |
           set -eu
-          n=0
-          for f in podnet-*; do
-            grep -q "  $f\$" SHA256SUMS || { echo "SHA256SUMS has no line for $f"; exit 1; }
-            n=$((n + 1))
-          done
-          want=$n
-          if [ -f podnet.1 ]; then
-            grep -q '  podnet\.1$' SHA256SUMS || { echo "SHA256SUMS has no line for podnet.1"; exit 1; }
-            want=$((n + 1))
-          fi
-          if [ -f llms.txt ]; then
-            for f in llms.txt llms-full.txt; do
-              grep -q "  $f\$" SHA256SUMS || { echo "SHA256SUMS has no line for $f"; exit 1; }
-            done
-            want=$((want + 2))
-          fi
-          if [ -f pod-report.schema.json ]; then
-            grep -q '  pod-report\.schema\.json$' SHA256SUMS || { echo "SHA256SUMS has no line for pod-report.schema.json"; exit 1; }
-            want=$((want + 1))
-          fi
-          # T-540: the release index (each release after v0.4.0-beta.18) has its line, and
-          # names each other file of SHA256SUMS with the same SHA-256.
-          if [ -f release-index.json ]; then
-            grep -q '  release-index\.json$' SHA256SUMS || { echo "SHA256SUMS has no line for release-index.json"; exit 1; }
-            want=$((want + 1))
-            TAG="$TAG" python3 -I - <<'PY'
-          import json, os
-          index = json.load(open("release-index.json"))
-          sums = dict(reversed(line.split("  ", 1)) for line in open("SHA256SUMS").read().splitlines())
-          named = {f["name"]: f["sha256"] for f in index["files"]}
-          assert index["version"] == os.environ["TAG"], index["version"]
-          assert set(named) == set(sums) - {"release-index.json"}, (sorted(named), sorted(sums))
-          for name, digest in named.items():
-              assert sums[name] == digest, name
-          print(f"ok   release-index.json: {len(named)} files, each as SHA256SUMS")
-          PY
-          fi
-          lines=$(wc -l < SHA256SUMS)
-          test "$want" -eq "$lines" || { echo "SHA256SUMS has $lines lines, not $want"; exit 1; }
+          python3 -I "$GITHUB_WORKSPACE/.main/scripts/release-sums.py" check . "$TAG"
+          n=$(find . -name 'podnet-*' | wc -l)
+          test "$n" -ge 1 || { echo "the release has no binary"; exit 1; }
           sha256sum -c SHA256SUMS
           cp podnet-x86_64-unknown-linux-musl "$RUNNER_TEMP/podnet-x86_64-unknown-linux-musl"
           printf x >> "$RUNNER_TEMP/podnet-x86_64-unknown-linux-musl"
@@ -115,7 +86,7 @@ jobs:
             echo "a changed copy passed sha256sum -c"
             exit 1
           fi
-          echo "ok   SHA256SUMS: each of the $n binaries; a changed copy fails"
+          echo "ok   SHA256SUMS: each file, with $n files podnet-*; a changed copy fails"
       - name: the provenance of each binary
         working-directory: ${{ runner.temp }}/release
         run: |

@@ -94,6 +94,34 @@ fn a_bad_repo_stops_before_any_download() {
     }
 }
 
+/// T-1061: the installer reads a list with a line for each file of a release.
+#[test]
+fn sha256sums_with_a_line_for_each_file_installs() {
+    let lab = Lab::new("each");
+    lab.curl();
+    let list = lab.root.join("release/SHA256SUMS");
+    let own = std::fs::read_to_string(&list).unwrap();
+    let mut each: Vec<String> = [
+        "THIRD-PARTY-LICENSES.md",
+        "llms-full.txt",
+        "llms.txt",
+        "pod-report.schema.json",
+        "podnet-aarch64-unknown-linux-musl",
+        "podnet-install.sh",
+        "podnet.1",
+        "provenance.sigstore.json",
+        "release-index.json",
+    ]
+    .iter()
+    .map(|name| format!("{}  {name}\n", "ab".repeat(32)))
+    .collect();
+    each.insert(5, own);
+    std::fs::write(&list, each.concat()).unwrap();
+    let out = lab.run(&[]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(lab.dest().join("podnet").exists());
+}
+
 // one strict line for the asset in SHA256SUMS.
 #[test]
 fn sha256sums_needs_exactly_one_valid_line() {
