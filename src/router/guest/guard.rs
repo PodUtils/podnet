@@ -342,9 +342,34 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
         resolves => Arc::new(Guarded {
             inner: to_target(spec, dial),
             resolves,
-            relay: spec.trim_start().starts_with("relay"),
+            relay: is_relay(spec),
         }),
     }
+}
+
+/// `dial` of a way that gives the name of a flow to a far host itself, in place of the
+/// networks of `specs` that carry it (the session of a TCP split). When each of them
+/// resolves on this host, the router resolves the name before, and the far host gets
+/// a checked address. `None`: one of them resolves at its far end.
+pub fn wrap_carried(specs: &[String], dial: Arc<dyn Dial>) -> Option<Arc<dyn Dial>> {
+    let wheres: Vec<_> = specs.iter().map(|spec| resolves(spec)).collect();
+    if wheres.contains(&Resolves::Far) {
+        return None;
+    }
+    let process = wheres.contains(&Resolves::Process);
+    Some(Arc::new(Guarded {
+        inner: dial,
+        resolves: if process {
+            Resolves::Process
+        } else {
+            Resolves::Here
+        },
+        relay: specs.iter().any(|spec| is_relay(spec)),
+    }))
+}
+
+fn is_relay(spec: &str) -> bool {
+    spec.trim_start().starts_with("relay")
 }
 
 /// `dial` of the network of `spec`. The sockets of `direct` and `process` go to the

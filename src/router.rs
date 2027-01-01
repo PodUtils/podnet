@@ -511,6 +511,8 @@ pub struct Router {
     board: Arc<board::Board>,
     /// The networks with an entry of `resolvers`.
     resolvers: std::collections::HashSet<String>,
+    /// The groups whose TCP split gives a name to its far host.
+    far_splits: std::collections::HashSet<String>,
     /// False with `probe: off`: no check connects to a target.
     connects: bool,
 }
@@ -577,6 +579,7 @@ impl Router {
         }
         let mut groups = Vec::new();
         let mut tcp_splits = Vec::new();
+        let mut far_splits = std::collections::HashSet::new();
         for (name, list) in &config.groups {
             let (_, members) = parse_group(&format!("{name}={list}"))
                 .map_err(|e| anyhow::anyhow!("groups.{name}: {}", e.text()))?;
@@ -617,7 +620,13 @@ impl Router {
             let mut way = group.way();
             if let Some(spec) = split.flatten().and_then(|s| s.tcp) {
                 let tcp = Arc::new(split_tcp::TcpSplit::new(group.clone(), spec)?);
-                way.dial = tcp.clone();
+                let members = group.members().iter().map(|m| m.name.as_str());
+                let specs = far_names::specs_of(config, members);
+                let guarded = specs.and_then(|s| guest::guard::wrap_carried(&s, tcp.clone()));
+                if guarded.is_none() {
+                    far_splits.insert(name.clone());
+                }
+                way.dial = guarded.unwrap_or_else(|| tcp.clone());
                 tcp_splits.push((name.clone(), tcp));
             }
             ways.insert(name.clone(), way);
@@ -686,6 +695,7 @@ impl Router {
             live,
             tcp_splits,
             resolvers: config.resolvers.keys().cloned().collect(),
+            far_splits,
             connects: config.probe.as_deref() != Some("off"),
         })
     }

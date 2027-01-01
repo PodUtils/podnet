@@ -181,6 +181,9 @@ pub struct TcpSplit {
     sessions: AtomicU64,
     lost: AtomicU64,
     task: Mutex<Option<tokio::task::AbortHandle>>,
+    /// The session of a test.
+    #[cfg(test)]
+    pub(super) stand_in: std::sync::OnceLock<Arc<dyn Dial>>,
 }
 
 impl TcpSplit {
@@ -197,6 +200,8 @@ impl TcpSplit {
             ));
         }
         Ok(TcpSplit {
+            #[cfg(test)]
+            stand_in: Default::default(),
             name,
             group,
             up: split.up,
@@ -252,19 +257,27 @@ impl TcpSplit {
     }
 
     /// The way of the session, when it is up and both members take flows.
-    fn session(&self) -> Option<Arc<link_door::Way>> {
+    fn session(&self) -> Option<Arc<dyn Dial>> {
+        #[cfg(test)]
+        if let Some(way) = self.stand_in.get() {
+            return Some(way.clone());
+        }
         let members = self.group.members();
         if !(members[self.up].health().takes_flows() && members[self.down].health().takes_flows()) {
             return None;
         }
         match &*self.state.lock().unwrap_or_else(|e| e.into_inner()) {
-            State::Up { link, way } if link.ended().is_none() => Some(way.clone()),
+            State::Up { link, way } if link.ended().is_none() => Some(way.clone() as Arc<dyn Dial>),
             _ => None,
         }
     }
 
     /// True when the session that was up has ended.
     fn ended(&self) -> bool {
+        #[cfg(test)]
+        if self.stand_in.get().is_some() {
+            return false;
+        }
         match &*self.state.lock().unwrap_or_else(|e| e.into_inner()) {
             State::Up { link, .. } => link.ended().is_some(),
             _ => true,

@@ -280,3 +280,73 @@ async fn the_rules_see_the_address_that_a_proxy_asks_for() {
         proxy.abort();
     }
 }
+
+/// The session of a TCP split gives its target to a far host. When the members resolve
+/// on this host, the far host gets a checked address, for a door and for a guest. With
+/// a member that resolves at its far end, it gets the name, and the group is named.
+#[tokio::test]
+async fn the_session_of_a_split_gets_a_checked_address() {
+    use super::super::guest::guard::Guard;
+    let me = tempfile::tempdir().unwrap();
+    let key = crate::identity::create(me.path()).unwrap().fingerprint();
+    let path = me.path().join("rules");
+    std::fs::write(&path, RULES.replace("=b\n", "=g\n")).unwrap();
+    for (b, near) in [
+        ("direct", true),
+        ("socks5://192.0.2.1:1080", true),
+        ("http://192.0.2.1:8080", false),
+    ] {
+        let text = format!(
+            "networks:\n  a: direct\n  b: {b}\ngroups:\n  g: a, b\nsplits:\n  g: up=a down=b tcp={key}@127.0.0.1:7001|127.0.0.1:7002\ndoors:\n  - listen: unix:/unused\n    via: g\n    rules: {}\nguests:\n  - wire: unix:/g\n    net: 10.66.0.0/24\n    via: g\n    dns: fake\n",
+            path.display()
+        );
+        let ways = ["a", "b"].map(|name| (name.to_string(), Fake::new("M").way()));
+        let router = Router::build(&parse(&text).unwrap(), ways.into()).unwrap();
+        let session = Fake::new("S");
+        let stand_in: Arc<dyn Dial> = session.clone();
+        assert!(router.tcp_splits[0].1.stand_in.set(stand_in).is_ok());
+        let names = || {
+            let names = NAMES.iter().map(|(n, ip)| (*n, ip.parse().unwrap()));
+            Arc::new(Names(names.collect())) as Arc<dyn pod_core::Resolve>
+        };
+        assert!(router.doors[0].resolve.set(names()).is_ok());
+        let guest = &router.guests[0];
+        guest.set_resolver(names());
+        let end = Instant::now() + Duration::from_secs(5);
+        // The name, and what the far host gets for the door and for the guest.
+        for (name, door, of_guest) in [
+            ("loop.test", None, None),
+            ("lan.test", None, None),
+            ("git.corp.test", Some("10.1.2.3:80"), None),
+            (
+                "mixed.test",
+                Some("93.184.216.34:80"),
+                Some("93.184.216.34:80"),
+            ),
+        ] {
+            let target = Target::new(name, 80);
+            let flow = guest.flow(&target, false).unwrap();
+            let dial = guest.dial_of(&flow.way, &target, false);
+            let guard = Guard {
+                policy: router.live.guests.policy(0),
+                resolve: guest.resolver(),
+                flow,
+            };
+            for (who, want) in [("door", door), ("guest", of_guest)] {
+                session.dialed.lock().unwrap().clear();
+                let done = match who {
+                    "door" => router.doors[0].dial.dial(&target, end).await,
+                    _ => guard.clone().scope(dial.dial(&target, end)).await,
+                };
+                let far = format!("{name}:80");
+                let want = if near { want } else { Some(&*far) };
+                assert_eq!(done.is_ok(), want.is_some(), "{b} {who} {name}");
+                let want: Vec<&str> = want.into_iter().collect();
+                assert_eq!(session.dialed(), want, "{b} {who} {name}");
+            }
+        }
+        let far: &[&str] = if near { &[] } else { &["b", "g"] };
+        assert_eq!(router.far_names_of_door(&router.doors[0]), far, "{b}");
+        assert_eq!(router.far_names_of_guest(guest), far, "{b}");
+    }
+}

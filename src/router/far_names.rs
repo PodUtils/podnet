@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::guest::guard::{resolves, Resolves};
 use super::guest::RouterGuest;
 use super::rules_layers::Layers;
-use super::{Router, RouterDoor};
+use super::{Config, Router, RouterDoor};
 
 /// The line about the network `way`.
 pub fn line(way: &str, door: bool) -> String {
@@ -36,6 +36,32 @@ fn far(spec: &str, door: bool) -> bool {
     }
 }
 
+/// The specs of the networks `names`, and of each network that carries a flow of them
+/// while they are away. `None` when one of them has an entry of `resolvers`: it asks a
+/// resolver at its far end.
+pub(super) fn specs_of<'a>(
+    config: &Config,
+    names: impl Iterator<Item = &'a str>,
+) -> Option<Vec<String>> {
+    let mut next: VecDeque<String> = names.map(str::to_string).collect();
+    let (mut seen, mut specs) = (BTreeSet::new(), Vec::new());
+    while let Some(name) = next.pop_front() {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        if config.resolvers.contains_key(&name) {
+            return None;
+        }
+        specs.extend(config.networks.get(&name).cloned());
+        next.extend(config.optional.get(&name).cloned());
+        if let Some(list) = config.groups.get(&name) {
+            let (_, members) = crate::network::parse_group(&format!("{name}={list}")).ok()?;
+            next.extend(members.into_iter().map(|(member, _)| member));
+        }
+    }
+    Some(specs)
+}
+
 impl Router {
     /// The networks that `layers` can send a flow to, also through a group and a
     /// fallback, and whose far end resolves a name.
@@ -49,6 +75,9 @@ impl Router {
             }
             if let Some((_, group)) = self.groups.iter().find(|(g, _)| *g == name) {
                 next.extend(group.members().iter().map(|m| m.name.clone()));
+                if self.far_splits.contains(&name) {
+                    found.insert(name.clone());
+                }
             }
             if let Some(optional) = self.control.optional(&name) {
                 next.push_back(optional.fallback.clone());

@@ -639,6 +639,10 @@ block of addresses and no `cidr:` or `tcp:IP` rule holds for such a name, at a d
 address 10.1.2.3 at the proxy. Only the names `localhost`, `*.localhost` and those of the metadata services stay refused
 for a guest. `.internal` and `.local` go on, because people reach such hosts through the proxy of their company.
 
+The same is true for a group with a TCP split (`splits` with `tcp=`) when a member resolves names at its far end, or has an
+entry of `resolvers`: the far host of the split gets the name. When each member resolves names on this host, podnet
+resolves the name, and the far host gets a checked address.
+
 Let the proxy refuse private addresses. Or give the guest `allow_domains`. Or use `socks5://`, which gets addresses of
 podnet. The start, `--check` and `--status` give one line for each such network of a guest (with `dns: fake` and no
 `allow_domains`) and of a door (with a `reject` of addresses):
