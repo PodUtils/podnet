@@ -165,9 +165,7 @@ fn guest_policy_default_blocks_hold_each_net_of_the_list() {
         }
         let always = matches!(
             want,
-            Some(
-                "fixed:loopback" | "fixed:link-local" | "fixed:metadata" | "fixed:unspecified"
-            )
+            Some("fixed:loopback" | "fixed:link-local" | "fixed:metadata" | "fixed:unspecified")
         );
         assert_eq!(
             off.tcp(v4, 443).is_err(),

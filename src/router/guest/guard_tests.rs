@@ -73,11 +73,7 @@ fn guest_guard_checks_each_resolved_address() {
             Some("fixed:unspecified"),
             Some("fixed:unspecified"),
         ),
-        (
-            "::",
-            Some("fixed:unspecified"),
-            Some("fixed:unspecified"),
-        ),
+        ("::", Some("fixed:unspecified"), Some("fixed:unspecified")),
         (
             "::ffff:0.0.0.0",
             Some("fixed:unspecified"),
