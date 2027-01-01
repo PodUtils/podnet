@@ -59,6 +59,8 @@ pub struct Cut {
     state: watch::Sender<(State, usize)>,
     dials: Arc<AtomicUsize>,
     bytes: Arc<AtomicUsize>,
+    /// The milliseconds that each byte takes, one way.
+    flight: Arc<AtomicUsize>,
 }
 
 impl Cut {
@@ -67,7 +69,13 @@ impl Cut {
             state: watch::channel((State::Up, 0)).0,
             dials: Arc::default(),
             bytes: Arc::default(),
+            flight: Arc::default(),
         }
+    }
+
+    /// Give each new link the time `flight` for each direction.
+    pub fn slow(&self, flight: Duration) {
+        self.flight.store(flight.as_millis() as usize, SeqCst);
     }
 
     pub fn set(&self, state: State) {
@@ -90,6 +98,7 @@ impl Cut {
             changes,
             generation: (mode != State::Refused).then_some(generation),
             bytes: self.bytes.clone(),
+            flight: Duration::from_millis(self.flight.load(SeqCst) as u64),
         }
     }
 
@@ -139,6 +148,7 @@ struct Link {
     changes: watch::Receiver<(State, usize)>,
     generation: Option<usize>,
     bytes: Arc<AtomicUsize>,
+    flight: Duration,
 }
 
 impl Link {
@@ -165,10 +175,40 @@ impl Link {
     ) {
         let (ar, aw) = split(a);
         let (br, bw) = split(b);
-        let bytes = self.bytes.clone();
+        let (bytes, flight) = (self.bytes.clone(), self.flight);
+        if !flight.is_zero() {
+            self.run(async { tokio::join!(fly(ar, bw, flight), fly(br, aw, flight)) })
+                .await;
+            return;
+        }
         self.run(async { tokio::try_join!(copy(ar, bw, &bytes), copy(br, aw, &bytes)) })
             .await;
     }
+}
+
+/// Each read comes out after `flight`, in its order.
+async fn fly(
+    mut read: impl AsyncRead + Unpin,
+    mut write: impl AsyncWrite + Unpin,
+    flight: Duration,
+) {
+    let (sends, mut comes) = tokio::sync::mpsc::unbounded_channel();
+    let leaves = async move {
+        let mut buf = vec![0; 32 << 10];
+        while let Ok(n @ 1..) = read.read(&mut buf).await {
+            let _ = sends.send((tokio::time::Instant::now() + flight, buf[..n].to_vec()));
+        }
+    };
+    let lands = async {
+        while let Some((at, bytes)) = comes.recv().await {
+            tokio::time::sleep_until(at).await;
+            if write.write_all(&bytes).await.is_err() {
+                break;
+            }
+        }
+        let _ = write.shutdown().await;
+    };
+    tokio::join!(leaves, lands);
 }
 
 async fn copy(

@@ -51,3 +51,32 @@ async fn the_next_operator_does_not_wait_for_a_silent_way() {
     }
     assert_eq!(files(), 0);
 }
+
+/// The flights of a login over the relay, each between an end and the relay: 4 for
+/// the upgrade and the greeting of the node, 4 for the opening of the session with
+/// the first message of the channel, and 4 for the proof with the first bytes and
+/// their answer. One more wait of an end for the other adds 4.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_login_takes_three_round_trips_after_the_dial() {
+    const FLIGHT: Duration = Duration::from_millis(150);
+    test_host::need_loopback!();
+    let _alone = rig::alone().await;
+    let host = Host::new(Mode::Echo, None, Off::default()).await;
+    host.rig.cut(Way::First).slow(FLIGHT);
+    // The socket of the node opens again with the flight.
+    host.rig.cut(Way::First).set(State::Refused);
+    host.rig.forgets(Way::First).await;
+    host.rig.cut(Way::First).set(State::Up);
+    host.stands().await;
+    tokio::time::sleep(4 * FLIGHT).await;
+    let mut best = f64::MAX;
+    // A busy host makes a try longer, and never shorter.
+    for _ in 0..3 {
+        let start = Instant::now();
+        let (mut io, task) = host.session(Off::default(), &Hangup::default());
+        answers(&mut io, LIMIT).await;
+        best = best.min(start.elapsed().as_secs_f64() / FLIGHT.as_secs_f64());
+        ends(io, task).await;
+    }
+    assert!((12.0..14.0).contains(&best), "{best:.1} flights");
+}
