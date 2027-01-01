@@ -38,8 +38,14 @@ use crate::router::rules_layers::Layers;
 
 /// The blocks that apply also with `default_blocks: false`: the loopback
 /// and the link-local nets (with the metadata services) of the host of the
-/// router. The screen of a wire dropped them before T-634.
-pub const ALWAYS: [&str; 3] = ["fixed:loopback", "fixed:link-local", "fixed:metadata"];
+/// router. A connect to an unspecified address (0.0.0.0, ::) reaches the loopback
+/// too. The screen of a wire dropped them before T-634.
+pub const ALWAYS: [&str; 4] = [
+    "fixed:loopback",
+    "fixed:link-local",
+    "fixed:metadata",
+    "fixed:unspecified",
+];
 
 /// The fixed denies of `pod_core::deny`, then its nets of IPv6 that carry
 /// an IPv4 address (`fixed:mapped`, `fixed:nat64`; COORD-148, T-747). A

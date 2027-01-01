@@ -120,6 +120,7 @@ fn guest_policy_default_blocks_hold_each_net_of_the_list() {
         ("172.16.0.1", Some("fixed:private")),
         ("172.31.255.254", Some("fixed:private")),
         ("192.168.1.1", Some("fixed:private")),
+        ("0.0.0.1", Some("fixed:unspecified")),
         ("127.0.0.1", Some("fixed:loopback")),
         ("127.255.0.9", Some("fixed:loopback")),
         ("::1", Some("fixed:loopback")),
@@ -150,7 +151,7 @@ fn guest_policy_default_blocks_hold_each_net_of_the_list() {
         assert_eq!(got.as_deref(), *want, "{ip}");
     }
     // The policy applies them to an IPv4 address before the rules; with
-    // `default_blocks: false` only the loopback and the link-local nets stay.
+    // `default_blocks: false` the loopback, the link-local nets and 0.0.0.0/8 stay.
     let nets = Arc::default();
     let on = policy("10.66.0.0/24", "", &nets);
     let off = policy("10.66.0.0/24", "    default_blocks: false\n", &nets);
@@ -164,7 +165,9 @@ fn guest_policy_default_blocks_hold_each_net_of_the_list() {
         }
         let always = matches!(
             want,
-            Some("fixed:loopback" | "fixed:link-local" | "fixed:metadata")
+            Some(
+                "fixed:loopback" | "fixed:link-local" | "fixed:metadata" | "fixed:unspecified"
+            )
         );
         assert_eq!(
             off.tcp(v4, 443).is_err(),

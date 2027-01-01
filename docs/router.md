@@ -427,7 +427,7 @@ guests:
 | `allow_domains` | A list of `NAME:PORT`. `*.NAME:PORT` or `.NAME:PORT` is each name under `NAME`; the port `*` is each port. |
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
 | `block_host` | The default is `true`. Block the IPv4 and IPv6 addresses of the router host on each port. Use `false` to turn off this check. |
-| `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address) stay in the fixed blocks. The host and guest address checks have their own rules. |
+| `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address), `0.0.0.0/8` and `::` stay in the fixed blocks. The host and guest address checks have their own rules. |
 | `rule_opens` | `none` (the default), `rules` or `all`: which rules open the private net that they name ("A rule that opens a private net" below). Another value exits 78. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
@@ -624,7 +624,7 @@ A name goes to the network of the flow (T-654):
 * A network that resolves names on this host (`direct`, `turn://`, `socks5://`, and `process` when the
   target goes direct or through a `socks5://` proxy), and `relay`: the router resolves the name with the resolver chain of podnet
   (the pins of `--resolve` apply) and checks each address as an IP literal of the guest: the nets of the guests
-  (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback and the link-local nets).
+  (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback, the link-local nets, `0.0.0.0/8` and `::`).
   An IPv6 address that carries an IPv4 address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96` and
   `64:ff9b:1::/48`, 6to4) gets each check of that IPv4 address too. An address of `64:ff9b:1::/48` gives the IPv4
   address of each layout of RFC 6052 (a prefix of 48, 56, 64 and 96 bits), and one that a check refuses refuses the

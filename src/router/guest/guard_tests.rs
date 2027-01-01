@@ -67,6 +67,22 @@ fn guest_guard_checks_each_resolved_address() {
             Some("fixed:metadata"),
         ),
         ("::1", Some("fixed:loopback"), Some("fixed:loopback")),
+        // A connect to one of these reaches the loopback.
+        (
+            "0.0.0.0",
+            Some("fixed:unspecified"),
+            Some("fixed:unspecified"),
+        ),
+        (
+            "::",
+            Some("fixed:unspecified"),
+            Some("fixed:unspecified"),
+        ),
+        (
+            "::ffff:0.0.0.0",
+            Some("fixed:unspecified"),
+            Some("fixed:unspecified"),
+        ),
         (
             "fe80::1",
             Some("fixed:link-local"),
