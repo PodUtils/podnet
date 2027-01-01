@@ -131,12 +131,18 @@ async fn a_slow_reader_holds_nothing() {
     events.send("last", || json!({}));
     let mut lines = tokio::io::BufReader::new(slow).lines();
     let (mut lost, mut read) = (0, 0);
+    let mut seq = None;
     loop {
         let line = tokio::time::timeout(Duration::from_secs(10), lines.next_line()).await;
         let line = line.unwrap().unwrap().unwrap();
         let Ok(doc) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
+        // The numbers have no gap: `lost` has the one of the event before the next line.
+        let gap = doc["count"].as_u64().unwrap_or(1);
+        let number = doc["seq"].as_u64().unwrap();
+        assert!(seq.is_none_or(|seq| seq + gap == number), "{seq:?} {doc}");
+        seq = Some(number);
         match doc["event"].as_str().unwrap() {
             "lost" => lost += doc["count"].as_u64().unwrap(),
             "test" => read += 1,
@@ -153,6 +159,24 @@ async fn a_slow_reader_holds_nothing() {
     while events.tx.receiver_count() > 0 {
         assert!(std::time::Instant::now() < end, "a reader that went stays");
         tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Events of many threads come to a reader in the order of their numbers.
+#[test]
+fn the_numbers_are_in_order() {
+    for _ in 0..50 {
+        let events = Events::default();
+        let (_, mut rx) = events.reader(json!({}));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| (0..30).for_each(|_| events.send("test", || json!({}))));
+            }
+        });
+        for want in 1..=240 {
+            let line: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+            assert_eq!(line["seq"], want);
+        }
     }
 }
 

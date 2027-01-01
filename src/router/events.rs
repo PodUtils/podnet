@@ -2,15 +2,16 @@
 //! network or the peer of a guest. `GET /route/events` of the control socket gives
 //! them, and `podnet route --control unix:/PATH --events` prints them.
 //!
-//! * With no reader, an event costs one atomic add.
+//! * With no reader, an event costs the lock of a number.
+//! * A reader gets the numbers in order, with no gap: `state` and `lost` have the
+//!   number of the event before the next line.
 //! * Nothing waits for a reader. A reader that is [`QUEUE`] lines behind loses the
 //!   oldest ones and gets a line `lost` with their count.
 //! * The first line is the event `state`: each guest and each network at that
 //!   moment. The changes after it follow with no gap.
 
 use std::os::fd::AsRawFd as _;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
@@ -38,14 +39,15 @@ pub type Line = Arc<str>;
 /// The events of one router.
 pub struct Events {
     tx: broadcast::Sender<Line>,
-    seq: AtomicU64,
+    /// The number of the last event. An event goes out under this lock.
+    seq: Mutex<u64>,
 }
 
 impl Default for Events {
     fn default() -> Events {
         Events {
             tx: broadcast::Sender::new(QUEUE),
-            seq: AtomicU64::new(0),
+            seq: Mutex::new(0),
         }
     }
 }
@@ -75,22 +77,21 @@ fn line(event: &str, seq: u64, mut fields: Value) -> Line {
 impl Events {
     /// Send `event` with the keys that `fields` gives. Only a reader makes them.
     pub fn send(&self, event: &str, fields: impl FnOnce() -> Value) {
-        let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut seq = self.seq();
+        *seq += 1;
         if self.tx.receiver_count() > 0 {
-            let _ = self.tx.send(line(event, seq, fields()));
+            let _ = self.tx.send(line(event, *seq, fields()));
         }
+    }
+
+    fn seq(&self) -> MutexGuard<'_, u64> {
+        self.seq.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// A new reader, and its first line with the keys `state`.
     pub(super) fn reader(&self, state: Value) -> (Line, broadcast::Receiver<Line>) {
-        let rx = self.tx.subscribe();
-        let seq = self.seq.load(Ordering::Relaxed);
-        (line("state", seq, state), rx)
-    }
-
-    fn lost(&self, count: u64) -> Line {
-        let seq = self.seq.load(Ordering::Relaxed);
-        line("lost", seq, json!({ "count": count }))
+        let seq = self.seq();
+        (line("state", *seq, state), self.tx.subscribe())
     }
 }
 
@@ -127,10 +128,19 @@ impl Router {
             let head = "HTTP/1.0 200 OK\r\ncontent-type: application/x-ndjson\r\n\r\n";
             write.write_all(head.as_bytes()).await?;
             write.write_all(first.as_bytes()).await?;
+            let first: Value = serde_json::from_str(&first).unwrap_or_default();
+            // Each event since the first line is one line of `rx`.
+            let mut seq = first["seq"].as_u64().unwrap_or_default();
             loop {
                 let line = match rx.recv().await {
-                    Ok(line) => line,
-                    Err(broadcast::error::RecvError::Lagged(n)) => self.live.guests.events.lost(n),
+                    Ok(line) => {
+                        seq += 1;
+                        line
+                    }
+                    Err(broadcast::error::RecvError::Lagged(count)) => {
+                        seq += count;
+                        line("lost", seq, json!({ "count": count }))
+                    }
                     Err(broadcast::error::RecvError::Closed) => return Ok(()),
                 };
                 write.write_all(line.as_bytes()).await?;
