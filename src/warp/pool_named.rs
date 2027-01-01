@@ -63,6 +63,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_tunnel_gives_the_addresses_to_the_check() {
+        crate::test_host::need_loopback!();
         let target = Target::new("x.test", 80);
         let deadline = Instant::now() + Duration::from_secs(5);
         for (refused, want, class) in [

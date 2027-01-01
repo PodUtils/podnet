@@ -93,6 +93,7 @@ async fn calls(router: &Router, name: &str, datagram: bool) -> Result<(), String
 /// connection of the guest.
 #[tokio::test]
 async fn a_service_of_this_host_is_not_in_the_open_net() {
+    crate::test_host::need_loopback!();
     let own = crate::transfer::connect::addresses().into_iter();
     let mut own = own.filter_map(|ip| match ip {
         IpAddr::V4(ip) if can_open(ip) && ip.octets()[..3] != [10, 66, 0] => Some(ip),

@@ -53,6 +53,7 @@ async fn wait_line(file: &Path, line: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rule_opens_one_net_for_a_guest_of_the_binary() {
+    test_host::need_loopback!();
     let dir = test_host::private_dir().unwrap();
     let at = |name: &str| dir.path().join(name);
     let port = proxy().await;
