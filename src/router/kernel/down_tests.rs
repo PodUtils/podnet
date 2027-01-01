@@ -512,8 +512,17 @@ fn route_kernel_prefers_a_carrier() {
                     netkit::down("other")
                 }
             });
-            restore(&plan, &[true, true]).unwrap();
-            assert_eq!(read_default(200).unwrap().unwrap()[0].0, expected);
+            // The kernel gives the new carrier some time later. The keeper looks again too.
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                restore(&plan, &[true, true]).unwrap();
+                let now = read_default(200).unwrap().unwrap()[0].0;
+                if now == expected || std::time::Instant::now() > end {
+                    assert_eq!(now, expected);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
             assert!(read_default(100).unwrap().is_some());
         }
         remove(&plan).unwrap();

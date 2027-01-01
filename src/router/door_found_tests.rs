@@ -165,6 +165,7 @@ impl Dial for Tunnel {
 /// The names of datagrams: the way of the door resolves them, or this host.
 #[tokio::test]
 async fn the_rules_see_the_addresses_of_the_name_of_a_datagram() {
+    crate::test_host::need_loopback!();
     for (tunnel, names) in [
         // The resolver of the system knows one name everywhere.
         (false, &[("localhost", None)][..]),

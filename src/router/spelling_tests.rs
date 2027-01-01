@@ -163,6 +163,7 @@ fn datagram(host: &str, as_name: bool) -> Vec<u8> {
 
 #[tokio::test]
 async fn a_rule_of_a_net_holds_for_each_datagram() {
+    crate::test_host::need_loopback!();
     let bed = bed("rules");
     let (mut client, far) = tokio::io::duplex(4096);
     let door = bed.router.doors[0].door.clone();
