@@ -17729,7 +17729,7 @@ a dial failure as `pod_derp::dial::tls` gives it; `cargo test -p podnet --lib de
 
 # T-624: ssh-relay: a relay that is never reached makes the command retry with no end and no exit code
 
-**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:612-613` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
+**Source:** GitHub #790 (`[qa 0.4.0-beta.21]`, the QA pass of 0.4.0-beta.21, 2026-11-26). `podnet ssh-relay` with a dead proxy, a refused port (`--server 127.0.0.1:1`), a name under `.invalid`, or a server that never answers (127.0.0.1:18999) retries each 30 s with no end (`timeout 45` ended it). No exit code (69 or 68). With a server that does not answer, no line is written. With `--detach`, the start waits for `--ready-timeout` (240 s). Promise: `docs/relay.md:614-615` (a session that ran is tried again); `man exit-status` 69 and 68; `tunnel`, `connect`, `relay connect`, `derp node` and `warp proxy` end at the first start with 69 or 68.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2

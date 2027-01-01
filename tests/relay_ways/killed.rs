@@ -38,7 +38,9 @@ async fn an_operator_learns_that_its_node_was_killed() {
         let (mut node, _) = fronts.node("node", &[NAME]).await;
         let events = fronts.dir.path().join("events");
         let connect = ["connect", "-q", "--pair-file", &file, "--json"];
-        let more = ["--resume-wait", "6", "--events", events.to_str().unwrap()];
+        // The pauses between the tries are random. With less than 12 s, the session can
+        // end before the warning, which comes after 3 s.
+        let more = ["--resume-wait", "12", "--events", events.to_str().unwrap()];
         let cmd = fronts.podnet("operator", &[&connect[..], &more].concat());
         let operator = fronts.session(cmd).await;
         let start = Instant::now();
@@ -71,7 +73,7 @@ async fn an_operator_learns_that_its_node_was_killed() {
         assert_eq!((&way["way"], &way["session"]), (&"relay".into(), &1.into()));
         let waiting = heard("waiting").unwrap();
         assert_eq!(waiting["reason"], "node_absent", "{waiting}");
-        assert_eq!(waiting["wait_s"], 6, "{waiting}");
+        assert_eq!(waiting["wait_s"], 12, "{waiting}");
         let ended = heard("ended").unwrap();
         assert_eq!(
             (&ended["reason"], &ended["exit"]),
