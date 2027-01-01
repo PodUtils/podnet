@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Result;
 use pod_core::Event;
@@ -126,13 +127,18 @@ impl PairDoor {
 /// The lines of the node of the relay: to its life and to the log.
 fn lines(pair: &Pair, life: Arc<life::Life>) -> impl Fn(Event) + Send + Sync + 'static {
     let (name, url) = (pair.name.clone(), pair.relay.clone());
+    // The door says each loss with its cause (`way.down`).
+    let tries = life::Tries::new(true);
     move |event: Event| {
         let line = event.text.as_str();
         life.heard(line);
+        let says = tries.says(line, Instant::now());
         if line.starts_with("online") {
             tracing::info!(name = %name, "the node is connected to the relay");
-        } else {
+        } else if says {
             tracing::warn!(name = %name, relay = %url, "{line}");
+        } else {
+            tracing::debug!(name = %name, relay = %url, "{line}");
         }
     }
 }

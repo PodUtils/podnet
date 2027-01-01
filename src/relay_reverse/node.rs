@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Result;
 use futures::future::BoxFuture;
@@ -167,19 +168,23 @@ pub(crate) async fn node<H: Handler>(
     } = pair;
     limits::learn(&relay, limits::NODE_READS).await;
     let replaced = AtomicBool::new(false);
+    let tries = life::Tries::new(false);
     let say = |line: String| {
         life.heard(&line);
         if line.starts_with(REPLACED) {
             replaced.store(true, Ordering::SeqCst);
         }
         if line.starts_with("online") {
+            tries.says(&line, Instant::now());
             replaced.store(false, Ordering::SeqCst);
             tracing::info!(name = %name, target = %shown, "the node is connected to the relay");
             if command.is_some() {
                 crate::detach::ready(ready_document(&name, &url, life.ends(), shown));
             }
-        } else {
+        } else if tries.says(&line, Instant::now()) {
             tracing::warn!(name = %name, relay = %url, "{line}");
+        } else {
+            tracing::debug!(name = %name, relay = %url, "{line}");
         }
     };
     let trust = crate::trust::ws_trust();

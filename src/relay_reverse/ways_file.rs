@@ -524,10 +524,15 @@ impl HostWays {
             .ok_or_else(|| bad(source, "unknown ways mark"))?
             .trim_start();
         hide(word);
-        let bytes = BASE64
-            .decode(word)
-            .map_err(|_| bad(source, "invalid base64url"))?;
-        let body = std::str::from_utf8(&bytes).map_err(|_| bad(source, "invalid UTF-8"))?;
+        let cut = |why: &str| {
+            let step = "the connect token is cut or changed: copy its two lines again and put them in quotes, or use the operator file of the pair";
+            bad(source, &format!("{why}; {step}"))
+        };
+        let bytes = BASE64.decode(word).map_err(|_| cut("invalid base64url"))?;
+        let body = std::str::from_utf8(&bytes).map_err(|_| cut("invalid UTF-8"))?;
+        if serde_json::from_str::<serde::de::IgnoredAny>(body).is_err() {
+            return Err(cut("invalid JSON"));
+        }
         parse::<HostFile>(source, body)?.check(source)
     }
 }

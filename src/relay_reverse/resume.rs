@@ -258,15 +258,25 @@ pub(crate) fn carried(outcome: Outcome) -> Result<(), CarryError> {
             End::GaveUp(gave_up) if gave_up.cause == GiveUp::Stopped => {
                 Err(CarryError::Stopped(gave_up.reason))
             }
-            End::GaveUp(gave_up) => Err(CarryError::Ended(format!(
+            End::GaveUp(gave_up) => Err(CarryError::Ended(forgotten(format!(
                 "no new leg carried the session on: {gave_up}"
-            ))),
+            )))),
             end => Err(CarryError::Ended(format!(
                 "the session ended: {}",
                 end.loss()
             ))),
         },
     }
+}
+
+/// `why` with a true cause for a session that the node does not know any more.
+/// `pod-session` names a restart alone (`deadline::forgotten`), but a node also drops
+/// its sessions when it takes its next pair.
+fn forgotten(why: String) -> String {
+    why.replace(
+        "it was likely restarted",
+        "the node was started again, or it has another pair now; connect again, and when that is refused, get the connect token or the operator file of the new pair",
+    )
 }
 
 /// The application of a session: it notes a write that failed.
@@ -514,6 +524,22 @@ pub(crate) fn failed(name: &str, error: CarryError) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-1059: the words of `pod-session` for a session that the far end lost early
+    /// name a restart alone. The words for one that waited too long stay.
+    #[test]
+    fn a_session_that_the_node_dropped_names_both_causes() {
+        use pod_session::deadline;
+        let kept = Duration::from_secs(600);
+        for (away, both) in [(3, true), (900, false)] {
+            let away = (Duration::from_secs(away), "a time".to_string());
+            let said = deadline::forgotten("unknown session", kept, &away);
+            let line = forgotten(said.clone());
+            assert!(!line.contains("likely restarted"), "{line}");
+            assert_eq!(line.contains("it has another pair now"), both, "{line}");
+            assert_eq!(line == said, !both, "{line}");
+        }
+    }
 
     /// The moves and the window follow what the relay publishes, and a move
     /// of the caller that cannot reach the new leg under the cap is refused

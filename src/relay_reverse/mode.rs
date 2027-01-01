@@ -36,7 +36,11 @@ pub fn operator_layer(name: &str, force: Option<bool>, states: Option<bool>) -> 
 /// follow the pair.
 pub(crate) fn warn_forced(pair: &Pair, force: Option<bool>) {
     let name = &pair.name;
+    let several = matches!(pair.ways(), Ok(Some(_)));
     match (force, pair.layer()) {
+        (Some(false), _) if several => tracing::warn!(
+            "the pair {name} has several ways, and this node runs the plain mode: no operator gets a session with the file or the text of this pair; run the node with no --plain, or make a new pair with --plain"
+        ),
         (Some(true), Some(false)) => tracing::warn!(
             "the pair {name} states the plain mode, and this node runs the resumable layer: each operator needs --resume, or make a new pair with no --plain"
         ),

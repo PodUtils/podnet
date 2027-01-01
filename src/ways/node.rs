@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 use pod_core::{Event, Level};
 use pod_identity::{Identity, PublicKey};
-use pod_relay::reverse::{E2e, Handler as _, Layered, LocalHandler, SessionId};
+use pod_relay::reverse::{E2e, Handler as _, Layered, LocalHandler};
 use pod_session::keep::Keeper;
 use pod_ways::{Door, DoorHealth, Open, Shared, Stand, State};
 use serde_json::{json, Value};
@@ -276,7 +276,7 @@ impl<'a> Host<'a> {
             let why = tokio::select! {
                 end = &mut node => {
                     // The relay ended the sessions. Those that wait end here.
-                    self.ending.end(|| 0).await;
+                    self.ending.end(|| 0, None).await;
                     return end.marked();
                 }
                 why = part_ends(&self.name, part.as_deref(), false) => why,
@@ -284,7 +284,7 @@ impl<'a> Host<'a> {
             };
             tokio::select! {
                 _ = node => {}
-                () = self.ending.end(|| handler.kept()) => {}
+                () = self.ending.end(|| handler.kept(), None) => {}
             }
             return NodeEnd::failed(same, why);
         };
@@ -343,7 +343,9 @@ impl<'a> Host<'a> {
             () = ready => unreachable!("the ready does not end"),
         };
         // Nothing goes to the next pair: the sessions end while the ways stand.
-        self.ending.end(|| self.keeper.kept()).await;
+        self.ending
+            .end(|| self.keeper.kept(), Some(&self.keeper))
+            .await;
         stand.stop().await;
         end
     }
@@ -351,11 +353,8 @@ impl<'a> Host<'a> {
     /// One keeper, one target and one budget for each door.
     fn shared(&self) -> Shared {
         let handler = Arc::new(self.sealed());
-        let open: Open = Arc::new(move |admit| {
-            // The target of a node does not read the id of the leg.
-            let id = SessionId::parse(&[b'0'; 32]).expect("32 hex digits are an id");
-            handler.open_admitted(id, admit)
-        });
+        let open: Open =
+            Arc::new(move |admit| handler.open_admitted(super::ending::id_of_layer(), admit));
         Shared {
             keeper: self.keeper.clone(),
             open,

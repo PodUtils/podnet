@@ -114,6 +114,11 @@ where
             Fault::Unavailable,
             anyhow!("the node ended the session to {}: the node or its pair was stopped, the pair is over, or the target failed; the last bytes can be missing", host.name()),
         )),
+        // The target had ended its output before the pair ended.
+        Err(CarryError::Refused(why)) if why.contains(reverse::PAIR_ENDED) => Err(fault(
+            Fault::Unavailable,
+            anyhow!("the node ended the session to {}: the node or its pair was stopped, or the pair is over; the last bytes to the target can be missing", host.name()),
+        )),
         // No way came back in the time that the node keeps the session.
         Err(CarryError::Ended(why)) => Err(fault(
             // With each way over, a new pair is necessary, as at the start.
@@ -279,10 +284,19 @@ impl Roads {
             .collect()
     }
 
-    /// Each way with its cause, in one line.
+    /// Each way with its cause, in one line. One proxy can be on each way: its cause
+    /// comes one time.
     fn causes(&self) -> String {
         let states = self.states();
-        let words = states.iter().map(|(name, why, _)| format!("{name}: {why}"));
+        let mut proxy = None;
+        let words = states.iter().map(|(name, why, _)| {
+            let this = proxy_of(why);
+            if this.is_some() && this == proxy {
+                return format!("{name}: the same proxy failed");
+            }
+            proxy = proxy.or(this);
+            format!("{name}: {why}")
+        });
         words.collect::<Vec<_>>().join("; ")
     }
 
@@ -299,7 +313,10 @@ impl Roads {
             .any(|(_, h)| h.failure.as_ref().is_some_and(is_busy));
         if busy && class == Fault::Unavailable {
             let class = Fault::TempFail;
-            let step = "try again in a minute (exit 75)";
+            let step = match causes.contains("Retry-After") {
+                true => "try again after the time that the relay asks for (exit 75)",
+                false => "try again in a minute (exit 75)",
+            };
             let error =
                 anyhow!("the relay limits the requests, and {name} has no other way now: {causes}");
             return (class, fault(class, crate::hop::with_step(step, error)));
@@ -323,6 +340,12 @@ impl Roads {
     }
 }
 
+/// The proxy that `why` blames: "the proxy URL refused ..." of a relay and of DERP.
+fn proxy_of(why: &str) -> Option<&str> {
+    let (_, rest) = why.split_once("the proxy ")?;
+    Some(rest.split_whitespace().next()?.trim_end_matches(':'))
+}
+
 /// Whether the relay limits the requests of this address (429). A cause `Busy` of
 /// pod-ways replaces this comparison of words.
 fn is_busy(miss: &Miss) -> bool {
@@ -338,7 +361,7 @@ fn class_of(cause: Cause) -> Fault {
     }
 }
 
-/// The lines of the ways: with `-v`. A command that fails names each way itself.
+/// The lines of the ways: at `debug`. A command that fails names each way itself.
 fn log(event: Event) {
-    tracing::info!(kind = event.kind, "{event}");
+    tracing::debug!(kind = event.kind, "{event}");
 }

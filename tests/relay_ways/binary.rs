@@ -17,6 +17,8 @@ use crate::{test_host, CONNECT_TOKEN, NAME, NODE_TOKEN};
 
 #[path = "plain_name.rs"]
 mod plain_name;
+#[path = "words.rs"]
+mod words;
 
 const LIMIT: Duration = crate::rig::HANG;
 

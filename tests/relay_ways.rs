@@ -5,6 +5,8 @@ mod binary;
 mod both;
 #[path = "relay_reverse/fake.rs"]
 mod fake;
+#[path = "relay_ways/quiet.rs"]
+mod quiet;
 #[path = "relay_ways/rig.rs"]
 mod rig;
 mod test_host;

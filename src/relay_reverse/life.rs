@@ -5,7 +5,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 
@@ -15,6 +16,47 @@ use crate::instances::{try_lock, Held};
 
 /// How often a node looks at the file of its pair.
 const LOOK: Duration = Duration::from_secs(30);
+
+/// How often a node says that its relay is still away.
+const SAY_AGAIN: Duration = Duration::from_secs(3600);
+
+/// The lines of the tries of a node whose relay is away: the first failure and the
+/// return, and one line each hour between them. The log has the others at `debug`.
+pub(super) struct Tries {
+    /// The caller says the loss itself.
+    told: bool,
+    last: Mutex<Option<Instant>>,
+}
+
+impl Tries {
+    pub(super) fn new(told: bool) -> Tries {
+        Tries {
+            told,
+            last: Mutex::default(),
+        }
+    }
+
+    /// Whether `line` of the node of `pod-relay` goes to the log at `now`.
+    pub(super) fn says(&self, line: &str, now: Instant) -> bool {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if line.starts_with("online") {
+            *last = None;
+        }
+        if !line.contains("connecting again") {
+            return true;
+        }
+        match *last {
+            Some(at) if now.duration_since(at) < SAY_AGAIN => false,
+            // The try after a socket that served goes at once, and can be good. The
+            // next line has the cause of a relay that stays away.
+            None if line.ends_with("at once") => !self.told,
+            before => {
+                *last = Some(now);
+                before.is_some() || !self.told
+            }
+        }
+    }
+}
 
 /// What a node knows of the end of its pair.
 pub(super) struct Life {
@@ -211,6 +253,45 @@ mod tests {
         written(dir.path(), "b", 10_000);
         std::fs::rename(dir.path().join("pair-b.json"), file).unwrap();
         assert_eq!(life.ends(), 5);
+    }
+
+    /// T-1059: a relay that is away for three hours. A try each 30 s, and the lines
+    /// that go to the log, by the time in s.
+    #[test]
+    fn a_relay_that_is_away_has_one_line_each_hour() {
+        const AGAIN: &str = "the relay did not answer; connecting again in 30.0 s";
+        for told in [false, true] {
+            let (tries, start) = (Tries::new(told), Instant::now());
+            let mut said = Vec::new();
+            let mut hear = |at: u64, line: &str| {
+                if tries.says(line, start + Duration::from_secs(at)) {
+                    said.push(at);
+                }
+            };
+            hear(0, "online: the relay takes this pair's sessions");
+            hear(1, "the socket ended; connecting again at once");
+            for n in 1..=360 {
+                hear(30 * n, AGAIN);
+            }
+            hear(10_810, "the pair is not renewed (x); the node tries again");
+            hear(10_820, "online again: the relay takes this pair's sessions");
+            hear(10_830, "the socket ended; connecting again at once");
+            hear(10_831, "online again: the relay takes this pair's sessions");
+            hear(10_840, AGAIN);
+            let first = |at: u64| (!told).then_some(at);
+            let want: Vec<u64> = [Some(0), first(1), first(30), Some(3630), Some(7230)]
+                .into_iter()
+                .chain([
+                    Some(10_810),
+                    Some(10_820),
+                    first(10_830),
+                    Some(10_831),
+                    first(10_840),
+                ])
+                .flatten()
+                .collect();
+            assert_eq!(said, want, "told {told}");
+        }
     }
 
     #[test]

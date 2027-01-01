@@ -123,6 +123,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   cannot read (`chmod 600`), else exit 78. A file that is missing exits 66. A
   NAME beside it must be the name in the file, else exit 64. The file wins over
   `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
+* A token file that other users of the host can read gives one line with the step (`chmod 600`).
 * `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token
   with the mark and the bare token. A mark that this version does not know
   exits 78. No log, record, error or crash log has the token in one of the two
@@ -202,7 +203,8 @@ ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
   Neither server can read it. The node dials the target only for a key that it
   knows. On the host itself, `relay connect NAME` needs no token.
 * The node stands at both ways with one set of places (`--sessions`, `--keep`).
-  A lost way opens again by itself. [The end of a way](#the-end-of-a-way-and-of-an-access)
+  A lost way opens again by itself. The log has the loss with its cause, one line each hour while the
+  relay is away, and the return. `RUST_LOG=podnet=debug` shows each try. [The end of a way](#the-end-of-a-way-and-of-an-access)
   says what ends a way, and how to take an access away.
 * A new session tries the relay first, and DERP 2 s later, or at once when the
   relay fails. The first way whose node answers takes the session.
@@ -226,7 +228,9 @@ The switches:
 Switches that leave no way exit 64 before a dial, and before a listener is ready: both
 together, `--no-relay` for a pair with the relay alone, `--no-derp` for a host with DERP
 alone. `relay node --plain` for a host with DERP alone exits 64 too. An operator with podnet
-v0.4.0-beta.31 or older cannot read the ways: make its pair with `--no-derp`. A
+v0.4.0-beta.31 or older cannot read the ways: it says that the file "holds no operator's part
+of a pair". Update it, or make its pair with `--no-derp`. No operator of a pair with two ways gets
+a session from a `relay node --plain`, and one line says so. A
 pair of such a version keeps its one way and its form.
 
 The exit codes of `relay connect` to a host with several ways:
@@ -276,7 +280,8 @@ the host of the node:
    again. A new start of the node exits 78, with no dial.
 
 * At the node, a session ends at once. Its `relay connect` hears it over a way that
-  still stands, and exits 69 with the words "the node ended the session". With no such
+  still stands, also when its target ended before, and exits 69 with the words "the node ended the
+  session". With no such
   way, it exits 78 when each way refuses the pair for 10 s. When a way is only away, it
   waits for the time of `--keep`.
 * The mark does not reach a copy of the pair file on another host. A node there ends

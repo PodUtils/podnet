@@ -120,8 +120,10 @@ pub(crate) fn cloudflared_compat(args: Vec<std::ffi::OsString>) -> Vec<std::ffi:
 }
 
 /// The token of a file (E4): the text with no white space at the ends; an
-/// error for an empty or a large file.
+/// error for an empty or a large file. A file that other users can read gives one
+/// line: a program that has such a file goes on.
 fn read_token_file(path: &std::path::Path) -> Result<String> {
+    use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::metadata(path).map_err(|e| {
         let class = match e.kind() {
             std::io::ErrorKind::NotFound => podnet::exit::Fault::NoInput,
@@ -132,6 +134,12 @@ fn read_token_file(path: &std::path::Path) -> Result<String> {
             anyhow::anyhow!("the token file {}: {e}", path.display()),
         )
     })?;
+    if meta.is_file() && meta.mode() & 0o044 != 0 {
+        eprintln!(
+            "podnet: other users of this host can read the token file {}: chmod 600 it",
+            path.display()
+        );
+    }
     if meta.len() > 64 * 1024 {
         bail!(
             "{} is not a token file: it has {} bytes",
