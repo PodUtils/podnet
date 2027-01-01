@@ -209,7 +209,12 @@ mod tests {
         let file = dir.path().join("rules");
         let never = "domain:127.1=reject\n";
         let plain = "cidr:127.0.0.1/32=reject\n";
-        for (text, ok) in [("# clear", true), ("", false), (plain, true), (never, false)] {
+        for (text, ok) in [
+            ("# clear", true),
+            ("", false),
+            (plain, true),
+            (never, false),
+        ] {
             std::fs::write(&file, text).unwrap();
             assert_eq!(build(&[], Some(&file), Action::Tunnel, false).is_ok(), ok);
         }
