@@ -376,7 +376,6 @@ async fn flow(seed: u64) -> Result<(), String> {
     };
     let down = Road {
         resets: true,
-        loses: true,
         talks: Road::talks_to(&seen[0], &seen[1], ANSWER_MOST),
         ..up
     };

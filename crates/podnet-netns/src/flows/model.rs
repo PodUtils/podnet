@@ -17,7 +17,7 @@
 //! | It has no reset ([`Road::resets`]) | The end of a cut writer is clean, after each byte (2) |
 //! | The owner cuts the flow ([`Owner::Cut`]) | 3 and 4: the last bytes can go, and the reader sees a reset. With no reset, 2 too |
 //! | The flow has a limit ([`Owner::Limit`]) | 2, 3 and 4 |
-//! | The reader is a guest (T-1042, [`Road::loses`]) | 4 |
+//! | The road itself failed a read ([`Road::loses`]) | 4 |
 //! | The reader sent more than 1 MiB, and the writer left ([`Road::talks`]) | 3 and 4: the road drops a side that sends without an end to nobody, with a reset |
 //! | The road itself fails ([`Fault`]) | see there |
 

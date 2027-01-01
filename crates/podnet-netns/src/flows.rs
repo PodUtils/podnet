@@ -579,7 +579,8 @@ impl<K: Eq + Hash + Clone> Flow<K> {
             inner,
             entry: self.entry.clone(),
             over: false,
-            finishes: false,
+            at_reset: None,
+            broke: false,
             takes_reset: false,
             failed: None,
         }

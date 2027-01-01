@@ -39,7 +39,7 @@ pub struct Limits {
     pub every: Duration,
     /// The time with no packet after which the guest is gone.
     pub gone: Duration,
-    /// The time that the stack holds a dropped stream with no progress.
+    /// The time that a guest has to close its side after the end of the other one.
     pub linger: Duration,
 }
 

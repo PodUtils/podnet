@@ -4,8 +4,8 @@
 //! with unread input) is not at its end. The copy of tokio drops the bytes that
 //! it holds when a side fails, and the other side then gets a clean end: it takes
 //! the part that it has for the whole. So a side can end its bytes at a reset
-//! ([`OnError::Reset`], [`Far::finishes`]): the copy gives them to the other side,
-//! and the flow is [`Entry::broken`]. A side that can be reset itself
+//! ([`OnError::Reset`], [`Far::finishes`], [`Far::breaks`]): the copy gives them to the
+//! other side, and the flow is [`Entry::broken`]. A side that can be reset itself
 //! ([`Watched::takes_reset`], [`Far::takes_reset`]) then gets no end from the copy:
 //! the owner resets it after its bytes.
 
@@ -196,7 +196,11 @@ pub struct Far<S> {
     pub(super) entry: Arc<Entry>,
     /// The far side ended or failed.
     pub(super) over: bool,
-    pub(super) finishes: bool,
+    /// A failed read is the end of its bytes, and this is the word for the flow when it
+    /// takes no more ([`Entry::forget`] or `leave`).
+    pub(super) at_reset: Option<fn(&Entry)>,
+    /// A failed read ended its bytes.
+    pub(super) broke: bool,
     pub(super) takes_reset: bool,
     /// The error of a write, for the read ([`end_of`]).
     pub(super) failed: Option<io::ErrorKind>,
@@ -221,10 +225,7 @@ impl<S> Far<S> {
             if !self.over {
                 self.failed = self.failed.or(end_of(e));
             }
-            match self.finishes {
-                true => self.entry.forget(),
-                false => self.entry.leave(),
-            }
+            self.at_reset.unwrap_or(Entry::leave)(&self.entry);
         }
         refuses
     }
@@ -233,12 +234,26 @@ impl<S> Far<S> {
         self.inner
     }
 
-    /// A reset of the far side is the end of its bytes, and the flow is broken.
+    /// A reset of the far side is the end of its bytes, and the flow is broken. The far
+    /// side is the peer that acknowledges the FIN ([`super::Flow::settled`]).
     pub fn finishes(self) -> Far<S> {
         Far {
-            finishes: true,
+            at_reset: Some(Entry::forget),
             ..self
         }
+    }
+
+    /// The same for a flow whose client is that peer.
+    pub fn breaks(self) -> Far<S> {
+        Far {
+            at_reset: Some(Entry::leave),
+            ..self
+        }
+    }
+
+    /// True when the far side was reset before its end: it did not send all.
+    pub fn broke(&self) -> bool {
+        self.broke
     }
 
     /// With `yes`, the owner can reset the far side: it gets no end when the
@@ -264,13 +279,14 @@ impl<S: AsyncRead + Unpin> AsyncRead for Far<S> {
         let polled = ended(polled, empty, &mut this.failed);
         match &polled {
             Poll::Ready(Ok(())) => this.over |= empty,
-            Poll::Ready(Err(e)) if fatal(e) && (this.finishes || !cuts(e)) => {
+            Poll::Ready(Err(e)) if fatal(e) && (this.at_reset.is_some() || !cuts(e)) => {
                 this.over = true;
                 this.entry.close_half();
                 // With no word of its own, a TLS session can still take bytes.
-                if cuts(e) {
+                if let Some(word) = this.at_reset.filter(|_| cuts(e)) {
+                    this.broke = true;
                     this.entry.break_off();
-                    this.entry.forget();
+                    word(&this.entry);
                 }
                 return Poll::Ready(Ok(()));
             }

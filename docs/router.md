@@ -468,8 +468,8 @@ guests:
     When the wire of the guest closes, a slow side can lose the last bytes before the reset. So can a target through
     WARP or `wg:` that takes no byte for 60 s. A proxy and the relay carry no reset: the target then gets each byte and a
     clean end. Compare a size or a checksum there. `--status` counts these flows (`tcp_reset_unavailable`). In the other
-    direction, a guest gets a reset when its target or its client resets, and can lose the
-    last bytes before it. A target that answers and closes while the guest still sends did send all: the guest gets the
+    direction, a guest gets each byte of a target or a client that resets, and then the reset. The flow keeps its place
+    until the guest took them, 15 min with no progress at most. A target that answers and closes while the guest still sends did send all: the guest gets the
     whole answer and a clean end, when it sends 1 MiB at most after it.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.

@@ -30,7 +30,7 @@ use tokio::time::Instant;
 
 use super::guard::Guard;
 use super::policy::{Pass, Policy};
-use super::publish_tcp::arrived;
+use super::publish_tcp::{arrived, resets};
 use super::pump::{Pump, SynKey};
 use super::share::{Held, Kind};
 use super::RouterGuest;
@@ -453,7 +453,8 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
 ///
 /// A guest that reset the flow before its end, or that is gone, did not send all.
 /// The upstream gets each byte that came, and then a reset, when its way carries one
-/// to the target (T-1011, T-1041). Else it gets an end, and the guest counts it.
+/// to the target (T-1011, T-1041). Else it gets an end, and the guest counts it. A
+/// reset of the upstream goes to the guest in the same way (T-1042).
 async fn flow(
     guest: &RouterGuest,
     policy: &Arc<Policy>,
@@ -482,15 +483,15 @@ async fn flow(
             return;
         }
     };
-    let mut done = {
+    let (mut done, broke) = {
         // The flow stays in the list of the opened flows until its end.
         let Upstream {
             io,
             cutoff,
             mark: _mark,
         } = upstream;
-        let mut client = open.watch(&mut stream, OnError::Reset);
-        let mut far = open.far(io).takes_reset(cutoff.holds());
+        let mut client = open.watch(&mut stream, OnError::Reset).takes_reset(true);
+        let mut far = open.far(io).breaks().takes_reset(cutoff.holds());
         let (done, short) = tokio::select! {
             done = tokio::io::copy_bidirectional_with_sizes(
                 &mut client,
@@ -505,7 +506,10 @@ async fn flow(
             () = open.cut() => (open.entry.forgot() && client.has_all(), !far.has_all()),
         };
         let broken = open.entry.broken();
-        if (broken || short) && cutoff.holds() {
+        let broke = far.broke();
+        if broke {
+            // No byte goes to an upstream that reset the flow.
+        } else if (broken || short) && cutoff.holds() {
             cutoff.reset();
             tail::reset(tails, far.into_inner());
         } else {
@@ -516,8 +520,11 @@ async fn flow(
                 tail::keep(tails, far);
             }
         }
-        done && !broken
+        (done && !broken, broke && client.has_all())
     };
+    if broke && resets(&stream, open).await {
+        return;
+    }
     // With `done`, both sides ended. The stack can still hold the last bytes for
     // a guest whose program does not read, and a dropped stream loses them after
     // 60 s with no progress (T-1006): so wait until the guest has them.
@@ -531,8 +538,7 @@ async fn flow(
             () = open.client_gone(None) => false,
         };
     }
-    // The guest reset the flow, the upstream failed or the flow was cut: reset
-    // the guest.
+    // The guest reset the flow, or the flow was cut: reset the guest.
     if !done {
         stream.abort();
     }

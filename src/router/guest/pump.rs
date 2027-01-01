@@ -90,7 +90,9 @@ impl Pump {
             max_connections: super::room::connections(guest.shares.limits().tcp),
             tcp_keepalive: Some(guest.alive().every),
             tcp_timeout: Some(guest.alive().gone),
-            linger: guest.alive().linger,
+            // A stream that a reset ends waits for its last byte as long as the
+            // guest is there. Its flow ends it before ([`publish_tcp::resets`]).
+            linger: guest.alive().gone,
             checksum,
             // A small write goes at once: the guest delays the ACK of the
             // write before it by 40 ms.

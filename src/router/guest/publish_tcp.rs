@@ -108,8 +108,8 @@ pub(super) async fn carry(
     let _ = host.set_nodelay(true);
     let cutoff = Cutoff::default();
     let mut host = cutoff.hold(host);
-    let mut client = flow.watch(&mut host, OnError::SendOn).takes_reset(true);
-    let mut guest = flow.far(&mut *stream).finishes();
+    let mut client = flow.watch(&mut host, OnError::Reset).takes_reset(true);
+    let mut guest = flow.far(&mut *stream).finishes().takes_reset(true);
     let handed = tokio::select! {
         done = tokio::io::copy_bidirectional_with_sizes(
             &mut client,
@@ -121,6 +121,7 @@ pub(super) async fn carry(
         () = flow.cut() => false,
     };
     let has_all = client.has_all();
+    let cut_off = flow.entry.broken() && !guest.broke();
     if flow.entry.broken() || !handed && !has_all {
         // The program of the guest aborted the connection, or the guest is gone: it
         // did not send all. The client gets each byte that came, and then a reset
@@ -132,8 +133,31 @@ pub(super) async fn carry(
         // take each byte: a close now loses them when the client sends something.
         tail::keep(tails, host);
     }
-    if handed && arrived(stream, flow, linger).await {
+    // A client that reset its connection did not send all: no end for the guest.
+    let ends = match cut_off {
+        true => handed && resets(stream, flow).await,
+        false => handed && arrived(stream, flow, linger).await,
+    };
+    if ends {
         inner.0 = None;
+    }
+}
+
+/// The other side of the flow was reset, and the copy gave the guest's stream each byte
+/// that came before. Give them to the guest, and then a reset, not an end (T-1042).
+///
+/// While the guest is there and its program does not read, the flow waits as in
+/// [`arrived`], 15 min with no progress at most ([`super::alive::Limits::gone`]). True:
+/// the connection ended. False: a new flow takes the place, or the guest is gone.
+pub(super) async fn resets<K: Eq + Hash + Clone>(stream: &TcpStream, flow: &Flow<K>) -> bool {
+    if flow.entry.forgot() {
+        flow.goes_on().await;
+    }
+    let closed = stream.closed();
+    stream.reset_when_sent();
+    tokio::select! {
+        _ = closed => true,
+        () = flow.cut() => false,
     }
 }
 

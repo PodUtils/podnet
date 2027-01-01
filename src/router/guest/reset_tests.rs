@@ -1,4 +1,4 @@
-//! The ends of a flow between Linux peers that is reset (T-1041): the guest and its
+//! The ends of a flow between Linux peers that is reset (T-1041, T-1042): the guest and its
 //! target have sockets of the kernel, in a network namespace with a TUN device for
 //! each of them. The host can refuse the namespace: the test then says so.
 
@@ -191,6 +191,86 @@ fn a_reset_of_the_guest_crosses_a_tunnel_and_else_it_counts() {
                 }
             }
             assert!(faults.is_empty(), "{}", faults.join("\n"));
+        },
+    );
+}
+
+/// A way to `0`, a socket of this host.
+struct To(SocketAddr);
+
+impl Dial for To {
+    fn label(&self) -> String {
+        "to".into()
+    }
+
+    fn dial<'a>(
+        &'a self,
+        _: &'a Target,
+        late: tokio::time::Instant,
+    ) -> BoxFuture<'a, Result<Connected, Failure>> {
+        Box::pin(async move {
+            let to = Target::Addr(self.0);
+            crate::dialers::Direct.dial(&to, late).await
+        })
+    }
+}
+
+/// A target that aborts, and a client of a published port that does: the program of the
+/// guest stands still for longer than the linger of the router, and then gets each byte
+/// and a reset. A close gives a clean end.
+#[test]
+fn a_guest_gets_each_byte_of_a_side_that_aborts_and_then_a_reset() {
+    linux(
+        "a_guest_gets_each_byte_of_a_side_that_aborts_and_then_a_reset",
+        |opened| async {
+            let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let socket = small();
+            socket.bind(at(GUEST, 8080)).unwrap();
+            let service = socket.listen(8).unwrap();
+            let port = crate::test_host::own_port();
+            let keys = format!("    publish:\n      - 127.0.0.1:{port}={GUEST}:8080\n");
+            let limits = Limits {
+                every: Duration::from_millis(200),
+                gone: Duration::from_secs(20),
+                linger: Duration::from_millis(500),
+            };
+            let way = Arc::new(To(target.local_addr().unwrap()));
+            let guest = route(way, opened, &keys, limits);
+            ms(100).await;
+            let mut faults = Vec::new();
+            for published in [false, true] {
+                for aborts in [true, false] {
+                    for size in [0, 10, 300_000, 3_000_000] {
+                        let (mut reader, sender) = within(5, "the flow", async {
+                            match published {
+                                true => {
+                                    let connects = TcpStream::connect(at("127.0.0.1", port));
+                                    let (client, served) = tokio::join!(connects, service.accept());
+                                    (served.unwrap().0, client.unwrap())
+                                }
+                                false => {
+                                    let connects = small().connect(at(FAR, 443));
+                                    let (near, far) = tokio::join!(connects, target.accept());
+                                    (near.unwrap(), far.unwrap().0)
+                                }
+                            }
+                        })
+                        .await;
+                        let sender = tokio::spawn(sends(sender, bytes(size), aborts));
+                        let (got, end) = reads_late(&mut reader, sender, 2000).await;
+                        let want = if aborts { RESET } else { Ok(()) };
+                        if got != bytes(size) || end != want {
+                            let got = got.len();
+                            faults.push(format!(
+                                "published {published}, aborts {aborts}: {got} of {size} bytes, {end:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+            assert!(faults.is_empty(), "{}", faults.join("\n"));
+            let stats = &guest.stats.tcp_reset_unavailable;
+            assert_eq!(stats.load(std::sync::atomic::Ordering::Relaxed), 0);
         },
     );
 }
