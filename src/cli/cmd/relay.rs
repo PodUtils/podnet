@@ -415,12 +415,15 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             };
             match listen {
                 None => {
+                    let over = hangup.clone();
                     before_the_signal(Box::new(move || {
+                        // A session that ended by itself still has its line to say.
+                        let ended = over.is_over();
                         let words = last_words();
                         Box::pin(async move {
                             tokio::select! {
                                 () = words => {}
-                                () = reverse::let_go_of_ssh() => {}
+                                () = reverse::let_go_of_ssh(), if !ended => {}
                             }
                         })
                     }));
