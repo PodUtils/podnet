@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::*;
-use crate::router::optional::lab::*;
+use crate::router::optional::{lab::*, State};
 
 const FILE: &str = "networks:\n  out: direct\n  warp: warp\ngroups:\n  g: out*1\noptional:\n  warp: out\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: warp\nguests:\n  - wire: unix:/unused\n    name: vm\n    net: 10.66.0.0/24\n    via: warp\n";
 
@@ -21,6 +21,20 @@ fn read(rx: &mut broadcast::Receiver<Line>) -> Vec<[String; 4]> {
         all.push([word("event"), whose, word("now"), word("reason")]);
     }
     all
+}
+
+/// Wait until `warp` has the state `want`, and new flows take it or not. It does not read
+/// the status: the status looks for changes too, and the event must come with no reader
+/// of it.
+async fn reaches(router: &Router, want: State, takes: bool) {
+    let warp = router.control.optional("warp").unwrap();
+    for _ in 0..6000 {
+        if warp.state() == want && warp.away().is_none() == takes {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("never {want:?}");
 }
 
 /// Each change of the way gives its event at once, for the network and for the guest:
@@ -40,30 +54,26 @@ async fn each_change_of_a_way_is_an_event() {
     };
     let network = |event: &str, why: &str| [event, "warp", "-", why].map(String::from);
 
-    until(&router, "up").await;
+    reaches(&router, State::Up, true).await;
     let mut want = vec![network("network_up", "-")];
     want.extend(all("fallback_end", "warp", "-"));
     assert_eq!(read(&mut rx), want);
 
     lab.slow_checks.store(true, Ordering::SeqCst);
     let stalled = stall(&lab, &router);
-    while row(&router, "warp")["fallback_in_use"] == false {
-        sleep(1).await;
-    }
+    reaches(&router, State::Up, false).await;
     assert_eq!(
         read(&mut rx),
         all("fallback_begin", "out", "it gives no answer")
     );
     drop(stalled);
     lab.slow_checks.store(false, Ordering::SeqCst);
-    while row(&router, "warp")["fallback_in_use"] == true {
-        sleep(1).await;
-    }
+    reaches(&router, State::Up, true).await;
     assert_eq!(read(&mut rx), all("fallback_end", "warp", "-"));
 
     lab.dead.store(true, Ordering::SeqCst);
     lab.failed.store(true, Ordering::SeqCst);
-    until(&router, "down").await;
+    reaches(&router, State::Down, false).await;
     let lost = read(&mut rx);
     let begin = all("fallback_begin", "out", "it has no open session");
     assert!(begin.iter().all(|event| lost.contains(event)), "{lost:?}");
@@ -77,7 +87,7 @@ async fn each_change_of_a_way_is_an_event() {
 async fn the_peer_of_a_guest_gives_events() {
     let lab = Lab::new([]);
     let router = lab.router(FILE).await;
-    until(&router, "up").await;
+    reaches(&router, State::Up, true).await;
     let (_, mut rx) = router.events().unwrap();
     let life = &router.guests[0].life;
     life.attach();

@@ -71,12 +71,20 @@ fn bed(keys: &str) -> Bed {
 }
 
 impl Bed {
-    /// The first packet that comes back for `packet`, in half a second.
+    /// The first packet that comes back for `packet`, in 1 s. A late copy of an
+    /// answer to an earlier packet does not count.
     async fn ask(&self, packet: &[u8]) -> Option<Vec<u8>> {
         self.wire.send(packet).await.unwrap();
+        let end = tokio::time::Instant::now() + Duration::from_secs(1);
         let mut buf = vec![0u8; PACKET_MAX];
-        let got = tokio::time::timeout(Duration::from_millis(500), self.wire.recv(&mut buf));
-        got.await.ok().map(|n| buf[..n.unwrap()].to_vec())
+        loop {
+            let got = tokio::time::timeout_at(end, self.wire.recv(&mut buf)).await;
+            let got = &buf[..got.ok()?.unwrap()];
+            // ICMP, or a packet to the port that asked.
+            if got[9] == 1 || got[22..24] == packet[20..22] {
+                return Some(got.to_vec());
+            }
+        }
     }
 
     /// What `packet` gets: `rst`, `prohibited`, `open` (a SYN-ACK) or `nothing`.
