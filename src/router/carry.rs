@@ -244,8 +244,8 @@ impl Ledger {
 
     /// Put a flow in the book. An error: a change came since the dial began, and
     /// the flow can be one that it does not let go.
-    fn begin(self: &Arc<Self>, owner: Owner, way: &Arc<str>, udp: bool) -> Result<Flow, Failure> {
-        let mut book = self.book();
+    fn begin(owner: Owner, way: &Arc<str>, udp: bool) -> Result<Flow, Failure> {
+        let mut book = owner.ledger.book();
         let strict = book.fallback == Fallback::Reject;
         if (strict && !owner.fell.is_empty())
             || (owner.changes != book.changes && (strict || !owner.fell.is_empty()))
@@ -275,7 +275,7 @@ impl Ledger {
         book.open.insert(id, entry.clone());
         drop(book);
         Ok(Flow {
-            ledger: self.clone(),
+            ledger: owner.ledger,
             id,
             entry,
         })
@@ -362,16 +362,20 @@ impl Drop for Flow {
     fn drop(&mut self) {
         let mut book = self.ledger.book();
         book.open.remove(&self.id);
-        *book.sums.entry(self.entry.path.clone()).or_default() += self.entry.sum();
+        // begin inserted the path. It stays in the book after the last flow.
+        if let Some(sum) = book.sums.get_mut(&self.entry.path) {
+            *sum += self.entry.sum();
+        }
     }
 }
 
 /// The flow that the scope of now opens on the way `name`; `None` with no
 /// scope.
 fn begin(name: &Arc<str>, udp: bool) -> Result<Option<Flow>, Failure> {
-    let owner = OWNER.try_with(Owner::clone).ok();
-    owner
-        .map(|owner| owner.ledger.clone().begin(owner, name, udp))
+    OWNER
+        .try_with(Owner::clone)
+        .ok()
+        .map(|owner| Ledger::begin(owner, name, udp))
         .transpose()
 }
 

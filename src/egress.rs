@@ -262,13 +262,8 @@ pub async fn dial(
     }
     match via {
         Some(proxy) => {
-            open(
-                &dialer(pod_proxy::ProxyChoice::Via(proxy.clone())),
-                host,
-                port,
-                timeout,
-            )
-            .await
+            let via = dialer(pod_proxy::ProxyChoice::Via(proxy.clone()));
+            open(&via, host, port, timeout).await
         }
         None => open(&way().dialer, host, port, timeout).await,
     }
@@ -284,7 +279,16 @@ pub async fn dial_direct(host: &str, port: u16, timeout: Duration) -> Result<Tcp
             anyhow::Error::new(refused),
         ));
     }
-    let dialer = dialer(pod_proxy::ProxyChoice::Direct);
+    // A literal needs no DNS connection. Share its dialer without keeping
+    // the DNS connections of a name alive across flows.
+    static LITERALS: OnceLock<Dialer> = OnceLock::new();
+    let named;
+    let dialer = if host.parse::<std::net::IpAddr>().is_ok() {
+        LITERALS.get_or_init(|| dialer(pod_proxy::ProxyChoice::Direct))
+    } else {
+        named = dialer(pod_proxy::ProxyChoice::Direct);
+        &named
+    };
     let done = match screen::FlowScreen::of(host, port) {
         Some(screen) => dialer.tcp_screened(host, port, timeout, &screen).await,
         None => dialer.tcp(host, port, timeout).await,
