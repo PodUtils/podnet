@@ -270,3 +270,30 @@ fn traced(qlog: &std::path::Path, id: u64) -> (Vec<std::path::PathBuf>, Vec<std:
         .collect();
     (files, named)
 }
+
+#[tokio::test]
+async fn the_no_control_shape_serves_a_request_without_a_control_stream() {
+    test_host::need_loopback!();
+    let dir = tempfile::tempdir().unwrap();
+    let (crypto, roots) = cert();
+    let listener = Listener::bind(
+        "127.0.0.1:0".parse().unwrap(),
+        crypto,
+        Shape::parse("common-no-control").unwrap(),
+        &pod_quic::Settings::default(),
+        None,
+        None,
+    )
+    .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let serve = tokio::spawn(async move { listener.accept().await });
+    let (_endpoint, conn, status) = get(addr, roots, dir.path()).await;
+    assert_eq!(status, 200);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(250), conn.accept_uni())
+            .await
+            .is_err()
+    );
+    conn.close(0u32.into(), b"done");
+    serve.await.unwrap().unwrap();
+}

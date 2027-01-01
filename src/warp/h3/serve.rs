@@ -172,11 +172,16 @@ impl Listener {
         }
         // The control stream stays open for the life of the connection. A
         // FIN on it is `H3_CLOSED_CRITICAL_STREAM` to the peer.
-        let control = self.control(&conn).await?;
-        tracing::debug!(
-            stream = control.id().index(),
-            "the HTTP/3 control stream is open"
-        );
+        let control = if self.shape.control_stream {
+            let stream = self.control(&conn).await?;
+            tracing::debug!(
+                stream = stream.id().index(),
+                "the HTTP/3 control stream is open"
+            );
+            Some(stream)
+        } else {
+            None
+        };
         let uni = tokio::spawn(drain_uni(conn.clone()));
         let trace = self.trace.clone();
         let bi = tokio::spawn(requests(conn.clone(), trace));
