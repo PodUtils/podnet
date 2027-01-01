@@ -538,6 +538,15 @@ the record entry that asks for them.
 cargo test --test tunnel_inspect -- --ignored --test-threads=1 --nocapture measure_
 ```
 
+## Endurance
+
+`tests/route_churn.rs` changes the doors, the networks and the guests of a router by its control socket for
+`CHURN_SECONDS` (default 1200), while flows move bytes. `CHURN_SEED` gives the same choices again.
+
+```sh
+cargo test --test route_churn -- --ignored --nocapture
+```
+
 ## Random failures
 
 * A test that fails one time in many runs has a defect: in the test, or in
