@@ -328,19 +328,12 @@ fn a_shared_socket_shows_the_same_network() {
 }
 
 /// A process in another namespace (a container of this user) holds the wire:
-/// busy. Its sockets say nothing of the stale control socket: free.
+/// busy. Its socket with the name of the stale control socket is in another
+/// directory: the stale one is free.
 #[test]
 fn a_wire_in_another_namespace_is_busy() {
     for namespaces in ["-rn", "-rnm"] {
         wire_in(namespaces);
-    }
-    for (name, part) in [
-        ("/a/r.ctl", "r.ctl"),
-        ("/a/.pnb-1/s", ".pnb-1/s"),
-        ("@x", "@x"),
-        ("r.ctl", "r.ctl"),
-    ] {
-        assert_eq!(super::file_part(name.as_bytes()), part.as_bytes());
     }
 }
 
@@ -349,19 +342,22 @@ fn wire_in(namespaces: &str) {
     use std::process::{Command, Stdio};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wire");
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
     drop(std::os::unix::net::UnixListener::bind(dir.path().join("r.ctl")).unwrap());
     let listener = r#"
 import socket
 import sys
-with socket.socket(socket.AF_UNIX) as server:
+with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as other:
     server.bind(sys.argv[1])
     server.listen()
+    other.bind(sys.argv[2])
     print("ready", flush=True)
     sys.stdin.read()
 "#;
     let mut child = Command::new("unshare")
         .args([namespaces, "python3", "-c", listener])
-        .arg(&path)
+        .args([&path, &other.join("r.ctl")])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
