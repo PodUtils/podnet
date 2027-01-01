@@ -30,6 +30,8 @@ podnet route --control unix:/run/r.ctl --add-network lab=socks5h://127.0.0.1:109
 podnet route --control unix:/run/r.ctl --remove-network lab
 podnet route --control unix:/run/r.ctl --add-guest '{"wire":"unix:/run/b2.sock","name":"b2","net":"10.66.0.0/24","via":"egress"}'
 podnet route --control unix:/run/r.ctl --remove-guest b2
+podnet route --control unix:/run/r.ctl --set-guest b1 via=warp fallback=reject   # change a guest that runs
+podnet route --control unix:/run/r.ctl --reload         # the changes of the file
 podnet route --config router.yml --export mwan-json     # the WANs of the kernel section as JSON
 ```
 
@@ -359,7 +361,7 @@ guests:
   a refused flow goes to no resolver, also not to the one of this host, and with `dns: off` the DNS of the guest is
   refused as each flow. The router sends no ICMP of a guest out.
 * It counts from the first packet: before the first link, while the network gives no answer, after a loss, while the
-  network must be stable, and through a reconnect, a rotate and a new peer on the wire. A dial that began before
+  network must be stable, and through a reconnect, a rotate, a new peer on the wire and a reload. A dial that began before
   the network was lost ends too.
 * The router needs some seconds to see that a network gives no answer ("Optional networks" above). A dial in that time
   waits for the network. It takes no other way.
@@ -1399,7 +1401,37 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
 | `--host-gateway NAME:PORT=unix:/PATH` | With `--add-guest`: a pinhole of the guest (an item of the key `host_gateway`). Repeat the flag for more pinholes. |
 | `--remove-guest WIRE\|NAME` | Removes the guest with the wire `WIRE` (`unix:/PATH`, `tun:NAME`, `veth:NAME`) or the name `NAME`. Its pump stops, its flows end, and the socket file of a `unix:` wire goes. The other guests are not cut. A guest of the file can be removed too. |
+| `--set-guest NAME KEY=VALUE...` | Changes keys of the guest `NAME` (its name or its wire) while it runs ("Change a guest or the file" below). |
+| `--reload [FILE]` | Reads the file again (the one of the start with no FILE) and changes only what differs (below). |
 | `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via`, in `tailscale`, in its rules file or in the user rules in force. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. The fallback of an optional network is in use (exit 64). The removal of an optional network ends its tries. |
+
+### Change a guest or the file
+
+`--set-guest NAME KEY=VALUE...` takes the keys `via`, `tailscale`, `fallback`, `user_rules`, `rules`,
+`allow_shadowed_rules` and `publish`. An empty value takes the default (`tailscale=`). `publish` is a list with commas
+(`publish=127.0.0.1:2022=10.66.0.2:22,udp:127.0.0.1:41641=10.66.0.2:41641`).
+
+`--reload` compares the file with the router. It changes these keys of the guests, adds and removes guests and
+networks (with their `optional`, `resolvers` and `dial_timeout`), and changes the fallback of an optional
+network. A key that is not in the file has its default. What the control socket added stays, and a key that `--set-guest`
+changed gets the value of the file.
+
+* All of the change, or nothing. The router first does each step that can fail: the check of the keys, the start of a new
+  network that is not optional, the rules files, the new ports and the new wires. When one fails, the router is as it was.
+* Exit 0: the change is in force for each new flow. Exit 64: a key is wrong, or it cannot change while the router runs; the
+  error names it (`guests[0].mtu: it cannot change while the guest runs`). Exit 69: a new network did not come up.
+* The new keys have the checks of a start: for example, a rule with another spelling of an address is refused. The log
+  says each private net that a rule opens now, and each new network that resolves the names of the guest itself.
+  `rule_opens` cannot change while the guest runs.
+* The open flows stay where they are, TCP and UDP. With `fallback: reject`, an open flow ends when it is on a fallback, or
+  when the new rules send its target another way. A network whose fallback changes to `reject` ends the flows on that
+  fallback.
+* A rules file that did not change keeps its state. A published port that is in both lists keeps its listener, its queue and
+  its flows. The TCP flows of a port that goes stay; its UDP mappings end.
+* A rules file of a guest or a door can name a new network from the reload on, also when the guest or the door did not change.
+* These keys need a new start: the spec and the entries of a network that runs, `doors`, `groups`, `policies`, `splits`, `health`,
+  `probe`, `control`, `state_dir` and `kernel`, the fallback of a network that a TCP split uses, and each other key of a guest. A door can come and go with
+  `--add-door` and `--remove-door`.
 
 A `MEMBER` is a network of the file. A rotate or a reconnect reaches each group, rule and door that
 uses the network. The networks of the registry (`direct`, a proxy, the relay) have no identity, so a
@@ -1428,6 +1460,8 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `GET /route/guests` | none; the answer is `{"guests": [...]}`, the guests of `--status` |
 | `POST /route/add-guest` | the keys of a guest: `{"wire": "unix:/run/b2.sock", "name": "b2", "net": "10.66.0.0/24", "via": "egress"}` |
 | `POST /route/remove-guest` | `{"wire": "unix:/run/b2.sock"}` or `{"name": "b2"}` |
+| `POST /route/set-guest` | `{"name": "b1", "set": {"via": "warp", "tailscale": null}}`; null takes the default |
+| `POST /route/reload` | `{"config": "/etc/r.yml"}`, or `{}` for the file of the start. `note` of the answer says what changed |
 
 A write answers with the status document of the new state. The answer comes when the change is done: a new link of a
 network can need some seconds, 120 s at most. The change goes on when the caller leaves before. An error answers `{"error": TEXT}` with

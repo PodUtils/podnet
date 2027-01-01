@@ -32,8 +32,9 @@ use podnet_vnet::wg_quick;
 use crate::network::{Class, Failure, Stage, Way};
 use crate::router::guest::wire::{seqpacket_pair, PacketFd, PACKET_MAX};
 use crate::router::guest::{
-    FlowLimits, Groups, GuestNet, GuestStats, Opened, RouterGuest, Shares, WireSpec,
+    Choice, FlowLimits, Groups, GuestNet, GuestStats, Opened, RouterGuest, Shares, WireSpec,
 };
+use crate::router::rules_layers::Layers;
 
 /// The MTU of the tunnel when the file gives none.
 const MTU: usize = 1420;
@@ -304,12 +305,12 @@ pub async fn serve_on(
         net: file.net,
         mtu: file.mtu,
         tcp_buffer: None,
-        via: way.dial.label(),
-        dial: way.dial.clone(),
-        layers: Arc::new(crate::router::rules_layers::Layers::via(
-            &way.dial.label(),
-            way,
-        )),
+        choice: std::sync::RwLock::new(Arc::new(Choice {
+            config: None,
+            dial: way.dial.clone(),
+            layers: Arc::new(Layers::via(&way.dial.label(), way)),
+            publish: Vec::new(),
+        })),
         stats: Arc::new(GuestStats::default()),
         ledger: Default::default(),
         halves: Default::default(),
@@ -320,7 +321,6 @@ pub async fn serve_on(
             file.limits,
         ),
         resolve: Default::default(),
-        publish: Vec::new(),
         life: Default::default(),
         open_limit: Default::default(),
         room: Default::default(),

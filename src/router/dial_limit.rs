@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pod_core::number::{check, Kind, Rule, SPAN};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::time::Instant;
 
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target};
@@ -29,6 +29,12 @@ const MOST: u64 = 30;
 /// The value of the key: `8s`, or a count of seconds. 1 s to 30 s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialTimeout(pub Duration);
+
+impl Serialize for DialTimeout {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_u64(self.0.as_secs())
+    }
+}
 
 impl<'de> Deserialize<'de> for DialTimeout {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {

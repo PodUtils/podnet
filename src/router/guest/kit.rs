@@ -293,6 +293,7 @@ pub fn plain(way: Way) -> Flow {
         opened: false,
         named: false,
         datagram: false,
+        changes: 0,
         mark: Default::default(),
         name: None,
     }

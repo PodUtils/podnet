@@ -18,6 +18,8 @@
 //! GET   /route/guests                        the guest wires (T-633)
 //! POST  /route/add-guest   {"wire":W,"net":N,"via":V,...}  a guest (the keys of the file)
 //! POST  /route/remove-guest {"wire":W} or {"name":N}  stop one guest wire
+//! POST  /route/set-guest   {"name":N,"set":{KEY:VALUE}}  change a guest that runs
+//! POST  /route/reload      {"config":PATH}   the changes of the file
 //! ```
 //!
 //! Each write answers with the status document of the new state. An error
@@ -158,7 +160,7 @@ impl ControlState {
     /// An optional network whose fallback is `name`.
     pub(super) fn falls_back_to(&self, name: &str) -> Option<String> {
         let optional = lock(&self.optional);
-        let user = optional.values().find(|o| o.fallback == name);
+        let user = optional.values().find(|o| o.fallback() == name);
         user.map(|o| o.name.clone())
     }
 
@@ -190,6 +192,21 @@ impl ControlState {
         lock(&self.specs).insert(name.to_string(), spec.to_string());
         self.observe(name, &link);
         self.links.lock().await.insert(name.to_string(), link);
+    }
+
+    /// Add the optional network `name`, with no link yet.
+    pub(super) fn add_optional(&self, name: &str, spec: &str, swap: Arc<Swap>, one: Arc<Optional>) {
+        lock(&self.swaps).insert(name.to_string(), swap);
+        lock(&self.specs).insert(name.to_string(), spec.to_string());
+        lock(&self.optional).insert(name.to_string(), one);
+    }
+
+    pub(super) fn optionals(&self) -> Optionals {
+        lock(&self.optional).clone()
+    }
+
+    pub(super) fn swaps(&self) -> HashMap<String, Arc<Swap>> {
+        lock(&self.swaps).clone()
     }
 
     /// Keep the state that `link` of the network `name` gives, if any.
@@ -533,11 +550,12 @@ impl Router {
             "/route/status" | "/route/guests" | "/route/events" => "GET",
             "/route/select" | "/route/rotate" | "/route/reconnect" | "/route/add-door"
             | "/route/remove-door" | "/route/add-network" | "/route/remove-network"
-            | "/route/add-guest" | "/route/remove-guest" | "/route/alive" => "POST",
+            | "/route/add-guest" | "/route/remove-guest" | "/route/set-guest" | "/route/reload"
+            | "/route/alive" => "POST",
             "/route/interval" => "PATCH",
             _ => return Err(Answer::new(
                 404,
-                "the control socket answers /route/status, alive, metrics, events, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
+                "the control socket answers /route/status, alive, metrics, events, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest, remove-guest, set-guest and reload"
                     .into(),
             )),
         };
@@ -607,6 +625,8 @@ impl Router {
             "/route/remove-network" => self.remove_network(&string_of(&body, "name")?).await?,
             "/route/add-guest" => self.add_guest(body).await?,
             "/route/remove-guest" => self.remove_guest(&body).await?,
+            "/route/set-guest" => note = Some(self.set_guest(&body).await?),
+            "/route/reload" => note = Some(self.reload(&body).await?),
             _ => {
                 let seconds = body["seconds"]
                     .as_u64()

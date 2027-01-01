@@ -1,6 +1,6 @@
 //! Local questions for the published listeners. A probe never opens a guest flow.
 use std::collections::VecDeque;
-use std::net::{SocketAddr, SocketAddrV4};
+use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::time::Duration;
 
@@ -9,6 +9,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::life::Held;
 use super::publish::Accepted;
+use super::publish_live::{target, To};
 use crate::router::alive::{local, Questions, Reply, NOT_PERMITTED};
 
 /// Keep the source socket until the accept. A late connection stays local.
@@ -74,7 +75,7 @@ pub(super) async fn tcp(
     mut attached: watch::Receiver<bool>,
     mut session: watch::Receiver<u64>,
     tx: mpsc::Sender<Accepted>,
-    to: SocketAddrV4,
+    to: To,
     questions: Questions,
 ) {
     let Ok(addr) = listener.local_addr().map(local) else {
@@ -90,7 +91,7 @@ pub(super) async fn tcp(
         let gen = *session.borrow_and_update();
         if on {
             if let Some(stream) = waiting.pop_front() {
-                if tx.send((stream, to, gen)).await.is_err() {
+                if tx.send((stream, target(&to), gen)).await.is_err() {
                     return;
                 }
                 continue;
@@ -121,7 +122,7 @@ pub(super) async fn tcp(
                         if let Some(reply) = pending.take().and_then(|p| p.reply) { let _ = reply.send(Ok("accepted".into())); }
                     }
                     Ok((stream,_)) if on => {
-                        if tx.send((stream,to,gen)).await.is_err() {return;}
+                        if tx.send((stream, target(&to), gen)).await.is_err() {return;}
                     }
                     Ok((stream,_)) => {
                         waiting.push_back(stream);

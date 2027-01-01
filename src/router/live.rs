@@ -387,8 +387,7 @@ impl Live {
     /// The flows of each door and each guest, also of the ones that went.
     pub(super) fn flow_sums(&self) -> BTreeMap<Path, Sum> {
         // The doors and the guests first: one that goes meanwhile counts.
-        let mut ledgers: Vec<_> = lock(&self.doors).iter().map(|e| e.ledger.clone()).collect();
-        ledgers.extend(self.guests.list().iter().map(|g| g.ledger.clone()));
+        let ledgers = self.ledgers();
         let gone = self.guests.gone.sums(&ledgers);
         super::board::add_up(ledgers, gone)
     }
@@ -426,8 +425,11 @@ impl Live {
             .collect()
     }
 
-    pub(super) fn door_layers(&self) -> Vec<Arc<super::rules_layers::Layers>> {
-        lock(&self.doors).iter().map(|e| e.layers.clone()).collect()
+    /// The address and the layers of each door, in the order of [`Live::doors_json`].
+    pub(super) fn door_layers(&self) -> Vec<(String, Arc<super::rules_layers::Layers>)> {
+        let doors = lock(&self.doors);
+        let rows = doors.iter().map(|e| (e.listen.clone(), e.layers.clone()));
+        rows.collect()
     }
 
     /// The doors with their counters, for the status document.
@@ -460,6 +462,33 @@ impl Live {
         })
     }
 
+    /// The door or the guest that uses the network `name`, except the guests of
+    /// `known` (their names, else their wires).
+    pub(super) fn user_beside(&self, name: &str, known: &HashSet<&str>) -> Option<String> {
+        let doors = lock(&self.doors);
+        let door = doors.iter().find(|e| e.layers.uses(name));
+        let door = door.map(|e| format!("the door {}", e.listen));
+        drop(doors);
+        door.or_else(|| {
+            let user = self.guests.user_beside(name, known)?;
+            Some(format!("the guest {user}"))
+        })
+    }
+
+    /// Read the labels of the doors again: a network has another fallback.
+    pub(super) fn relabel(&self) {
+        for e in lock(&self.doors).iter_mut() {
+            e.label = e.layers.dial().label();
+        }
+    }
+
+    /// The ledger of each door and each guest now.
+    pub(super) fn ledgers(&self) -> Vec<Arc<Ledger>> {
+        let mut all: Vec<_> = lock(&self.doors).iter().map(|e| e.ledger.clone()).collect();
+        all.extend(self.guests.list().iter().map(|g| g.ledger.clone()));
+        all
+    }
+
     /// Keep the task of the optional network `name`: it ends at the halt.
     pub(super) fn keep_job(&self, name: &str, job: JoinHandle<()>) {
         lock(&self.jobs).insert(name.to_string(), job);
@@ -474,16 +503,25 @@ impl Live {
         }
     }
 
+    /// The layers of each door and each guest now.
+    fn layers(&self) -> Vec<Arc<super::rules_layers::Layers>> {
+        let doors = self.door_layers().into_iter().map(|(_, layers)| layers);
+        let guests = self.guests.list();
+        doors.chain(guests.iter().map(|g| g.layers())).collect()
+    }
+
     /// Give the user rules of each door and guest the ways of now.
     pub(super) fn set_ways(&self, ways: &HashMap<String, Way>) {
-        let doors: Vec<_> = lock(&self.doors).iter().map(|e| e.layers.clone()).collect();
-        let guests = self.guests.list();
-        for layers in doors.iter().chain(guests.iter().map(|g| &g.layers)) {
-            layers.set_ways(ways);
-        }
+        self.layers().iter().for_each(|one| one.set_ways(ways));
+    }
+
+    /// The same for the rules files of the operator.
+    pub(super) fn set_rule_ways(&self, ways: &HashMap<String, Way>) {
+        self.layers().iter().for_each(|one| one.set_rule_ways(ways));
     }
 
     pub(super) fn add_net(&self, name: &str, way: Way) {
+        // A network of the file that went can come back.
         lock(&self.nets).insert(name.to_string(), way);
     }
 

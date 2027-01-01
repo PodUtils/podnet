@@ -44,7 +44,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -53,6 +53,7 @@ use podnet_netns::door::tail;
 use podnet_netns::flows::Flows;
 use tokio::sync::mpsc;
 
+use super::publish_live::Desk;
 use super::pump::{Abort, Pump};
 use super::{publish_tcp, GuestNet};
 
@@ -84,6 +85,13 @@ pub struct Publish {
     pub listen: SocketAddr,
     /// The address and the port in the guest.
     pub to: SocketAddrV4,
+}
+
+impl Publish {
+    /// The same port of the host, whatever its guest address.
+    pub fn same_port(&self, other: &Publish) -> bool {
+        (self.proto, self.listen) == (other.proto, other.listen)
+    }
 }
 
 impl FromStr for Publish {
@@ -177,7 +185,7 @@ pub(super) struct Queued {
 
 impl Queued {
     /// The bytes of `data` in the budget, or None when it is full.
-    fn take(data: &[u8], queued: &Arc<AtomicUsize>) -> Option<Queued> {
+    pub(super) fn take(data: &[u8], queued: &Arc<AtomicUsize>) -> Option<Queued> {
         let len = data.len();
         queued
             .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
@@ -198,10 +206,10 @@ impl Drop for Queued {
 }
 
 /// The key of a UDP mapping: the listener, the client and the guest address.
-type UdpKey = (SocketAddr, SocketAddr, SocketAddrV4);
+pub(super) type UdpKey = (SocketAddr, SocketAddr, SocketAddrV4);
 
 /// One UDP mapping: the queue of its datagrams and its task.
-struct UdpFlow {
+pub(super) struct UdpFlow {
     tx: mpsc::Sender<Queued>,
     /// The number of the mapping: the cleanup of an old mapping does not
     /// remove a new one with the same key.
@@ -228,14 +236,12 @@ pub struct UdpDrops {
 /// The published flows of a pump.
 pub struct State {
     pub(super) rx: mpsc::Receiver<Accepted>,
-    tx: mpsc::Sender<Accepted>,
     pub(super) udp_rx: mpsc::Receiver<UdpPacket>,
-    udp_tx: mpsc::Sender<UdpPacket>,
     tuples: Arc<Mutex<HashSet<Tuple>>>,
     udp_flows: Arc<Mutex<HashMap<UdpKey, UdpFlow>>>,
-    udp_queued: Arc<AtomicUsize>,
     pub(super) udp_drops: Arc<UdpDrops>,
-    listeners: Vec<Abort>,
+    /// The listeners, and what they need of the pump.
+    desk: Arc<Desk>,
     /// The published TCP flows; a silent one ends for a new one at the limit.
     pub(super) flows: Arc<Flows<Tuple>>,
     /// The places of the clients whose guest forgot the flow.
@@ -275,6 +281,7 @@ pub(super) fn of_departed(departed: &Departed, packet: &[u8]) -> bool {
 /// its cleanup, so the map does not drop by itself.
 impl Drop for State {
     fn drop(&mut self) {
+        self.desk.close();
         let flows = std::mem::take(&mut *self.udp_flows.lock().unwrap_or_else(|e| e.into_inner()));
         drop(flows);
     }
@@ -285,19 +292,29 @@ impl State {
     pub fn new(wire: &str) -> State {
         let (tx, rx) = mpsc::channel(ACCEPT_QUEUE);
         let (udp_tx, udp_rx) = mpsc::channel(256);
+        let udp_flows = Arc::new(Mutex::new(HashMap::new()));
+        let udp_drops = Arc::new(UdpDrops::default());
+        let session = tokio::sync::watch::Sender::new(0);
+        let desk = Arc::new(Desk {
+            tx,
+            udp_tx,
+            session: session.clone(),
+            udp_queued: Arc::new(AtomicUsize::new(0)),
+            udp_drops: udp_drops.clone(),
+            udp_flows: udp_flows.clone(),
+            listeners: Mutex::default(),
+            used: AtomicBool::new(false),
+        });
         State {
             rx,
-            tx,
             udp_rx,
-            udp_tx,
             tuples: Arc::new(Mutex::new(HashSet::new())),
-            udp_flows: Arc::new(Mutex::new(HashMap::new())),
-            udp_queued: Arc::new(AtomicUsize::new(0)),
-            udp_drops: Arc::new(UdpDrops::default()),
-            listeners: Vec::new(),
+            udp_flows,
+            udp_drops,
+            desk,
             flows: Flows::new(format!("the published ports of the guest {wire}")),
             tails: Arc::new(tokio::sync::Semaphore::new(tail::MOST)),
-            session: tokio::sync::watch::Sender::new(0),
+            session,
             departed: Arc::default(),
         }
     }
@@ -316,133 +333,17 @@ impl Pump {
     /// Serve the listeners of `publish`: the ones that the start bound, or
     /// new ones (a guest of `add-guest`, a test). Once for each pump.
     pub(super) async fn bind_published(&mut self) -> Result<()> {
-        if !self.publish.listeners.is_empty() {
-            return Ok(());
-        }
         let bound = match self.guest.life.take() {
             Some(bound) => bound,
             None => {
-                let bound = super::life::bind_all(&self.guest.publish).map_err(|(entry, e)| {
+                let entries = &self.guest.choice().publish;
+                super::life::bind_all(entries).map_err(|(entry, e)| {
                     anyhow::anyhow!("publish {}: {e}", super::life::shown(&entry))
-                })?;
-                self.guest.life.listening(&bound);
-                bound
+                })?
             }
         };
-        let checks = self.guest.life.published_checks();
-        for (one, (_, questions)) in bound.into_iter().zip(checks) {
-            let entry = one.entry;
-            let mut attached = self.guest.life.attached();
-            let mut session = self.publish.session.subscribe();
-            match one.socket {
-                super::life::Socket::Tcp(listener) => {
-                    listener.set_nonblocking(true)?;
-                    let listener = tokio::net::TcpListener::from_std(listener)?;
-                    let listener = self.guest.life.held(listener);
-                    let tx = self.publish.tx.clone();
-                    let task = tokio::spawn(super::publish_check::tcp(
-                        listener, attached, session, tx, entry.to, questions,
-                    ));
-                    self.publish.listeners.push(Abort(task));
-                }
-                super::life::Socket::Udp(socket) => {
-                    socket.set_nonblocking(true)?;
-                    let socket = Arc::new(tokio::net::UdpSocket::from_std(socket)?);
-                    let socket = self.guest.life.held(socket);
-                    let tx = self.publish.udp_tx.clone();
-                    let (queued, drops) = (
-                        self.publish.udp_queued.clone(),
-                        self.publish.udp_drops.clone(),
-                    );
-                    let stats = self.guest.stats.clone();
-                    let task = tokio::spawn(async move {
-                        let mut buf = vec![0u8; 65536];
-                        let mut on = *attached.borrow_and_update();
-                        #[cfg(debug_assertions)]
-                        crate::router::alive::stall_for_test("udp").await;
-                        let mut probe = super::publish_check::Datagram::default();
-                        let drain = |buf: &mut [u8], probe: &mut super::publish_check::Datagram| {
-                            while let Ok((n, from)) = socket.try_recv_from(buf) {
-                                if probe.received(from, &buf[..n]) {
-                                    continue;
-                                }
-                                stats.add(&stats.publish_udp_no_peer);
-                            }
-                        };
-                        let mut seen = *session.borrow_and_update();
-                        loop {
-                            // The session before the receive. A new session
-                            // drains the socket before the receive takes its
-                            // number: no datagram of the old peer gets it.
-                            let gen = *session.borrow_and_update();
-                            if gen != seen {
-                                drain(&mut buf, &mut probe);
-                                seen = gen;
-                            }
-                            let got = tokio::select! {
-                                reply = questions.next() => {
-                                    probe.send(entry.listen, reply);
-                                    continue;
-                                }
-                                changed = attached.changed() => {
-                                    if changed.is_err() {
-                                        return;
-                                    }
-                                    let now = *attached.borrow_and_update();
-                                    if now && !on {
-                                        // The datagrams that came with no
-                                        // peer go: none reaches the new one.
-                                        drain(&mut buf, &mut probe);
-                                    }
-                                    on = now;
-                                    continue;
-                                }
-                                changed = session.changed() => {
-                                    if changed.is_err() {
-                                        return;
-                                    }
-                                    // A new peer session (also a peer that
-                                    // takes the place of another): the top
-                                    // of the loop drains the old datagrams.
-                                    continue;
-                                }
-                                got = socket.recv_from(&mut buf) => got,
-                            };
-                            match got {
-                                Ok((n, from)) if probe.received(from, &buf[..n]) => {}
-                                Ok(_) if !on => {
-                                    stats.add(&stats.publish_udp_no_peer);
-                                }
-                                Ok((n, client)) => {
-                                    // The budget first: a full budget copies nothing.
-                                    let Some(data) = Queued::take(&buf[..n], &queued) else {
-                                        drops.budget.fetch_add(1, Ordering::Relaxed);
-                                        continue;
-                                    };
-                                    let pkt = UdpPacket {
-                                        host: Arc::clone(&socket),
-                                        listen: entry.listen,
-                                        client,
-                                        to: entry.to,
-                                        data,
-                                        gen,
-                                    };
-                                    if tx.try_send(pkt).is_err() {
-                                        drops.queue.fetch_add(1, Ordering::Relaxed);
-                                    }
-                                }
-                                Err(e) => {
-                                    tracing::debug!("publish udp:{}: {e}", entry.listen);
-                                    tokio::time::sleep(Duration::from_millis(100)).await;
-                                }
-                            }
-                        }
-                    });
-                    self.publish.listeners.push(Abort(task));
-                }
-            }
-        }
-        Ok(())
+        let guest = &self.guest;
+        guest.life.serve(&self.publish.desk, &guest.stats, bound)
     }
 
     /// The peer left: its published TCP flows end, and their tuples stay
@@ -611,7 +512,7 @@ impl Pump {
     /// UDP from the published address and port to the gateway, at a port that
     /// the stack took for it.
     pub(super) fn carries_published(&self, packet: &[u8]) -> bool {
-        if self.publish.listeners.is_empty() || packet.len() < 20 || packet[0] >> 4 != 4 {
+        if !self.publish.desk.used() || packet.len() < 20 || packet[0] >> 4 != 4 {
             return false;
         }
         let ihl = usize::from(packet[0] & 0x0f) * 4;

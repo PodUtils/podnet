@@ -42,7 +42,7 @@ use std::net::Ipv4Addr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 use anyhow::{bail, Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub mod coexist;
 pub mod failover;
@@ -54,7 +54,7 @@ pub use guard::Guard;
 pub use read::{read_default, read_found, read_rules, Found};
 
 /// The kernel section of the config file.
-#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct KernelConfig {
     pub wans: Vec<WanConfig>,
@@ -88,7 +88,7 @@ pub struct KernelConfig {
 }
 
 /// One WAN of the file.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WanConfig {
     pub name: String,

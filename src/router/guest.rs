@@ -25,21 +25,20 @@
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::carry::{self, Ledger};
-use super::opens::Opens;
-use super::rules_layers::{self, Layers};
 use super::user_rules::Keep;
 use crate::network::{Dial, Target, Way};
 use crate::vnet::stack::window_buffer;
 
 pub(super) mod absent;
 pub mod alive;
+pub mod choice;
 pub mod guard;
 pub mod halves;
 mod host;
@@ -50,6 +49,7 @@ pub mod names;
 pub mod policy;
 pub mod publish;
 mod publish_check;
+mod publish_live;
 mod publish_tcp;
 pub mod pump;
 pub mod room;
@@ -83,6 +83,8 @@ mod policy_tests;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
+mod publish_live_tests;
+#[cfg(test)]
 mod publish_tcp_tests;
 #[cfg(test)]
 mod publish_udp_tests;
@@ -101,6 +103,7 @@ mod unix_eth_tests;
 #[cfg(test)]
 mod veth_tests;
 
+pub use choice::{Choice, Turn};
 pub use guard::Flow;
 pub use share::{FlowLimits, Groups, Shares};
 pub use stats::{GuestStats, COUNTERS};
@@ -141,7 +144,7 @@ pub fn effective_tcp_buffer(mtu: usize, requested: Option<usize>) -> usize {
 pub const MAX_MTU_ETH: usize = 65520;
 
 /// One `guests` entry of the file.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct GuestConfig {
     /// `unix:/PATH`, `tun:NAME` or `veth:NAME`.
@@ -360,14 +363,10 @@ pub struct RouterGuest {
     /// [`TCP_BUFFER_SEGMENTS`] segments ([`effective_tcp_buffer`]); `None`
     /// gives [`default_tcp_buffer`].
     pub tcp_buffer: Option<usize>,
-    /// The network or the group of `via`.
-    pub via: String,
-    /// The rules, by their layers, and the way of `via` after them.
-    pub layers: Arc<Layers>,
     /// The guest in a log line: `guest NAME`, or `guest WIRE`.
     pub who: String,
-    /// The dial of TCP over the layers.
-    pub dial: Arc<dyn Dial>,
+    /// The ways, the rules and the published ports ([`choice`]).
+    pub choice: RwLock<Arc<Choice>>,
     pub stats: Arc<GuestStats>,
     /// The flows by the way that carries them.
     pub ledger: Arc<Ledger>,
@@ -378,8 +377,6 @@ pub struct RouterGuest {
     /// The resolver of a name whose network resolves on this host (T-654):
     /// the chain of the process, unless a test sets another.
     pub resolve: std::sync::OnceLock<Arc<dyn pod_core::Resolve>>,
-    /// The ports of the guest that the host reaches ([`publish`]).
-    pub publish: Vec<publish::Publish>,
     /// The peer of the wire and the published listeners ([`life`]).
     pub life: life::GuestLife,
     /// The key `dial_timeout` ([`RouterGuest::open_limit`]); unset:
@@ -404,21 +401,18 @@ impl RouterGuest {
         let (wire, net) = config.check(what)?;
         let mtu = config.mtu.unwrap_or(DEFAULT_MTU);
         let published = publish::parse(what, &config.publish, net)?;
-        let keys = rules_layers::Keys {
-            user_rules: config.user_rules.as_deref(),
-            rules: config.rules.as_deref(),
-            allow_shadowed: config.allow_shadowed_rules,
-            tailscale: config.tailscale.as_deref(),
-            via: &config.via,
-            opens: Some(Opens::of(what, config)?),
-        };
-        let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
+        let layers = Arc::new(choice::layers(what, config, ways, keep, None)?);
         if !keep.is_dry() {
             layers.watch();
         }
         let ledger = Arc::new(Ledger::default());
         ledger.change(config.fallback);
-        let dial = ledger.owned(layers.dial());
+        let choice = Choice {
+            dial: ledger.owned(layers.dial()),
+            layers,
+            publish: published,
+            config: Some(config.clone()),
+        };
         let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
         if let Some(requested) = config.tcp_buffer.filter(|n| *n < TCP_BUFFER_SEGMENTS * mtu) {
             tracing::warn!(
@@ -455,15 +449,12 @@ impl RouterGuest {
             mtu,
             tcp_buffer: (config.tcp_buffer.is_some() || plan != want).then_some(plan.tcp_buffer),
             room,
-            via: config.via.clone(),
-            layers,
-            dial,
+            choice: RwLock::new(Arc::new(choice)),
             stats: Arc::new(GuestStats::default()),
             ledger,
             halves: halves::Halves::default(),
             shares: Shares::new(Arc::new(share::BySource), limits),
             resolve: std::sync::OnceLock::new(),
-            publish: published,
             life: Default::default(),
             open_limit: config
                 .dial_timeout
@@ -496,30 +487,31 @@ impl RouterGuest {
         self.open_limit.get().copied().unwrap_or(DIAL_TIMEOUT)
     }
 
-    /// The dial of `way` for one flow of the guest to `target`: it counts the flow,
-    /// and it has the key `fallback`.
-    pub fn dial_of(&self, way: &Way, target: &Target, datagram: bool) -> Arc<dyn Dial> {
-        let asked = Some((target.clone(), datagram));
-        self.ledger.owned_for(way.dial.clone(), asked)
+    /// The dial of `flow` to `target`: it counts the flow, and it has the key `fallback`.
+    pub fn dial_of(&self, flow: &Flow, target: &Target) -> Arc<dyn Dial> {
+        let asked = (target.clone(), flow.datagram);
+        let dial = flow.way.dial.clone();
+        self.ledger.owned_for(dial, asked, flow.changes)
     }
 
     /// The label of the way, for a log line.
     pub fn label(&self) -> String {
-        self.dial.label()
+        self.choice().dial.label()
     }
 
     /// The status document of the guest.
     pub fn status(&self) -> serde_json::Value {
         let limits = self.shares.limits();
+        let choice = self.choice();
         let (half_closed, half_closed_oldest) = self.halves.get();
-        let (opened, outlived) = self.layers.opened_flows().unwrap_or_default();
+        let (opened, outlived) = choice.layers.opened_flows().unwrap_or_default();
         let mut status = serde_json::json!({
             "wire": self.wire.to_string(),
             "net": format!("{}/{}", self.net.network, self.net.prefix),
-            "via": self.label(),
-            "layers": self.layers.json(),
+            "via": choice.dial.label(),
+            "layers": choice.layers.json(),
             "fallback": carry::word(self.ledger.fallback() == carry::Fallback::Reject),
-            "publish": self
+            "publish": choice
                 .publish
                 .iter()
                 .map(|p| match p.proto {

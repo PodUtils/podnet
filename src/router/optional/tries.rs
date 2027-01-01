@@ -144,7 +144,7 @@ impl Job {
         if starting {
             eprintln!(
                 "podnet: route  network {name}  down, new flows take the fallback {}: {detail}",
-                self.optional.fallback
+                self.optional.fallback()
             );
         } else if outage.line_due() {
             eprintln!(

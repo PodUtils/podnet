@@ -54,7 +54,7 @@ use anyhow::{bail, Context, Result};
 use podnet_netns::listen::ProxyListen;
 use podnet_vnet::door::Door;
 use podnet_vnet::routes::RulesFile;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use tokio::time::Instant;
 
@@ -82,11 +82,13 @@ pub mod metrics;
 pub mod opens;
 pub mod optional;
 mod probe;
+pub mod reload;
 pub mod resolving;
 pub mod rules_layers;
 pub mod split_tcp;
 mod up;
 pub mod user_rules;
+mod wiring;
 
 pub use control::{read_metrics, read_status};
 pub use door::RouterDoor;
@@ -95,7 +97,7 @@ pub use rules_layers::Decision;
 use crate::network::{parse_group, Balance, Dial, Member, Policy, Target, Thresholds, Way};
 
 /// The config file.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
@@ -148,7 +150,7 @@ pub struct Config {
 }
 
 /// The health probe of the members of the groups.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Health {
     /// HOST:PORT that each member must reach.
@@ -229,7 +231,7 @@ impl Health {
 }
 
 /// One door.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DoorConfig {
     /// `HOST:PORT`, `tcp://HOST:PORT` or `unix:/PATH`.
@@ -510,11 +512,15 @@ pub struct Router {
     /// The way that carries the flows of each guest and each network now.
     board: Arc<board::Board>,
     /// The networks with an entry of `resolvers`.
-    resolvers: std::collections::HashSet<String>,
+    resolvers: std::sync::RwLock<std::collections::HashSet<String>>,
     /// The groups whose TCP split gives a name to its far host.
     far_splits: std::collections::HashSet<String>,
+    /// The ways that can refuse a flow, for the names of the datagrams of a door.
+    closed: Arc<door_names::Closed>,
     /// False with `probe: off`: no check connects to a target.
     connects: bool,
+    /// The file as the router has it now.
+    file: std::sync::Mutex<reload::File>,
 }
 
 impl Router {
@@ -556,26 +562,16 @@ impl Router {
         usage: Option<PathBuf>,
         keep: &user_rules::Keep,
     ) -> Result<Router> {
-        // Each network sits behind a `Swap`: a reconnect or a rotate (T-180)
-        // reaches each group, each rule and each door.
         let optionals = optional::of(config);
         let mut swaps = HashMap::new();
         for (name, way) in ways.iter_mut() {
-            let swap = Arc::new(crate::network::Swap::new(way.dial.clone()));
-            way.dial = swap.clone();
-            // A name resolves through the network of its member (T-098).
-            if let Some(upstream) = resolver_of(config, name)? {
-                optional::resolves(&optionals, name, &upstream);
-                let spec = config.networks.get(name).map_or("", String::as_str);
-                let dial = guest::guard::to_target(spec, swap.clone());
-                way.dial = Arc::new(resolving::Resolving::new(dial, upstream));
-            } else if let Some(spec) = config.networks.get(name) {
-                // A name of a guest flow is checked by address (T-654).
-                way.dial = guest::guard::wrap(spec, way.dial.clone());
-            }
-            swaps.insert(name.clone(), swap);
-            way.dial = carry::carrier(name, way.dial.clone());
-            optional::wrap(&optionals, name, way, config.dial_timeout.get(name));
+            let keys = wiring::Keys {
+                name,
+                spec: config.networks.get(name).map(String::as_str),
+                upstream: resolver_of(config, name)?,
+                limit: config.dial_timeout.get(name),
+            };
+            swaps.insert(name.clone(), wiring::wire(keys, way, &optionals));
         }
         let mut groups = Vec::new();
         let mut tcp_splits = Vec::new();
@@ -637,13 +633,15 @@ impl Router {
             fallback: &|name| config.optional.get(name).cloned(),
             groups: &groups,
         };
+        let closed = Arc::new(door_names::Closed::default());
+        closed.set(door_names::Closed::of(&ways, &ends));
         let doors = config
             .doors
             .iter()
             .enumerate()
             .map(|(i, d)| {
                 let what = format!("doors[{i}]");
-                RouterDoor::build(&what, d, &ways, usage.clone(), keep, &ends)
+                RouterDoor::build(&what, d, &ways, usage.clone(), keep, &closed)
             })
             .collect::<Result<Vec<_>>>()?;
         let guests = config
@@ -694,9 +692,11 @@ impl Router {
             control,
             live,
             tcp_splits,
-            resolvers: config.resolvers.keys().cloned().collect(),
+            resolvers: std::sync::RwLock::new(far_names::with_resolver(config)),
             far_splits,
+            closed,
             connects: config.probe.as_deref() != Some("off"),
+            file: std::sync::Mutex::new(reload::File::of(config)?),
         })
     }
 }

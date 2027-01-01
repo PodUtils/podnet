@@ -600,7 +600,7 @@ async fn a_name_resolves_by_the_rules_of_its_carrier() {
         resolve: names(),
         flow: router.guests[0].flow(&target, false).unwrap(),
     };
-    let dial = router.guests[0].dial.clone();
+    let dial = router.guests[0].dial();
     let soon = Instant::now() + Duration::from_secs(60);
     let refused = guard.clone().scope(dial.dial(&target, soon)).await;
     let err = refused.expect_err("a private address through direct");

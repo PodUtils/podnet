@@ -31,6 +31,8 @@ pub(super) async fn open(
     let (flow, target) =
         decide_flow(guest, policy, dst).map_err(|(e, refusal)| (e, Some(refusal)))?;
     let (way, mark) = (flow.way.clone(), flow.mark.clone());
+    let dial = guest.dial_of(&flow, &target);
+    let route = policy.absent.route(&flow.layers, &target, &way.dial);
     flow.begins(&target);
     let guard = Guard {
         policy: policy.clone(),
@@ -38,13 +40,11 @@ pub(super) async fn open(
         flow,
     };
     let limit = guest.open_limit();
-    let dial = guest.dial_of(&way, &target, true);
     let Target::Name { host, .. } = &target else {
         let work = guard.scope(dial.datagrams());
         let socket = bounded(&target, limit, work).await?;
         return Ok((socket, dst, mark));
     };
-    let route = policy.absent.route(&guest.layers, &target, &way.dial);
     let work = guard.clone().scope(dial.datagrams_to(&target));
     let (socket, addrs) = bounded(&target, limit, work)
         .await

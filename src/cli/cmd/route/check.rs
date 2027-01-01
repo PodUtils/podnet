@@ -9,12 +9,12 @@ use podnet::router::opens::effects;
 /// Each door and each guest of the file, with the layers of its rules.
 fn layers_of(
     router: &podnet::router::Router,
-) -> Vec<(String, &podnet::router::rules_layers::Layers)> {
+) -> Vec<(String, std::sync::Arc<podnet::router::rules_layers::Layers>)> {
     let doors = router.doors.iter().enumerate();
     let guests = router.guests.iter().enumerate();
     doors
-        .map(|(i, d)| (format!("door {i}"), &*d.layers))
-        .chain(guests.map(|(i, g)| (format!("guest {i}"), &*g.layers)))
+        .map(|(i, d)| (format!("door {i}"), d.layers.clone()))
+        .chain(guests.map(|(i, g)| (format!("guest {i}"), g.layers())))
         .collect()
 }
 
@@ -86,9 +86,9 @@ pub(super) fn print_json(
                 "wire": guest.wire.to_string(),
                 "name": keys.name,
                 "net": format!("{}/{}", guest.net.network, guest.net.prefix),
-                "via": guest.via,
+                "via": guest.layers().via_name(),
                 "policy": router.live.guest_policy(guest),
-                "layers": guest.layers.json(),
+                "layers": guest.layers().json(),
                 "far_names": router.far_names_of_guest(guest),
             })
         });
@@ -181,7 +181,7 @@ pub(super) fn check_target(
         if let Some(optional) = router.control.optional(carrier) {
             eprintln!(
                 "podnet: route  {listen}: the network {carrier} is optional; its fallback is {}",
-                optional.fallback
+                optional.fallback()
             );
         }
     };

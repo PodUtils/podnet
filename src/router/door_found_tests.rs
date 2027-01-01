@@ -327,7 +327,7 @@ async fn the_session_of_a_split_gets_a_checked_address() {
         ] {
             let target = Target::new(name, 80);
             let flow = guest.flow(&target, false).unwrap();
-            let dial = guest.dial_of(&flow.way, &target, false);
+            let dial = guest.dial_of(&flow, &target);
             let guard = Guard {
                 policy: router.live.guests.policy(0),
                 resolve: guest.resolver(),

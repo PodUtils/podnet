@@ -8,7 +8,7 @@
 //! way that can end in `reject`, the datagram is dropped.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use podnet_vnet::door::Door;
 use tokio::time::Instant;
@@ -39,29 +39,48 @@ impl Ends<'_> {
     }
 }
 
+/// The ways that can end in `reject`, for each door of a router. A reload changes them.
+#[derive(Default)]
+pub(crate) struct Closed(RwLock<Vec<Arc<dyn Dial>>>);
+
+impl Closed {
+    /// The ways of `ways` that can end in `reject`.
+    pub fn of(ways: &HashMap<String, Way>, ends: &Ends) -> Vec<Arc<dyn Dial>> {
+        let closed = ways.iter().filter(|(name, _)| ends.can_reject(name));
+        closed.map(|(_, way)| way.dial.clone()).collect()
+    }
+
+    pub fn set(&self, ways: Vec<Arc<dyn Dial>>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = ways;
+    }
+
+    fn has(&self, way: &Way) -> bool {
+        let at = |dial: &Arc<dyn Dial>| Arc::as_ptr(dial) as *const ();
+        let closed = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        closed.iter().any(|dial| at(dial) == at(&way.dial))
+    }
+}
+
 /// The dial that resolves the names of the datagrams of one door.
 pub(super) struct Names {
     layers: Arc<Layers>,
     /// `fallback: reject`.
     strict: bool,
-    /// The ways that can end in `reject`.
-    closed: Vec<Arc<dyn Dial>>,
+    closed: Arc<Closed>,
 }
 
-/// `door` with the names of the datagrams of a door with `layers` over `ways`. The
+/// `door` with the names of the datagrams of a door with `layers`. The
 /// lookups count as no flow of the door.
 pub(super) fn wrap(
     door: Door,
     layers: &Arc<Layers>,
     fallback: Fallback,
-    ways: &HashMap<String, Way>,
-    ends: &Ends,
+    closed: &Arc<Closed>,
 ) -> Door {
-    let closed = ways.iter().filter(|(name, _)| ends.can_reject(name));
     let names = Names {
         layers: layers.clone(),
         strict: fallback == Fallback::Reject,
-        closed: closed.map(|(_, way)| way.dial.clone()).collect(),
+        closed: closed.clone(),
     };
     let ledger = Arc::new(Ledger::default());
     ledger.change(fallback);
@@ -70,8 +89,7 @@ pub(super) fn wrap(
 
 impl Names {
     fn refuses(&self, way: &Way) -> bool {
-        let at = |dial: &Arc<dyn Dial>| Arc::as_ptr(dial) as *const ();
-        self.strict || self.closed.iter().any(|dial| at(dial) == at(&way.dial))
+        self.strict || self.closed.has(way)
     }
 }
 

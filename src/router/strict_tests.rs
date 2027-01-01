@@ -64,9 +64,8 @@ async fn label(conn: Connected) -> Result<String, Failure> {
 
 /// Dial with each form, without a pause, until the end of the test.
 fn hammer(router: &Arc<Router>) -> Vec<tokio::task::JoinHandle<()>> {
-    let dials = [&router.doors[0].dial, &router.guests[0].dial];
+    let dials = [router.doors[0].dial.clone(), router.guests[0].dial()];
     let work = dials.map(|dial| {
-        let dial = dial.clone();
         tokio::spawn(async move {
             loop {
                 for way in each(&dial).await.into_iter().flatten() {
@@ -93,14 +92,14 @@ async fn no_flow_reaches_the_fallback_in_any_state() {
     let took_fallback = async || {
         let end = Instant::now() + Duration::from_secs(20);
         let mut ways = Vec::new();
-        for dial in [&router.doors[1].dial, &router.guests[1].dial] {
+        for dial in [router.doors[1].dial.clone(), router.guests[1].dial()] {
             ways.push(label(dial.dial(&loose, end).await.unwrap()).await.unwrap());
         }
         ways.iter().all(|way| way == "out")
     };
     let refused_at_once = async |when: &str| {
-        for dial in [&router.doors[0].dial, &router.guests[0].dial] {
-            for done in each(dial).await {
+        for dial in [router.doors[0].dial.clone(), router.guests[0].dial()] {
+            for done in each(&dial).await {
                 let (e, took) = done.expect_err(when);
                 assert_eq!(e.class, Class::Policy, "{when}: {e}");
                 assert!(e.text().contains("no fallback is allowed"), "{when}: {e}");
@@ -152,7 +151,7 @@ async fn no_flow_reaches_the_fallback_in_any_state() {
     refused_at_once("it is not stable").await;
     assert!(took_fallback().await);
     until(&router, "up").await;
-    let up = each(&router.guests[0].dial).await;
+    let up = each(&router.guests[0].dial()).await;
     let ways = up
         .iter()
         .filter(|done| matches!(done, Ok(way) if way == "warp"));
@@ -187,10 +186,8 @@ async fn a_dial_that_meets_the_loss_is_refused() {
         "strict.test:443".parse().unwrap(),
         "loose.test:443".parse().unwrap(),
     );
-    let (one, two) = tokio::join!(
-        router.guests[0].dial.dial(&strict, end()),
-        router.guests[1].dial.dial(&loose, end()),
-    );
+    let dials = [router.guests[0].dial(), router.guests[1].dial()];
+    let (one, two) = tokio::join!(dials[0].dial(&strict, end()), dials[1].dial(&loose, end()),);
     assert!(one.is_err());
     assert_eq!(label(two.unwrap()).await.unwrap(), "out");
     let seen = lab.out_targets.lock().unwrap().clone();
@@ -276,6 +273,21 @@ async fn a_door_that_can_refuse_asks_this_host_for_no_name() {
         let router = lab.router(&text).await;
         until(&router, "up").await;
         assert_eq!(answers(&router.doors[0]).await, want, "{fallback}, {via}");
+    }
+    // A reload turns the fallback, and the door knows it.
+    let lab = Lab::new([]);
+    lab.others_udp.store(true, Ordering::SeqCst);
+    let router = lab.router(&file("out")).await;
+    until(&router, "up").await;
+    for (fallback, want) in [("out", &both[..]), ("reject", &both[1..]), ("out", &both)] {
+        let path = dir.path().join("route.yml");
+        std::fs::write(&path, file(fallback)).unwrap();
+        let body = json!({ "config": path }).to_string();
+        router
+            .handle("POST", "/route/reload", body.as_bytes())
+            .await
+            .unwrap();
+        assert_eq!(answers(&router.doors[0]).await, want, "reload: {fallback}");
     }
     // The same for a door that comes later.
     let lab = Lab::new([]);

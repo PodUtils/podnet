@@ -64,6 +64,9 @@ pub struct Keys<'a> {
     pub via: &'a str,
     /// For a guest: what its rules open of the default blocks.
     pub opens: Option<Arc<Opens>>,
+    /// The layers of before a change: a rules file that did not change keeps its
+    /// state.
+    pub old: Option<&'a Layers>,
 }
 
 /// The rules of `tailscale: NETWORK`.
@@ -97,9 +100,10 @@ impl Tailscale {
 
 /// The layers of one door or guest.
 pub struct Layers {
-    user: Option<UserRules>,
-    /// The rules file of the operator, with the way of `via` as its default.
+    user: Option<Arc<UserRules>>,
+    /// The rules file of the operator.
     rules: Option<Arc<RulesFile>>,
+    allow_shadowed: bool,
     tailscale: Option<Tailscale>,
     via: String,
     default: Way,
@@ -161,7 +165,13 @@ impl Layers {
             ),
             None => None,
         };
+        let old = keys
+            .old
+            .filter(|old| old.allow_shadowed == keys.allow_shadowed);
+        let old_rules = old.and_then(|old| old.rules.clone());
+        let old_user = old.and_then(|old| old.user.clone());
         let rules = match keys.rules {
+            Some(path) if old_rules.as_ref().is_some_and(|r| r.path() == path) => old_rules,
             Some(path) => Some(Arc::new(
                 RulesFile::open_with(
                     path,
@@ -173,12 +183,19 @@ impl Layers {
             )),
             None => None,
         };
-        let user = keys
-            .user_rules
-            .map(|path| UserRules::open(path, ways.clone(), keys.allow_shadowed, keep));
+        let user = keys.user_rules.map(|path| match old_user {
+            Some(old) if old.path() == path => old,
+            _ => Arc::new(UserRules::open(
+                path,
+                ways.clone(),
+                keys.allow_shadowed,
+                keep,
+            )),
+        });
         Ok(Layers {
             user,
             rules,
+            allow_shadowed: keys.allow_shadowed,
             tailscale,
             via: keys.via.to_string(),
             default,
@@ -191,6 +208,7 @@ impl Layers {
         Layers {
             user: None,
             rules: None,
+            allow_shadowed: false,
             tailscale: None,
             via: via.to_string(),
             default,
@@ -198,9 +216,9 @@ impl Layers {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn opens(&self) -> Option<&Opens> {
-        self.opens.as_deref()
+    /// What the rules of the guest open, and its opened flows.
+    pub(super) fn opens(&self) -> Option<&Arc<Opens>> {
+        self.opens.as_ref()
     }
 
     /// Say what the rules open now, and at each change of a file.
@@ -228,7 +246,7 @@ impl Layers {
     /// The rules in force, with no look at the files.
     pub(super) fn standing(&self) -> Standing {
         Standing {
-            user: self.user.as_ref().map(UserRules::standing),
+            user: self.user.as_ref().map(|file| file.standing()),
             rules: self.rules.as_ref().map(|file| file.standing()),
         }
     }
@@ -236,7 +254,7 @@ impl Layers {
     /// The rules for a new flow.
     fn current(&self) -> Standing {
         Standing {
-            user: self.user.as_ref().map(UserRules::rules),
+            user: self.user.as_ref().map(|file| file.rules()),
             rules: self.rules.as_ref().map(|file| file.rules()),
         }
     }
@@ -315,6 +333,18 @@ impl Layers {
         }
     }
 
+    /// [`RulesFile::set_ways`]. A reload calls it when nothing of it can fail any more.
+    pub(super) fn set_rule_ways(&self, ways: &HashMap<String, Way>) {
+        if let Some(rules) = &self.rules {
+            rules.set_ways(ways);
+        }
+    }
+
+    /// The way of the key `via`.
+    pub fn via_name(&self) -> &str {
+        &self.via
+    }
+
     /// The way of the key `tailscale`.
     pub fn tailscale(&self) -> Option<&str> {
         self.tailscale.as_ref().map(|t| t.network.as_str())
@@ -325,12 +355,11 @@ impl Layers {
         self.rules.as_ref()
     }
 
-    /// The dial over the layers. With no user rules and no `tailscale`, it is
-    /// the rules file, or the way of `via`.
+    /// The dial over the layers. With no rules, it is the way of `via`.
     pub fn dial(self: &Arc<Self>) -> Arc<dyn Dial> {
-        match &self.rules {
-            None if !self.layered() => self.default.dial.clone(),
-            _ => self.clone(),
+        match self.layered() || self.rules.is_some() {
+            true => self.clone(),
+            false => self.default.dial.clone(),
         }
     }
 
@@ -447,7 +476,7 @@ impl Layers {
     }
 
     pub(super) fn same_name_way(&self, target: &Target, dial: &Arc<dyn Dial>) -> bool {
-        let user = self.user.as_ref().map(UserRules::rules);
+        let user = self.user.as_ref().map(|user| user.rules());
         let rules = self.rules.as_ref().map(|r| r.rules());
         let decision = [
             user.as_deref(),
@@ -536,7 +565,7 @@ impl Layers {
 
     /// True when no copy of the user rules waits for the disk.
     pub(super) fn saved(&self) -> bool {
-        self.user.as_ref().is_none_or(UserRules::saved)
+        self.user.as_ref().is_none_or(|user| user.saved())
     }
 }
 
@@ -676,7 +705,7 @@ impl Router {
 
     fn decide_guest_flow(&self, index: usize, target: &Target, datagram: bool) -> Decision {
         match self.guest_choice(index, target, datagram) {
-            Ok(pick) => self.decision(&self.guests[index].layers, pick),
+            Ok(pick) => self.decision(&self.guests[index].layers(), pick),
             Err(decision) => decision,
         }
     }
@@ -697,8 +726,8 @@ impl Router {
         };
         // A guest that went has no policy: its layers alone say the way.
         let policy = self.live.guests.policy_of(&self.guests[index]);
-        let layers = &self.guests[index].layers;
-        match policy.map_or(Ok(None), |p| p.verdict(target, layers, datagram)) {
+        let layers = self.guests[index].layers();
+        match policy.map_or(Ok(None), |p| p.verdict(target, &layers, datagram)) {
             Ok(None) => Ok(layers.pick(target, datagram)),
             Ok(Some(hole)) => Err(by_policy(
                 "host_gateway".into(),
@@ -718,7 +747,7 @@ impl Router {
             (Err(tcp), Err(udp)) => tcp == udp,
             _ => false,
         };
-        let shown = |pick| self.decision(&self.guests[index].layers, pick);
+        let shown = |pick| self.decision(&self.guests[index].layers(), pick);
         (!same).then(|| udp.map_or_else(|decision| decision, shown))
     }
 
@@ -747,12 +776,12 @@ impl Router {
     }
 
     /// The name of `way` in the file: the way with the same dial.
-    fn name_of(&self, way: &Way) -> String {
+    pub(super) fn name_of(&self, way: &Way) -> String {
         let at = Arc::as_ptr(&way.dial) as *const ();
-        self.ways
-            .iter()
+        self.ways_now()
+            .into_iter()
             .find(|(_, w)| Arc::as_ptr(&w.dial) as *const () == at)
-            .map_or_else(|| way.label(), |(name, _)| name.clone())
+            .map_or_else(|| way.label(), |(name, _)| name)
     }
 }
 

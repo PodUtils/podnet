@@ -230,9 +230,10 @@ pub fn decide_flow(
     policy: &Policy,
     dst: SocketAddr,
 ) -> Result<(Flow, Target), (Failure, Refusal)> {
+    let turn = guest.turn();
     let (target, opened) = match dst {
         SocketAddr::V4(v4) => policy
-            .udp_over(*v4.ip(), v4.port(), Some(&guest.layers))
+            .udp_over(*v4.ip(), v4.port(), Some(&turn.layers))
             .map_err(|e| {
                 guest.stats.add(&guest.stats.policy_refused);
                 (e, Refusal::Policy)
@@ -240,12 +241,10 @@ pub fn decide_flow(
         SocketAddr::V6(_) => (Target::Addr(dst), None),
     };
     let flow = match opened {
-        Some(way) => guest.opened(way, true),
-        None => guest
-            .flow(&target, true)
-            .map_err(|e| (e, Refusal::Policy))?,
+        Some(way) => turn.opened(way, true),
+        None => turn.flow(&target, true).map_err(|e| (e, Refusal::Policy))?,
     };
-    if !guest.dial_of(&flow.way, &target, true).carries_udp() {
+    if !guest.dial_of(&flow, &target).carries_udp() {
         let text = format!("{target}: {} carries no UDP", flow.way.label());
         return Err((
             Failure::new(Stage::Connect, Class::Unsupported, text),

@@ -188,29 +188,50 @@ impl Ledger {
 
     /// `dial` for the flows of this ledger.
     pub fn owned(self: &Arc<Self>, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
-        self.owned_for(dial, None)
-    }
-
-    /// [`Ledger::owned`] for one flow: `asked` is the target of a UDP socket that
-    /// opens with no target.
-    pub fn owned_for(self: &Arc<Self>, dial: Arc<dyn Dial>, asked: Option<Asked>) -> Arc<dyn Dial> {
         Arc::new(Owned {
             inner: dial,
             ledger: self.clone(),
-            asked,
+            flow: None,
         })
+    }
+
+    /// [`Ledger::owned`] for one flow to `asked`, whose way was chosen after
+    /// `changes` changes.
+    pub fn owned_for(
+        self: &Arc<Self>,
+        dial: Arc<dyn Dial>,
+        asked: Asked,
+        changes: u64,
+    ) -> Arc<dyn Dial> {
+        Arc::new(Owned {
+            inner: dial,
+            ledger: self.clone(),
+            flow: Some((asked, changes)),
+        })
+    }
+
+    /// The changes until now.
+    pub fn changes(&self) -> u64 {
+        self.book().changes
     }
 
     pub fn fallback(&self) -> Fallback {
         self.book().fallback
     }
 
-    /// Set the key `fallback`. The dials of before open no flow after it that it
-    /// does not let go.
+    /// Set the key `fallback`. With `reject`, the dials of before open no flow
+    /// after it.
     pub fn change(&self, fallback: Fallback) {
-        let mut book = self.book();
-        book.fallback = fallback;
-        book.changes += 1;
+        self.book().fallback = fallback;
+        if fallback == Fallback::Reject {
+            self.recount();
+        }
+    }
+
+    /// A network has another fallback: the dials of before open no flow on the old
+    /// one.
+    pub fn recount(&self) {
+        self.book().changes += 1;
     }
 
     /// End each open flow that `goes_on` does not let go on. Their count.
@@ -480,16 +501,24 @@ impl Dial for Carrier {
 struct Owned {
     inner: Arc<dyn Dial>,
     ledger: Arc<Ledger>,
-    asked: Option<Asked>,
+    /// The target and the changes of [`Ledger::owned_for`].
+    flow: Option<(Asked, u64)>,
 }
 
 impl Owned {
+    fn asked(&self) -> Option<Asked> {
+        self.flow.as_ref().map(|(asked, _)| asked.clone())
+    }
+
     fn owner(&self, asked: Option<Asked>) -> Owner {
         Owner {
             ledger: self.ledger.clone(),
             fell: Vec::new(),
             asked,
-            changes: self.ledger.book().changes,
+            changes: match self.flow {
+                Some((_, changes)) => changes,
+                None => self.ledger.changes(),
+            },
         }
     }
 
@@ -540,7 +569,7 @@ impl Dial for Owned {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         let work = async move { self.inner.dial_addrs(host, addrs, deadline).await };
-        self.scope(self.asked.clone(), work)
+        self.scope(self.asked(), work)
     }
 
     fn names_inside(&self) -> bool {
@@ -552,10 +581,7 @@ impl Dial for Owned {
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        self.scope(
-            self.asked.clone(),
-            async move { self.inner.datagrams().await },
-        )
+        self.scope(self.asked(), async move { self.inner.datagrams().await })
     }
 
     fn datagrams_to<'a>(

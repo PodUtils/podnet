@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
@@ -251,6 +251,8 @@ impl<T: Default + Send + 'static> Looks<T> {
 
 /// What the last read of a [`RulesFile`] saw.
 struct Current {
+    /// What a rule can name.
+    ways: HashMap<String, Way>,
     stamp: Option<Stamp>,
     /// The file stood still before this read. The read of the start takes also a
     /// file that did not: it is read again.
@@ -268,19 +270,35 @@ struct InForce {
 /// The file of a [`RulesFile`], for the thread that looks at it.
 struct Source {
     path: PathBuf,
-    ways: HashMap<String, Way>,
     default: Option<Way>,
     allow_shadowed: bool,
     settle: Duration,
     /// Only a look holds this lock, also while it reads the disk.
     current: Mutex<Current>,
     now: Mutex<InForce>,
-    changed: OnceLock<OnChange>,
+    changed: Changed,
 }
 
 /// What runs each time that other rules of a file are in force. It runs on the
 /// thread that looks at the file, so it must not wait for a look.
 pub type OnChange = Box<dyn Fn() + Send + Sync>;
+
+/// The [`OnChange`] of a file. A guest whose ways change gives its file a new one.
+#[derive(Default)]
+pub struct Changed(Mutex<Option<Arc<OnChange>>>);
+
+impl Changed {
+    pub fn set(&self, tell: OnChange) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(tell));
+    }
+
+    pub fn tell(&self) {
+        let now = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(tell) = now {
+            tell();
+        }
+    }
+}
 
 /// A rules file that is read again when it changes ([`Stamp`]). A file
 /// that cannot be read or parsed keeps the rules before it, with a warning, and
@@ -320,9 +338,28 @@ impl RulesFile {
         &self.source.path
     }
 
-    /// Run `tell` at each change. Only the first call counts.
+    /// Run `tell` at each change, in place of the one before.
     pub fn on_change(&self, tell: OnChange) {
-        let _ = self.source.changed.set(tell);
+        self.source.changed.set(tell);
+    }
+
+    /// Take the ways that the router has now: a network was added or removed. The file
+    /// is judged again.
+    pub fn set_ways(&self, ways: &HashMap<String, Way>) {
+        {
+            let mut current = self.source.current.lock();
+            let current = current.as_mut().unwrap_or_else(|e| e.get_mut());
+            let same = |(name, way): (&String, &Way)| {
+                let old = current.ways.get(name);
+                old.is_some_and(|old| Arc::ptr_eq(&old.dial, &way.dial))
+            };
+            if ways.len() == current.ways.len() && ways.iter().all(same) {
+                return;
+            }
+            current.ways = ways.clone();
+            current.stamp = None;
+        }
+        self.looks.now(LOOK, |_| ());
     }
 
     /// The rules in force, with no look at the file.
@@ -357,11 +394,11 @@ impl Source {
             .with_context(|| path.display().to_string())?;
         Ok(Source {
             path: path.to_path_buf(),
-            ways,
             default,
             allow_shadowed,
             settle: SETTLE,
             current: Mutex::new(Current {
+                ways,
                 stamp,
                 settled: stamp.is_some_and(|s| s.older_than(SETTLE)),
                 pending: Pending::default(),
@@ -370,7 +407,7 @@ impl Source {
                 rules: Arc::new(rules),
                 fault: None,
             }),
-            changed: OnceLock::new(),
+            changed: Changed::default(),
         })
     }
 
@@ -406,9 +443,12 @@ impl Source {
                 current.pending.clear();
                 return;
             }
-            Ok((_, text)) => {
-                parse_with(&text, &self.ways, self.default.clone(), self.allow_shadowed)
-            }
+            Ok((_, text)) => parse_with(
+                &text,
+                &current.ways,
+                self.default.clone(),
+                self.allow_shadowed,
+            ),
             Err(e) => Err(e),
         };
         current.stamp = Some(stamp);
@@ -422,9 +462,7 @@ impl Source {
                     rules: Arc::new(rules),
                     fault: None,
                 };
-                if let Some(tell) = self.changed.get() {
-                    tell();
-                }
+                self.changed.tell();
             }
             Err(e) => self.refuse(format!("{e:#}")),
         }

@@ -39,7 +39,7 @@ impl RouterDoor {
         ways: &HashMap<String, Way>,
         usage: Option<PathBuf>,
         keep: &user_rules::Keep,
-        ends: &door_names::Ends,
+        closed: &Arc<door_names::Closed>,
     ) -> Result<RouterDoor> {
         let keys = rules_layers::Keys {
             user_rules: door.user_rules.as_deref(),
@@ -48,6 +48,7 @@ impl RouterDoor {
             tailscale: None,
             via: &door.via,
             opens: None,
+            old: None,
         };
         let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
         let ledger = Arc::new(carry::Ledger::default());
@@ -75,7 +76,7 @@ impl RouterDoor {
         if let ProxyListen::Tcp(addr) = &listen {
             udp_door = udp_door.with_udp_bind(addr.ip());
         }
-        let mut udp_door = door_names::wrap(udp_door, &layers, door.fallback, ways, ends);
+        let mut udp_door = door_names::wrap(udp_door, &layers, door.fallback, closed);
         // An association goes over `via`, and a `reject` holds for it too.
         if layers.rules().is_some() || layers.user().is_some() {
             let layers = layers.clone();

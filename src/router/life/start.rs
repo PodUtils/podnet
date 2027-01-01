@@ -379,6 +379,7 @@ async fn steps(
     let router = Router::up_waiting(config, connect, keys)
         .await
         .map_err(|e| network_failure(e, hidden))?;
+    router.set_file(opts.config.clone());
     let router = Arc::new(router);
     // The verbs of the control socket wait for the commit.
     router.live.set_phase(Phase::Starting);

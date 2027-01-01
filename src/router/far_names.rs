@@ -3,8 +3,8 @@
 //! for it. The start, `--check` and the status say it, with one line for each such
 //! network.
 
-use std::collections::{BTreeSet, VecDeque};
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::{Arc, PoisonError};
 
 use super::guest::guard::{resolves, Resolves};
 use super::guest::RouterGuest;
@@ -62,11 +62,31 @@ pub(super) fn specs_of<'a>(
     Some(specs)
 }
 
+/// The networks of `config` with an entry of `resolvers`.
+pub(super) fn with_resolver(config: &Config) -> HashSet<String> {
+    config.resolvers.keys().cloned().collect()
+}
+
+/// The lines of each door and each guest ([`Router::far_now`]).
+pub(super) type Said = Vec<(String, String)>;
+
 impl Router {
+    /// The networks with an entry of `resolvers` are `names` from now.
+    pub(super) fn set_resolvers(&self, names: HashSet<String>) {
+        *self
+            .resolvers
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = names;
+    }
+
     /// The networks that `layers` can send a flow to, also through a group and a
     /// fallback, and whose far end resolves a name.
     fn far_of(&self, layers: &Layers, door: bool) -> Vec<String> {
         let specs = self.control.specs();
+        let resolvers = self
+            .resolvers
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut next: VecDeque<String> = layers.ways_named().into();
         let (mut seen, mut found) = (BTreeSet::new(), BTreeSet::new());
         while let Some(name) = next.pop_front() {
@@ -80,11 +100,11 @@ impl Router {
                 }
             }
             if let Some(optional) = self.control.optional(&name) {
-                next.push_back(optional.fallback.clone());
+                next.push_back(optional.fallback());
             }
             let spec = specs.iter().find(|(n, _)| *n == name);
             let asks_far = spec.is_some_and(|(_, spec)| far(spec, door));
-            if asks_far && !self.resolvers.contains(&name) {
+            if asks_far && !resolvers.contains(&name) {
                 found.insert(name);
             }
         }
@@ -103,7 +123,7 @@ impl Router {
     pub(super) fn far_of_guest(&self, guest: &Arc<RouterGuest>) -> Vec<String> {
         let policy = self.live.guests.policy_of(guest);
         match policy.is_some_and(|policy| policy.takes_each_name()) {
-            true => self.far_of(&guest.layers, false),
+            true => self.far_of(&guest.layers(), false),
             false => Vec::new(),
         }
     }
@@ -127,6 +147,28 @@ impl Router {
         }
         for guest in &self.guests {
             self.say_far(&guest.who, self.far_of_guest(guest), false);
+        }
+    }
+
+    /// The lines of each door and each guest that runs now.
+    pub(super) fn far_now(&self) -> Said {
+        let doors = self.live.door_layers().into_iter();
+        let doors = doors.map(|(listen, layers)| (format!("door {listen}"), layers));
+        let doors = doors.map(|(who, layers)| (who, self.far_of_door(&layers), true));
+        let guests = self.live.guests.list().into_iter();
+        let guests = guests.map(|guest| (guest.who.clone(), self.far_of_guest(&guest), false));
+        let all = doors.chain(guests);
+        all.flat_map(|(who, ways, door)| {
+            let lines = ways.into_iter().map(move |way| line(&way, door));
+            lines.map(move |line| (who.clone(), line))
+        })
+        .collect()
+    }
+
+    /// Say each line that `before` does not have.
+    pub(super) fn say_new_far(&self, before: &Said) {
+        for (who, line) in self.far_now().iter().filter(|said| !before.contains(said)) {
+            podnet_core::report::say(&format!("route  {who}: {line}"));
         }
     }
 

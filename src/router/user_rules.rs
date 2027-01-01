@@ -28,7 +28,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context as _, Result};
@@ -37,7 +37,9 @@ use podnet_core::saver::Saver;
 use podnet_netns::rules::{Net, RuleMatch};
 use podnet_vnet::dialer::PodRule;
 pub use podnet_vnet::routes::SETTLE;
-use podnet_vnet::routes::{read_lines, rules_of, Line, Looks, OnChange, Pending, Stamp, LOOK};
+use podnet_vnet::routes::{
+    read_lines, rules_of, Changed, Line, Looks, OnChange, Pending, Stamp, LOOK,
+};
 use sha2::{Digest as _, Sha256};
 
 use crate::network::{Rules, Way};
@@ -194,7 +196,7 @@ struct UserFile {
     state: Mutex<State>,
     /// What the state had after the last look.
     now: Mutex<InForce>,
-    changed: OnceLock<OnChange>,
+    changed: Changed,
 }
 
 impl UserRules {
@@ -261,7 +263,7 @@ impl UserRules {
             on_disk,
             saver,
             quiet: keep.is_dry(),
-            changed: OnceLock::new(),
+            changed: Changed::default(),
             settle: SETTLE,
             now: Mutex::new(none.clone()),
             state: Mutex::new(State {
@@ -294,9 +296,9 @@ impl UserRules {
         &self.file.path
     }
 
-    /// Run `tell` at each change. Only the first call counts.
+    /// Run `tell` at each change, in place of the one before.
     pub fn on_change(&self, tell: OnChange) {
-        let _ = self.file.changed.set(tell);
+        self.file.changed.set(tell);
     }
 
     /// The rules in force, with no look at the file.
@@ -361,9 +363,7 @@ impl UserFile {
         self.judge(state, wait);
         let before = std::mem::replace(&mut *self.now(), state.now.clone());
         if !Arc::ptr_eq(&before.rules, &state.now.rules) {
-            if let Some(tell) = self.changed.get() {
-                tell();
-            }
+            self.changed.tell();
         }
     }
 

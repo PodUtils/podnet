@@ -18,6 +18,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde_json::{json, Value};
 
 use super::publish::{Proto, Publish};
+use super::{publish_live, GuestStats};
+
+/// The desk of a pump and the counters of its guest.
+type Desk = (Arc<publish_live::Desk>, Arc<GuestStats>);
 
 /// A published listener, bound: TCP or UDP.
 pub enum Socket {
@@ -89,10 +93,23 @@ struct Peer {
 
 #[derive(Clone)]
 struct Listening {
+    entry: Publish,
     check: crate::router::alive::Questions,
     proto: Proto,
     listen: SocketAddr,
     bound: bool,
+}
+
+impl Listening {
+    fn of(bound: &Bound) -> Listening {
+        Listening {
+            entry: bound.entry,
+            check: Default::default(),
+            proto: bound.entry.proto,
+            listen: bound.local(),
+            bound: true,
+        }
+    }
 }
 
 /// The peer and the listeners of one guest.
@@ -102,6 +119,8 @@ pub struct GuestLife {
     peer: Mutex<Peer>,
     listeners: Mutex<Vec<Listening>>,
     prebound: Mutex<Option<Vec<Bound>>>,
+    /// The listeners of the pump that runs.
+    desk: Mutex<Option<Desk>>,
     attached: tokio::sync::watch::Sender<bool>,
     /// The router writes its ready file again on each change.
     changed: OnceLock<Arc<tokio::sync::Notify>>,
@@ -135,6 +154,7 @@ impl Default for GuestLife {
             peer: Mutex::default(),
             listeners: Mutex::default(),
             prebound: Mutex::default(),
+            desk: Mutex::default(),
             attached: tokio::sync::watch::Sender::new(false),
             changed: OnceLock::new(),
             events: OnceLock::new(),
@@ -254,19 +274,45 @@ impl GuestLife {
 
     /// The listeners of the guest are now `bound`.
     pub fn listening(&self, bound: &[Bound]) {
-        *lock(&self.listeners) = bound
-            .iter()
-            .map(|b| Listening {
-                check: Default::default(),
-                proto: b.entry.proto,
-                listen: b.local(),
-                bound: true,
-            })
-            .collect();
+        *lock(&self.listeners) = bound.iter().map(Listening::of).collect();
+    }
+
+    /// The pump starts with the listeners `bound`.
+    pub(super) fn serve(
+        &self,
+        desk: &Arc<publish_live::Desk>,
+        stats: &Arc<GuestStats>,
+        bound: Vec<Bound>,
+    ) -> anyhow::Result<()> {
+        if lock(&self.listeners).is_empty() {
+            self.listening(&bound);
+        }
+        for (one, (_, questions)) in bound.into_iter().zip(self.published_checks()) {
+            desk.open(self, stats, one, questions)?;
+        }
+        *lock(&self.desk) = Some((desk.clone(), stats.clone()));
+        Ok(())
+    }
+
+    /// The published ports are now `wanted`; `bound` has the new ones.
+    pub(super) fn publish(&self, wanted: &[Publish], bound: Vec<Bound>) {
+        let Some((desk, stats)) = lock(&self.desk).clone() else {
+            return;
+        };
+        let closed = desk.keep(wanted);
+        lock(&self.listeners).retain(|l| !closed.iter().any(|entry| entry.same_port(&l.entry)));
+        for one in bound {
+            let (shown, listening) = (shown(&one.entry), Listening::of(&one));
+            match desk.open(self, &stats, one, listening.check.clone()) {
+                Ok(()) => lock(&self.listeners).push(listening),
+                Err(e) => tracing::warn!(kind = "route.guest", "publish {shown}: {e}"),
+            }
+        }
     }
 
     /// The pump ended: each listener is closed.
     pub fn closed(&self) {
+        lock(&self.desk).take();
         for l in lock(&self.listeners).iter_mut() {
             l.bound = false;
         }

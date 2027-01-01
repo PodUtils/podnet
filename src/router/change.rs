@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::control::Answer;
 use super::{DoorConfig, Router, RouterDoor};
-use crate::network::{Swap, Way};
+use crate::network::Way;
 use podnet_netns::listen::ProxyListen;
 
 fn valid_name(name: &str) -> bool {
@@ -62,16 +62,9 @@ impl Router {
         }
         let usage = super::door_limit::usage_file(self.control.state_dir());
         let keep = super::user_rules::Keep::new(self.control.state_dir());
-        let door = {
-            let optional = |name: &str| self.control.optional(name);
-            let ends = super::door_names::Ends {
-                fallback: &|name| optional(name).map(|optional| optional.fallback.clone()),
-                groups: &self.groups,
-            };
-            let ways = self.ways_now();
-            RouterDoor::build("door", &config, &ways, usage, &keep, &ends)
-                .map_err(|e| Answer::new(400, format!("{e:#}")))?
-        };
+        let ways = self.ways_now();
+        let door = RouterDoor::build("door", &config, &ways, usage, &keep, &self.closed)
+            .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         if self.live.has_door(&door.listen.to_string()) {
             return Err(Answer::new(
                 409,
@@ -154,36 +147,9 @@ impl Router {
                 format!("{name}: a network or a group has this name"),
             ));
         }
-        // A network that keeps a state (WARP) writes it under the lock
-        // of its own state file (`warp.json.lock`, see `route-lifecycle.md`).
-        let network = self
-            .control
-            .connect(spec)
-            .map_err(|e| Answer::new(400, format!("{name}: {}", e.text())))?;
-        let ctx = self.control.ctx_of(name)?;
-        let mut link = network
-            .up(&ctx)
-            .await
-            .map_err(|e| Answer::new(502, format!("{name}: {e:#}")))?;
-        let Some(way) = link.way.take() else {
-            link.close().await;
-            return Err(Answer::new(
-                502,
-                format!("{name}: the network gives no way out"),
-            ));
-        };
-        let swap = Arc::new(Swap::new(way.dial));
-        let dial = super::guest::guard::wrap(spec, swap.clone());
-        let way = Way {
-            dial: super::carry::carrier(name, dial),
-            addressing: way.addressing,
-        };
-        if let Some(routes) = self.live.guests.routes.get() {
-            routes.add(&way, &swap);
-        }
-        self.live.add_net(name, way);
-        self.control.add_network(name, spec, swap, link).await;
-        self.live.set_ways(&self.ways_now());
+        self.bring_up(name, spec, None, None).await?;
+        self.live.set_rule_ways(&self.ways_now());
+        self.renew_routes();
         eprintln!("podnet: route  add-network {name}");
         Ok(())
     }
@@ -214,6 +180,15 @@ impl Router {
                 format!("{name}: it is the fallback of the network {user}"),
             ));
         }
+        self.remove_network_now(name).await;
+        self.live.set_rule_ways(&self.ways_now());
+        self.renew_routes();
+        eprintln!("podnet: route  remove-network {name}");
+        Ok(())
+    }
+
+    /// Remove the network `name`, which nothing uses.
+    pub(super) async fn remove_network_now(&self, name: &str) {
         if let (Some(routes), Some(way)) = (self.live.guests.routes.get(), self.way_named(name)) {
             routes.remove(&way);
         }
@@ -222,7 +197,5 @@ impl Router {
         self.live.end_job(name).await;
         self.live.set_ways(&self.ways_now());
         self.control.remove_network(name).await;
-        eprintln!("podnet: route  remove-network {name}");
-        Ok(())
     }
 }

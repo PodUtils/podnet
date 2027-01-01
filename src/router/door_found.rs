@@ -55,6 +55,7 @@ impl Found {
                 named: false,
                 datagram,
                 layers: self.layers.clone(),
+                changes: 0,
                 mark: Mark::default(),
                 name: Some(target.clone()),
             },

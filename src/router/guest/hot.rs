@@ -199,8 +199,33 @@ impl Guests {
     /// The wire of the first guest with a layer that names the way `name`.
     pub(in crate::router) fn user_of(&self, name: &str) -> Option<String> {
         let guests = self.list();
-        let user = guests.iter().find(|g| g.layers.uses(name))?;
+        let user = guests.iter().find(|g| g.layers().uses(name))?;
         Some(user.wire.to_string())
+    }
+
+    /// The guest with the name `key`, else with this wire.
+    pub(in crate::router) fn named(&self, key: &str) -> Option<Arc<RouterGuest>> {
+        let list = lock(&self.list);
+        let named = list.iter().find(|e| e.spec.name.as_deref() == Some(key));
+        let one = named.or_else(|| list.iter().find(|e| e.guest.wire.to_string() == key))?;
+        Some(one.guest.clone())
+    }
+
+    /// The first guest that is not in `known` and that has a layer with the way `name`.
+    pub(in crate::router) fn user_beside(
+        &self,
+        name: &str,
+        known: &std::collections::HashSet<&str>,
+    ) -> Option<String> {
+        let list = lock(&self.list);
+        let keys = list.iter().map(|e| {
+            let wire = || e.guest.wire.to_string();
+            (e, e.spec.name.clone().unwrap_or_else(wire))
+        });
+        let mut others = keys.filter(|(_, key)| !known.contains(key.as_str()));
+        others
+            .find(|(e, _)| e.guest.layers().uses(name))
+            .map(|(_, key)| key)
     }
 
     /// Write what is left of the files of each guest (its fake addresses, the
@@ -211,7 +236,8 @@ impl Guests {
             .map(|e| (e.guest.clone(), e.spec.policy.clone()))
             .collect();
         for (guest, policy) in guests {
-            while !(policy.close() & guest.layers.saved()) && tokio::time::Instant::now() < until {
+            while !(policy.close() & guest.layers().saved()) && tokio::time::Instant::now() < until
+            {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
         }
@@ -234,7 +260,8 @@ impl Guests {
     pub(in crate::router) fn asks(&self) -> Vec<Asks> {
         lock(&self.list)
             .iter()
-            .map(|e| Asks {
+            .map(|e| (e, e.guest.layers()))
+            .map(|(e, layers)| Asks {
                 id: e.id,
                 names: serde_json::json!({
                     "name": e.spec.name,
@@ -242,8 +269,8 @@ impl Guests {
                 }),
                 online: *e.guest.life.attached().borrow(),
                 strict: e.guest.ledger.fallback() == Fallback::Reject,
-                via: e.guest.via.clone(),
-                tailscale: e.guest.layers.tailscale().map(str::to_string),
+                via: layers.via_name().to_string(),
+                tailscale: layers.tailscale().map(str::to_string),
             })
             .collect()
     }
@@ -330,10 +357,15 @@ impl Router {
     pub(in crate::router) async fn add_guest(&self, body: Value) -> Result<(), Answer> {
         let config: GuestConfig = crate::router::keys::read(body)
             .map_err(|e| Answer::new(400, format!("the guest: {e}")))?;
+        let _one = self.live.ops.lock().await;
+        self.insert_guest(config).await
+    }
+
+    /// [`Router::add_guest`] in one turn of the changes.
+    pub(in crate::router) async fn insert_guest(&self, config: GuestConfig) -> Result<(), Answer> {
         let (wire, _) = config
             .check("guest")
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
-        let _one = self.live.ops.lock().await;
         if self.way_named(&config.via).is_none() {
             return Err(Answer::new(
                 404,
@@ -356,7 +388,7 @@ impl Router {
             .map_err(|e| Answer::new(400, format!("{e:#}")))?;
         // The published listeners first, then the wire (P2): a port that
         // another process holds refuses the guest.
-        let bound = super::life::bind_all(&guest.publish).map_err(|(entry, e)| {
+        let bound = super::life::bind_all(&guest.choice().publish).map_err(|(entry, e)| {
             Answer::new(502, format!("publish {}: {e}", super::life::shown(&entry)))
         })?;
         guest.life.hand(bound);
@@ -409,14 +441,29 @@ impl Router {
             }
         };
         let _one = self.live.ops.lock().await;
-        let shown = match &key {
+        self.remove_key(&key).await
+    }
+
+    /// Remove the guest with the name `key`, else with this wire, in one turn of the
+    /// changes.
+    pub(in crate::router) async fn remove_guest_now(&self, key: &str) -> Result<(), Answer> {
+        let named = Key::Name(key.to_string());
+        let key = match (self.live.guests.find(&named), key.parse()) {
+            (None, Ok(wire)) => Key::Wire(wire),
+            _ => named,
+        };
+        self.remove_key(&key).await
+    }
+
+    async fn remove_key(&self, key: &Key) -> Result<(), Answer> {
+        let shown = match key {
             Key::Wire(wire) => wire.to_string(),
             Key::Name(name) => name.clone(),
         };
         let (guest, task) = self
             .live
             .guests
-            .find(&key)
+            .find(key)
             .and_then(|id| self.live.guests.drop_id(id))
             .ok_or_else(|| Answer::new(404, format!("{shown}: no guest has this wire or name")))?;
         // The pump and its listeners end before the socket file goes.

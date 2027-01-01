@@ -101,7 +101,7 @@ async fn each_flow_takes_the_way_of_its_first_layer() {
             panic!("{what}: a pinhole")
         };
         let end = Instant::now() + Duration::from_secs(5);
-        let dialed = guest.dial.dial(&target, end).await;
+        let dialed = guest.dial().dial(&target, end).await;
         let got = match (&bed.out.dialed()[..], &bed.warp.dialed()[..]) {
             ([_], []) => "out",
             ([], [_]) => "warp",
@@ -138,7 +138,7 @@ async fn each_flow_takes_the_way_of_its_first_layer() {
         "a fake address"
     );
     let ssh: Target = "93.184.216.34:22".parse().unwrap();
-    let layers = &bed.router.guests[0].layers;
+    let layers = &bed.router.guests[0].layers();
     assert_eq!(layers.pick(&ssh, false).layer, USER_RULES);
     assert_eq!(layers.pick(&ssh, true).layer, TAILSCALE);
 }
@@ -158,7 +158,7 @@ async fn goes_out(bed: &Bed) -> Vec<String> {
             panic!("{host}: a pinhole")
         };
         let end = Instant::now() + Duration::from_secs(5);
-        if guest.dial.dial(&target, end).await.is_ok() {
+        if guest.dial().dial(&target, end).await.is_ok() {
             out.push(format!("a guest, TCP to {host}"));
         }
         if icmp::decide(guest, &policy, to).is_ok() {

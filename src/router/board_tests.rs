@@ -130,7 +130,7 @@ async fn a_guest_counts_its_own_flows() {
     let router = lab.router(FILE).await;
     until(&router, "up").await;
     let target: Target = TARGET.parse().unwrap();
-    let guest_dial = router.guests[0].dial.clone();
+    let guest_dial = router.guests[0].dial();
     let end = tokio::time::Instant::now() + Duration::from_secs(9);
     let conn = guest_dial.dial(&target, end).await.unwrap();
     assert_eq!(guest(&router, "used")[0]["tcp"], 1);

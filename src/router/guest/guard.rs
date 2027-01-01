@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use tokio::time::Instant;
 
+use super::choice::Turn;
 use super::policy::Policy;
 use super::RouterGuest;
 use crate::egress::screen::FlowScreen;
@@ -53,6 +54,8 @@ pub struct Flow {
     pub named: bool,
     pub datagram: bool,
     pub layers: Arc<Layers>,
+    /// [`Turn::changes`].
+    pub changes: u64,
     /// The place of the flow in the list of the flows that a rule opened.
     pub mark: Mark,
     /// The target of the flow, when it is a name.
@@ -107,7 +110,7 @@ pub struct Guard {
     pub flow: Flow,
 }
 
-impl RouterGuest {
+impl Turn {
     /// The way for a flow to `target`, chosen one time: the dial and the guard
     /// of its addresses use this choice.
     pub fn flow(&self, target: &Target, datagram: bool) -> Result<Flow, Failure> {
@@ -118,6 +121,7 @@ impl RouterGuest {
             named,
             datagram,
             layers: self.layers.clone(),
+            changes: self.changes,
             mark: Mark::default(),
             name: Some(target.clone()).filter(|t| matches!(t, Target::Name { .. })),
         })
@@ -131,9 +135,22 @@ impl RouterGuest {
             named: false,
             datagram,
             layers: self.layers.clone(),
+            changes: self.changes,
             mark: Mark::default(),
             name: None,
         }
+    }
+}
+
+impl RouterGuest {
+    /// [`Turn::flow`] with the rules of now.
+    pub fn flow(&self, target: &Target, datagram: bool) -> Result<Flow, Failure> {
+        self.turn().flow(target, datagram)
+    }
+
+    /// [`Turn::opened`] with the rules of now.
+    pub fn opened(&self, way: Way, datagram: bool) -> Flow {
+        self.turn().opened(way, datagram)
     }
 }
 

@@ -171,3 +171,74 @@ fn the_events_reach_a_program() {
     assert_eq!(term(&mut router), Some(0));
     assert_eq!(reader.wait().unwrap().code(), Some(69));
 }
+
+/// `--set-guest` and `--reload` through the binary: a change in force gives 0, a key that
+/// is wrong or that cannot change gives 64 with its name and changes nothing. A fallback
+/// that is `reject` now ends the flow on it.
+#[test]
+fn the_flags_that_change_a_running_router() {
+    test_host::need_loopback!();
+    let dir = test_host::private_dir().unwrap();
+    let root = dir.path();
+    let file = root.join("route.yml");
+    let text = config(root);
+    std::fs::write(&file, &text).unwrap();
+    let mut router = spawn(root, &file, &root.join("err"), &[]);
+    wait_doc(&root.join("ready.json"), 20);
+    let mut open = flow(&root.join("door"), b"hello");
+    let at = format!("unix:{}", root.join("ctl").display());
+    let run = |args: &[&str]| {
+        let mut all = vec!["--control", at.as_str()];
+        all.extend(args);
+        let out = route(root, &all).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.code(), said)
+    };
+    let ways = || {
+        let doc = status(&root.join("ctl"));
+        json_schema::check(&doc, &json_schema::read(STATUS));
+        let vm = named(&doc, "guests", "vm");
+        let words = [&vm["way"]["asked"], &vm["way"]["now"], &vm["fallback"]];
+        words.map(|word| word.as_str().unwrap_or("-").to_string())
+    };
+    assert_eq!(ways(), ["away", "home", "allow"]);
+    assert_eq!(run(&["--set-guest", "vm", "fallback=reject"]).0, Some(0));
+    assert_eq!(ways(), ["away", "-", "reject"]);
+    assert_eq!(
+        run(&["--set-guest", "vm", "via=home", "tailscale="]).0,
+        Some(0)
+    );
+    assert_eq!(ways(), ["home", "home", "reject"]);
+    for (args, want) in [
+        (
+            &["--set-guest", "vm", "via=away", "mtu=9000"][..],
+            "mtu: it is no key that can change",
+        ),
+        (&["--set-guest", "vm", "via=absent"], "vm.via"),
+        (&["--set-guest", "vm", "via"], "give KEY=VALUE"),
+        (&["--set-guest", "absent", "via=home"], "absent: no guest"),
+        (&["--reload", "/absent.yml"], "/absent.yml"),
+    ] {
+        let (code, said) = run(args);
+        assert_eq!(code, Some(64), "{args:?}: {said}");
+        assert!(said.contains(want), "{args:?}: {said}");
+        assert_eq!(ways(), ["home", "home", "reject"], "{args:?}");
+    }
+    // The file of the start again: the guest gets its keys back.
+    assert_eq!(run(&["--reload"]).0, Some(0));
+    assert_eq!(ways(), ["away", "home", "allow"]);
+    std::fs::write(
+        &file,
+        text.replace("    dns: fake\n", "    dns: fake\n    mtu: 9000\n"),
+    )
+    .unwrap();
+    let (code, said) = run(&["--reload"]);
+    assert_eq!(code, Some(64));
+    assert!(said.contains("guests[0].mtu: it cannot change"), "{said}");
+    std::fs::write(&file, text.replace("  away: home\n", "  away: reject\n")).unwrap();
+    assert_eq!(run(&["--reload"]).0, Some(0));
+    assert_eq!(ways(), ["away", "-", "allow"]);
+    // The flow of the door was on the fallback that is not allowed now.
+    assert_eq!(open.read(&mut [0u8; 8]).unwrap_or(0), 0);
+    assert_eq!(term(&mut router), Some(0));
+}

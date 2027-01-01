@@ -139,10 +139,11 @@ pub(super) struct Job {
     /// The check of this round said that the proxy is down: it counts also
     /// when no check passed before.
     proxy_down: Arc<AtomicBool>,
-    /// The way and the target of the control; `None`: there is none.
-    control_way: Option<(Way, Target)>,
-    /// The control passed before: its failure says that the host is out.
-    control_proved: bool,
+    /// The target of the control; `None`: there is none.
+    control_target: Option<Target>,
+    /// The fallback over which the control passed before: its failure says that the
+    /// host is out.
+    control_proved: Option<String>,
     /// The time in which the network is not up.
     pub(super) outage: Option<Outage>,
 }
@@ -348,7 +349,7 @@ impl Router {
         let Some(optional) = self.control.optional(name) else {
             return;
         };
-        let (Some(own), Some(way)) = (optional.own.get(), self.ways.get(name)) else {
+        let (Some(own), Some(way)) = (optional.own.get(), self.way_named(name)) else {
             return;
         };
         let way = Way {
@@ -374,10 +375,6 @@ impl Router {
             Check::Connect(target) if proxy => Check::Proxy(target),
             other => other,
         };
-        let other = match optional.fallback == REJECT {
-            true => None,
-            false => optional.other.get().cloned(),
-        };
         // The auto probe of a group has no target of the operator.
         let by_operator = self.health.is_some() && self.probed.is_none();
         optional.record().has_check = !matches!(check, Check::None);
@@ -394,13 +391,13 @@ impl Router {
             board: self.board.clone(),
             check,
             way,
-            control_way: other.map(Way::destination).zip(target),
-            control_proved: false,
+            control_target: target,
+            control_proved: None,
             outage: None,
         };
         println!(
             "podnet: route  network {name}  optional, comes up in the background  fallback {}",
-            job.optional.fallback
+            job.optional.fallback()
         );
         self.live.keep_job(name, tokio::spawn(job.run(first)));
     }
@@ -498,7 +495,7 @@ impl Job {
         if was_up {
             eprintln!(
                 "podnet: route  network {name}  lost ({why}): new flows take the fallback {}, {ended} open flows end",
-                self.optional.fallback
+                self.optional.fallback()
             );
         } else {
             tracing::debug!(network = %name, "the network is not stable: {why}");
@@ -543,10 +540,19 @@ impl Job {
 
     /// The control: the connect over the fallback.
     fn host(&self) -> Option<BoxFuture<'static, bool>> {
-        let (way, target) = self.control_way.clone()?;
+        let target = self.control_target.clone()?;
+        if self.optional.fallback() == REJECT {
+            return None;
+        }
+        let way = Way::destination(self.optional.other_dial());
         Some(Box::pin(async move {
             matches!(probe(&way, &target, CHECK_LIMIT).await, ProbeResult::Ok(_))
         }))
+    }
+
+    /// The control passed over the fallback of now.
+    fn control_passed(&self) -> bool {
+        self.control_proved.as_ref() == Some(&self.optional.fallback())
     }
 
     /// The check with the control beside it. A check that passes does not
@@ -557,7 +563,7 @@ impl Job {
         self.proxy_down.store(false, Ordering::SeqCst);
         let mut check = self.check()?;
         let heard = self.optional.flows().heard();
-        let proved = self.control_proved;
+        let proved = self.control_passed();
         let (control, passed) = (self.host(), host.clone());
         Some(Box::pin(async move {
             let Some(mut control) = control else {
@@ -655,7 +661,7 @@ impl Job {
                     self.suspect(NO_SESSION);
                 }
                 if dead >= LOST_AFTER || failed || now < spared {
-                    let host = self.host().filter(|_| self.control_proved);
+                    let host = self.host().filter(|_| self.control_passed());
                     let Some(host) = host else {
                         return Err(NO_SESSION);
                     };
@@ -723,7 +729,7 @@ impl Job {
             ended = Instant::now();
             // A connect and a control count only after they passed: until
             // then, they run at the short pace for some time.
-            let learns = !self.proved || (self.control_way.is_some() && !self.control_proved);
+            let learns = !self.proved || (self.host().is_some() && !self.control_passed());
             next = ended
                 + match learns && ended - start < QUIET {
                     true => CHECK_EVERY,
@@ -748,8 +754,10 @@ impl Job {
                 }
                 Seen::Check(result, control, before) => (result, control, before),
             };
-            let host_out = control == Some(false) && self.control_proved;
-            self.control_proved |= control == Some(true);
+            let host_out = control == Some(false) && self.control_passed();
+            if control == Some(true) {
+                self.control_proved = Some(self.optional.fallback());
+            }
             if let ProbeResult::Ok(took) = result {
                 self.proved = true;
                 self.usual = took;

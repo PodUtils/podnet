@@ -145,9 +145,9 @@ impl Board {
             let Some(reason) = optional.away() else {
                 return own(Some(name));
             };
-            let other = match strict || optional.fallback == REJECT {
+            let other = match strict || optional.fallback() == REJECT {
                 true => own(None),
-                false => self.look(&optional.fallback, strict),
+                false => self.look(&optional.fallback(), strict),
             };
             return Way {
                 asked: name.to_string(),

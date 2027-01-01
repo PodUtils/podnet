@@ -11,14 +11,17 @@
 //! The dial that meets the loss of the network takes the fallback too
 //! ([`Own`]).
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, MutexGuard, Weak};
 
 use tokio::time::Instant;
 
-use super::{Optional, REJECT};
-use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target};
+use super::{Optional, Optionals, Other, State, REJECT};
+use crate::network::{
+    BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target, Way,
+};
 use crate::router::carry::{fell, strict};
 use crate::router::guest::guard::{on_fallback, udp_on_fallback, Guard};
 
@@ -142,6 +145,58 @@ impl Dial for Fallback {
     }
 }
 
+impl Optional {
+    fn other(&self) -> MutexGuard<'_, Other> {
+        self.other.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The name of the fallback, or [`REJECT`].
+    pub fn fallback(&self) -> String {
+        self.other().name.clone()
+    }
+
+    /// The way of the fallback, or the refusal.
+    pub(super) fn other_dial(&self) -> Arc<dyn Dial> {
+        self.other().dial.clone()
+    }
+
+    /// Give the network the fallback `name` of the `ways`. New flows take it at once
+    /// while the network is away.
+    pub(in crate::router) fn set_fallback(
+        &self,
+        name: &str,
+        ways: &HashMap<String, Way>,
+        all: &Optionals,
+    ) {
+        let dial: Arc<dyn Dial> = match ways.get(name).filter(|_| name != REJECT) {
+            Some(way) => way.dial.clone(),
+            None => Arc::new(Reject(self.name.clone())),
+        };
+        *self.other() = Other {
+            name: name.to_string(),
+            dial: dial.clone(),
+            next: all.get(name).cloned(),
+        };
+        self.out.relabel(super::label(&self.name, name));
+        let mut record = self.record();
+        if record.state != State::Up || record.suspect {
+            self.fall_back(&mut record, &dial);
+        }
+    }
+
+    /// Whether the way takes a flow now, by itself or by its fallback.
+    pub(super) fn open(&self, strict: bool) -> bool {
+        if self.takes() {
+            return true;
+        }
+        let (refuses, next) = {
+            let other = self.other();
+            (strict || other.name == REJECT, other.next.clone())
+        };
+        !refuses && next.is_none_or(|next| next.open(false))
+    }
+}
+
 /// The way of the network while it is up. The dial of a new flow that fails
 /// because the network was lost meanwhile goes to the fallback, one time: the
 /// flow sent no byte yet (T-995). The dial of the fallback has its own guard
@@ -172,9 +227,11 @@ impl Own {
             done => return done,
         };
         let optional = self.optional.upgrade();
-        if let Some(optional) = optional.as_ref().filter(|o| {
-            self.limited && e.class == Class::Timeout && o.fallback != REJECT && !strict()
-        }) {
+        if let Some(optional) = optional
+            .as_ref()
+            .filter(|_| self.limited && e.class == Class::Timeout && !strict())
+            .filter(|o| o.fallback() != REJECT)
+        {
             optional.judge(began, deadline).await;
         }
         match optional.and_then(|o| o.second()) {

@@ -28,6 +28,7 @@ use podnet_netns::flows::{Cutoff, Flow, Flows, OnError};
 use tokio::sync::{mpsc, Semaphore};
 use tokio::time::Instant;
 
+use super::choice::Turn;
 use super::guard::Guard;
 use super::policy::{Pass, Policy};
 use super::publish_tcp::{arrived, resets};
@@ -160,7 +161,8 @@ impl Pump {
         }
         // The policy refuses before a dial and before the share: a RST at
         // once (T-634).
-        let pass = match self.policy.tcp_over(key.2, key.3, Some(&self.guest.layers)) {
+        let turn = self.guest.turn();
+        let pass = match (self.policy).tcp_over(key.2, key.3, Some(&turn.layers)) {
             Ok(pass) => pass,
             Err(e) => {
                 stats.add(&stats.policy_refused);
@@ -181,7 +183,7 @@ impl Pump {
         let policy = self.policy.clone();
         let done = self.tcp.dials_tx.clone();
         tokio::spawn(async move {
-            let result = dial(&guest, &policy, pass).await;
+            let result = dial(&guest, &policy, turn, pass).await;
             let _ = done.send((key, result));
         });
     }
@@ -373,7 +375,12 @@ impl Pump {
 
 /// Dial the way that the policy gave, within [`RouterGuest::open_limit`]: a
 /// target through the way of the guest, or the unix socket of a pinhole.
-async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<Upstream, Failure> {
+async fn dial(
+    guest: &RouterGuest,
+    policy: &Arc<Policy>,
+    turn: Turn,
+    pass: Pass,
+) -> Result<Upstream, Failure> {
     let cutoff = Cutoff::default();
     let limit = guest.open_limit();
     let deadline = Instant::now() + limit;
@@ -387,25 +394,25 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
     // One choice of the way: the dial and the guard of the addresses use it.
     let pass = match pass {
         Pass::Out(target) => {
-            let flow = guest.flow(&target, false)?;
+            let flow = turn.flow(&target, false)?;
             Ok((target, flow))
         }
-        Pass::Opened(target, way) => Ok((target, guest.opened(way.0, false))),
+        Pass::Opened(target, way) => Ok((target, turn.opened(way.0, false))),
         Pass::Pinhole(path) => Err(path),
     };
     match pass {
         Ok((target, flow)) => {
             // A name that a network resolves on this host is checked
             // address by address (T-654).
-            let (way, mark) = (flow.way.clone(), flow.mark.clone());
+            let mark = flow.mark.clone();
+            let dial = guest.dial_of(&flow, &target);
+            let route = policy.absent.route(&flow.layers, &target, &flow.way.dial);
             flow.begins(&target);
             let guard = Guard {
                 policy: policy.clone(),
                 resolve: guest.resolver(),
                 flow,
             };
-            let route = policy.absent.route(&guest.layers, &target, &way.dial);
-            let dial = guest.dial_of(&way, &target, false);
             let work = cutoff.scope(guard.scope(dial.dial(&target, deadline)));
             match tokio::time::timeout_at(deadline, work).await {
                 Ok(Err(e)) => {
@@ -466,13 +473,16 @@ async fn flow(
 ) {
     let upstream = match upstream {
         Some(upstream) => Ok(upstream),
-        None => match policy.tcp_over(key.2, key.3, Some(&guest.layers)) {
-            Ok(pass) => dial(guest, policy, pass).await,
-            Err(e) => {
-                guest.stats.add(&guest.stats.policy_refused);
-                Err(e)
+        None => {
+            let turn = guest.turn();
+            match policy.tcp_over(key.2, key.3, Some(&turn.layers)) {
+                Ok(pass) => dial(guest, policy, turn, pass).await,
+                Err(e) => {
+                    guest.stats.add(&guest.stats.policy_refused);
+                    Err(e)
+                }
             }
-        },
+        }
     };
     let upstream = match upstream {
         Ok(upstream) => upstream,

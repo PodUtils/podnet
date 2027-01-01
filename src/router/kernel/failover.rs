@@ -20,12 +20,12 @@ use std::net::Ipv4Addr;
 use std::os::fd::AsRawFd as _;
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{read_default, Hop, NextHop, Plan, Wan, MAIN};
 
 /// How the aggregate route uses the WANs.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// Each WAN that takes flows, by weight (the default).

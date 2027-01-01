@@ -16,7 +16,7 @@ pub struct Swap {
     generation: Arc<AtomicU64>,
     inner: RwLock<Arc<dyn Dial>>,
     /// The label at each time; `None`: the label of the dialer now.
-    label: Option<String>,
+    label: RwLock<Option<String>>,
 }
 
 impl Swap {
@@ -24,15 +24,20 @@ impl Swap {
         Swap {
             generation: Arc::default(),
             inner: RwLock::new(inner),
-            label: None,
+            label: RwLock::default(),
         }
     }
 
     /// The same swap with one label for each dialer that it holds: a door
     /// keeps the label that its way had when the door was made.
-    pub fn labelled(mut self, label: impl Into<String>) -> Swap {
-        self.label = Some(label.into());
+    pub fn labelled(self, label: impl Into<String>) -> Swap {
+        self.relabel(label);
         self
+    }
+
+    /// Give the swap another label.
+    pub fn relabel(&self, label: impl Into<String>) {
+        *self.label.write().unwrap_or_else(|e| e.into_inner()) = Some(label.into());
     }
 
     /// The dialer now.
@@ -55,10 +60,8 @@ impl Swap {
 
 impl Dial for Swap {
     fn label(&self) -> String {
-        match &self.label {
-            Some(label) => label.clone(),
-            None => self.current().label(),
-        }
+        let label = self.label.read().unwrap_or_else(|e| e.into_inner()).clone();
+        label.unwrap_or_else(|| self.current().label())
     }
 
     fn proxy_label(&self, target: &Target) -> Option<String> {

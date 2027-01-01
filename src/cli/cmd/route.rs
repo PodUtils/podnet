@@ -18,7 +18,7 @@ use check::{check_target, print_faults, print_json, print_layers};
 use print::print_state;
 
 #[derive(Args, Debug)]
-#[command(group = clap::ArgGroup::new("change").args(["alive", "events", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
+#[command(group = clap::ArgGroup::new("change").args(["alive", "events", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest", "set_guest", "reload"]))]
 #[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
@@ -43,7 +43,8 @@ pub(crate) struct RouteArgs {
     /// Check or change a running router through its control socket (the key `control`
     /// of its file; mode 0600, the same user or root). Give one of --alive, --events, --select,
     /// --rotate, --reconnect, --interval, --add-door, --remove-door,
-    /// --add-network, --remove-network, --add-guest and --remove-guest.
+    /// --add-network, --remove-network, --add-guest, --remove-guest, --set-guest
+    /// and --reload.
     /// Exit 69 when no router answers,
     /// 64 when it refuses the request, 75 when a rotate came too soon
     #[arg(long, value_name = "unix:/PATH", conflicts_with_all = ["config", "check", "status"])]
@@ -111,6 +112,19 @@ pub(crate) struct RouteArgs {
     /// are not cut
     #[arg(long, value_name = "GUEST", requires = "control")]
     pub(crate) remove_guest: Option<String>,
+    /// With --control: change keys of the guest NAME (its name or its wire) while it
+    /// runs: via, tailscale, fallback, user_rules, rules, allow_shadowed_rules and publish
+    /// (a list with commas). An empty value takes the default. The new flows take the
+    /// change, and the open flows stay. All the keys change, or none: exit 64 with the
+    /// key that is wrong or that cannot change
+    #[arg(long, value_names = ["NAME", "KEY=VALUE"], num_args = 2.., requires = "control")]
+    pub(crate) set_guest: Vec<String>,
+    /// With --control: read the config file again (FILE, else the file of the start) and
+    /// change only what differs: the guests, their live keys (--set-guest), the
+    /// networks and the fallbacks of `optional`. All of it, or nothing: exit 64 with the
+    /// key that is wrong or that cannot change
+    #[arg(long, value_name = "FILE", num_args = 0..=1, requires = "control")]
+    pub(crate) reload: Option<Option<std::path::PathBuf>>,
     /// Read the file and bring up nothing: exit 0 when it is valid, 78 with
     /// the key that is wrong (each network spec is parsed, with no dial).
     /// In kernel mode, give an IPv4 address or a name in health.target.
@@ -553,9 +567,15 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
             false => json!({"name": key}),
         };
         ("POST", "/route/remove-guest", body)
+    } else if let [name, words @ ..] = &args.set_guest[..] {
+        let body = podnet::router::reload::set_body(name, words).fault(Fault::Usage)?;
+        ("POST", "/route/set-guest", body)
+    } else if let Some(file) = &args.reload {
+        let body = podnet::router::reload::reload_body(file.as_deref())?;
+        ("POST", "/route/reload", body)
     } else {
         return Err(anyhow::anyhow!(
-            "--control: give one of --alive, --events, --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
+            "--control: give one of --alive, --events, --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest, --remove-guest, --set-guest and --reload"
         ))
         .fault(Fault::Usage);
     };

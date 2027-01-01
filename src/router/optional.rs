@@ -115,14 +115,13 @@ struct Record {
 pub struct Optional {
     pub(super) questions: super::alive::Questions,
     pub name: String,
-    /// The name of the fallback, or [`REJECT`].
-    pub fallback: String,
+    /// Its fallback now.
+    other: Mutex<Other>,
     pub(super) out: Arc<Swap>,
     /// The way of the network, for its checks.
     own: OnceLock<Arc<dyn Dial>>,
     /// The same for the flows ([`Own`]).
     taken: OnceLock<Arc<dyn Dial>>,
-    other: OnceLock<Arc<dyn Dial>>,
     /// The DNS server at the far end of the network (`resolvers`).
     upstream: OnceLock<Target>,
     record: Mutex<Record>,
@@ -135,6 +134,16 @@ pub struct Optional {
     stable_ms: AtomicU64,
 }
 
+/// The fallback of an optional network.
+struct Other {
+    /// Its name, or [`REJECT`].
+    name: String,
+    /// Its way; the refusal for [`REJECT`].
+    dial: Arc<dyn Dial>,
+    /// The fallback is an optional network too.
+    next: Option<Arc<Optional>>,
+}
+
 /// The optional networks of a router, by name.
 pub(super) type Optionals = BTreeMap<String, Arc<Optional>>;
 
@@ -143,17 +152,20 @@ pub(super) fn now() -> i64 {
 }
 
 impl Optional {
-    fn new(name: &str, fallback: &str) -> Optional {
+    pub(super) fn new(name: &str, fallback: &str) -> Optional {
         let doubt = Arc::new(Notify::new());
         let refuse: Arc<dyn Dial> = Arc::new(Reject(name.to_string()));
         Optional {
             questions: Default::default(),
             name: name.to_string(),
-            fallback: fallback.to_string(),
-            out: Arc::new(Swap::new(refuse).labelled(format!("{name} (else {fallback})"))),
+            other: Mutex::new(Other {
+                name: fallback.to_string(),
+                dial: refuse.clone(),
+                next: None,
+            }),
+            out: Arc::new(Swap::new(refuse).labelled(label(name, fallback))),
             own: OnceLock::new(),
             taken: OnceLock::new(),
-            other: OnceLock::new(),
             upstream: OnceLock::new(),
             record: Mutex::new(Record {
                 state: State::Starting,
@@ -215,7 +227,7 @@ impl Optional {
         let record = self.record();
         let mut why = record.state.word().to_string();
         if record.state != State::Up || record.suspect {
-            why.push_str(&format!(" (fallback {})", self.fallback));
+            why.push_str(&format!(" (fallback {})", self.fallback()));
         }
         let _ = reply.send(Ok(why));
     }
@@ -247,7 +259,7 @@ impl Optional {
 
     /// Give new flows the fallback `other`.
     fn fall_back(&self, record: &mut Record, other: &Arc<dyn Dial>) {
-        record.waiting = Life::new(&self.fallback, Arc::default());
+        record.waiting = Life::new(&self.fallback(), Arc::default());
         self.out.replace(Arc::new(Fallback {
             of: self.name.clone(),
             inner: other.clone(),
@@ -313,12 +325,12 @@ impl Optional {
     /// The way for a dial that the network failed: the fallback, when new flows
     /// do not take the network now. `None` for `reject`.
     fn second(&self) -> Option<Fallback> {
-        if self.fallback == REJECT || super::carry::strict() || self.takes() {
+        if self.fallback() == REJECT || super::carry::strict() || self.takes() {
             return None;
         }
         Some(Fallback {
             of: self.name.clone(),
-            inner: self.other.get()?.clone(),
+            inner: self.other_dial(),
             life: self.record().waiting.clone(),
         })
     }
@@ -364,9 +376,7 @@ impl Optional {
         if record.state != State::Up || record.suspect {
             return false;
         }
-        if let Some(other) = self.other.get() {
-            self.fall_back(&mut record, other);
-        }
+        self.fall_back(&mut record, &self.other_dial());
         record.suspect = true;
         record.reason = Some(reason.to_string());
         record.life.divert();
@@ -433,8 +443,8 @@ impl Optional {
         let mut record = self.record();
         match record.state {
             State::Up => {
-                if let Some(other) = self.other.get().filter(|_| !record.suspect) {
-                    self.fall_back(&mut record, other);
+                if !record.suspect {
+                    self.fall_back(&mut record, &self.other_dial());
                 }
                 record.suspect = false;
                 record.tries = 0;
@@ -464,7 +474,7 @@ impl Optional {
         row["reason"] = json!(record.reason);
         row["since"] = record.since.into();
         row["tries"] = record.tries.into();
-        row["fallback"] = self.fallback.clone().into();
+        row["fallback"] = self.fallback().into();
         row["fallback_in_use"] = (!up || record.suspect).into();
     }
 }
@@ -606,33 +616,20 @@ pub(super) fn resolves(all: &Optionals, name: &str, upstream: &Target) {
 /// Give each optional network the way of its fallback.
 pub(super) fn arm(all: &Optionals, ways: &HashMap<String, Way>) {
     for optional in all.values() {
-        if let Some(way) = ways.get(&optional.fallback) {
-            let _ = optional.other.set(way.dial.clone());
-            optional.fall_back(&mut optional.record(), &way.dial);
-        } else {
-            let _ = optional.other.set(optional.out.current());
-        }
+        optional.set_fallback(&optional.fallback(), ways, all);
     }
 }
 
+fn label(name: &str, fallback: &str) -> String {
+    format!("{name} (else {fallback})")
+}
+
 /// Whether the way of the network `name` takes a flow now: false while it is
-/// not up and its fallback refuses, or the flow takes no fallback. `None`: it never
-/// refuses by itself.
+/// not up and its fallback refuses, or the flow takes no fallback. `None`: it is not
+/// optional.
 pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Gate> {
-    // The fallback can be an optional network too: the check of the file
-    // refused each cycle.
-    let mut chain = Vec::new();
-    let mut at = name;
-    while let Some(optional) = all.get(at) {
-        chain.push(optional.clone());
-        at = &optional.fallback;
-    }
-    let first = chain.first()?.clone();
-    let refuses = at == REJECT;
-    Some(Arc::new(move || match super::carry::strict() {
-        true => first.takes(),
-        false => !refuses || chain.iter().any(|o| o.takes()),
-    }) as Gate)
+    let optional = all.get(name)?.clone();
+    Some(Arc::new(move || optional.open(super::carry::strict())) as Gate)
 }
 
 /// True for a fault of the spec or of a file that the spec names. A fault of

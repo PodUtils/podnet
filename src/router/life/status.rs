@@ -42,7 +42,7 @@ impl Router {
             row["way"] = self.board.json(&Who::Network(name));
         }
         let mut doors = self.live.doors_json();
-        for (row, layers) in doors.iter_mut().zip(self.live.door_layers()) {
+        for (row, (_, layers)) in doors.iter_mut().zip(self.live.door_layers()) {
             row["far_names"] = self.far_of_door(&layers).into();
         }
         let mut guests = self.guest_rows();

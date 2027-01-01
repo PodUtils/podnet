@@ -399,6 +399,11 @@ impl Policy {
         }
     }
 
+    /// The guest has other ways: a name that did not exist can exist there.
+    pub(in crate::router) fn forget_absent(&self) {
+        self.absent.clear();
+    }
+
     /// The policy of the flows of a door: no block and no list.
     pub fn door() -> Policy {
         Policy {

@@ -45,6 +45,12 @@ fn key(dial: &Arc<dyn Dial>) -> usize {
 }
 
 impl Routes {
+    /// Read the paths again: the networks changed.
+    pub(in crate::router) fn renew(&self, new: Routes) {
+        let new = new.paths.into_inner().unwrap_or_else(|e| e.into_inner());
+        *self.paths.lock().unwrap_or_else(|e| e.into_inner()) = new;
+    }
+
     pub(in crate::router) fn new(
         ways: &HashMap<String, Way>,
         groups: &[(String, Arc<Balance>)],
@@ -55,22 +61,23 @@ impl Routes {
         for (name, way) in ways {
             let mut path = Path::default();
             let mut seen = std::collections::HashSet::new();
-            let mut pending = vec![name.as_str()];
+            let mut pending = vec![name.clone()];
             while let Some(name) = pending.pop() {
-                if !seen.insert(name) {
+                if !seen.insert(name.clone()) {
                     continue;
                 }
+                let name = name.as_str();
                 if let Some(swap) = swaps.get(name) {
                     path.versions.push(swap.generation());
                 }
                 if let Some(network) = optional.get(name) {
                     path.versions.push(network.out.generation());
-                    pending.push(&network.fallback);
+                    pending.push(network.fallback());
                 }
                 if let Some((_, group)) = groups.iter().find(|(n, _)| n == name) {
                     path.groups.push(group.clone());
                     path.versions.push(group.selection_generation());
-                    pending.extend(group.members().iter().map(|m| m.name.as_str()));
+                    pending.extend(group.members().iter().map(|m| m.name.clone()));
                 }
             }
             paths.insert(key(&way.dial), Arc::new(path));
@@ -78,17 +85,6 @@ impl Routes {
         Self {
             paths: Mutex::new(paths),
         }
-    }
-
-    pub(in crate::router) fn add(&self, way: &Way, swap: &Swap) {
-        let path = Path {
-            versions: vec![swap.generation()],
-            groups: Vec::new(),
-        };
-        self.paths
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(key(&way.dial), Arc::new(path));
     }
 
     pub(in crate::router) fn remove(&self, way: &Way) {
@@ -161,6 +157,11 @@ impl Absent {
             target: target.clone(),
             way: way.clone(),
         })
+    }
+
+    /// Forget each name: the guest has other ways.
+    pub(super) fn clear(&self) {
+        *self.table.lock().unwrap_or_else(|e| e.into_inner()) = Table::default();
     }
 
     fn table(&self) -> std::sync::MutexGuard<'_, Table> {
@@ -269,7 +270,7 @@ guests:
             host: name.into(),
             port: 80,
         };
-        let layers = &r.guests[0].layers;
+        let layers = &r.guests[0].layers();
         let route = p.absent.route(
             layers,
             &target,
@@ -355,7 +356,7 @@ guests:
         group.pin(Some("a")).unwrap();
         let p = r.live.guests.policy(0);
         let target = "n.test:80".parse().unwrap();
-        let layers = &r.guests[0].layers;
+        let layers = &r.guests[0].layers();
         let old = p.absent.route(
             layers,
             &target,

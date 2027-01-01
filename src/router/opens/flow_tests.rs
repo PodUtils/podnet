@@ -252,7 +252,7 @@ async fn the_log_says_a_flow_that_outlives_its_rule() {
     let keep = Keep::dry(None);
     let router = Router::build_in(&parse(&text).unwrap(), ways(), None, &keep).unwrap();
     let guest = &router.guests[0];
-    let layers = &guest.layers;
+    let layers = &guest.layers();
     let news = || layers.opens().unwrap().news(layers);
     let wide = "rules line 3: cidr:10.0.0.0/7=b opens no private net: it is wider than each net that a rule can open";
     assert_eq!(news(), ["rules line 2 opens 100.64.0.0/10 over a", wide]);
@@ -304,6 +304,42 @@ async fn the_log_says_a_flow_that_outlives_its_rule() {
     assert_eq!(layers.opened_flows(), Some((2, 2)));
     drop((by_address, by_name));
     assert_eq!(layers.opened_flows(), Some((0, 0)));
+}
+
+/// A guest that gets another way keeps the count of its opened flows. The log gets each
+/// change of its rules file after that, also when nothing has the rules of before.
+#[tokio::test]
+async fn a_change_of_the_guest_keeps_the_opened_flows_and_the_log() {
+    let (dir, text) = text("cidr:100.64.0.0/10=a\n", "", "    rule_opens: rules\n");
+    let router = router(&text);
+    let guest = &router.guests[0];
+    let target: Target = "100.64.0.9:443".parse().unwrap();
+    let before = guest.turn();
+    let way = before
+        .layers
+        .opening([100, 64, 0, 9].into(), 443, false)
+        .unwrap();
+    let flow = before.opened(way, false);
+    flow.begins(&target);
+    let body = br#"{"name":"vm","set":{"via":"a"}}"#;
+    router
+        .handle("POST", "/route/set-guest", body)
+        .await
+        .unwrap();
+    let layers = guest.layers();
+    assert!(!Arc::ptr_eq(&layers, &before.layers));
+    assert_eq!(layers.opened_flows(), Some((1, 0)));
+    drop((flow, before));
+    assert_eq!(layers.opened_flows(), Some((0, 0)));
+
+    let opens = layers.opens().unwrap();
+    assert_eq!(lock(&opens.told).list.len(), 1);
+    std::fs::write(dir.path().join("rules"), "cidr:8.8.8.0/24=a\n").unwrap();
+    wait("the log has the change", || {
+        layers.pick(&target, false);
+        lock(&opens.told).list.is_empty()
+    })
+    .await;
 }
 
 /// On the wire: with `fallback: reject` of the guest, no flow reaches the fallback of

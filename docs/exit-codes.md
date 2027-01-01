@@ -105,6 +105,17 @@ Each state of a pair has its own code: 0 the node stands, 73 it has no free plac
 absent, 78 the pair is over or stopped, 69 no way answers
 ([relay.md](relay.md#the-state-of-a-pair-podnet-relay-status)).
 
+## The changes of a running router
+
+`podnet route --control unix:/PATH` gives 0 when the change is in force. `--set-guest` and `--reload` change all that they
+name, or nothing:
+
+- 64: a key is wrong, or it cannot change while the router runs. The line names the key (`guests[0].mtu: it cannot
+  change while the guest runs`). Also a port that another program has, a file that cannot be read, and an unknown guest.
+- 69: no router answers, or a network of the new file did not come up.
+
+`--events` gives 0 at a stop signal and at the end of `--run-for`, and 69 when the router ends.
+
 ## The start of `podnet route`
 
 A start of `podnet route --config FILE` that fails gives one line on stderr

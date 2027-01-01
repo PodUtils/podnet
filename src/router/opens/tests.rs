@@ -48,7 +48,7 @@ pub(super) fn router(text: &str) -> Router {
 }
 
 fn effects(router: &Router) -> Vec<effects::Effect> {
-    router.guests[0].layers.effects().unwrap().list.clone()
+    router.guests[0].layers().effects().unwrap().list.clone()
 }
 
 /// What a flow to `ip` gets, for TCP and UDP: the way, or the block.
@@ -57,13 +57,13 @@ pub(super) fn goes(router: &Router, ip: &str) -> [String; 2] {
     let guest = &router.guests[0];
     let policy = router.live.guests.policy(0);
     [false, true].map(|datagram| {
-        let dry = policy.verdict(&target, &guest.layers, datagram);
+        let dry = policy.verdict(&target, &guest.layers(), datagram);
         let Target::Addr(SocketAddr::V4(at)) = &target else {
             panic!("{ip}")
         };
         let real = match datagram {
             false => {
-                let pass = policy.tcp_over(*at.ip(), 443, Some(&guest.layers));
+                let pass = policy.tcp_over(*at.ip(), 443, Some(&guest.layers()));
                 pass.map(|_| ())
             }
             true => {
@@ -543,12 +543,12 @@ async fn an_open_net_takes_no_fallback() {
         let dial = async |ip: &str, datagram: bool| {
             let target: Target = format!("{ip}:443").parse().unwrap();
             let opened = ip.parse().ok();
-            let opened = opened.and_then(|ip| guest.layers.opening(ip, 443, datagram));
+            let opened = opened.and_then(|ip| guest.layers().opening(ip, 443, datagram));
             let flow = match opened {
                 Some(way) => guest.opened(way, datagram),
                 None => guest.flow(&target, datagram).unwrap(),
             };
-            let carrier = guest.dial_of(&flow.way, &target, datagram);
+            let carrier = guest.dial_of(&flow, &target);
             let guard = Guard {
                 policy: router.live.guests.policy(0),
                 resolve: Arc::new(Names(vec![("in.test", [100, 64, 0, 9].into())])),
@@ -654,7 +654,7 @@ fn the_words_say_what_is_open() {
         ][round % 2];
         let (_dir, text) = text(&files[0], &files[1], keys);
         let router = router(&text);
-        let layers = &router.guests[0].layers;
+        let layers = &router.guests[0].layers();
         let policy = router.live.guests.policy(0);
         // The rule that opens each flow, as the policy lets it go.
         let mut open = HashSet::new();
@@ -706,7 +706,7 @@ fn many_rules_give_few_lines() {
     // The log of a start has fewer.
     let keep = Keep::dry(None);
     let dry = Router::build_in(&parse(&text).unwrap(), ways(), None, &keep).unwrap();
-    let layers = &dry.guests[0].layers;
+    let layers = &dry.guests[0].layers();
     let news = layers.opens().unwrap().news(layers);
     assert_eq!(news.len(), 66, "{news:#?}");
     assert_eq!(news[64], "200 more lines of this change: see --status");
