@@ -1,9 +1,12 @@
 //! The pair file: `pair-NAME.json` of the store of `pod-relay` in the
-//! `relay` directory of the state directory. It holds the three tokens of a
+//! `relay` directory of the state directory, or `NAME.json`, which a user
+//! wrote ([`file_in`]). It holds the three tokens of a
 //! pair, so it is a private file: mode 0600, a regular file of this user,
 //! no symlink, in a directory that other users cannot write.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use anyhow::{Context as _, Result};
 use pod_relay::cache::Cache;
@@ -39,6 +42,57 @@ pub fn file_of(dir: &Path, name: &str) -> Result<PathBuf> {
     Ok(dir.join(file))
 }
 
+/// The file `NAME.json` of `dir`, when there is one: a user can write a pair with no
+/// prefix. `pair-X.json` is always the pair X, and `X.ways.json` the ways of X.
+fn plain_of(dir: &Path, name: &str) -> Option<PathBuf> {
+    let file = dir.join(format!("{name}.json"));
+    let own = !name.starts_with("pair-") && !name.ends_with(".ways");
+    (own && file.symlink_metadata().is_ok()).then_some(file)
+}
+
+/// The file of the pair `name` in `dir` that podnet reads: `pair-NAME.json`, then
+/// `NAME.json`. A renewal and a stop use the same file. The first one also counts
+/// when only its ways are there: a host with DERP alone, or the mark of a stop. Two
+/// files give one line that names both. With no file, the first name.
+pub fn file_in(dir: &Path, name: &str) -> Result<PathBuf> {
+    static SAID: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    let first = file_of(dir, name)?;
+    let Some(plain) = plain_of(dir, name) else {
+        return Ok(first);
+    };
+    let is = |path: &Path| path.symlink_metadata().is_ok();
+    if !is(&first) && !is(&super::ways_file::beside(&first)) {
+        return Ok(plain);
+    }
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if said.insert(first.clone()) {
+        tracing::warn!(
+            "two files for the pair {name}: podnet uses {} and not {}; remove the one that you do not need",
+            first.display(),
+            plain.display()
+        );
+    }
+    Ok(first)
+}
+
+/// The names of the pairs of `dir` that are in a file `NAME.json` only. The file must
+/// read as the pair of its name: another file of the user is no pair.
+pub(crate) fn plain_names(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| {
+            let file = entry.file_name().into_string().ok()?;
+            let name = file.strip_suffix(".json")?;
+            let path = plain_of(dir, name)?;
+            let pair = pod_relay::pair::read_file(&path).ok()?;
+            let used = pair.name == name && file_in(dir, name).is_ok_and(|file| file == path);
+            used.then(|| name.to_string())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
 /// Write `pair` to `dir/pair-NAME.json` with mode 0600 (the directory
 /// 0700). The data goes to a new file and a rename puts it in place. A
 /// directory that other users can write is refused.
@@ -48,16 +102,36 @@ pub fn save(pair: &Pair, dir: &Path) -> Result<PathBuf> {
         .map_err(|e| fault(Fault::Config, anyhow::anyhow!("{e}")))
 }
 
-/// Remove the pair file of `name` from `dir`, then its ways and its lock file. A
-/// pair file with no ways would be a pair with one way.
+/// Remove the pair file of `name` from `dir` ([`file_in`]), then its ways and its lock
+/// file. A pair file with no ways would be a pair with one way. A second file with the
+/// same pair goes too.
 pub fn remove(dir: &Path, name: &str) -> Result<()> {
-    pod_relay::pair::remove(&store(dir), name).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let file = file_of(dir, name)?;
-    if file.exists() {
-        anyhow::bail!("{} is still there", file.display());
+    let file = file_in(dir, name)?;
+    let tokens = |path: &Path| {
+        let pair = pod_relay::pair::read_file(path).ok()?;
+        Some((pair.node_token().to_string(), pair.stop_token().to_string()))
+    };
+    let second = plain_of(dir, name).filter(|plain| *plain != file);
+    let (same, other): (Vec<_>, Vec<_>) = second
+        .into_iter()
+        .partition(|plain| tokens(plain).is_some_and(|has| Some(has) == tokens(&file)));
+    if file == file_of(dir, name)? {
+        pod_relay::pair::remove(&store(dir), name).map_err(|e| anyhow::anyhow!("{e}"))?;
     }
-    let _ = std::fs::remove_file(super::ways_file::beside(&file));
-    let _ = std::fs::remove_file(file.with_extension("lock"));
+    for file in std::iter::once(&file).chain(&same) {
+        let _ = std::fs::remove_file(file);
+        if file.exists() {
+            anyhow::bail!("{} is still there", file.display());
+        }
+        let _ = std::fs::remove_file(super::ways_file::beside(file));
+        let _ = std::fs::remove_file(file.with_extension("lock"));
+    }
+    for other in other {
+        tracing::warn!(
+            "{} stays: it is not the pair that is removed; podnet relay stop {name} stops it",
+            other.display()
+        );
+    }
     Ok(())
 }
 
@@ -157,6 +231,52 @@ fn read(path: &Path) -> Result<Pair> {
     Ok(Pair::of(inner, url, Some(path.to_path_buf())))
 }
 
+/// Read the file of the pair `name` in `dir`.
+fn read_in(dir: &Path, name: &str) -> Result<Pair> {
+    let file = file_in(dir, name)?;
+    match file.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(missing(dir, &format!("at {}", file.display()), Some(name)))
+        }
+        _ => read(&file),
+    }
+}
+
+/// The error of a pair that is not `place`. It names each file of `dir` that a user can
+/// take for the pair, with why podnet does not read it: for the pair `name`, a file
+/// that holds it under another file name; with no name, each file.
+fn missing(dir: &Path, place: &str, name: Option<&str>) -> anyhow::Error {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let file = path.file_name().and_then(|file| file.to_str());
+            file.is_some_and(|file| file.ends_with(".json") && !file.ends_with(".ways.json"))
+        })
+        .collect();
+    files.sort();
+    let mut line = format!("no pair {place} (podnet relay pair)");
+    for file in files {
+        let why = match (pod_relay::pair::read_file(&file), name) {
+            (Ok(pair), name) if name.is_none_or(|name| name == pair.name) => {
+                format!(
+                    "it holds the pair {0}: rename it to pair-{0}.json",
+                    pair.name
+                )
+            }
+            (Err(e), None) => why_of(e),
+            _ => continue,
+        };
+        line.push_str(&format!(
+            "; {} is there and is not read: {why}",
+            file.display()
+        ));
+    }
+    fault(Fault::Unavailable, anyhow::anyhow!("{line}"))
+}
+
 /// Read the pair `name` from `dir`; with no name, the pair that has the
 /// most time left. A pair that the owner stopped is 78, and it is passed over with
 /// no name while there is another one.
@@ -168,15 +288,10 @@ pub fn load(dir: &Path, name: Option<&str>) -> Result<Pair> {
         Some(name) => name.to_string(),
         None => match newest(dir, None) {
             Some(label) => label,
-            None => {
-                return Err(fault(
-                    Fault::Unavailable,
-                    anyhow::anyhow!("no pair in {} (podnet relay pair)", dir.display()),
-                ))
-            }
+            None => return Err(missing(dir, &format!("in {}", dir.display()), None)),
         },
     };
-    let pair = read(&file_of(dir, &label)?)?;
+    let pair = read_in(dir, &label)?;
     match pair.ways() {
         Ok(Some(ways)) if ways.is_stopped() => Err(super::ways_file::stopped_error(&label)),
         _ => Ok(pair),
@@ -186,34 +301,30 @@ pub fn load(dir: &Path, name: Option<&str>) -> Result<Pair> {
 /// [`load`] of the pair `name` for its stop: also one that is marked as stopped.
 pub fn load_to_stop(dir: &Path, name: &str) -> Result<Pair> {
     check_dir(dir)?;
-    read(&file_of(dir, name)?)
+    read_in(dir, name)
 }
 
 /// The label of the pair of `dir` with the most time left; with `after`, one that
 /// ends later and has time left. A pair that the owner stopped comes only when
 /// there is no other one, and never after another pair.
 fn newest(dir: &Path, after: Option<&pod_relay::pair::Pair>) -> Option<String> {
-    let store = store(dir);
-    let (last, _) = pod_relay::pair::newest(&store, after)?;
-    let stopped = |label: &str| {
-        let ways = file_of(dir, label).and_then(|file| super::ways_file::NodeWays::of(&file));
-        ways.is_ok_and(|ways| ways.is_some_and(|ways| ways.is_stopped()))
-    };
-    if !stopped(&last) {
-        return Some(last);
-    }
     let floor = after.map_or(i64::MIN, |ending| {
         let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
         ending.expires_ms.max(now.as_millis() as i64)
     });
-    let others = pod_relay::pair::labels(&store)
+    let labels = pod_relay::pair::labels(&store(dir));
+    let pairs = labels
         .into_iter()
+        .chain(plain_names(dir))
         .filter_map(|label| {
-            let pair = pod_relay::pair::load(&store, &label).ok().flatten()?;
-            (pair.expires_ms > floor && !stopped(&label)).then_some((pair.expires_ms, label))
+            let file = file_in(dir, &label).ok()?;
+            let pair = pod_relay::pair::read_file(&file).ok()?;
+            let ways = super::ways_file::NodeWays::of(&file);
+            let stopped = ways.is_ok_and(|ways| ways.is_some_and(|ways| ways.is_stopped()));
+            Some((!stopped, pair.expires_ms, label))
         });
-    let other = others.max().map(|(_, label)| label);
-    other.or_else(|| after.is_none().then_some(last))
+    let (runs, _, label) = pairs.filter(|(_, ends, _)| *ends > floor).max()?;
+    (runs || after.is_none()).then_some(label)
 }
 
 /// The stored pair that a node takes at the expiry of `ending`: one that
@@ -339,6 +450,94 @@ pub(super) mod tests {
         );
         assert_eq!(load(dir.path(), None).unwrap().name, "new");
         assert!(!format!("{new:?}").contains("testonly"));
+    }
+
+    /// Each case: the files of the pair `box` with the end of each, the file that is
+    /// read, and the files that stay after its removal. The tokens differ by the end.
+    #[test]
+    fn a_pair_file_with_no_prefix_is_the_second_name() {
+        const FIRST: &str = "pair-box.json";
+        const PLAIN: &str = "box.json";
+        type Files = &'static [(&'static str, u64)];
+        let cases: [(Files, &str, &[&str]); 5] = [
+            (&[(FIRST, 7)], FIRST, &[]),
+            (&[(PLAIN, 7)], PLAIN, &[]),
+            // The same pair two times, and two pairs.
+            (&[(FIRST, 7), (PLAIN, 7)], FIRST, &[]),
+            (&[(FIRST, 7), (PLAIN, 9)], FIRST, &[PLAIN]),
+            (
+                &[(PLAIN, 9), ("box.lock", 0), ("box.ways.json", 0)],
+                PLAIN,
+                &[],
+            ),
+        ];
+        for (files, want, stay) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            for (file, ends) in files {
+                let path = dir.path().join(file);
+                let doc = serde_json::json!({
+                    "relay": "relay.example", "name": "box", "expires": ends,
+                    "node_token": format!("testonly-n{ends}"), "connect_token": "testonly-c",
+                    "stop_token": format!("testonly-s{ends}"),
+                });
+                std::fs::write(&path, doc.to_string()).unwrap();
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            let want = dir.path().join(want);
+            let ends = files
+                .iter()
+                .find(|(file, _)| want.ends_with(file))
+                .unwrap()
+                .1;
+            for name in [Some("box"), None] {
+                let pair = load(dir.path(), name).unwrap();
+                assert_eq!(
+                    (pair.file(), pair.expires),
+                    (Some(&*want), ends),
+                    "{files:?}"
+                );
+            }
+            remove(dir.path(), "box").unwrap();
+            let left = std::fs::read_dir(dir.path()).unwrap().flatten();
+            let left: Vec<_> = left.map(|e| e.file_name().into_string().unwrap()).collect();
+            assert_eq!(left, stay, "{files:?}");
+        }
+        // Files that are no pair of their name.
+        let dir = tempfile::tempdir().unwrap();
+        let first = write(dir.path(), "x", 5);
+        std::fs::copy(&first, dir.path().join("notes.json")).unwrap();
+        std::fs::write(dir.path().join("host.json"), "{}").unwrap();
+        assert!(plain_names(dir.path()).is_empty());
+        assert_eq!(load(dir.path(), None).unwrap().name, "x");
+        // The error of a pair that is not found names a file that is not read, and why.
+        let dir = tempfile::tempdir().unwrap();
+        let first = write(dir.path(), "y", 5);
+        std::fs::rename(&first, dir.path().join("mine.json")).unwrap();
+        for name in [Some("y"), None] {
+            let err = load(dir.path(), name).unwrap_err();
+            assert_eq!(crate::exit::code_of(&err), 69, "{err:#}");
+            let line = format!("{err:#}");
+            assert!(
+                line.contains("mine.json is there and is not read"),
+                "{line}"
+            );
+            assert!(line.contains("rename it to pair-y.json"), "{line}");
+        }
+        let line = format!("{:#}", load(dir.path(), Some("z")).unwrap_err());
+        assert!(!line.contains("mine.json"), "{line}");
+        let open = std::fs::Permissions::from_mode(0o644);
+        std::fs::rename(dir.path().join("mine.json"), dir.path().join("y.json")).unwrap();
+        std::fs::set_permissions(dir.path().join("y.json"), open).unwrap();
+        let line = format!("{:#}", load(dir.path(), None).unwrap_err());
+        assert!(line.contains("y.json is there and is not read"), "{line}");
+        assert!(line.contains("chmod 600"), "{line}");
+        // The mark of a stop holds: a copy with no prefix does not go round it.
+        let dir = tempfile::tempdir().unwrap();
+        let first = write(dir.path(), "x", 5);
+        std::fs::rename(&first, dir.path().join("x.json")).unwrap();
+        super::super::ways_file::mark_stopped(&dir.path().join("pair-x.ways.json")).unwrap();
+        assert!(load(dir.path(), Some("x")).is_err());
+        assert!(load(dir.path(), None).is_err());
     }
 
     #[test]

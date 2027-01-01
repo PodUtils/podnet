@@ -11,7 +11,7 @@ use podnet::relay_reverse::{self as reverse, ways_file};
 /// Stop the pair `name` of `dir`. For a pair with several ways, the nodes of this
 /// host end first, so that the stop needs no relay.
 pub(super) async fn stop(dir: &Path, name: &str) -> Result<()> {
-    let file = reverse::file_of(dir, name)?;
+    let file = reverse::file_in(dir, name)?;
     let pair = match reverse::load_to_stop(dir, name) {
         Ok(pair) => pair,
         Err(e) => {

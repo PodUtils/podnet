@@ -52,13 +52,18 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
         })
         .collect();
     // `podnet relay pair` keeps its pairs in `relay` of the state directory.
-    let store = Cache::in_dirs(
-        dirs.iter()
-            .map(|dir| dir.join("relay"))
-            .filter(|dir| dir.is_dir())
-            .collect(),
-    );
-    let labels = pod_relay::pair::labels(&store);
+    let dirs: Vec<PathBuf> = dirs
+        .iter()
+        .map(|dir| dir.join("relay"))
+        .filter(|dir| dir.is_dir())
+        .collect();
+    let store = Cache::in_dirs(dirs.clone());
+    let mut labels = pod_relay::pair::labels(&store);
+    for dir in &dirs {
+        labels.extend(crate::relay_reverse::plain_names(dir));
+    }
+    labels.sort();
+    labels.dedup();
     // The file of the ways beside a pair file is no pair of its own.
     let ways_of = |label: &str| {
         let pair = label.strip_suffix(".ways")?;
@@ -71,13 +76,16 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
             // A host with DERP alone has no pair, and no end.
             Some(name) => json!({ "name": name, "relay": null, "layered": true }),
             None => {
-                let mut doc = pair_of(&store, label, now_ms);
-                let stopped = |dir: &std::path::PathBuf| {
-                    let file = dir.join("relay").join(format!("pair-{label}.json"));
-                    let ways = crate::relay_reverse::ways_file::NodeWays::of(&file);
+                let files: Vec<PathBuf> = dirs
+                    .iter()
+                    .filter_map(|dir| crate::relay_reverse::file_in(dir, label).ok())
+                    .collect();
+                let mut doc = pair_of(&store, label, &files, now_ms);
+                let stopped = |file: &PathBuf| {
+                    let ways = crate::relay_reverse::ways_file::NodeWays::of(file);
                     ways.is_ok_and(|ways| ways.is_some_and(|ways| ways.is_stopped()))
                 };
-                if dirs.iter().any(stopped) {
+                if files.iter().any(stopped) {
                     doc["state"] = "stopped".into();
                 }
                 doc
@@ -87,9 +95,15 @@ fn part_in(dirs: &[PathBuf], now_ms: i64) -> Value {
     json!({ "tokens": tokens, "pairs": pairs })
 }
 
-/// The stored pair `label`.
-fn pair_of(store: &Cache, label: &str, now_ms: i64) -> Value {
-    match pod_relay::pair::load(store, label) {
+/// The stored pair `label`, else the one of the first of `files` that reads as a pair.
+fn pair_of(store: &Cache, label: &str, files: &[PathBuf], now_ms: i64) -> Value {
+    let plain = || {
+        let mut read = files
+            .iter()
+            .filter_map(|file| pod_relay::pair::read_file(file).ok());
+        read.next()
+    };
+    match pod_relay::pair::load(store, label).map(|pair| pair.or_else(plain)) {
         Ok(Some(pair)) => {
             let mut doc = json!({
                 "name": pair.name,
@@ -220,6 +234,14 @@ mod tests {
             .unwrap();
         store.store_file("pair-bad.json", b"not a pair").unwrap();
         store.store_file("pair-long.ways.json", b"{}").unwrap();
+        // A user wrote these: a pair, a second file of a pair, and no pair.
+        for (name, left) in [("plain", 3_600_000), ("long", 60_000), ("other", 9)] {
+            let named = if name == "other" { "plain" } else { name };
+            let text = pair(named, now + left, "");
+            store
+                .store_file(&format!("{name}.json"), text.as_bytes())
+                .unwrap();
+        }
         std::fs::write(pairs.join("pair-open.json"), pair("open", now, "")).unwrap();
         std::fs::set_permissions(
             pairs.join("pair-open.json"),
@@ -262,7 +284,7 @@ mod tests {
         let names: Vec<&str> = pairs.iter().map(|p| p["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
-            ["bad", "gone", "long"],
+            ["bad", "gone", "long", "plain"],
             "the file of mode 0644 is passed over: {text}"
         );
         assert!(
@@ -281,6 +303,10 @@ mod tests {
             (&json!("valid"), &json!("2 h"))
         );
         assert_eq!(pairs[2]["relay"], "relay.example");
+        assert_eq!(
+            (&pairs[3]["state"], &pairs[3]["left"]),
+            (&json!("valid"), &json!("1 h"))
+        );
         // What each pair states about the resumable layer; null: nothing.
         assert_eq!(pairs[2]["layered"], json!(true), "{text}");
         assert!(pairs[1]["layered"].is_null(), "{text}");

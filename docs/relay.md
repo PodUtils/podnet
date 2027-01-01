@@ -38,7 +38,10 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   [Several ways to one host](#several-ways-to-one-host).
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
   72 h, and a node that runs renews it. The file is `relay/pair-NAME.json` in the state directory,
-  with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
+  with mode 0600. podnet also reads a pair file that you wrote as `relay/NAME.json`. When both files
+  are there, podnet uses `pair-NAME.json` and writes one line that names both. A renewal writes to
+  the file that podnet read, and `podnet relay stop NAME` removes that file. When podnet
+  finds no pair, the error names a file that is there and is not read, and why.
 * A new pair states that its node runs the resumable layer (next section).
   `podnet relay pair --plain` makes a pair that states the plain mode.
 * `podnet relay pair` prints the connect token in the form to give away. It

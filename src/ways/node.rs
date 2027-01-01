@@ -183,7 +183,7 @@ pub async fn run_derp_node(
     let Some(ticket) = host.ticket.as_ref().filter(|_| !setup.off.derp) else {
         return Err(no_way("the host has DERP alone, and it is off"));
     };
-    let pair = reverse::file_of(dir, name)?;
+    let pair = reverse::file_in(dir, name)?;
     alone(name, Some(&pair)).await?;
     let _lock = reverse::lock_pair(&pair);
     let part = ways_file::beside(&pair);

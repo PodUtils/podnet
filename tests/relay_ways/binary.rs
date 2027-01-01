@@ -15,6 +15,9 @@ use tokio::time::{sleep, timeout, Instant};
 use crate::rig::{Mode, Rig, State, Way};
 use crate::{test_host, CONNECT_TOKEN, NAME, NODE_TOKEN};
 
+#[path = "plain_name.rs"]
+mod plain_name;
+
 const LIMIT: Duration = crate::rig::HANG;
 
 /// A CA of the test, and a TLS acceptor for 127.0.0.1.
@@ -74,13 +77,20 @@ impl Fronts {
         self.pairs.load(SeqCst)
     }
 
-    /// `podnet` with the state directory `home`.
+    /// `podnet relay` with the state directory `home`.
     fn podnet(&self, home: &str, args: &[&str]) -> Command {
+        self.program(
+            home,
+            &[&["relay", "--relay", &self.relay][..], args].concat(),
+        )
+    }
+
+    /// `podnet` with the state directory `home`.
+    fn program(&self, home: &str, args: &[&str]) -> Command {
         let home = self.dir.path().join(home);
         podnet::state::make_dirs(&home).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
         cmd.args(["--ca-file", self.ca.to_str().unwrap(), "--no-proxy"])
-            .args(["relay", "--relay", &self.relay])
             .args(args)
             .env("PODNET_STATE_DIR", &home)
             .env("PODNET_RUN_DIR", &home)

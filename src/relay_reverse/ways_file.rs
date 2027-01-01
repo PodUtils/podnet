@@ -440,7 +440,7 @@ pub fn alone(dir: &Path, name: Option<&str>) -> Result<Option<(String, NodeWays)
 /// The part of the node of the host `name` that has no pair at a relay, also when
 /// the owner stopped it.
 pub fn alone_named(dir: &Path, name: &str) -> Result<Option<NodeWays>> {
-    let pair = super::file_of(dir, name)?;
+    let pair = super::file_in(dir, name)?;
     match std::fs::symlink_metadata(&pair) {
         Ok(_) => Ok(None),
         Err(_) => NodeWays::of(&pair),
