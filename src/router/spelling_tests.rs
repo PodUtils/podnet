@@ -220,3 +220,29 @@ fn a_dry_run_has_the_refusal_of_an_inner_address() {
         assert_eq!(decision.way.as_deref(), way, "{to}");
     }
 }
+
+/// A rules file that changes to a rule with another spelling of an address keeps its
+/// rules, and the status has the line and the right spelling. Rules of a user do the
+/// same.
+#[tokio::test]
+async fn a_rule_with_another_spelling_is_not_in_force() {
+    for key in ["rules", "user_rules"] {
+        let bed = bed(key);
+        let path = bed._dir.path().join("rules");
+        let text = "# a comment\ncidr:10.0.0.0/8=a\ndomain:127.1=reject\n";
+        std::fs::write(&path, text).unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        let error = loop {
+            let status = bed.router.status();
+            if let Some(error) = status["doors"][0]["layers"][0]["error"].as_str() {
+                break error.to_string();
+            }
+            assert!(Instant::now() < end, "{key}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert!(error.contains("line 3: domain:127.1: 127.1 is"), "{error}");
+        assert!(error.contains("write cidr:127.0.0.1/32"), "{error}");
+        let decision = bed.router.decide(0, &"10.1.2.3:80".parse().unwrap());
+        assert_eq!(decision.way, None, "{key}");
+    }
+}

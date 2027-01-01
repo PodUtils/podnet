@@ -4,6 +4,8 @@
 //! sees only the spelling that it knows. So an address goes on as an address, and
 //! a host that two readers can read in two ways is refused.
 
+use std::net::{IpAddr, Ipv4Addr};
+
 use pod_core::deny::parse_host;
 pub use pod_core::deny::Host;
 use pod_core::{Class, Failure, Stage, Target};
@@ -34,9 +36,158 @@ pub fn target(text: &str, port: u16) -> Result<Target, Failure> {
     })
 }
 
+/// The address that another reader takes `text` for, when [`read`] refuses it: the
+/// forms of `inet_aton` (`10.1`, `0x7f.1`, `0177.0.0.1`), brackets, percent-encoding,
+/// and full-width digits and dots. Only for the words of an error.
+pub fn other_spelling(text: &str) -> Option<IpAddr> {
+    if read(text).is_ok() {
+        return None;
+    }
+    let mut plain = String::new();
+    let mut rest = text.chars();
+    while let Some(c) = rest.next() {
+        plain.push(match c {
+            '%' => {
+                let code: String = rest.by_ref().take(2).collect();
+                char::from(u8::from_str_radix(&code, 16).ok()?)
+            }
+            '\u{ff10}'..='\u{ff19}' => char::from(b'0' + (c as u32 - 0xff10) as u8),
+            '\u{3002}' | '\u{ff0e}' | '\u{ff61}' => '.',
+            c => c,
+        });
+    }
+    let plain = plain.trim_start_matches('[').trim_end_matches([']', '.']);
+    plain.parse().ok().or_else(|| aton(plain).map(IpAddr::V4))
+}
+
+/// The address of `text` as `inet_aton` reads it: one to four numbers, decimal,
+/// octal (`0`) or hex (`0x`), and the last one has the bits that are left.
+fn aton(text: &str) -> Option<Ipv4Addr> {
+    let number = |part: &str| {
+        let lower = part.to_ascii_lowercase();
+        let (digits, radix) = match (lower.strip_prefix("0x"), lower.strip_prefix('0')) {
+            (Some(hex), _) => (hex, 16),
+            (None, Some(octal)) if !octal.is_empty() => (octal, 8),
+            _ => (&*lower, 10),
+        };
+        let plain = digits.chars().all(|c| c.is_digit(radix));
+        plain.then(|| u32::from_str_radix(digits, radix).ok())?
+    };
+    let parts: Vec<u32> = text.split('.').map(number).collect::<Option<_>>()?;
+    let (last, first) = parts.split_last()?;
+    if first.len() > 3 || first.iter().any(|part| *part > 255) {
+        return None;
+    }
+    let left = 32 - 8 * first.len() as u32;
+    if u64::from(*last) >> left != 0 {
+        return None;
+    }
+    let high = first
+        .iter()
+        .fold(0u64, |all, part| all << 8 | u64::from(*part));
+    Some(Ipv4Addr::from((high << left) as u32 | last))
+}
+
+/// Refuse a rule `KIND:VALUE` that names an address in a spelling that no flow has
+/// ([`other_spelling`]): it would never match. The error has the right rule.
+pub fn check_rule(spec: &str) -> Result<(), String> {
+    let (host, right): (&str, Box<dyn Fn(IpAddr) -> String>) = match spec.split_once(':') {
+        Some(("domain", name)) => (
+            name.strip_prefix('.').unwrap_or(name),
+            Box::new(|ip| format!("cidr:{ip}/{}", if ip.is_ipv4() { 32 } else { 128 })),
+        ),
+        Some(("tcp", at)) => {
+            let Some((host, port)) = at.rsplit_once(':') else {
+                return Ok(());
+            };
+            let right = move |ip: IpAddr| match ip {
+                IpAddr::V4(ip) => format!("tcp:{ip}:{port}"),
+                IpAddr::V6(ip) => format!("tcp:[{ip}]:{port}"),
+            };
+            (host, Box::new(right))
+        }
+        Some(("cidr", net)) if !net.starts_with('@') => {
+            let (host, prefix) = net.split_once('/').unwrap_or((net, "32"));
+            // The reader of a net takes an address in brackets.
+            let bare = host.trim_start_matches('[').trim_end_matches(']');
+            (bare, Box::new(move |ip| format!("cidr:{ip}/{prefix}")))
+        }
+        _ => return Ok(()),
+    };
+    match other_spelling(host) {
+        None => Ok(()),
+        Some(ip) => Err(format!(
+            "{spec}: {host} is another spelling of the address {ip}, and the rule would never match; write {}",
+            right(ip)
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rule, and the address and the right rule of the error. `None`: it loads.
+    #[test]
+    fn a_rule_with_another_spelling_is_refused_with_the_right_one() {
+        let rows = [
+            (
+                "tcp:10.1:443",
+                Some("10.0.0.1, and the rule would never match; write tcp:10.0.0.1:443"),
+            ),
+            (
+                "tcp:010.1.2.3:22",
+                Some("8.1.2.3, and the rule would never match; write tcp:8.1.2.3:22"),
+            ),
+            (
+                "domain:127.1",
+                Some("127.0.0.1, and the rule would never match; write cidr:127.0.0.1/32"),
+            ),
+            ("domain:.127.1", Some("write cidr:127.0.0.1/32")),
+            ("domain:0x0A010203", Some("write cidr:10.1.2.3/32")),
+            ("domain:167838211", Some("write cidr:10.1.2.3/32")),
+            ("domain:10.1.515", Some("write cidr:10.1.2.3/32")),
+            ("domain:[10.1.2.3]", Some("write cidr:10.1.2.3/32")),
+            ("domain:10%2e1.2.3", Some("write cidr:10.1.2.3/32")),
+            ("domain:10.1.2.3..", Some("write cidr:10.1.2.3/32")),
+            (
+                "domain:\u{ff11}\u{ff10}\u{3002}1.2.3",
+                Some("write cidr:10.1.2.3/32"),
+            ),
+            ("cidr:0177.0.0.1/8", Some("write cidr:127.0.0.1/8")),
+            ("cidr:0x7f000001", Some("write cidr:127.0.0.1/32")),
+            ("domain:10.1.2.3", None),
+            ("domain:.10.1.2.3", None),
+            ("domain:10.1.2.3.", None),
+            ("tcp:10.1.2.3:443", None),
+            ("tcp:10.1.2.3.:443", None),
+            ("tcp:[::1]:443", None),
+            ("tcp:[::ffff:10.1.2.3]:443", None),
+            ("cidr:10.0.0.0/8", None),
+            ("cidr:10.1.2.3", None),
+            ("cidr:[10.1.2.3]/8", None),
+            ("cidr:fc00::/7", None),
+            ("cidr:@/etc/10.1", None),
+            ("port:443", None),
+            ("port:1-1023", None),
+            ("domain:.example.com", None),
+            ("domain:my_db", None),
+            ("domain:*.example", None),
+            ("domain:b\u{fc}cher.example", None),
+            ("domain:host.123", None),
+            ("domain:1.2.3.4.5", None),
+            ("domain:256.1.1.1", None),
+            ("domain:0xg", None),
+            ("tcp:db.example:5432", None),
+        ];
+        for (spec, want) in rows {
+            match (check_rule(spec), want) {
+                (Ok(()), None) => {}
+                (Err(e), Some(want)) => assert!(e.ends_with(want), "{e}"),
+                (got, _) => panic!("{spec}: {got:?}"),
+            }
+        }
+    }
 
     /// Each spelling of an address that `inet_aton`, `inet_pton` or a URL reader
     /// takes is the address or a refusal, never a name.

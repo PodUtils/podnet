@@ -716,3 +716,31 @@ fn a_json_syntax_error_uses_the_line_in_the_file() {
         "{out:?}"
     );
 }
+
+/// T-1022: a start and `--check` refuse a rule with another spelling of an address, with
+/// its line and the right rule. Rules of a user give a line, and the router starts.
+#[test]
+fn route_check_refuses_another_spelling_of_an_address_in_a_rule() {
+    let dir = test_host::private_dir().unwrap();
+    let rules = dir.path().join("rules");
+    let config = dir.path().join("r.yml");
+    std::fs::write(&rules, "domain:a.test=a\ntcp:10.1:443=reject\n").unwrap();
+    let want = "line 2: tcp:10.1:443: 10.1 is another spelling of the address 10.0.0.1, and the rule would never match; write tcp:10.0.0.1:443";
+    for (key, code) in [("rules", 78), ("user_rules", 0)] {
+        let text = format!(
+            "networks:\n  a: direct\ndoors:\n  - listen: unix:{}\n    via: a\n    {key}: {}\n",
+            dir.path().join("d.sock").display(),
+            rules.display()
+        );
+        std::fs::write(&config, text).unwrap();
+        for more in [&["--check"][..], &["--run-for", "1"]] {
+            let mut args = vec!["route", "--config", config.to_str().unwrap()];
+            args.extend(more);
+            let out = podnet(&args, dir.path());
+            let said = [out.stdout, out.stderr].concat();
+            let said = String::from_utf8(said).unwrap();
+            assert_eq!(out.status.code(), Some(code), "{key} {more:?}: {said}");
+            assert!(said.contains(want), "{key} {more:?}: {said}");
+        }
+    }
+}

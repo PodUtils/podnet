@@ -636,11 +636,12 @@ fn matcher(spec: &str, left: &Cell<u64>) -> Result<PodRule> {
             }
         });
     }
-    PodRule::parse(spec)
+    PodRule::read(spec)
 }
 
 /// The matcher of a line of the copy: `nets:NET,NET cidr:@FILE` holds the
-/// prefixes that FILE had.
+/// prefixes that FILE had. A copy of an older version can have a rule that
+/// [`PodRule::read`] refuses: the other rules of it stay in force.
 fn copy_matcher(spec: &str) -> Result<PodRule> {
     let Some((nets, spec)) = spec
         .strip_prefix("nets:")

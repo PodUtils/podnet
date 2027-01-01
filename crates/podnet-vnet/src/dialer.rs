@@ -285,7 +285,7 @@ pub struct PodRule {
 
 fn address_of(rule: &RuleMatch) -> Option<IpAddr> {
     match rule {
-        RuleMatch::Domain(name) => match podnet_netns::host::read(name) {
+        RuleMatch::Domain(name) => match podnet_netns::host::read(name.trim_start_matches('.')) {
             Ok(podnet_netns::host::Host::Ip(ip)) => Some(ip.to_canonical()),
             _ => None,
         },
@@ -294,6 +294,13 @@ fn address_of(rule: &RuleMatch) -> Option<IpAddr> {
 }
 
 impl PodRule {
+    /// [`PodRule::parse`] for a rule that a user wrote: an address in a spelling that
+    /// no flow has is an error ([`podnet_netns::host::check_rule`]).
+    pub fn read(spec: &str) -> anyhow::Result<PodRule> {
+        podnet_netns::host::check_rule(spec).map_err(anyhow::Error::msg)?;
+        PodRule::parse(spec)
+    }
+
     /// Parse `spec` as `podnet pod -r` does.
     pub fn parse(spec: &str) -> anyhow::Result<PodRule> {
         Ok(PodRule::of(spec, RuleMatch::parse(spec)?))

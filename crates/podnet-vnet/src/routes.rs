@@ -36,7 +36,7 @@ pub fn parse_with(
     allow_shadowed: bool,
 ) -> Result<Rules> {
     rules_of(
-        read_lines(text, ways, allow_shadowed, &PodRule::parse)?,
+        read_lines(text, ways, allow_shadowed, &PodRule::read)?,
         default,
     )
 }

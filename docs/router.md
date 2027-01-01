@@ -136,6 +136,10 @@ doors:
   0x02, HTTP 403): `10.1`, `0x0a010203`, `167838211` and `0177.0.0.1` (the last label is a number), a name that is not
   ASCII (give its `xn--` form), a zone (`fe80::1%eth0`), `%2e`, a space or a control character. `--check --to` reads a
   target in the same way.
+* A rule that names an address in another spelling (`tcp:10.1:443=reject`, `domain:127.1=reject`, `domain:[10.1.2.3]=a`)
+  would never match, so podnet refuses it: a start and `--check` exit 78 with the line and the right rule (`write
+  tcp:10.0.0.1:443`), and a file that changes to it keeps the rules before it. A bad `user_rules` file is not used. A
+  `domain:` rule with a plain address (`domain:10.1.2.3`) is a rule of this address.
 * The rules choose the way of a name by the name: a `cidr:` rule that names a way does not match a name. A `reject` of
   addresses (`cidr:NET=reject`, `tcp:IP:PORT=reject`) holds for a name too, at a door and for a guest, when podnet sees the
   address: podnet resolves the name, leaves each refused address out, and dials the other ones only. So
