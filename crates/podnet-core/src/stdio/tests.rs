@@ -171,3 +171,75 @@ async fn an_input_that_waits_is_read_after_the_word_of_the_node() {
     layer.write_all(b"yes").await.unwrap();
     assert_eq!(read(&mut input, 5).await, b"first");
 }
+
+/// The caller sent bytes and closed its end before the far side answered. The session
+/// has the bytes and the end at once. The bytes go out of the input when the far side
+/// answers, and at the good end of a session with no answer. After a failure, the next
+/// reader of the input gets each one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_bytes_of_an_ended_input_go_with_their_session() {
+    // A few bytes, more of them after the first look, and more than a look holds.
+    for (socket, parts) in [
+        (false, &[5][..]),
+        (false, &[5, 7]),
+        (false, &[60_000]),
+        (true, &[5]),
+        (true, &[5, 7]),
+        (true, &[60_000]),
+    ] {
+        for how in ["answer", "good end", "failure"] {
+            let row = format!("socket {socket}, {parts:?}, {how}");
+            let moved: &'static Moved = Box::leak(Box::default());
+            let (mut caller, mut own) = ends(socket);
+            let (mut input, mut output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
+            let gate = output.gate.clone().unwrap();
+            let mut got = Vec::new();
+            for part in parts {
+                caller.write_all(&vec![7; *part]).unwrap();
+                let mut more = vec![0; *part];
+                let read = timeout(LIMIT, input.read_exact(&mut more)).await;
+                read.unwrap_or_else(|_| panic!("{row}: no bytes")).unwrap();
+                got.extend(more);
+            }
+            drop(caller);
+            let end = timeout(LIMIT, input.read_to_end(&mut got)).await;
+            end.unwrap_or_else(|_| panic!("{row}: no end")).unwrap();
+            let sent: usize = parts.iter().sum();
+            assert_eq!(got.len(), sent, "{row}");
+            match how {
+                "answer" => {
+                    output.write_all(b"y").await.unwrap();
+                    gate.finish();
+                }
+                "good end" => gate.finish(),
+                _ => drop(input),
+            }
+            let mut left = Vec::new();
+            own.read_to_end(&mut left).unwrap();
+            // More than a look holds is taken before the answer.
+            let stays = how == "failure" && sent <= HOLD;
+            assert_eq!(left.len(), if stays { sent } else { 0 }, "{row}");
+            assert_eq!(moved.taken.load(SeqCst), !stays, "{row}");
+        }
+    }
+}
+
+/// The session ended well with no answer, and the caller holds its end open. The bytes
+/// that the session had are taken, and the ones of the next reader are not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_good_end_takes_no_byte_of_the_next_reader() {
+    for socket in [false, true] {
+        let moved: &'static Moved = Box::leak(Box::default());
+        let (mut caller, mut own) = ends(socket);
+        let (mut input, output) = held_on(own.as_raw_fd(), tokio::io::sink(), moved);
+        caller.write_all(b"first").unwrap();
+        assert_eq!(read(&mut input, 5).await, b"first");
+        output.gate.as_ref().unwrap().finish();
+        caller.write_all(b"next").unwrap();
+        drop(caller);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut left = Vec::new();
+        own.read_to_end(&mut left).unwrap();
+        assert_eq!(left, b"next", "socket {socket}");
+    }
+}

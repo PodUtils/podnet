@@ -18,7 +18,7 @@ use crate::{test_host, NAME};
 const FIRST: &[u8] = b"SSH-2.0-first\r\n";
 
 /// A pair with both ways or with the relay alone, and its operator file.
-async fn pair(fronts: &Fronts, several: bool) -> String {
+pub async fn pair(fronts: &Fronts, several: bool) -> String {
     let file = fronts.dir.path().join("host.json").display().to_string();
     let derp: &[&str] = match several {
         true => &["--derp-server", &fronts.derp],

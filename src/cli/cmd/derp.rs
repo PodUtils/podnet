@@ -209,6 +209,7 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
             let result = derp::connect(&ticket, &road, app, me.key()).await;
             hangup.ended(live).await;
             result?;
+            podnet::stdio::finish();
             // A read of stdin can wait for ever.
             std::process::exit(0);
         }

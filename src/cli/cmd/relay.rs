@@ -229,11 +229,12 @@ pub(crate) enum RelayCommand {
         /// ready document comes as one JSON line on stdout.
         #[arg(long)]
         json: bool,
-        /// Write one JSON line for each change of a session (the way that it
-        /// took, its loss, its return, a move and its end) to this open
-        /// descriptor, or add it to this file
-        /// (docs/schema/relay-event.schema.json).
-        #[arg(long, value_name = "FD|PATH", conflicts_with = "detach")]
+        /// Write one JSON line for each change of a session: the way that it
+        /// took, its loss, its return, a move and its end
+        /// (docs/schema/relay-event.schema.json). PLACE is the number of an
+        /// open descriptor, or a file, to which the lines are added. Without
+        /// --listen, the session has the descriptors 0 and 1.
+        #[arg(long, value_name = "PLACE", conflicts_with = "detach")]
         events: Option<String>,
         /// --ready-file, --exit-with-parent and --exit-on-eof need --listen.
         #[command(flatten)]
@@ -399,6 +400,9 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 .fault(Fault::Usage);
             }
             if let Some(place) = &place {
+                if listen.is_none() {
+                    events::refuse_own(place, json)?;
+                }
                 events::open(place)?;
             }
             let owner = owner.start()?;
@@ -505,6 +509,7 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     if let Err(err) = result {
                         return Err(to.explain(err, reach).await);
                     }
+                    podnet::stdio::finish();
                     events::ended(None);
                     // A read of stdin can wait for ever.
                     std::process::exit(0);

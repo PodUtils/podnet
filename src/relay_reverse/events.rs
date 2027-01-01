@@ -2,7 +2,7 @@
 //!
 //! * why the command failed, on stderr (`--json`);
 //! * each change of a session: the way that it took, its loss, its return, a move to
-//!   another way and its end (`--events FD|PATH`).
+//!   another way and its end (`--events PLACE`).
 //!
 //! The schemas are `docs/schema/relay-failure.schema.json` and
 //! `docs/schema/relay-event.schema.json`.
@@ -72,6 +72,29 @@ enum Line {
 }
 
 static SINK: OnceLock<Sink> = OnceLock::new();
+
+/// Refuse the `place` of the events that a session on stdin and stdout has itself: its
+/// descriptors 0 and 1, and 2 when the JSON of a failure goes there.
+pub fn refuse_own(place: &str, json: bool) -> Result<()> {
+    let fd = match place {
+        "/dev/stdin" => "0",
+        "/dev/stdout" => "1",
+        "/dev/stderr" => "2",
+        _ => ["/dev/fd/", "/proc/self/fd/"]
+            .iter()
+            .find_map(|dir| place.strip_prefix(dir))
+            .unwrap_or(place),
+    };
+    let has = match fd.parse::<i32>() {
+        Ok(0) => "stdin of the session",
+        Ok(1) => "stdout of the session",
+        Ok(2) if json => "the JSON line of --json",
+        _ => return Ok(()),
+    };
+    let step = "give another descriptor (--events 3 3>FILE) or a file";
+    let err = anyhow!("--events {place}: this descriptor has {has}");
+    Err(fault(Fault::Usage, crate::hop::with_step(step, err)))
+}
 
 /// Write each change of a session to `place`: the number of an open descriptor, or
 /// the path of a file, to which the lines are added.

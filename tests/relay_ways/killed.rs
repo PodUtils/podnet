@@ -309,3 +309,41 @@ async fn an_outage_of_the_relay_costs_no_live_session_its_place() {
         assert_eq!(fronts.rig.connections(), 3, "{row}");
     }
 }
+
+/// The same full node after an outage that is longer than the time after which a session
+/// gives its place. The old operators are late: a new one asks when the node is back
+/// and they are not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_time_of_an_outage_does_not_count_for_a_late_operator() {
+    test_host::need_loopback!();
+    let _alone = crate::rig::alone().await;
+    let fronts = Fronts::new().await;
+    let file = pair(&fronts, false).await;
+    let to = fronts.rig.target.to_string();
+    let args = ["node", NAME, "--to", &to, "--json", "--sessions", "1"];
+    let mut cmd = fronts.podnet("node", &args);
+    let mut node = cmd.stderr(Stdio::inherit()).spawn().unwrap();
+    crate::failures::ready(&mut node).await;
+    let connect = ["connect", "--pair-file", &file, "--json"];
+    let mut old = fronts.session(fronts.podnet("operator", &connect)).await;
+    fronts.rig.cut(Way::First).set(State::Refused);
+    let pid = old.id().unwrap() as i32;
+    // SAFETY: signals to the child of this test.
+    unsafe { libc::kill(pid, libc::SIGSTOP) };
+    sleep(Duration::from_secs(18)).await;
+    fronts.rig.cut(Way::First).set(State::Up);
+    // It waits for the node, and then it is refused at once.
+    let new = [&connect[..], &["--wait", "15"]].concat();
+    let out = timeout(HANG, fronts.podnet("operator", &new).output()).await;
+    let out = out.expect("no end").unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    // SAFETY: as above.
+    unsafe { libc::kill(pid, libc::SIGCONT) };
+    assert!(
+        echo(&mut old, b"again").await,
+        "the old session is lost: {said}"
+    );
+    let doc = last_line(&said, out.status.code().unwrap_or(-1), "the new one");
+    assert_eq!(doc["reason"], "node_full", "{doc}");
+    assert_eq!(fronts.rig.connections(), 1);
+}

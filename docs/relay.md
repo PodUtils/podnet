@@ -236,6 +236,9 @@ this does to the rule depends on the input:
 * `--hold-stdin` costs one round trip more. Give it when the caller has another way and its input is no pipe and no socket.
 * The bytes of a pipe or a socket are read when the far side answers with its first byte, when more than 16 KiB came (less for a
   small pipe), or 30 s after the first one.
+* When the input ends before the far side answers, the session gets the bytes and the end at once. The bytes leave the pipe with
+  the answer. A command that exits 0 took each byte that its session had, also when the far side sent nothing, and no byte after
+  them. After a refusal, they stay in the pipe.
 * Bytes that podnet only looked at count as read when the session had started and was then lost: the far side can have them.
 * The node of a pair with the relay alone says yes before it reaches its target. With `--hold-stdin`, a terminal or a file there
   is read after the first byte of the target, or after 5 s.
@@ -296,9 +299,10 @@ in `fields`.
 
 ### The events of a session
 
-`relay connect --events FD|PATH` writes one JSON line for each change of a session to an open descriptor, or adds it to a file
+`relay connect --events PLACE` writes one JSON line for each change of a session to an open descriptor, or adds it to a file
 ([`docs/schema/relay-event.schema.json`](schema/relay-event.schema.json)). Each line has `session`, the number of the session in
-this command (1 with no `--listen`).
+this command (1 with no `--listen`). `PLACE` is the number of an open descriptor or a path. With no `--listen`, the
+session has the descriptors 0 and 1, and the line of `--json` has 2: `--events` refuses them (64).
 
 | Event | When | Keys |
 | --- | --- | --- |

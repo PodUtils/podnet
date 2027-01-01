@@ -17,6 +17,8 @@ mod killed;
 mod owner;
 #[path = "relay_ways/quiet.rs"]
 mod quiet;
+#[path = "relay_ways/reading.rs"]
+mod reading;
 #[path = "relay_ways/rig.rs"]
 mod rig;
 #[path = "relay_ways/schema.rs"]

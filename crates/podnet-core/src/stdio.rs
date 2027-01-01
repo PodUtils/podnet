@@ -10,7 +10,8 @@
 //! them: `tee` for a pipe, and `MSG_PEEK` for a socket. The reader gets them, and can
 //! send them with the opening of its session, while they are still in the pipe of the
 //! caller. They are taken when the far side answers with its first byte, when more
-//! than [`HOLD`] bytes came, or some time after the first ones. A terminal, a file and
+//! than [`HOLD`] bytes came, some time after the first ones, or at the good end of the
+//! session ([`finish`]). A terminal, a file and
 //! a kernel with no `tee` have no such look: the first read there takes the bytes.
 //!
 //! A caller that wants the code of the cause with each kind of input says so
@@ -38,6 +39,8 @@ const HOLD_FOR: Duration = Duration::from_secs(30);
 /// How often the input is looked at while bytes wait there: a pipe does not say
 /// that it got more.
 const LOOK: (Duration, Duration) = (Duration::from_millis(5), Duration::from_millis(20));
+/// The most time in which [`finish`] waits for the bytes to be taken.
+const FINISH: Duration = Duration::from_secs(1);
 /// How long an input with no look waits for the answer of a target that can be refused.
 const UNSURE: Duration = Duration::from_secs(5);
 /// The bytes of one read, and the reads that wait for the session.
@@ -105,9 +108,25 @@ pub fn moved(err: anyhow::Error, sides: Vec<&'static str>) -> anyhow::Error {
     exit::tell(exit::fault(Fault::Cut, err), told)
 }
 
+/// The gate of the session of this process.
+static HELD: OnceLock<Arc<Gate>> = OnceLock::new();
+
+/// The session ended well: take the bytes that it had and that are still in the input,
+/// so that the next reader of the input does not get them again, and no byte after
+/// them. Call it before the process ends.
+pub fn finish() {
+    if let Some(gate) = HELD.get() {
+        gate.finish();
+    }
+}
+
 /// Opens when the bytes of the input are to be taken.
 struct Gate {
     open: AtomicBool,
+    /// Bytes that the session has are still in the input.
+    waits: AtomicBool,
+    /// The session ended: no byte is taken that it did not have.
+    over: AtomicBool,
     /// An eventfd that wakes the reader.
     wake: Option<OwnedFd>,
 }
@@ -120,6 +139,8 @@ impl Gate {
         let wake = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
         Arc::new(Gate {
             open: AtomicBool::new(false),
+            waits: AtomicBool::new(false),
+            over: AtomicBool::new(false),
             wake,
         })
     }
@@ -138,6 +159,35 @@ impl Gate {
     fn is_open(&self) -> bool {
         self.open.load(SeqCst)
     }
+
+    /// Open, and wait until the bytes are taken, [`FINISH`] at most.
+    fn finish(&self) {
+        self.over.store(true, SeqCst);
+        self.open();
+        let end = Instant::now() + FINISH;
+        while self.waits.load(SeqCst) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Wait until it opens, up to `end`.
+    fn wait(&self, end: Option<Instant>) {
+        let Some(wake) = &self.wake else { return };
+        while !self.is_open() {
+            let left = end.map(|end| end.saturating_duration_since(Instant::now()));
+            if left.is_some_and(|left| left.is_zero()) {
+                return;
+            }
+            let mut wake = libc::pollfd {
+                fd: wake.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let limit = left.map_or(-1, |left| left.as_millis() as i32 + 1);
+            // SAFETY: one valid entry.
+            unsafe { libc::poll(&mut wake, 1, limit) };
+        }
+    }
 }
 
 /// The standard input: each byte is taken when it is read.
@@ -150,6 +200,9 @@ pub fn stdin() -> Input {
 /// [`said_yes`].
 pub fn held<W>(output: W, hold: bool) -> (Input, Output<W>) {
     let (mut input, output) = held_on(libc::STDIN_FILENO, output, &MOVED);
+    if let Some(gate) = &output.gate {
+        let _ = HELD.set(gate.clone());
+    }
     input.waits = hold.then(|| YES.get_or_init(Arc::default).clone());
     (input, output)
 }
@@ -440,33 +493,46 @@ impl Look {
 enum Next {
     /// Take the `usize` bytes that the session has, and go on.
     Take(usize),
-    /// The input ended, or the session is gone.
-    End,
+    /// The input ended, or the session is gone. The session has the `usize` bytes: take
+    /// them when the gate opens, or at this time.
+    Ended(usize, Option<Instant>),
 }
 
 impl Reader {
     fn run(self) {
-        let seen = match &self.gate {
-            Some(gate) => match self.look(gate) {
-                Next::Take(seen) => seen,
-                Next::End => return,
-            },
-            None => 0,
-        };
-        self.take(seen);
+        if let Some(gate) = self.gate.clone() {
+            match self.look(&gate) {
+                Next::Take(seen) => self.drain(&gate, seen),
+                Next::Ended(seen, until) => {
+                    let Reader { fd, moved, to, .. } = self;
+                    // The session gets the end of its input now.
+                    drop(to);
+                    if seen > 0 {
+                        gate.wait(until);
+                        drain(fd, moved, seen);
+                        gate.waits.store(false, SeqCst);
+                    }
+                    return;
+                }
+            }
+            if gate.over.load(SeqCst) {
+                return;
+            }
+        }
+        self.take();
+    }
+
+    /// Take the first `seen` bytes, which the session has.
+    fn drain(&self, gate: &Gate, seen: usize) {
+        drain(self.fd, self.moved, seen);
+        gate.waits.store(false, SeqCst);
     }
 
     /// Wait until the far side answers, for [`UNSURE`] at most, when the node can still
     /// refuse the session.
     fn sure(&self, gate: &Gate) {
-        if let Some(wake) = gate.wake.as_ref().filter(|_| self.unsure) {
-            let mut wake = libc::pollfd {
-                fd: wake.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            // SAFETY: one valid entry.
-            unsafe { libc::poll(&mut wake, 1, UNSURE.as_millis() as i32) };
+        if self.unsure {
+            gate.wait(Some(Instant::now() + UNSURE));
         }
     }
 
@@ -515,32 +581,31 @@ impl Reader {
             if bytes.len() > seen {
                 self.moved.seen.store(true, SeqCst);
                 first.get_or_insert_with(Instant::now);
-                let new = bytes[seen..].to_vec();
-                seen = bytes.len();
-                if self.to.blocking_send(Ok(new)).is_err() {
-                    return Next::End;
+                // Before the session has them: its end can come at once.
+                gate.waits.store(true, SeqCst);
+                if self.to.blocking_send(Ok(bytes[seen..].to_vec())).is_err() {
+                    gate.waits.store(seen > 0, SeqCst);
+                    return Next::Ended(seen, None);
                 }
-            } else if ended || self.to.is_closed() {
-                return Next::End;
+                seen = bytes.len();
+            } else if self.to.is_closed() {
+                return Next::Ended(seen, None);
+            } else if ended {
+                return Next::Ended(seen, first.map(|at| at + HOLD_FOR));
             }
         }
     }
 
-    /// Take the first `seen` bytes, which the session has, and give each one after
-    /// them.
-    fn take(&self, mut seen: usize) {
+    /// Take each byte and give it.
+    fn take(&self) {
         loop {
-            let mut bytes = vec![0u8; if seen > 0 { seen } else { CHUNK }];
+            let mut bytes = vec![0u8; CHUNK];
             // SAFETY: a read into a live buffer of its length.
             let got = unsafe { libc::read(self.fd, bytes.as_mut_ptr().cast(), bytes.len()) };
             let given = match usize::try_from(got) {
                 Ok(0) => return,
                 Ok(got) => {
                     self.moved.taken.store(true, SeqCst);
-                    if seen > 0 {
-                        seen -= got;
-                        continue;
-                    }
                     bytes.truncate(got);
                     Ok(bytes)
                 }
@@ -565,6 +630,22 @@ impl Reader {
                 return;
             }
         }
+    }
+}
+
+/// Take `seen` bytes out of `fd`, which are there.
+fn drain(fd: RawFd, moved: &Moved, mut seen: usize) {
+    let mut bytes = vec![0u8; seen];
+    while seen > 0 {
+        // SAFETY: a read into a live buffer of this length at least.
+        let got = unsafe { libc::read(fd, bytes.as_mut_ptr().cast(), seen) };
+        match usize::try_from(got) {
+            Ok(got @ 1..) => seen -= got,
+            Err(_) if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => continue,
+            // Another reader of the input took them.
+            _ => return,
+        }
+        moved.taken.store(true, SeqCst);
     }
 }
 
