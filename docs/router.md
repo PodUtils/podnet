@@ -142,11 +142,23 @@ doors:
   `domain:` rule with a plain address (`domain:10.1.2.3`) is a rule of this address.
 * The rules choose the way of a name by the name: a `cidr:` rule that names a way does not match a name. A `reject` of
   addresses (`cidr:NET=reject`, `tcp:IP:PORT=reject`) holds for a name too, at a door and for a guest, when podnet sees the
-  address: podnet resolves the name, leaves each refused address out, and dials the other ones only. So
-  `cidr:127.0.0.0/8=reject` stops `localhost`. A name with no address left gets the refusal. podnet sees the address through
+  address: podnet resolves the name, leaves each refused address out, and dials the other ones only. A name
+  with no address left gets the refusal. A name can have an IPv6 address too, and a rule of an IPv4 net does not hold for
+  it: on most hosts `localhost` is 127.0.0.1 and ::1. podnet sees the address through
   `direct`, `socks5://`, `turn://`, `warp`, `relay` (for a guest), `wg:FILE` with a `DNS` line, `process` with no proxy for the target, and
   a network with an entry of `resolvers`. Through a proxy or a road that resolves the name at its far end it does not ("A
   name that only the far end resolves" below).
+* A connect to `0.0.0.0` or `::` reaches the loopback of this host too. To close the loopback at a door, write four rules. To
+  close the private nets, write `cidr:fc00::/7=reject` beside those of IPv4. A guest needs none of them: its blocks have
+  these nets.
+
+  ```text
+  cidr:127.0.0.0/8=reject
+  cidr:::1/128=reject
+  cidr:0.0.0.0/8=reject
+  cidr:::/128=reject
+  ```
+
 * The first rule that matches decides, with the name and its address known. A rule of the name before the `reject` lets
   the name go, also to a refused address:
 
