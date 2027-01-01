@@ -1245,7 +1245,7 @@ Each guest and each network has the object `way`, also a network with no `option
 | `fallback_in_use` | True when a fallback has the place of an optional network. |
 | `refused` | True when `now` is null. |
 | `since` | The time of the last change of `now`, in seconds since the epoch. |
-| `reason` | Why `now` is not the way that the file names, or null. |
+| `reason` | Why `now` is not the way that the file names, or null. After a loss, it is the cause of the last try to come back; the log has the loss. |
 | `tls_opened` | True: a proxy on the path opens TLS. False: no proxy on the path can open it. Null: podnet does not know it. |
 | `tls_opened_by` | The issuer of the certificate that the proxy showed, or null. |
 

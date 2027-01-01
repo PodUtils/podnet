@@ -24149,7 +24149,7 @@ Each guest and each network has the object `way`, also a network with no `option
 | `fallback_in_use` | True when a fallback has the place of an optional network. |
 | `refused` | True when `now` is null. |
 | `since` | The time of the last change of `now`, in seconds since the epoch. |
-| `reason` | Why `now` is not the way that the file names, or null. |
+| `reason` | Why `now` is not the way that the file names, or null. After a loss, it is the cause of the last try to come back; the log has the loss. |
 | `tls_opened` | True: a proxy on the path opens TLS. False: no proxy on the path can open it. Null: podnet does not know it. |
 | `tls_opened_by` | The issuer of the certificate that the proxy showed, or null. |
 
@@ -24917,7 +24917,9 @@ podnet relay status NAME --token-file token       # for the holder of the connec
 * The relay counts a session while an operator has its socket. A session that waits
   for a lost operator is not in the count of the relay. So a node whose places are all held by such sessions "stands", and a
   new `relay connect` can get `node_full` (75) until the first of them gives its place, after 15 s.
-* After `podnet relay stop` on the host of the node, the state there is `over`, with no request.
+* After `podnet relay stop` on the host of the node, the files of the pair are gone there: the answer is `no_pair` (69). For the
+  holder of the operator file of a pair with two ways it is `absent` (75): the relay says that the pair is over, and a DERP server
+  knows only that no node is there. With one way at the relay it is `over` (78).
 * `--no-relay` and `--no-derp` leave one way out of the question.
 
 ## A program that owns a relay command
