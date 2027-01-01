@@ -135,6 +135,8 @@ podnet pod -x socks5://127.0.0.1:1080 \
 ```
 
 * `domain:NAME=WAY` matches a name. `domain:.NAME=WAY` matches the name and each name under it.
+* A rule that names an address in another spelling (`tcp:10.1:443=reject`, `domain:127.1=reject`) would never match, so podnet
+  refuses it and writes the right rule. `podnet warp proxy` does the same.
 * `cidr:ADDR/PREFIX=WAY` matches an address. It does not match a name: the fake DNS of the pod answers a
   name, and the pod does not look up its real address. Thus `cidr:140.82.0.0/16=reject` does not refuse
   `curl https://api.example.com/`, which connects by name. Use a `domain:` rule for a name.

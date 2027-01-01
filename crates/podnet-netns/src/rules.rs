@@ -55,6 +55,7 @@ impl Rule {
         let (lhs, rhs) = spec
             .split_once('=')
             .context("--rule needs KIND:VALUE=PROXY")?;
+        crate::host::check_rule(lhs).map_err(anyhow::Error::msg)?;
         Ok(Rule {
             matcher: Some(RuleMatch::parse(lhs)?),
             action: RuleAction::parse(rhs)?,
@@ -391,7 +392,10 @@ mod tests {
         assert!(select_chain_udp(&rules, &default, "10.0.0.1:8005")
             .chain()
             .is_some());
-        for bad in ["port:0=direct", "port:9-1=direct", "tcp:127.0.0.1=direct"] {
+        let bad = ["port:0=direct", "port:9-1=direct", "tcp:127.0.0.1=direct"];
+        // An address in a spelling that no flow has.
+        let never = ["tcp:10.1:443=reject", "domain:127.1=reject"];
+        for bad in bad.into_iter().chain(never) {
             assert!(Rule::parse(bad).is_err(), "{bad}");
         }
     }

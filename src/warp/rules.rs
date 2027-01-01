@@ -47,9 +47,13 @@ pub fn build(specs: &[String], file: Option<&Path>, default: Action, allow: bool
 }
 
 /// podnet's lint of shadowed rules over the rules of `pod-warp`. A matcher
-/// that podnet does not read is not compared.
+/// that podnet does not read is not compared. A rule with an address in a spelling
+/// that no flow has is an error: it would never match.
 fn lint(items: &[LintItem<'_>], allow: bool) -> std::result::Result<Vec<String>, String> {
     use podnet_netns::rules::shadow;
+    for item in items {
+        podnet_netns::host::check_rule(item.matcher)?;
+    }
     let matchers: Vec<Option<RuleMatch>> = items
         .iter()
         .map(|item| RuleMatch::parse(item.matcher).ok())
@@ -203,7 +207,9 @@ mod tests {
     fn warp_rules_require_a_nonempty_file() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("rules");
-        for (text, ok) in [("# clear", true), ("", false)] {
+        let never = "domain:127.1=reject\n";
+        let plain = "cidr:127.0.0.1/32=reject\n";
+        for (text, ok) in [("# clear", true), ("", false), (plain, true), (never, false)] {
             std::fs::write(&file, text).unwrap();
             assert_eq!(build(&[], Some(&file), Action::Tunnel, false).is_ok(), ok);
         }
