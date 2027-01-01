@@ -3,7 +3,7 @@
 The manual is the output of `podnet man --no-pager`.
 
 ```text
-podnet 0.4.0-beta.32 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
+podnet 0.4.0-beta.33 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
 
 SYNOPSIS
   podnet COMMAND [OPTIONS]
@@ -275,6 +275,10 @@ podnet tunnel
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --service-url SERVICE_URL
         Quick-tunnel provisioning endpoint. Default:
         https://api.trycloudflare.com.
@@ -1339,6 +1343,10 @@ podnet serve
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --service-url SERVICE_URL
         Quick-tunnel provisioning endpoint. Default:
         https://api.trycloudflare.com.
@@ -1681,6 +1689,10 @@ podnet share
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --service-url SERVICE_URL
         Quick-tunnel provisioning endpoint. Default:
         https://api.trycloudflare.com.
@@ -1986,6 +1998,10 @@ podnet git serve
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --service-url SERVICE_URL
         Quick-tunnel provisioning endpoint. Default:
         https://api.trycloudflare.com.
@@ -2958,6 +2974,10 @@ podnet connect
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -3197,6 +3217,10 @@ podnet forward
         Do not start the instance again when it ends. Without it, a supervisor
         starts it again with a backoff (1 s to 30 s). With --instance and no
         --detach, there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -3275,14 +3299,16 @@ podnet route
   Options:
     --config FILE
         The config file of the router: networks, groups, health, doors and
-        guest wires. Give YAML or a JSON object. See docs/router.md.
+        guest wires (YAML, or a JSON object; docs/router.md names the keys). A
+        kernel router needs CAP_NET_ADMIN. Run one kernel router per network
+        namespace.
     --status unix:/PATH
         Print the state of a running router: each group and member (health,
         round-trip time, flows), from its control socket (the key `control` of
         its file). Exit 69 when no router answers.
     --json
-        With --status or a control flag: print the JSON document. With --detach
-        it changes nothing: the start prints the JSON document.
+        With --status, a control flag or --check: print the JSON document. With
+        --detach it changes nothing: the start prints the JSON document.
     --metrics
         With --status: print the metrics rows of the router (one for each
         member: health, round-trip time, flows, bytes; the text format of
@@ -3290,13 +3316,17 @@ podnet route
     --control unix:/PATH
         Check or change a running router through its control socket (the key
         `control` of its file; mode 0600, the same user or root). Give one of
-        --alive, --select, --rotate, --reconnect, --interval, --add-door,
-        --remove-door, --add-network, --remove-network, --add-guest and
-        --remove-guest. Exit 69 when no router answers, 64 when it refuses the
-        request, 75 when a rotate came too soon.
+        --alive, --events, --select, --rotate, --reconnect, --interval,
+        --add-door, --remove-door, --add-network, --remove-network, --add-guest
+        and --remove-guest. Exit 69 when no router answers, 64 when it refuses
+        the request, 75 when a rotate came too soon.
     --alive
         Check each local router task within two seconds. Exit 69 if a part or
         the control socket does not answer. Use --guest NAME for one guest.
+    --events
+        With --control: print one JSON line for each change of a way, a network
+        or the peer of a guest, until a stop signal or --run-for. The first
+        line has the state of now. Exit 69 when the router ends.
     --select GROUP=MEMBER
         With --control: pin a group to one member, GROUP=MEMBER; GROUP=auto
         gives the choice back to the policy. A pinned member that is down
@@ -3343,9 +3373,10 @@ podnet route
         not cut.
     --check
         Read the file and bring up nothing: exit 0 when it is valid, 78 with
-        the key that is wrong (each network spec is parsed, with no dial). For
-        each tailscale:/PATH network, print the login state of tailscaled (one
-        read of its socket).
+        the key that is wrong (each network spec is parsed, with no dial). In
+        kernel mode, give an IPv4 address or a name in health.target. Only the
+        start looks up the name. For each tailscale:/PATH network, print the
+        login state of tailscaled (one read of its socket).
     --check-bind
         The checks of --check, then a trial of each endpoint with no start:
         bind each published listener, each TCP door and each DNS door together,
@@ -3413,6 +3444,10 @@ podnet route
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -3468,7 +3503,7 @@ podnet route
         line). Default: text. Values: text, json.
 
   Rules:
-    Give one of --alive, --select, --rotate, --reconnect, --interval,
+    Give one of --alive, --events, --select, --rotate, --reconnect, --interval,
     --add-door, --remove-door, --add-network, --remove-network, --add-guest,
     --remove-guest, or none.
 
@@ -3527,6 +3562,8 @@ podnet route
     --metrics needs --status.
 
     --alive needs --control.
+
+    --events needs --control.
 
     --select needs --control.
 
@@ -3636,6 +3673,10 @@ podnet ssh-relay
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -4445,9 +4486,11 @@ podnet components
   Options:
     --json
         Print one JSON document: {"components": [...], "features": [...],
-        "excluded": [...]}. Each row has the fields name, kind, framing,
-        duplex, needs_privilege, available, reason, cost, feature, built, about
-        and address.
+        "excluded": [...], "capabilities": [...], "schemas": [...],
+        "relay_reasons": [...], "commands": {...}}. A program reads there what
+        this version can do, and the flags of each command. Each row of
+        components has the fields name, kind, framing, duplex, needs_privilege,
+        available, reason, cost, feature, built, about and address.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -4850,6 +4893,10 @@ podnet demo
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --service-url SERVICE_URL
         Quick-tunnel provisioning endpoint. Default:
         https://api.trycloudflare.com.
@@ -5422,6 +5469,10 @@ podnet net proxy
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --listen LISTEN
         Where to accept proxy clients: unix:/path or tcp://[bind:]port.
         Default: unix:/tmp/podnet-vnet.socks.
@@ -5589,6 +5640,10 @@ podnet net switch
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -8154,6 +8209,10 @@ podnet warp forward
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
         uses the same device. Default: warp.json in the state directory (see
@@ -8438,6 +8497,10 @@ podnet warp proxy
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
         uses the same device. Default: warp.json in the state directory (see
@@ -9345,6 +9408,10 @@ podnet warp exec
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --join NAME
         Run the program in the pod of the instance NAME (warp exec with
         --detach or --name): it reaches the loopback listeners and the names of
@@ -10266,6 +10333,10 @@ podnet warp tun
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --identity PATH
         The file that keeps the device and its MASQUE key, so that each run
         uses the same device. Default: warp.json in the state directory (see
@@ -11029,6 +11100,10 @@ podnet wg serve
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -11108,6 +11183,10 @@ podnet relay
              ProxyCommand), or each connection of --listen. The first way of
              the host that answers takes the session, the relay first. When
              that way is lost, the session goes on over another one
+    status   Say whether the node of a pair stands at each of its ways now,
+             with one word and one exit code for the state. It opens no
+             session. Exit codes: 0 the node stands, 73 it has no free place,
+             75 it is absent, 78 the pair is over or stopped, 69 no way answers
     stop     Take the access away. Each node of the pair on this host ends, at
              the relay and at DERP, with its sessions. Then the pair stops at
              the relay (POST /v1/stop), and its files go. When the relay is
@@ -11336,17 +11415,35 @@ podnet relay node
         sessions with a leg, usually 64. Default: 64.
     --keep SECONDS
         Keep a session with no leg for this many seconds: the time that an
-        operator whose link is lost has to resume it. An operator that ends by
-        SIGKILL, or whose host is gone, holds its place for that time and 40 s
-        more at most. Default: 600.
+        operator whose link is lost has to resume it. The session of an
+        operator that ends by SIGKILL, or whose host is gone, stays for that
+        time and 40 s more at most. When the node is full, it gives its place
+        to a new session after 15 s. Default: 600.
     --json
         Print the ready document as one JSON line on stdout when the node
-        stands at its first way: pair, relay, target, expires, expires_in and,
-        with more ways than one, ways. The node stays in the foreground.
-        --detach prints the same document, with or without --json.
+        stands at its first way: pair, relay, target, expires, expires_in,
+        renewed_at and, with more ways than one, ways. The node stays in the
+        foreground, and prints one line more at each renewal of the pair (event
+        renewed). A failure is one JSON line on stderr
+        (docs/schema/relay-failure.schema.json). --detach prints the ready
+        document, with or without --json.
     --run-for SECONDS
         Stop this many seconds after the start (a planned end); a start not
         done exits 124.
+    --ready-file PATH
+        Write the ready document to this file when the command is ready, in one
+        step (a new private file, then a rename). It is written again when the
+        document changes, also at each renewal of the pair, and it goes at the
+        end. It has the identity of the process too. A regular file of this
+        user at the path is replaced; each other thing there is an error (78).
+    --exit-with-parent PID
+        Stop as at SIGTERM when the parent process ends, however it ends. Give
+        the process id of the parent (--exit-with-parent=PID) to end at once
+        also when it ended before podnet looked.
+    --exit-on-eof FD
+        Stop as at SIGTERM when the open file descriptor FD gives its end: the
+        program holds the other end of a pipe, and the kernel closes it with
+        the program. The bytes of FD are read and dropped.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -11374,6 +11471,10 @@ podnet relay node
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --relay URL
         The relay for a new pair. A pair keeps the relay that made it. Default:
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
@@ -11443,6 +11544,10 @@ podnet relay node
     Give only one of --plain, --sessions.
 
     Give only one of --keep, --plain.
+
+    Give only one of --detach, --exit-with-parent.
+
+    Give only one of --detach, --exit-on-eof.
 
     Give only one of --no-proxy, --proxy.
 
@@ -11514,6 +11619,42 @@ podnet relay connect
         s at least); then exit 69. A node that the relay holds has 5 s at least
         to answer; then exit 75. 0: do not wait. Default: 5 s for the node, and
         the usual limits for a slow relay.
+    --resume-wait SECONDS
+        Try a session that lost its way again for this many seconds at most;
+        then the command ends (exit 74 when a byte of the session moved). 0: a
+        lost session ends at once. Default: the time that the node keeps the
+        session (relay node --keep, 600 s).
+    --hold-stdin
+        Send nothing of stdin before the node let the session in. It costs one
+        round trip more. Without it, the first bytes of a pipe or a socket go
+        beside the handshakes. They stay in the input until the node let the
+        session in. So a failure before that has the exit code of its cause
+        with each kind of input.
+    --json
+        Give one JSON object on each line of stderr for a program: why the
+        command failed, with a word of a closed list, the exit code and each
+        way (docs/schema/relay-failure.schema.json). With --listen, the ready
+        document comes as one JSON line on stdout.
+    --events PLACE
+        Write one JSON line for each change of a session: the way that it took,
+        its loss, its return, a move and its end
+        (docs/schema/relay-event.schema.json). PLACE is the number of an open
+        descriptor, or a file, to which the lines are added. Without --listen,
+        the session has the descriptors 0 and 1.
+    --ready-file PATH
+        Write the ready document to this file when the command is ready, in one
+        step (a new private file, then a rename). It is written again when the
+        document changes, also at each renewal of the pair, and it goes at the
+        end. It has the identity of the process too. A regular file of this
+        user at the path is replaced; each other thing there is an error (78).
+    --exit-with-parent PID
+        Stop as at SIGTERM when the parent process ends, however it ends. Give
+        the process id of the parent (--exit-with-parent=PID) to end at once
+        also when it ended before podnet looked.
+    --exit-on-eof FD
+        Stop as at SIGTERM when the open file descriptor FD gives its end: the
+        program holds the other end of a pipe, and the kernel closes it with
+        the program. The bytes of FD are read and dropped.
     --detach
         Run in the background: podnet prints one JSON document when the command
         is ready (its URL or its listen address) and exits 0. The instance
@@ -11541,6 +11682,10 @@ podnet relay connect
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --relay URL
         The relay for a new pair. A pair keeps the relay that made it. Default:
         https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
@@ -11607,6 +11752,16 @@ podnet relay connect
 
     Give only one of --no-derp, --no-relay.
 
+    Give only one of --plain, --resume-wait.
+
+    Give only one of --hold-stdin, --listen.
+
+    Give only one of --detach, --events.
+
+    Give only one of --detach, --exit-with-parent.
+
+    Give only one of --detach, --exit-on-eof.
+
     Give only one of --no-proxy, --proxy.
 
     Give only one of --quiet, --verbose.
@@ -11614,6 +11769,103 @@ podnet relay connect
     --peer needs --seal.
 
     --allow needs --seal.
+
+podnet relay status
+  Say whether the node of a pair stands at each of its ways now, with one word
+  and one exit code for the state. It opens no session. Exit codes: 0 the node
+  stands, 73 it has no free place, 75 it is absent, 78 the pair is over or
+  stopped, 69 no way answers.
+
+  Usage: podnet relay status [OPTIONS] [NAME]
+
+  Arguments:
+    [NAME]
+        The pair name. --pair-file has it too. Default, on the host of the
+        node: the pair with the most time left.
+
+  Options:
+    --pair-file PATH
+        Read the name, the ways and their tokens from this file (relay pair
+        --operator-file). A missing file gives exit 66.
+    --token TOKEN
+        The connect token, as relay connect takes it. Default: the local pair
+        file. Variable: PODNET_RELAY_CONNECT_TOKEN.
+    --token-file PATH
+        Read the connect token from this file.
+    --json
+        Print one JSON document: the state, each way, the end of the pair and
+        the node of this host (docs/schema/relay-status.schema.json).
+    --no-derp
+        Do not ask the DERP server.
+    --no-relay
+        Do not ask the relay.
+    --relay URL
+        The relay for a new pair. A pair keeps the relay that made it. Default:
+        https://tcp.ssh.relay.ajam.dev. Variable: PODNET_RELAY.
+    --ca-file PATH
+        A file of TLS roots (PEM). podnet uses only these roots for each
+        connection that it opens as a client. Without it, podnet reads
+        SSL_CERT_FILE, else podnet-ca.pem beside the binary, the system bundle
+        and the compiled-in roots. A file of --ca-file that cannot be used
+        exits 78 before any work; a file of SSL_CERT_FILE, in each command that
+        opens a TLS connection.
+    --proxy URL
+        The proxy for each connection: http://, https:// (TLS to the proxy,
+        with the roots of --ca-file), socks5:// or socks5h://
+        [user:password@]host[:port]. A proxy on a unix socket:
+        socks5h+unix:/PATH (or socks5h://unix:/PATH). A proxy at the stdin and
+        stdout of a command, one for each connection (as ProxyCommand of SSH):
+        http+exec:COMMAND or socks5h+exec:COMMAND. Without it, podnet reads
+        HTTPS_PROXY and ALL_PROXY (no +exec: there). NO_PROXY names the targets
+        that do not use a proxy. PODNET_PROXY gives the same value, and keeps a
+        password out of the command line. Percent-encode / ? # @ : in the user
+        and the password. Variable: PODNET_PROXY.
+    --no-proxy
+        Use no proxy, also when HTTPS_PROXY or ALL_PROXY is set.
+    --egress SPEC
+        The way out, as a network spec: direct (as --no-proxy), a proxy URL (as
+        --proxy), relay or relay:URL (as tunnel --transport relay --relay URL).
+        With podnet pod, each --egress is one -x hop of the chain, in its order
+        (also tailscale:/PATH, netbird:[PORT] and unix:/PATH). wg:FILE and a
+        chain (TOP over BELOW) are for podnet forward --network, podnet route
+        and podnet wg serve. With podnet link dial and podnet link connect,
+        each --egress is one element of the chain before the tcp carrier
+        (direct, a proxy, peer:FINGERPRINT/SERVICE). The elements are in order:
+        the last element reaches the carrier address. With podnet wg serve, one
+        --egress is the way of the flows of the peers (each spec of podnet
+        forward --network that carries TCP).
+    --resolve HOST=IP
+        Addresses for names, in place of DNS: HOST=IP[,HOST=IP]. PODNET_RESOLVE
+        adds to it. TLS still checks the name of the certificate.
+    --ech VALUE
+        TLS Encrypted ClientHello (ECH): off (default), auto, on, strict, or a
+        base64 ECHConfigList. PODNET_ECH sets the same value. Variable:
+        PODNET_ECH.
+    --ech-grease
+        Send a GREASE ECH extension in TLS 1.3 ClientHellos when no
+        ECHConfigList applies. PODNET_ECH_GREASE sets the same flag. Variable:
+        PODNET_ECH_GREASE.
+    -q, --quiet
+        Log warnings and errors only.
+    -v, --verbose
+        Log more: -v for debug, -vv for trace. RUST_LOG takes priority.
+    --color COLOR
+        Colours in the log: auto (only on a terminal, and not with NO_COLOR),
+        always or never. Default: auto. Values: auto, always, never.
+    --log-format LOG_FORMAT
+        The form of the log on stderr: text, or json (one object for each
+        line). Default: text. Values: text, json.
+
+  Rules:
+    Give only one of --no-derp, --no-relay.
+
+    Give only one of --no-proxy, --proxy.
+
+    Give only one of --quiet, --verbose.
+
+    --token needs NAME.
+
+    --token-file needs NAME.
 
 podnet relay stop
   Take the access away. Each node of the pair on this host ends, at the relay
@@ -11831,6 +12083,10 @@ podnet derp node
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -11921,6 +12177,12 @@ podnet derp connect
     --main-fleet ANSWER
         With no --server: yes (the default) or no. no keeps the four servers
         for tailcat alone. Values: yes, no.
+    --json
+        Give why the command failed as one JSON line on stderr, as relay
+        connect --json (docs/schema/relay-failure.schema.json).
+    --hold-stdin
+        Send nothing of stdin before the node let the session in, as relay
+        connect --hold-stdin.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -12360,6 +12622,10 @@ podnet link listen
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -12962,6 +13228,10 @@ podnet link connect
         (the limit of the run time of the command, where it has one). A quick
         tunnel gets a new URL; podnet ps shows it. With --name and no --detach,
         there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -15478,6 +15748,10 @@ podnet cover
         Do not start the instance again when it ends. Without it, a supervisor
         starts it again with a backoff (1 s to 30 s). With --instance and no
         --detach, there is no supervisor.
+    --log-max SIZE
+        The most bytes of the log of the instance; its part before goes to
+        NAME.log.1, with the same limit: bytes, or a number with k, m, g or t,
+        at least 4k. Default: 1m.
     --ca-file PATH
         A file of TLS roots (PEM). podnet uses only these roots for each
         connection that it opens as a client. Without it, podnet reads
@@ -19188,6 +19462,16 @@ EXIT STATUS
       replaced. Also the key files of podnet cover (--key, --switch-key), and
       an input path that this user cannot read or make (share --file, share
       --dir).
+  73 (no-place)
+      podnet relay status: the node is there, and it has no free place for a
+      session.
+  74 (cut)
+      A command with a session on stdin and stdout failed after the first byte.
+      One was taken from stdin, or written to stdout. The commands: podnet
+      relay connect, derp connect, connect --stdio, link dial, warp nc. Bytes
+      can be missing, and what ran at the other end is not known. Before the
+      first byte, the code is the one of the cause, and another way loses
+      nothing.
   75 (tempfail)
       The quick-tunnel service refused a provision for now (HTTP 429): the
       error report (PODNET_ERROR_PROGRAM) has retry_after_s. Also: the edge
@@ -19481,7 +19765,7 @@ podnet man                                      # the manual
 | Router | `route --config`, `--check --to`, `--status`, `--control`, `--control PATH --alive`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
 | Forwards | `forward -L`, `forward --dns`, `forward --name`, `forward --network warp` | TCP and UDP forwards and a DNS door through a network; names on 127.0.0.0/8 for a client that takes only HOST:PORT. | [forward](https://github.com/PodUtils/podnet/blob/main/docs/forward.md) |
 | Exit on stdio | `exit --stdio` | One SOCKS5 session (CONNECT, and UDP in frames) on stdin and stdout, with no listener, for a pipe such as ssh. | [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
-| Relays | `relay pair`, `node`, `connect`, `--pair-file`, `--resume`, `--plain`, `--no-derp`, `--no-relay`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, over a relay and DERP together (a session goes on over the other way when its own is lost), sessions past the limits of the relay (the default of a new pair), a pair that travels as a file, sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
+| Relays | `relay pair`, `node`, `connect`, `status`, `--json`, `--ready-file`, `--pair-file`, `--resume`, `--plain`, `--no-derp`, `--no-relay`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, over a relay and DERP together (a session goes on over the other way when its own is lost), sessions past the limits of the relay (the default of a new pair), a pair that travels as a file, sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; the state of a pair, the reason of each failure and the options for a program that owns a node; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
 | Link | `link listen`, `dial`, `connect`, `status`, `mesh`, `close`, `carriers`, `carriers --third-party`, `cover`, `peer:FP/SERVICE` | A link between two installs over a carrier (unix socket, memory; TCP with TLS, WebSocket, HTTP/2, QUIC, UDP with KCP, WireGuard, HTTP/1.1 polls, DNS, S3, ICMP, NTP, SMTP and IMAP behind build features): each end proves its Ed25519 key, and an allow list (default deny) admits the peers. Services at a peer: `raw`, `socks5`, `http`, `exec:` and `exec-status:` (the exit status goes to `link dial --status`), and `ss` (a Shadowsocks server of the AEAD form, behind the build feature `ss`). A local SOCKS5 door to a peer (`link dial --service socks5 --listen`, `--resolve-at peer\|local`). A resumable link (`--resume=WINDOW`, 10 minutes to 72 hours) that resumes on the cheapest carrier of a list after a loss. Names for live links, query keys, chains of `--egress` before the carrier, link groups, a mesh (`--announce`, `link mesh`) and a control socket. `forward -L PORT=peer:FP/SERVICE` reaches a service of a peer. A C interface (`include/podnet.h`, a shared and a static library from `crates/podnet-capi`). | [link](https://github.com/PodUtils/podnet/blob/main/docs/link.md) |
 | Offline | `offline spool`, `discover`, `bundle`, `capture`, `pair`, `replica`; carriers `serial` and `hf` | A store and forward line for a host with no network: a spool that survives a kill, mDNS discovery with a signed record, a bundle and its delta, a capture merged with its secret redacted, a pairing code, a replication log that converges; AX.25 over a serial line and an ARDOP or VARA modem. | [offline](https://github.com/PodUtils/podnet/blob/main/docs/offline.md) |
 | Networks and `--egress` | `--egress`, `--proxy`, `--resolve`, `--ech`, `--ech-grease` | One spec for each way out: direct, proxy URL, relay, `tailscale:`, `netbird:`, `wg:`, `devtunnel:` (a Dev Tunnels relay), `turn:` (UDP and TCP RFC 6062), `https:` (a proxy over TLS), `wstunnel:` (a wstunnel server), `vless://`, `ss://` and `wisp:` (a VLESS, a Shadowsocks or a Wisp server), `unix:`, `warp` and `warp:identity=FILE` (TCP and UDP through a WARP session, for `route` and `forward --network`), and a chain `TOP over BELOW` (`wg:FILE over warp`); optional TLS Encrypted ClientHello (`--ech`). | [egress](https://github.com/PodUtils/podnet/blob/main/docs/egress.md), [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
@@ -19558,7 +19842,7 @@ a tag has. Each release also has these files:
 
 | File | Contents |
 | --- | --- |
-| `SHA256SUMS` | The SHA-256 of each binary, of `podnet-install.sh`, of `podnet.1`, of the llms files, of `pod-report.schema.json` and of `release-index.json`. |
+| `SHA256SUMS` | The SHA-256 of each file of the release, but itself and its signature bundle. Up to `v0.4.0-beta.32` it has no line for `provenance.sigstore.json` and `THIRD-PARTY-LICENSES.md`. |
 | `SHA256SUMS.sigstore.json` | The keyless cosign signature of `SHA256SUMS`. |
 | `provenance.sigstore.json` | The SLSA provenance of the binaries. |
 | `podnet-install.sh` | The install script with the pins of the release (see "Install script"). |
@@ -21845,6 +22129,8 @@ podnet pod -x socks5://127.0.0.1:1080 \
 ```
 
 * `domain:NAME=WAY` matches a name. `domain:.NAME=WAY` matches the name and each name under it.
+* A rule that names an address in another spelling (`tcp:10.1:443=reject`, `domain:127.1=reject`) would never match, so podnet
+  refuses it and writes the right rule. `podnet warp proxy` does the same.
 * `cidr:ADDR/PREFIX=WAY` matches an address. It does not match a name: the fake DNS of the pod answers a
   name, and the pod does not look up its real address. Thus `cidr:140.82.0.0/16=reject` does not refuse
   `curl https://api.example.com/`, which connects by name. Use a `domain:` rule for a name.
@@ -21871,6 +22157,8 @@ podnet pod -x socks5://127.0.0.1:1080 \
   chain.
 * With the `seccomp` backend, `127.0.0.0/8` goes direct (or to a listener of the program itself).
   `--loopback-rules` applies the rules to a TCP connect to `127.0.0.0/8` and `::1` too.
+  A connect to `0.0.0.0` or `::` follows the rules in each case, and over `direct` it reaches the loopback of this host. To
+  close the loopback, write `cidr:0.0.0.0/8=reject` and `cidr:::/128=reject` beside the rules of `127.0.0.0/8` and `::1`.
 
 ## Audit
 
@@ -22634,6 +22922,7 @@ podnet route --config router.yml --check --to example.com:443   # a dry run for 
 podnet route --status unix:/run/r.ctl                   # the state of a running router
 podnet route --status unix:/run/r.ctl --json
 podnet route --status unix:/run/r.ctl --metrics         # the rows of the metrics (Prometheus text)
+podnet route --control unix:/run/r.ctl --events         # one JSON line for each change of a way
 podnet route --control unix:/run/r.ctl --select egress=proxy    # pin a group to one member
 podnet route --control unix:/run/r.ctl --select egress=auto     # give the choice back to the policy
 podnet route --control unix:/run/r.ctl --rotate proxy           # a new identity of a network
@@ -22674,7 +22963,7 @@ health:                   # the probe of the members of each group
 resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the far end of the network
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
-  proxy: home             # a network, a group or `reject`
+  proxy: home             # a network, a group or `reject` (no fallback)
 dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
   proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
@@ -22688,6 +22977,7 @@ doors:
     dns: 127.0.0.1:5353         # optional: a DNS door over the same way
     dns_upstream: 10.0.0.53:53  # the resolver at the far end (needed with dns)
     dial_timeout: 20s           # optional: the time that a dial of the door can take (1s to 30s)
+    fallback: allow             # optional: allow or reject; see "No fallback"
 ```
 
 * If the first character after white space is `{`, the router reads a JSON object with the same keys and checks.
@@ -22733,11 +23023,57 @@ doors:
   the loopback address for a `unix:` door). The first datagram fixes the source of the client; a datagram
   of another source and a fragment are dropped. An answer goes back only from an address that the client
   sent to. The association ends when the client closes the control connection, or after 300 s with no
-  datagram. A name in a datagram resolves with the resolver of this host (the datagrams of a network take
-  an address). The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
+  datagram. The datagrams of a network take an address, so a name in a datagram is resolved first: the
+  way that the rules give for the name does it, as for a CONNECT (`warp`, a `wg:FILE` with a `DNS` line, a network with an
+  entry in `resolvers`). When it gives no address, the datagram is dropped, and no other resolver gets the name. A way with
+  no resolver for UDP (`direct`, `turn://`, `process` with no proxy, a `wg:FILE` with no `DNS`) leaves the name to the
+  resolver of this host. But with `fallback: reject`, and with a way that can end in `reject` (`optional`, also as a member
+  of a group or by a rule), this host gets no name: the datagram is dropped. An association asks a way for a name again after
+  60 s. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
   HTTP proxy), and 0x02 (not allowed) when the group has no member that takes flows. The bytes count
-  for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
-  a UDP association goes over `via`.
+  for the member that carries the socket. The rules of the door choose the way by the target of a CONNECT only:
+  a UDP association goes over `via`. A rule with `reject` holds for each datagram: the door drops it.
+* A door reads the host of a request (SOCKS5, CONNECT, an `http://` URL, a datagram) before the rules. An address that
+  the client gives as a name (`10.1.2.3`, `10.1.2.3.`, `::ffff:10.1.2.3`) is that address, so `cidr:10.0.0.0/8=reject`
+  holds for it. An IPv6 address that carries an IPv4 address (mapped, compatible, NAT64, 6to4) gets the `reject` of
+  that IPv4 address too. A host that a proxy, a resolver or a URL reader can read in another way is refused (SOCKS5
+  0x02, HTTP 403): `10.1`, `0x0a010203`, `167838211` and `0177.0.0.1` (the last label is a number), a name that is not
+  ASCII (give its `xn--` form), a zone (`fe80::1%eth0`), `%2e`, a space or a control character. `--check --to` reads a
+  target in the same way.
+* A rule that names an address in another spelling (`tcp:10.1:443=reject`, `domain:127.1=reject`, `domain:[10.1.2.3]=a`)
+  would never match, so podnet refuses it: a start and `--check` exit 78 with the line and the right rule (`write
+  tcp:10.0.0.1:443`), and a file that changes to it keeps the rules before it. A bad `user_rules` file is not used. A
+  `domain:` rule with a plain address (`domain:10.1.2.3`) is a rule of this address.
+* The rules choose the way of a name by the name: a `cidr:` rule that names a way does not match a name. A `reject` of
+  addresses (`cidr:NET=reject`, `tcp:IP:PORT=reject`) holds for a name too, at a door and for a guest, when podnet sees the
+  address: podnet resolves the name, leaves each refused address out, and dials the other ones only. A name
+  with no address left gets the refusal. A name can have an IPv6 address too, and a rule of an IPv4 net does not hold for
+  it: on most hosts `localhost` is 127.0.0.1 and ::1. podnet sees the address through
+  `direct`, `socks5://`, `turn://`, `warp`, `relay` (for a guest), `wg:FILE` with a `DNS` line, `process` with no proxy for the target, and
+  a network with an entry of `resolvers`. Through a proxy or a road that resolves the name at its far end it does not ("A
+  name that only the far end resolves" below).
+* A connect to `0.0.0.0` or `::` reaches the loopback of this host too. To close the loopback at a door, write four rules. To
+  close the private nets, write `cidr:fc00::/7=reject` beside those of IPv4. A guest needs none of them: its blocks have
+  these nets.
+
+  ```text
+  cidr:127.0.0.0/8=reject
+  cidr:::1/128=reject
+  cidr:0.0.0.0/8=reject
+  cidr:::/128=reject
+  ```
+
+* The first rule that matches decides, with the name and its address known. A rule of the name before the `reject` lets
+  the name go, also to a refused address:
+
+  ```text
+  domain:.corp.example=vpn
+  cidr:10.0.0.0/8=reject
+  ```
+
+  `git.corp.example` at 10.1.2.3 goes to `vpn`. `other.example` at 10.1.2.3, and a name whose rule stands after the
+  `reject`, are refused. Who controls the DNS of the domain in such a rule picks the address: name only a domain of your
+  own. For a guest, the blocks and the nets of other guests hold in each case.
 * `via` names the network or the group for a target that no rule matches.
 * A dial of a door that fails gives the client its SOCKS5 reply code, and gives the log one warning line
   with the door, the way, the target and the cause (`door tcp://127.0.0.1:1080 via home: ...`). A door
@@ -22908,6 +23244,37 @@ The states of an optional network, in `--status` and in the ready file:
 | `up` | New flows take the network. With `fallback_in_use` true, it gives no answer now, and a check runs. |
 | `down` | The last try failed, the network was lost, or it is up again for less than 30 s. New flows take the fallback. |
 
+### No fallback
+
+Two keys refuse the fallback of an optional network. While the network is away, a flow is then refused at once and never
+goes another way:
+
+```yaml
+optional:
+  warp: reject            # for each guest and each door
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: warp
+    fallback: reject      # for this guest only, whatever `optional` says; also a key of a door
+```
+
+* The guest gets a RST for TCP and the ICMP error 13 for UDP. The fake-IP DNS answers as before: it asks nobody. A name of
+  a refused flow goes to no resolver, also not to the one of this host, and with `dns: off` the DNS of the guest is
+  refused as each flow. The router sends no ICMP of a guest out.
+* It counts from the first packet: before the first link, while the network gives no answer, after a loss, while the
+  network must be stable, and through a reconnect, a rotate and a new peer on the wire. A dial that began before
+  the network was lost ends too.
+* The router needs some seconds to see that a network gives no answer ("Optional networks" above). A dial in that time
+  waits for the network. It takes no other way.
+* A network with no entry in `optional` has no fallback: a flow fails while it is away.
+* A name in a datagram of a door goes to no resolver of this host ([UDP ASSOCIATE](#doors)).
+* The rules choose the way of each target: a rule that names another network, and another member of the group in `via`,
+  is no fallback. A member of a group that is away takes no flow of such a guest. Such a guest does not use the session of
+  a TCP split, because a half of it can be on a fallback: its flows take one member.
+* The status has `fallback` (`allow` or `reject`) for each guest and each door. While the flows are refused, `way` has `now` null,
+  `refused` true and the `reason`.
+
 ## Guest wires
 
 A guest (a VM, a container, a host behind one wire) uses the router as its gateway. The wire carries IPv4
@@ -22938,7 +23305,9 @@ guests:
       - 93.184.216.0/24:443
     block_host: true          # optional
     default_blocks: true      # optional
+    rule_opens: none          # optional: all, rules or none ("A rule that opens a private net")
     dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
+    fallback: allow           # optional: allow or reject
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
     publish:                  # optional: TCP and UDP ports of the guest that the host reaches
@@ -22953,6 +23322,7 @@ guests:
 | `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
 | `via`, `user_rules`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `tailscale` | A network or a group of the file: a stock Tailscale in the guest goes over it ("Tailscale in a guest" below). It needs `dns: fake`. A way that the file does not have, or a guest with no `dns: fake`, exits 78. |
+| `fallback` | `allow` (the default) or `reject`: no flow of the guest takes the fallback of an optional network ("No fallback" above). |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
 | `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (65535 at MTU 1500, 262140 at 9000, 1048560 at 65520). The router takes the next size of 65535, 131070, 262140 and so on, each two times the one before; a value up to 65535 stays as it is. A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262140 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. The stack reserves two times `tcp_buffer` for each connection, and uses little of it. With `ulimit -v` or `RLIMIT_DATA`, a guest takes a smaller default of `tcp_buffer` and then fewer `flows`, so that all fits in half of the room that is left; one line says it. |
@@ -22961,7 +23331,8 @@ guests:
 | `allow_domains` | A list of `NAME:PORT`. `*.NAME:PORT` or `.NAME:PORT` is each name under `NAME`; the port `*` is each port. |
 | `allow_cidrs` | A list of `A.B.C.D/N` or `A.B.C.D/N:PORT` (IPv4 only; a single address is `/32`). |
 | `block_host` | The default is `true`. Block the IPv4 and IPv6 addresses of the router host on each port. Use `false` to turn off this check. |
-| `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address) stay in the fixed blocks. The host and guest address checks have their own rules. |
+| `default_blocks` | `true` (the default) or `false`. With `false`, the loopback and link-local nets (with the metadata address), `0.0.0.0/8` and `::` stay in the fixed blocks. The host and guest address checks have their own rules. |
+| `rule_opens` | `none` (the default), `rules` or `all`: which rules open the private net that they name ("A rule that opens a private net" below). Another value exits 78. |
 | `host_gateway` | A list of `NAME:PORT=unix:/PATH`: a pinhole to a unix socket of the host. A TCP flow to `NAME` at `PORT` (through the fake-IP DNS), or to the address of the router at `PORT`, goes to `PATH`. A flow to `NAME` at another port is refused. No other port of the router or of the host is open to the guest. |
 | `publish` | A list of `[tcp:\|udp:]HOST:PORT=A.B.C.D:PORT`: the router listens on the address `HOST:PORT` of the host (TCP when there is no prefix) and opens each connection or UDP flow into the guest, to `A.B.C.D:PORT`, from the address of the router (below). One port can be published for TCP and for UDP. |
 | `dial_timeout` | The time that a dial of the guest can take, 1 s to 30 s. Default 30 s ("The time of a dial" above). |
@@ -23076,7 +23447,7 @@ guests:
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
   `publish_udp_no_peer` counts the datagrams to a published UDP port while no peer was on the wire. `fake_names` is the
   number of the names that have a fake address.
-* `--check` prints a line for each guest.
+* `--check` prints a line for each guest, and a line for each of its rules that opens a private net or can never count.
 * `--control` adds and removes a guest while the router runs (`--add-guest`, `--remove-guest`, below). Each guest
   has its own pump: a change of one guest does not cut the flows of another guest.
 
@@ -23093,7 +23464,10 @@ it. The checks, in this order:
 3. The default blocks of an address: the fixed denies of `pod_core::deny::DenyList` (PodUtils/podcrates), with its
    nets of IPv6 that carry an IPv4 address. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
    cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
-   services) is refused, and the fake-IP DNS gives it NXDOMAIN.
+   services) is refused, and the fake-IP DNS gives it NXDOMAIN. A name that a proxy, a resolver or a URL reader can
+   read as an address (`10.1.2.3`, `10.1`, `0x7f.1`, `167838211`: the last label is a number, which no name of the DNS
+   has), or that is no host name (a character that is not a letter, a digit, `-`, `_` or `.`), is refused too, with
+   NXDOMAIN and `guest:bad-name`: a proxy at the far end would connect to that address. With `rule_opens`, a rule can open a private net.
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
 
@@ -23101,14 +23475,15 @@ The default of `block_host` changes guest access. A new TCP or UDP flow to an in
 of the router host now gets the same refusal as a flow to a fixed block. The rule is `host:address`.
 The check covers IP literals and addresses that the router resolves for the target name. An entry
 of `allow_domains` with one full name opens the host address for its name and port. An entry for all names
-under a domain does not. The fixed blocks and guest nets still apply. A proxy that resolves the name at its far end supplies no address to check.
+under a domain does not. The fixed blocks and guest nets still apply. No check holds for a name that only the far end resolves (below).
 The router answers ICMP echo at its guest gateway only. Guest DNS, host gateway sockets, published
 ports and doors keep their usual rules.
 
 The router reads its interface addresses at start, after a netlink address event and after five
 seconds without an event. New flows use the list in memory. An open flow continues when the list
 changes. A failed read keeps the last list and logs one warning until a read succeeds. Without
-a first list, the host check refuses addresses. Use `block_host: false` for the previous behavior.
+a first list, the host check refuses addresses. Use `block_host: false` for the previous behavior. An address that a rule
+opens with `rule_opens` keeps the check in each case, also for a full name of `allow_domains`.
 
 The wire of a guest carries IPv4 only: `--check --to` with an IPv6 address prints `reject` for a guest, with the rule
 `guest:ipv4-only`.
@@ -23153,23 +23528,47 @@ A name goes to the network of the flow (T-654):
 * A network that resolves names on this host (`direct`, `turn://`, `socks5://`, and `process` when the
   target goes direct or through a `socks5://` proxy), and `relay`: the router resolves the name with the resolver chain of podnet
   (the pins of `--resolve` apply) and checks each address as an IP literal of the guest: the nets of the guests
-  (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback and the link-local nets).
+  (`guest:guest-net`) and the default blocks (with `default_blocks: false`, the loopback, the link-local nets, `0.0.0.0/8` and `::`).
   An IPv6 address that carries an IPv4 address (IPv4-mapped, IPv4-compatible, NAT64 `64:ff9b::/96` and
   `64:ff9b:1::/48`, 6to4) gets each check of that IPv4 address too. An address of `64:ff9b:1::/48` gives the IPv4
   address of each layout of RFC 6052 (a prefix of 48, 56, 64 and 96 bits), and one that a check refuses refuses the
   address, so a public address in that net can be refused by error.
+  A rule can open an address with `rule_opens` (below), and then `allow_cidrs` needs it too. For each other address,
   `allow_cidrs` does not apply: the name passed `allow_domains`. The router dials the addresses that pass, IPv4
   first, as IP literals; the TLS of the guest is end to end, so its SNI and its `Host` keep the name. A name with no
   address that passes gets a RST, and the log has one warning with each address and its rule
   (`NAME:PORT at 127.0.0.1 is refused by the policy of the guest (fixed:loopback)`).
-* A network whose far end resolves names (`http://`, `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads of
+* A network whose far end resolves names (`http://`, `socks5h://`, `https://`, the roads of
   [egress.md](egress.md)): the name goes as it is, and the far end resolves it. The router does not see that
   address: the proxy or the far network decides what the name reaches.
-* A network with an entry of `resolvers`: the router checks each address of the answer of the far resolver the same
-  way.
+* `warp`, `wg:FILE` with a `DNS` line, and a network with an entry of `resolvers`: podnet asks the resolver in the tunnel
+  or at the far end, and checks each address of the answer the same way. So a name with a private address in your WARP
+  network needs `rule_opens` with a rule for the net and one for the name (below), or `default_blocks: false`.
 
 The router status lists `host_addresses` once. Each guest shows `block_host` in its policy.
 The status of each guest has `name`, `policy` (the keys of the policy) and `layers` (the layers of its rules).
+
+### A name that only the far end resolves
+
+podnet sends a name to an `http://`, `https://` or `socks5h://` proxy, to a road, and for a door to the `relay`, and never
+sees its address. So no
+block of addresses and no `cidr:` or `tcp:IP` rule holds for such a name, at a door or for a guest: `x.example` can have the
+address 10.1.2.3 at the proxy. Only the names `localhost`, `*.localhost` and those of the metadata services stay refused
+for a guest. `.internal` and `.local` go on, because people reach such hosts through the proxy of their company.
+
+The same is true for a group with a TCP split (`splits` with `tcp=`) when a member resolves names at its far end, or has an
+entry of `resolvers`: the far host of the split gets the name. When each member resolves names on this host, podnet
+resolves the name, and the far host gets a checked address.
+
+Let the proxy refuse private addresses. Or give the guest `allow_domains`. Or use `socks5://`, which gets addresses of
+podnet. The start, `--check` and `--status` give one line for each such network of a guest (with `dns: fake` and no
+`allow_domains`) and of a door (with a `reject` of addresses):
+
+```text
+podnet: route  guest vm: the blocks of addresses do not hold for a name that out resolves; let the proxy refuse private addresses, or use allow_domains or socks5://
+```
+
+In the JSON of `--status --json` and `--check --json`, each guest and each door has `far_names`, the list of these networks.
 
 ### The layers of the rules
 
@@ -23182,7 +23581,75 @@ The first layer that has a rule for the target of a flow decides:
 
 A rule of the user can come before a rule of a later layer: this is intended, and it gives no warning. The lint of
 shadowed rules reads one file at a time. The policy of a guest (above) comes before all layers: no rule opens what the
-policy refuses. `--check`, `--check --to` and `--status` show the layers.
+policy refuses, except a private net with `rule_opens` (below). `--check`, `--check --to` and `--status` show the
+layers.
+
+### A rule that opens a private net
+
+The default blocks refuse each private net, also when a rule names one. `default_blocks: false` opens all of them. The
+key `rule_opens` opens only the nets that the rules name:
+
+```yaml
+networks:
+  out: process
+  road: http://192.0.2.10:8088
+optional:
+  road: reject
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: out
+    rule_opens: rules         # none (the default), rules or all
+    rules: /etc/r.rules       # with the line: cidr:100.64.0.0/10=road
+```
+
+* `rules` counts the rules of the file `rules` only. `all` counts the rules of `user_rules` too: then the user of the
+  guest can open a private net of your networks. A `reject` of `rules` holds against each rule of the user: no rule of
+  `user_rules` opens an address, a port or a name that a `reject` of `rules` matches.
+* A rule opens when it has the form `cidr:NET=WAY` or `tcp:IP:PORT=WAY`, and NET is inside `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16` or `100.64.0.0/10`. It opens for TCP and UDP; a `tcp:` rule opens one TCP port. A
+  wider rule (`cidr:0.0.0.0/0=WAY`), a rule of `tailscale`, `cidr:@FILE` and `reject` open nothing.
+* The rule that decides for the flow opens, and the flow goes over its WAY. A rule that an earlier rule hides opens
+  nothing.
+* These stay closed, whatever a rule says: the address of the router, the net of each guest, the loopback, the link-local
+  nets, each metadata address (`169.254.169.254`, and `100.100.100.200` inside `100.64.0.0/10`), and each other private
+  net. ICMP to an open net is dropped, as to each other address.
+* Each address of the host of the router stays closed too (`host:address`), over each WAY and also with
+  `block_host: false`: the services of the host, the doors of the router and the published ports of other guests are
+  there. An address that only the routes of the host make local (`ip route add local`) is not in the list of its
+  interfaces: give it a `reject` rule.
+* An open flow takes no fallback of an optional network: on the fallback, the same address can be another machine. The
+  guest gets a RST while the network is not up. The router gives a name no address of the open net there. With `fallback: reject`
+  of the guest, no other flow takes the fallback either ("No fallback" above).
+* A name that the router resolves reaches an open net only when a rule names it too, with the same WAY:
+  `domain:.example.ts.net=road` beside `cidr:100.64.0.0/10=road`. So a name server that answers with a private address
+  opens nothing for another name. A WAY whose far end resolves names (an `http://` proxy) gets the name, and needs the
+  `domain:` rule only.
+* A restricted guest needs the net in `allow_cidrs` too, for an address and for a name: `allow_domains` names the name
+  only.
+* A change of a file counts for new flows. A flow that is open when its rule goes away stays open until it ends. The log
+  says how many do, and `flows` of the guest in `--status` counts them: `rule_opened` (the open flows to an address that a rule
+  opened) and `rule_outlived` (those of them that no rule opens now).
+
+The start, each change of a file, `--check` and `--status` give one line for each of these rules:
+
+| `effect` | The rule |
+| --- | --- |
+| `opens` | It opens its net, or the part of it that no earlier rule has. |
+| `no_effect` | It can never count for the guest: a block refuses each address or name of it, an earlier rule has all of it, or it is of IPv6. The line names the block or the rule. |
+| `opens_nothing` | With `rule_opens`: it counts for public addresses, and it opens no private net, because it is too wide or of a FILE. |
+
+```text
+podnet: route  guest vm: rules line 1 opens 100.64.0.0/10 over road
+podnet: route  guest vm: rules line 2: cidr:127.0.0.0/8=out has no effect for a guest: the block fixed:loopback always refuses it
+podnet: route  guest vm: rules line 3: cidr:0.0.0.0/0=out opens no private net: it is wider than each net that a rule can open
+```
+
+In the JSON of `--status --json` and of `--check --json`, the layers `user_rules` and `rules` of a guest have a list
+`effects`. Each row has each of these keys, null when it has no value: `effect`, `rule` (`MATCH=WAY`), `line` (null for the
+last good content after a restart), `way`, `net` and `port` (what it opens; no port: each one), `block` (the rule of the
+policy that hides it, for example `fixed:loopback`) and `reason`. A file shows 64 rules that open nothing, and
+`effects_left_out` counts the others. Each rule that opens a net has its row.
 
 ### The rules of a user
 
@@ -23620,7 +24087,12 @@ parser of the start, and it reads each group, door, rules file and guest. It exi
 text in its line of a start failure (stage `config`).
 
 For a door or a guest with `user_rules` or `tailscale`, `--check` prints a line for each layer, in the order in which
-they decide. It also prints the fault of a `user_rules` file; the exit code stays 0.
+they decide. It also prints the fault of a `user_rules` file; the exit code stays 0. For a guest, it prints a line for each
+rule that opens a private net and for each rule that can never count ("A rule that opens a private net" above).
+
+`--check --json` prints one JSON document in place of the lines: `file`, `doors` (`listen`, `via`, `layers`), `guests`
+(`wire`, `name`, `net`, `via`, `policy`, `layers`), `networks` (`name`, `fallback`) and `groups` (the names). `policy` and
+`layers` have the form of `--status --json`. It takes no `--to` and no `--check-bind` (exit 64).
 
 `--check --to HOST:PORT` adds a dry run for one target. It prints, for each door (`--door INDEX` selects
 one, counted from 0), the rule, the network or the group, the member, its health and the layer that decided
@@ -23650,7 +24122,8 @@ answers. `--status` cannot be used with `--config`.
 
 `route --config FILE --detach` prints the detached document (JSON, with or without `--json`): the state of each
 door, with `listen` and `listens`, and `identity` (`pid`, `boot_id`, `start_ticks`, `exe_sha256`, `started`), as in
-the ready file. A second start with or without `--json` uses the same instance. `--json` with `--config` and no `--detach` exits 64.
+the ready file. A second start with or without `--json` uses the same instance. `--json` with `--config` needs `--detach`
+or `--check`: else it exits 64.
 
 The document of `--status --json` has `pid`, `podnet` (the version line), `networks` (each network: `name`, `kind`,
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)
@@ -23663,6 +24136,58 @@ failure; `the registration failed` in place of `the start failed` while no devic
 seconds since the epoch), `tries` (since the start or the last loss), `fallback` and `fallback_in_use` (true while new
 flows take the fallback). Its `up` is false in each state but `up`. The text of `--status` has one line for it. The router logs one line at info for each peer that leaves the wire (`the guest
 left the wire: ...`).
+
+### The way in use
+
+Each guest and each network has the object `way`, also a network with no `optional` entry. A guest with the key
+`tailscale` has `tailscale_way` in the same form, else it is null.
+
+| Key of `way` | Value |
+| --- | --- |
+| `asked` | The network or the group that the file names. |
+| `now` | The network that takes a new flow now. When more than one member of a group takes flows, it is the name of the group. Null: a new flow is refused. |
+| `fallback_in_use` | True when a fallback has the place of an optional network. |
+| `refused` | True when `now` is null. |
+| `since` | The time of the last change of `now`, in seconds since the epoch. |
+| `reason` | Why `now` is not the way that the file names, or null. |
+| `tls_opened` | True: a proxy on the path opens TLS. False: no proxy on the path can open it. Null: podnet does not know it. |
+| `tls_opened_by` | The issuer of the certificate that the proxy showed, or null. |
+
+* `tls_opened` is false for `warp`: the session checks the pinned key of WARP, so a proxy between this host and WARP
+  cannot read the flows in it. It is true for `process`, and for `direct` when the process has no proxy, after a proxy
+  showed its own certificate in place of the pinned key of WARP. podnet makes no connection to learn it. A path that no session of
+  WARP used gives null.
+* The key `used` of a guest and of a network has one item for each network that carried its flows: `way`, `tcp` and
+  `udp` (the flows since the start), `open` (the flows that are open now), `bytes_up` and `bytes_down`. A flow of a
+  network that took the fallback counts at both networks, with the name of the fallback in `way`. Checks and probes do
+  not count. A flow over the session of a TCP split has the name of its group.
+* The [JSON schema](schema/route-status.schema.json) gives these keys. The text of `--status` has them too. The ready
+  file has `way`. `podnet ps --json` asks the control socket of each router and gives them in `ways`.
+
+### The events
+
+`podnet route --control unix:/PATH --events` prints one JSON line for each change, at the moment of the change. It
+runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit 69). A program can read `GET
+/route/events` of the control socket itself: the answer has no length and goes on.
+
+| Event | When |
+| --- | --- |
+| `state` | The first line. `guests` and `networks` have the ways of now, so a reader needs no `--status` before it. |
+| `fallback_begin`, `fallback_end` | New flows take a fallback in place of the network, and take the network again. |
+| `refuse_begin`, `refuse_end` | New flows are refused, and go again. |
+| `way_change` | `now` or `asked` changed in another way: a second fallback, another member of a group, another `via`. |
+| `network_starting`, `network_up`, `network_down` | The state of an optional network, or the probe of a group for a member. |
+| `guest_online`, `guest_offline`, `guest_takeover` | A peer came to the wire of a guest, left it, or took the place of another one. |
+| `lost` | This reader was too slow: it did not get `count` lines. Read `--status`, or start again. |
+
+* Each line has `event`, `schema` (1), `seq` (the number of the event since the start) and `time_ms`. The events of a
+  way have `kind` (`guest` or `network`), `name`, `layer` (`via` or `tailscale`, null for a network), `asked`, `from`,
+  `now`, `fallback_in_use` and `reason`. The [JSON schema](schema/route-event.schema.json) gives all keys.
+* A change of an optional network gives one line for the network and one for each guest that asks for it.
+* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made. 32
+  readers can be there at one time; one more gets 503.
+* The log has one line for each change of a way too: `podnet: route  way warp  now out, a fallback (its checks fail)
+  guests vm`.
 
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
 `open` (the flows that have not ended), `bytes` (TCP and UDP, both directions, counted at the door), `ended_for_new`
@@ -23790,6 +24315,7 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | --- | --- |
 | `GET /route/status` | none |
 | `POST /route/alive` | `{}` or `{"guest":"b2"}`. The answer holds `alive` and `parts`. |
+| `GET /route/events` | none; the answer is one JSON line for each event, with no end ("The events") |
 | `GET /route/metrics` | none; the answer is the text format of Prometheus, not JSON |
 | `POST /route/select` | `{"group": "egress", "member": "proxy"}`; `"member": null` or `"auto"` frees the group |
 | `POST /route/rotate` | `{"member": "proxy"}` |
@@ -23816,7 +24342,7 @@ result in 120 s) or 505 (a request that is not HTTP/1.0 or HTTP/1.1). The exit c
 ## Kernel mode
 
 The key `kernel` makes the router write policy routing with rtnetlink (no `ip` program). It needs
-`CAP_NET_ADMIN`. At the end of the run, the router removes what it wrote.
+`CAP_NET_ADMIN`. Without this capability, the start exits 69. If the global rp_filter is positive, one line names the affected WAN devices. At the end of the run, the router removes what it wrote.
 
 ```yaml
 kernel:
@@ -23917,9 +24443,9 @@ block of the rules of its plan, with the same marks and tables. A line names the
 and so do the rules of a router that runs: each router holds a lock in its network namespace. A router of
 v0.4.0-beta.28 or before holds no lock: stop it before you start a newer one.
 
-Run one router with a `kernel` section in each network namespace. Each one writes the table `podnet_router` of
-nf_tables: a second router replaces the table of the first one, and the stop of one of them deletes it. The start gives
-a line when another router has the same tables, at the same or at another first priority.
+Run one router with a `kernel` section in each network namespace. The router holds a namespace lock
+until it removes its rules and the table `podnet_router`. A second start exits 69 with reason
+`in-use`. Stop the first router before you start the second. Stop older versions that lack this lock too.
 
 On a host with systemd-networkd, still set the two keys above: the router restores its rules, but a packet that
 leaves in the gap before it does goes by the default route of the host.
@@ -23948,10 +24474,9 @@ Know these limits before you use failover:
 - A failed probe takes a WAN out after `down_after` misses. One pass puts it back in `probation`, and failover
   gives it the aggregate route again at that pass. The kernel mode does not use the policy `protect` of the groups.
 - With no `health` section, the kernel mode has no probe. The auto probe of a group does not cover the WANs. Then
-  failover moves only when the device of a WAN goes away or admin down, or loses its address. A device that is up
-  with no carrier stays.
-- While a probe round runs, the router writes a deleted rule again only at the end of the round: a repair can wait
-  one `health.timeout`.
+  failover moves only when the device of a WAN goes away or admin down, loses its address, or loses its carrier. The keeper checks the routes when a WAN gains or loses an IPv4 address. When no WAN has a carrier,
+  failover uses the first WAN with a route. Each WAN keeps its table for the probe.
+- The keeper restores deleted rules and routes while a probe runs. It uses the result of the last complete round.
 
 `gateway: auto` takes the next hop of a WAN from the default route of the main table by its device (a DHCP lease
 writes it there) at each write of the route. A WAN with `auto` and no such route is left out of the routes, as a
@@ -23991,7 +24516,9 @@ link state and the kill switch decide. A line names each change:
 podnet: route  kernel  WANs: a up, b down; the aggregate route holds a
 ```
 
-The kernel mode probes IPv4 only. A host name in `health.target` is resolved one time at the start.
+The kernel mode probes IPv4 only. The file check refuses an IPv6 address in `health.target` (exit 78).
+The start looks up a name once before it writes the routes. If the lookup gives no IPv4 address, the start
+exits 69. Give an IPv4 address to skip DNS.
 
 `podnet route --config FILE --export mwan-json` prints the WANs of the kernel section in the JSON form
 of the mwan director (`wans` and `clients`) and runs nothing. It exits 78 when the file has no kernel
@@ -24220,7 +24747,10 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   [Several ways to one host](#several-ways-to-one-host).
 * `podnet relay pair` asks the relay for a pair (`POST /v1/pair`). A pair lasts
   72 h, and a node that runs renews it. The file is `relay/pair-NAME.json` in the state directory,
-  with mode 0600. An old file `relay/NAME.json` is not read: make a new pair.
+  with mode 0600. podnet also reads a pair file that you wrote as `relay/NAME.json`. When both files
+  are there, podnet uses `pair-NAME.json` and writes one line that names both. A renewal writes to
+  the file that podnet read, and `podnet relay stop NAME` removes that file. When podnet
+  finds no pair, the error names a file that is there and is not read, and why.
 * A new pair states that its node runs the resumable layer (next section).
   `podnet relay pair --plain` makes a pair that states the plain mode.
 * `podnet relay pair` prints the connect token in the form to give away. It
@@ -24286,14 +24816,14 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   pair, else it exits 69 and says to make a new pair or to use another relay.
 * `podnet relay node --json` prints one JSON line on stdout when the node is
   at its first way: `event` (`ready`), `pair`, `relay`, `target`,
-  `expires` and `expires_in`. For a host with DERP, `ways` has the `kind` of each
+  `expires`, `expires_in` and `renewed_at`. For a host with DERP, `ways` has the `kind` of each
   way, its server, and `up` (whether the node stands there now). The node stays in the foreground. `--detach`
   prints the same document and returns.
 * `podnet relay node --run-for SECONDS` stops the node that time after the
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
   124 ([cli.md](cli.md)). For a host with several ways, a node that ends by
-  `--run-for` or a stop signal ends its sessions first: its operators exit 69 at
+  `--run-for` or a stop signal ends its sessions first: its operators exit 74 (69 before the first byte) at
   once. A node that is killed says nothing, and they wait for the time of `--keep`.
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
   connect token, the end and the layer, or each way of the host, from the
@@ -24302,6 +24832,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   cannot read (`chmod 600`), else exit 78. A file that is missing exits 66. A
   NAME beside it must be the name in the file, else exit 64. The file wins over
   `PODNET_RELAY_CONNECT_TOKEN`; with `--token` or `--token-file`, exit 64.
+* A token file that other users of the host can read gives one line with the step (`chmod 600`).
 * `--token`, `--token-file` and `PODNET_RELAY_CONNECT_TOKEN` take the token
   with the mark and the bare token. A mark that this version does not know
   exits 78. No log, record, error or crash log has the token in one of the two
@@ -24312,7 +24843,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   exits 78. After the end of stdin, the session ends when the node closes,
   or 15 s (the idle time of the relay) after the last data. A close of the
   relay other than 1000 (for example 1009 at its byte limit) or a lost link
-  exits 69, also after the end of stdin: the output can be cut.
+  exits 74, also after the end of stdin: the output can be cut.
 * Before a session starts, `podnet relay connect` waits for a node that is
   offline, and says so in one line. `--wait SECONDS` sets the time (0 to 3600);
   the default is 5 s, because a node that lost its socket is back within some
@@ -24326,6 +24857,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   | --- | --- | --- |
   | 75 | The node is offline or does not answer, the relay limits requests (429), or the node is at its limit of sessions | A try soon |
   | 69 | The relay is away: it refuses the dial, or it does not answer | Another way, or a try later |
+  | 74 | Each failure after the first byte of the session | Look at what ran at the other end before a new try |
   | 77 | A key that one end of `--seal` does not allow | The allow list |
   | 78 | The relay refuses the token (the pair ended or was stopped), or the two ends do not agree on the layer | A new pair, or another flag |
 
@@ -24354,6 +24886,196 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   renewal have a token and do not count (read on 2026-12-29). A node carries 64 sessions at one
   time.
 
+## The state of a pair: `podnet relay status`
+
+`podnet relay status` says whether the node stands at each way now. It opens no
+session, and it asks all ways at one time, 6 s at most.
+
+```sh
+podnet relay status                               # on the host of the node: the pair with the most time left
+podnet relay status NAME                          # on the host of the node
+podnet relay status --pair-file operator.json     # for the holder of the operator file
+podnet relay status NAME --token-file token       # for the holder of the connect token
+```
+
+| State | Exit code | Meaning |
+| --- | --- | --- |
+| `stands` | 0 | The node stands at one way or more, and has a place there |
+| `full` | 73 | The node is there, and the relay carries its most sessions of one node (64) |
+| `absent` | 75 | A server answers, and the node is not there or does not answer |
+| `over` | 78 | The pair ended or was stopped, or the relay refuses the token |
+| `unreachable` | 69 | No way answers |
+
+* The state of the host is the first one of the table that one of its ways has.
+* `--json` prints one document ([`docs/schema/relay-status.schema.json`](schema/relay-status.schema.json)):
+  `name`, `state`, `exit`, `reason` (null for `stands`), `expires` and `expires_in` (the end of the pair, null when
+  nobody says it), `expires_from` and `ways`. `expires_from` says who names the end: `relay`, `node_file` (a node writes
+  each renewal there) or `operator_file` (the end of the day when the pair was made: a renewal moves the true one). Each way has `way` (`relay` or `derp`), `server`, `state`, `reason` and `message`. For the
+  relay, `sessions` and `limit` are the sessions that it carries for the node and the most of them.
+* The relay answers from its own table. For a node whose host is gone, it says `stands` until its
+  pings find the loss. A DERP server is asked for the greeting of the node, so a node there answers itself.
+* The relay counts a session while an operator has its socket. A session that waits
+  for a lost operator is not in the count of the relay. So a node whose places are all held by such sessions "stands", and a
+  new `relay connect` can get `node_full` (75) until the first of them gives its place, after 15 s.
+* After `podnet relay stop` on the host of the node, the state there is `over`, with no request.
+* `--no-relay` and `--no-derp` leave one way out of the question.
+
+## A program that owns a relay command
+
+`podnet components --json` says what this version can do: `capabilities` (words such as
+`relay.status`), `schemas` (each JSON document with a published schema, and its version), `relay_reasons` (the
+table below) and `commands` (the flags of each command, from the parser). A program does not need the help text.
+
+### The exit code of a command on stdin and stdout
+
+`relay connect` and `derp connect` carry a session on stdin and stdout. Their caller can have another way. One rule holds:
+
+* A failure has the exit code of its cause (64, 66, 68, 69, 71, 75, 77, 78, 124) only while no byte was read from stdin and none
+  was written to stdout. The caller can then take another way, and nothing is lost.
+* After the first byte, each failure is 74. The word of the cause stays.
+
+podnet takes no byte of stdin before the node lets the session in, so each failure before that has the code of its cause. This
+holds for a pipe, a socket, a file and a terminal. The next program on the same stdin reads each byte:
+
+* podnet can look at the bytes of a pipe or a socket and leave them there (`tee`, `MSG_PEEK`). It sends the first 16 KiB of them
+  (less for a small pipe) beside the handshakes, before the node said yes. That saves a round trip: `ssh` sends its first line at
+  once.
+* The bytes of a terminal, a file or a kernel with no `tee` cannot be seen in their place. They are read and sent after the yes.
+* `--hold-stdin` sends nothing of a pipe or a socket either before the yes. It costs one round trip more.
+* A node that stands at the relay alone, with no `--seal`, says yes before it reached its target. podnet takes the bytes when the
+  target sends its first one, or 1 s after that yes. A target that fails later than that gives 74.
+* Bytes that podnet only looked at count as read when the session had started and was then lost: the far side can have them.
+* When the input ends before the far side answers, the session gets the bytes and the end at once. A command that exits 0 took
+  each byte that its session had, also when the far side sent nothing, and no byte after them.
+
+`podnet connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule. They read stdin only after their dial, and a
+read takes the bytes.
+
+### The reason of a failure
+
+The text of a failure ends its first line with the word of the cause: `[cause: node_absent]`. `--json` of `relay connect`,
+`relay node`, `relay pair`, `relay status` and `derp connect` gives the failure as one JSON line on stderr, in place of the
+text ([`docs/schema/relay-failure.schema.json`](schema/relay-failure.schema.json)). It is the last line, and it comes with
+`-q` too:
+
+```json
+{"event":"failed","reason":"node_absent","exit":75,"moved":false,"moved_sides":[],"message":"...","ways":[{"way":"relay","server":"https://...","reason":"node_absent"},{"way":"derp","server":"...","reason":"node_absent"}],"retry_after_s":null,"schema":1,"podnet":"..."}
+```
+
+`moved` says whether a byte of the session moved (exit 74), and `moved_sides` names the sides that had one: `stdin`,
+`stdout`. For a session of `--listen` nobody counts the sides, and the list is empty. `ways` has each way that was tried. `retry_after_s` is the
+time that the relay asks for, when it names one. With `--log-format json`, the last line has the keys `reason` and `ways`
+in `fields`.
+
+| Reason | Exit code before the first byte | Meaning |
+| --- | --- | --- |
+| `relay_unreachable` | 69 | the relay, or the DERP server of the way, does not answer |
+| `proxy_refused` | 69 | a proxy or another hop on the way refuses the connection |
+| `no_network` | 68 | the name of no server resolves |
+| `clock_wrong` | 69 | the clock of this host is wrong |
+| `node_absent` | 75 | the server answers, and the node is not there or does not answer |
+| `node_full` | 75, 73 | the node is there and has no free place |
+| `busy` | 75 | the relay limits the requests of this address (429) |
+| `target_refused` | 69 | the node did not reach its target |
+| `target_failed` | 69 | the connection of the node to its target broke after the start |
+| `node_ended` | 69 | the node ended the session: it stopped, or it leaves its pair |
+| `cut` | 69 | a session that had started lost its way, and no way brought it back |
+| `key_refused` | 77 | one end does not allow the key of the other end |
+| `pair_over` | 78 | the pair ended, or its owner stopped it |
+| `pair_refused` | 78 | the relay refuses the token: the pair ended, was stopped, or the token is wrong |
+| `name_taken` | 78, 69 | another node has the name of the pair |
+| `mismatch` | 78, 69 | the two ends do not agree on the layer, on the channel or on the suite |
+| `no_pair` | 69 | this host has no such pair |
+| `usage` | 64 | the command line is wrong |
+| `no_input` | 66 | a file that must exist is missing |
+| `os_error` | 71 | a file of the host cannot be used |
+| `config` | 78 | a file or a variable cannot be used |
+| `timeout` | 124 | a time limit ended |
+| `failed` | 1, 69 | another cause; the message names it |
+
+* The list is closed: a new word is a change of the schema.
+* A DERP server that says nothing of a node that is gone can look like one that is away: its word in `ways` is then
+  `relay_unreachable`. `relay status` asks the server itself, and gives `absent`.
+* `pair_refused` and `pair_over` differ in what the relay says. The default relay gives one answer (403) for a pair
+  that ended, one that was stopped and a wrong token: `pair_refused`.
+* A host with several ways has `node_ended` also when the connection of the node to its target broke: the node says no more
+  there. `target_failed` comes for a pair with one way.
+* A relay can have the same words for a node that is offline and for one with 64 sessions. `relay connect` then asks the
+  status address one time, after the failure, and gives `node_full` or `node_absent`.
+* A session of `relay connect --listen` that fails gives a line with the event `session_failed`. The command goes on.
+
+### The events of a session
+
+`relay connect --events PLACE` writes one JSON line for each change of a session to an open descriptor, or adds it to a file
+([`docs/schema/relay-event.schema.json`](schema/relay-event.schema.json)). Each line has `session`, the number of the session in
+this command (1 with no `--listen`). `PLACE` is the number of an open descriptor or a path. With no `--listen`, the
+session has the descriptors 0 and 1, and the line of `--json` has 2: `--events` refuses them (64). A named pipe needs its
+reader first: with none, the command exits 71. A reader that is slow or goes holds no session.
+
+| Event | When | Keys |
+| --- | --- | --- |
+| `took` | the session started | `way`, `server` |
+| `lost` | its way is lost | `message`, `wait_s` |
+| `waiting` | no way came back: 1 s after the loss when a way says that the node is absent, else 3 s | `reason`, `ways`, `message`, `wait_s` |
+| `resumed` | a way carries it again | `way`, `server`, `after_ms` |
+| `moved` | it went to another way, or to a new leg, with no loss | `way`, `server` |
+| `ended` | its last event | `reason` and `exit` (null and 0 for a good end, both null for a signal), else the keys of a failure |
+
+With no option, `relay connect` writes one warning when a session has no way for 3 s, and one when it has a way again. They come
+with `-q` too.
+
+### The end of the pair
+
+A node renews its pair at half of its life. The new end is in each of these places at most 1 s later, for a pair with
+both ways and for one of `--no-derp`: `expires` (milliseconds since the epoch), `expires_in` (seconds) and
+`renewed_at` (the time of the last renewal in this run of the node, null before it).
+
+| Place | When |
+| --- | --- |
+| `relay status NAME --json` on the host of the node | at each question |
+| the ready file (`--ready-file`) | written again |
+| `podnet ps --json`, for a node with `--detach` or `--name` | the record changes |
+| a line on stdout of `relay node --json`: `{"event":"renewed","pair":...,"expires":...,"expires_in":...,"renewed_at":...}` | one line for each renewal |
+
+The tokens stay the same, so an operator needs nothing. A holder of the operator file gets the new end only from a relay
+that says it: `podrelay` does, and the default relay does not. `expires_from` of `relay status` tells the two apart.
+
+### The ready file, and the end with the owner
+
+`relay node` and `relay connect --listen` have these options:
+
+* `--ready-file PATH` writes the ready document when the command is ready, with mode 0600 and in one step
+  ([`docs/schema/relay-ready.schema.json`](schema/relay-ready.schema.json)). It is there before the ready line on stdout.
+  It has the identity of the process (`pid`, `start_ticks`, `boot_id`, `started`) and `seq`, the number of the write. The
+  node writes it again when a way comes or goes, at a renewal and for the next pair. It goes at the end. After a SIGKILL it
+  stays: compare the identity. A path that is not a regular file of this user exits 78.
+* `--exit-with-parent` stops the command, as at SIGTERM, when the parent process ends, also by SIGKILL. The kernel says it
+  (a pidfd). A kernel with no pidfd (before 5.3) says it for the thread that started podnet. Give the process id
+  (`--exit-with-parent=PID`): podnet then exits 69 when another process is its parent, because the owner ended before podnet
+  looked.
+* `--exit-on-eof FD` stops the command when the descriptor FD gives its end. The owner holds the other end of a pipe. Give 0
+  for stdin. A descriptor that is not open exits 64.
+* `--log-max SIZE` with `--detach` or `--name` sets the size of the log ([background.md](background.md)).
+
+`--exit-with-parent` and `--exit-on-eof` do not go with `--detach`: a detached command has no owner.
+
+### When one end is killed
+
+* The node is killed. The relay closes the socket of each operator at once. The operator gives the event `lost` at once, and its
+  warning after 3 s. The session waits for the node, because a node whose link was cut is the same for the relay. `relay connect
+  --resume-wait SECONDS` sets the longest wait. The default is the time of `--keep` of the node, 600 s. Then the command
+  ends with the cause `cut`, and `ways` says `node_absent`. When the node starts again before that, it does not know the session, and
+  the command ends at once.
+* The operator is killed. The relay tells the node that the socket closed. It has the same words for a SIGKILL, for a link
+  that was cut and for a clean end, and a clean end ended the session before that. So the session waits for `--keep`, and
+  the node writes one line. When a new session comes and the node has no free place, the session that waited longest gives its
+  place, after 15 s at least. The time in which the operators cannot come back does not count: while the node has no way, in the
+  first 60 s after it lost one of several, and for 5 s after the way is back. An operator whose line was cut has its session again for the whole time of `--keep`, while the
+  node has a free place.
+* The target of a session that waits stays connected. A smaller `--keep` ends it sooner.
+* A lost host, a silent way, or a killed operator over DERP: nothing says it. The other end finds it after 30 s with no
+  sign of life.
+
 ## Several ways to one host
 
 `podnet relay pair` makes a host with two ways: the pair at the relay, and a home
@@ -24368,9 +25090,10 @@ podnet relay node --to 127.0.0.1:22 --detach
 ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
 ```
 
-* The home is the first DERP server that answers, from the list of `podnet derp
-  node`. `relay pair --derp-server LIST` gives your own servers. When no server
-  answers in 10 s, the pair has the relay alone, one line says so, and the exit
+* The home is the nearest DERP server, the first that answers of the four servers of
+  tailcat, which are asked at one time; when none does, the next one of the list of
+  `podnet derp node`. `relay pair --derp-server LIST` gives your own servers, in their
+  order. When no server answers in 10 s, the pair has the relay alone, one line says so, and the exit
   code is 0.
 * The part of the node is `relay/pair-NAME.ways.json` beside the pair file, with
   mode 0600: the public keys of the operators and the home. The key of the node is
@@ -24381,16 +25104,20 @@ ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
   Neither server can read it. The node dials the target only for a key that it
   knows. On the host itself, `relay connect NAME` needs no token.
 * The node stands at both ways with one set of places (`--sessions`, `--keep`).
-  A lost way opens again by itself. [The end of a way](#the-end-of-a-way-and-of-an-access)
+  A lost way opens again by itself. The log has the loss with its cause, one line each hour while the
+  relay is away, and the return. `RUST_LOG=podnet=debug` shows each try. [The end of a way](#the-end-of-a-way-and-of-an-access)
   says what ends a way, and how to take an access away.
 * A new session tries the relay first, and DERP 2 s later, or at once when the
-  relay fails. The first way whose node answers takes the session.
+  relay fails. The first way whose node answers takes the session. A way that lost
+  this race gives no head start to the sessions of the next 10 minutes: they try both
+  ways at one time, until it answers (`ways-away-NAME.json` in the state directory).
 * When the way of a session is lost, the session goes on over the other one: no
   byte is lost, and the target sees one connection. A way that goes silent with no
   reset is found in some seconds. The session returns to the relay some minutes
   after the relay is back.
-* With no way at all, a session waits for the time of `--keep`. Then `relay
-  connect` exits 69, and its line names each way with its cause.
+* With no way at all, a session waits for the time of `--keep`, or of
+  `--resume-wait` when that is shorter. Then `relay connect` ends, and its line
+  names each way with its cause.
 * At SIGHUP, SIGINT or SIGTERM, `relay connect` ends the session at the node over
   the first way that answers, 5 s at most.
 
@@ -24405,7 +25132,9 @@ The switches:
 Switches that leave no way exit 64 before a dial, and before a listener is ready: both
 together, `--no-relay` for a pair with the relay alone, `--no-derp` for a host with DERP
 alone. `relay node --plain` for a host with DERP alone exits 64 too. An operator with podnet
-v0.4.0-beta.31 or older cannot read the ways: make its pair with `--no-derp`. A
+v0.4.0-beta.31 or older cannot read the ways: it says that the file "holds no operator's part
+of a pair". Update it, or make its pair with `--no-derp`. No operator of a pair with two ways gets
+a session from a `relay node --plain`, and one line says so. A
 pair of such a version keeps its one way and its form.
 
 The exit codes of `relay connect` to a host with several ways:
@@ -24413,7 +25142,8 @@ The exit codes of `relay connect` to a host with several ways:
 | Code | Cause |
 | --- | --- |
 | 75 | A way says that the node is offline, the node has no free place or leaves its pair, or the relay limits the requests (429) and no other way answers |
-| 69 | No way answers, no way came back in the time of `--keep`, or the node ended the session |
+| 69 | No way answers, the node did not reach its target, or it ended a session that had no byte |
+| 74 | Each failure after the first byte of the session ([the rule](#the-exit-code-of-a-command-on-stdin-and-stdout)) |
 | 68 | The name of no server resolves: this host has no network or no DNS |
 | 77 | The node does not know the key of the operator, or the node has another key |
 | 78 | The pair is over or its token is refused, and no way says that the node is offline; or the file or the text is wrong |
@@ -24455,7 +25185,8 @@ the host of the node:
    again. A new start of the node exits 78, with no dial.
 
 * At the node, a session ends at once. Its `relay connect` hears it over a way that
-  still stands, and exits 69 with the words "the node ended the session". With no such
+  still stands, also when its target ended before, and exits 74 (69 before the first byte) with the words "the node ended the
+  session". With no such
   way, it exits 78 when each way refuses the pair for 10 s. When a way is only away, it
   waits for the time of `--keep`.
 * The mark does not reach a copy of the pair file on another host. A node there ends
@@ -24518,10 +25249,10 @@ loss of a leg. The two ends need no flag.
   SECONDS` sets that time (1 to 259200), and the operator tries for the same
   time. A session that waits keeps its place.
 * A node has a place for each of the 64 sessions that a relay lets it carry, with
-  a replay buffer of 4 MiB: at most 256 MiB, when each buffer is full. `relay node
+  a replay buffer of 4 MiB: at most 260 MiB with the one of a session that comes in, when each buffer is full. `relay node
   --sessions COUNT` sets the number of places (1 to 1024). Sessions that wait
   count too, so more places than the limit of the relay help a node whose
-  operators go with no word. A session past the places exits 75 at the operator. The
+  operators go with no word. A session past the places, while each one has a live operator, exits 75 at the operator. The
   log of the node says so too, one time in a minute at most. A `podrelay` answers
   with the same words for a node that is offline and for one with 64 sessions,
   so `relay connect` waits for the time of `--wait` first.
@@ -24537,8 +25268,9 @@ loss of a leg. The two ends need no flag.
 * `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
   session waiting. The node sees at once that the leg ended when the relay says so.
   With a lost host, a silent way, or a killed operator over DERP, nothing says it: the
-  node then waits 30 s for a sign of life first. The place is free after that time, the
-  time of `--keep`, and 10 s more at most. So `--keep 4` can take 44 s.
+  node then waits 30 s for a sign of life first. The session ends after that time, the
+  time of `--keep`, and 10 s more at most. So `--keep 4` can take 44 s. Its place goes to a
+  new session before that ([When one end is killed](#when-one-end-is-killed)).
 * `--sessions` and `--keep` need the resumable layer: with `--plain`, or for a
   pair that does not state the layer and no `--resume`, exit 64. A plain session
   ends with its leg.
@@ -24674,10 +25406,11 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   `--run-for SECONDS` stops the node that time after the start of the
   command, with exit 0; a start that is not done then exits 124.
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
-  `--to`), 69 when no server takes the node, when the client reaches no node,
-  when the target does not answer, or when the session ends with an error,
-  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite,
-  124 when the server takes the client and the node does not answer in 30 s (a node that is stopped, T-1051).
+  `--to`), 69 when no server takes the node or the client, when the target does not
+  answer, or when the session ends with an error, 75 when a server takes the client and
+  the node does not answer there (it is stopped or offline), or when the node has no free
+  place, 77 for a key that an end refuses, 78 when the two ends share no suite. The client
+  asks each server one time, 20 s at most.
 * `podnet send --derp` offers a node of the run at a DERP server as a way of the
   transit to a podnet receiver ([transfer.md](transfer.md), A DERP server).
 * `podnet doctor` has the row `derp`: the first server of the list that
@@ -25367,8 +26100,8 @@ or a container that kills each process of its run also ends it.
   `run` in the state directory (mode 0700): `NAME.json` (0600), `NAME.lock`
   (held while the instance runs), `NAME.secrets` (0600, only when the
   instance has a token or a proxy password: the variables that hold them)
-  and `NAME.log` (0600, cut at 1 MiB; the
-  part before goes to `NAME.log.1`). Each start writes a line
+  and `NAME.log` (0600, cut at 1 MiB, or at the size of `--log-max SIZE`; the
+  part before goes to `NAME.log.1`). The size is read each 5 s, so a log can pass it by what comes in that time. Each start writes a line
   `podnet: ---- start TIME pid PID name NAME ----`, then its log lines from
   the start (also the lines before the ready, which the start shows too).
   The log has no colour codes.
@@ -25396,7 +26129,8 @@ or a container that kills each process of its run also ends it.
   at boot too. It copies the arguments of the record and the secrets of
   `INSTANCE.secrets`.
 * `podnet status` lists the instances. Each has the keys of `podnet ps --json` (`name`, `state`, `pid`,
-  `supervisor`, `command`, `restarts`, `log`) and `url`, `listen` and `listens` of its ready document. `podnet ps
+  `supervisor`, `command`, `restarts`, `log`) and `url`, `listen` and `listens` of its ready document. A relay node adds `pair`,
+  `expires`, `expires_in` and `renewed_at` ([relay.md](relay.md#the-end-of-the-pair)). `podnet ps
   --json` has the same keys, and `args`, `cwd`, `started` and the whole `ready` document.
 * `--name NAME` with no `--detach` registers the process in the foreground
   (for a program that runs podnet as its child): it is not forked and not
@@ -25434,7 +26168,7 @@ podnet autostart remove web
   `/var/tmp` is kept across a reboot. The unit quotes for systemd (`%` and
   `$` are escaped), the crontab line for `sh`.
 * An entry runs in the foreground under its service manager: `add`
-  removes `--detach`, `--name`, `--ready-timeout` and `--no-restart`, and
+  removes `--detach`, `--name`, `--ready-timeout`, `--log-max` and `--no-restart`, and
   says so.
 * A systemd user manager stops at logout unless linger is on:
   `loginctl enable-linger`.
@@ -25759,7 +26493,8 @@ reads the document (flags, exit codes, readiness, failure causes).
   key `verdict` is `fail` when the virtual network is not ready, else `ok`; the key `summary` holds the sentence of the
   text form (`podnet-vnet: ready`, `podnet-vnet: not needed: ...`, `podnet-vnet: not ready: ...`).
 * `podnet components [--json]` lists each carrier and each service of this build, with whether this host can use it
-  and the reason if not ([link.md](link.md), Carriers).
+  and the reason if not ([link.md](link.md), Carriers). `--json` also gives what this version can do for a program:
+  `capabilities`, `schemas`, `relay_reasons` and `commands` ([relay.md](relay.md#a-program-that-owns-a-relay-command)).
 * `podnet status` prints one line of JSON about this host and opens no connection: the version,
   the platform, the proxy and its source, the TLS roots in `tls_roots`, the state of the WARP identity,
   the limit of open files in `nofile`, the detached instances and `PODNET_ERROR_PROGRAM`. It has
@@ -26850,7 +27585,7 @@ against the binary and against this file. The test `the_ready_keys_are_fixed`
 `--auth-password-file`, `--auth-user`, `--ca-file`, `--check`, `--color`,
 `--config`, `--credentials-file`, `--detach`, `--ech`, `--ech-grease`, `--egress`, `--forward`,
 `--ha-connections`, `--hello-world`, `--help`, `--http-host-header`, `--json`,
-`--leg-failover`, `--log-format`, `--masque-endpoint`, `--name`, `--no-proxy`,
+`--leg-failover`, `--log-format`, `--log-max`, `--masque-endpoint`, `--name`, `--no-proxy`,
 `--no-restart`, `--no-tls-verify`, `--no-verify`, `--port`, `--protocol`, `--proxy`, `--qr`,
 `--quiet`, `--ready-timeout`, `--relay`, `--relay-budget`, `--replace`, `--resolve`,
 `--run-for`, `--service-url`, `--strip-accept-encoding`, `--tcp`, `--token`,
@@ -26883,6 +27618,8 @@ and 128 and the number of a signal.
 | 68 | `no-host` |
 | 69 | `unavailable` |
 | 71 | `os-error` |
+| 73 | `no-place` |
+| 74 | `cut` |
 | 75 | `tempfail` |
 | 77 | `no-permission` |
 | 78 | `config` |
@@ -26929,12 +27666,14 @@ directory) and `instances` (array). Each instance has these keys:
 | `restarts` | number |
 | `log` | string (a path) |
 | `ready` | object or null (the ready document) |
+| `ways` | object or null, only for `podnet route`: `guests` and `networks` with the ways of now ([router.md](router.md), "The way in use"). Null when the router has no control socket or gives no answer in 1 s |
 | `url` | string or null (`url` of the ready document) |
 | `listen` | string or null (`listen` of the ready document) |
 | `listens` | array of strings (`listens` of the ready document, or `[]`) |
+| `pair`, `expires`, `expires_in`, `renewed_at` | a relay node only: string, number (ms), number (s), number or null (ms) |
 
 Each instance of `podnet status` has the same keys except `args`, `cwd`,
-`started` and `ready`.
+`started`, `ready` and `ways`.
 
 ### `podnet doctor --json`
 
@@ -28071,8 +28810,10 @@ next step:
 
 - 75: the same command soon can work. The node is offline or does not answer,
   the relay limits requests (HTTP 429), or the node is at its limit of sessions.
-- 69: take another way. The relay is away, a hop on the way refuses the
-  connection, or the session was cut.
+- 69: take another way. The relay is away, or a hop on the way refuses the
+  connection. Also: the node did not reach its target, or it ended the session.
+- 74: a byte of the session moved before the failure. Bytes can be missing, and what
+  ran at the other end is not known: look at it before a new try.
 - 77: look at the allow list. One end of `--seal` does not allow the key of
   the other end.
 - 78: a new pair or another flag is necessary. The relay refuses the token
@@ -28083,6 +28824,28 @@ next step:
 does not answer ([relay.md](relay.md)). For a host with several ways, `relay
 connect` tries each way itself: 69 says that no way answers
 ([relay.md](relay.md#several-ways-to-one-host)).
+
+These codes come only while no byte was read from stdin and none was written to
+stdout: another way then loses nothing. After the first byte, each failure is 74.
+podnet reads no kind of input before the node lets the session in
+([relay.md](relay.md#the-exit-code-of-a-command-on-stdin-and-stdout)). `derp connect`,
+`connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule.
+
+Two causes can share one code: 75 is a node that is absent and one that is full, and 69 is a relay
+that is away and a target that refuses. The line ends with one word for each cause, and `--json` gives it in `reason`
+([relay.md](relay.md#the-reason-of-a-failure)).
+
+Changes from v0.4.0-beta.32:
+
+- A failure after the first byte of a session on stdin and stdout exits 74. Before, it
+  had the code of its cause, most often 69 or 1.
+- `podnet derp connect` to a node that does not answer exits 75. Before, it exited 124 or 69.
+
+## `podnet relay status`
+
+Each state of a pair has its own code: 0 the node stands, 73 it has no free place, 75 it is
+absent, 78 the pair is over or stopped, 69 no way answers
+([relay.md](relay.md#the-state-of-a-pair-podnet-relay-status)).
 
 ## The start of `podnet route`
 
@@ -28109,7 +28872,7 @@ A detached parent (`--detach`) exits with the code of its child.
 | door | 69, 64 | in-use, refused, not-a-socket | a door or its DNS door (UDP or TCP) that cannot bind (69), a TCP door on a loopback that no client reaches (69), a file of another kind at the path (64) |
 | publish | 69 | in-use, refused | a published listener that cannot bind |
 | network | 78, 69 | invalid, down | a network that the file or the build cannot give (78); each other failure of a network (69), and a WARP key that stays wrong until `--start-timeout`, or for 60 s without it (69). A network of the key `optional` that does not come up does not end the start |
-| kernel | 78, 69 | invalid, refused | the kernel section (78); the host refused it (69) |
+| kernel | 78, 69 | invalid, refused, in-use | the kernel section (78); the namespace lock is held, the host refused it or the probe name gave no IPv4 address (69) |
 | ready | 78, 69, 75 | invalid, unwritable, deadline | a ready file at the config file, in the run or a state directory, at the path of another endpoint, or a path that is not a regular file of this user with one name (78); a directory of the ready file that cannot be read (a permission or an I/O fault), a ready file that cannot be written, a door or a pump that failed before the commit point (no ready file is renamed), or a process with no whole identity (69); a write of the ready file that has not passed the commit point at `--start-timeout`, or a start that is not done at the deadline and 2 s more (the watchdog) (75, reason `deadline`) |
 | any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended before the commit, and no network waited for the right key of WARP |
 
