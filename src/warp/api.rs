@@ -25,7 +25,10 @@ pub(super) fn api_with_carrier(
 
 /// The API of WARP through `carrier` or `proxy` at the bases of the variable,
 /// or at the default bases when the variable is bad.
-pub(super) fn api_or_default(proxy: Option<&Proxy>, carrier: Option<&Arc<dyn Dial>>) -> pod_warp::Api {
+pub(super) fn api_or_default(
+    proxy: Option<&Proxy>,
+    carrier: Option<&Arc<dyn Dial>>,
+) -> pod_warp::Api {
     api_with_carrier(proxy, carrier).unwrap_or_else(|_| api_client(proxy, carrier))
 }
 
