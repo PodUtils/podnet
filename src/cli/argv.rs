@@ -325,7 +325,8 @@ pub(crate) fn foreground_hint(
 /// The command of `argv` for the report: `tunnel`, `warp run`, or `None`.
 pub(crate) fn command_name(argv: &[String]) -> Option<String> {
     use clap::CommandFactory;
-    let mut cmd = Cli::command();
+    let root = Cli::command();
+    let mut cmd = &root;
     let mut words = Vec::new();
     let mut rest = argv.iter().skip(1);
     // Issue 181: an option before the subcommand (podnet -q tunnel, podnet
@@ -340,13 +341,18 @@ pub(crate) fn command_name(argv: &[String]) -> Option<String> {
                 Some((n, _)) => (n, true),
                 None => (option, false),
             };
+            // A global option can also come between two command names.
+            let mut options = cmd.get_arguments().chain(
+                root.get_arguments()
+                    .filter(|a| !words.is_empty() && a.is_global_set()),
+            );
             let found = match name.strip_prefix('-') {
-                Some(long) => cmd.get_arguments().find(|a| a.get_long() == Some(long)),
+                Some(long) => options.find(|a| a.get_long() == Some(long)),
                 // -vv, -q: the first letter names the option.
                 None => name
                     .chars()
                     .next()
-                    .and_then(|c| cmd.get_arguments().find(|a| a.get_short() == Some(c))),
+                    .and_then(|c| options.find(|a| a.get_short() == Some(c))),
             };
             let Some(found) = found else { break };
             let takes_value = found.get_action().takes_values();
@@ -359,7 +365,7 @@ pub(crate) fn command_name(argv: &[String]) -> Option<String> {
         match cmd.find_subcommand(arg) {
             Some(sub) => {
                 words.push(arg.clone());
-                cmd = sub.clone();
+                cmd = sub;
             }
             None => break,
         }

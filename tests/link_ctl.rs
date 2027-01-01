@@ -454,20 +454,25 @@ fn link_reports_the_missing_control_socket() {
     let dir = test_host::private_dir().unwrap();
     let path = dir.path().join("absent.ctl");
     for (verb, prefix) in [("status", ""), ("mesh", "unix:")] {
-        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
-            .args([
-                "link",
-                verb,
-                "--control",
-                &format!("{prefix}{}", path.display()),
-            ])
-            .output()
-            .unwrap();
-        let line = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(69), "{line}");
-        assert!(
-            line.contains(path.to_str().unwrap()) && !line.contains(".token"),
-            "{line}"
-        );
+        let token = dir.path().join("missing.token");
+        let explicit = ["--token-file", token.to_str().unwrap()];
+        for (prefix_args, token_args) in [
+            (&["link"][..], &[][..]),
+            (&["--no-proxy", "link"], &explicit[..]),
+            (&["link", "--no-proxy"], &explicit[..]),
+        ] {
+            let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+                .args(prefix_args)
+                .args([verb, "--control", &format!("{prefix}{}", path.display())])
+                .args(token_args)
+                .output()
+                .unwrap();
+            let line = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(69), "{line}");
+            assert!(
+                line.contains(path.to_str().unwrap()) && !line.contains(".token"),
+                "{line}"
+            );
+        }
     }
 }
