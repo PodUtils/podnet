@@ -25901,7 +25901,7 @@ cargo test -p podnet --lib link::words
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -25929,6 +25929,9 @@ is not accepted, does not give the accepted forms, and is not a correct sentence
 cargo test -p podnet --bin podnet link
 ```
 
+## Done
+
+2027-01-01, `fdc580ed`: a bad link target names the accepted forms. Test: `link_targets_name_the_accepted_form`.
 
 # T-853: bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause
 
@@ -25937,7 +25940,7 @@ cargo test -p podnet --bin podnet link
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -25960,6 +25963,9 @@ requests each second, with no pause between the tries. It ends in time, with an 
 podnet bench --proxy socks5://127.0.0.1:1 ... (a run ends with one line, no storm)
 ```
 
+## Done
+
+2027-01-01, `f8c616e0`: bench waits after a failed request. Test: `bench_counts_http_errors`.
 
 # T-854: tunnel: an unreachable service URL waits 184 s before exit 69
 
@@ -25990,6 +25996,9 @@ The tester saw that `podnet tunnel` with an unreachable service URL (`192.0.2.1`
 timeout 300 podnet tunnel ... (the exit comes within the documented limit)
 ```
 
+## Correction
+
+2027-01-01: measured with a silent service: five requests of 30 s and waits of 2, 4, 8 and 16 s with jitter give exit 69 after 183.90 s, inside the 300 s of `docs/protocol.md`. The limit is not changed.
 
 # T-855: relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication
 

@@ -853,8 +853,8 @@ M8 Overlays, M9 Later.
 | [T-849](fixes.md) | P2 | S | M5 | defect | open | pod: `--name-backend` names the seccomp backend when no backend can run |
 | [T-850](fixes.md) | P2 | S | M5 | defect | done | pod doctor: the row `TCP connect (127.0.0.1)` says ok on a host with no loopback |
 | [T-851](fixes.md) | P2 | S | M5 | defect | done | link dial: the error line names the cause two times and gives no step |
-| [T-852](fixes.md) | P2 | S | M5 | defect | open | link listen: a target with `tcp:` gives a wrong line about IPv6 brackets |
-| [T-853](fixes.md) | P3 | S | M5 | defect | open | bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause |
+| [T-852](fixes.md) | P2 | S | M5 | defect | done | link listen: a target with `tcp:` gives a wrong line about IPv6 brackets |
+| [T-853](fixes.md) | P3 | S | M5 | defect | done | bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause |
 | [T-854](fixes.md) | P3 | S | M5 | defect | open | tunnel: an unreachable service URL waits 184 s before exit 69 |
 | [T-855](fixes.md) | P3 | S | M5 | defect | open | relay: a refused token exits 78, while the exit table of the help gives 77 for a failed authentication |
 | [T-856](services.md) | P2 | M | M6 | feature | partial | route: a unix-eth guest wire (Ethernet frames over SOCK_SEQPACKET) and published ports, for a User-Mode Linux guest |
@@ -868,7 +868,7 @@ M8 Overlays, M9 Later.
 | [T-864](services.md) | P2 | S | M6 | defect | done | route: `--check` exits 0 with `warp:tor=` when the build has no `tor` feature |
 | [T-865](services.md) | P3 | S | M6 | feature | done | route: the probes of the members of a group run at the same time |
 | [T-866](services.md) | P2 | L | M6 | feature | done | route: balance and fail over between the eligible members of a group by default (GitHub #1005) |
-| [T-867](services.md) | P3 | S | M6 | defect | open | networks: a WireGuard datagram longer than 2048 bytes is cut |
+| [T-867](services.md) | P3 | S | M6 | defect | done | networks: a WireGuard datagram longer than 2048 bytes is cut |
 | [T-868](services.md) | P3 | S | M6 | defect | partial | route: a second peer of a `unix-eth:` wire takes the wire of the guest with no line in the log |
 | [T-869](services.md) | P1 | M | M6 | defect | done | warp: a reopen of a WARP session stays on a far relay host |
 | [T-870](services.md) | P1 | L | M6 | feature | done | route: the life of a router for a program that starts it (ready file, exit codes) |
@@ -889,28 +889,28 @@ M8 Overlays, M9 Later.
 | [T-885](services.md) | P3 | S | M6 | defect | open | route: the echo reply checks its size late, and an all-zero reply has a wrong checksum |
 | [T-886](services.md) | P2 | M | M6 | defect | done | warp: the fixes of pull request #1025 (GitHub #1022, #1023, #1024) |
 | [T-887](services.md) | P2 | M | M6 | feature | done | route: UDP to a name of fake DNS goes through a network that carries UDP |
-| [T-888](services.md) | P3 | S | M6 | defect | open | route: `--check-bind` does not see a listener in another network namespace |
-| [T-889](services.md) | P3 | S | M6 | defect | open | route: the watchdog writes no line when stderr is a regular file |
+| [T-888](services.md) | P3 | S | M6 | defect | done | route: `--check-bind` does not see a listener in another network namespace |
+| [T-889](services.md) | P3 | S | M6 | defect | done | route: the watchdog writes no line when stderr is a regular file |
 | [T-890](services.md) | P3 | S | M6 | chore | open | route: the start-failure line hides secrets by rules for known kinds of text |
 | [T-891](services.md) | P3 | M | M6 | defect | open | route: the shared probe, a confirmed Down, the end of published UDP mappings and the failover gate (review E14) |
-| [T-892](services.md) | P3 | S | M6 | defect | open | route: a stop signal before the watchdog takes it, with a runtime that stalls and no start deadline |
-| [T-893](services.md) | P3 | S | M6 | defect | open | route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 (GitHub #1030) |
-| [T-894](services.md) | P3 | S | M6 | defect | open | route: publish takes the network and the broadcast address of the guest net as a guest address (GitHub #1031) |
-| [T-895](services.md) | P3 | S | M6 | docs | open | man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) (GitHub #1032) |
-| [T-896](services.md) | P3 | S | M6 | defect | open | route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 (GitHub #1033) |
-| [T-897](services.md) | P3 | S | M6 | defect | open | route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door (GitHub #1034) |
-| [T-898](services.md) | P3 | S | M6 | defect | open | route: an address in use gives reason=refused at a door, reason=in-use at a published port (GitHub #1035) |
+| [T-892](services.md) | P3 | S | M6 | defect | done | route: a stop signal before the watchdog takes it, with a runtime that stalls and no start deadline |
+| [T-893](services.md) | P3 | S | M6 | defect | done | route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 (GitHub #1030) |
+| [T-894](services.md) | P3 | S | M6 | defect | done | route: publish takes the network and the broadcast address of the guest net as a guest address (GitHub #1031) |
+| [T-895](services.md) | P3 | S | M6 | docs | done | man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) (GitHub #1032) |
+| [T-896](services.md) | P3 | S | M6 | defect | done | route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 (GitHub #1033) |
+| [T-897](services.md) | P3 | S | M6 | defect | done | route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door (GitHub #1034) |
+| [T-898](services.md) | P3 | S | M6 | defect | done | route: an address in use gives reason=refused at a door, reason=in-use at a published port (GitHub #1035) |
 | [T-899](services.md) | P3 | S | M6 | defect | open | relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay (GitHub #1036) |
 | [T-900](services.md) | P3 | S | M6 | defect | open | relay connect: a missing pair file exits 69 (and a missing --token-file 64), not 66 (GitHub #1037) |
-| [T-901](services.md) | P3 | S | M6 | defect | open | forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N (GitHub #1038) |
-| [T-902](services.md) | P3 | S | M6 | defect | open | route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it (GitHub #1039) |
-| [T-903](services.md) | P3 | S | M6 | defect | open | warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040) |
-| [T-904](services.md) | P3 | S | M6 | defect | open | warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041) |
-| [T-905](services.md) | P3 | S | M6 | defect | open | route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042) |
+| [T-901](services.md) | P3 | S | M6 | defect | done | forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N (GitHub #1038) |
+| [T-902](services.md) | P3 | S | M6 | defect | done | route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it (GitHub #1039) |
+| [T-903](services.md) | P3 | S | M6 | defect | done | warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040) |
+| [T-904](services.md) | P3 | S | M6 | defect | done | warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041) |
+| [T-905](services.md) | P3 | S | M6 | defect | done | route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042) |
 | [T-906](services.md) | P2 | S | M6 | defect | done | warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043) |
-| [T-907](services.md) | P3 | S | M6 | defect | open | route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044) |
+| [T-907](services.md) | P3 | S | M6 | defect | done | route: a door and a published port at one address pass --check; the start says "another process has this address" (GitHub #1044) |
 | [T-908](services.md) | P2 | M | M6 | feature | done | route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005) |
-| [T-909](services.md) | P3 | S | M6 | feature | open | route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005) |
+| [T-909](services.md) | P3 | S | M6 | feature | done | route kernel mode: repair a rule or a route while a probe round runs (GitHub #1005) |
 | [T-910](services.md) | P3 | S | M6 | feature | open | native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007) |
 | [T-911](services.md) | P2 | S | M6 | defect | done | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047) |
 | [T-912](services.md) | P3 | S | M6 | defect | open | warp run: a stop while the start of a seccomp pod hangs leaves the child of that start |
@@ -923,35 +923,35 @@ M8 Overlays, M9 Later.
 | [T-919](services.md) | P1 | S | M6 | defect | done | podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe (GitHub #1052) |
 | [T-920](services.md) | P2 | S | M6 | defect | done | podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed (GitHub #1053) |
 | [T-921](services.md) | P3 | S | M6 | defect | done | podnet relay node --run-for: a node that never reached the relay exits 0, not 124 (GitHub #1054) |
-| [T-922](services.md) | P3 | S | M6 | defect | open | podnet route --check: an error of a wrong value type names no key and no line (GitHub #1055) |
-| [T-923](services.md) | P3 | S | M6 | defect | open | podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 (GitHub #1056) |
-| [T-924](services.md) | P3 | S | M6 | defect | open | podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times (GitHub #1057) |
-| [T-925](services.md) | P3 | S | M6 | defect | open | route, offline: errors show <hidden> in place of words and ids that are no secret (GitHub #1058) |
-| [T-926](services.md) | P3 | S | M6 | defect | open | podnet forward: a unix listener in a directory that does not exist exits 1 with no next step (GitHub #1059) |
-| [T-927](services.md) | P3 | S | M6 | defect | open | podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 (GitHub #1060) |
-| [T-928](services.md) | P3 | S | M6 | defect | open | podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it (GitHub #1061) |
-| [T-929](services.md) | P3 | S | M6 | defect | open | podnet route --help: the texts of --interval and --check-bind do not agree with the program (GitHub #1062) |
-| [T-930](services.md) | P3 | S | M6 | defect | open | podnet route: --metrics with --config and no --status is ignored with no error (GitHub #1063) |
-| [T-931](services.md) | P3 | S | M6 | defect | open | tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration (GitHub #1064) |
-| [T-932](services.md) | P3 | S | M6 | defect | open | warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS (GitHub #1065) |
-| [T-933](services.md) | P3 | S | M6 | defect | open | warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step (GitHub #1066) |
-| [T-934](services.md) | P3 | S | M6 | defect | open | warp tun: a bad --interface name exits 69, not 64 (GitHub #1067) |
-| [T-935](services.md) | P3 | S | M6 | defect | open | warp tun: --bind-dev with a device that does not exist prints "bound to" the device (GitHub #1068) |
-| [T-936](services.md) | P3 | S | M6 | defect | open | offline discover: a bad --to or --bind address exits 1, not 64 (GitHub #1069) |
-| [T-937](services.md) | P3 | S | M6 | defect | open | offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070) |
+| [T-922](services.md) | P3 | S | M6 | defect | done | podnet route --check: an error of a wrong value type names no key and no line (GitHub #1055) |
+| [T-923](services.md) | P3 | S | M6 | defect | done | podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 (GitHub #1056) |
+| [T-924](services.md) | P3 | S | M6 | defect | done | podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times (GitHub #1057) |
+| [T-925](services.md) | P3 | S | M6 | defect | done | route, offline: errors show <hidden> in place of words and ids that are no secret (GitHub #1058) |
+| [T-926](services.md) | P3 | S | M6 | defect | done | podnet forward: a unix listener in a directory that does not exist exits 1 with no next step (GitHub #1059) |
+| [T-927](services.md) | P3 | S | M6 | defect | done | podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 (GitHub #1060) |
+| [T-928](services.md) | P3 | S | M6 | defect | done | podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it (GitHub #1061) |
+| [T-929](services.md) | P3 | S | M6 | defect | done | podnet route --help: the texts of --interval and --check-bind do not agree with the program (GitHub #1062) |
+| [T-930](services.md) | P3 | S | M6 | defect | done | podnet route: --metrics with --config and no --status is ignored with no error (GitHub #1063) |
+| [T-931](services.md) | P3 | S | M6 | defect | done | tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration (GitHub #1064) |
+| [T-932](services.md) | P3 | S | M6 | defect | done | warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS (GitHub #1065) |
+| [T-933](services.md) | P3 | S | M6 | defect | done | warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step (GitHub #1066) |
+| [T-934](services.md) | P3 | S | M6 | defect | done | warp tun: a bad --interface name exits 69, not 64 (GitHub #1067) |
+| [T-935](services.md) | P3 | S | M6 | defect | done | warp tun: --bind-dev with a device that does not exist prints "bound to" the device (GitHub #1068) |
+| [T-936](services.md) | P3 | S | M6 | defect | done | offline discover: a bad --to or --bind address exits 1, not 64 (GitHub #1069) |
+| [T-937](services.md) | P3 | S | M6 | defect | done | offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070) |
 | [T-938](services.md) | P3 | S | M6 | defect | done | tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071) |
-| [T-939](services.md) | P3 | S | M6 | defect | open | warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072) |
+| [T-939](services.md) | P3 | S | M6 | defect | done | warp export --check: with no UDP on the host it says that the device is dead and asks for a new one (GitHub #1072) |
 | [T-940](services.md) | P3 | S | M6 | defect | open | a claim of a unix socket path waits with no limit when the backlog of the socket is full |
-| [T-941](services.md) | P3 | S | M6 | defect | open | warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4") |
-| [T-942](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health` |
-| [T-943](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one |
+| [T-941](services.md) | P3 | S | M6 | defect | done | warp nc: a refusal of the SOCKS5 server gives only its number ("failed: code 4") |
+| [T-942](services.md) | P3 | S | M6 | defect | done | podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health` |
+| [T-943](services.md) | P3 | S | M6 | defect | done | podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one |
 | [T-944](services.md) | P2 | M | M6 | defect | done | podnet route: with a umask of 0002, a new state_dir is writable by the group, and podnet then refuses it |
 | [T-945](services.md) | P3 | S | M6 | defect | open | the claim of a unix socket: a socket name with a newline forges a line of /proc/net/unix, and a relative name counts in one check only |
 | [T-946](services.md) | P3 | S | M6 | defect | open | the claim of a unix socket: three starts at one time on a stale path can leave a live socket at a .pnc- name |
 | [T-947](services.md) | P3 | S | M6 | defect | open | one shared claim of a unix socket path: podnet-netns has a copy that reads no /proc/net/unix and removes by name |
 | [T-948](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: each program of the network namespace can take the name of the lock of the rules |
-| [T-949](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: each check reads all the routes of the host one time for each WAN |
-| [T-950](services.md) | P3 | S | M6 | defect | open | podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once |
+| [T-949](services.md) | P3 | S | M6 | defect | done | podnet route, kernel mode: each check reads all the routes of the host one time for each WAN |
+| [T-950](services.md) | P3 | S | M6 | defect | done | podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once |
 | [T-951](services.md) | P2 | S | M6 | defect | done | podnet link dial --listen unix:PATH deletes the file at PATH, also a live socket or a file of the user |
 | [T-952](services.md) | P3 | S | M6 | defect | open | The error line of a name that does not resolve has 304 bytes on a host with no route |
 | [T-953](services.md) | P1 | S | M6 | defect | done | warp register: the answer for a team device has a string in `account.managed`, and the registration fails after the service made the device (GitHub #1075) |
@@ -981,7 +981,7 @@ M8 Overlays, M9 Later.
 | [T-977](services.md) | P3 | S | M6 | defect | done | podnet route: a guest that connects again gets no DNS answer for 5 s from the same source port |
 | [T-978](services.md) | P3 | S | M6 | defect | done | podnet route: a value of a wrong type gives an error with no key and no line |
 | [T-979](services.md) | P3 | S | M6 | defect | done | podnet route: a WARP member of a group on the relay path stays down with the default probe |
-| [T-980](services.md) | P3 | M | M6 | defect | open | warp nc: a second run at once after the first one gets no answer on one relay host |
+| [T-980](services.md) | P3 | M | M6 | defect | partial | warp nc: a second run at once after the first one gets no answer on one relay host |
 | [T-981](services.md) | P3 | S | M6 | defect | done | podnet route: a TCP door on a host with no loopback is ready, but no client reaches it |
 | [T-982](services.md) | P3 | S | M6 | defect | done | warp status: control-stream=no for each --h3-shape |
 | [T-983](services.md) | P3 | S | M6 | defect | done | bug-report hides the commit of podnet |
@@ -1039,15 +1039,15 @@ M8 Overlays, M9 Later.
 | [T-1035](services.md) | P3 | M | M5 | feature | open | relay: seal a session with one secret from a file (`--seal-secret-file`) |
 | [T-1036](services.md) | P3 | M | M5 | feature | open | relay node: options for a program that owns the node (end with the parent, ready file, log limit) |
 | [T-1037](services.md) | P3 | M | M6 | feature | open | podnet route: an optional WARP network that opens at the first flow (`start: on-demand`) |
-| [T-1038](services.md) | P3 | S | M6 | feature | open | podnet route: `--config` takes JSON |
+| [T-1038](services.md) | P3 | S | M6 | feature | done | podnet route: `--config` takes JSON |
 | [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
 | [T-1040](services.md) | P3 | S | M5 | docs | done | docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have |
 | [T-1041](services.md) | P3 | M | M6 | feature | open | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |
 | [T-1042](services.md) | P3 | M | M6 | defect | open | podnet route: a guest loses the last bytes of a side that resets its connection |
 | [T-1043](services.md) | P1 | S | M5 | defect | done | relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other |
 | [T-1044](services.md) | P2 | S | M6 | defect | done | podnet route: a rules file that a writer has emptied gives no rule until the next look |
-| [T-1045](services.md) | P3 | S | M7 | defect | open | The test of an optional process network fails at times on a busy host |
-| [T-1046](services.md) | P2 | S | M6 | defect | open | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |
+| [T-1045](services.md) | P3 | S | M7 | defect | done | The test of an optional process network fails at times on a busy host |
+| [T-1046](services.md) | P2 | S | M6 | defect | done | A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too |
 | [T-1047](services.md) | P1 | L | M5 | feature | done | relay: one name with several relays, and a change by itself when a relay is away |
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
@@ -1060,8 +1060,15 @@ M8 Overlays, M9 Later.
 | [T-1056](services.md) | P3 | S | M5 | defect | done | relay pair: a relay that limits new pairs gives exit 69, not 75 |
 | [T-1057](services.md) | P3 | M | M5 | measurement | open | relay: 16 uploads at one time into one node are slower in all than 4 |
 | [T-1058](services.md) | P3 | S | M5 | feature | open | relay: a verb that says which ways of a host answer now |
-| [T-1059](services.md) | P3 | M | M5 | defect | open | relay: the small findings of the readings of the several ways |
-| [T-1060](services.md) | P1 | M | M5 | defect | open | relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31` |
+| [T-1059](services.md) | P3 | M | M5 | defect | done | relay: the small findings of the readings of the several ways |
+| [T-1060](services.md) | P1 | M | M5 | defect | done | relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31` |
 | [T-1061](services.md) | P2 | S | M5 | release | open | release: two files of a release have no line in `SHA256SUMS` |
 | [T-1062](services.md) | P3 | S | M5 | docs | open | docs: one machine and many clients over one pair |
 | [T-1063](services.md) | P3 | S | M6 | defect | open | warp down: after a killed `warp tun`, the resolver file of a network namespace keeps the address of the tunnel |
+| [T-1064](services.md) | P1 | M | M6 | feature | done | podnet route: the status names the way in use, an event comes at each change, and `fallback: reject` (TOOL-120) |
+| [T-1065](services.md) | P2 | S | M5 | defect | done | relay: a pair file `NAME.json` that a user wrote is not found |
+| [T-1066](services.md) | P2 | S | M5 | defect | partial | live: a public server that refuses the address of WARP fails the step and hides the steps after it |
+| [T-1067](services.md) | P2 | M | M6 | feature | open | warp: one download through the tunnel has 10 MB/s where the direct way has 42 to 60 |
+| [T-1068](services.md) | P2 | M | M5 | feature | open | relay: the exit codes of the commands that carry stdin and stdout |
+| [T-1069](services.md) | P3 | S | M6 | defect | open | podnet route: two TCP doors at `0.0.0.0:PORT` and `127.0.0.1:PORT` pass the file check and fail at the bind |
+| [T-1070](services.md) | P3 | S | M7 | defect | open | tests: some tests take a port that another test or program can get |

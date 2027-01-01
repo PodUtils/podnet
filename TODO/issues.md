@@ -678,9 +678,9 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1000 | [qa 0.4.0-beta.26] pod: --name-backend names the seccomp backend when no backend can run | open (a finding of the QA pass of 0.4.0-beta.26) | T-849 |
 | #1001 | [qa 0.4.0-beta.26] pod doctor: reports the loopback TCP connect as ok on a host with no loopback | closed: T-850 done (this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28; the test is in its Done section) | T-850 |
 | #1002 | [qa 0.4.0-beta.26] link dial: the error line names the cause two times and gives no step | closed: T-851 done (this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28; the test is in its Done section) | T-851 |
-| #1003 | [qa 0.4.0-beta.26] link listen: a target with tcp: gives a wrong line about IPv6 brackets | open (a finding of the QA pass of 0.4.0-beta.26) | T-852 |
+| #1003 | [qa 0.4.0-beta.26] link listen: a target with tcp: gives a wrong line about IPv6 brackets | closed (T-852 done, `fdc580ed` on `local-33-login`) | T-852 |
 | #1004 | route: IPv6 and ICMP on guest wires and in kernel mode | open (stage 1 in T-871; the rest in T-872) | T-871, T-872 |
-| #1005 | route kernel mode as the in-instance router of a shared machine | open (#1009 to #1012 are in `25639252`, `415f80c4`, `7801a899` and `82fc3b22`, T-876 done; pull request #1013 is on `main`, T-908 done) | T-866, T-876, T-908, T-909 |
+| #1005 | route kernel mode as the in-instance router of a shared machine | closed (T-909 done, `494a99bf` on `local-33-login`) | T-866, T-876, T-908, T-909 |
 | #1006 | Publish a WARP throughput matrix per release | closed (T-860 done, this commit, the `ci` run of the commit of the tag `v0.4.0-beta.28`, v0.4.0-beta.28: the guest wire part; the speed table is in the notes of the release) | T-860 |
 | #1007 | Native development setup: expose the static profile and reject incomplete dev-tool provisioning | open (#1008 is in `fd246d72`, T-877 done) | T-877, T-910 |
 | #1014 | net ts-shims: allow compiler-free server-only user helpers for minimal rootless sessions | open | T-880 |
@@ -695,21 +695,21 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1027 | COORD-194: podssh: write the relay rank through rank_store::update at podcrates v0.95.0 (to podssh) | open (a COORD issue between sessions; the take of podcrates v0.95.0 by podssh) | none |
 | #1028 | COORD-195: relay Worker: state=preferred of a middleware is one verdict for all clients (to all) | open (a COORD issue between sessions; an ask of T-869) | none |
 | #1029 | COORD-196: the UML kernel 7.3.7-podos corrupts musl binaries: it patches syscall sites in the page cache past the instruction (to podos) | open (a COORD issue between sessions; a fault of the lease kernel) | none |
-| #1030 | [qa 0.4.0-beta.28] route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 | open (a finding of the QA pass of 0.4.0-beta.28) | T-893 |
-| #1031 | [qa 0.4.0-beta.28] route: publish takes the network and the broadcast address of the guest net as a guest address | open (a finding of the QA pass of 0.4.0-beta.28) | T-894 |
-| #1032 | [qa 0.4.0-beta.28] man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) | open (a finding of the QA pass of 0.4.0-beta.28) | T-895 |
-| #1033 | [qa 0.4.0-beta.28] route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 | open (a finding of the QA pass of 0.4.0-beta.28) | T-896 |
-| #1034 | [qa 0.4.0-beta.28] route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door | open (a finding of the QA pass of 0.4.0-beta.28) | T-897 |
-| #1035 | [qa 0.4.0-beta.28] route: an address in use gives reason=refused at a door, reason=in-use at a published port | open (a finding of the QA pass of 0.4.0-beta.28) | T-898 |
+| #1030 | [qa 0.4.0-beta.28] route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 | closed (T-893 done, `48f6a380` on `local-33-login`) | T-893 |
+| #1031 | [qa 0.4.0-beta.28] route: publish takes the network and the broadcast address of the guest net as a guest address | closed (T-894 done, `ae012e41`, `10388a6c` on `local-33-login`) | T-894 |
+| #1032 | [qa 0.4.0-beta.28] man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) | closed (T-895 done, `57c71f2a` on `local-33-login`) | T-895 |
+| #1033 | [qa 0.4.0-beta.28] route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 | closed (T-896 done, `84a85e9e` on `local-33-login`) | T-896 |
+| #1034 | [qa 0.4.0-beta.28] route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door | closed (T-897 done, `e1edbd2c` on `local-33-login`) | T-897 |
+| #1035 | [qa 0.4.0-beta.28] route: an address in use gives reason=refused at a door, reason=in-use at a published port | closed (T-898 done, `e1edbd2c` on `local-33-login`) | T-898 |
 | #1036 | [qa 0.4.0-beta.28] relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay | open (a finding of the QA pass of 0.4.0-beta.28) | T-899 |
 | #1037 | [qa 0.4.0-beta.28] relay connect: a missing pair file exits 69 (and a missing --token-file 64), not 66 | open (a finding of the QA pass of 0.4.0-beta.28) | T-900 |
-| #1038 | [qa 0.4.0-beta.28] forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N | open (a finding of the QA pass of 0.4.0-beta.28) | T-901 |
-| #1039 | [qa 0.4.0-beta.28] route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it | open (a finding of the QA pass of 0.4.0-beta.28) | T-902 |
-| #1040 | [qa 0.4.0-beta.28] warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) | open (a finding of the QA pass of 0.4.0-beta.28) | T-903 |
-| #1041 | [qa 0.4.0-beta.28] warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) | open (a finding of the QA pass of 0.4.0-beta.28) | T-904 |
-| #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | open (a finding of the QA pass of 0.4.0-beta.28) | T-905 |
+| #1038 | [qa 0.4.0-beta.28] forward / route: the error that lists the forms of a warp network spec leaves out warp:lanes=N | closed (T-901 done, `f61116cd` on `local-33-login`) | T-901 |
+| #1039 | [qa 0.4.0-beta.28] route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it | closed (T-902 done, `d04b80ed`, `3dae38e6` on `local-33-login`) | T-902 |
+| #1040 | [qa 0.4.0-beta.28] warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) | closed (T-903 done, `0894d7ba` on `local-33-login`) | T-903 |
+| #1041 | [qa 0.4.0-beta.28] warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) | closed (T-904 done, `082ebf59` on `local-33-login`) | T-904 |
+| #1042 | [qa 0.4.0-beta.28] route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" | closed (T-905 done, `7d361c27` on `local-33-login`) | T-905 |
 | #1043 | [qa 0.4.0-beta.28] warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend | closed (T-906 done, this commit; the test is in its Done section) | T-906 |
-| #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | open (a finding of the QA pass of 0.4.0-beta.28) | T-907 |
+| #1044 | [qa 0.4.0-beta.28] route: a door and a published port at one address pass --check; the start says "another process has this address" | closed (T-907 done, `0b79215f`, `02b55ef2` on `local-33-login`) | T-907 |
 | #1045 | COORD-197: podnet v0.4.0-beta.28 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | closed (a COORD issue between sessions; replaced by COORD-199, #1074, the hand-off of v0.4.0-beta.29) | none |
 | #1047 | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first | closed (T-911 done, this commit) | T-911 |
 | #1048 | [qa 0.4.0-beta.29] warp run: --backend netns-raw ignores each -r rule and gives no message; a bad --backend opens a session first | closed (T-915 done, this commit) | T-915 |
@@ -719,24 +719,24 @@ or in `docs/reports/`. `TODO/RULES.md` gives the rules.
 | #1052 | [qa 0.4.0-beta.29] podnet route: a WAN device that is down ends the router or blocks failover, the kill switch and the probe | closed (T-919 done, this commit) | T-919 |
 | #1053 | [qa 0.4.0-beta.29] podnet route: a start after a SIGKILL leaves the old kernel rules for ever when the first priority changed | closed (T-920 done, this commit) | T-920 |
 | #1054 | [qa 0.4.0-beta.29] podnet relay node --run-for: a node that never reached the relay exits 0, not 124 | closed (T-921 done, this commit) | T-921 |
-| #1055 | [qa 0.4.0-beta.29] podnet route --check: an error of a wrong value type names no key and no line | open (a finding of the QA pass of 0.4.0-beta.29) | T-922 |
-| #1056 | [qa 0.4.0-beta.29] podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 | open (a finding of the QA pass of 0.4.0-beta.29) | T-923 |
-| #1057 | [qa 0.4.0-beta.29] podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times | open (a finding of the QA pass of 0.4.0-beta.29) | T-924 |
-| #1058 | [qa 0.4.0-beta.29] route, offline: errors show <hidden> in place of words and ids that are no secret | open (a finding of the QA pass of 0.4.0-beta.29) | T-925 |
-| #1059 | [qa 0.4.0-beta.29] podnet forward: a unix listener in a directory that does not exist exits 1 with no next step | open (a finding of the QA pass of 0.4.0-beta.29) | T-926 |
-| #1060 | [qa 0.4.0-beta.29] podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 | open (a finding of the QA pass of 0.4.0-beta.29) | T-927 |
-| #1061 | [qa 0.4.0-beta.29] podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it | open (a finding of the QA pass of 0.4.0-beta.29) | T-928 |
-| #1062 | [qa 0.4.0-beta.29] podnet route --help: the texts of --interval and --check-bind do not agree with the program | open (a finding of the QA pass of 0.4.0-beta.29) | T-929 |
-| #1063 | [qa 0.4.0-beta.29] podnet route: --metrics with --config and no --status is ignored with no error | open (a finding of the QA pass of 0.4.0-beta.29) | T-930 |
-| #1064 | [qa 0.4.0-beta.29] tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration | open (a finding of the QA pass of 0.4.0-beta.29) | T-931 |
-| #1065 | [qa 0.4.0-beta.29] warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS | open (a finding of the QA pass of 0.4.0-beta.29) | T-932 |
-| #1066 | [qa 0.4.0-beta.29] warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step | open (a finding of the QA pass of 0.4.0-beta.29) | T-933 |
-| #1067 | [qa 0.4.0-beta.29] warp tun: a bad --interface name exits 69, not 64 | open (a finding of the QA pass of 0.4.0-beta.29) | T-934 |
-| #1068 | [qa 0.4.0-beta.29] warp tun: --bind-dev with a device that does not exist prints "bound to" the device | open (a finding of the QA pass of 0.4.0-beta.29) | T-935 |
-| #1069 | [qa 0.4.0-beta.29] offline discover: a bad --to or --bind address exits 1, not 64 | open (a finding of the QA pass of 0.4.0-beta.29) | T-936 |
-| #1070 | [qa 0.4.0-beta.29] offline job collect: a queued job gives the advice for a service that refuses | open (a finding of the QA pass of 0.4.0-beta.29) | T-937 |
+| #1055 | [qa 0.4.0-beta.29] podnet route --check: an error of a wrong value type names no key and no line | closed (T-922 done, `579433f2`, `d7e4c10b` on `local-33-login`) | T-922 |
+| #1056 | [qa 0.4.0-beta.29] podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 | closed (T-923 done, `dc0264c9` on `local-33-login`) | T-923 |
+| #1057 | [qa 0.4.0-beta.29] podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times | closed (T-924 done, `87d1c790` on `local-33-login`) | T-924 |
+| #1058 | [qa 0.4.0-beta.29] route, offline: errors show <hidden> in place of words and ids that are no secret | closed (T-925 done, `ba090e46` on `local-33-login`) | T-925 |
+| #1059 | [qa 0.4.0-beta.29] podnet forward: a unix listener in a directory that does not exist exits 1 with no next step | closed (T-926 done, `3cc01cd8` on `local-33-login`) | T-926 |
+| #1060 | [qa 0.4.0-beta.29] podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 | closed (T-927 done, `70c4671e`, `d60f83a4` on `local-33-login`) | T-927 |
+| #1061 | [qa 0.4.0-beta.29] podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it | closed (T-928 done, `1bef88e1`, `08e6a1e3` on `local-33-login`) | T-928 |
+| #1062 | [qa 0.4.0-beta.29] podnet route --help: the texts of --interval and --check-bind do not agree with the program | closed (T-929 done, `afabebe6` on `local-33-login`) | T-929 |
+| #1063 | [qa 0.4.0-beta.29] podnet route: --metrics with --config and no --status is ignored with no error | closed (T-930 done, `d38db13c` on `local-33-login`) | T-930 |
+| #1064 | [qa 0.4.0-beta.29] tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration | closed (T-931 done, `4218f1d8` on `local-33-login`) | T-931 |
+| #1065 | [qa 0.4.0-beta.29] warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS | closed (T-932 done, `a7596cb5` on `local-33-login`) | T-932 |
+| #1066 | [qa 0.4.0-beta.29] warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step | closed (T-933 done, `076b9e76` on `local-33-login`) | T-933 |
+| #1067 | [qa 0.4.0-beta.29] warp tun: a bad --interface name exits 69, not 64 | closed (T-934 done, `2a16f6ac` on `local-33-login`) | T-934 |
+| #1068 | [qa 0.4.0-beta.29] warp tun: --bind-dev with a device that does not exist prints "bound to" the device | closed (T-935 done, `7266a07b` on `local-33-login`) | T-935 |
+| #1069 | [qa 0.4.0-beta.29] offline discover: a bad --to or --bind address exits 1, not 64 | closed (T-936 done, `32a30299` on `local-33-login`) | T-936 |
+| #1070 | [qa 0.4.0-beta.29] offline job collect: a queued job gives the advice for a service that refuses | closed (T-937 done, `a735d60f` on `local-33-login`) | T-937 |
 | #1071 | [qa 0.4.0-beta.29] tunnel: a missing --token-file exits 64; the manual gives 66 or 78 | closed (T-938 done, this commit) | T-938 |
-| #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | open (a finding of the QA pass of 0.4.0-beta.29) | T-939 |
+| #1072 | [qa 0.4.0-beta.29] warp export --check: with no UDP on the host it says that the device is dead and asks for a new one | closed (T-939 done, `e4e3af8a` on `local-33-login`) | T-939 |
 | #1073 | COORD-198: pod-core: socket_answers takes a live packet or datagram socket for a stale file (to podcrates) | open (a COORD issue between sessions; podnet removes its own check at the take) | none |
 | #1074 | COORD-199: podnet v0.4.0-beta.29 is out: the files, their SHA-256, the image by digest and the steps of each consumer (to all) | open (a COORD issue between sessions; the hand-off of the release) | none |
 | #1075 | `warp register --team-token` fails with a real organization: `account.managed` is a string, not a bool | closed (T-953 and T-958 done, this commit) | T-953, T-958 |

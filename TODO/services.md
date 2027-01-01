@@ -3892,7 +3892,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -3912,6 +3912,10 @@ the buffer, and the read cuts it.
 ```sh
 cargo test --lib networks::wg
 ```
+
+## Done
+
+2027-01-01, `84ed9710`: the WireGuard buffer follows the MTU. Test: `wg_network_receives_a_large_packet`.
 
 # T-868: route: a second peer of a `unix-eth:` wire takes the wire of the guest with no line in the log
 
@@ -4704,7 +4708,7 @@ and `WarpNet::datagrams_to`.
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4736,6 +4740,10 @@ namespace that listens at the same path is not in the list: the check says `free
 cargo test -p podnet --lib router::life::check
 ```
 
+## Done
+
+2027-01-01, `d357c31e`, `71da348a`, `11442d24`, `e3fad120`: the check of a bind sees sockets of other network namespaces. Test: `a_wire_in_another_namespace_is_busy`.
+
 # T-889: route: the watchdog writes no line when stderr is a regular file
 
 **Source:** the last review of the life of `route` (T-870), 2026-12-22.
@@ -4743,7 +4751,7 @@ cargo test -p podnet --lib router::life::check
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4776,6 +4784,10 @@ the program that starts the router), the exit is 75 with no line: the log does n
 ```sh
 cargo test -p podnet --test route_life_more
 ```
+
+## Done
+
+2027-01-01, `941f899b`: the watchdog writes its line to a log file. Test: `the_watchdog_ends_a_stuck_start`.
 
 # T-890: route: the start-failure line hides secrets by rules for known kinds of text
 
@@ -4887,7 +4899,7 @@ cargo test -p podnet-core --lib network::
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4915,6 +4927,9 @@ and the start has no `--start-timeout`, the watchdog has no bound: the start can
 cargo test -p podnet --test route_life_more
 ```
 
+## Done
+
+2027-01-01, `308a5336`: an early stop signal ends the start. Test: `route_stop_before_arm_needs_no_runtime`.
 
 # T-893: route: a ready file that another file replaced logs "route start failed ... exit=78" while the router runs on and exits 0 (GitHub #1030)
 
@@ -4923,7 +4938,7 @@ cargo test -p podnet --test route_life_more
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5005,6 +5020,9 @@ Yes: 2 of 2 runs (two directories, two configs: a guest wire and a door).
 cargo test -p podnet --test route_life
 ```
 
+## Done
+
+2027-01-01, `48f6a380`: a replaced ready file gives a warning. Test: `route_ready_update_warns_once`.
 
 # T-894: route: publish takes the network and the broadcast address of the guest net as a guest address (GitHub #1031)
 
@@ -5013,7 +5031,7 @@ cargo test -p podnet --test route_life
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5113,6 +5131,9 @@ cargo test -p podnet --test router_config
 cargo test -p podnet --bin podnet publish
 ```
 
+## Done
+
+2027-01-01, `ae012e41`, `10388a6c`: publish takes a host address of the net only. Test: `route_publish_needs_a_host_address`.
 
 # T-895: man exit-status: the row 75 does not name route --start-timeout (no case of route in the page) (GitHub #1032)
 
@@ -5121,7 +5142,7 @@ cargo test -p podnet --bin podnet publish
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5195,6 +5216,9 @@ Yes (the text of the manual).
 cargo test -p podnet --bin podnet manual
 ```
 
+## Done
+
+2027-01-01, `57c71f2a`: the manual lists the codes of a route start. Test: `route_start_codes_in_the_manual`.
 
 # T-896: route: --json with --detach, which "changes nothing", makes a second start of the same instance exit 69 (GitHub #1033)
 
@@ -5203,7 +5227,7 @@ cargo test -p podnet --bin podnet manual
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5269,6 +5293,9 @@ cargo test -p podnet --test detach
 cargo test -p podnet-core detach
 ```
 
+## Done
+
+2027-01-01, `84a85e9e`: --json does not change the detached instance. Test: `route_detach_json_prints_the_document`.
 
 # T-897: route: a busy DNS door fails the start with resource= of the TCP door, not of the DNS door (GitHub #1034)
 
@@ -5277,7 +5304,7 @@ cargo test -p podnet-core detach
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5363,6 +5390,9 @@ Yes: 2 of 2 (UDP busy, TCP busy), and once more with ports 31081/31053.
 cargo test -p podnet --test route_life
 ```
 
+## Done
+
+2027-01-01, `e1edbd2c`: a busy DNS door names its own address. Test: `route_busy_endpoints_name_the_listener`.
 
 # T-898: route: an address in use gives reason=refused at a door, reason=in-use at a published port (GitHub #1035)
 
@@ -5371,7 +5401,7 @@ cargo test -p podnet --test route_life
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5452,6 +5482,9 @@ cargo test -p podnet --bin podnet router::life
 cargo test -p podnet --test route_life
 ```
 
+## Done
+
+2027-01-01, `e1edbd2c`: main already gave reason=in-use; a test pins it. Test: `route_busy_endpoints_name_the_listener`.
 
 # T-899: relay connect: a connect token that the relay refuses (403) exits 78, the help table gives 77 for relay (GitHub #1036)
 
@@ -5610,7 +5643,7 @@ cargo test -p podnet --test exit_contract
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5679,6 +5712,9 @@ cargo test -p podnet --bin podnet router::life
 cargo test -p podnet --test route_life
 ```
 
+## Done
+
+2027-01-01, `f61116cd`: each WARP syntax error lists lanes. Test: `route_warp_syntax_lists_lanes`.
 
 # T-902: route: --check-bind says the ready file is free (exit 0) on a host with no /proc, where the start fails 69 for it (GitHub #1039)
 
@@ -5687,7 +5723,7 @@ cargo test -p podnet --test route_life
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5790,6 +5826,9 @@ cargo test -p podnet --test warp_routes
 cargo test -p podnet-netns raw
 ```
 
+## Done
+
+2027-01-01, `d04b80ed`, `3dae38e6`: a process with no whole identity stops before the first bind. Test: `a_ready_file_needs_a_whole_identity`.
 
 # T-903: warp run: --backend netns-raw on a host with no user namespace exits 69, not 3 (no-backend) (GitHub #1040)
 
@@ -5798,7 +5837,7 @@ cargo test -p podnet-netns raw
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5873,6 +5912,9 @@ cargo test -p podnet --bin podnet warp
 cargo test -p podnet --test warp_routes
 ```
 
+## Done
+
+2027-01-01, `0894d7ba`: the raw pod that cannot start exits 3. Test: `warp_raw_needs_a_namespace_before_registration`.
 
 # T-904: warp proxy: a dead proxy is named three times (a WARN line, then twice in the error line, once for each address of the front door) (GitHub #1041)
 
@@ -5881,7 +5923,7 @@ cargo test -p podnet --test warp_routes
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5953,6 +5995,9 @@ Yes (3 of 3: refused, `.invalid` name, with and without the relay).
 cargo test -p podnet --bin podnet networks::warp
 ```
 
+## Done
+
+2027-01-01, `082ebf59`: a dead proxy gives one line. Test: `warp_dead_proxy_has_one_cause`.
 
 # T-905: route --control: a refused --add-guest / --add-door (answer 502) exits 69, the code of "no router answers" (GitHub #1042)
 
@@ -5961,7 +6006,7 @@ cargo test -p podnet --bin podnet networks::warp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6037,6 +6082,9 @@ Yes (4 of 4: TCP publish, UDP publish, door, a wire path that is not a socket).
 cargo test -p podnet --test router_control
 ```
 
+## Done
+
+2027-01-01, `7d361c27`: a refused add exits 64. Test: `route_refused_add_differs_from_no_answer`.
 
 # T-906: warp run: SIGTERM or SIGINT ends podnet (143/130) but leaves the program running as an orphan, with each backend (GitHub #1043)
 
@@ -6199,7 +6247,7 @@ cargo test -p podnet-netns --lib child_stop
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6292,6 +6340,10 @@ cargo test -p podnet --test router_config
 cargo test -p podnet --bin podnet router::life
 ```
 
+## Done
+
+2027-01-01, `0b79215f`, `02b55ef2`: the file check refuses one address two times. Test: `route_listener_conflicts_name_both_keys`.
+
 # T-908: route kernel mode: a mark for the carriers of the WANs (warp tun --mark, --bind-dev; kernel.carrier_mark) (GitHub #1005)
 
 **Source:** GitHub #1005 (ask 1); pull request #1013; split from T-876 on 2026-12-23.
@@ -6347,7 +6399,7 @@ cargo test -p podnet --lib router::kernel
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6369,6 +6421,10 @@ deletes a rule during a round, the repair can wait one `health.timeout`.
 ```sh
 cargo test -p podnet --lib router::kernel::keep
 ```
+
+## Done
+
+2027-01-01, `494a99bf`: a rule is repaired while a probe round runs. Test: `route_kernel_repairs_during_probe`.
 
 # T-910: native development setup: an opt-in static build smoke check, and the cold and offline paths (GitHub #1007)
 
@@ -7502,7 +7558,7 @@ cargo test --test error_words relay
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7576,6 +7632,10 @@ Other bad values do name the key, for example `policies.home: not a group of the
 cargo test --lib router::config
 ```
 
+## Done
+
+2027-01-01, `579433f2`, `d7e4c10b`: a bad value names its key and line. Test: `route_yaml_errors_name_the_location`.
+
 # T-923: podnet route: health.target is read only at the start of the kernel mode: IPv6 passes --check, and a DNS fault exits 78 (GitHub #1056)
 
 **Source:** GitHub #1056 (the black-box QA pass of 0.4.0-beta.29).
@@ -7583,7 +7643,7 @@ cargo test --lib router::config
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7693,6 +7753,10 @@ exit=78     (5 s to 6 s)
 cargo test --lib router::kernel
 ```
 
+## Done
+
+2027-01-01, `dc0264c9`: a bad probe target ends before the first kernel write. Test: `kernel_target_check`.
+
 # T-924: podnet route: the lines of the kernel mode: no CAP_NET_ADMIN gives two errors that do not name it; the rp_filter line comes two times (GitHub #1057)
 
 **Source:** GitHub #1057 (the black-box QA pass of 0.4.0-beta.29).
@@ -7700,7 +7764,7 @@ cargo test --lib router::kernel
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7788,6 +7852,10 @@ exit=0
 cargo test --lib router::kernel
 ```
 
+## Done
+
+2027-01-01, `87d1c790`: one line names CAP_NET_ADMIN, one line names the rp_filter devices. Test: `route_kernel_requires_net_admin`.
+
 # T-925: route, offline: errors show <hidden> in place of words and ids that are no secret (GitHub #1058)
 
 **Source:** GitHub #1058 (the black-box QA pass of 0.4.0-beta.29).
@@ -7795,7 +7863,7 @@ cargo test --lib router::kernel
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7890,6 +7958,10 @@ Yes: `job collect` 5 of 5, `spool add` 2 of 2, `bundle apply` 1 of 1.
 cargo test --lib mask
 ```
 
+## Done
+
+2027-01-01, `ba090e46`: the mask keeps public words and ids. Test: `route_mask_keeps_public_words`.
+
 # T-926: podnet forward: a unix listener in a directory that does not exist exits 1 with no next step (GitHub #1059)
 
 **Source:** GitHub #1059 (the black-box QA pass of 0.4.0-beta.29).
@@ -7897,7 +7969,7 @@ cargo test --lib mask
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7946,6 +8018,10 @@ Use the bind error of `net proxy` and `net switch` for the unix listener of `for
 cargo test --test forward_udp
 ```
 
+## Done
+
+2027-01-01, `3cc01cd8`: a missing socket directory exits 69. Test: `forward_reports_a_missing_socket_directory`.
+
 # T-927: podnet link status --control: a socket that does not exist exits 66 and names a token file, not 69 (GitHub #1060)
 
 **Source:** GitHub #1060 (the black-box QA pass of 0.4.0-beta.29).
@@ -7953,7 +8029,7 @@ cargo test --test forward_udp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7995,6 +8071,10 @@ Look for the socket before the token file. With no socket: exit 69, and say that
 cargo test --test link_ctl
 ```
 
+## Done
+
+2027-01-01, `70c4671e`, `d60f83a4`: a missing link socket exits 69. Test: `link_reports_the_missing_control_socket`.
+
 # T-928: podnet route: a TCP door on a host with no loopback starts and --check-bind says free, but no client can reach it (GitHub #1061)
 
 **Source:** GitHub #1061 (the black-box QA pass of 0.4.0-beta.29).
@@ -8002,7 +8082,7 @@ cargo test --test link_ctl
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8063,6 +8143,10 @@ Use the loopback probe of `forward` for each TCP door and each published listene
 cargo test --lib router::life
 ```
 
+## Done
+
+2027-01-01, `1bef88e1`, `08e6a1e3`: a listener that no client can reach does not start. Test: `a_tcp_door_that_no_client_reaches_does_not_start`.
+
 # T-929: podnet route --help: the texts of --interval and --check-bind do not agree with the program (GitHub #1062)
 
 **Source:** GitHub #1062 (the black-box QA pass of 0.4.0-beta.29).
@@ -8070,7 +8154,7 @@ cargo test --lib router::life
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8146,6 +8230,10 @@ Correct the two texts of the help and the text of the answer 409.
 cargo test --test docs
 ```
 
+## Done
+
+2027-01-01, `afabebe6`: the help names the auto probe and stale sockets. Test: `route_help_describes_probes_and_stale_sockets`.
+
 # T-930: podnet route: --metrics with --config and no --status is ignored with no error (GitHub #1063)
 
 **Source:** GitHub #1063 (the black-box QA pass of 0.4.0-beta.29).
@@ -8153,7 +8241,7 @@ cargo test --test docs
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8196,6 +8284,10 @@ Refuse `--metrics` with no `--status` with 64, or print the metrics at the end. 
 cargo test --test error_words route
 ```
 
+## Done
+
+2027-01-01, `d38db13c`: --metrics with no --status exits 64. Test: `route_metrics_needs_status`.
+
 # T-931: tunnel: a refusal of the quick-tunnel service gives the advice for an edge registration (GitHub #1064)
 
 **Source:** GitHub #1064 (the black-box QA pass of 0.4.0-beta.29).
@@ -8203,7 +8295,7 @@ cargo test --test error_words route
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8258,6 +8350,10 @@ Give an advice of its own to a refusal of the quick-tunnel service.
 cargo test --test quick_tunnel_standin
 ```
 
+## Done
+
+2027-01-01, `4218f1d8`: a refused quick tunnel has its own hint (on main). Test: `a_status_of_the_quick_tunnel_service_has_its_own_hint`.
+
 # T-932: warp status, warp h3: the default h3-shape "common" reports no control stream and no SETTINGS (GitHub #1065)
 
 **Source:** GitHub #1065 (the black-box QA pass of 0.4.0-beta.29).
@@ -8265,7 +8361,7 @@ cargo test --test quick_tunnel_standin
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8322,6 +8418,10 @@ Measure which frames the shape `common` sends. Then correct the report or the sh
 cargo test --test warp_stand_in
 ```
 
+## Done
+
+2027-01-01, `a7596cb5`: the control stream opens only for a shape that has one. Test: `the_no_control_shape_serves_a_request_without_a_control_stream`.
+
 # T-933: warp status, rotate, license: a refusal of the WARP API gives three exit codes, and comes three times with no next step (GitHub #1066)
 
 **Source:** GitHub #1066 (the black-box QA pass of 0.4.0-beta.29).
@@ -8329,7 +8429,7 @@ cargo test --test warp_stand_in
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8427,6 +8527,10 @@ Yes: 2 of 2 for each command with HTTP 404. With HTTP 401: `status` 4 of 4, `rot
 cargo test --test warp_stand_in
 ```
 
+## Done
+
+2027-01-01, `076b9e76`: one exit code when the API refuses a device. Test: `warp_saved_device_refusals`.
+
 # T-934: warp tun: a bad --interface name exits 69, not 64 (GitHub #1067)
 
 **Source:** GitHub #1067 (the black-box QA pass of 0.4.0-beta.29).
@@ -8434,7 +8538,7 @@ cargo test --test warp_stand_in
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8486,6 +8590,10 @@ Check the name of the interface when podnet reads the command line. A bad name e
 cargo test --test error_words warp
 ```
 
+## Done
+
+2027-01-01, `2a16f6ac`: a bad TUN name exits 64. Test: `warp_tun_checks_the_interface_before_registration`.
+
 # T-935: warp tun: --bind-dev with a device that does not exist prints "bound to" the device (GitHub #1068)
 
 **Source:** GitHub #1068 (the black-box QA pass of 0.4.0-beta.29).
@@ -8493,7 +8601,7 @@ cargo test --test error_words warp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8554,6 +8662,10 @@ Look for the device before the line `bound to`. An absent device is an error.
 cargo test --lib warp
 ```
 
+## Done
+
+2027-01-01, `7266a07b`: an absent carrier device exits 64. Test: `warp_tun_needs_a_carrier_device`.
+
 # T-936: offline discover: a bad --to or --bind address exits 1, not 64 (GitHub #1069)
 
 **Source:** GitHub #1069 (the black-box QA pass of 0.4.0-beta.29).
@@ -8561,7 +8673,7 @@ cargo test --lib warp
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8608,6 +8720,10 @@ Read `--to` and `--bind` as addresses in the command line. A bad one exits 64.
 cargo test --test error_words offline
 ```
 
+## Done
+
+2027-01-01, `32a30299`: a bad discovery address exits 64. Test: `offline_discovery_refuses_bad_addresses`.
+
 # T-937: offline job collect: a queued job gives the advice for a service that refuses (GitHub #1070)
 
 **Source:** GitHub #1070 (the black-box QA pass of 0.4.0-beta.29).
@@ -8615,7 +8731,7 @@ cargo test --test error_words offline
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8661,6 +8777,10 @@ Give the state of the job in the line and in the advice: wait for the job.
 ```sh
 cargo test --test offline_bundle
 ```
+
+## Done
+
+2027-01-01, `a735d60f`: a pending job gives the next step. Test: `a_queued_job_runs_at_the_next_connection_and_is_collected_by_id`.
 
 # T-938: tunnel: a missing --token-file exits 64; the manual gives 66 or 78 (GitHub #1071)
 
@@ -8743,7 +8863,7 @@ cargo test --test error_words token
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8795,6 +8915,10 @@ Separate "no answer, because this host has no UDP" from "the service refuses the
 cargo test --test warp_stand_in export
 ```
 
+## Done
+
+2027-01-01, `e4e3af8a`: a device is dead only after a good handshake. Test: `warp_export_check_requires_a_handshake`.
+
 # T-940: a claim of a unix socket path waits with no limit when the backlog of the socket is full
 
 **Source:** the review of T-918, 2026-12-23.
@@ -8832,7 +8956,7 @@ cargo test -p podnet-core --lib net::claim
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8853,6 +8977,10 @@ Print the words of RFC 1928 for the codes 1 to 8, and the number after them.
 cargo test -p podnet-netns --lib upstream
 ```
 
+## Done
+
+2027-01-01, `5f581a10`: a SOCKS5 refusal names its reason. Test: `socks5_refusal_names_the_reason_and_code`.
+
 # T-942: podnet route, kernel mode: a WAN device with no carrier keeps the aggregate route when there is no `health`
 
 **Source:** the review of T-919, 2026-12-23.
@@ -8860,7 +8988,7 @@ cargo test -p podnet-netns --lib upstream
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8882,6 +9010,10 @@ that is admin up with no carrier (`IFF_RUNNING` is clear) keeps the aggregate ro
 cargo test --lib route_kernel_first_wan_fails
 ```
 
+## Done
+
+2027-01-01, `11edd713`: failover takes the first WAN with a carrier. Test: `route_kernel_prefers_a_carrier`.
+
 # T-943: podnet route, kernel mode: a second router in one network namespace replaces the table `podnet_router` of the first one
 
 **Source:** the review of T-920, 2026-12-23.
@@ -8889,7 +9021,7 @@ cargo test --lib route_kernel_first_wan_fails
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8912,6 +9044,10 @@ of the first router. The stop of one router deletes them for both.
 ```sh
 cargo test --lib route_kernel_left_rules
 ```
+
+## Done
+
+2027-01-01, `5063511c`: a second router in one network namespace exits 69. Test: `route_kernel_one_owner`.
 
 # T-944: podnet route: with a umask of 0002, a new state_dir is writable by the group, and podnet then refuses it
 
@@ -9088,6 +9224,10 @@ runs. The line is false.
 cargo test --lib route_kernel_left_rules
 ```
 
+## Correction
+
+2027-01-01: not built. A peer credential does not name the writer of a rule. A design for the owner of the lock that also handles older routers is missing.
+
 # T-949: podnet route, kernel mode: each check reads all the routes of the host one time for each WAN
 
 **Source:** the review of T-918 to T-920, 2026-12-23.
@@ -9095,7 +9235,7 @@ cargo test --lib route_kernel_left_rules
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9117,6 +9257,10 @@ of the keeper. A host with a full BGP table and some WANs reads the same dump ag
 cargo test --lib route_kernel_first_wan_fails
 ```
 
+## Done
+
+2027-01-01, `873acb43`: one route dump serves all WANs; the test fails on the test host at table 200, as before the repair. Test: `route_kernel_first_wan_fails_in_a_namespace`.
+
 # T-950: podnet route, kernel mode: a WAN that lost its address leaves the aggregate route after 10 s, not at once
 
 **Source:** the review of T-918 to T-920, 2026-12-23.
@@ -9124,7 +9268,7 @@ cargo test --lib route_kernel_first_wan_fails
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9145,6 +9289,10 @@ loses its address with no `health` section, the router sees it at the next check
 ```sh
 cargo test --lib route_kernel_first_wan_fails
 ```
+
+## Done
+
+2027-01-01, `5b2bc4cb`: an address change of a WAN starts a check at once. Test: `keeper_reads_wan_address_changes`.
 
 # T-951: podnet link dial --listen unix:PATH deletes the file at PATH, also a live socket or a file of the user
 
@@ -10326,7 +10474,7 @@ cargo test --lib router
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -10348,6 +10496,7 @@ cargo test --lib router
 2. The change of `pod-warp` is written and waits for podcrates: up to three sessions after a silent check, and a clean end of the session.
 3. After the take: wait for `WarpNet::shutdown` before a command exits. `src/warp/nc.rs` and `src/cli/cmd/warp/up.rs` call
    `process::exit` and skip it.
+4. Done: `34724289` ends the session of `warp nc` before the exit. The other half is in podcrates `v0.102.0`. No run against real WARP proves the repair.
 
 ## Prove
 
@@ -12734,7 +12883,7 @@ cargo test --lib router::optional
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12755,6 +12904,10 @@ Needed: `--config` reads JSON when the first character is `{`.
 ```sh
 cargo test --test router_config
 ```
+
+## Done
+
+2027-01-01, `3f9a727b`, `0935495a`: --config takes JSON. Test: `route_config_accepts_json_objects`.
 
 # T-1039: podnet route: the private net of a platform as an optional network, with several connections for one flow
 
@@ -13014,7 +13167,7 @@ cargo test --lib router::rules_layers
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13037,6 +13190,10 @@ cargo test --lib router::rules_layers
 cargo test --test route_life_more
 ```
 
+## Done
+
+2027-01-01, `637a0e74`: the test removes the proxy variables of the host. Test: `an_optional_process_network_needs_a_proxy_that_answers`.
+
 # T-1046: A rules file that a slow program writes opens the blocked targets for that time, and the one of `podnet warp` too
 
 **Source:** the work on T-1044, 2026-12-29.
@@ -13044,7 +13201,7 @@ cargo test --test route_life_more
 **Milestone:** M6
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13069,6 +13226,10 @@ cargo test --test route_life_more
 ```sh
 cargo test -p podnet-vnet --lib routes
 ```
+
+## Done
+
+2027-01-01, `0b55a083`: a rules file of 0 bytes keeps the rules. Test: `warp_rules_require_a_nonempty_file`.
 
 # T-1047: relay: one name with several relays, and a change by itself when a relay is away
 
@@ -13576,7 +13737,7 @@ cargo test --test relay_ways
 **Milestone:** M5
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13605,6 +13766,10 @@ cargo test --test relay_ways
 cargo test --test relay_ways
 ```
 
+## Done
+
+2027-01-01, `6225d17f`: one line for each cause, with the next step. Test: `each_cause_has_one_line_and_its_step`.
+
 # T-1060: relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31`
 
 **Source:** the measurement before `v0.4.0-beta.32`, 2026-12-30. The owner's order is no loss of speed.
@@ -13612,7 +13777,7 @@ cargo test --test relay_ways
 **Milestone:** M5
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13640,6 +13805,10 @@ has 0.79 s.
 ```sh
 cargo test --test relay_ways
 ```
+
+## Done
+
+2027-01-01, `b28e9b72` to `16d6c17a`: 25 logins in turn: two ways 1.286 s, v0.4.0-beta.31 1.324 s. Test: `a_login_takes_three_round_trips_after_the_dial`.
 
 # T-1061: release: two files of a release have no line in `SHA256SUMS`
 
@@ -13739,4 +13908,218 @@ After a kill of `podnet warp tun`, `podnet warp down` left `1.1.1.1` in the reso
 
 ```sh
 cargo test --test warp_tun -- --ignored
+```
+
+# T-1064: podnet route: the status names the way in use, an event comes at each change, and `fallback: reject` (TOOL-120)
+
+**Source:** the ask TOOL-120 of the team of ToolKit's `dot_bridge`.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P1
+**Effort:** M
+**Status:** done
+
+## Problem
+
+A program cannot learn which way a guest or a network uses now, or when it changes. An optional network that is away takes its fallback, and no key refuses the flows.
+
+## Premise
+
+- The ask of the team.
+
+## Approach
+
+1. The way in the status, the ready file and `ps --json`.
+2. `--events` for each change.
+3. `fallback: reject` refuses each flow while the network is away.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_way
+```
+
+## Done
+
+2027-01-01, `dcc736ce`, `9c519461`, `689cfdc9`, `369bb7b5`, `e342e702`: built as the Approach says. Test: `tests/route_way.rs`.
+
+# T-1065: relay: a pair file `NAME.json` that a user wrote is not found
+
+**Source:** a user's finding of 31 December 2026.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+No command finds a pair file with the name `NAME.json` by the name of the pair.
+
+## Premise
+
+- Read in the code: `v0.4.0-beta.31` did not read this name either.
+
+## Approach
+
+1. Read `NAME.json` after `pair-NAME.json`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test relay_ways
+```
+
+## Done
+
+2027-01-01, `f3e3cbb8`: each command reads `NAME.json` after `pair-NAME.json`. Test: `each_command_finds_a_pair_file_with_no_prefix` (it fails without the repair).
+
+# T-1066: live: a public server that refuses the address of WARP fails the step and hides the steps after it
+
+**Source:** run 52957295236 of `live.yml`.
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+A public server of a measurement refuses the address of WARP (HTTP 403 with a challenge page). The step fails and hides the steps after it.
+
+## Premise
+
+- Read: the run above.
+
+## Approach
+
+1. Take another server. When each one refuses, do not judge the rate.
+2. Done: `07c78a83`. It stays not done until a run of `live.yml` is green.
+
+## Prove
+
+```sh
+cargo test -p podnet --test live_scripts
+```
+
+# T-1067: warp: one download through the tunnel has 10 MB/s where the direct way has 42 to 60
+
+**Source:** the measurements of the team of ToolKit's `dot_bridge`, 2026-12-31.
+**Category:** feature
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+One flow through WARP is 4 to 5 times slower than the direct way. Needed: one flow of about 50 MB/s, and 16 flows not slower than the direct way.
+
+## Premise
+
+Measured by the team with `v0.4.0-beta.32`, one guest, `warp:lanes=4`.
+
+| Measure | direct | WARP |
+| --- | --- | --- |
+| 25 MB, one flow | 41.6 MB/s | 9.7 MB/s |
+| 1 GB, one flow | 53 and 63 MB/s | 10.7 MB/s |
+| 1 GB, 4 ranges | 55 to 60 MB/s | 31 MB/s |
+| 1 GB, 16 ranges | 46 to 58 MB/s | 37.5 MB/s |
+
+The cause is not known.
+
+## Approach
+
+1. Find the limit of one flow: the window, the lane and the session.
+2. Repair it in the crate that holds it or in podnet.
+
+## Prove
+
+```sh
+# By hand: one flow of 25 MB and of 1 GB through WARP and direct.
+cargo test -p podnet --test warp_routes
+```
+
+# T-1068: relay: the exit codes of the commands that carry stdin and stdout
+
+**Source:** the work on the relay commands for programs, 2026-12-31.
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program cannot tell from the exit code of such a command why it ended, and whether a retry is safe.
+
+## Premise
+
+- The rule is a call of the session.
+
+## Approach
+
+1. A code by cause only before the first byte moved, then 74.
+2. One machine word for each cause.
+3. The work is on the local branch `local-33-programs`.
+
+## Prove
+
+```sh
+cargo test -p podnet --test exit_contract
+```
+
+# T-1069: podnet route: two TCP doors at `0.0.0.0:PORT` and `127.0.0.1:PORT` pass the file check and fail at the bind
+
+**Source:** the second reading of the repairs of `route`, 2026-12-31.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The two doors pass `--check`. The start exits 69.
+
+## Premise
+
+- Measured on Linux in the second reading.
+
+## Approach
+
+1. Refuse a wildcard address that covers another address of the same family, protocol and port (78).
+
+## Prove
+
+```sh
+cargo test -p podnet --test router_config
+```
+
+# T-1070: tests: some tests take a port that another test or program can get
+
+**Source:** the Premise of T-1045.
+**Category:** defect
+**Milestone:** M7
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`tests/commands.rs` and `tests/docs_examples.rs` close a free port before podnet takes it. `--dns 127.0.0.1:0` can get a UDP port whose TCP port is in use.
+
+## Premise
+
+- Measured before T-1045: 2 of 9 runs of one DNS test failed by this.
+
+## Approach
+
+1. Take the ports of `test_host::own_port`.
+2. With port 0, take another port when the TCP port is in use.
+
+## Prove
+
+```sh
+cargo test -p podnet --test commands
 ```
