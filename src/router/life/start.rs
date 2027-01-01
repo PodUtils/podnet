@@ -325,8 +325,12 @@ async fn steps(
         kernel: None,
         armed: true,
     });
+    // A host that gives no identity ends the start before the first bind.
+    if let Some(file) = ready.as_ref().filter(|_| opts.identity.is_none()) {
+        file.check_identity(&Identity::quick(opts.started))?;
+    }
     // The digest of the program reads the whole file: on a thread of its
-    // own, after the path checks and before the first bind. Only a
+    // own, after the cheap checks, while the networks come up. Only a
     // ready file and the document of an instance (`--detach`, `--name`)
     // carry it.
     let started = opts.started;
@@ -338,13 +342,6 @@ async fn steps(
         })),
         None => None,
     };
-    let identity = match identity {
-        Some(task) => task.await.unwrap_or_default(),
-        None => Identity::default(),
-    };
-    if let Some(file) = &ready {
-        file.check_identity(&identity)?;
-    }
     set(Stage::Publish);
     let mut prebound = Vec::new();
     for (i, g) in config.guests.iter().enumerate() {
@@ -462,6 +459,13 @@ async fn steps(
         apply_kernel(&plan).map_err(kernel_fail)?;
     }
     set(Stage::Ready);
+    let identity = match identity {
+        Some(task) => task.await.unwrap_or_default(),
+        None => Identity::default(),
+    };
+    if let Some(file) = &ready {
+        file.check_identity(&identity)?;
+    }
     Ok(Made {
         router,
         control: control_listener,

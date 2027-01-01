@@ -153,6 +153,8 @@ fn the_identity_names_one_live_process() {
     let id = Identity::of_self(5);
     assert_eq!((id.pid, id.started), (std::process::id(), 5));
     let doc = id.json();
+    // T-902: the check before the first bind knows each part, with no digest.
+    assert_eq!(Identity::quick(5).complete(), id.complete());
     if !id.complete() {
         return; // a host with no /proc
     }

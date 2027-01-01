@@ -66,6 +66,22 @@ impl Identity {
         }
     }
 
+    /// The identity with the digest left out: an empty text stands for it when the
+    /// program can be read. It costs no time, so a start checks it first.
+    pub fn quick(started: i64) -> Identity {
+        use std::io::Read as _;
+        let pid = std::process::id();
+        let program = std::fs::File::open("/proc/self/exe");
+        let read = program.and_then(|mut file| file.read_exact(&mut [0]));
+        Identity {
+            pid,
+            boot_id: boot_id(),
+            start_ticks: start_ticks(pid),
+            exe_sha256: read.ok().map(|()| String::new()),
+            started,
+        }
+    }
+
     /// Each part is there.
     pub fn complete(&self) -> bool {
         self.pid != 0
