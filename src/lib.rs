@@ -73,6 +73,7 @@ pub mod agent_files;
 pub mod agent_text;
 pub mod bug_report;
 pub mod build_features;
+pub mod capabilities;
 pub mod carriers;
 pub mod ci;
 pub mod cloudflare;

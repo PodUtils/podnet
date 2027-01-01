@@ -236,7 +236,8 @@ reads the document (flags, exit codes, readiness, failure causes).
   key `verdict` is `fail` when the virtual network is not ready, else `ok`; the key `summary` holds the sentence of the
   text form (`podnet-vnet: ready`, `podnet-vnet: not needed: ...`, `podnet-vnet: not ready: ...`).
 * `podnet components [--json]` lists each carrier and each service of this build, with whether this host can use it
-  and the reason if not ([link.md](link.md), Carriers).
+  and the reason if not ([link.md](link.md), Carriers). `--json` also gives what this version can do for a program:
+  `capabilities`, `schemas`, `relay_reasons` and `commands` ([relay.md](relay.md#a-program-that-owns-a-relay-command)).
 * `podnet status` prints one line of JSON about this host and opens no connection: the version,
   the platform, the proxy and its source, the TLS roots in `tls_roots`, the state of the WARP identity,
   the limit of open files in `nofile`, the detached instances and `PODNET_ERROR_PROGRAM`. It has

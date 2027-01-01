@@ -211,6 +211,10 @@ podnet relay status NAME --token-file token       # for the holder of the connec
 
 ## A program that owns a relay command
 
+`podnet components --json` says what this version can do: `capabilities` (words such as
+`relay.status`), `schemas` (each JSON document with a published schema, and its version), `relay_reasons` (the
+table below) and `commands` (the flags of each command, from the parser). A program does not need the help text.
+
 ### The exit code of a command on stdin and stdout
 
 `relay connect` and `derp connect` carry a session on stdin and stdout. Their caller can have another way. One rule holds:
