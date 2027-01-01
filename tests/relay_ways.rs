@@ -23,6 +23,8 @@ mod reading;
 mod rig;
 #[path = "relay_ways/schema.rs"]
 mod schema;
+#[path = "relay_ways/second.rs"]
+mod second;
 #[path = "relay_ways/status.rs"]
 mod status;
 mod test_host;

@@ -281,6 +281,11 @@ impl Reason {
                 status: 401 | 403, ..
             } => Reason::PairRefused,
             ConnectError::Refused { status: 429, .. } => Reason::Busy,
+            ConnectError::Tls(failure)
+                if failure.cut.is_none() && pod_tls::clock_refused(&failure.why) =>
+            {
+                Reason::ClockWrong
+            }
             _ => Reason::RelayUnreachable,
         }
     }
