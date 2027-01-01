@@ -119,11 +119,13 @@ doors:
   the loopback address for a `unix:` door). The first datagram fixes the source of the client; a datagram
   of another source and a fragment are dropped. An answer goes back only from an address that the client
   sent to. The association ends when the client closes the control connection, or after 300 s with no
-  datagram. The datagrams of a network take an address, so a name in a datagram is resolved first. With
-  `fallback: reject`, and with a way that can end in `reject` (`optional`, also as a member of a group or by a rule),
-  the way that the rules give for the name resolves it, and a way with no resolver for UDP (`direct`, `turn://`, a `wg:FILE`
-  with no `DNS`) drops the datagram: this host asks nobody. Each other door resolves it with the resolver of this host.
-  An association asks a way for a name again after 60 s. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
+  datagram. The datagrams of a network take an address, so a name in a datagram is resolved first: the
+  way that the rules give for the name does it, as for a CONNECT (`warp`, a `wg:FILE` with a `DNS` line, a network with an
+  entry in `resolvers`). When it gives no address, the datagram is dropped, and no other resolver gets the name. A way with
+  no resolver for UDP (`direct`, `turn://`, `process` with no proxy, a `wg:FILE` with no `DNS`) leaves the name to the
+  resolver of this host. But with `fallback: reject`, and with a way that can end in `reject` (`optional`, also as a member
+  of a group or by a rule), this host gets no name: the datagram is dropped. An association asks a way for a name again after
+  60 s. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
   HTTP proxy), and 0x02 (not allowed) when the group has no member that takes flows. The bytes count
   for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
   a UDP association goes over `via`.
@@ -321,6 +323,7 @@ guests:
 * The router needs some seconds to see that a network gives no answer ("Optional networks" above). A dial in that time
   waits for the network. It takes no other way.
 * A network with no entry in `optional` has no fallback: a flow fails while it is away.
+* A name in a datagram of a door goes to no resolver of this host ([UDP ASSOCIATE](#doors)).
 * The rules choose the way of each target: a rule that names another network, and another member of the group in `via`,
   is no fallback. A member of a group that is away takes no flow of such a guest. Such a guest does not use the session of
   a TCP split, because a half of it can be on a fallback: its flows take one member.

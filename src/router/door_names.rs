@@ -63,9 +63,6 @@ pub(super) fn wrap(
         strict: fallback == Fallback::Reject,
         closed: closed.map(|(_, way)| way.dial.clone()).collect(),
     };
-    if !names.strict && names.closed.is_empty() {
-        return door;
-    }
     let ledger = Arc::new(Ledger::default());
     ledger.change(fallback);
     door.with_names(ledger.owned(Arc::new(names)))

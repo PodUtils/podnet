@@ -247,7 +247,8 @@ async fn answers(door: &RouterDoor) -> Vec<&'static str> {
 /// The resolver of this host gets no question for the name of a datagram of a door that
 /// can end in `reject`: with `fallback: reject`, and over an optional network with the
 /// fallback `reject`, alone, in a group, as the fallback of another one, and by a rule.
-/// Another door sends the datagram.
+/// Another door sends the datagram when its way has no resolver. It sends none when the
+/// resolver of its way (`resolvers`) gives no address.
 #[tokio::test]
 async fn a_door_that_can_refuse_asks_this_host_for_no_name() {
     pod_testkit::need_loopback!();
@@ -266,6 +267,7 @@ async fn a_door_that_can_refuse_asks_this_host_for_no_name() {
         ("reject", "g", &both[1..]),
         ("reject", "over", &both[1..]),
         ("reject", &rule, &both[1..]),
+        ("out", "out\nresolvers:\n  out: 10.0.0.53:53", &both[1..]),
     ] {
         let text = format!("networks:\n  out: direct\n  warp: warp\n  top: socks5h://127.0.0.1:9\ngroups:\n  g: warp*1\n  over: top*1\noptional:\n  warp: {fallback}\n  top: warp\nprobe: off\ndoors:\n  - listen: unix:/tmp/a.sock\n    via: {via}\n");
         let lab = Lab::new([]);
