@@ -1,7 +1,9 @@
-//! A verb and its time limit (T-1025).
+//! A verb and its time limit, and a verb beside another one (T-1025).
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use super::lock;
 use crate::router::optional::lab::{sleep, Act, Lab};
 
 const BASE: &str = "networks:\n  out: direct\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: out\n";
@@ -41,4 +43,31 @@ async fn a_late_change_goes_on_to_its_end() {
         .specs()
         .iter()
         .any(|(name, _)| name == "late"));
+}
+
+/// A new link that starts while its network is removed ends: it does not bring the
+/// network back.
+#[tokio::test(start_paused = true)]
+async fn a_reconnect_cannot_restore_a_removed_link() {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let lab = Lab::new([Act::Up, Act::Gate(gate.clone())]);
+    let text = BASE.replace("  out: direct", "  out: direct\n  warp: warp");
+    let router = lab.router(&text).await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    std::fs::write(&path, BASE).unwrap();
+    router.set_file(Some(path));
+    let reconnect = router.handle("POST", "/route/reconnect", br#"{"member":"warp"}"#);
+    let remove = async {
+        sleep(1).await;
+        assert_eq!(lab.starts(), 2);
+        router.handle("POST", "/route/reload", b"{}").await.unwrap();
+        gate.notify_one();
+    };
+    let (answer, ()) = tokio::join!(reconnect, remove);
+    assert_eq!(answer.unwrap_err().code, 409);
+    sleep(60).await;
+    assert!(!router.control.links.lock().await.contains_key("warp"));
+    assert!(lock(&router.control.observed).get("warp").is_none());
+    assert_eq!(lab.closed.load(Ordering::SeqCst), 2);
 }

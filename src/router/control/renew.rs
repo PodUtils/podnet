@@ -30,6 +30,12 @@ pub(in crate::router) async fn in_time<T>(
     })
 }
 
+/// The refusal of a link for a network that a verb removed while the link started.
+fn removed(name: &str) -> Answer {
+    let text = format!("{name}: the network was removed while its new link started");
+    Answer::new(409, text)
+}
+
 /// The refusal of a rotate of an optional network that is not up.
 fn not_up(name: &str, optional: &Optional) -> Answer {
     let state = optional.state().word();
@@ -84,6 +90,13 @@ impl ControlState {
         self.links.lock().await.remove(name)
     }
 
+    /// Whether the network `name` is still the one that has `swap`.
+    fn still(&self, name: &str, swap: &Arc<Swap>) -> bool {
+        lock(&self.swaps)
+            .get(name)
+            .is_some_and(|now| Arc::ptr_eq(now, swap))
+    }
+
     /// Make a new link of the network `name` and give it to the new flows
     /// (make before break). The old link ends after the drain time. With
     /// `rotate`, the network makes a new identity; it keeps its state
@@ -114,6 +127,9 @@ impl ControlState {
             Some((o, None)) => return Err(not_up(name, o)),
         };
         let _one_at_a_time = self.busy.lock().await;
+        if !self.still(name, &swap) {
+            return Err(removed(name));
+        }
         // The wait can be long: the network can be lost since.
         if let Some(o) = optional
             .as_ref()
@@ -163,30 +179,36 @@ impl ControlState {
             ));
         };
         let went_down = || Answer::new(502, format!("{name}: the network went down first"));
-        match (&optional, &life) {
-            // The flows of the new link end with those of the old one when
-            // the network is lost.
-            (Some(optional), Some(life)) => {
-                let dial = Arc::new(Cut::new(way.dial, life.clone()));
-                let put = || drop(swap.replace(dial));
-                if !optional.renewed(life, link.alive.take(), put) {
-                    link.close().await;
-                    return Err(went_down());
+        // A removal takes the lock of the links last. Under it, the network is still the
+        // same one, or the new link ends.
+        let mut links = self.links.lock().await;
+        let refused = if !self.still(name, &swap) {
+            Some(removed(name))
+        } else {
+            match (&optional, &life) {
+                // The flows of the new link end with those of the old one when
+                // the network is lost.
+                (Some(optional), Some(life)) => {
+                    let dial = Arc::new(Cut::new(way.dial, life.clone()));
+                    let put = || drop(swap.replace(dial));
+                    // A loss after the swap takes the old link: this one goes too.
+                    let up = optional.renewed(life, link.alive.take(), put) && !life.ended();
+                    (!up).then(went_down)
+                }
+                _ => {
+                    swap.replace(way.dial);
+                    None
                 }
             }
-            _ => drop(swap.replace(way.dial)),
+        };
+        if let Some(refused) = refused {
+            drop(links);
+            link.close().await;
+            return Err(refused);
         }
         self.observe(name, &link);
-        let old = {
-            let mut links = self.links.lock().await;
-            // A loss after the swap took the old link: this one goes too.
-            if life.as_ref().is_some_and(|life| life.ended()) {
-                drop(links);
-                link.close().await;
-                return Err(went_down());
-            }
-            links.insert(name.to_string(), link)
-        };
+        let old = links.insert(name.to_string(), link);
+        drop(links);
         let what = if rotate { "rotate" } else { "reconnect" };
         eprintln!("podnet: route  {what} {name}");
         self.drain_link(old);

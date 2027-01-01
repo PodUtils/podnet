@@ -233,9 +233,9 @@ impl ControlState {
         lock(&self.last_rotate).remove(name);
         lock(&self.last_renew).remove(name);
         lock(&self.kinds).remove(name);
-        lock(&self.observed).remove(name);
         lock(&self.optional).remove(name);
         let old = self.links.lock().await.remove(name);
+        lock(&self.observed).remove(name);
         self.drain_link(old);
     }
 
