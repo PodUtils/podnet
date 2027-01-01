@@ -704,3 +704,91 @@ async fn a_source_keeps_its_flows_from_a_larger_one() {
     assert_eq!(ended(), 1);
     drop(quiet);
 }
+
+/// A guest sent all, closed and forgot its flow (T-1013). The other side takes the bytes
+/// for longer than the limit of a guest that is gone: it gets each one and a clean end.
+/// In that time, the guest opens a new flow from the same port to the same target.
+#[tokio::test]
+async fn a_forgotten_flow_has_time_for_its_bytes_and_frees_its_port() {
+    use super::abort_tests::{fills, sends};
+    use super::publish_tcp_tests::{asks, published};
+    crate::test_host::need_loopback!();
+    /// Read some bytes at a time for three times the limit, then the rest.
+    async fn reads<R>(far: &mut R, mut got: Vec<u8>, sent: &[u8], what: &str)
+    where
+        R: tokio::io::AsyncRead + Unpin,
+    {
+        let mut buf = vec![0u8; 4096];
+        let start = tokio::time::Instant::now();
+        while start.elapsed() < SHORT.gone * 3 {
+            let n = far.read(&mut buf).await.expect(what);
+            got.extend(&buf[..n]);
+            ms(500).await;
+        }
+        let end = within(10, what, far.read_to_end(&mut got)).await;
+        let same = got == sent;
+        assert!(end.is_ok() && same, "{what}: {} bytes, {end:?}", got.len());
+    }
+    // Its kernel forgets a closed flow. On a busy host, the FIN needs some time before.
+    let forgets = || {
+        NetStack::over_link(StackConfig {
+            linger: Duration::from_secs(2),
+            ..guest_config()
+        })
+    };
+    let sent: Vec<u8> = (0..170_000).map(|n| (n % 251) as u8).collect();
+
+    let bench = Bench::new("", Some(SHORT));
+    let stack = forgets();
+    let tap = Tap::new(&bench, &stack);
+    let mut upload = connect(&stack, 443).await;
+    let port = upload.local_addr().port();
+    upload.write_all(&sent).await.unwrap();
+    drop(upload);
+    let reset = tap.forgets().await;
+    ms(300).await;
+    tap.io.send(&reset).await.unwrap();
+    let mut far = bench.far.ends.lock().unwrap().remove(0);
+    drop(tap);
+    let next = NetStack::over_link(guest_config());
+    let _wire = bench.attach(&next);
+    let again = async {
+        ms(300).await;
+        let mut new = next
+            .connect_from(at("93.184.216.34", 443), port)
+            .await
+            .unwrap();
+        within(3, "the new flow", new.established()).await.unwrap();
+        new.write_all(b"new").await.unwrap();
+        let mut other = bench.far.ends.lock().unwrap().remove(0);
+        let mut got = [0; 3];
+        let read = other.read_exact(&mut got);
+        within(3, "its bytes", read).await.unwrap();
+        assert_eq!(&got, b"new");
+        new
+    };
+    let (_, _new) = tokio::join!(reads(&mut far, Vec::new(), &sent, "the upload"), again);
+    drop(far);
+    bench.until_open(1).await;
+
+    let (bench, port) = published(GUEST, Some(SHORT));
+    let stack = forgets();
+    let mut service = stack.listen(at(GUEST, 22)).await.unwrap();
+    let tap = Tap::new(&bench, &stack);
+    // What all buffers hold for a client that does not read.
+    let first = asks(port, false).await;
+    let mut served = within(5, "the service", service.accept()).await.unwrap();
+    let holds = fills(&mut served, &tap).await;
+    served.abort();
+    drop(first);
+    let mut client = asks(port, false).await;
+    let mut served = within(5, "the service", service.accept()).await.unwrap();
+    let sent = sent.repeat(holds / sent.len() + 1);
+    let sent = &sent[..holds - 20_000];
+    let got = sends(&mut served, &tap, sent, &mut client).await;
+    drop(served);
+    let reset = tap.forgets().await;
+    ms(300).await;
+    tap.io.send(&reset).await.unwrap();
+    reads(&mut client, got, sent, "the client").await;
+}

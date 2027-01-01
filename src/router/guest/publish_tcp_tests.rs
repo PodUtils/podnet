@@ -10,6 +10,7 @@ use pod_netstack::NetStack;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 
+use super::abort_tests::{fills, sends};
 use super::alive::Limits;
 use super::alive_tests::*;
 use super::kit::*;
@@ -363,12 +364,7 @@ async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
     // What all buffers hold for a client that does not read.
     let first = asks(port, true).await;
     let mut served = within(5, "the service", service.accept()).await.unwrap();
-    let block = vec![0u8; 16 * 1024];
-    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), served.write(&block)).await {
-        n.unwrap();
-    }
-    let holds = tap.sent();
-    assert!(holds > 500_000, "{holds}");
+    let holds = fills(&mut served, &tap).await;
     served.abort();
     reset(first);
     until(&bench, (0, 0)).await;
@@ -385,9 +381,7 @@ async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
         let sent: Vec<u8> = (0..holds - less).map(|n| (n % 251) as u8).collect();
         let mut client = asks(port, half).await;
         let mut served = within(5, "the service", service.accept()).await.unwrap();
-        within(10, "the answer", served.write_all(&sent))
-            .await
-            .unwrap();
+        let mut got = sends(&mut served, &tap, &sent, &mut client).await;
         drop(served);
         let reset = tap.forgets().await;
         ms(500).await;
@@ -402,7 +396,6 @@ async fn a_reset_after_the_end_of_the_guest_loses_no_byte() {
             After::Ends => client.shutdown().await.unwrap(),
         }
         ms(200).await;
-        let mut got = Vec::new();
         let read = within(20, "the bytes", client.read_to_end(&mut got)).await;
         assert!(
             read.is_ok() && got == sent,
@@ -441,8 +434,7 @@ async fn a_reset_after_both_ends_frees_the_place() {
 }
 
 /// The rules of a reset of the guest after its FIN: it counts only with the number
-/// after a FIN that the stack acknowledged (T-1006), the stack does not get it
-/// (T-1010), and the flow ends only after the client was given each byte (T-971).
+/// after a FIN that the stack acknowledged (T-1006), the stack gets it (T-1013), and the flow ends only after the client was given each byte (T-971).
 #[tokio::test(start_paused = true)]
 async fn a_reset_needs_its_number_and_waits_for_the_last_byte() {
     let packet = |guest_sends: bool, seq: u32, ack: u32, flags: u8| {
@@ -478,11 +470,8 @@ async fn a_reset_needs_its_number_and_waits_for_the_last_byte() {
         assert!(state.hears(&packet(true, 8, 50, 0x11)));
         publish_tcp::sends(&packet(false, 50, 9, 0x10), &state.flows);
         assert!(state.hears(&packet(true, 80, 50, 0x11)));
-        let to_stack = state.hears(&packet(true, number, 0, 0x04));
-        assert_eq!(
-            to_stack, !counts,
-            "{number}: the stack would drop the bytes"
-        );
+        // The stack keeps its bytes at a reset after the FIN (T-1013).
+        assert!(state.hears(&packet(true, number, 0, 0x04)), "{number}");
         assert!(!ended().await, "{number}: the client waits for bytes");
         client.shutdown().await.unwrap();
         assert_eq!(ended().await, counts, "{number}");

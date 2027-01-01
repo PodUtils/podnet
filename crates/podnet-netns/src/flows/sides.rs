@@ -289,6 +289,10 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Far<S> {
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
         let polled = Pin::new(&mut this.inner).poll_write(cx, data);
+        // The last bytes of a client that ended: no read of the client shows them.
+        if matches!(polled, Poll::Ready(Ok(n)) if n > 0) && this.entry.half_closed() {
+            this.entry.touch();
+        }
         if let Poll::Ready(Err(e)) = &polled {
             // It takes no more bytes. Those that it sent are still there, here or
             // in the copy: the client gets them, and then the flow ends.

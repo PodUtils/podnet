@@ -207,7 +207,8 @@ impl super::publish::State {
     ///
     /// A reset here is the word that the guest forgot the flow. It also answers
     /// a segment of the router to a flow that ended well (a new window, when a
-    /// slow client reads again). So the client gets each byte first.
+    /// slow client reads again). So the client gets each byte first: the stack
+    /// keeps them, also when it gets the reset.
     ///
     /// False: the stack must not get the packet, as for [`super::alive::hears`].
     #[must_use]
@@ -227,7 +228,7 @@ impl super::publish::State {
             Word::Waits => false,
             Word::Forgot => {
                 entry.forget();
-                false
+                true
             }
         }
     }

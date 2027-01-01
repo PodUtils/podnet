@@ -20,25 +20,88 @@ fn bytes(n: usize) -> Vec<u8> {
     (0..n).map(|i| (i % 251) as u8).collect()
 }
 
-/// Write `sent`, wait until the router has it, and abort.
-async fn sends_and_aborts(stream: &mut GuestStream, tap: &Tap, sent: &[u8]) {
-    within(10, "the bytes of the guest", async {
+/// Write until nothing moves, and give the bytes that went: what all buffers hold for a
+/// reader that stands still. A busy host can need a second for one piece.
+pub(super) async fn fills(stream: &mut GuestStream, tap: &Tap) -> usize {
+    /// Each kernel holds more for a TCP socket.
+    const LEAST: usize = 500_000;
+    let block = vec![0u8; 16 * 1024];
+    within(120, "full buffers", async {
+        loop {
+            match tokio::time::timeout(Duration::from_secs(1), stream.write(&block)).await {
+                Ok(n) => assert!(n.unwrap() > 0),
+                Err(_) if tap.sent() > LEAST => return tap.sent(),
+                Err(_) => {}
+            }
+        }
+    })
+    .await
+}
+
+/// Write `sent` and wait until the router has it. `reader` stands still, but the kernel
+/// of a busy host can hold some 100 KB less than it did for the flow before: when
+/// nothing moves, `reader` takes a piece, and the bytes of the guest must go on. The
+/// result is what it took.
+pub(super) async fn sends(
+    stream: &mut GuestStream,
+    tap: &Tap,
+    sent: &[u8],
+    reader: &mut TcpStream,
+) -> Vec<u8> {
+    let (mut got, mut last) = (Vec::new(), 0);
+    let writes = async {
         stream.write_all(sent).await.unwrap();
         while tap.sent() < sent.len() {
             ms(5).await;
         }
+    };
+    let pieces = async {
+        loop {
+            ms(1000).await;
+            let now = tap.sent();
+            if now == last {
+                let mut piece = vec![0u8; 64 * 1024];
+                let n = reader.read(&mut piece).await.unwrap();
+                got.extend(&piece[..n]);
+            }
+            last = now;
+        }
+    };
+    within(120, "the bytes of the guest", async {
+        tokio::select! {
+            () = writes => {}
+            () = pieces => {}
+        }
     })
     .await;
+    got
+}
+
+/// [`sends`], and then abort.
+async fn sends_and_aborts(
+    stream: &mut GuestStream,
+    tap: &Tap,
+    sent: &[u8],
+    reader: &mut TcpStream,
+) -> Vec<u8> {
+    let got = sends(stream, tap, sent, reader).await;
     ms(200).await;
     stream.abort();
     ms(200).await;
+    got
 }
 
-/// Read to the end of `stream`: the bytes, and how it ended.
-async fn drain(stream: &mut TcpStream) -> (Vec<u8>, Result<(), io::ErrorKind>) {
-    let mut got = Vec::new();
+/// Read to the end of `stream`: the bytes after `got`, and how it ended.
+async fn drain_to(
+    mut got: Vec<u8>,
+    stream: &mut TcpStream,
+) -> (Vec<u8>, Result<(), io::ErrorKind>) {
     let end = within(20, "the end", stream.read_to_end(&mut got)).await;
     (got, end.map(|_| ()).map_err(|e| e.kind()))
+}
+
+async fn drain(stream: &mut TcpStream) -> (Vec<u8>, Result<(), io::ErrorKind>) {
+    drain_to(Vec::new(), stream).await
 }
 
 const RESET: Result<(), io::ErrorKind> = Err(io::ErrorKind::ConnectionReset);
@@ -55,11 +118,7 @@ async fn a_client_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
     let tap = Tap::new(&bench, &stack);
     let first = asks(port, false).await;
     let mut served = within(5, "the service", service.accept()).await.unwrap();
-    let block = vec![0u8; 16 * 1024];
-    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), served.write(&block)).await {
-        n.unwrap();
-    }
-    let holds = tap.sent();
+    let holds = fills(&mut served, &tap).await;
     served.abort();
     drop(first);
     until(&bench, (0, 0)).await;
@@ -69,12 +128,12 @@ async fn a_client_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
             let sent = bytes(size);
             let mut client = asks(port, false).await;
             let mut served = within(5, "the service", service.accept()).await.unwrap();
-            sends_and_aborts(&mut served, &tap, &sent).await;
+            let got = sends_and_aborts(&mut served, &tap, &sent, &mut client).await;
             for _ in 0..if sends { 3 } else { 0 } {
                 client.write_all(b"more").await.unwrap();
                 ms(50).await;
             }
-            let (got, end) = drain(&mut client).await;
+            let (got, end) = drain_to(got, &mut client).await;
             assert!(got == sent, "{size} {sends}: {} bytes, {end:?}", got.len());
             assert_eq!(end, RESET, "{size} {sends}");
             until(&bench, (0, 0)).await;
@@ -117,11 +176,7 @@ async fn a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
     let tap = Tap::new(&bench, &stack);
     let mut first = connect(&stack, 443).await;
     let (far, _) = target.accept().await.unwrap();
-    let block = vec![0u8; 16 * 1024];
-    while let Ok(n) = tokio::time::timeout(Duration::from_secs(1), first.write(&block)).await {
-        n.unwrap();
-    }
-    let holds = tap.sent();
+    let holds = fills(&mut first, &tap).await;
     first.abort();
     drop(far);
     bench.until_open(0).await;
@@ -129,8 +184,8 @@ async fn a_target_gets_each_byte_of_a_guest_that_aborts_and_then_a_reset() {
         let sent = bytes(size);
         let mut upload = connect(&stack, 443).await;
         let (mut far, _) = target.accept().await.unwrap();
-        sends_and_aborts(&mut upload, &tap, &sent).await;
-        let (got, end) = drain(&mut far).await;
+        let got = sends_and_aborts(&mut upload, &tap, &sent, &mut far).await;
+        let (got, end) = drain_to(got, &mut far).await;
         assert!(got == sent, "{size}: {} bytes, {end:?}", got.len());
         assert_eq!(end, RESET, "{size}");
         bench.until_open(0).await;

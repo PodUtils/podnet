@@ -75,7 +75,8 @@ pub enum Reset {
     /// stack must not get it. It counts with [`Entry::acknowledges`].
     Waits,
     /// The peer ended its side and forgot the flow. This side has each of its
-    /// bytes, and the stack must not drop them: it must not get this reset.
+    /// bytes. The stack keeps them for the reader at this reset, and asks the peer
+    /// no more (T-1013).
     Forgot,
 }
 
@@ -111,7 +112,8 @@ pub struct Entry {
     peer_fin: AtomicU64,
     /// The same number after this side acknowledged it: the peer sent this FIN.
     peer_end: AtomicU64,
-    /// The number of a reset that came before that ([`Reset::Waits`]).
+    /// The number of a reset of the peer, also of one that came before that
+    /// ([`Reset::Waits`]).
     claim: AtomicU64,
     settled: Notify,
     /// The flow must end.
@@ -167,6 +169,11 @@ impl Entry {
     fn hand_on(&self) {
         self.handed.store(true, Ordering::SeqCst);
         self.news.notify_one();
+    }
+
+    /// True after [`Entry::lose`]: a new connection can have the key of this flow.
+    pub fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::SeqCst)
     }
 
     /// The client takes no more bytes. The bytes that it sent go on, and
@@ -249,17 +256,22 @@ impl Entry {
     #[must_use]
     pub fn reset(&self, seq: u32) -> Reset {
         let seq = mark(seq);
-        if !self.closed(seq) {
-            if self.peer_fin.load(Ordering::SeqCst) != seq {
-                return Reset::Open;
-            }
-            self.claim.store(seq, Ordering::SeqCst);
-            // The acknowledgement can go out at this moment.
-            if !self.closed(seq) {
-                return Reset::Waits;
-            }
+        if !self.closed(seq) && self.peer_fin.load(Ordering::SeqCst) != seq {
+            return Reset::Open;
         }
-        Reset::Forgot
+        self.claim.store(seq, Ordering::SeqCst);
+        // The acknowledgement can go out at this moment.
+        match self.closed(seq) {
+            true => Reset::Forgot,
+            false => Reset::Waits,
+        }
+    }
+
+    /// True after [`Reset::Forgot`]: the peer sent all, and the flow needs nothing more
+    /// of it.
+    fn peer_forgot(&self) -> bool {
+        let claim = self.claim.load(Ordering::SeqCst);
+        claim != 0 && self.closed(claim)
     }
 
     /// A FIN went to the peer; `end` is the number that acknowledges it. For
@@ -285,10 +297,24 @@ impl Entry {
     }
 }
 
+/// The open flows: the one of each key, and the older ones whose peer forgot them and
+/// opened a new connection with the same key (T-1013). They still give their bytes
+/// to a slow side, and have the same limits.
+struct Table<K> {
+    map: HashMap<K, Arc<Entry>>,
+    replaced: Vec<Arc<Entry>>,
+}
+
+impl<K> Table<K> {
+    fn each(&self) -> impl Iterator<Item = &Arc<Entry>> {
+        self.map.values().chain(&self.replaced)
+    }
+}
+
 /// The flows of one owner by their keys.
 pub struct Flows<K: Eq + Hash + Clone> {
     epoch: Instant,
-    map: Mutex<HashMap<K, Arc<Entry>>>,
+    table: Mutex<Table<K>>,
     halves: Arc<AtomicUsize>,
     /// The last look for a place that found none: [`ANY`], or the group and
     /// the rule of the look.
@@ -308,15 +334,18 @@ impl<K: Eq + Hash + Clone> Flows<K> {
     pub fn new(name: impl Into<String>) -> Arc<Flows<K>> {
         Arc::new(Flows {
             epoch: Instant::now(),
-            map: Mutex::default(),
+            table: Mutex::new(Table {
+                map: HashMap::new(),
+                replaced: Vec::new(),
+            }),
             halves: Arc::default(),
             barren: Mutex::default(),
             full: Full::new(name),
         })
     }
 
-    fn map(&self) -> MutexGuard<'_, HashMap<K, Arc<Entry>>> {
-        self.map.lock().unwrap_or_else(|e| e.into_inner())
+    fn table(&self) -> MutexGuard<'_, Table<K>> {
+        self.table.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// A new flow with the key `key`, of the group `tag`. The drop of the
@@ -345,7 +374,10 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             cut: Notify::new(),
             tag,
         });
-        self.map().insert(key.clone(), entry.clone());
+        let mut table = self.table();
+        let old = table.map.insert(key.clone(), entry.clone());
+        table.replaced.extend(old);
+        drop(table);
         Flow {
             flows: self.clone(),
             key,
@@ -354,7 +386,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
     }
 
     pub fn len(&self) -> usize {
-        self.map().len()
+        self.table().each().count()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -362,20 +394,20 @@ impl<K: Eq + Hash + Clone> Flows<K> {
     }
 
     pub fn contains(&self, key: &K) -> bool {
-        self.map().contains_key(key)
+        self.table().map.contains_key(key)
     }
 
     pub fn get(&self, key: &K) -> Option<Arc<Entry>> {
-        self.map().get(key).cloned()
+        self.table().map.get(key).cloned()
     }
 
     pub fn keys(&self) -> Vec<K> {
-        self.map().keys().cloned().collect()
+        self.table().map.keys().cloned().collect()
     }
 
     /// Call `f` with each key. `f` must not use the flows.
     pub fn each_key(&self, f: impl FnMut(&K)) {
-        self.map().keys().for_each(f);
+        self.table().map.keys().for_each(f);
     }
 
     /// True while a flow has a side that ended, or a FIN of its peer.
@@ -388,8 +420,8 @@ impl<K: Eq + Hash + Clone> Flows<K> {
         if !self.has_halves() {
             return None;
         }
-        let map = self.map();
-        let ages = map.values().filter(|e| e.half_closed());
+        let table = self.table();
+        let ages = table.each().filter(|e| e.half_closed());
         let ages = ages.map(|e| e.since(&e.half_at));
         ages.fold(None, |all, age| {
             let (count, oldest) = all.unwrap_or_default();
@@ -397,23 +429,26 @@ impl<K: Eq + Hash + Clone> Flows<K> {
         })
     }
 
-    /// End each half-closed flow whose peer sent no packet for `limit`.
+    /// End each half-closed flow whose peer sent no packet for `limit`, when no byte
+    /// went on in that time: a slow side can still take the bytes of a peer that is
+    /// gone.
     pub fn end_unheard_halves(&self, limit: Duration) {
         if !self.has_halves() {
             return;
         }
-        for entry in self.map().values() {
-            if entry.half_closed() && entry.unheard() >= limit {
+        for entry in self.table().each() {
+            if entry.half_closed() && entry.unheard().min(entry.silent()) >= limit {
                 entry.end();
             }
         }
     }
 
     /// End each flow with no byte for `limit`: its peer sends no packet at
-    /// all.
+    /// all. A flow that the peer forgot before goes on: the buffer of a kernel can
+    /// hide for long that a slow side takes its bytes (T-1013).
     pub fn end_silent(&self, limit: Duration) {
-        for entry in self.map().values() {
-            if entry.silent() >= limit {
+        for entry in self.table().each() {
+            if entry.silent() >= limit && !entry.peer_forgot() {
                 entry.end();
             }
         }
@@ -449,11 +484,11 @@ impl<K: Eq + Hash + Clone> Flows<K> {
         if [ANY, key].iter().any(|k| barren.get(k).is_some_and(fresh)) {
             return false;
         }
-        let map = self.map();
+        let table = self.table();
         let ms = now.saturating_duration_since(self.epoch).as_millis() as u64;
         let mut candidates = false;
-        let victim = map
-            .values()
+        let victim = table
+            .each()
             .filter(|e| !e.ended.load(Ordering::SeqCst))
             .filter_map(|e| {
                 let last = e.last.load(Ordering::Relaxed);
@@ -467,7 +502,7 @@ impl<K: Eq + Hash + Clone> Flows<K> {
             })
             .max_by_key(|(order, _)| *order);
         let made = victim.is_some_and(|(_, entry)| entry.end());
-        drop(map);
+        drop(table);
         if made {
             drop(barren);
             self.full.note(true);
@@ -553,15 +588,14 @@ impl<K: Eq + Hash + Clone> Flow<K> {
 
 impl<K: Eq + Hash + Clone> Drop for Flow<K> {
     fn drop(&mut self) {
-        let mut map = self.flows.map();
+        let mut table = self.flows.table();
+        let own = |e: &Arc<Entry>| Arc::ptr_eq(e, &self.entry);
         // A newer flow can have the same key.
-        if map
-            .get(&self.key)
-            .is_some_and(|e| Arc::ptr_eq(e, &self.entry))
-        {
-            map.remove(&self.key);
+        match table.map.get(&self.key).is_some_and(own) {
+            true => drop(table.map.remove(&self.key)),
+            false => table.replaced.retain(|e| !own(e)),
         }
-        drop(map);
+        drop(table);
         let closing = self.entry.peer_fin.load(Ordering::SeqCst) != 0;
         let marks = usize::from(self.entry.half_closed()) + usize::from(closing);
         self.flows.halves.fetch_sub(marks, Ordering::Relaxed);

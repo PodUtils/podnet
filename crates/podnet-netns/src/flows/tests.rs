@@ -107,6 +107,55 @@ async fn a_group_takes_no_place_of_a_smaller_one() {
     }
 }
 
+/// A half-closed flow that its peer forgot goes on while the other side takes bytes, and
+/// ends after the limit with none. Before the last bytes, the silence of the peer does
+/// not end it. A new flow with the same key changes nothing (T-1013).
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_flow_ends_after_the_last_progress() {
+    for again in [false, true] {
+        let flows = Flows::new("the test");
+        let old = flows.open(1, 0);
+        let (near, _far) = tokio::io::duplex(64);
+        let mut far = old.far(near);
+        // The number of its FIN, as an owner that sees packets gives it.
+        old.entry.peer_ended(7);
+        assert!(!old.entry.acknowledges(7));
+        let silent = flows.open(2, 0);
+        assert_eq!(old.entry.reset(7), Reset::Forgot);
+        secs(901).await;
+        flows.end_silent(PEER_GONE);
+        for (flow, ends) in [(&old, false), (&silent, true)] {
+            let cut = tokio::time::timeout(Duration::ZERO, flow.cut()).await;
+            assert_eq!(cut.is_ok(), ends, "again {again}");
+        }
+        drop(silent);
+        old.entry.close_half();
+        old.entry.lose();
+        let new = again.then(|| flows.open(1, 0));
+        assert_eq!(flows.len(), 1 + usize::from(again));
+        let ended = async |flow: &Flow<u32>| {
+            flows.end_unheard_halves(PEER_GONE);
+            let cut = tokio::time::timeout(Duration::ZERO, flow.cut());
+            cut.await.is_ok()
+        };
+        for _ in 0..3 {
+            secs(600).await;
+            assert!(!ended(&old).await, "again {again}");
+            far.write_all(b"x").await.unwrap();
+        }
+        secs(901).await;
+        assert!(ended(&old).await, "again {again}");
+        if let Some(new) = &new {
+            assert!(!ended(new).await, "the new flow is no half-closed one");
+        }
+        drop(old);
+        assert_eq!(flows.len(), usize::from(again));
+        assert_eq!(flows.contains(&1), again);
+        drop(new);
+        assert!(flows.is_empty() && !flows.has_halves());
+    }
+}
+
 /// One line in a minute, with the counts since the last one.
 #[tokio::test(start_paused = true)]
 async fn a_full_owner_writes_one_line_in_a_minute() {

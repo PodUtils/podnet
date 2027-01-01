@@ -10,7 +10,9 @@
 //!    `connect` of the guest fails.
 //! 4. A SYN for a tuple that the router holds (an open flow, a released SYN)
 //!    goes to the stack: a guest that forgot a flow gets one challenge ACK,
-//!    resets the old flow, and sends its SYN again (1 s).
+//!    resets the old flow, and sends its SYN again (1 s). The router then holds
+//!    the tuple no more, also when a slow far side still takes the bytes of the old
+//!    flow: the SYN gets a dial of its own (T-1013).
 //! 5. A flow lives while its guest is there ([`super::alive`]). At the limit
 //!    of flows, a silent flow ends for a new one
 //!    ([`podnet_netns::flows`]), else the SYN is dropped.
@@ -131,7 +133,8 @@ impl State {
     }
 
     fn known(&self, key: &SynKey) -> bool {
-        self.predialed.contains_key(key) || self.flows.contains(key)
+        let open = || self.flows.get(key).is_some_and(|flow| !flow.is_lost());
+        self.predialed.contains_key(key) || open()
     }
 }
 

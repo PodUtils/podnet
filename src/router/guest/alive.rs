@@ -113,9 +113,13 @@ pub(super) fn ends(packet: &[u8]) -> bool {
 /// counts from the FIN of the guest on. The flow ends when the far side has
 /// each byte. The stack handles each other RST.
 ///
-/// False: the stack must not get the packet. It is the RST of a guest that
-/// ended the flow before ([`Entry::reset`]), and the stack would drop what it
-/// still holds for a slow far side.
+/// The stack gets this RST too (T-1013): it keeps what it holds for a slow far side,
+/// it does not take the guest as gone later, and a new connection can have the same
+/// port.
+///
+/// False: the stack must not get the packet. It is a RST with the number after a FIN
+/// that the stack did not acknowledge yet ([`Entry::reset`]). The guest gives
+/// another one at the next packet of the stack.
 #[must_use]
 pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) -> bool {
     if !flows.has_halves() && !ends(packet) {
@@ -132,7 +136,7 @@ pub(super) fn hears(packet: &[u8], flows: &Flows<SynKey>) -> bool {
         Reset::Waits => false,
         Reset::Forgot => {
             entry.lose();
-            false
+            true
         }
     }
 }
@@ -256,7 +260,7 @@ mod tests {
         half.far(upstream).shutdown().await.unwrap();
         assert!(!ended(&half).await, "a reset with a wrong number");
         assert!(hears(&packet(&key(1), 9, 0, 0x14, 0), &flows));
-        assert!(!hears(&packet(&key(2), 9, 0, 0x14, 0), &flows));
+        assert!(hears(&packet(&key(2), 9, 0, 0x14, 0), &flows));
         assert!(ended(&half).await);
         assert!(!ended(&whole).await);
     }
@@ -280,7 +284,7 @@ mod tests {
             (
                 "the guest",
                 &[Ok((FIN, 8)), Err(9), Ok((RST, 9))],
-                false,
+                true,
                 true,
             ),
             // The word waits for the acknowledgement.
@@ -294,7 +298,7 @@ mod tests {
             (
                 "a false end after the real one",
                 &[Ok((FIN, 8)), Err(9), Ok((FIN, 70)), Ok((RST, 9))],
-                false,
+                true,
                 true,
             ),
             (
