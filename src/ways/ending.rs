@@ -12,7 +12,8 @@ use std::time::Duration;
 use crate::relay_reverse::PAIR_ENDED;
 use pod_relay::reverse::{Handler, SessionId};
 use pod_session::keep::Keeper;
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
+use pod_session::pipe::Pipe;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 
 /// The time for the last words of the sessions.
@@ -68,11 +69,7 @@ impl Ending {
     /// most: a way that is silent takes no word. `keeper` ends a session whose target
     /// is quiet: its operator comes back on a new link and hears why, so the ways then
     /// stand for the whole time.
-    pub(super) async fn end(
-        &self,
-        kept: impl Fn() -> usize,
-        keeper: Option<&Keeper<DuplexStream>>,
-    ) {
+    pub(super) async fn end(&self, kept: impl Fn() -> usize, keeper: Option<&Keeper<Pipe>>) {
         self.0.over.send_replace(true);
         let quiet: Vec<_> = self.0.quiet().iter().map(layer_of).collect();
         let said = async {

@@ -28,6 +28,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use pod_core::BoxedIo;
+use pod_session::pipe::Pipe;
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
 use tokio::sync::{mpsc, Mutex};
 use tokio::task::JoinHandle;
@@ -59,7 +60,7 @@ pub struct RelayPair {
 }
 
 /// The sessions that the node of a sender takes.
-pub type Sessions = mpsc::Receiver<(SessionId, DuplexStream)>;
+pub type Sessions = mpsc::Receiver<(SessionId, Pipe)>;
 
 /// The node of a sender. It runs while this value lives.
 pub struct Node {

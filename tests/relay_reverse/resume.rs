@@ -123,7 +123,7 @@ impl Handler for Echo {
 
 /// A leg through a stand-in relay that ends it after `age`, as the relay
 /// ends a session at 12 h.
-fn aged_leg(far: DuplexStream, age: Duration) -> DuplexStream {
+fn aged_leg(far: pod_session::pipe::Pipe, age: Duration) -> DuplexStream {
     let (ours, mut relay) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move {
         let mut far = far;

@@ -10,9 +10,9 @@ use pod_core::{Event, Level};
 use pod_identity::{Identity, PublicKey};
 use pod_relay::reverse::{E2e, Handler as _, Layered, LocalHandler};
 use pod_session::keep::Keeper;
+use pod_session::pipe::Pipe;
 use pod_ways::{Door, DoorHealth, Open, Shared, Stand, State};
 use serde_json::{json, Value};
-use tokio::io::DuplexStream;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -225,7 +225,7 @@ struct Host<'a> {
     seal: Seal,
     ticket: Option<Ticket>,
     road: OnceLock<Road>,
-    keeper: Arc<Keeper<DuplexStream>>,
+    keeper: Arc<Keeper<Pipe>>,
     ending: Ending,
 }
 

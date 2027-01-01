@@ -30,9 +30,10 @@ use pod_e2e::ends::{self, Node, Operator};
 use pod_identity::PublicKey;
 use pod_relay::reverse::{E2e, Layered, LocalHandler};
 use pod_session::client::{self, Client};
+use pod_session::pipe::Pipe;
 use pod_session::resume::{Next, Note};
 use pod_session::{Door, OsEntropy, Settings};
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
+use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::resume::{carry_on, layered, CarryError};
 use crate::exit::{self, Fault};
@@ -203,7 +204,7 @@ pub(crate) async fn seal_above<A, S, R>(
 ) -> Result<(), CarryError>
 where
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: FnOnce(DuplexStream) -> R,
+    S: FnOnce(Pipe) -> R,
     R: Future<Output = Result<(), CarryError>>,
 {
     let Begun { channel, allows } = begun;
