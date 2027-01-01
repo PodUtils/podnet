@@ -6,7 +6,7 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.32` (tag at `688f49aa`; notes in `docs/releases/`).
+- Newest release: `v0.4.0-beta.34` (tag at `a01fc00f`; notes in `docs/releases/`). The tag `v0.4.0-beta.33` has no release.
 - `v0.4.0-beta.25` holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that
   it answers, the fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release
   runs (T-820, T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
@@ -27,8 +27,11 @@
   T-1045 to T-1047, T-1049 and T-1051 to T-1053.
 - `v0.4.0-beta.32` holds the take of podcrates `v0.101.0`, one name with several ways (T-1047), the DERP node that is found again (T-1053),
   `route --alive` (T-1027), `block_host` (T-1028), NXDOMAIN of a guest (T-1029), the half-closed flows in the status (T-1024), and T-921, T-938,
-  T-1052, T-1055 and T-1056. Open from this work: T-1057 to T-1063.
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.101.0` (T-137):
+  T-1052, T-1055 and T-1056. Open from this work: T-1057, T-1062 and T-1063.
+- `v0.4.0-beta.34` holds the take of podcrates `v0.102.0`, the repairs of the QA passes, the way in use (T-1064),
+  `rule_opens` (T-1022), the words and options of the relay commands for programs (T-1026, T-1034, T-1036, T-1068) and
+  the repairs of GHSA-r5cg-77x9-rx25 and GHSA-5ww8-gp2q-fm7p (T-1071, T-1072). Open from this work: T-1073 to T-1087.
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.102.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-ways`, `pod-alloc`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
@@ -58,11 +61,11 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
     fixed in `v0.4.0-beta.21`; podrunner closes it).
 1. **At each release of podcrates:** T-137, the take of each crate whose hand-off
    `adoption/podnet/CRATE.patch` is at the tag (`docs/maintenance.md`, Shared crates). It goes before other work. The
-   tag `v0.101.0` is taken; the next tag after it is the next take.
+   tag `v0.102.0` is taken; the next tag after it is the next take.
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.33` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.35` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -72,13 +75,15 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **M5, the fixes.** First, for `v0.4.0-beta.33`, in this order: T-960, T-1066 and T-1061 (each waits for a run), the small defects
-   that are open (T-849, T-854, T-940, T-948, T-952), T-1022 and T-1057.
-   Then T-961, and the asks of the team of #1075 in their order: T-1030, T-1026, T-1031, T-1025 and T-1032. Then T-980, T-1013, T-1016, T-1033 to T-1037, T-1039,
-   T-1041, T-1042, T-1049, T-1051, T-1058, T-1062, T-1063 and T-1067 to T-1070, then the P3 entries of the QA passes that are still open (T-855, T-899, T-900, T-945 to T-947).
-   Then each other open entry, P2 before P3: T-873, T-881, T-883, T-884, T-959, T-966, then T-872, T-874, T-875, T-878 to T-880, T-882, T-885, T-890, T-891, T-910,
-   T-912, T-914, T-968 and T-993. T-856, T-868 and T-871 are partial. What stays from before: T-478 (it waits for the logs of a next hang) and T-415 (partial: it waits for a recurrence
-   in `live`).
+2. **`v0.4.0-beta.35`, in this order:** WARP over a relay (T-1088 to T-1092, T-1067); then T-1025 and T-1037, T-1093,
+   T-1094, T-1032, T-1041, T-1042, T-1013, T-960, T-1030 and T-875; then the small ones T-1073 to T-1087; then the
+   wishes T-1095 to T-1097.
+   Then the other open entries. The small defects: T-849, T-854, T-940, T-948, T-952 and T-1057. Then T-961 and T-1031.
+   Then T-1033, T-1035, T-1039, T-1049, T-1062, T-1063, T-1069 and T-1070, then the P3 entries of the QA passes that are
+   still open (T-855, T-899, T-900, T-945 to T-947). Then each other open entry, P2 before P3: T-873, T-881, T-883,
+   T-884, T-959, T-966, then T-872, T-874, T-878 to T-880, T-882, T-885, T-890, T-891, T-910, T-912, T-968 and T-993.
+   T-856, T-868, T-871, T-914 and T-980 are partial. What stays from before: T-478 (it waits for the logs of a next hang)
+   and T-415 (partial: it waits for a recurrence in `live`).
 3. **M6, the services:** each ask of the owner for `podnet route` is done (GitHub #805, #811, #812), and the proxy stand-in of
    the test is the one of `pod-egress`. T-220 is blocked (item 7); T-478 is in item 2.
 4. **M7, the pods:** done. The CI matrix of `podnet pod` beside `podvm` (GitHub #813) passed its first run.
