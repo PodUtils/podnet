@@ -141,7 +141,8 @@ doors:
   address: podnet resolves the name, leaves each refused address out, and dials the other ones only. So
   `cidr:127.0.0.0/8=reject` stops `localhost`. A name with no address left gets the refusal. podnet sees the address through
   `direct`, `socks5://`, `turn://`, `warp`, `relay` (for a guest), `wg:FILE` with a `DNS` line, `process` with no proxy for the target, and
-  a network with an entry of `resolvers`. Through a proxy or a road that resolves the name at its far end it does not.
+  a network with an entry of `resolvers`. Through a proxy or a road that resolves the name at its far end it does not ("A
+  name that only the far end resolves" below).
 * The first rule that matches decides, with the name and its address known. A rule of the name before the `reject` lets
   the name go, also to a refused address:
 
@@ -554,7 +555,7 @@ The default of `block_host` changes guest access. A new TCP or UDP flow to an in
 of the router host now gets the same refusal as a flow to a fixed block. The rule is `host:address`.
 The check covers IP literals and addresses that the router resolves for the target name. An entry
 of `allow_domains` with one full name opens the host address for its name and port. An entry for all names
-under a domain does not. The fixed blocks and guest nets still apply. No check holds for a name that only the far end resolves.
+under a domain does not. The fixed blocks and guest nets still apply. No check holds for a name that only the far end resolves (below).
 The router answers ICMP echo at its guest gateway only. Guest DNS, host gateway sockets, published
 ports and doors keep their usual rules.
 
@@ -625,6 +626,24 @@ A name goes to the network of the flow (T-654):
 
 The router status lists `host_addresses` once. Each guest shows `block_host` in its policy.
 The status of each guest has `name`, `policy` (the keys of the policy) and `layers` (the layers of its rules).
+
+### A name that only the far end resolves
+
+podnet sends a name to an `http://`, `https://` or `socks5h://` proxy, to a road, and for a door to the `relay`, and never
+sees its address. So no
+block of addresses and no `cidr:` or `tcp:IP` rule holds for such a name, at a door or for a guest: `x.example` can have the
+address 10.1.2.3 at the proxy. Only the names `localhost`, `*.localhost` and those of the metadata services stay refused
+for a guest. `.internal` and `.local` go on, because people reach such hosts through the proxy of their company.
+
+Let the proxy refuse private addresses. Or give the guest `allow_domains`. Or use `socks5://`, which gets addresses of
+podnet. The start, `--check` and `--status` give one line for each such network of a guest (with `dns: fake` and no
+`allow_domains`) and of a door (with a `reject` of addresses):
+
+```text
+podnet: route  guest vm: the blocks of addresses do not hold for a name that out resolves; let the proxy refuse private addresses, or use allow_domains or socks5://
+```
+
+In the JSON of `--status --json` and `--check --json`, each guest and each door has `far_names`, the list of these networks.
 
 ### The layers of the rules
 

@@ -238,6 +238,12 @@ pub fn proxy_for(host: &str, port: u16) -> Option<Proxy> {
     way().dialer.proxy_at(host, port).ok().flatten()
 }
 
+/// True when the process has a proxy that resolves a name at its far end.
+pub fn names_go_far() -> bool {
+    let far = |p: Proxy| p.kind() != (ProxyKind::Socks5 { remote_dns: false });
+    proxy_for("name.example", 443).is_some_and(far)
+}
+
 /// Connect to `host:port`: through `via` when it is given, else through the
 /// proxy of [`proxy_for`], else directly.
 pub async fn dial(

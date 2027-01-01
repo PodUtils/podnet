@@ -373,6 +373,17 @@ impl Layers {
         layers.any(|rules| rules.refuses_addresses())
     }
 
+    /// The name of each way that the layers can choose.
+    pub(super) fn ways_named(&self) -> Vec<String> {
+        let now = self.current();
+        let files = [now.user.as_deref(), now.rules.as_deref()];
+        let rules = files.into_iter().flatten().flat_map(|file| file.rules());
+        let ways = rules.filter(|rule| rule.way.is_some());
+        let ways = ways.filter_map(|rule| Some(rule.matcher.place()?.way));
+        let tailscale = self.tailscale.as_ref().map(|t| t.network.clone());
+        ways.chain(tailscale).chain([self.via.clone()]).collect()
+    }
+
     /// The way of `via`.
     pub(super) fn via_way(&self) -> &Way {
         &self.default

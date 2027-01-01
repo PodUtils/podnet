@@ -426,6 +426,10 @@ impl Live {
             .collect()
     }
 
+    pub(super) fn door_layers(&self) -> Vec<Arc<super::rules_layers::Layers>> {
+        lock(&self.doors).iter().map(|e| e.layers.clone()).collect()
+    }
+
     /// The doors with their counters, for the status document.
     pub(super) fn doors_json(&self) -> Vec<serde_json::Value> {
         lock(&self.doors)

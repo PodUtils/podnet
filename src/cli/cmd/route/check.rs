@@ -3,6 +3,7 @@
 
 use anyhow::Result;
 use podnet::exit::{Fault, ResultExt};
+use podnet::router::far_names;
 use podnet::router::opens::effects;
 
 /// Each door and each guest of the file, with the layers of its rules.
@@ -29,6 +30,15 @@ pub(super) fn print_layers(router: &podnet::router::Router) {
         }
         for line in effects::lines(&layers.json()) {
             println!("podnet: route  {what}: {line}");
+        }
+    }
+    let doors = router.doors.iter().enumerate();
+    let doors = doors.map(|(i, d)| (format!("door {i}"), router.far_names_of_door(d), true));
+    let guests = router.guests.iter().enumerate();
+    let guests = guests.map(|(i, g)| (format!("guest {i}"), router.far_names_of_guest(g), false));
+    for (what, ways, door) in doors.chain(guests) {
+        for way in ways {
+            println!("podnet: route  {what}: {}", far_names::line(&way, door));
         }
     }
 }
@@ -64,6 +74,7 @@ pub(super) fn print_json(
             "listen": door.listen.to_string(),
             "via": door.via,
             "layers": door.layers.json(),
+            "far_names": router.far_names_of_door(door),
         })
     });
     let guests = router
@@ -78,6 +89,7 @@ pub(super) fn print_json(
                 "via": guest.via,
                 "policy": router.live.guest_policy(guest),
                 "layers": guest.layers.json(),
+                "far_names": router.far_names_of_guest(guest),
             })
         });
     let networks = config
@@ -103,6 +115,14 @@ pub(super) fn print_effects(guest: &serde_json::Value) {
     }
     for line in effects::lines(&guest["layers"]) {
         println!("  {line}");
+    }
+}
+
+/// The lines of the status of a door or a guest about the networks that resolve its
+/// names at their far end.
+pub(super) fn print_far_names(row: &serde_json::Value, door: bool) {
+    for way in row["far_names"].as_array().into_iter().flatten() {
+        println!("  {}", far_names::line(way.as_str().unwrap_or("?"), door));
     }
 }
 

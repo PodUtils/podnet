@@ -22,6 +22,7 @@ pub(super) fn print_state(status: &serde_json::Value, json: bool) {
             door["bytes"]
         );
         print_status_layers(&door["layers"]);
+        super::check::print_far_names(door, true);
     }
     if let Some(addrs) = status["host_addresses"].as_array() {
         let words: Vec<_> = addrs.iter().filter_map(|a| a.as_str()).collect();
@@ -49,6 +50,7 @@ pub(super) fn print_state(status: &serde_json::Value, json: bool) {
         }
         print_status_layers(&guest["layers"]);
         super::check::print_effects(guest);
+        super::check::print_far_names(guest, false);
         if guest["fallback"] == "reject" {
             println!("  fallback reject: no flow takes a fallback");
         }

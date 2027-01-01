@@ -72,6 +72,7 @@ mod door_names;
 pub mod door_stats;
 mod dry;
 pub mod events;
+pub mod far_names;
 pub mod guest;
 pub mod kernel;
 mod keys;
@@ -508,6 +509,8 @@ pub struct Router {
     pub tcp_splits: Vec<(String, Arc<split_tcp::TcpSplit>)>,
     /// The way that carries the flows of each guest and each network now.
     board: Arc<board::Board>,
+    /// The networks with an entry of `resolvers`.
+    resolvers: std::collections::HashSet<String>,
     /// False with `probe: off`: no check connects to a target.
     connects: bool,
 }
@@ -682,6 +685,7 @@ impl Router {
             control,
             live,
             tcp_splits,
+            resolvers: config.resolvers.keys().cloned().collect(),
             connects: config.probe.as_deref() != Some("off"),
         })
     }

@@ -370,6 +370,7 @@ impl Router {
         eprintln!("podnet: route  add-{}", line(&guest, &spec));
         let policy = spec.policy.clone();
         let id = self.live.guests.insert(guest.clone(), spec);
+        self.say_far(&guest.who, self.far_of_guest(&guest), false);
         let (tx, rx) = oneshot::channel();
         self.serve_guest(id, guest.clone(), policy, opened, false, Some(tx));
         // The answer comes when the pump serves.

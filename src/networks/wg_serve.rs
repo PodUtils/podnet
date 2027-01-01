@@ -300,6 +300,7 @@ pub async fn serve_on(
     }));
     let guest = Arc::new(RouterGuest {
         wire: WireSpec::Held(format!("wg:{label}")),
+        who: format!("guest wg:{label}"),
         net: file.net,
         mtu: file.mtu,
         tcp_buffer: None,

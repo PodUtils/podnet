@@ -106,6 +106,8 @@ impl Router {
         tasks.extend(self.start_dns(id, false, &door, dns));
         self.live.opened(id, bound.to_string(), tasks, weak);
         eprintln!("podnet: route  add-door {bound}  via {}", door.label);
+        let far = self.far_of_door(&door.layers);
+        self.say_far(&format!("door {bound}"), far, true);
         Ok(())
     }
 

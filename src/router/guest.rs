@@ -362,6 +362,8 @@ pub struct RouterGuest {
     pub via: String,
     /// The rules, by their layers, and the way of `via` after them.
     pub layers: Arc<Layers>,
+    /// The guest in a log line: `guest NAME`, or `guest WIRE`.
+    pub who: String,
     /// The dial of TCP over the layers.
     pub dial: Arc<dyn Dial>,
     pub stats: Arc<GuestStats>,
@@ -445,6 +447,7 @@ impl RouterGuest {
         )
         .map_err(|e| anyhow::anyhow!("{what}: {e}"))?;
         Ok(RouterGuest {
+            who: format!("guest {}", config.name.as_ref().unwrap_or(&config.wire)),
             wire,
             net,
             mtu,

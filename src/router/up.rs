@@ -155,6 +155,7 @@ impl Router {
                 split.start(me.clone());
             }
         }
+        router.say_far_names();
         for (name, first) in firsts {
             router.start_optional(&name, first);
         }

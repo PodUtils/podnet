@@ -401,6 +401,11 @@ impl Policy {
         }
     }
 
+    /// True when the guest can give each name, and not the names of a list only.
+    pub(in crate::router) fn takes_each_name(&self) -> bool {
+        self.keys.dns && !self.keys.restricted
+    }
+
     pub(super) fn is_door(&self) -> bool {
         self.door
     }

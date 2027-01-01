@@ -41,10 +41,18 @@ impl Router {
             row["used"] = carry::json(&flows);
             row["way"] = self.board.json(&Who::Network(name));
         }
+        let mut doors = self.live.doors_json();
+        for (row, layers) in doors.iter_mut().zip(self.live.door_layers()) {
+            row["far_names"] = self.far_of_door(&layers).into();
+        }
+        let mut guests = self.guest_rows();
+        for (row, guest) in guests.iter_mut().zip(self.live.guests.list()) {
+            row["far_names"] = self.far_of_guest(&guest).into();
+        }
         json!({
-            "doors": self.live.doors_json(),
+            "doors": doors,
             "groups": groups,
-            "guests": self.guest_rows(),
+            "guests": guests,
             "host_addresses": self.live.guests.host_addresses(),
             "interval": self.control.interval().map(|d| d.as_secs()),
             "pid": std::process::id(),
