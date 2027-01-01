@@ -90,11 +90,15 @@ fn passes(err: &anyhow::Error, waits: bool) -> bool {
     })
 }
 
+/// An optional network: its name, its spec, and what its first try needs. A network
+/// that opens on demand has no try at the start.
+type FirstTry<'a> = (&'a String, &'a String, Option<(Arc<dyn Network>, Ctx)>);
+
 /// The networks after the start.
 struct Started {
     ways: HashMap<String, Way>,
     links: HashMap<String, Link>,
-    firsts: Vec<(String, optional::Try)>,
+    firsts: Vec<(String, Option<optional::Try>)>,
 }
 
 impl Router {
@@ -124,7 +128,10 @@ impl Router {
             let ctx = control::ctx_in(config.state_dir.as_deref(), name)
                 .map_err(|e| anyhow::anyhow!("state_dir: {e}").context(at()))?;
             match config.optional.contains_key(name) {
-                true => tries.push((name, spec, network, ctx)),
+                true => {
+                    let now = config.start.get(name) != Some(&optional::Start::OnDemand);
+                    tries.push((name, spec, now.then_some((network, ctx))));
+                }
                 false => needed.push((name, network, ctx)),
             }
         }
@@ -164,13 +171,14 @@ impl Router {
 
     async fn start_networks(
         needed: Vec<(&String, Arc<dyn Network>, Ctx)>,
-        tries: Vec<(&String, &String, Arc<dyn Network>, Ctx)>,
+        tries: Vec<FirstTry<'_>>,
         keys: &KeyWait,
     ) -> Result<Started> {
         let mut ways = HashMap::new();
         let mut firsts = Vec::new();
-        for (name, spec, network, ctx) in tries {
-            let first = optional::first(network, ctx).context(NetworkAt(name.clone()))?;
+        for (name, spec, first) in tries {
+            let first = first.map(|(network, ctx)| optional::first(network, ctx));
+            let first = first.transpose().context(NetworkAt(name.clone()))?;
             firsts.push((name.clone(), first));
             ways.insert(name.clone(), optional::not_up(name, spec));
         }

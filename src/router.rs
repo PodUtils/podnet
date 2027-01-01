@@ -121,6 +121,12 @@ pub struct Config {
     /// The networks that can fail: `NETWORK: FALLBACK` ([`optional`]).
     #[serde(default)]
     pub optional: BTreeMap<String, String>,
+    /// When an optional network starts: `now` or `on-demand` ([`optional::Start`]).
+    #[serde(default)]
+    pub start: BTreeMap<String, optional::Start>,
+    /// The time with no flow that ends a network that started on demand.
+    #[serde(default)]
+    pub idle: BTreeMap<String, optional::Idle>,
     /// The time that a dial over a network can take ([`dial_limit`]).
     #[serde(default)]
     pub dial_timeout: BTreeMap<String, dial_limit::DialTimeout>,

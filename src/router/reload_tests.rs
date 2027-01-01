@@ -208,6 +208,20 @@ async fn a_reload_adds_and_removes_an_optional_network() {
     assert_eq!(way(router, "tailscale.com:443").await, "warp");
 }
 
+/// A new network with `start: on-demand` registers nothing before the first flow to it.
+#[tokio::test(start_paused = true)]
+async fn a_reload_adds_a_network_that_waits() {
+    let bed = Bed::new(&format!("{HEAD}{VM}"), []).await;
+    let text = JOINED.replace("guests:\n", "start:\n  warp: on-demand\nguests:\n");
+    bed.reload(&text).await.unwrap();
+    sleep(60).await;
+    assert_eq!(bed.lab.starts(), 0);
+    assert_eq!(way(&bed.router, TARGET).await, "out");
+    assert_eq!(bed.lab.starts(), 0);
+    assert_eq!(way(&bed.router, "tailscale.com:443").await, "warp");
+    assert_eq!(bed.lab.starts(), 1);
+}
+
 /// Each reload that is refused names its key and leaves the router as it was, also
 /// when a step after the new network fails.
 #[tokio::test(start_paused = true)]

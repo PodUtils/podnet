@@ -70,8 +70,13 @@ pub(in crate::router) fn wait(failures: u32, age: Duration) -> Duration {
 }
 
 impl Job {
-    /// Try until the network gives a link.
-    pub(super) async fn next_link(&mut self, first: Option<Try>, failures: &mut u32) -> Link {
+    /// Try until the network gives a link. `None`: it opens on demand, and no flow asks
+    /// for it any more.
+    pub(super) async fn next_link(
+        &mut self,
+        first: Option<Try>,
+        failures: &mut u32,
+    ) -> Option<Link> {
         let mut tries = FuturesUnordered::new();
         tries.push(limited(self.tested(first.unwrap_or_else(|| self.again()))));
         // The count of the tries alone writes no ready file.
@@ -82,13 +87,16 @@ impl Job {
             tokio::select! {
                 () = self.optional.answer_question() => continue,
                 Some(done) = tries.next() => match done {
-                    Ok(link) => return link,
+                    Ok(link) => return Some(link),
                     Err(e) => {
                         self.failed(&e);
                         if !tries.is_empty() {
                             continue;
                         }
                         self.pause(failures).await;
+                        if self.optional.demand.as_ref().is_some_and(|demand| demand.over()) {
+                            return None;
+                        }
                     }
                 },
                 () = tokio::time::sleep_until(beside), if more => {

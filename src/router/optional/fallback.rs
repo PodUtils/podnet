@@ -186,7 +186,7 @@ impl Optional {
 
     /// Whether the way takes a flow now, by itself or by its fallback.
     pub(super) fn open(&self, strict: bool) -> bool {
-        if self.takes() {
+        if self.takes() || self.opens(&self.record()) {
             return true;
         }
         let (refuses, next) = {
@@ -219,7 +219,7 @@ impl Own {
         &self,
         (began, deadline): (Instant, Instant),
         done: Result<R, Failure>,
-        again: impl FnOnce(Fallback) -> F,
+        again: impl FnOnce(Arc<dyn Dial>) -> F,
     ) -> Result<R, Failure> {
         let e = match done {
             // The refusal of an address is no loss.
@@ -263,7 +263,7 @@ impl Dial for Own {
         Box::pin(async move {
             let time = (Instant::now(), deadline);
             let done = self.inner.dial(target, deadline).await;
-            let again = |to: Fallback| async move { to.dial(target, deadline).await };
+            let again = |to: Arc<dyn Dial>| async move { to.dial(target, deadline).await };
             self.or_else(time, done, again).await
         })
     }
@@ -276,7 +276,7 @@ impl Dial for Own {
         Box::pin(async move {
             let time = (Instant::now(), deadline);
             let done = self.inner.dial_http(target, deadline).await;
-            let again = |to: Fallback| async move { to.dial_http(target, deadline).await };
+            let again = |to: Arc<dyn Dial>| async move { to.dial_http(target, deadline).await };
             self.or_else(time, done, again).await
         })
     }
@@ -290,7 +290,8 @@ impl Dial for Own {
         Box::pin(async move {
             let time = (Instant::now(), deadline);
             let done = self.inner.dial_addrs(host, addrs, deadline).await;
-            let again = |to: Fallback| async move { to.dial_addrs(host, addrs, deadline).await };
+            let again =
+                |to: Arc<dyn Dial>| async move { to.dial_addrs(host, addrs, deadline).await };
             self.or_else(time, done, again).await
         })
     }

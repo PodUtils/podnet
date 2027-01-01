@@ -62,6 +62,8 @@ resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the fa
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
   proxy: home             # a network, a group or `reject` (no fallback)
+start:                    # optional: NETWORK: now (the default) or on-demand; see "Start at the first flow"
+  proxy: now
 dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
   proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
@@ -341,6 +343,26 @@ The states of an optional network, in `--status` and in the ready file:
 | `starting` | The first try has not ended. New flows take the fallback. |
 | `up` | New flows take the network. With `fallback_in_use` true, it gives no answer now, and a check runs. |
 | `down` | The last try failed, the network was lost, or it is up again for less than 30 s. New flows take the fallback. |
+| `idle` | Only with `start: on-demand`: no session is open. The next flow opens it. `up` is null. |
+
+### Start at the first flow
+
+```yaml
+optional:
+  warp: out
+start:
+  warp: on-demand         # only for a network of `optional`
+idle:
+  warp: 10m               # optional: 30s to 24h, the default is 5m
+```
+
+* The router opens no session and registers no device before the first flow of a guest or a door to the network. A
+  check, a probe of a group and `--status` do not open it. `--reconnect` does.
+* The first flow, and each one in the second after it, waits until the network is up, 1 s at most. Then it takes the
+  fallback, or it is refused ("No fallback" below). The flows after that second do not wait.
+* The network closes when it had no open flow and no new flow for the time of `idle`. A network that does not come up is
+  not tried any more after the same time with no flow to it. The next flow opens it again.
+* A fault of a file that the spec names shows at the first flow, not at the start.
 
 ### No fallback
 
@@ -1231,7 +1253,7 @@ The document of `--status --json` has `pid`, `podnet` (the version line), `netwo
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)
 and, for each door and each guest, `layers` (each layer of its rules in order, with `layer`, `path` or `network`, and
 the fault of a file), and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
-`publish` stays a list of strings. An optional network also has `state` (`starting`, `up` or `down`), `reason` (words
+`publish` stays a list of strings. An optional network also has `state` (`starting`, `up`, `down` or `idle`), `reason` (words
 of a fixed list, with no address and no secret, or `null`; for a failed start: `time limit`, `the proxy answered 502`,
 `the proxy refused`, `TLS`, `the name does not resolve`, `rate limit`, `the credential was refused` or a class of a
 failure; `the registration failed` in place of `the start failed` while no device is saved), `since` (the time of the last change of the state, in
@@ -1278,7 +1300,7 @@ runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit
 | `fallback_begin`, `fallback_end` | New flows take a fallback in place of the network, and take the network again. |
 | `refuse_begin`, `refuse_end` | New flows are refused, and go again. |
 | `way_change` | `now` or `asked` changed in another way: a second fallback, another member of a group, another `via`. |
-| `network_starting`, `network_up`, `network_down` | The state of an optional network, or the probe of a group for a member. |
+| `network_starting`, `network_up`, `network_down`, `network_idle` | The state of an optional network, or the probe of a group for a member. |
 | `guest_online`, `guest_offline`, `guest_takeover` | A peer came to the wire of a guest, left it, or took the place of another one. |
 | `lost` | This reader was too slow: it did not get `count` lines. Read `--status`, or start again. |
 
@@ -1412,7 +1434,7 @@ these flags. Each prints the new state (`--json` for the JSON document).
 (`publish=127.0.0.1:2022=10.66.0.2:22,udp:127.0.0.1:41641=10.66.0.2:41641`).
 
 `--reload` compares the file with the router. It changes these keys of the guests, adds and removes guests and
-networks (with their `optional`, `resolvers` and `dial_timeout`), and changes the fallback of an optional
+networks (with their `optional`, `start`, `idle`, `resolvers` and `dial_timeout`), and changes the fallback of an optional
 network. A key that is not in the file has its default. What the control socket added stays, and a key that `--set-guest`
 changed gets the value of the file.
 

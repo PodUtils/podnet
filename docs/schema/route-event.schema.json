@@ -10,7 +10,7 @@
       "enum": [
         "state", "lost",
         "fallback_begin", "fallback_end", "refuse_begin", "refuse_end", "way_change",
-        "network_starting", "network_up", "network_down",
+        "network_starting", "network_up", "network_down", "network_idle",
         "guest_online", "guest_offline", "guest_takeover"
       ]
     },

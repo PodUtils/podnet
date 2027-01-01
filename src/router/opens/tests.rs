@@ -522,10 +522,13 @@ async fn names_with(via: &str) {
 /// An address that a rule opened takes no fallback of an optional network,
 /// also a fallback behind a group, and so does a name with such an address. A
 /// flow to another address does, but not with `fallback: reject` of the guest. Each
-/// flow is in the ledger of the guest.
+/// flow is in the ledger of the guest. It is the same for a network that opens at its
+/// first flow.
 #[tokio::test(start_paused = true)]
 async fn an_open_net_takes_no_fallback() {
-    for (way, key) in [("warp", "allow"), ("g", "allow"), ("warp", "reject")] {
+    let rows = [("warp", "allow"), ("g", "allow"), ("warp", "reject")];
+    let starts = ["now", "on-demand"].into_iter();
+    for (start, (way, key)) in starts.flat_map(|start| rows.map(|row| (start, row))) {
         let dir = tempfile::tempdir().unwrap();
         let rules = dir.path().join("rules");
         std::fs::write(
@@ -534,7 +537,7 @@ async fn an_open_net_takes_no_fallback() {
         )
         .unwrap();
         let text = format!(
-            "networks:\n  out: direct\n  warp: warp\noptional:\n  warp: out\ngroups:\n  g: warp\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: {way}\n    fallback: {key}\n    rule_opens: rules\n    rules: {}\n",
+            "networks:\n  out: direct\n  warp: warp\noptional:\n  warp: out\nstart:\n  warp: {start}\ngroups:\n  g: warp\nguests:\n  - wire: unix:/unused\n    net: 10.66.0.0/24\n    via: {way}\n    fallback: {key}\n    rule_opens: rules\n    rules: {}\n",
             rules.display()
         );
         let lab = Lab::new([Act::After(Duration::from_secs(5))]);

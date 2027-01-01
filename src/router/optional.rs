@@ -12,6 +12,8 @@
 //! of a network stay on the dial of that network. A flow never moves. The dial
 //! that meets the loss of the network goes to the fallback, one time.
 //!
+//! With `start: on-demand` it opens at its first flow (`demand`).
+//!
 //! The way of an optional network has three parts:
 //!
 //! * the `Swap` of the control socket (a rotate and a reconnect), with the
@@ -22,7 +24,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use anyhow::{bail, Result};
@@ -33,17 +35,24 @@ use tokio::time::Instant;
 use super::dial_limit::{self, DialTimeout};
 use super::Config;
 use crate::network::{
-    parse_group, Addressing, Alive, Cut, Dial, Gate, Life, Session, Stage, Swap, Target, Way,
+    parse_group, Addressing, Alive, Caps, Cut, Dial, Gate, Life, Network as _, Session, Stage,
+    Swap, Target, Way,
 };
 
+mod demand;
 mod fallback;
 mod pace;
+mod proxy;
 mod start;
 mod task;
 mod tries;
 mod words;
 
+use demand::OnDemand;
 use fallback::{Fallback, Own, Reject};
+
+pub(super) use demand::Demand;
+pub use demand::{Idle, Start};
 
 pub(super) use fallback::moves;
 pub(super) use start::{again, first, quiet, settled, start, Try};
@@ -66,6 +75,8 @@ pub enum State {
     /// The last try failed, or the network was lost. Also a network that is
     /// up again and that has not been up for [`STABLE`].
     Down,
+    /// It opens at the next flow (`demand`).
+    Idle,
 }
 
 impl State {
@@ -75,6 +86,7 @@ impl State {
             State::Starting => "starting",
             State::Up => "up",
             State::Down => "down",
+            State::Idle => "idle",
         }
     }
 }
@@ -122,6 +134,10 @@ pub struct Optional {
     own: OnceLock<Arc<dyn Dial>>,
     /// The same for the flows ([`Own`]).
     taken: OnceLock<Arc<dyn Dial>>,
+    /// Set for `start: on-demand`.
+    demand: Option<Demand>,
+    /// This network, for its way.
+    me: Weak<Optional>,
     /// The DNS server at the far end of the network (`resolvers`).
     upstream: OnceLock<Target>,
     record: Mutex<Record>,
@@ -152,7 +168,16 @@ pub(super) fn now() -> i64 {
 }
 
 impl Optional {
-    pub(super) fn new(name: &str, fallback: &str) -> Optional {
+    /// The network `name`. With `demand`, it opens at its first flow.
+    pub(super) fn new(name: &str, fallback: &str, demand: Option<Demand>) -> Arc<Optional> {
+        Arc::new_cyclic(|me| Optional::of(me.clone(), name, fallback, demand))
+    }
+
+    fn of(me: Weak<Optional>, name: &str, fallback: &str, demand: Option<Demand>) -> Optional {
+        let state = match demand {
+            Some(_) => State::Idle,
+            None => State::Starting,
+        };
         let doubt = Arc::new(Notify::new());
         let refuse: Arc<dyn Dial> = Arc::new(Reject(name.to_string()));
         Optional {
@@ -166,9 +191,11 @@ impl Optional {
             out: Arc::new(Swap::new(refuse).labelled(label(name, fallback))),
             own: OnceLock::new(),
             taken: OnceLock::new(),
+            demand,
+            me,
             upstream: OnceLock::new(),
             record: Mutex::new(Record {
-                state: State::Starting,
+                state,
                 phase: Phase::Trying,
                 reason: None,
                 since: now(),
@@ -260,11 +287,20 @@ impl Optional {
     /// Give new flows the fallback `other`.
     fn fall_back(&self, record: &mut Record, other: &Arc<dyn Dial>) {
         record.waiting = Life::new(&self.fallback(), Arc::default());
-        self.out.replace(Arc::new(Fallback {
+        self.give(Arc::new(Fallback {
             of: self.name.clone(),
             inner: other.clone(),
             life: record.waiting.clone(),
         }));
+    }
+
+    /// Give new flows `dial`. A network that opens on demand keeps its own way, which
+    /// chooses for each flow.
+    fn give(&self, dial: Arc<dyn Dial>) {
+        self.out.replace(match self.demand {
+            Some(_) => Arc::new(OnDemand(self.me.clone())),
+            None => dial,
+        });
     }
 
     /// The life of the flows of the network while it is up.
@@ -315,7 +351,7 @@ impl Optional {
     /// Why new flows do not take the network now; `None`: they take it.
     pub(super) fn away(&self) -> Option<String> {
         let record = self.record();
-        if record.state == State::Up && !record.suspect {
+        if (record.state == State::Up && !record.suspect) || self.opens(&record) {
             return None;
         }
         let first = || "its first try has not ended".to_string();
@@ -324,15 +360,14 @@ impl Optional {
 
     /// The way for a dial that the network failed: the fallback, when new flows
     /// do not take the network now. `None` for `reject`.
-    fn second(&self) -> Option<Fallback> {
+    fn second(&self) -> Option<Arc<dyn Dial>> {
+        if self.opens(&self.record()) {
+            return Some(Arc::new(OnDemand(self.me.clone())));
+        }
         if self.fallback() == REJECT || super::carry::strict() || self.takes() {
             return None;
         }
-        Some(Fallback {
-            of: self.name.clone(),
-            inner: self.other_dial(),
-            life: self.record().waiting.clone(),
-        })
+        Some(Arc::new(self.fallback_now()))
     }
 
     /// A check that began at `began` ended, with any result.
@@ -392,7 +427,7 @@ impl Optional {
             return false;
         }
         if let Some(taken) = self.taken.get() {
-            self.out.replace(taken.clone());
+            self.give(taken.clone());
         }
         record.reason = None;
         record.waiting.end();
@@ -427,12 +462,13 @@ impl Optional {
     fn up(&self) -> u32 {
         let mut record = self.record();
         if let Some(taken) = self.taken.get() {
-            self.out.replace(taken.clone());
+            self.give(taken.clone());
         }
         record.waiting.end();
         record.state = State::Up;
         record.reason = None;
         record.since = now();
+        self.judged.notify_waiters();
         record.tries
     }
 
@@ -450,7 +486,7 @@ impl Optional {
                 record.tries = 0;
                 record.since = now();
             }
-            State::Starting => record.since = now(),
+            State::Starting | State::Idle => record.since = now(),
             State::Down => {}
         }
         record.state = State::Down;
@@ -463,7 +499,11 @@ impl Optional {
     pub(super) fn merge(&self, row: &mut Value) {
         let record = self.record();
         let up = record.state == State::Up;
-        if !up {
+        let opens = self.opens(&record);
+        if record.state == State::Idle {
+            row["health"] = "unknown".into();
+            row["up"] = Value::Null;
+        } else if !up {
             row["health"] = "down".into();
             row["up"] = false.into();
         } else if row["up"].is_null() {
@@ -475,7 +515,7 @@ impl Optional {
         row["since"] = record.since.into();
         row["tries"] = record.tries.into();
         row["fallback"] = self.fallback().into();
-        row["fallback_in_use"] = (!up || record.suspect).into();
+        row["fallback_in_use"] = (!opens && (!up || record.suspect)).into();
     }
 }
 
@@ -490,8 +530,18 @@ pub const KEYS: [&str; 6] = [
     "fallback_in_use",
 ];
 
-/// Check the key `optional` of the file.
+/// Check the keys `optional`, `start` and `idle` of the file.
 pub(super) fn check(config: &Config) -> Result<()> {
+    for name in config.start.keys() {
+        if !config.optional.contains_key(name) {
+            bail!("start.{name}: only a network with an entry in `optional` can start on demand");
+        }
+    }
+    for name in config.idle.keys() {
+        if config.start.get(name) != Some(&Start::OnDemand) {
+            bail!("idle.{name}: it needs start.{name}: on-demand");
+        }
+    }
     for (name, fallback) in &config.optional {
         let Some(spec) = config.networks.get(name) else {
             bail!("optional.{name}: not a network of the file");
@@ -583,9 +633,20 @@ pub(super) fn not_up(name: &str, spec: &str) -> Way {
 /// Each optional network of `config`, before its ways are known.
 pub(super) fn of(config: &Config) -> Optionals {
     let one = |(name, fallback): (&String, &String)| {
-        (name.clone(), Arc::new(Optional::new(name, fallback)))
+        let demand = demand_of(config, name);
+        (name.clone(), Optional::new(name, fallback, demand))
     };
     config.optional.iter().map(one).collect()
+}
+
+/// What the keys `start` and `idle` say of the network `name`.
+pub(super) fn demand_of(config: &Config, name: &str) -> Option<Demand> {
+    if config.start.get(name) != Some(&Start::OnDemand) {
+        return None;
+    }
+    let network = crate::networks::parse(config.networks.get(name)?).ok()?;
+    let udp = network.caps().contains(Caps::EGRESS_UDP);
+    Some(Demand::new(config.idle.get(name).copied(), udp))
 }
 
 /// `way` is the whole way of the network `name`, with its guard: flows get

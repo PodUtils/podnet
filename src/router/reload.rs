@@ -47,9 +47,11 @@ impl File {
 }
 
 /// The sections that a reload can change. The others must be the same.
-const SECTIONS: [&str; 5] = [
+const SECTIONS: [&str; 7] = [
     "networks",
     "optional",
+    "start",
+    "idle",
     "resolvers",
     "dial_timeout",
     "guests",
@@ -272,7 +274,7 @@ impl Router {
             if now != spec {
                 return Err(fixed(format!("networks.{name}")));
             }
-            for section in ["resolvers", "dial_timeout"] {
+            for section in ["resolvers", "dial_timeout", "start", "idle"] {
                 if old[section][name] != new[section][name] {
                     return Err(fixed(format!("{section}.{name}")));
                 }
@@ -350,7 +352,9 @@ impl Router {
             if let Some(fallback) = config.optional.get(name) {
                 let upstream = super::resolver_of(config, name).map_err(refused)?;
                 let limit = config.dial_timeout.get(name);
-                let one = self.put_optional(name, spec, fallback, upstream, limit);
+                let demand = optional::demand_of(config, name);
+                let one = Optional::new(name, fallback, demand);
+                self.put_optional(spec, &one, upstream, limit);
                 done.networks.push(name.clone());
                 optional.push(one);
             }
@@ -390,12 +394,16 @@ impl Router {
         }
         let mut firsts = Vec::new();
         for one in &optional {
+            if one.state() == optional::State::Idle {
+                firsts.push((one.name.clone(), None));
+                continue;
+            }
             let network = self.control.network_of(&one.name);
             let network = network.ok_or_else(|| Answer::new(502, one.name.clone()))?;
             let ctx = self.control.ctx_of(&one.name)?;
             let first = optional::first(network, ctx);
             let first = first.map_err(|e| refused(format!("networks.{}: {e:#}", one.name)))?;
-            firsts.push((one.name.clone(), first));
+            firsts.push((one.name.clone(), Some(first)));
         }
         for guest in added {
             let keys = serde_json::to_value(&guest).map_err(refused)?;
@@ -485,16 +493,15 @@ impl Router {
         Ok(())
     }
 
-    /// Put the optional network `name` in place with no link and no try.
+    /// Put an optional network in place with no link and no try.
     fn put_optional(
         &self,
-        name: &str,
         spec: &str,
-        fallback: &str,
+        optional: &Arc<Optional>,
         upstream: Option<crate::network::Target>,
         limit: Option<&super::dial_limit::DialTimeout>,
-    ) -> Arc<Optional> {
-        let optional = Arc::new(Optional::new(name, fallback));
+    ) {
+        let name = &optional.name;
         let all = [(name.to_string(), optional.clone())].into();
         let mut way = optional::not_up(name, spec);
         let keys = super::wiring::Keys {
@@ -508,7 +515,6 @@ impl Router {
         self.control
             .add_optional(name, spec, swap, optional.clone());
         self.live.set_ways(&self.ways_now());
-        optional
     }
 
     /// The ways that can end in `reject`, with the fallbacks `new` in place of those of now.

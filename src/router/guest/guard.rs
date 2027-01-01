@@ -54,7 +54,7 @@ pub struct Flow {
     pub named: bool,
     pub datagram: bool,
     pub layers: Arc<Layers>,
-    /// [`Turn::changes`].
+    /// `Turn::changes`.
     pub changes: u64,
     /// The place of the flow in the list of the flows that a rule opened.
     pub mark: Mark,

@@ -383,6 +383,11 @@ pub fn word(strict: bool) -> &'static str {
     }
 }
 
+/// True in the scope of the dial of a guest or a door.
+pub fn is_flow() -> bool {
+    OWNER.try_with(|_| ()).is_ok()
+}
+
 /// True in the scope of a guest or a door with `fallback: reject`.
 pub fn strict() -> bool {
     OWNER

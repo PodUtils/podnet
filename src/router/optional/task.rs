@@ -40,25 +40,26 @@
 //! * After a loss, a new link must be up with no failed check and no break
 //!   for [`STABLE`], and pass one more check then, before new flows take it.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pod_proxy::DialError;
+use podnet_core::report::say;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::demand;
 use super::pace::{Pace, QUIET};
+use super::proxy::{answers, probe_proxy};
 use super::tries::Outage;
 use super::{Optional, State, Try, REJECT};
 use crate::network::{
-    as_check, failed, probe, probe_egress, Addressing, BoxFuture, Class, EgressCheck, Failure,
-    Link, ProbeResult, Session, Stage, Target, Way,
+    as_check, probe, probe_egress, Addressing, BoxFuture, EgressCheck, ProbeResult, Session,
+    Target, Way,
 };
 use crate::router::board::Board;
 use crate::router::control::ControlState;
-use crate::router::resolving::{in_lookup, Resolving};
 use crate::router::{auto, Router};
 
 /// The time that a network must be up again with no break, after a loss,
@@ -78,7 +79,7 @@ pub const LOST_AFTER: Duration = Duration::from_secs(12);
 /// A longer time between two looks of the task: the process did not run.
 const FROZEN: Duration = Duration::from_secs(5);
 /// The limit of one check.
-const CHECK_LIMIT: Duration = Duration::from_secs(5);
+pub(super) const CHECK_LIMIT: Duration = Duration::from_secs(5);
 /// The time between a check that failed and the next one.
 const RECHECK: Duration = Duration::from_secs(1);
 /// The least time between two checks that failed dials ask for.
@@ -173,157 +174,6 @@ pub(super) fn choose(
     }
 }
 
-/// What a failed connect to a target through a proxy says of the proxy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Says {
-    /// It refuses this target by its rules, so it lives.
-    Lives,
-    /// Each flow through it fails: nobody answers at its address, it does
-    /// not speak its protocol, it takes no CONNECT (405, 501, 3xx), it cannot
-    /// serve (503), or it does not take the login (407).
-    Down,
-    /// It answered, and the cause can be the target or the moment.
-    Nothing,
-}
-
-/// True when `asked`, the target of a refusal, is `want`, or an address of the
-/// name `want`: with `resolvers`, a proxy that takes no names gets an address.
-fn is_target(asked: &str, want: &Target) -> bool {
-    let address = || asked.parse::<SocketAddr>().ok();
-    match want {
-        _ if asked == want.to_string() => true,
-        Target::Name { port, .. } => address().is_some_and(|a| a.port() == *port),
-        Target::Addr(_) => false,
-    }
-}
-
-/// What the failure `e` of a connect to `want` through the proxy with the
-/// label `own` says. A proxy before this one can refuse the address of this
-/// one: then this one is out of reach. The refusal of the DNS server of
-/// `resolvers` is no refusal of the target.
-fn says(e: &Failure, want: &Target, own: &str) -> Says {
-    match DialError::of_failure(e) {
-        Some(DialError::ProxyRefused {
-            proxy,
-            target,
-            status,
-            ..
-        }) => match status {
-            _ if proxy != own => Says::Down,
-            300..=399 | 405 | 407 | 501 | 503 => Says::Down,
-            408 | 429 => Says::Nothing,
-            400..=499 if !in_lookup(e) && is_target(target, want) => Says::Lives,
-            _ => Says::Nothing,
-        },
-        Some(dial) if dial.at_proxy() => Says::Down,
-        // The way of an `https://` proxy: only the proxy gets a connection.
-        Some(DialError::Connect { .. }) => Says::Down,
-        // Its own name, not the one of the target.
-        Some(DialError::Resolve { host, .. }) if !matches!(want, Target::Name { host: h, .. } if h == host) => {
-            Says::Down
-        }
-        // The whole dial had no end in its time (an `https://` proxy).
-        None if (e.stage, e.class) == (Stage::Connect, Class::Timeout) => Says::Down,
-        _ => Says::Nothing,
-    }
-}
-
-/// True when the failure `e` of the first connect to `want` holds an answer
-/// of the proxy `own` that lets it serve. A time limit holds none, also the
-/// one of a DNS query (`resolvers`).
-fn answered(e: &Failure, want: &Target, own: &str) -> bool {
-    let refused = matches!(
-        DialError::of_failure(e),
-        Some(DialError::ProxyRefused { .. })
-    );
-    says(e, want, own) != Says::Down && (refused || e.class != Class::Timeout)
-}
-
-/// The result of a check that failed with `e`: only a 407 is about a
-/// credential.
-fn missed(e: &Failure) -> ProbeResult {
-    let login = matches!(
-        DialError::of_failure(e),
-        Some(DialError::ProxyRefused { status: 407, .. })
-    );
-    match failed(e) {
-        ProbeResult::AuthExpired if !login => ProbeResult::ConnectFailed { clean: true },
-        result => result,
-    }
-}
-
-/// A connect to `target` through the proxy `own` of `way`. `down` is set when
-/// the proxy itself is down.
-async fn probe_proxy(
-    way: &Way,
-    own: &str,
-    target: &Target,
-    limit: Duration,
-    down: &AtomicBool,
-) -> ProbeResult {
-    let start = Instant::now();
-    match tokio::time::timeout(limit, way.dial.dial(target, start + limit)).await {
-        Ok(Ok(_)) => ProbeResult::Ok(start.elapsed()),
-        Ok(Err(e)) => match says(&e, target, own) {
-            Says::Lives => ProbeResult::Ok(start.elapsed()),
-            Says::Down => {
-                down.store(true, Ordering::SeqCst);
-                missed(&e)
-            }
-            Says::Nothing => missed(&e),
-        },
-        Err(_) => {
-            down.store(true, Ordering::SeqCst);
-            ProbeResult::ConnectFailed { clean: false }
-        }
-    }
-}
-
-/// The first link of a proxy network: a proxy has no session that opens, so
-/// it is up when it gave an answer to a connect. No answer within the limit
-/// of a check is a failure of the try. With `upstream`, a name of the target
-/// resolves as that of a flow does (`resolvers`), never on this host. `own` is
-/// the name of the proxy, else the label of the way names it. `first` gets the
-/// time of a connect that a check would pass.
-async fn answers(
-    link: Link,
-    target: Target,
-    upstream: Option<Target>,
-    own: Option<String>,
-    first: Arc<Mutex<Option<Duration>>>,
-) -> anyhow::Result<Link> {
-    let Some(mut way) = link.way.clone() else {
-        return Ok(link);
-    };
-    let own = own.unwrap_or_else(|| way.dial.label());
-    if let Some(upstream) = upstream {
-        way.dial = Arc::new(Resolving::new(way.dial, upstream));
-    }
-    let start = Instant::now();
-    let passed = || *first.lock().unwrap_or_else(|e| e.into_inner()) = Some(start.elapsed());
-    let dial = way.dial.dial(&target, start + CHECK_LIMIT);
-    let failed = match tokio::time::timeout(CHECK_LIMIT, dial).await {
-        Ok(Ok(_)) => {
-            passed();
-            None
-        }
-        Ok(Err(e)) if answered(&e, &target, &own) => {
-            if says(&e, &target, &own) == Says::Lives {
-                passed();
-            }
-            None
-        }
-        Ok(Err(e)) => Some(e),
-        Err(_) => {
-            let text = format!("the proxy gave no answer in {} s", CHECK_LIMIT.as_secs());
-            Some(Failure::new(Stage::Proxy, Class::Timeout, text))
-        }
-    };
-    let Some(e) = failed else { return Ok(link) };
-    link.close().await;
-    Err(e.into())
-}
-
 impl Router {
     /// True when the network `name` is a proxy URL. `HOST:PORT`, `unix:/PATH`
     /// and a chain are not: their failures do not say what the proxy answered.
@@ -344,8 +194,9 @@ impl Router {
         crate::egress::proxy_for(&target.host(), target.port()).map(|proxy| proxy.label())
     }
 
-    /// Start the task of the optional network `name` with its first try.
-    pub(in crate::router) fn start_optional(&self, name: &str, first: Try) {
+    /// Start the task of the optional network `name` with its first try. A network that
+    /// opens on demand has none.
+    pub(in crate::router) fn start_optional(&self, name: &str, first: Option<Try>) {
         let Some(optional) = self.control.optional(name) else {
             return;
         };
@@ -395,8 +246,12 @@ impl Router {
             control_proved: None,
             outage: None,
         };
+        let when = match job.optional.demand {
+            Some(_) => "opens at its first flow",
+            None => "comes up in the background",
+        };
         println!(
-            "podnet: route  network {name}  optional, comes up in the background  fallback {}",
+            "podnet: route  network {name}  optional, {when}  fallback {}",
             job.optional.fallback()
         );
         self.live.keep_job(name, tokio::spawn(job.run(first)));
@@ -444,14 +299,21 @@ impl Job {
         }
     }
 
-    async fn run(mut self, first: Try) {
+    async fn run(mut self, mut first: Option<Try>) {
         #[cfg(debug_assertions)]
         crate::router::alive::stall_for_test("network").await;
-        let mut first = Some(first);
         let mut failures = 0u32;
         let mut lost = false;
+        let mut sleeps = self.optional.demand.is_some();
         loop {
-            let link = self.next_link(first.take(), &mut failures).await;
+            if std::mem::take(&mut sleeps) {
+                self.wait_for_a_flow().await;
+                (failures, lost) = (0, false);
+            }
+            let Some(link) = self.next_link(first.take(), &mut failures).await else {
+                sleeps = true;
+                continue;
+            };
             self.learn();
             let name = self.optional.name.clone();
             self.control
@@ -475,10 +337,42 @@ impl Job {
             let tries = self.optional.up();
             self.turned();
             eprintln!("podnet: route  network {name}  up  tries {tries}");
-            if let Err(why) = self.watch(None).await {
-                self.lose(why).await;
+            match self.watch(None).await {
+                Ok(()) => sleeps = true,
+                Err(why) => self.lose(why).await,
             }
             lost = true;
+        }
+    }
+
+    /// The network is idle, with no link, until a flow asks for it.
+    async fn wait_for_a_flow(&mut self) {
+        let optional = self.optional.clone();
+        let name = &optional.name;
+        let was_up = optional.state() == State::Up;
+        optional.sleep();
+        self.outage = None;
+        self.turned();
+        if was_up {
+            say(&format!("route  network {name}  idle: no flow used it"));
+        }
+        self.close_link().await;
+        optional.demanded().await;
+        self.turned();
+        // The flows wait no longer after this time: another way is in use then.
+        let (board, changed) = (self.board.clone(), self.changed.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(demand::WAIT).await;
+            board.turn();
+            changed.notify_one();
+        });
+    }
+
+    async fn close_link(&self) {
+        if let Some(link) = self.control.take_link(&self.optional.name).await {
+            tokio::spawn(async move {
+                let _ = tokio::time::timeout(CLOSE_LIMIT, link.close()).await;
+            });
         }
     }
 
@@ -500,11 +394,7 @@ impl Job {
         } else {
             tracing::debug!(network = %name, "the network is not stable: {why}");
         }
-        if let Some(link) = self.control.take_link(name).await {
-            tokio::spawn(async move {
-                let _ = tokio::time::timeout(CLOSE_LIMIT, link.close()).await;
-            });
-        }
+        self.close_link().await;
     }
 
     fn check(&self) -> Option<BoxFuture<'static, ProbeResult>> {
@@ -606,7 +496,7 @@ impl Job {
 
     /// Watch the link in place. `Err`: the network is lost, with the reason.
     /// `Ok`: it was up for `goal` with no failed check and no break, and a
-    /// check that began after that time passed.
+    /// check that began after that time passed. With no goal: no flow uses it.
     async fn watch(&mut self, goal: Option<Duration>) -> Result<(), &'static str> {
         let start = Instant::now();
         let mut good_since = start;
@@ -672,6 +562,13 @@ impl Job {
                         ask_host = now + DOUBT_GAP;
                         running = Some(Box::pin(async move { Seen::Host(host.await) }));
                     }
+                }
+            }
+            if let Some(demand) = self.optional.demand.as_ref().filter(|_| running.is_none()) {
+                if flows.open() > 0 {
+                    demand.touch();
+                } else if goal.is_none() && demand.over() {
+                    return Ok(());
                 }
             }
             let patience = match self.check {
@@ -793,7 +690,3 @@ impl Job {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "task_tests.rs"]
-mod tests;

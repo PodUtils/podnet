@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use tokio::time::Instant;
 
-use super::Router;
+use super::{optional, Router};
 use crate::network::{probe, probe_egress, ProbeResult};
 
 /// The most probes of the router at the same time.
@@ -61,6 +61,11 @@ impl Router {
             // A member that refuses each flow (an optional network that is
             // not up, with the fallback `reject`) keeps its last health.
             .filter(|(g, m)| self.groups[*g].1.members()[*m].is_open())
+            // A probe opens no network that waits for a flow.
+            .filter(|(g, m)| {
+                let optional = self.control.optional(&self.groups[*g].1.members()[*m].name);
+                optional.is_none_or(|optional| optional.state() != optional::State::Idle)
+            })
             .collect();
         let specs = self.control.specs();
         let kind = |name: &str| {

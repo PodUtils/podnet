@@ -82,6 +82,10 @@ impl ControlState {
         let life = match optional.as_ref().map(|o| (o, o.life())) {
             None => None,
             Some((_, Some(life))) => Some(life),
+            Some((o, None)) if !rotate && o.ask() => {
+                eprintln!("podnet: route  reconnect {name}: it opens now");
+                return Ok(Some(format!("{name}: it was idle and opens now")));
+            }
             Some((o, None)) if !rotate => {
                 let note = format!("{name}: {}", o.try_now());
                 eprintln!("podnet: route  reconnect {note}");
