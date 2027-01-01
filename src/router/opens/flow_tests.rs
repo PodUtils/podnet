@@ -331,3 +331,50 @@ async fn the_wire_takes_no_fallback_to_an_open_net() {
         assert_eq!(sent, udp, "{key}");
     }
 }
+
+/// A `reject` rule of addresses holds for the address that a name of a guest gives,
+/// when no rule of the name stands before it. The blocks hold in each case.
+#[tokio::test]
+async fn a_reject_of_a_net_holds_for_a_name_of_a_guest() {
+    let rules = "domain:named.test=a\ndomain:.corp.test=a\ncidr:93.184.216.128/25=a\ncidr:93.184.216.0/24=reject\ndomain:late.test=a\n";
+    let (_dir, text) = text(rules, "", "    dns: fake\n");
+    let router = router(&text);
+    let table = vec![
+        ("named.test", [93, 184, 216, 34].into()),
+        ("git.corp.test", [93, 184, 216, 34].into()),
+        ("lan.corp.test", [10, 1, 2, 3].into()),
+        ("loop.corp.test", [127, 0, 0, 1].into()),
+        ("late.test", [93, 184, 216, 34].into()),
+        ("web.test", [93, 184, 216, 34].into()),
+        ("mixed.test", [93, 184, 216, 34].into()),
+        ("mixed.test", [198, 51, 100, 9].into()),
+        ("high.test", [93, 184, 216, 200].into()),
+        ("other.test", [198, 51, 100, 9].into()),
+    ];
+    router.guests[0].set_resolver(Arc::new(Names(table)));
+    for datagram in [false, true] {
+        for name in ["late.test", "web.test"] {
+            let e = calls(&router, name, datagram).await.expect_err(name);
+            assert!(
+                e.contains("the rule cidr:93.184.216.0/24 refuses it"),
+                "{e}"
+            );
+        }
+        for (name, block) in [
+            ("lan.corp.test", "fixed:private"),
+            ("loop.corp.test", "fixed:loopback"),
+        ] {
+            let e = calls(&router, name, datagram).await.expect_err(name);
+            assert!(e.contains(block), "{e}");
+        }
+        for name in [
+            "named.test",
+            "git.corp.test",
+            "mixed.test",
+            "high.test",
+            "other.test",
+        ] {
+            assert_eq!(calls(&router, name, datagram).await, Ok(()), "{name}");
+        }
+    }
+}

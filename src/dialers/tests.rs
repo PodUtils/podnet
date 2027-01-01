@@ -390,6 +390,28 @@ async fn dialer_relay_sends_a_name_and_an_address_only_when_it_must() {
     }
 }
 
+/// T-1022: the check of a flow sees an address of this host before the relay gets
+/// it, from a pin and from the resolver.
+#[tokio::test]
+async fn dialer_relay_sends_no_address_that_the_flow_refuses() {
+    crate::test_host::need_loopback!();
+    use crate::egress::screen::FlowScreen;
+    let local = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    for (pins, want) in [(vec![], &["hosts.test"][..]), (vec![local], &[])] {
+        let (url, hosts) = fake_relay(&[]).await;
+        let relay = Arc::new(Relay::new(&url, Some("testonly-good-token".into())).unwrap());
+        let table = Table(vec![("hosts.test", local)]);
+        let dial = RelayDialer::new(relay, Arc::new(table)).with_pins(move |_| pins.clone());
+        let refuse = |at: SocketAddr| Some(format!("{at}: a rule refuses it"));
+        let screen = FlowScreen::new("hosts.test", 80, Arc::new(refuse));
+        let target = Target::new("hosts.test", 80);
+        let done = screen.scope(dial.dial(&target, soon())).await;
+        let text = done.expect_err("refused").to_string();
+        assert!(text.contains("a rule refuses it"), "{text}");
+        assert_eq!(*hosts.lock().unwrap(), want);
+    }
+}
+
 /// T-965: the second way ends at the deadline of the dial, and a relay that
 /// is not there gets no second try.
 #[tokio::test]

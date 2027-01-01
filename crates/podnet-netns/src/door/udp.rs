@@ -230,23 +230,22 @@ impl Names<'_> {
             ProxyHost::Ip(ip) => Target::Addr(SocketAddr::new(*ip, port)),
             ProxyHost::Domain(name) => crate::host::target(name, port).ok()?,
         };
-        let known = matches!(&target, Target::Addr(to) if peers.contains(to));
-        let admit = self.door.datagrams.as_ref().filter(|_| !known);
-        if admit.is_some_and(|admit| !admit(&target)) {
-            tracing::debug!("a datagram of the door to {target}: a rule refuses it");
-            return None;
-        }
-        let name = match target {
-            Target::Addr(to) => return Some(to),
-            Target::Name { host, .. } => host,
+        let key = match &target {
+            Target::Addr(to) if peers.contains(to) => return Some(*to),
+            Target::Addr(to) => return self.lets(&target, None).then_some(*to),
+            Target::Name { host, .. } => (host.clone(), port),
         };
-        let key = (name, port);
         let now = Instant::now();
         let old = self.known.get(&key).copied();
         if let Some((known, _)) = old.filter(|(_, until)| now < *until) {
             return Some(known);
         }
+        if !self.lets(&target, None) {
+            return None;
+        }
+        // The rules can be other ones than at the last question.
         let old = old.map(|(known, _)| known);
+        let old = old.filter(|at| self.lets(&target, Some(*at)));
         if self.failed.get(&key).is_some_and(|until| now < *until) {
             return old;
         }
@@ -267,6 +266,17 @@ impl Names<'_> {
         found.or(old)
     }
 
+    /// True when the rules let a datagram to `target` go, with the address `found`
+    /// that a lookup gave.
+    fn lets(&self, target: &Target, found: Option<SocketAddr>) -> bool {
+        let lets = self.door.datagrams.as_ref();
+        let lets = lets.is_none_or(|lets| lets(target, found));
+        if !lets {
+            tracing::debug!("a datagram of the door to {target}: a rule refuses it");
+        }
+        lets
+    }
+
     /// Ask for the address of a name, and say whether a way gave it.
     /// The address has the family of the socket when the name has one: a socket
     /// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
@@ -276,13 +286,17 @@ impl Names<'_> {
         (name, port): &(String, u16),
         local: Option<SocketAddr>,
     ) -> (Option<SocketAddr>, bool) {
+        let target = Target::Name {
+            host: name.clone(),
+            port: *port,
+        };
+        let lets = |at: &SocketAddr| self.lets(&target, Some(*at));
         if let Some(names) = &self.door.names {
-            let target = Target::Name {
-                host: name.clone(),
-                port: *port,
-            };
             match names.datagrams_to(&target).await {
-                Ok((_, found)) => return (pick(&found, local), true),
+                Ok((_, mut found)) => {
+                    found.retain(lets);
+                    return (pick(&found, local), true);
+                }
                 Err(e) if e.class == Class::Unsupported => {}
                 Err(e) => {
                     tracing::debug!("a datagram of the door to {target}: {e}");
@@ -291,7 +305,8 @@ impl Names<'_> {
             }
         }
         let found = tokio::net::lookup_host((name.as_str(), *port)).await;
-        let found: Vec<SocketAddr> = found.map(Iterator::collect).unwrap_or_default();
+        let mut found: Vec<SocketAddr> = found.map(Iterator::collect).unwrap_or_default();
+        found.retain(lets);
         (pick(&found, local), false)
     }
 }

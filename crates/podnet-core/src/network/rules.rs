@@ -30,6 +30,11 @@ pub trait Matcher: Send + Sync {
         self.matches(target)
     }
 
+    /// True for a rule of addresses, not of names or of ports.
+    fn of_addresses(&self) -> bool {
+        false
+    }
+
     /// What the rule matches, for a look at the rules with no target.
     fn scope(&self) -> Option<Scope> {
         None
@@ -158,6 +163,25 @@ impl Rules {
                     true => rule.matcher.matches_datagram(target),
                 }
         })
+    }
+
+    /// The rule that decides for a flow to `name` when its address `at` is known: the
+    /// first one that matches the name, or that is a rule of addresses and matches
+    /// the address.
+    pub fn of_found(&self, name: &Target, at: &Target, datagram: bool) -> Option<&Rule> {
+        let matches = |rule: &Rule, target: &Target| match datagram {
+            false => rule.matcher.matches(target),
+            true => rule.matcher.matches_datagram(target),
+        };
+        self.rules
+            .iter()
+            .find(|rule| matches(rule, name) || (rule.matcher.of_addresses() && matches(rule, at)))
+    }
+
+    /// True when a rule of addresses refuses.
+    pub fn refuses_addresses(&self) -> bool {
+        let refuses = |rule: &Rule| rule.way.is_none() && rule.matcher.of_addresses();
+        self.rules.iter().any(refuses)
     }
 
     /// The choice for `target`.

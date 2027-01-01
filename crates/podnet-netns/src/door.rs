@@ -71,6 +71,10 @@ pub trait Extension: Send + Sync {
 /// target, so that the door can answer before the dial.
 pub type Admit = Arc<dyn Fn(&Target) -> bool + Send + Sync>;
 
+/// The rules for the target of a datagram: false drops it. The second argument is an
+/// address that the lookup of a name gave.
+pub type DatagramRules = Arc<dyn Fn(&Target, Option<std::net::SocketAddr>) -> bool + Send + Sync>;
+
 /// A check of a user and a password of a client.
 pub type Users = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
 
@@ -96,7 +100,7 @@ pub struct Door {
     udp_in_stream: bool,
     early: Option<Admit>,
     /// The rules for the target of a datagram.
-    datagrams: Option<Admit>,
+    datagrams: Option<DatagramRules>,
     on_error: Option<ErrorHook>,
 }
 
@@ -188,10 +192,10 @@ impl Door {
         self
     }
 
-    /// Drop a datagram to a target that `admit` refuses. An association has one
+    /// Drop a datagram to a target that `rules` refuse. An association has one
     /// way for all its targets, so the dialer does not ask the rules.
-    pub fn with_datagram_rules(mut self, admit: Admit) -> Door {
-        self.datagrams = Some(admit);
+    pub fn with_datagram_rules(mut self, rules: DatagramRules) -> Door {
+        self.datagrams = Some(rules);
         self
     }
 

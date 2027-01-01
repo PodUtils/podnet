@@ -136,6 +136,23 @@ doors:
   0x02, HTTP 403): `10.1`, `0x0a010203`, `167838211` and `0177.0.0.1` (the last label is a number), a name that is not
   ASCII (give its `xn--` form), a zone (`fe80::1%eth0`), `%2e`, a space or a control character. `--check --to` reads a
   target in the same way.
+* The rules choose the way of a name by the name: a `cidr:` rule that names a way does not match a name. A `reject` of
+  addresses (`cidr:NET=reject`, `tcp:IP:PORT=reject`) holds for a name too, at a door and for a guest, when podnet sees the
+  address: podnet resolves the name, leaves each refused address out, and dials the other ones only. So
+  `cidr:127.0.0.0/8=reject` stops `localhost`. A name with no address left gets the refusal. podnet sees the address through
+  `direct`, `socks5://`, `turn://`, `warp`, `relay` (for a guest), `wg:FILE` with a `DNS` line, `process` with no proxy for the target, and
+  a network with an entry of `resolvers`. Through a proxy or a road that resolves the name at its far end it does not.
+* The first rule that matches decides, with the name and its address known. A rule of the name before the `reject` lets
+  the name go, also to a refused address:
+
+  ```text
+  domain:.corp.example=vpn
+  cidr:10.0.0.0/8=reject
+  ```
+
+  `git.corp.example` at 10.1.2.3 goes to `vpn`. `other.example` at 10.1.2.3, and a name whose rule stands after the
+  `reject`, are refused. Who controls the DNS of the domain in such a rule picks the address: name only a domain of your
+  own. For a guest, the blocks and the nets of other guests hold in each case.
 * `via` names the network or the group for a target that no rule matches.
 * A dial of a door that fails gives the client its SOCKS5 reply code, and gives the log one warning line
   with the door, the way, the target and the cause (`door tcp://127.0.0.1:1080 via home: ...`). A door
@@ -537,7 +554,7 @@ The default of `block_host` changes guest access. A new TCP or UDP flow to an in
 of the router host now gets the same refusal as a flow to a fixed block. The rule is `host:address`.
 The check covers IP literals and addresses that the router resolves for the target name. An entry
 of `allow_domains` with one full name opens the host address for its name and port. An entry for all names
-under a domain does not. The fixed blocks and guest nets still apply. A proxy that resolves the name at its far end supplies no address to check.
+under a domain does not. The fixed blocks and guest nets still apply. No check holds for a name that only the far end resolves.
 The router answers ICMP echo at its guest gateway only. Guest DNS, host gateway sockets, published
 ports and doors keep their usual rules.
 

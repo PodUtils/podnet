@@ -344,6 +344,40 @@ impl Layers {
         self.pick_in(&self.current(), target, datagram)
     }
 
+    /// The rule that refuses the address `at` of the name `name`, after its lookup.
+    /// The first rule that matches decides, with the name and its address known: a
+    /// rule that matches the name before a `reject` of the address lets it go. The way
+    /// of the flow is the one of its name.
+    pub(super) fn refuses_found(
+        &self,
+        name: &Target,
+        at: std::net::SocketAddr,
+        datagram: bool,
+    ) -> Option<String> {
+        let now = self.current();
+        let inner = embedded_v4(at.ip()).into_iter().map(std::net::IpAddr::V4);
+        inner.chain([at.ip()]).find_map(|ip| {
+            let target = Target::Addr((ip, at.port()).into());
+            let layers = [now.user.as_deref(), now.rules.as_deref()];
+            let mut first = layers.into_iter().flatten();
+            let rule = first.find_map(|rules| rules.of_found(name, &target, datagram))?;
+            rule.way.is_none().then(|| rule.matcher.label())
+        })
+    }
+
+    /// True when a rule refuses addresses ([`Layers::refuses_found`]).
+    pub(super) fn refuses_addresses(&self) -> bool {
+        let now = self.current();
+        let layers = [now.user.as_deref(), now.rules.as_deref()];
+        let mut layers = layers.into_iter().flatten();
+        layers.any(|rules| rules.refuses_addresses())
+    }
+
+    /// The way of `via`.
+    pub(super) fn via_way(&self) -> &Way {
+        &self.default
+    }
+
     /// True when no rule refuses a datagram to `target`.
     pub(super) fn lets(&self, target: &Target) -> bool {
         self.pick(target, true).way.is_some()

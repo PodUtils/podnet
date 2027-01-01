@@ -703,7 +703,7 @@ impl<T: LaneStack> Dial for Pool<T> {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(self.run(false, deadline, move |lane, until| {
-            Box::pin(async move { lane.stack.dial(target, until).await })
+            Box::pin(async move { named::dial(&*lane.stack, target, until).await })
         }))
     }
 
@@ -783,6 +783,8 @@ impl<T: LaneStack> Tunnel for Pool<T> {
     }
 }
 
+#[path = "pool_named.rs"]
+mod named;
 #[cfg(test)]
 #[path = "pool_admit_tests.rs"]
 mod pool_admit_tests;

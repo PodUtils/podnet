@@ -113,6 +113,7 @@ impl Dial for RelayDialer {
             let pins = (self.pins)(host);
             if !pins.is_empty() {
                 let addrs = pins.iter().map(|ip| SocketAddr::new(*ip, port)).collect();
+                let addrs = crate::egress::screen::screened(host, port, addrs)?;
                 return self.to_addrs(host, addrs, deadline).await;
             }
             let (refused, of_target) = match self.relay.connect_name(host, port, limit).await {
@@ -125,6 +126,7 @@ impl Dial for RelayDialer {
             tracing::debug!("{host}: the relay did not connect to the name; an address goes next");
             let here = async {
                 let addrs = self.resolve.resolve(host, port, deadline).await?;
+                let addrs = crate::egress::screen::screened(host, port, addrs)?;
                 self.to_addrs(host, addrs, deadline).await
             };
             // The refusal of the name is the cause of the dial; the reason of

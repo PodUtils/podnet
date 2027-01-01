@@ -278,10 +278,12 @@ pub async fn dial_direct(host: &str, port: u16, timeout: Duration) -> Result<Tcp
             anyhow::Error::new(refused),
         ));
     }
-    dialer(pod_proxy::ProxyChoice::Direct)
-        .tcp(host, port, timeout)
-        .await
-        .map_err(|e| failed(e, host, port, None))
+    let dialer = dialer(pod_proxy::ProxyChoice::Direct);
+    let done = match screen::FlowScreen::of(host, port) {
+        Some(screen) => dialer.tcp_screened(host, port, timeout, &screen).await,
+        None => dialer.tcp(host, port, timeout).await,
+    };
+    done.map_err(|e| failed(e, host, port, None))
 }
 
 /// Connect to the first of `addrs` that answers, with no proxy. The
@@ -305,7 +307,11 @@ pub async fn dial_addrs(addrs: &[SocketAddr], timeout: Duration) -> Result<(usiz
 /// [`dial`] with `dialer`, and podnet's words of a failure.
 async fn open(dialer: &Dialer, host: &str, port: u16, timeout: Duration) -> Result<BoxedIo> {
     let proxy = dialer.proxy_at(host, port).ok().flatten();
-    match dialer.stream(host, port, timeout).await {
+    let done = match screen::FlowScreen::of(host, port) {
+        Some(screen) => dialer.stream_screened(host, port, timeout, &screen).await,
+        None => dialer.stream(host, port, timeout).await,
+    };
+    match done {
         Ok((stream, _)) if proxy.is_some() => Ok(Box::new(stream)),
         // A socket to the target itself: a guest that aborts its flow resets it.
         Ok((stream, _)) => Ok(match stream.into_tcp() {
@@ -766,6 +772,7 @@ pub(crate) fn parse_status(head: &[u8]) -> Result<u16> {
     Ok(status)
 }
 
+pub mod screen;
 mod udp;
 mod vars;
 

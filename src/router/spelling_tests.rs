@@ -48,6 +48,7 @@ const ROWS: &[(&str, Option<&str>)] = &[
     ("xn--bcher-kva.example", Some("xn--bcher-kva.example:80")),
 ];
 
+/// A door over a proxy: a name goes on as it is.
 struct Bed {
     router: Router,
     a: Arc<Fake>,
@@ -64,7 +65,7 @@ fn bed(key: &str) -> Bed {
     )
     .unwrap();
     let text = format!(
-        "networks:\n  a: direct\ndoors:\n  - listen: unix:/unused\n    via: a\n    {key}: {}\n",
+        "networks:\n  a: http://192.0.2.1:8080\ndoors:\n  - listen: unix:/unused\n    via: a\n    {key}: {}\n",
         rules.display()
     );
     let a = Fake::new("A");

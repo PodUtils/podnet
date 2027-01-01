@@ -14,11 +14,12 @@
 //! `socks5h://`, `https://`, `warp`, `wg:FILE`, the roads) gets the name.
 //!
 //! The guard of a flow is task-local: a door of the router has no guest
-//! policy, and its flows pass. The screen of `pod_proxy::Dialer`
-//! (`with_screen`) does not replace it (T-747): the screen is one for each
-//! dialer, the policy is one for each guest, and the dialer of the process
-//! also dials the server of a network (a relay, a TURN server) in the task
-//! of a guest flow.
+//! policy, and its flows pass, unless its rules refuse addresses
+//! ([`crate::router::door_found`]). A way can also look a name up after that, in its
+//! own dial: such a lookup asks the guard of the flow through
+//! [`crate::egress::screen`], for the target of the flow only. The dialer of the
+//! process also dials the server of a network (a relay, a TURN server) in the task of
+//! a flow, and a server can have a private address (T-747).
 
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -28,6 +29,7 @@ use tokio::time::Instant;
 
 use super::policy::Policy;
 use super::RouterGuest;
+use crate::egress::screen::FlowScreen;
 use crate::egress::ProxyKind;
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Stage, Target, Way};
 use crate::router::opens::flows::{Mark, Went};
@@ -52,6 +54,8 @@ pub struct Flow {
     pub layers: Arc<Layers>,
     /// The place of the flow in the list of the flows that a rule opened.
     pub mark: Mark,
+    /// The target of the flow, when it is a name.
+    pub name: Option<Target>,
 }
 
 impl Flow {
@@ -114,6 +118,7 @@ impl RouterGuest {
             datagram,
             layers: self.layers.clone(),
             mark: Mark::default(),
+            name: Some(target.clone()).filter(|t| matches!(t, Target::Name { .. })),
         })
     }
 
@@ -126,6 +131,7 @@ impl RouterGuest {
             datagram,
             layers: self.layers.clone(),
             mark: Mark::default(),
+            name: None,
         }
     }
 }
@@ -174,9 +180,19 @@ pub async fn udp_on_fallback<S>(
 }
 
 impl Guard {
-    /// Run `work` (the dial of one guest flow) with this guard.
+    /// Run `work` (the dial of one guest flow) with this guard. A way that looks the
+    /// name up itself asks the guard too ([`FlowScreen`]).
     pub async fn scope<F: Future>(self, work: F) -> F::Output {
-        GUARD.scope(self, work).await
+        let Some(Target::Name { host, port }) = self.flow.name.clone() else {
+            return GUARD.scope(self, work).await;
+        };
+        let (guard, name) = (self.clone(), host.clone());
+        let check = move |addr| {
+            let done = guard.checked(&name, vec![addr]);
+            done.err().map(|e| e.text().to_string())
+        };
+        let screen = FlowScreen::new(&host, port, Arc::new(check));
+        screen.scope(GUARD.scope(self, work)).await
     }
 
     /// The guard of the flow that runs now, if any.
@@ -191,9 +207,24 @@ impl Guard {
         let mut refused = Vec::new();
         let mut open = Vec::new();
         let port = addrs.first().map_or(0, SocketAddr::port);
+        let name = Target::Name {
+            host: host.to_string(),
+            port,
+        };
         for addr in addrs {
             let opens = |ip, port| self.flow.opens(ip, port);
-            match self.policy.resolved_over(host, addr, &opens) {
+            let found = self.policy.resolved_over(host, addr, &opens);
+            let found = found.and_then(|by_rule| {
+                match (self.flow.layers).refuses_found(&name, addr, self.flow.datagram) {
+                    None => Ok(by_rule),
+                    Some(rule) => {
+                        let text =
+                            format!("{host}:{port} at {}: the rule {rule} refuses it", addr.ip());
+                        Err(Failure::new(Stage::Connect, Class::Policy, text))
+                    }
+                }
+            });
+            match found {
                 Ok(by_rule) => {
                     open.extend(by_rule);
                     passed.push(addr);
@@ -202,16 +233,17 @@ impl Guard {
             }
         }
         if !open.is_empty() {
-            let name = Target::Name {
-                host: host.to_string(),
-                port,
-            };
             self.flow.hold(Some(name), open, port);
         }
-        passed.sort_by_key(|a| a.is_ipv6());
+        if !self.policy.is_door() {
+            passed.sort_by_key(|a| a.is_ipv6());
+        }
         if passed.is_empty() && !refused.is_empty() {
             let text = refused.join("; ");
-            tracing::warn!(kind = "route.guest", "{text}");
+            // A door has its own line for a dial that fails.
+            if !self.policy.is_door() {
+                tracing::warn!(kind = "route.guest", "{text}");
+            }
             return Err(Failure::new(Stage::Connect, Class::Policy, text));
         }
         if !refused.is_empty() {
@@ -310,6 +342,7 @@ pub fn wrap(spec: &str, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
         resolves => Arc::new(Guarded {
             inner: to_target(spec, dial),
             resolves,
+            relay: spec.trim_start().starts_with("relay"),
         }),
     }
 }
@@ -384,10 +417,15 @@ impl Dial for ToTarget {
 struct Guarded {
     inner: Arc<dyn Dial>,
     resolves: Resolves,
+    /// The relay takes the name of a flow of a door.
+    relay: bool,
 }
 
 impl Guarded {
-    fn here(&self, host: &str, port: u16) -> bool {
+    fn here(&self, guard: &Guard, host: &str, port: u16) -> bool {
+        if self.relay && guard.policy.is_door() {
+            return false;
+        }
         match self.resolves {
             Resolves::Here => true,
             Resolves::Far => false,
@@ -415,7 +453,7 @@ impl Dial for Guarded {
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
             match (target, Guard::current()) {
-                (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
+                (Target::Name { host, port }, Some(guard)) if self.here(&guard, host, *port) => {
                     guard.dial(&*self.inner, host, *port, deadline).await
                 }
                 _ => self.inner.dial(target, deadline).await,
@@ -428,7 +466,14 @@ impl Dial for Guarded {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.inner.dial_http(target, deadline)
+        Box::pin(async move {
+            match (target, Guard::current()) {
+                (Target::Name { host, port }, Some(guard)) if self.here(&guard, host, *port) => {
+                    guard.dial(&*self.inner, host, *port, deadline).await
+                }
+                _ => self.inner.dial_http(target, deadline).await,
+            }
+        })
     }
 
     fn dial_addrs<'a>(
@@ -461,7 +506,7 @@ impl Dial for Guarded {
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
             match (target, Guard::current()) {
-                (Target::Name { host, port }, Some(guard)) if self.here(host, *port) => {
+                (Target::Name { host, port }, Some(guard)) if self.here(&guard, host, *port) => {
                     let socket = socket_first(&*self.inner).await?;
                     let deadline = Instant::now() + super::DIAL_TIMEOUT;
                     let addrs = guard.lookup(host, *port, deadline).await?;

@@ -365,6 +365,10 @@ impl Matcher for PodRule {
         }
     }
 
+    fn of_addresses(&self) -> bool {
+        self.address.is_some() || self.rule.takes_addresses()
+    }
+
     fn scope(&self) -> Option<Scope> {
         Some(match &self.rule {
             RuleMatch::Domain(name) => match self.address {

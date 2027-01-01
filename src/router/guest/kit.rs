@@ -294,6 +294,7 @@ pub fn plain(way: Way) -> Flow {
         named: false,
         datagram: false,
         mark: Default::default(),
+        name: None,
     }
 }
 

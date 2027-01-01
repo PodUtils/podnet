@@ -329,6 +329,8 @@ pub struct Policy {
     /// The end of the table when a file keeps it ([`names`]).
     kept: Option<names::Closer>,
     nets: Arc<GuestNets>,
+    /// The flows are of a door, which has rules and no policy.
+    door: bool,
 }
 
 fn refuse(target: &str, rule: &str) -> Failure {
@@ -363,6 +365,7 @@ impl Policy {
             fake: fake.map(Mutex::new),
             kept: kept.flatten(),
             nets,
+            door: false,
         }
     }
 
@@ -386,7 +389,20 @@ impl Policy {
             fake: None,
             kept: None,
             nets: Arc::default(),
+            door: false,
         }
+    }
+
+    /// The policy of the flows of a door: no block and no list.
+    pub fn door() -> Policy {
+        Policy {
+            door: true,
+            ..Policy::none()
+        }
+    }
+
+    pub(super) fn is_door(&self) -> bool {
+        self.door
     }
 
     pub(super) fn watch_host(&self) {
@@ -652,6 +668,9 @@ impl Policy {
         addr: SocketAddr,
         opens: &dyn Fn(Ipv4Addr, u16) -> bool,
     ) -> Result<Option<Ipv4Addr>, Failure> {
+        if self.door {
+            return Ok(None);
+        }
         let shown = format!("{host}:{} at {}", addr.port(), addr.ip());
         let inner = embedded_v4(addr.ip());
         let plain = match addr.ip() {
