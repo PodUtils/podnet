@@ -38,8 +38,11 @@ struct Carrier {
     fails: Arc<AtomicBool>,
     /// The label of each socket that a way of the lab opened.
     sockets: Sockets,
+    /// The target of each dial.
+    targets: Targets,
 }
 
+type Targets = Arc<Mutex<Vec<String>>>;
 type Sockets = Arc<Mutex<Vec<&'static str>>>;
 
 impl Dial for Carrier {
@@ -53,6 +56,7 @@ impl Dial for Carrier {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
+            self.targets.lock().unwrap().push(target.to_string());
             if self.hangs.load(Ordering::SeqCst) {
                 std::future::pending::<()>().await;
             }
@@ -107,6 +111,8 @@ pub struct Lab {
     /// The other networks carry UDP.
     pub others_udp: AtomicBool,
     pub sockets: Sockets,
+    /// The target of each dial over the other networks (`out`).
+    pub out_targets: Targets,
     /// The checks of `warp` that began.
     pub checks: Arc<AtomicUsize>,
     /// The start of the proxy waits while it is set.
@@ -162,6 +168,7 @@ impl Network for Warp {
                 hangs: lab.hangs.clone(),
                 fails: Arc::default(),
                 sockets: lab.sockets.clone(),
+                targets: Arc::default(),
             }));
             let (dead, closed) = (lab.dead.clone(), lab.closed.clone());
             let failed = lab.failed.clone();
@@ -229,6 +236,7 @@ impl Network for Plain {
                 hangs: self.0.others_hang.clone(),
                 fails: self.0.host_out.clone(),
                 sockets: self.0.sockets.clone(),
+                targets: self.0.out_targets.clone(),
             })))))
         })
     }
@@ -297,6 +305,7 @@ impl Network for Proxy {
             hangs: self.0.hangs.clone(),
             fails: Arc::default(),
             sockets: Arc::default(),
+            targets: Arc::default(),
         };
         let way = Way::destination(Arc::new(Refuses(inner, self.0.clone())));
         Box::pin(async move {

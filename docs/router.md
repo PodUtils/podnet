@@ -59,7 +59,7 @@ health:                   # the probe of the members of each group
 resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the far end of the network
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
-  proxy: home             # a network, a group or `reject`
+  proxy: home             # a network, a group or `reject` (no fallback)
 dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
   proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
@@ -73,6 +73,7 @@ doors:
     dns: 127.0.0.1:5353         # optional: a DNS door over the same way
     dns_upstream: 10.0.0.53:53  # the resolver at the far end (needed with dns)
     dial_timeout: 20s           # optional: the time that a dial of the door can take (1s to 30s)
+    fallback: allow             # optional: allow or reject; see "No fallback"
 ```
 
 * If the first character after white space is `{`, the router reads a JSON object with the same keys and checks.
@@ -294,6 +295,36 @@ The states of an optional network, in `--status` and in the ready file:
 | `up` | New flows take the network. With `fallback_in_use` true, it gives no answer now, and a check runs. |
 | `down` | The last try failed, the network was lost, or it is up again for less than 30 s. New flows take the fallback. |
 
+### No fallback
+
+Two keys refuse the fallback of an optional network. While the network is away, a flow is then refused at once and never
+goes another way:
+
+```yaml
+optional:
+  warp: reject            # for each guest and each door
+guests:
+  - wire: unix:/run/g.sock
+    net: 10.66.0.0/24
+    via: warp
+    fallback: reject      # for this guest only, whatever `optional` says; also a key of a door
+```
+
+* The guest gets a RST for TCP and the ICMP error 13 for UDP. The fake-IP DNS answers as before: it asks nobody. A name of
+  a refused flow goes to no resolver, also not to the one of this host, and with `dns: off` the DNS of the guest is
+  refused as each flow. The router sends no ICMP of a guest out.
+* It counts from the first packet: before the first link, while the network gives no answer, after a loss, while the
+  network must be stable, and through a reconnect, a rotate and a new peer on the wire. A dial that began before
+  the network was lost ends too.
+* The router needs some seconds to see that a network gives no answer ("Optional networks" above). A dial in that time
+  waits for the network. It takes no other way.
+* A network with no entry in `optional` has no fallback: a flow fails while it is away.
+* The rules choose the way of each target: a rule that names another network, and another member of the group in `via`,
+  is no fallback. A member of a group that is away takes no flow of such a guest. Such a guest does not use the session of
+  a TCP split, because a half of it can be on a fallback: its flows take one member.
+* The status has `fallback` (`allow` or `reject`) for each guest and each door. While the flows are refused, `way` has `now` null,
+  `refused` true and the `reason`.
+
 ## Guest wires
 
 A guest (a VM, a container, a host behind one wire) uses the router as its gateway. The wire carries IPv4
@@ -325,6 +356,7 @@ guests:
     block_host: true          # optional
     default_blocks: true      # optional
     dial_timeout: 8s          # optional: the time that a dial can take, 1s to 30s
+    fallback: allow           # optional: allow or reject
     host_gateway:             # optional: pinholes to unix sockets of the host
       - gateway.pod.internal:4000=unix:/run/pod-gateway/b1.sock
     publish:                  # optional: TCP and UDP ports of the guest that the host reaches
@@ -339,6 +371,7 @@ guests:
 | `net` | `A.B.C.D/N`, N from 8 to 30. The router is the first host of the net (the gateway of the guest). Two guests can have the same net: each wire is a separate link. |
 | `via`, `user_rules`, `rules`, `allow_shadowed_rules` | As for a door. |
 | `tailscale` | A network or a group of the file: a stock Tailscale in the guest goes over it ("Tailscale in a guest" below). It needs `dns: fake`. A way that the file does not have, or a guest with no `dns: fake`, exits 78. |
+| `fallback` | `allow` (the default) or `reject`: no flow of the guest takes the fallback of an optional network ("No fallback" above). |
 | `mtu` | The MTU of the wire, 576 to 9000 (to 65520 on a `unix-eth:` wire). Default 1500. Set it to the MTU of the guest. |
 | `tcp_buffer` | The bytes of the send and of the receive buffer of each TCP flow of the stack of the guest, 16384 to 16777216. Default: 16 times the MTU, from 64 KiB to 1 MiB (65535 at MTU 1500, 262140 at 9000, 1048560 at 65520). The router takes the next size of 65535, 131070, 262140 and so on, each two times the one before; a value up to 65535 stays as it is. A buffer of few segments stops a flow at each delayed ACK of the guest, so the router raises a value under 4 times the MTU to 4 times the MTU (262140 at 65520) and logs one warning with both values. The status of the guest shows the value in use (`tcp_buffer`). |
 | `flows`, `udp_flows` | The TCP flows (held SYNs and open flows) and the UDP flows of the guest at one time, 1 to 65536. Default 2048 and 512. The stack reserves two times `tcp_buffer` for each connection, and uses little of it. With `ulimit -v` or `RLIMIT_DATA`, a guest takes a smaller default of `tcp_buffer` and then fewer `flows`, so that all fits in half of the room that is left; one line says it. |

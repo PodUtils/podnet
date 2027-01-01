@@ -48,6 +48,9 @@ pub(super) fn print_state(status: &serde_json::Value, json: bool) {
             println!("{line}");
         }
         print_status_layers(&guest["layers"]);
+        if guest["fallback"] == "reject" {
+            println!("  fallback reject: no flow takes a fallback");
+        }
         for (what, key) in [("way", "way"), ("way of tailscale", "tailscale_way")] {
             if let Some(line) = way_line(&guest[key]) {
                 println!("  {what}  {line}");

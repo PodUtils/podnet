@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use super::policy::{GuestNets, Keys, Policy};
 use super::{names, GuestConfig, Opened, RouterGuest, WireSpec};
 use crate::router::board::Asks;
+use crate::router::carry::Fallback;
 use crate::router::control::Answer;
 use crate::router::user_rules::Keep;
 use crate::router::Router;
@@ -240,6 +241,7 @@ impl Guests {
                     "wire": e.guest.wire.to_string(),
                 }),
                 online: *e.guest.life.attached().borrow(),
+                strict: e.guest.ledger.fallback() == Fallback::Reject,
                 via: e.guest.via.clone(),
                 tailscale: e.guest.layers.tailscale().map(str::to_string),
             })

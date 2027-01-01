@@ -9,6 +9,12 @@
 //! * A dial with no scope (a check, a probe, the control of a loss) counts
 //!   nowhere.
 //!
+//! The ledger also has the key `fallback` of its guest or door. With `reject`, no
+//! flow of it takes a fallback ([`strict`]): each dial of a fallback asks, in the scope
+//! of the flow, at the moment of the dial. A flow whose dial began before a change
+//! ([`Ledger::change`]) does not open after it, and [`Ledger::end_unless`] ends the
+//! open flows that the change does not let go on.
+//!
 //! A flow costs one atomic add for each read and each write. The status adds
 //! the flows that are open to the sums of the flows that ended.
 
@@ -17,16 +23,19 @@ use std::future::Future;
 use std::io::{self, IoSlice, IoSliceMut};
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 
+use futures::task::AtomicWaker;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::Instant;
 
 use crate::network::{
-    BoxFuture, BoxedIo, Connected, Datagrams, Dial, Failure, RecvMeta, Target, Transmit,
+    BoxFuture, BoxedIo, Class, Connected, Datagrams, Dial, Failure, RecvMeta, Stage, Target,
+    Transmit,
 };
 
 tokio::task_local! {
@@ -38,6 +47,23 @@ tokio::task_local! {
 struct Owner {
     ledger: Arc<Ledger>,
     fell: Vec<Arc<str>>,
+    asked: Option<Asked>,
+    /// The changes of the ledger when the dial began.
+    changes: u64,
+}
+
+/// The target of a flow, and whether it is a UDP flow.
+pub type Asked = (Target, bool);
+
+/// The key `fallback` of a guest or a door.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fallback {
+    /// A flow takes the fallback of an optional network that is away.
+    #[default]
+    Allow,
+    /// It is refused.
+    Reject,
 }
 
 /// The path of a flow through the router.
@@ -91,11 +117,46 @@ pub fn json(used: &Used) -> Value {
 /// One flow that is open.
 struct Entry {
     path: Path,
+    asked: Option<Asked>,
+    ended: AtomicBool,
+    read: AtomicWaker,
+    write: AtomicWaker,
     up: AtomicU64,
     down: AtomicU64,
 }
 
 impl Entry {
+    fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+        self.read.wake();
+        self.write.wake();
+    }
+
+    fn over(&self) -> Option<io::Error> {
+        let text = "the way of the flow is not allowed any more";
+        let ended = self.ended.load(Ordering::Relaxed);
+        ended.then(|| io::Error::new(io::ErrorKind::ConnectionReset, text))
+    }
+
+    /// `polled`, or the end of the flow.
+    fn poll<R>(
+        &self,
+        waker: &AtomicWaker,
+        cx: &Context<'_>,
+        polled: Poll<io::Result<R>>,
+    ) -> Poll<io::Result<R>> {
+        if polled.is_pending() {
+            waker.register(cx.waker());
+            // An end between the poll and the register woke nobody.
+            if self.ended.load(Ordering::SeqCst) {
+                return Poll::Ready(Err(self
+                    .over()
+                    .unwrap_or_else(|| io::ErrorKind::Other.into())));
+            }
+        }
+        polled
+    }
+
     fn sum(&self) -> Sum {
         Sum {
             up: self.up.load(Ordering::Relaxed),
@@ -108,6 +169,9 @@ impl Entry {
 #[derive(Default)]
 struct Book {
     next: u64,
+    fallback: Fallback,
+    /// Grows with each change of what a flow can take.
+    changes: u64,
     open: HashMap<u64, Arc<Entry>>,
     /// The count of all flows, and the bytes of the flows that ended.
     sums: BTreeMap<Path, Sum>,
@@ -124,21 +188,64 @@ impl Ledger {
 
     /// `dial` for the flows of this ledger.
     pub fn owned(self: &Arc<Self>, dial: Arc<dyn Dial>) -> Arc<dyn Dial> {
+        self.owned_for(dial, None)
+    }
+
+    /// [`Ledger::owned`] for one flow: `asked` is the target of a UDP socket that
+    /// opens with no target.
+    pub fn owned_for(self: &Arc<Self>, dial: Arc<dyn Dial>, asked: Option<Asked>) -> Arc<dyn Dial> {
         Arc::new(Owned {
             inner: dial,
             ledger: self.clone(),
+            asked,
         })
     }
 
-    fn begin(self: &Arc<Self>, path: Path, datagram: bool) -> Flow {
+    pub fn fallback(&self) -> Fallback {
+        self.book().fallback
+    }
+
+    /// Set the key `fallback`. The dials of before open no flow after it that it
+    /// does not let go.
+    pub fn change(&self, fallback: Fallback) {
+        let mut book = self.book();
+        book.fallback = fallback;
+        book.changes += 1;
+    }
+
+    /// End each open flow that `goes_on` does not let go on. Their count.
+    pub fn end_unless(&self, goes_on: impl Fn(&Path, Option<&Asked>) -> bool) -> usize {
+        // Out of the lock: `goes_on` can read a rules file.
+        let open: Vec<Arc<Entry>> = self.book().open.values().cloned().collect();
+        let ends = open.iter().filter(|e| !goes_on(&e.path, e.asked.as_ref()));
+        ends.map(|entry| entry.end()).count()
+    }
+
+    /// Put a flow in the book. An error: a change came since the dial began, and
+    /// the flow can be one that it does not let go.
+    fn begin(self: &Arc<Self>, owner: Owner, way: &Arc<str>, udp: bool) -> Result<Flow, Failure> {
+        let mut book = self.book();
+        let strict = book.fallback == Fallback::Reject;
+        if (strict && !owner.fell.is_empty())
+            || (owner.changes != book.changes && (strict || !owner.fell.is_empty()))
+        {
+            let text = "the way of the flow changed while it opened";
+            return Err(Failure::new(Stage::Connect, Class::Policy, text));
+        }
         let entry = Arc::new(Entry {
-            path,
+            path: Path {
+                fell: owner.fell,
+                way: way.clone(),
+            },
+            asked: owner.asked,
+            ended: AtomicBool::new(false),
+            read: AtomicWaker::new(),
+            write: AtomicWaker::new(),
             up: AtomicU64::new(0),
             down: AtomicU64::new(0),
         });
-        let mut book = self.book();
         let sum = book.sums.entry(entry.path.clone()).or_default();
-        match datagram {
+        match udp {
             true => sum.udp += 1,
             false => sum.tcp += 1,
         }
@@ -146,11 +253,11 @@ impl Ledger {
         let id = book.next;
         book.open.insert(id, entry.clone());
         drop(book);
-        Flow {
+        Ok(Flow {
             ledger: self.clone(),
             id,
             entry,
-        }
+        })
     }
 
     /// The sums by path, with the flows that are open.
@@ -240,16 +347,26 @@ impl Drop for Flow {
 
 /// The flow that the scope of now opens on the way `name`; `None` with no
 /// scope.
-fn begin(name: &Arc<str>, datagram: bool) -> Option<Flow> {
+fn begin(name: &Arc<str>, udp: bool) -> Result<Option<Flow>, Failure> {
+    let owner = OWNER.try_with(Owner::clone).ok();
+    owner
+        .map(|owner| owner.ledger.clone().begin(owner, name, udp))
+        .transpose()
+}
+
+/// The word of the key `fallback`.
+pub fn word(strict: bool) -> &'static str {
+    match strict {
+        true => "reject",
+        false => "allow",
+    }
+}
+
+/// True in the scope of a guest or a door with `fallback: reject`.
+pub fn strict() -> bool {
     OWNER
-        .try_with(|owner| {
-            let path = Path {
-                fell: owner.fell.clone(),
-                way: name.clone(),
-            };
-            owner.ledger.begin(path, datagram)
-        })
-        .ok()
+        .try_with(|owner| owner.ledger.fallback() == Fallback::Reject)
+        .unwrap_or(false)
 }
 
 /// Run `work`, the dial over the fallback of the network `name`.
@@ -264,11 +381,11 @@ pub async fn fell<F: Future>(name: &str, work: F) -> F::Output {
 }
 
 /// `io` of a flow that the way `name` carries.
-pub fn stream(name: &Arc<str>, io: BoxedIo) -> BoxedIo {
-    match begin(name, false) {
+pub fn stream(name: &Arc<str>, io: BoxedIo) -> Result<BoxedIo, Failure> {
+    Ok(match begin(name, false)? {
         Some(flow) => Box::new(CarriedIo { inner: io, flow }),
         None => io,
-    }
+    })
 }
 
 /// The dial of the network `name`: it counts the flows that open on it.
@@ -290,15 +407,15 @@ impl Carrier {
         work: BoxFuture<'_, Result<Connected, Failure>>,
     ) -> Result<Connected, Failure> {
         let mut conn = work.await?;
-        conn.io = stream(&self.name, conn.io);
+        conn.io = stream(&self.name, conn.io)?;
         Ok(conn)
     }
 
-    fn socket(&self, inner: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
-        match begin(&self.name, true) {
+    fn socket(&self, inner: Arc<dyn Datagrams>) -> Result<Arc<dyn Datagrams>, Failure> {
+        Ok(match begin(&self.name, true)? {
             Some(flow) => Arc::new(CarriedDatagrams { inner, flow }),
             None => inner,
-        }
+        })
     }
 }
 
@@ -345,7 +462,7 @@ impl Dial for Carrier {
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move { Ok(self.socket(self.inner.datagrams().await?)) })
+        Box::pin(async move { self.socket(self.inner.datagrams().await?) })
     }
 
     fn datagrams_to<'a>(
@@ -354,7 +471,7 @@ impl Dial for Carrier {
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
             let (socket, addrs) = self.inner.datagrams_to(target).await?;
-            Ok((self.socket(socket), addrs))
+            Ok((self.socket(socket)?, addrs))
         })
     }
 }
@@ -363,15 +480,25 @@ impl Dial for Carrier {
 struct Owned {
     inner: Arc<dyn Dial>,
     ledger: Arc<Ledger>,
+    asked: Option<Asked>,
 }
 
 impl Owned {
-    fn scope<'a, F: Future + Send + 'a>(&self, work: F) -> BoxFuture<'a, F::Output> {
-        let owner = Owner {
+    fn owner(&self, asked: Option<Asked>) -> Owner {
+        Owner {
             ledger: self.ledger.clone(),
             fell: Vec::new(),
-        };
-        Box::pin(OWNER.scope(owner, work))
+            asked,
+            changes: self.ledger.book().changes,
+        }
+    }
+
+    fn scope<'a, F: Future + Send + 'a>(
+        &self,
+        asked: Option<Asked>,
+        work: F,
+    ) -> BoxFuture<'a, F::Output> {
+        Box::pin(OWNER.scope(self.owner(asked), work))
     }
 }
 
@@ -389,7 +516,11 @@ impl Dial for Owned {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.scope(async move { self.inner.dial(target, deadline).await })
+        let asked = Some((target.clone(), false));
+        self.scope(
+            asked,
+            async move { self.inner.dial(target, deadline).await },
+        )
     }
 
     fn dial_http<'a>(
@@ -397,7 +528,9 @@ impl Dial for Owned {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.scope(async move { self.inner.dial_http(target, deadline).await })
+        let asked = Some((target.clone(), false));
+        let work = async move { self.inner.dial_http(target, deadline).await };
+        self.scope(asked, work)
     }
 
     fn dial_addrs<'a>(
@@ -406,26 +539,31 @@ impl Dial for Owned {
         addrs: &'a [SocketAddr],
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.scope(async move { self.inner.dial_addrs(host, addrs, deadline).await })
+        let work = async move { self.inner.dial_addrs(host, addrs, deadline).await };
+        self.scope(self.asked.clone(), work)
     }
 
     fn names_inside(&self) -> bool {
-        self.inner.names_inside()
+        OWNER.sync_scope(self.owner(None), || self.inner.names_inside())
     }
 
     fn carries_udp(&self) -> bool {
-        self.inner.carries_udp()
+        OWNER.sync_scope(self.owner(None), || self.inner.carries_udp())
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        self.scope(async move { self.inner.datagrams().await })
+        self.scope(
+            self.asked.clone(),
+            async move { self.inner.datagrams().await },
+        )
     }
 
     fn datagrams_to<'a>(
         &'a self,
         target: &'a Target,
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
-        self.scope(async move { self.inner.datagrams_to(target).await })
+        let asked = Some((target.clone(), true));
+        self.scope(asked, async move { self.inner.datagrams_to(target).await })
     }
 }
 
@@ -442,10 +580,13 @@ impl AsyncRead for CarriedIo {
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let this = self.get_mut();
+        if let Some(over) = this.flow.entry.over() {
+            return Poll::Ready(Err(over));
+        }
         let before = buf.filled().len();
         let polled = Pin::new(&mut this.inner).poll_read(cx, buf);
         this.flow.down(buf.filled().len() - before);
-        polled
+        this.flow.entry.poll(&this.flow.entry.read, cx, polled)
     }
 }
 
@@ -456,11 +597,14 @@ impl AsyncWrite for CarriedIo {
         data: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        if let Some(over) = this.flow.entry.over() {
+            return Poll::Ready(Err(over));
+        }
         let polled = Pin::new(&mut this.inner).poll_write(cx, data);
         if let Poll::Ready(Ok(n)) = polled {
             this.flow.up(n);
         }
-        polled
+        this.flow.entry.poll(&this.flow.entry.write, cx, polled)
     }
 
     fn poll_write_vectored(
@@ -469,11 +613,14 @@ impl AsyncWrite for CarriedIo {
         bufs: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        if let Some(over) = this.flow.entry.over() {
+            return Poll::Ready(Err(over));
+        }
         let polled = Pin::new(&mut this.inner).poll_write_vectored(cx, bufs);
         if let Poll::Ready(Ok(n)) = polled {
             this.flow.up(n);
         }
-        polled
+        this.flow.entry.poll(&this.flow.entry.write, cx, polled)
     }
 
     fn is_write_vectored(&self) -> bool {
@@ -506,10 +653,14 @@ impl std::fmt::Debug for CarriedDatagrams {
 
 impl Datagrams for CarriedDatagrams {
     fn poll_writable(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.inner.poll_writable(cx)
+        let polled = self.inner.poll_writable(cx);
+        self.flow.entry.poll(&self.flow.entry.write, cx, polled)
     }
 
     fn try_send(&self, transmit: &Transmit<'_>) -> io::Result<()> {
+        if let Some(over) = self.flow.entry.over() {
+            return Err(over);
+        }
         self.inner.try_send(transmit)?;
         self.flow.up(transmit.contents.len());
         Ok(())
@@ -521,11 +672,14 @@ impl Datagrams for CarriedDatagrams {
         bufs: &mut [IoSliceMut<'_>],
         meta: &mut [RecvMeta],
     ) -> Poll<io::Result<usize>> {
+        if let Some(over) = self.flow.entry.over() {
+            return Poll::Ready(Err(over));
+        }
         let polled = self.inner.poll_recv(cx, bufs, meta);
         if let Poll::Ready(Ok(n)) = &polled {
             self.flow.down(meta.iter().take(*n).map(|m| m.len).sum());
         }
-        polled
+        self.flow.entry.poll(&self.flow.entry.read, cx, polled)
     }
 
     fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -544,3 +698,7 @@ impl Datagrams for CarriedDatagrams {
         self.inner.may_fragment()
     }
 }
+
+#[cfg(test)]
+#[path = "strict_tests.rs"]
+mod strict_tests;

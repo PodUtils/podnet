@@ -412,7 +412,8 @@ impl Dial for TcpSplit {
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(async move {
-            if self.group.pinned().is_some() {
+            // The session has the ways of its halves, a fallback too.
+            if self.group.pinned().is_some() || super::carry::strict() {
                 return self.group.dial(target, deadline).await;
             }
             if let Some(way) = self.session() {
@@ -422,7 +423,7 @@ impl Dial for TcpSplit {
                         self.open.fetch_add(1, Ordering::Relaxed);
                         let name = self.name.as_str().into();
                         c.io = Box::new(Stream {
-                            io: super::carry::stream(&name, c.io),
+                            io: super::carry::stream(&name, c.io)?,
                             open: self.open.clone(),
                         });
                         return Ok(c);

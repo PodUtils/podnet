@@ -88,6 +88,8 @@ mod publish_udp_tests;
 #[cfg(test)]
 mod small_writes_tests;
 #[cfg(test)]
+mod strict_wire_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod udp_tests;
@@ -160,6 +162,10 @@ pub struct GuestConfig {
     /// ([`super::rules_layers`]): needs `dns: fake`.
     #[serde(default)]
     pub tailscale: Option<String>,
+    /// `reject`: no flow of the guest takes the fallback of an optional network
+    /// ([`super::carry`]). Default: `allow`.
+    #[serde(default)]
+    pub fallback: carry::Fallback,
     /// Load a rules file in which an earlier rule shadows a later `reject`.
     #[serde(default)]
     pub allow_shadowed_rules: bool,
@@ -397,6 +403,7 @@ impl RouterGuest {
         };
         let layers = Arc::new(Layers::build(what, &keys, ways, keep)?);
         let ledger = Arc::new(Ledger::default());
+        ledger.change(config.fallback);
         let dial = ledger.owned(layers.dial());
         let tcp_buffer = effective_tcp_buffer(mtu, config.tcp_buffer);
         if let Some(requested) = config.tcp_buffer.filter(|n| *n < TCP_BUFFER_SEGMENTS * mtu) {
@@ -490,6 +497,13 @@ impl RouterGuest {
         })
     }
 
+    /// The dial of `way` for one flow of the guest to `target`: it counts the flow,
+    /// and it has the key `fallback`.
+    pub fn dial_of(&self, way: &Way, target: &Target, datagram: bool) -> Arc<dyn Dial> {
+        let asked = Some((target.clone(), datagram));
+        self.ledger.owned_for(way.dial.clone(), asked)
+    }
+
     /// The label of the way, for a log line.
     pub fn label(&self) -> String {
         self.dial.label()
@@ -504,6 +518,7 @@ impl RouterGuest {
             "net": format!("{}/{}", self.net.network, self.net.prefix),
             "via": self.label(),
             "layers": self.layers.json(),
+            "fallback": carry::word(self.ledger.fallback() == carry::Fallback::Reject),
             "publish": self
                 .publish
                 .iter()

@@ -229,7 +229,7 @@ pub fn decide(
         SocketAddr::V6(_) => Target::Addr(dst),
     };
     let way = guest.way_for(&target).map_err(|e| (e, Refusal::Policy))?;
-    if !way.dial.carries_udp() {
+    if !guest.dial_of(&way, &target, true).carries_udp() {
         let text = format!("{target}: {} carries no UDP", way.label());
         return Err((
             Failure::new(Stage::Connect, Class::Unsupported, text),

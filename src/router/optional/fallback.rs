@@ -19,7 +19,7 @@ use tokio::time::Instant;
 
 use super::{Optional, REJECT};
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target};
-use crate::router::carry::fell;
+use crate::router::carry::{fell, strict};
 
 tokio::task_local! {
     static MOVES: ();
@@ -40,6 +40,15 @@ pub(super) struct Fallback {
 }
 
 impl Fallback {
+    /// The refusal of a flow whose guest or door has `fallback: reject`. Each dial
+    /// asks here first, so no other code has to know the key.
+    fn refuse(&self, what: &str) -> Result<(), Failure> {
+        match strict() {
+            true => Err(Reject(self.of.clone()).refusal(what)),
+            false => Ok(()),
+        }
+    }
+
     fn socket(&self, socket: Arc<dyn Datagrams>) -> Arc<dyn Datagrams> {
         match MOVES.try_with(|()| ()) {
             Ok(()) => self.life.socket(socket),
@@ -62,7 +71,10 @@ impl Dial for Fallback {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(fell(&self.of, self.inner.dial(target, deadline)))
+        Box::pin(async move {
+            self.refuse(&target.to_string())?;
+            fell(&self.of, self.inner.dial(target, deadline)).await
+        })
     }
 
     fn dial_http<'a>(
@@ -70,7 +82,10 @@ impl Dial for Fallback {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(fell(&self.of, self.inner.dial_http(target, deadline)))
+        Box::pin(async move {
+            self.refuse(&target.to_string())?;
+            fell(&self.of, self.inner.dial_http(target, deadline)).await
+        })
     }
 
     fn dial_addrs<'a>(
@@ -79,19 +94,26 @@ impl Dial for Fallback {
         addrs: &'a [SocketAddr],
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        Box::pin(fell(&self.of, self.inner.dial_addrs(host, addrs, deadline)))
+        Box::pin(async move {
+            self.refuse(host)?;
+            fell(&self.of, self.inner.dial_addrs(host, addrs, deadline)).await
+        })
     }
 
+    /// True for a flow that is refused, as in [`Reject`].
     fn names_inside(&self) -> bool {
-        self.inner.names_inside()
+        strict() || self.inner.names_inside()
     }
 
     fn carries_udp(&self) -> bool {
-        self.inner.carries_udp()
+        strict() || self.inner.carries_udp()
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move { Ok(self.socket(fell(&self.of, self.inner.datagrams()).await?)) })
+        Box::pin(async move {
+            self.refuse("a UDP flow")?;
+            Ok(self.socket(fell(&self.of, self.inner.datagrams()).await?))
+        })
     }
 
     fn datagrams_to<'a>(
@@ -99,6 +121,7 @@ impl Dial for Fallback {
         target: &'a Target,
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
+            self.refuse(&target.to_string())?;
             let (socket, addrs) = fell(&self.of, self.inner.datagrams_to(target)).await?;
             Ok((self.socket(socket), addrs))
         })
@@ -135,10 +158,9 @@ impl Own {
             done => return done,
         };
         let optional = self.optional.upgrade();
-        if let Some(optional) = optional
-            .as_ref()
-            .filter(|o| self.limited && e.class == Class::Timeout && o.fallback != REJECT)
-        {
+        if let Some(optional) = optional.as_ref().filter(|o| {
+            self.limited && e.class == Class::Timeout && o.fallback != REJECT && !strict()
+        }) {
             optional.judge(began, deadline).await;
         }
         match optional.and_then(|o| o.second()) {
@@ -227,7 +249,10 @@ pub(super) struct Reject(pub String);
 
 impl Reject {
     fn refusal(&self, what: &str) -> Failure {
-        let text = format!("the network {} is not up: {what} is refused", self.0);
+        let text = format!(
+            "the network {} is not up, and no fallback is allowed: {what} is refused",
+            self.0
+        );
         Failure::new(Stage::Connect, Class::Policy, text)
     }
 }

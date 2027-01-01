@@ -107,6 +107,8 @@ pub(super) struct Asks {
     /// The keys `name` and `wire` of the guest.
     pub names: Value,
     pub online: bool,
+    /// `fallback: reject`.
+    pub strict: bool,
     pub via: String,
     pub tailscale: Option<String>,
 }
@@ -131,7 +133,8 @@ impl Board {
         self.live.get()?.upgrade()
     }
 
-    fn look(&self, name: &str) -> Way {
+    /// The way of `name`; `strict`: for a guest that takes no fallback.
+    fn look(&self, name: &str, strict: bool) -> Way {
         let own = |now: Option<&str>| Way {
             asked: name.to_string(),
             now: now.map(str::to_string),
@@ -142,9 +145,9 @@ impl Board {
             let Some(reason) = optional.away() else {
                 return own(Some(name));
             };
-            let other = match optional.fallback == REJECT {
+            let other = match strict || optional.fallback == REJECT {
                 true => own(None),
-                false => self.look(&optional.fallback),
+                false => self.look(&optional.fallback, strict),
             };
             return Way {
                 asked: name.to_string(),
@@ -161,6 +164,10 @@ impl Board {
             .members()
             .iter()
             .filter(|m| pinned.as_ref().is_none_or(|pin| *pin == m.name))
+            .filter(|m| {
+                let optional = self.control.optional(&m.name).filter(|_| strict);
+                optional.is_none_or(|optional| optional.away().is_none())
+            })
             .map(|m| (m.name.as_str(), m.health()))
             .filter(|(_, health)| health.takes_flows())
             .collect();
@@ -175,7 +182,7 @@ impl Board {
             },
             [(member, _)] => Way {
                 asked: name.to_string(),
-                ..self.look(member)
+                ..self.look(member, strict)
             },
             _ => own(Some(name)),
         }
@@ -210,16 +217,16 @@ impl Board {
     fn turned(&self, live: &Live, kept: &mut BTreeMap<Who, Kept>) -> (Vec<Asks>, Vec<String>) {
         let mut ways = Vec::new();
         for (name, _) in self.control.specs() {
-            let (way, state) = (self.look(&name), self.state(&name));
+            let (way, state) = (self.look(&name, false), self.state(&name));
             let names = json!({ "name": name });
             ways.push((Who::Network(name), names, way, state));
         }
         let guests = live.guests.asks();
         for guest in &guests {
-            let way = self.look(&guest.via);
+            let way = self.look(&guest.via, guest.strict);
             ways.push((Who::Via(guest.id), guest.names.clone(), way, ""));
             if let Some(name) = &guest.tailscale {
-                let way = self.look(name);
+                let way = self.look(name, guest.strict);
                 ways.push((Who::Tailscale(guest.id), guest.names.clone(), way, ""));
             }
         }
@@ -275,6 +282,7 @@ impl Board {
         let rows = guests.into_iter().map(|guest| {
             let mut row = guest.names;
             row["online"] = guest.online.into();
+            row["fallback"] = carry::word(guest.strict).into();
             row["way"] = way(Who::Via(guest.id));
             row["tailscale_way"] = way(Who::Tailscale(guest.id));
             row

@@ -431,6 +431,8 @@ impl Live {
                 v["ended_for_new"] = e.door.ended_for_new().into();
                 v["turned_away"] = e.door.turned_away().into();
                 v["layers"] = e.layers.json();
+                let strict = e.ledger.fallback() == super::carry::Fallback::Reject;
+                v["fallback"] = super::carry::word(strict).into();
                 v
             })
             .collect()

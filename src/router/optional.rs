@@ -313,7 +313,7 @@ impl Optional {
     /// The way for a dial that the network failed: the fallback, when new flows
     /// do not take the network now. `None` for `reject`.
     fn second(&self) -> Option<Fallback> {
-        if self.fallback == REJECT || self.takes() {
+        if self.fallback == REJECT || super::carry::strict() || self.takes() {
             return None;
         }
         Some(Fallback {
@@ -616,7 +616,8 @@ pub(super) fn arm(all: &Optionals, ways: &HashMap<String, Way>) {
 }
 
 /// Whether the way of the network `name` takes a flow now: false while it is
-/// not up and its fallback refuses. `None`: it never refuses by itself.
+/// not up and its fallback refuses, or the flow takes no fallback. `None`: it never
+/// refuses by itself.
 pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Gate> {
     // The fallback can be an optional network too: the check of the file
     // refused each cycle.
@@ -626,8 +627,12 @@ pub(super) fn open_gate(all: &Optionals, name: &str) -> Option<Gate> {
         chain.push(optional.clone());
         at = &optional.fallback;
     }
-    let refuses = !chain.is_empty() && at == REJECT;
-    refuses.then(|| Arc::new(move || chain.iter().any(|o| o.takes())) as Gate)
+    let first = chain.first()?.clone();
+    let refuses = at == REJECT;
+    Some(Arc::new(move || match super::carry::strict() {
+        true => first.takes(),
+        false => !refuses || chain.iter().any(|o| o.takes()),
+    }) as Gate)
 }
 
 /// True for a fault of the spec or of a file that the spec names. A fault of

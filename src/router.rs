@@ -256,6 +256,10 @@ pub struct DoorConfig {
     pub period: Option<String>,
     #[serde(default)]
     pub on_exhaust: Option<String>,
+    /// `reject`: no flow of the door takes the fallback of an optional network
+    /// ([`carry`]). Default: `allow`.
+    #[serde(default)]
+    pub fallback: carry::Fallback,
     /// The time that a dial of the door can take ([`dial_limit`]).
     #[serde(default)]
     pub dial_timeout: Option<dial_limit::DialTimeout>,
@@ -522,6 +526,7 @@ impl RouterDoor {
         let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
         let ledger = Arc::new(carry::Ledger::default());
         let inner = dial_limit::wrap(what, layers.dial(), door.dial_timeout.as_ref());
+        ledger.change(door.fallback);
         let inner = ledger.owned(inner);
         let label = inner.label();
         let limits = door.limits(what)?;

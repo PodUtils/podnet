@@ -611,7 +611,7 @@ async fn open(
 ) -> Result<(Arc<dyn Datagrams>, SocketAddr), (Failure, Option<Refusal>)> {
     let (way, target) = decide(guest, policy, dst).map_err(|(e, refusal)| (e, Some(refusal)))?;
     let limit = guest.open_limit();
-    let dial = guest.ledger.owned(way.dial.clone());
+    let dial = guest.dial_of(&way, &target, true);
     let Target::Name { host, .. } = &target else {
         let socket = bounded(&target, limit, dial.datagrams()).await?;
         return Ok((socket, dst));
