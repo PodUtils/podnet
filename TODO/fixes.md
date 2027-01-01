@@ -25931,7 +25931,7 @@ cargo test -p podnet --bin podnet link
 
 ## Done
 
-2027-01-01, `fdc580ed`: a bad link target names the accepted forms. Test: `link_targets_name_the_accepted_form`.
+2027-01-01, `fdc580ed`. The line of a bad link target names the flag, the service, the value and the accepted forms. Test: `link_targets_name_the_accepted_form`, which failed without the repair.
 
 # T-853: bench: a dead proxy or a refused port gives about 25000 failed requests each second, with no pause
 
@@ -25965,7 +25965,7 @@ podnet bench --proxy socks5://127.0.0.1:1 ... (a run ends with one line, no stor
 
 ## Done
 
-2027-01-01, `f8c616e0`: bench waits after a failed request. Test: `bench_counts_http_errors`.
+2027-01-01, `f8c616e0`. Each `bench` worker waits after a failed request. Test: `bench_counts_http_errors`, which counted 1629 errors in one second without the repair. Not proved: a dead SOCKS5 proxy.
 
 # T-854: tunnel: an unreachable service URL waits 184 s before exit 69
 

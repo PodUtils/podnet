@@ -915,7 +915,7 @@ M8 Overlays, M9 Later.
 | [T-911](services.md) | P2 | S | M6 | defect | done | warp delete: a device that the service no longer has can never be deleted, and a record that is not enrolled registers a new device first (GitHub #1047) |
 | [T-912](services.md) | P3 | S | M6 | defect | open | warp run: a stop while the start of a seccomp pod hangs leaves the child of that start |
 | [T-913](services.md) | P2 | S | M6 | defect | done | tunnel, serve, share and demo --json: the event "verified" for a public URL that podnet did not prove |
-| [T-914](services.md) | P3 | M | M6 | defect | open | tunnel, serve and share: an error page of the Cloudflare edge counts as a proof of the public URL |
+| [T-914](services.md) | P3 | M | M6 | defect | partial | tunnel, serve and share: an error page of the Cloudflare edge counts as a proof of the public URL |
 | [T-915](services.md) | P1 | S | M6 | defect | done | warp run: --backend netns-raw ignores each -r rule and gives no message; a bad --backend opens a session first (GitHub #1048) |
 | [T-916](services.md) | P2 | S | M6 | defect | done | warp up: --no-proxy, --proxy and --egress have no effect (GitHub #1049) |
 | [T-917](services.md) | P2 | S | M6 | defect | done | warp nc: a failed connect exits 1, not 69, when warp up runs (GitHub #1050) |
@@ -1017,17 +1017,17 @@ M8 Overlays, M9 Later.
 | [T-1013](services.md) | P3 | S | M6 | defect | open | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
 | [T-1014](services.md) | P3 | S | M7 | defect | done | Some tests fail at times on a busy host |
 | [T-1015](services.md) | P3 | S | M7 | defect | done | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |
-| [T-1016](services.md) | P2 | S | M6 | defect | open | A quick tunnel whose name has one more level is refused |
+| [T-1016](services.md) | P2 | S | M6 | defect | done | A quick tunnel whose name has one more level is refused |
 | [T-1017](services.md) | P1 | M | M6 | defect | done | podnet route: a client of a published port that stands still loses bytes when the program of the guest aborts |
 | [T-1018](services.md) | P2 | S | M6 | defect | done | podnet route: a start with `via: warp` ends after some seconds when WARP shows another key (GitHub #1078) |
 | [T-1019](services.md) | P1 | M | M5 | defect | done | relay connect: a full node gives exit 0 with no byte, and a session ended by SIGHUP or SIGKILL keeps its place (GitHub #1079) |
 | [T-1020](services.md) | P1 | M | M5 | defect | done | relay node: after many sessions at one time, the node closes each new session and says that it is ready |
 | [T-1021](services.md) | P2 | M | M6 | defect | done | podnet pod: a door gives a clean end after a reset, and drops the bytes that its copy holds |
-| [T-1022](services.md) | P2 | M | M6 | defect | open | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
+| [T-1022](services.md) | P2 | M | M6 | defect | done | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
 | [T-1023](services.md) | P2 | S | M6 | feature | done | podnet route: a `dial_timeout` key for a guest and a network |
 | [T-1024](services.md) | P2 | M | M6 | defect | done | podnet route: a half-closed connection of a guest can wait for ever |
 | [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
-| [T-1026](services.md) | P2 | M | M5 | defect | open | relay: when one end of a session is killed, the other end learns nothing |
+| [T-1026](services.md) | P2 | M | M5 | defect | done | relay: when one end of a session is killed, the other end learns nothing |
 | [T-1027](services.md) | P3 | M | M6 | feature | done | podnet route: a check that the router still passes traffic (`--alive`) |
 | [T-1028](services.md) | P2 | M | M6 | feature | done | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
 | [T-1029](services.md) | P3 | S | M6 | feature | done | podnet route: with `dns: fake`, a name that does not exist answers NXDOMAIN |
@@ -1035,9 +1035,9 @@ M8 Overlays, M9 Later.
 | [T-1031](services.md) | P3 | M | M5 | measurement | open | relay: one stream with `--resume` reaches 15 MB/s |
 | [T-1032](services.md) | P3 | M | M5 | feature | open | relay: an asset below 8 MB with the four relay commands |
 | [T-1033](services.md) | P3 | M | M5 | measurement | open | relay: a login between two hosts below 1 s, and a pair near the node |
-| [T-1034](services.md) | P3 | S | M5 | feature | open | relay: the state of a pair for programs (`relay status NAME --json`) |
+| [T-1034](services.md) | P3 | S | M5 | feature | done | relay: the state of a pair for programs (`relay status NAME --json`) |
 | [T-1035](services.md) | P3 | M | M5 | feature | open | relay: seal a session with one secret from a file (`--seal-secret-file`) |
-| [T-1036](services.md) | P3 | M | M5 | feature | open | relay node: options for a program that owns the node (end with the parent, ready file, log limit) |
+| [T-1036](services.md) | P3 | M | M5 | feature | done | relay node: options for a program that owns the node (end with the parent, ready file, log limit) |
 | [T-1037](services.md) | P3 | M | M6 | feature | open | podnet route: an optional WARP network that opens at the first flow (`start: on-demand`) |
 | [T-1038](services.md) | P3 | S | M6 | feature | done | podnet route: `--config` takes JSON |
 | [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
@@ -1052,23 +1052,50 @@ M8 Overlays, M9 Later.
 | [T-1048](services.md) | P1 | S | M5 | defect | done | derp: a session that ssh ends keeps its place, and the node refuses each new one after 16 of them |
 | [T-1049](services.md) | P3 | S | M6 | defect | open | `vless://` with a wrong ID says `broken pipe` at times, not that the server refused the ID |
 | [T-1050](services.md) | P1 | S | M7 | release | done | The gate and `live` cannot tell a quick-tunnel service that is down from a fault of podnet |
-| [T-1051](services.md) | P3 | S | M6 | defect | open | derp connect: a node that is stopped gives exit 124, and the line does not say what to do |
+| [T-1051](services.md) | P3 | S | M6 | defect | done | derp connect: a node that is stopped gives exit 124, and the line does not say what to do |
 | [T-1052](services.md) | P3 | S | M6 | defect | done | Six small faults of lines and help texts from the QA pass of `v0.4.0-beta.31` |
 | [T-1053](services.md) | P1 | M | M5 | defect | done | derp node: after some minutes with no network, no client of the old ticket finds the node |
 | [T-1054](services.md) | P2 | S | M5 | defect | done | podnet update --rollback: a binary that its group can write is refused |
 | [T-1055](services.md) | P2 | S | M5 | defect | done | demo --exit-on-verify exits 0 with an address that did not answer, and two checks call it a proof |
 | [T-1056](services.md) | P3 | S | M5 | defect | done | relay pair: a relay that limits new pairs gives exit 69, not 75 |
 | [T-1057](services.md) | P3 | M | M5 | measurement | open | relay: 16 uploads at one time into one node are slower in all than 4 |
-| [T-1058](services.md) | P3 | S | M5 | feature | open | relay: a verb that says which ways of a host answer now |
+| [T-1058](services.md) | P3 | S | M5 | feature | done | relay: a verb that says which ways of a host answer now |
 | [T-1059](services.md) | P3 | M | M5 | defect | done | relay: the small findings of the readings of the several ways |
 | [T-1060](services.md) | P1 | M | M5 | defect | done | relay: a login to a pair with two ways takes 0.1 s more than in `v0.4.0-beta.31` |
-| [T-1061](services.md) | P2 | S | M5 | release | open | release: two files of a release have no line in `SHA256SUMS` |
+| [T-1061](services.md) | P2 | S | M5 | release | partial | release: two files of a release have no line in `SHA256SUMS` |
 | [T-1062](services.md) | P3 | S | M5 | docs | open | docs: one machine and many clients over one pair |
 | [T-1063](services.md) | P3 | S | M6 | defect | open | warp down: after a killed `warp tun`, the resolver file of a network namespace keeps the address of the tunnel |
 | [T-1064](services.md) | P1 | M | M6 | feature | done | podnet route: the status names the way in use, an event comes at each change, and `fallback: reject` (TOOL-120) |
 | [T-1065](services.md) | P2 | S | M5 | defect | done | relay: a pair file `NAME.json` that a user wrote is not found |
-| [T-1066](services.md) | P2 | S | M5 | defect | partial | live: a public server that refuses the address of WARP fails the step and hides the steps after it |
+| [T-1066](services.md) | P2 | S | M5 | defect | done | live: a public server that refuses the address of WARP fails the step and hides the steps after it |
 | [T-1067](services.md) | P2 | M | M6 | feature | open | warp: one download through the tunnel has 10 MB/s where the direct way has 42 to 60 |
-| [T-1068](services.md) | P2 | M | M5 | feature | open | relay: the exit codes of the commands that carry stdin and stdout |
+| [T-1068](services.md) | P2 | M | M5 | feature | done | relay: the exit codes of the commands that carry stdin and stdout |
 | [T-1069](services.md) | P3 | S | M6 | defect | open | podnet route: two TCP doors at `0.0.0.0:PORT` and `127.0.0.1:PORT` pass the file check and fail at the bind |
 | [T-1070](services.md) | P3 | S | M7 | defect | open | tests: some tests take a port that another test or program can get |
+| [T-1071](services.md) | P0 | M | M6 | defect | done | route, pod: the rules of addresses do not hold for an address that comes as a name (GHSA-r5cg-77x9-rx25) |
+| [T-1072](services.md) | P2 | S | M6 | defect | done | route: a door asks the resolver of the host for the name in a UDP datagram (GHSA-5ww8-gp2q-fm7p) |
+| [T-1073](services.md) | P3 | S | M5 | defect | open | relay status: a stopped pair with two ways says `absent` |
+| [T-1074](services.md) | P3 | S | M5 | defect | open | relay: log lines of level INFO come before the JSON failure line |
+| [T-1075](services.md) | P3 | S | M5 | defect | open | relay: a second node that waits for the lock of the pair says nothing |
+| [T-1076](services.md) | P3 | S | M6 | defect | open | route: `CONNECT a b:18080` closes with no 403 |
+| [T-1077](services.md) | P3 | S | M5 | defect | open | relay: a hint about `--resume` comes before the refusal of a wrong token |
+| [T-1078](services.md) | P3 | S | M6 | defect | open | route: some errors of a config value name no line |
+| [T-1079](services.md) | P3 | S | M6 | defect | open | route --check-bind: three cases of a unix path are judged wrong |
+| [T-1080](services.md) | P3 | S | M6 | defect | open | warp nc: a dial that fails ends with no word |
+| [T-1081](services.md) | P3 | S | M5 | defect | open | relay: the choice of the nearest DERP server asks twice |
+| [T-1082](services.md) | P3 | S | M9 | measurement | open | build: the short table of relocations is not tried on an old kernel |
+| [T-1083](services.md) | P3 | S | M7 | defect | open | pod: `-r` direct takes a name at `0.0.0.0` to the loopback of the host |
+| [T-1084](services.md) | P3 | S | M6 | defect | open | route: a `domain:` rule that no reader takes as an address loads and never matches |
+| [T-1085](services.md) | P3 | S | M5 | defect | open | relay: `--exit-on-eof` on a descriptor that is at its end from the start gives 143 |
+| [T-1086](services.md) | P3 | S | M7 | chore | open | tests: the lab row `bench-no-name` needs more time than the DNS of the lab |
+| [T-1087](services.md) | P2 | S | M7 | chore | open | ci: the job `test` needs about 45 of its 75 minutes |
+| [T-1088](services.md) | P1 | M | M6 | feature | open | warp over a relay: a relay session that ends costs no gap that a user feels |
+| [T-1089](services.md) | P1 | M | M6 | feature | open | warp over a relay: a relay that is full or away gives a word and the next relay |
+| [T-1090](services.md) | P1 | M | M6 | feature | open | warp over a relay: few connections for each guest |
+| [T-1091](services.md) | P1 | M | M6 | feature | open | warp over a relay: `way` names the relay |
+| [T-1092](services.md) | P1 | M | M6 | feature | open | warp over a relay: one flow of 30 MB/s or more |
+| [T-1093](services.md) | P2 | M | M6 | feature | open | route: a strict form for the names that a far end resolves |
+| [T-1094](services.md) | P3 | S | M5 | release | open | release: a compressed file of the program |
+| [T-1095](services.md) | P3 | M | M6 | feature | open | route: a home PC as the way out, with WARP as the second way |
+| [T-1096](services.md) | P3 | M | M6 | feature | open | route: ways by name |
+| [T-1097](services.md) | P3 | M | M6 | feature | open | route: live rules by name, with a log |
