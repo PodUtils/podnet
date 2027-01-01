@@ -63,11 +63,14 @@ impl Dial for Udp {
         target: &'a Target,
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
-            self.asked.fetch_add(1, Ordering::Relaxed);
+            let asked = self.asked.fetch_add(1, Ordering::Relaxed);
             let Target::Name { host, port } = target else {
                 panic!("{target}")
             };
-            if host != "far.invalid" {
+            if host == "silent.test" {
+                std::future::pending::<()>().await;
+            }
+            if host != "far.invalid" && (host != "later.test" || asked == 0) {
                 return Err(Failure::new(Stage::Dns, Class::NotFound, "no name"));
             }
             let addr = SocketAddr::from(([127, 0, 0, 1], *port));
@@ -138,6 +141,62 @@ async fn answer(client: &UdpSocket, wait: Duration) -> Option<Vec<u8>> {
         Ok(Ok((n, _))) => Some(buf[..n].to_vec()),
         _ => None,
     }
+}
+
+/// A name that got no address in time holds the other datagrams one time, not at each
+/// of its datagrams.
+#[tokio::test]
+async fn a_dead_name_holds_the_association_one_time() {
+    pod_testkit::need_loopback!();
+    let (server, _) = echo().await;
+    let way = Udp::new(None);
+    let door = Arc::new(Door::new(way.clone()).with_names_on_way(true));
+    let (mut control, stream) = tokio::io::duplex(4096);
+    door.spawn(stream);
+    let bound = bound_of(&associate(&mut control).await);
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut dead = vec![0, 0, 0, 3, 11];
+    dead.extend_from_slice(b"silent.test\0\x07x");
+    let start = Instant::now();
+    for _ in 0..4 {
+        client.send_to(&dead, bound).await.unwrap();
+    }
+    client.send_to(&wrap(server, b"one"), bound).await.unwrap();
+    let got = answer(&client, Duration::from_secs(60)).await;
+    assert_eq!(got, Some(wrap(server, b"re:one")));
+    assert_eq!(way.asked.load(Ordering::Relaxed), 1);
+    assert!(start.elapsed() < Duration::from_secs(9));
+}
+
+/// A name that fails one time and then has an address gets its datagrams through after
+/// about a second, with one more question.
+#[tokio::test]
+async fn a_name_that_comes_back_is_asked_again_soon() {
+    pod_testkit::need_loopback!();
+    let (server, _) = echo().await;
+    let way = Udp::new(None);
+    let door = Arc::new(Door::new(way.clone()).with_names_on_way(true));
+    let (mut control, stream) = tokio::io::duplex(4096);
+    door.spawn(stream);
+    let bound = bound_of(&associate(&mut control).await);
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut later = vec![0, 0, 0, 3, 10];
+    later.extend_from_slice(b"later.test");
+    later.extend_from_slice(&server.port().to_be_bytes());
+    later.push(b'x');
+    let start = Instant::now();
+    let got = loop {
+        client.send_to(&later, bound).await.unwrap();
+        if let Some(got) = answer(&client, Duration::from_millis(100)).await {
+            break got;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(4),
+            "the name stays dead"
+        );
+    };
+    assert_eq!(got, wrap(server, b"re:x"));
+    assert_eq!(way.asked.load(Ordering::Relaxed), 2);
 }
 
 /// A door that resolves on its way asks no resolver of this host: a name that only this

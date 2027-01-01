@@ -29,6 +29,10 @@ pub const IDLE: Duration = Duration::from_secs(300);
 pub const MAX_PEERS: usize = 1024;
 /// The time to resolve the name of a datagram.
 const RESOLVE_LIMIT: Duration = Duration::from_secs(5);
+/// A lookup holds the other datagrams of its association. So an association does not
+/// ask again for a name that failed for the time that the lookup took, and for this
+/// time at least: a dead name holds them for half of the time at most.
+const FAILED_LEAST: Duration = Duration::from_secs(1);
 /// The largest datagram.
 const MAX_DATAGRAM: usize = 65535;
 
@@ -198,6 +202,8 @@ struct Names<'a> {
     /// The names that the way of the door resolved. Each lookup there opens a
     /// socket, so an association asks one time for each name.
     known: HashMap<(String, u16), SocketAddr>,
+    /// The names with no address, and the time of the next question ([`FAILED_LEAST`]).
+    failed: HashMap<(String, u16), Instant>,
 }
 
 impl Names<'_> {
@@ -205,13 +211,11 @@ impl Names<'_> {
         Names {
             door,
             known: HashMap::new(),
+            failed: HashMap::new(),
         }
     }
 
-    /// The address of a datagram.
-    /// The address has the family of the socket when the name has one: a socket
-    /// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
-    /// A socket on `[::]` takes the first address.
+    /// The address of a datagram; `None`: the datagram is dropped.
     async fn resolve(
         &mut self,
         host: &ProxyHost,
@@ -222,29 +226,55 @@ impl Names<'_> {
             ProxyHost::Ip(ip) => return Some(SocketAddr::new(*ip, port)),
             ProxyHost::Domain(name) => name.clone(),
         };
-        if !self.door.names_on_way {
-            let lookup = tokio::net::lookup_host((name.as_str(), port));
-            let found = tokio::time::timeout(RESOLVE_LIMIT, lookup).await.ok()?;
-            return pick(&found.ok()?.collect::<Vec<_>>(), local);
-        }
-        let key = (name.clone(), port);
+        let key = (name, port);
         if let Some(known) = self.known.get(&key) {
             return Some(*known);
         }
-        let target = Target::Name { host: name, port };
-        let lookup = self.door.dial.datagrams_to(&target);
-        let (_, found) = match tokio::time::timeout(RESOLVE_LIMIT, lookup).await.ok()? {
-            Ok(opened) => opened,
+        let now = Instant::now();
+        if self.failed.get(&key).is_some_and(|until| now < *until) {
+            return None;
+        }
+        let lookup = tokio::time::timeout(RESOLVE_LIMIT, self.lookup(&key, local));
+        let found = lookup.await.ok().flatten();
+        self.failed.retain(|_, until| now < *until);
+        match found {
+            Some(to) if self.door.names_on_way && self.known.len() < MAX_PEERS => {
+                self.known.insert(key, to);
+            }
+            None if self.failed.len() < MAX_PEERS => {
+                let end = Instant::now();
+                let rest = (end - now).clamp(FAILED_LEAST, RESOLVE_LIMIT);
+                self.failed.insert(key, end + rest);
+            }
+            _ => {}
+        }
+        found
+    }
+
+    /// Ask for the address of a name.
+    /// The address has the family of the socket when the name has one: a socket
+    /// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
+    /// A socket on `[::]` takes the first address.
+    async fn lookup(
+        &self,
+        (name, port): &(String, u16),
+        local: Option<SocketAddr>,
+    ) -> Option<SocketAddr> {
+        if !self.door.names_on_way {
+            let found = tokio::net::lookup_host((name.as_str(), *port)).await.ok()?;
+            return pick(&found.collect::<Vec<_>>(), local);
+        }
+        let target = Target::Name {
+            host: name.clone(),
+            port: *port,
+        };
+        match self.door.dial.datagrams_to(&target).await {
+            Ok((_, found)) => pick(&found, local),
             Err(e) => {
                 tracing::debug!("a datagram of the door to {target}: {e}");
-                return None;
+                None
             }
-        };
-        let to = pick(&found, local)?;
-        if self.known.len() < MAX_PEERS {
-            self.known.insert(key, to);
         }
-        Some(to)
     }
 }
 
