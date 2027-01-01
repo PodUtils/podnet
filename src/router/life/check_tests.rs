@@ -327,12 +327,29 @@ fn a_shared_socket_shows_the_same_network() {
     }
 }
 
+/// A process in another namespace (a container of this user) holds the wire:
+/// busy. Its sockets say nothing of the stale control socket: free.
 #[test]
 fn a_wire_in_another_namespace_is_busy() {
+    for namespaces in ["-rn", "-rnm"] {
+        wire_in(namespaces);
+    }
+    for (name, part) in [
+        ("/a/r.ctl", "r.ctl"),
+        ("/a/.pnb-1/s", ".pnb-1/s"),
+        ("@x", "@x"),
+        ("r.ctl", "r.ctl"),
+    ] {
+        assert_eq!(super::file_part(name.as_bytes()), part.as_bytes());
+    }
+}
+
+fn wire_in(namespaces: &str) {
     use std::io::BufRead as _;
     use std::process::{Command, Stdio};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wire");
+    drop(std::os::unix::net::UnixListener::bind(dir.path().join("r.ctl")).unwrap());
     let listener = r#"
 import socket
 import sys
@@ -343,7 +360,7 @@ with socket.socket(socket.AF_UNIX) as server:
     sys.stdin.read()
 "#;
     let mut child = Command::new("unshare")
-        .args(["-rn", "python3", "-c", listener])
+        .args([namespaces, "python3", "-c", listener])
         .arg(&path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -362,4 +379,5 @@ with socket.socket(socket.AF_UNIX) as server:
     drop(child.stdin.take());
     child.wait().unwrap();
     assert!(of_stage(&rows, Stage::Wire).busy.is_some(), "{rows:?}");
+    assert!(of_stage(&rows, Stage::Control).busy.is_none(), "{rows:?}");
 }

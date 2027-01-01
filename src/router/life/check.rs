@@ -175,11 +175,14 @@ fn ready_row(
 /// Include each network namespace of this user once. Ignore a process
 /// that went away between the directory read and the lookup. The namespaces
 /// of a process with more capabilities (`systemd --user`) cannot be read: its
-/// table says whether it is in a network that was read.
+/// table says whether it is in a network that was read. In another mount
+/// namespace (a container), a path can name another file: only the file name of
+/// its sockets counts.
 pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
     use std::os::unix::fs::MetadataExt as _;
     let mut entries = unix_table::read()?;
     let mut seen = std::collections::HashSet::from([dir_id(Path::new("/proc/self/ns/net"))?]);
+    let mounts = dir_id(Path::new("/proc/self/ns/mnt"))?;
     let uid = std::fs::metadata("/proc/self")?.uid();
     for item in std::fs::read_dir("/proc")? {
         let item = item?;
@@ -192,30 +195,26 @@ pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
                 return Ok(None);
             }
             let id = match dir_id(&dir.join("ns/net")) {
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                    let table = unix_table::read_at(&dir.join("net/unix"))?;
-                    return if same_network(&table, &entries) {
-                        Ok(None)
-                    } else {
-                        Err(e)
-                    };
-                }
-                id => id?,
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => None,
+                id => Some(id?),
             };
-            if seen.contains(&id) {
+            if id.is_some_and(|id| seen.contains(&id)) {
                 return Ok(None);
             }
-            if dir_id(&dir.join("ns/mnt"))? != dir_id(Path::new("/proc/self/ns/mnt"))? {
-                return Err(std::io::Error::other(
-                    "the process uses another mount namespace",
-                ));
+            let mut table = unix_table::read_at(&dir.join("net/unix"))?;
+            if id.is_none() && same_network(&table, &entries) {
+                return Ok(None);
             }
-            let table = unix_table::read_at(&dir.join("net/unix"))?;
+            if !dir_id(&dir.join("ns/mnt")).is_ok_and(|id| id == mounts) {
+                for name in table.iter_mut().filter_map(|entry| entry.name.as_mut()) {
+                    *name = file_part(name).to_vec();
+                }
+            }
             Ok(Some((id, table)))
         };
         match read() {
             Ok(Some((id, table))) => {
-                seen.insert(id);
+                seen.extend(id);
                 entries.extend(table);
             }
             Ok(None) => {}
@@ -229,6 +228,17 @@ pub(super) fn bound_unix_paths() -> std::io::Result<Vec<Vec<u8>>> {
         }
     }
     Ok(entries.into_iter().filter_map(|entry| entry.name).collect())
+}
+
+/// The file name in `name`, with the staging directory of podnet before it
+/// (`.pnb-1/s`): the relative form, which [`served`] takes as a doubt.
+fn file_part(name: &[u8]) -> &[u8] {
+    let mut parts = name.rsplitn(3, |&b| b == b'/');
+    let file = parts.next().unwrap_or(name);
+    match parts.next() {
+        Some(dir) if dir.starts_with(b".pnb-") => &name[name.len() - file.len() - dir.len() - 1..],
+        _ => file,
+    }
 }
 
 /// True when `table` has no socket, or has one that `known` also has: the two
