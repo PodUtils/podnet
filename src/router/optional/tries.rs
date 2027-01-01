@@ -100,7 +100,10 @@ impl Job {
                     }
                 },
                 () = tokio::time::sleep_until(beside), if more => {
-                    if self.control.unsaved(&self.optional.name) {
+                    // No new try when no flow asks any more: those that run end, and
+                    // the network is idle.
+                    let over = self.optional.demand.as_ref().is_some_and(|demand| demand.over());
+                    if over || self.control.unsaved(&self.optional.name) {
                         beside = Instant::now() + cap();
                         continue;
                     }

@@ -361,7 +361,8 @@ idle:
 * The first flow, and each one in the second after it, waits until the network is up, 1 s at most. Then it takes the
   fallback, or it is refused ("No fallback" below). The flows after that second do not wait.
 * The network closes when it had no open flow and no new flow for the time of `idle`. A network that does not come up is
-  not tried any more after the same time with no flow to it. The next flow opens it again.
+  not tried any more after the same time with no flow to it (a try that runs can go on to its end, 120 s at most). The
+  next flow opens it again.
 * A fault of a file that the spec names shows at the first flow, not at the start.
 
 ### No fallback

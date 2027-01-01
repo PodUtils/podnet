@@ -213,3 +213,14 @@ fn a_wrong_entry_names_its_key() {
         assert!(e.contains(want), "{new}: {e}");
     }
 }
+
+/// A network that no flow asks for starts no new try, also while its starts hang.
+#[tokio::test(start_paused = true)]
+async fn hung_starts_stop_after_the_idle_time() {
+    let lab = Lab::new(vec![Act::Hang; 100]);
+    let text = file("out").replace("doors:\n", "idle:\n  warp: 30s\ndoors:\n");
+    let router = lab.router(&text).await;
+    assert_eq!(timed(&router, 0).await.0, Ok("out".into()));
+    sleep(600).await;
+    assert_eq!(state(&router), "idle", "{} starts", lab.starts());
+}

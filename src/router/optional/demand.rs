@@ -15,7 +15,8 @@
 //!   until the network is up, at most to the end of that time. Then it takes the
 //!   fallback, or it is refused.
 //! * The network is idle again when it had no open flow and no new one for the time of the
-//!   key `idle`. A network that does not come up stops its tries after the same time.
+//!   key `idle`. A network that does not come up starts no new try after the same time; a
+//!   try that runs can go on to its end.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
