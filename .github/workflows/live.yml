@@ -1746,58 +1746,50 @@ jobs:
               i=$((i + 1)); [ "$i" -lt 60 ] || break
               sleep 1
             done
-            # T-411: the server of the measure limits the shared address of
-            # WARP (HTTP 429): try again after a wait.
+            # A server that refuses the shared address of WARP says nothing
+            # about podnet: scripts/live-bytes.sh takes a second server.
             for try in 1 2 3; do
-              rate=$(curl -sS --max-time 45 -o "body-$port.bin" -w '%{speed_download} %{size_download} %{http_code}' -x "socks5h://127.0.0.1:$port" \
-                'https://speed.cloudflare.com/__down?bytes=20000000' || true)
-              case "$rate" in
-                *" 429") limited=$((${limited:-0} + 1)); sleep $((try * 10)) ;;
-                # T-546: no WARP session opened (WARP's door showed a
-                # certificate of Let's Encrypt, T-406), and the proxy closed
-                # the client: try again after a wait.
-                *" 000")
-                  if grep -q 'refused: no session' "burst-$port.log"; then
-                    nosession=$((${nosession:-0} + 1)); sleep $((try * 10))
-                  else
-                    break
-                  fi
-                  ;;
-                *) break ;;
-              esac
+              said=$(sh scripts/live-bytes.sh down "socks5h://127.0.0.1:$port" 45) || true
+              read -r word rate bytes status code host <<< "$said"
+              # T-546: no WARP session opened (WARP's door showed a
+              # certificate of Let's Encrypt, T-406), and the proxy closed
+              # the client: try again after a wait.
+              if [ "$status" = 000 ] && grep -q 'refused: no session' "burst-$port.log"; then
+                word=no-session; sleep $((try * 10))
+              else
+                break
+              fi
             done
             leg=direct
             if grep -q 'MASQUE goes through the relay' "burst-$port.log"; then leg=relay; fi
-            echo "warp proxy download, TCP window ${burst}, leg ${leg}: ${rate:-none} (bytes/s, bytes, HTTP status)"
-            # Run 43632080404: each download gave 1 byte and no warning. The
-            # HTTP status and the start of a short body show what answered.
-            case "$rate" in
-              *" 20000000 200") ;;
-              *)
-                # pipefail: a log with no such line must not end the step
-                # (live 45856630869: a 429 and a quiet log).
-                grep -E 'WARN|ERROR|closed|dead|stall|capacity' "burst-$port.log" | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<id>/g' | tail -8 || true
-                head -c 200 "body-$port.bin" | od -An -c | head -4 || true
-                ;;
-            esac
-            rm -f "body-$port.bin"
+            echo "warp proxy download, TCP window ${burst}, leg ${leg}: ${word} ${rate} ${bytes} ${status} from ${host} (bytes/s, bytes, HTTP status, curl exit ${code})"
+            if [ "$word" != ok ]; then
+              # pipefail: a log with no such line must not end the step
+              # (live 45856630869: a 429 and a quiet log).
+              grep -E 'WARN|ERROR|closed|dead|stall|capacity' "burst-$port.log" | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/<id>/g' | tail -8 || true
+            fi
             kill "$bp" 2> /dev/null || true
             wait "$bp" 2> /dev/null || true
             if [ "$burst" = default ]; then
-              r=${rate%% *}
-              case "$rate" in *" 200") ;; *) r=0 ;; esac
-              default=$(awk -v a="${default:-0}" -v b="${r:-0}" 'BEGIN { print (b > a) ? b : a }')
+              case "$word" in
+                ok) default=$(awk -v a="${default:-0}" -v b="$rate" 'BEGIN { print (b > a) ? b : a }') ;;
+                failed) failed=1 ;;
+                *) unjudged=$word ;;
+              esac
             fi
           done
           unset PODNET_WARP_TCP_BURST
-          # The 429 came through the proxy, so the path works; with no 200 of
-          # the default run, the rate is not measured this time.
-          if [ "${default:-0}" = 0 ] && [ "${limited:-0}" -gt 0 ]; then
-            echo "::warning::speed.cloudflare.com answered 429 to each try through WARP: the rate is not measured"
-          elif [ "${default:-0}" = 0 ] && [ "${nosession:-0}" -gt 0 ]; then
-            echo "::warning::no WARP session opened for the default runs (WARP's door, T-406): the rate is not measured"
+          # One good run of the default gives the rate. With none, a failed
+          # run fails the step, and a refusal alone is not judged.
+          if [ "${default:-0}" = 0 ] && [ -z "${failed:-}" ]; then
+            case "$unjudged" in
+              no-session) why="no WARP session opened for the default runs (WARP's door, T-406)" ;;
+              *) why="each server of the measure refuses the address of WARP" ;;
+            esac
+            echo "::warning::NOT JUDGED: $why: the rate of warp proxy is not measured"
+            echo "**NOT JUDGED: $why.** The rate of warp proxy is not measured." >> "$GITHUB_STEP_SUMMARY"
           else
-            awk -v r="${default:-0}" 'BEGIN { exit !(r >= 1000000) }'
+            awk -v r="${default:-0}" 'BEGIN { exit !(r >= 1000000) }' || { echo "warp proxy: the better of the two default runs is below 1 MB/s"; exit 1; }
           fi
           # Issue 75: the MASQUE connection is killed (ss -K); the proxy
           # opens a new session, and a new client goes through it.

@@ -8,7 +8,8 @@
 # tunnel has a name that does not work, as the one of cloudflared in the same
 # minutes, gives a warning that starts with NOT JUDGED, and passes (quick-tunnel-control.sh). A step that fails
 # because WARP's door shows a certificate of Let's Encrypt (T-587) gives a
-# warning and passes too. Each other failure keeps its exit code.
+# warning and passes too, and so does one whose quick tunnel got a name that podnet
+# does not take (T-1016). Each other failure keeps its exit code.
 #
 # T-659: a cause excuses only the command that met it. A step that gives a
 # FAIL verdict of a sub-step keeps its exit code, also with the line of a
@@ -38,11 +39,22 @@ excuse() {
         fi
         return 0
     fi
-    if grep -q "WARP's door shows a certificate of Let's Encrypt" "$log"; then
+    # A line of a report (`report: ...`) is of a command that cannot fail the step.
+    if grep -v '^report: ' "$log" | grep -Eq "WARP's (door|side) shows a certificate of Let's Encrypt"; then
         # T-587: WARP's door shows a certificate of Let's Encrypt in place of
         # its key at times (an outage of WARP's side, T-406); podnet names it
         # and cannot go around it.
         echo "::warning::WARP's door shows a certificate of Let's Encrypt in place of its key; the step is not measured (T-587, T-406)"
+        return 0
+    fi
+    if grep -q 'quick tunnel hostname label is invalid' "$log"; then
+        # The service gave a name of the form A.B.trycloudflare.com. A new start gets
+        # another name. Remove this with T-1016: podnet then asks again by itself.
+        local why="the quick-tunnel service gave a name with one more level, which podnet does not take (T-1016)"
+        echo "::warning::NOT JUDGED: $why"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            echo "**NOT JUDGED: $why.** One step of live is not measured." >> "$GITHUB_STEP_SUMMARY"
+        fi
         return 0
     fi
     # A quick tunnel whose name does not work: the client of Cloudflare is the

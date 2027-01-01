@@ -107,6 +107,7 @@ LIVE_ENV = (
 QUOTA = (
     ("quick-tunnel service returned HTTP 429", "the quick-tunnel service refuses this host for now (HTTP 429)"),
     ("WARP's door shows a certificate of Let's Encrypt", "WARP's door shows a certificate of Let's Encrypt (T-587)"),
+    ("WARP's side shows a certificate of Let's Encrypt", "WARP's door shows a certificate of Let's Encrypt (T-587)"),
 )
 # The values that the public log of CI must not show (scripts/live-run.sh).
 MASK = re.compile(

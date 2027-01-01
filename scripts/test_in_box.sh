@@ -122,7 +122,7 @@ if inbox sh "$here/live-run.sh" doctor "$home/podnet" doctor --samples 3 --json;
         and (.legs[] | select(.leg == "quic") | .status == "fail")' doctor.out > /dev/null; then
         verdict doctor ok "quic and http2 refused, quic+warp ok"
     elif jq -e '(.legs[] | select(.leg == "quic+warp") | .status == "unknown"
-        and (.reason | contains("WARP'"'"'s door shows a certificate of Let'"'"'s Encrypt")))
+        and (.reason | test("WARP'"'"'s (door|side) shows a certificate of Let'"'"'s Encrypt")))
         and (.legs[] | select(.leg == "http2") | .status == "fail")
         and (.legs[] | select(.leg == "quic") | .status == "fail")' doctor.out > /dev/null; then
         # T-587, T-659: an outage of WARP's side (T-406), not a fault of

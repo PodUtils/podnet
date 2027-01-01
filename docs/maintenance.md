@@ -306,13 +306,17 @@ Facts about `live.yml`:
 * A step that fails stops the steps after it. The evidence of the later
   steps then comes from the next run.
 * A step that fails at the quota of the quick-tunnel service (HTTP 429) or
-  at WARP's door (T-587) gives a warning and passes. A step with sub-steps
+  at WARP's door (T-587) gives a warning and passes. A quick tunnel with a name that podnet does not take (T-1016) is
+  NOT JUDGED. A step with sub-steps
   handles each cause itself (skip, n.a.): a FAIL verdict of a sub-step
   (`FAIL ...` or `step NAME: FAIL`) keeps the step red (T-659).
 * A quick tunnel whose name no resolver knows has a control, in `live` and in the row `way-tunnel` of the gate: `cloudflared`
   asks for a quick tunnel in the same minutes (`scripts/quick-tunnel-control.sh`). When it registers one whose name does not
   answer either, the step or the row is NOT JUDGED: it is not a pass, and the summary and the release notes name it. The
   failure stays when `cloudflared` works, is refused, or cannot be fetched or started.
+* The checks of the rate through WARP use `scripts/live-bytes.sh`. A server that refuses the address of WARP (HTTP 429, or a
+  page that asks for a browser) is no result of podnet: the script takes a file of a release of podnet next. When each server
+  refuses, the rate is NOT JUDGED. A cut download, a wrong count of bytes, another answer and a rate below 1 MB/s stay failures.
 * The log is public: `scripts/live-run.sh` masks the tunnel names and the
   WARP device. A new step must not print a token, a device id or a host.
 * The job sets `RUST_LOG=podnet=info`. `RUST_LOG` has priority over `-v`:

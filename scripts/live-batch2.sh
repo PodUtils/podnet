@@ -55,6 +55,43 @@ wait_port() {
     done
 }
 
+# Say once, in the log and in the summary of the job, that WHAT is not judged.
+not_judged() {
+    echo "::warning::NOT JUDGED: $1"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        echo "**NOT JUDGED:** $1" >> "$GITHUB_STEP_SUMMARY"
+    fi
+}
+
+# bytes NAME WAY PORT SECONDS [FILE]: 20 MB down or FILE up through the proxy at PORT
+# (scripts/live-bytes.sh), in one line. It sets word (ok, failed or not-judged). A
+# server that refuses the address of WARP is no result of podnet.
+bytes() {
+    name=$1
+    said=$(sh scripts/live-bytes.sh "$2" "socks5h://127.0.0.1:$3" "$4" ${5:+"$5"}) || true
+    read -r word rate count status code host << EOF
+$said
+EOF
+    echo "$name: $word, HTTP $status from $host, $count bytes, curl exit $code, $(echo "$rate" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+    [ "$word" != not-judged ] || not_judged "$name: each server refuses the address of WARP; the rate is not measured"
+}
+
+# warp_on PORT LOG: a page through the proxy at PORT says warp=on. The first request of a
+# proxy can meet the door of WARP with another certificate (T-406); podnet then refuses
+# the client, and opens a session for a later one. Only the last failure prints LOG:
+# the shell of the step reads the cause there.
+warp_on() {
+    for try in 1 2 3; do
+        if curl -fsS --max-time 30 -x "socks5h://127.0.0.1:$1" https://www.cloudflare.com/cdn-cgi/trace | grep '^warp=on'; then
+            return 0
+        fi
+        echo "no warp=on through 127.0.0.1:$1 (try $try)"
+        [ "$try" = 3 ] || sleep $((try * 10))
+    done
+    redact "$2"
+    return 1
+}
+
 echo "== warp exit (issue 147)"
 "$podnet" warp --identity "$dir/a.json" exit --json > "$dir/exit.json"
 python3 -c '
@@ -106,10 +143,10 @@ python3 -m http.server 18731 --bind 127.0.0.1 --directory "$dir/www" > /dev/null
 pids="$pids $!"
 "$podnet" warp --identity "$dir/a.json" proxy --listen tcp://127.0.0.1:40010 \
     -r cidr:127.0.0.0/8=direct -r domain:example.com=reject \
-    --rules-file "$dir/rules" --run-for 240 > "$dir/rules.log" 2>&1 &
+    --rules-file "$dir/rules" --run-for 300 > "$dir/rules.log" 2>&1 &
 pids="$pids $!"
 wait_port 40010 "$dir/rules.log"
-curl -fsS --max-time 30 -x socks5h://127.0.0.1:40010 https://www.cloudflare.com/cdn-cgi/trace | grep '^warp=on'
+warp_on 40010 "$dir/rules.log"
 code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -x http://127.0.0.1:40010 http://example.com/ || true)
 echo "reject over HTTP: $code"
 [ "$code" = 403 ]
@@ -222,16 +259,14 @@ for cc in none reno cubic; do
         pid=$!
         pids="$pids $pid"
         wait_port 40012 "$dir/cc.log"
-        out=$(curl -sS -o /dev/null -w '%{http_code} %{speed_upload}' --max-time 90 \
-            -x socks5h://127.0.0.1:40012 --data-binary @"$dir/up16" https://speed.cloudflare.com/__up) || true
-        echo "upload cc $cc (try $try): HTTP ${out%% *}, $(echo "${out#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+        bytes "upload cc $cc (try $try)" up 40012 90 "$dir/up16"
         kill "$pid" 2> /dev/null || true
         wait "$pid" 2> /dev/null || true
-        [ "${out%% *}" = 200 ] && break
+        [ "$word" = failed ] || break
         tail -n 5 "$dir/cc.log"
         sleep 2
     done
-    [ "${out%% *}" = 200 ] || { echo "the upload failed with cc $cc"; exit 1; }
+    [ "$word" != failed ] || { echo "the upload failed with cc $cc"; exit 1; }
 done
 
 echo "== MASQUE over HTTP/3 (issue 157; a report, not a check yet)"
@@ -242,10 +277,8 @@ if "$podnet" warp --identity "$dir/a.json" --no-relay --masque-transport h3 prob
     pid=$!
     pids="$pids $pid"
     wait_port 40013 "$dir/h3p.log"
-    down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 60 -x socks5h://127.0.0.1:40013 'https://speed.cloudflare.com/__down?bytes=20000000') || true
-    echo "h3 download 20 MB: HTTP ${down%% *}, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
-    up=$(curl -sS -o /dev/null -w '%{http_code} %{speed_upload}' --max-time 90 -x socks5h://127.0.0.1:40013 --data-binary @"$dir/up16" https://speed.cloudflare.com/__up) || true
-    echo "h3 upload 16 MiB: HTTP ${up%% *}, $(echo "${up#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+    bytes "h3 download 20 MB" down 40013 60
+    bytes "h3 upload 16 MiB" up 40013 90 "$dir/up16"
     kill "$pid" 2> /dev/null || true
     # Issue 100: the TCP window of the stack over h3 and over h2 (on h2, a
     # window over 1 stalled on the direct path).
@@ -256,23 +289,21 @@ if "$podnet" warp --identity "$dir/a.json" --no-relay --masque-transport h3 prob
             bpid=$!
             pids="$pids $bpid"
             wait_port 40016 "$dir/burst.log"
-            down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 45 -x socks5h://127.0.0.1:40016 'https://speed.cloudflare.com/__down?bytes=20000000') || true
-            echo "$transport download 20 MB, TCP window $burst: HTTP ${down%% *}, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+            bytes "$transport download 20 MB, TCP window $burst" down 40016 45
             kill "$bpid" 2> /dev/null || true
             wait "$bpid" 2> /dev/null || true
         done
     done
 else
     echo "h3 probe: FAIL"
-    sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/h3.out" | tail -5
+    sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/h3.out" | tail -5 | sed 's/^/report: /'
 fi
 # The same download over HTTP/2, for the comparison.
 "$podnet" warp --identity "$dir/a.json" --no-relay proxy --listen tcp://127.0.0.1:40014 --run-for 100 > "$dir/h2p.log" 2>&1 &
 pid=$!
 pids="$pids $pid"
 wait_port 40014 "$dir/h2p.log"
-down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 60 -x socks5h://127.0.0.1:40014 'https://speed.cloudflare.com/__down?bytes=20000000') || true
-echo "h2 download 20 MB: HTTP ${down%% *}, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+bytes "h2 download 20 MB" down 40014 60
 kill "$pid" 2> /dev/null || true
 
 echo "== warp proxy --l4 (issue 140)"
@@ -286,31 +317,15 @@ echo "l4 trace: $(echo "$l4_trace" | grep -E '^(warp|colo)=' | tr '\n' ' ')"
 # One flow of the download can stall on the path (live 47138524838: 5 of
 # 20 MB in 45 s, colo YUL). A failed try prints the log of the proxy, gives
 # a warning, and the download runs once more on a new flow; a second
-# failure ends the step (T-733).
-l4_try=1
-while :; do
-    # A timeout after the head gives HTTP 200 and curl exit 28: both count.
-    l4_rc=0
-    down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 45 -x socks5h://127.0.0.1:40017 'https://speed.cloudflare.com/__down?bytes=20000000') || l4_rc=$?
-    l4_code=${down%% *}
-    echo "l4 download 20 MB (try $l4_try): HTTP ${l4_code}, curl exit $l4_rc, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
-    [ "$l4_code" = "200" ] && [ "$l4_rc" = 0 ] && break
+# failure ends the step (T-733). A server that refuses the address of WARP
+# answered through the L4 door, so the path works; the rate is not judged (T-837).
+for l4_try in 1 2; do
+    bytes "l4 download 20 MB (try $l4_try)" down 40017 45
+    [ "$word" = failed ] || break
     redact "$dir/l4.log"
-    # HTTP 429: the speed service limits the address of the runner (live
-    # 48122371378: each download of the run got 429). The reply came back
-    # through the L4 door, so the path works; the rate is not measured.
-    # Give a warning, not a failure (T-837).
-    if [ "$l4_code" = "429" ] && [ "$l4_try" -ge 2 ]; then
-        echo "::warning::the speed service limits this address (HTTP 429 two times); the l4 path answers, its rate is not measured (T-837)"
-        break
-    fi
-    if [ "$l4_try" -ge 2 ]; then
-        echo "l4 download failed two times: HTTP $l4_code, curl exit $l4_rc"
-        exit 1
-    fi
-    echo "::warning::the l4 download failed one time (HTTP $l4_code, curl exit $l4_rc); it runs once more (T-733)"
-    l4_try=2
+    [ "$l4_try" = 2 ] || echo "::warning::the l4 download failed one time (HTTP $status, curl exit $code); it runs once more (T-733)"
 done
+[ "$word" != failed ] || { echo "l4 download failed two times: HTTP $status, curl exit $code"; exit 1; }
 kill "$lpid" 2> /dev/null || true
 wait "$lpid" 2> /dev/null || true
 
@@ -322,14 +337,12 @@ if "$podnet" warp --transport wireguard probe > "$dir/wgp.out" 2>&1; then
     pid=$!
     pids="$pids $pid"
     wait_port 40015 "$dir/wgproxy.log"
-    down=$(curl -sS -o /dev/null -w '%{http_code} %{speed_download}' --max-time 60 -x socks5h://127.0.0.1:40015 'https://speed.cloudflare.com/__down?bytes=20000000') || true
-    echo "wireguard download 20 MB: HTTP ${down%% *}, $(echo "${down#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
-    up=$(curl -sS -o /dev/null -w '%{http_code} %{speed_upload}' --max-time 90 -x socks5h://127.0.0.1:40015 --data-binary @"$dir/up16" https://speed.cloudflare.com/__up) || true
-    echo "wireguard upload 16 MiB: HTTP ${up%% *}, $(echo "${up#* }" | awk '{ printf "%.2f MB/s", $1 / 1e6 }')"
+    bytes "wireguard download 20 MB" down 40015 60
+    bytes "wireguard upload 16 MiB" up 40015 90 "$dir/up16"
     kill "$pid" 2> /dev/null || true
 else
     echo "wireguard probe: FAIL"
-    sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/wgp.out" | tail -5
+    sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/wgp.out" | tail -5 | sed 's/^/report: /'
 fi
 
 echo "== a WireGuard device in the tunnel (issues 154 and 155; a report)"
@@ -342,7 +355,7 @@ print("carry over", sys.argv[2] + ": exit colo", d["colo"], "warp", d["warp"], "
 ' "$dir/carry.json" "$leg"
     else
         echo "carry over $leg: FAIL"
-        sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/carry.err" | tail -4
+        sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|t\.[0-9a-f-]{8,}/<id>/g' "$dir/carry.err" | tail -4 | sed 's/^/report: /'
     fi
 done
 

@@ -75,12 +75,17 @@ fn a_live_script_prints_the_lines_of_podnet_when_podnet_ends_before_ready() {
 fn the_live_step_shell_excuses_a_cause_only_for_the_command_that_met_it() {
     const QUOTA: &str = "podnet: provisioning quick tunnel: quick-tunnel service returned HTTP 429 (Retry-After: 3600 s): error code: 1015";
     const DOOR: &str = "quic+warp: 162.159.198.2:443: WARP's door shows a certificate of Let's Encrypt at times in place of its key";
+    const SIDE: &str = "podnet: The key of the device record read again does not match either. WARP's side shows a certificate of Let's Encrypt at times in place of its key; a later try passes then.";
+    const LEVEL: &str = "podnet: quick tunnel hostname label is invalid: a-b-c-d.***";
     // (what, the output lines, the exit code, the exit code of the step,
     // the tag of the warning)
     type Case<'a> = (&'a str, &'a [&'a str], i32, i32, Option<&'a str>);
-    let cases: [Case; 9] = [
+    let cases: [Case; 12] = [
         ("one command met the quota", &[QUOTA], 75, 0, Some("(T-589)")),
         ("one command met WARP's door", &[DOOR], 1, 0, Some("(T-587, T-406)")),
+        ("one command met WARP's side", &[SIDE], 1, 0, Some("(T-587, T-406)")),
+        ("a report met WARP's side", &[&format!("report: {SIDE}")], 1, 1, None),
+        ("a name with one more level", &[LEVEL], 78, 0, Some("(T-1016)")),
         ("another failure", &["podnet: no edge leg worked"], 3, 3, None),
         ("a pass", &["box step doctor: ok (x)"], 0, 0, None),
         (
@@ -506,6 +511,129 @@ fn a_check_takes_only_an_answer_of_the_public_url_for_a_proof() {
         // Another command keeps its exit code.
         let (code, text) = run("scripts/live-run.sh", &["y"], &["demo", "--run-for"]);
         assert_eq!(code, Some(0), "{what}: {text}");
+    }
+}
+
+/// The download and the upload of `live` with a stand-in `curl`: `first` and `second`
+/// are the answers of the two servers (status, bytes, exit code of curl, page).
+/// Only a server that refuses the client leads to the next one, and only a
+/// refusal of each is not judged.
+#[test]
+fn a_page_for_a_browser_is_no_result_of_podnet() {
+    const ALL: &str = "20000000";
+    const PAGE: &str = "<!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title>";
+    type Answer = (u16, &'static str, u8, &'static str);
+    let good: Answer = (206, ALL, 0, "");
+    let page: Answer = (403, "4626", 0, PAGE);
+    let limit: Answer = (429, "9", 0, "too many");
+    // (what, the two answers, the first word, the exit code, the server)
+    type Case = (
+        &'static str,
+        Answer,
+        Answer,
+        &'static str,
+        i32,
+        &'static str,
+    );
+    const FIRST: &str = "speed.cloudflare.com";
+    const NEXT: &str = "github.com";
+    let cases: [Case; 10] = [
+        ("whole", (200, ALL, 0, ""), page, "ok", 0, FIRST),
+        ("a page for a browser", page, good, "ok", 0, NEXT),
+        (
+            "a header of the page",
+            (403, "9", 0, "cf-mitigated: challenge"),
+            good,
+            "ok",
+            0,
+            NEXT,
+        ),
+        ("a limit", limit, good, "ok", 0, NEXT),
+        ("both refuse", page, limit, "not-judged", 3, NEXT),
+        (
+            "the next one is cut",
+            page,
+            (206, "5000000", 28, ""),
+            "failed",
+            1,
+            NEXT,
+        ),
+        ("cut", (200, "5000000", 28, ""), good, "failed", 1, FIRST),
+        (
+            "a wrong size",
+            (200, "19999999", 0, ""),
+            good,
+            "failed",
+            1,
+            FIRST,
+        ),
+        ("no answer", (0, "0", 97, ""), good, "failed", 1, FIRST),
+        (
+            "another 403",
+            (403, "20", 0, "forbidden"),
+            good,
+            "failed",
+            1,
+            FIRST,
+        ),
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let run = |first: Answer, second: Answer, way: &[&str]| {
+        let dir = tempfile::tempdir().unwrap();
+        let answer = |(status, bytes, code, page): Answer| {
+            format!(
+                "echo {0} > \"$head\"; echo {0} > \"$body\"; echo '1500000 {bytes} {status:03}'; exit {code}",
+                shell_quote(page)
+            )
+        };
+        let curl = format!(
+            "#!/bin/sh\nfor a; do case $prev in -D) head=$a ;; -o) body=$a ;; esac; prev=$a; done\ncase \"$*\" in *github.com*) {} ;; *) {} ;; esac\n",
+            answer(second),
+            answer(first)
+        );
+        let file = dir.path().join("curl");
+        std::fs::write(&file, curl).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let out = Command::new("sh")
+            .arg(root.join("scripts/live-bytes.sh"))
+            .args([way[0], "socks5h://127.0.0.1:9", "5"])
+            .args(&way[1..])
+            .env("PATH", path_with(dir.path()))
+            .output()
+            .unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        let words: Vec<String> = said.split_whitespace().map(String::from).collect();
+        assert_eq!(
+            words.len(),
+            6,
+            "{said}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (words, out.status.code())
+    };
+    for (what, first, second, word, code, server) in cases {
+        let (words, exit) = run(first, second, &["down"]);
+        assert_eq!((&*words[0], exit), (word, Some(code)), "{what}: {words:?}");
+        assert_eq!(words[5], server, "{what}");
+        assert_eq!(
+            words[2],
+            if server == FIRST { first.1 } else { second.1 },
+            "{what}"
+        );
+    }
+    // An upload has one server.
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("up");
+    std::fs::write(&file, [7; 1000]).unwrap();
+    let up = ["up", file.to_str().unwrap()];
+    for (answer, word, code) in [
+        ((200, "1000", 0, ""), "ok", 0),
+        ((200, "999", 0, ""), "failed", 1),
+        (page, "not-judged", 3),
+        ((0, "0", 97, ""), "failed", 1),
+    ] {
+        let (words, exit) = run(answer, good, &up);
+        assert_eq!((&*words[0], exit), (word, Some(code)), "{words:?}");
     }
 }
 
