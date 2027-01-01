@@ -62,8 +62,16 @@ impl Router {
         }
         let usage = super::door_limit::usage_file(self.control.state_dir());
         let keep = super::user_rules::Keep::new(self.control.state_dir());
-        let door = RouterDoor::build("door", &config, &self.ways_now(), usage, &keep)
-            .map_err(|e| Answer::new(400, format!("{e:#}")))?;
+        let door = {
+            let optional = |name: &str| self.control.optional(name);
+            let ends = super::door_names::Ends {
+                fallback: &|name| optional(name).map(|optional| optional.fallback.clone()),
+                groups: &self.groups,
+            };
+            let ways = self.ways_now();
+            RouterDoor::build("door", &config, &ways, usage, &keep, &ends)
+                .map_err(|e| Answer::new(400, format!("{e:#}")))?
+        };
         if self.live.has_door(&door.listen.to_string()) {
             return Err(Answer::new(
                 409,

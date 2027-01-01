@@ -119,8 +119,11 @@ doors:
   the loopback address for a `unix:` door). The first datagram fixes the source of the client; a datagram
   of another source and a fragment are dropped. An answer goes back only from an address that the client
   sent to. The association ends when the client closes the control connection, or after 300 s with no
-  datagram. A name in a datagram resolves with the resolver of this host (the datagrams of a network take
-  an address); with `fallback: reject`, the way of the door resolves it. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
+  datagram. The datagrams of a network take an address, so a name in a datagram is resolved first. With
+  `fallback: reject`, and with a way that can end in `reject` (`optional`, also as a member of a group or by a rule),
+  the way that the rules give for the name resolves it, and a way with no resolver for UDP (`direct`, `turn://`, a `wg:FILE`
+  with no `DNS`) drops the datagram: this host asks nobody. Each other door resolves it with the resolver of this host.
+  An association asks a way for a name again after 60 s. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
   HTTP proxy), and 0x02 (not allowed) when the group has no member that takes flows. The bytes count
   for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
   a UDP association goes over `via`.

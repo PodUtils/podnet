@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::router::optional::lab::*;
-use crate::router::{parse, Router};
+use crate::router::{parse, Router, RouterDoor};
 
 /// The first door and the first guest take no fallback; the second ones do.
 const FILE: &str = "networks:\n  out: direct\n  warp: warp\noptional:\n  warp: out\ndoors:\n  - listen: unix:/tmp/a.sock\n    via: warp\n    fallback: reject\n  - listen: unix:/tmp/b.sock\n    via: warp\nguests:\n  - wire: unix:/one\n    name: strict\n    net: 10.66.0.0/24\n    via: warp\n    dns: fake\n    fallback: reject\n  - wire: unix:/two\n    name: loose\n    net: 10.67.0.0/24\n    via: warp\n";
@@ -216,47 +216,87 @@ async fn a_group_gives_a_strict_flow_another_member() {
     assert!(loose.contains(&"out".to_string()));
 }
 
-/// The name of a datagram of a door with `fallback: reject` gets no question at the
-/// resolver of this host: a name that only this host knows goes nowhere. The door with
-/// the default sends the datagram.
-#[tokio::test]
-async fn a_strict_door_asks_this_host_for_no_name() {
+/// The answers of an association of `door`: `name` for a datagram to `localhost`, which
+/// only the resolver of this host knows, and `addr` for one to an address after it.
+async fn answers(door: &RouterDoor) -> Vec<&'static str> {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    pod_testkit::need_loopback!();
-    for (key, sent) in [("reject", 1), ("allow", 2)] {
-        let text = format!("networks:\n  way: http://127.0.0.1:9\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: way\n    fallback: {key}\n");
-        let way = crate::router::guest::kit::Fake::new("way");
-        let ways = std::collections::HashMap::from([("way".to_string(), way.way())]);
-        let router = Router::build(&parse(&text).unwrap(), ways).unwrap();
-        let (mut control, stream) = tokio::io::duplex(4096);
-        router.doors[0].door.clone().spawn(stream);
-        control
-            .write_all(&[5, 1, 0, 5, 3, 0, 1, 0, 0, 0, 0, 0, 0])
-            .await
-            .unwrap();
-        let mut reply = [0u8; 12];
-        control.read_exact(&mut reply).await.unwrap();
-        assert_eq!(reply[..4], [5, 0, 5, 0], "{key}");
-        let port = u16::from_be_bytes([reply[10], reply[11]]);
-        let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        client.connect(("127.0.0.1", port)).await.unwrap();
-        let named = [&[0, 0, 0, 3, 9], &b"localhost"[..], &[1, 187, b'n']].concat();
-        client.send(&named).await.unwrap();
-        // A datagram to an address after it: its answer says that both were read.
-        client
-            .send(&[0, 0, 0, 1, 203, 0, 113, 5, 1, 187, b'a'])
-            .await
-            .unwrap();
-        let mut buf = [0u8; 64];
-        loop {
-            let got = tokio::time::timeout(Duration::from_secs(20), client.recv(&mut buf));
-            let n = got.await.unwrap().unwrap();
-            if buf[n - 1] == b'a' {
-                break;
-            }
-        }
-        assert_eq!(way.udp.sent().len(), sent, "{key}: {:?}", way.udp.sent());
+    let (mut control, stream) = tokio::io::duplex(4096);
+    door.door.clone().spawn(stream);
+    let ask = [5, 1, 0, 5, 3, 0, 1, 0, 0, 0, 0, 0, 0];
+    control.write_all(&ask).await.unwrap();
+    let mut reply = [0u8; 12];
+    control.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply[..4], [5, 0, 5, 0]);
+    let port = u16::from_be_bytes([reply[10], reply[11]]);
+    let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    client.connect(("127.0.0.1", port)).await.unwrap();
+    let named = [&[0, 0, 0, 3, 9], &b"localhost"[..], &[1, 187, b'n']].concat();
+    let plain = [0, 0, 0, 1, 203, 0, 113, 5, 1, 187, b'a'];
+    client.send(&named).await.unwrap();
+    client.send(&plain).await.unwrap();
+    let mut all = Vec::new();
+    let mut buf = [0u8; 64];
+    while !all.contains(&"addr") {
+        let got = tokio::time::timeout(Duration::from_secs(20), client.recv(&mut buf));
+        let n = got.await.unwrap().unwrap();
+        all.push(if buf[n - 1] == b'n' { "name" } else { "addr" });
     }
+    all
+}
+
+/// The resolver of this host gets no question for the name of a datagram of a door that
+/// can end in `reject`: with `fallback: reject`, and over an optional network with the
+/// fallback `reject`, alone, in a group, as the fallback of another one, and by a rule.
+/// Another door sends the datagram.
+#[tokio::test]
+async fn a_door_that_can_refuse_asks_this_host_for_no_name() {
+    pod_testkit::need_loopback!();
+    let dir = tempfile::tempdir().unwrap();
+    let rules = dir.path().join("rules");
+    std::fs::write(&rules, "domain:localhost=warp\n").unwrap();
+    let rule = format!("out\n    rules: {}", rules.display());
+    let both = ["name", "addr"];
+    for (fallback, via, want) in [
+        ("out", "warp", &both[..]),
+        ("out", "g", &both),
+        ("out", &rule, &both),
+        ("reject", "out", &both),
+        ("out", "warp\n    fallback: reject", &both[1..]),
+        ("reject", "warp", &both[1..]),
+        ("reject", "g", &both[1..]),
+        ("reject", "over", &both[1..]),
+        ("reject", &rule, &both[1..]),
+    ] {
+        let text = format!("networks:\n  out: direct\n  warp: warp\n  top: socks5h://127.0.0.1:9\ngroups:\n  g: warp*1\n  over: top*1\noptional:\n  warp: {fallback}\n  top: warp\nprobe: off\ndoors:\n  - listen: unix:/tmp/a.sock\n    via: {via}\n");
+        let lab = Lab::new([]);
+        lab.others_udp.store(true, Ordering::SeqCst);
+        lab.holds_proxy.store(true, Ordering::SeqCst);
+        let router = lab.router(&text).await;
+        until(&router, "up").await;
+        assert_eq!(answers(&router.doors[0]).await, want, "{fallback}, {via}");
+    }
+    // The same for a door that comes later.
+    let lab = Lab::new([]);
+    let router = lab.router(&file("reject")).await;
+    until(&router, "up").await;
+    let path = dir.path().join("d.sock");
+    let body = json!({ "listen": format!("unix:{}", path.display()), "via": "warp" }).to_string();
+    router
+        .handle("POST", "/route/add-door", body.as_bytes())
+        .await
+        .unwrap();
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let mut door = tokio::net::UnixStream::connect(&path).await.unwrap();
+    let ask = [5, 1, 0, 5, 3, 0, 1, 0, 0, 0, 0, 0, 0];
+    door.write_all(&ask).await.unwrap();
+    let mut reply = [0u8; 12];
+    door.read_exact(&mut reply).await.unwrap();
+    let port = u16::from_be_bytes([reply[10], reply[11]]);
+    let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let named = [&[0, 0, 0, 3, 9], &b"localhost"[..], &[1, 187, b'n']].concat();
+    client.send_to(&named, ("127.0.0.1", port)).await.unwrap();
+    let got = tokio::time::timeout(Duration::from_secs(1), client.recv(&mut reply)).await;
+    assert!(got.is_err(), "{got:?}");
 }
 
 /// The key takes two words, at a guest and at a door.

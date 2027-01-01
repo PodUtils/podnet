@@ -4,8 +4,8 @@
 //! of the client; a datagram of another source is dropped. A fragment is
 //! dropped. An answer is relayed only when it comes from an address that the
 //! client sent to. A name in a datagram resolves with the resolver of this
-//! host (the datagrams of a way take an address), or through the way of the
-//! door ([`Door::with_names_on_way`]). The association ends
+//! host (the datagrams of a way take an address), or through a way
+//! ([`Door::with_names`]). The association ends
 //! when the client closes the control stream or when it is idle.
 
 use std::collections::{HashMap, HashSet};
@@ -33,6 +33,9 @@ const RESOLVE_LIMIT: Duration = Duration::from_secs(5);
 /// ask again for a name that failed for the time that the lookup took, and for this
 /// time at least: a dead name holds them for half of the time at most.
 const FAILED_LEAST: Duration = Duration::from_secs(1);
+/// How long an address of a way counts. When the next question fails, the old address
+/// counts on.
+const KNOWN_FOR: Duration = Duration::from_secs(60);
 /// The largest datagram.
 const MAX_DATAGRAM: usize = 65535;
 
@@ -199,9 +202,9 @@ fn take_frame(held: &mut Vec<u8>) -> Option<Vec<u8>> {
 /// The names of the datagrams of one association.
 struct Names<'a> {
     door: &'a Door,
-    /// The names that the way of the door resolved. Each lookup there opens a
-    /// socket, so an association asks one time for each name.
-    known: HashMap<(String, u16), SocketAddr>,
+    /// The names that a way resolved, and the time of the next question
+    /// ([`KNOWN_FOR`]): each lookup there opens a socket.
+    known: HashMap<(String, u16), (SocketAddr, Instant)>,
     /// The names with no address, and the time of the next question ([`FAILED_LEAST`]).
     failed: HashMap<(String, u16), Instant>,
 }
@@ -227,19 +230,21 @@ impl Names<'_> {
             ProxyHost::Domain(name) => name.clone(),
         };
         let key = (name, port);
-        if let Some(known) = self.known.get(&key) {
-            return Some(*known);
-        }
         let now = Instant::now();
+        let old = self.known.get(&key).copied();
+        if let Some((known, _)) = old.filter(|(_, until)| now < *until) {
+            return Some(known);
+        }
+        let old = old.map(|(known, _)| known);
         if self.failed.get(&key).is_some_and(|until| now < *until) {
-            return None;
+            return old;
         }
         let lookup = tokio::time::timeout(RESOLVE_LIMIT, self.lookup(&key, local));
-        let found = lookup.await.ok().flatten();
+        let (found, on_way) = lookup.await.unwrap_or((None, false));
         self.failed.retain(|_, until| now < *until);
         match found {
-            Some(to) if self.door.names_on_way && self.known.len() < MAX_PEERS => {
-                self.known.insert(key, to);
+            Some(to) if on_way && (old.is_some() || self.known.len() < MAX_PEERS) => {
+                self.known.insert(key, (to, Instant::now() + KNOWN_FOR));
             }
             None if self.failed.len() < MAX_PEERS => {
                 let end = Instant::now();
@@ -248,10 +253,10 @@ impl Names<'_> {
             }
             _ => {}
         }
-        found
+        found.or(old)
     }
 
-    /// Ask for the address of a name.
+    /// Ask for the address of a name, and say whether a way gave it.
     /// The address has the family of the socket when the name has one: a socket
     /// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
     /// A socket on `[::]` takes the first address.
@@ -259,22 +264,24 @@ impl Names<'_> {
         &self,
         (name, port): &(String, u16),
         local: Option<SocketAddr>,
-    ) -> Option<SocketAddr> {
-        if !self.door.names_on_way {
-            let found = tokio::net::lookup_host((name.as_str(), *port)).await.ok()?;
-            return pick(&found.collect::<Vec<_>>(), local);
-        }
-        let target = Target::Name {
-            host: name.clone(),
-            port: *port,
-        };
-        match self.door.dial.datagrams_to(&target).await {
-            Ok((_, found)) => pick(&found, local),
-            Err(e) => {
-                tracing::debug!("a datagram of the door to {target}: {e}");
-                None
+    ) -> (Option<SocketAddr>, bool) {
+        if let Some(names) = &self.door.names {
+            let target = Target::Name {
+                host: name.clone(),
+                port: *port,
+            };
+            match names.datagrams_to(&target).await {
+                Ok((_, found)) => return (pick(&found, local), true),
+                Err(e) if e.class == Class::Unsupported => {}
+                Err(e) => {
+                    tracing::debug!("a datagram of the door to {target}: {e}");
+                    return (None, true);
+                }
             }
         }
+        let found = tokio::net::lookup_host((name.as_str(), *port)).await;
+        let found: Vec<SocketAddr> = found.map(Iterator::collect).unwrap_or_default();
+        (pick(&found, local), false)
     }
 }
 

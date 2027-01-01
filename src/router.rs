@@ -55,6 +55,7 @@ use podnet_netns::listen::ProxyListen;
 use podnet_vnet::door::Door;
 use podnet_vnet::routes::RulesFile;
 use serde::Deserialize;
+#[cfg(test)]
 use tokio::time::Instant;
 
 mod alive;
@@ -65,7 +66,9 @@ pub mod change;
 pub mod control;
 pub mod dial_limit;
 pub mod door_limit;
+mod door_names;
 pub mod door_stats;
+mod dry;
 pub mod events;
 pub mod guest;
 pub mod kernel;
@@ -515,6 +518,7 @@ impl RouterDoor {
         ways: &HashMap<String, Way>,
         usage: Option<PathBuf>,
         keep: &user_rules::Keep,
+        ends: &door_names::Ends,
     ) -> Result<RouterDoor> {
         let keys = rules_layers::Keys {
             user_rules: door.user_rules.as_deref(),
@@ -543,12 +547,11 @@ impl RouterDoor {
         // A UDP ASSOCIATE answers with the address of the door (T-098).
         let mut udp_door = Door::new(dial.clone())
             .with_local_check()
-            // No other way gets the question for the name of a datagram.
-            .with_names_on_way(door.fallback == carry::Fallback::Reject)
             .named(&format!("the door {}", door.listen));
         if let ProxyListen::Tcp(addr) = &listen {
             udp_door = udp_door.with_udp_bind(addr.ip());
         }
+        let udp_door = door_names::wrap(udp_door, &layers, door.fallback, ways, ends);
         Ok(RouterDoor {
             listen,
             door: Arc::new(udp_door),
@@ -590,32 +593,6 @@ pub struct Router {
     connects: bool,
 }
 
-/// A way that names a network and does not dial: the ways of a dry run.
-struct Named(String);
-
-impl Dial for Named {
-    fn label(&self) -> String {
-        self.0.clone()
-    }
-
-    fn dial<'a>(
-        &'a self,
-        target: &'a Target,
-        _deadline: Instant,
-    ) -> podnet_core::network::BoxFuture<
-        'a,
-        Result<podnet_core::network::Connected, podnet_core::network::Failure>,
-    > {
-        Box::pin(async move {
-            Err(podnet_core::network::Failure::new(
-                podnet_core::network::Stage::Connect,
-                podnet_core::network::Class::Usage,
-                format!("{}: a dry run does not dial {target}", self.0),
-            ))
-        })
-    }
-}
-
 impl Router {
     /// Bring up each network, build the groups and the doors.
     pub async fn up(config: &Config) -> Result<Router> {
@@ -634,7 +611,7 @@ impl Router {
                 .map_err(|e| anyhow::anyhow!("networks.{name}: {}", e.text()))?;
             ways.insert(
                 name.clone(),
-                Way::destination(Arc::new(Named(name.clone()))),
+                Way::destination(Arc::new(dry::Named(name.clone()))),
             );
         }
         let keep = user_rules::Keep::dry(config.state_dir.as_deref());
@@ -725,11 +702,18 @@ impl Router {
             groups.push((name.clone(), group));
         }
         optional::arm(&optionals, &ways);
+        let ends = door_names::Ends {
+            fallback: &|name| config.optional.get(name).cloned(),
+            groups: &groups,
+        };
         let doors = config
             .doors
             .iter()
             .enumerate()
-            .map(|(i, d)| RouterDoor::build(&format!("doors[{i}]"), d, &ways, usage.clone(), keep))
+            .map(|(i, d)| {
+                let what = format!("doors[{i}]");
+                RouterDoor::build(&what, d, &ways, usage.clone(), keep, &ends)
+            })
             .collect::<Result<Vec<_>>>()?;
         let guests = config
             .guests

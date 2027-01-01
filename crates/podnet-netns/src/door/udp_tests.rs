@@ -19,6 +19,8 @@ struct Udp {
     local: Mutex<Option<SocketAddr>>,
     /// The names that the way was asked for.
     asked: AtomicUsize,
+    /// The way has no resolver for UDP.
+    nameless: std::sync::atomic::AtomicBool,
 }
 
 impl Udp {
@@ -27,6 +29,7 @@ impl Udp {
             refuse,
             local: Mutex::new(None),
             asked: AtomicUsize::new(0),
+            nameless: Default::default(),
         })
     }
 }
@@ -67,6 +70,9 @@ impl Dial for Udp {
             let Target::Name { host, port } = target else {
                 panic!("{target}")
             };
+            if self.nameless.load(Ordering::Relaxed) {
+                return Err(Failure::new(Stage::Connect, Class::Unsupported, "no names"));
+            }
             if host == "silent.test" {
                 std::future::pending::<()>().await;
             }
@@ -150,7 +156,7 @@ async fn a_dead_name_holds_the_association_one_time() {
     pod_testkit::need_loopback!();
     let (server, _) = echo().await;
     let way = Udp::new(None);
-    let door = Arc::new(Door::new(way.clone()).with_names_on_way(true));
+    let door = Arc::new(Door::new(way.clone()).with_names(way.clone()));
     let (mut control, stream) = tokio::io::duplex(4096);
     door.spawn(stream);
     let bound = bound_of(&associate(&mut control).await);
@@ -175,7 +181,7 @@ async fn a_name_that_comes_back_is_asked_again_soon() {
     pod_testkit::need_loopback!();
     let (server, _) = echo().await;
     let way = Udp::new(None);
-    let door = Arc::new(Door::new(way.clone()).with_names_on_way(true));
+    let door = Arc::new(Door::new(way.clone()).with_names(way.clone()));
     let (mut control, stream) = tokio::io::duplex(4096);
     door.spawn(stream);
     let bound = bound_of(&associate(&mut control).await);
@@ -199,16 +205,26 @@ async fn a_name_that_comes_back_is_asked_again_soon() {
     assert_eq!(way.asked.load(Ordering::Relaxed), 2);
 }
 
-/// A door that resolves on its way asks no resolver of this host: a name that only this
-/// host knows gets no datagram, and the way is asked one time for its own name. Without
-/// the key, the resolver of this host gives the address.
+/// A door whose way resolves asks no resolver of this host: a name that only this
+/// host knows gets no datagram, and the way is asked one time for its own name. With no
+/// such way, and with one that has no resolver, this host gives the address.
 #[tokio::test]
 async fn a_name_in_a_datagram_resolves_on_the_way() {
     pod_testkit::need_loopback!();
-    for (on_way, answers, asks) in [(true, ["far.invalid"; 2], 2), (false, ["localhost"; 2], 0)] {
+    for (row, answers, asks) in [
+        ("resolves", ["far.invalid"; 2], 2),
+        ("has no resolver", ["localhost"; 2], 2),
+        ("no way", ["localhost"; 2], 0),
+    ] {
         let (server, count) = echo().await;
+        let on_way = row == "resolves";
         let way = Udp::new(None);
-        let door = Arc::new(Door::new(way.clone()).with_names_on_way(on_way));
+        way.nameless.store(!on_way, Ordering::Relaxed);
+        let door = Door::new(way.clone());
+        let door = Arc::new(match row {
+            "no way" => door,
+            _ => door.with_names(way.clone()),
+        });
         let (mut control, stream) = tokio::io::duplex(4096);
         door.spawn(stream);
         let bound = bound_of(&associate(&mut control).await);
@@ -221,15 +237,19 @@ async fn a_name_in_a_datagram_resolves_on_the_way() {
             out
         };
         let other = if on_way { "localhost" } else { "far.invalid" };
-        for name in [other, answers[0], answers[1]] {
+        let sent = match on_way {
+            true => &[other, answers[0], answers[1]][..],
+            false => &answers,
+        };
+        for name in sent {
             client.send_to(&named(name), bound).await.unwrap();
         }
         for name in answers {
             let got = answer(&client, Duration::from_secs(20)).await;
             assert_eq!(got, Some(wrap(server, b"re:x")), "{name}");
         }
-        assert_eq!(count.load(Ordering::Relaxed), 2, "{on_way}");
-        assert_eq!(way.asked.load(Ordering::Relaxed), asks);
+        assert_eq!(count.load(Ordering::Relaxed), 2, "{row}");
+        assert_eq!(way.asked.load(Ordering::Relaxed), asks, "{row}");
     }
 }
 

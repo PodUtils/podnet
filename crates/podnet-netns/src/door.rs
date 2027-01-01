@@ -87,7 +87,7 @@ pub struct Door {
     tails: Arc<Semaphore>,
     next: AtomicU64,
     udp_bind: std::net::IpAddr,
-    names_on_way: bool,
+    names: Option<Arc<dyn Dial>>,
     default_port: u16,
     flow_limit: Option<Duration>,
     client_eof_limit: Option<Duration>,
@@ -113,7 +113,7 @@ impl Door {
             tails: Arc::new(Semaphore::new(tail::MOST)),
             next: AtomicU64::new(0),
             udp_bind: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-            names_on_way: false,
+            names: None,
             default_port: 0,
             flow_limit: None,
             client_eof_limit: None,
@@ -193,10 +193,11 @@ impl Door {
         self
     }
 
-    /// Resolve a name in a datagram through the dial of the door
-    /// ([`Dial::datagrams_to`]), not with the resolver of this host.
-    pub fn with_names_on_way(mut self, on: bool) -> Door {
-        self.names_on_way = on;
+    /// Resolve a name in a datagram through `names` ([`Dial::datagrams_to`]). The
+    /// resolver of this host gets it only when `names` has none
+    /// ([`pod_core::Class::Unsupported`]).
+    pub fn with_names(mut self, names: Arc<dyn Dial>) -> Door {
+        self.names = Some(names);
         self
     }
 
