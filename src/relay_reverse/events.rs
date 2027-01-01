@@ -100,7 +100,6 @@ pub fn refuse_own(place: &str, json: bool) -> Result<()> {
 /// the path of a file, to which the lines are added.
 pub fn open(place: &str) -> Result<()> {
     use std::os::fd::{AsFd as _, BorrowedFd};
-    use std::os::unix::fs::OpenOptionsExt as _;
     let failed = |class, e: &dyn std::fmt::Display| fault(class, anyhow!("--events {place}: {e}"));
     let mut to = match place.parse::<i32>() {
         Ok(fd) => {
@@ -113,12 +112,10 @@ pub fn open(place: &str) -> Result<()> {
             let own = fd.as_fd().try_clone_to_owned();
             std::fs::File::from(own.map_err(|e| failed(Fault::OsError, &e))?)
         }
-        Err(_) => std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(place)
-            .map_err(|e| failed(Fault::OsError, &e))?,
+        Err(_) => to_path(place).map_err(|e| match e.raw_os_error() {
+            Some(libc::ENXIO) => failed(Fault::OsError, &"nobody reads this named pipe"),
+            _ => failed(Fault::OsError, &e),
+        })?,
     };
     let (lines, next) = mpsc::channel();
     let writes = move || {
@@ -135,6 +132,28 @@ pub fn open(place: &str) -> Result<()> {
         .map_err(|e| failed(Fault::OsError, &e))?;
     let _ = SINK.set(Sink { lines });
     Ok(())
+}
+
+/// The file `place` for the events. The open of a named pipe that nobody reads would wait
+/// for a reader, and hold the session: it is an error (`ENXIO`).
+fn to_path(place: &str) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let to = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(place)?;
+    // SAFETY: fcntl() on an open descriptor. The writes of the thread can wait again.
+    let set = unsafe {
+        let flags = libc::fcntl(to.as_raw_fd(), libc::F_GETFL);
+        libc::fcntl(to.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK)
+    };
+    match set {
+        -1 => Err(std::io::Error::last_os_error()),
+        _ => Ok(to),
+    }
 }
 
 tokio::task_local! {

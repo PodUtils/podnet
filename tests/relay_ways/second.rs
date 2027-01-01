@@ -86,3 +86,47 @@ async fn a_wrong_clock_has_one_word_for_each_command() {
         }
     }
 }
+
+/// The open of a named pipe with no reader would hold the session for ever.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pipe_of_the_events_that_nobody_reads_is_an_error() {
+    use std::io::BufRead as _;
+    test_host::need_loopback!();
+    let _alone = crate::rig::alone().await;
+    let fronts = Fronts::new().await;
+    let file = pair(&fronts, false).await;
+    let pipe = fronts.dir.path().join("pipe").display().to_string();
+    let name = std::ffi::CString::new(pipe.clone()).unwrap();
+    // SAFETY: a path that ends with a zero byte.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let args = ["connect", "--pair-file", &file, "--events", &pipe];
+    let mut cmd = fronts.podnet("operator", &args);
+    let out = timeout(Duration::from_secs(60), cmd.stdin(Stdio::null()).output()).await;
+    let out = out.expect("the command waits for a reader").unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(71), "{said}");
+    assert!(said.contains("nobody reads this named pipe"), "{said}");
+    // With a reader, the events go there.
+    let (_node, _) = fronts.node("node", &[NAME]).await;
+    let (ready, opened) = std::sync::mpsc::channel();
+    let read = pipe.clone();
+    let reader = std::thread::spawn(move || {
+        let flags = libc::O_NONBLOCK;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let mut open = std::fs::OpenOptions::new();
+        let first = open.read(true).custom_flags(flags).open(&read).unwrap();
+        ready.send(()).unwrap();
+        // This open waits for the writer.
+        let lines = std::io::BufReader::new(std::fs::File::open(&read).unwrap());
+        drop(first);
+        lines.lines().map_while(Result::ok).collect::<Vec<_>>()
+    });
+    opened.recv().unwrap();
+    let mut session = fronts.session(fronts.podnet("operator", &args)).await;
+    drop(session.stdin.take());
+    let status = timeout(HANG, session.wait()).await.unwrap().unwrap();
+    assert_eq!(status.code(), Some(0));
+    let lines = reader.join().unwrap();
+    assert!(lines[0].contains(r#""event":"took""#), "{lines:?}");
+    assert!(lines[1].contains(r#""event":"ended""#), "{lines:?}");
+}

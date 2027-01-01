@@ -289,6 +289,8 @@ in `fields`.
   `relay_unreachable`. `relay status` asks the server itself, and gives `absent`.
 * `pair_refused` and `pair_over` differ in what the relay says. The default relay gives one answer (403) for a pair
   that ended, one that was stopped and a wrong token: `pair_refused`.
+* A host with several ways has `node_ended` also when the connection of the node to its target broke: the node says no more
+  there. `target_failed` comes for a pair with one way.
 * A relay can have the same words for a node that is offline and for one with 64 sessions. `relay connect` then asks the
   status address one time, after the failure, and gives `node_full` or `node_absent`.
 * A session of `relay connect --listen` that fails gives a line with the event `session_failed`. The command goes on.
@@ -298,7 +300,8 @@ in `fields`.
 `relay connect --events PLACE` writes one JSON line for each change of a session to an open descriptor, or adds it to a file
 ([`docs/schema/relay-event.schema.json`](schema/relay-event.schema.json)). Each line has `session`, the number of the session in
 this command (1 with no `--listen`). `PLACE` is the number of an open descriptor or a path. With no `--listen`, the
-session has the descriptors 0 and 1, and the line of `--json` has 2: `--events` refuses them (64).
+session has the descriptors 0 and 1, and the line of `--json` has 2: `--events` refuses them (64). A named pipe needs its
+reader first: with none, the command exits 71. A reader that is slow or goes holds no session.
 
 | Event | When | Keys |
 | --- | --- | --- |

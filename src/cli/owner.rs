@@ -17,7 +17,8 @@ pub(crate) struct OwnerArgs {
     /// Write the ready document to this file when the command is ready, in one
     /// step (a new private file, then a rename). It is written again when the
     /// document changes, also at each renewal of the pair, and it goes at the
-    /// end. It has the identity of the process too. No other file is replaced.
+    /// end. It has the identity of the process too. A regular file of this user at the
+    /// path is replaced; each other thing there is an error (78).
     #[arg(long, value_name = "PATH")]
     pub(crate) ready_file: Option<PathBuf>,
     /// Stop as at SIGTERM when the parent process ends, however it ends. Give
