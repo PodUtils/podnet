@@ -332,8 +332,22 @@ async fn the_time_of_an_outage_does_not_count_for_a_late_operator() {
     unsafe { libc::kill(pid, libc::SIGSTOP) };
     sleep(Duration::from_secs(18)).await;
     fronts.rig.cut(Way::First).set(State::Up);
-    // It waits for the node, and then it is refused at once.
-    let new = [&connect[..], &["--wait", "15"]].concat();
+    // The pause of the node between its tries grows with the outage, and has a random
+    // part: the relay says when the node is back. It does not count the session, which has
+    // no line.
+    let status = ["status", "--pair-file", &file];
+    let back = async {
+        loop {
+            let asked = fronts.podnet("operator", &status).output().await.unwrap();
+            if matches!(asked.status.code(), Some(0 | podnet::exit::NO_PLACE)) {
+                return;
+            }
+            sleep(Duration::from_millis(200)).await;
+        }
+    };
+    let back = timeout(Duration::from_secs(90), back).await;
+    back.expect("the node does not come back");
+    let new = [&connect[..], &["--wait", "0"]].concat();
     let out = timeout(HANG, fronts.podnet("operator", &new).output()).await;
     let out = out.expect("no end").unwrap();
     let said = String::from_utf8_lossy(&out.stderr);
