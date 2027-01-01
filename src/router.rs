@@ -66,6 +66,7 @@ pub mod control;
 pub mod dial_limit;
 pub mod door_limit;
 pub mod door_stats;
+pub mod events;
 pub mod guest;
 pub mod kernel;
 mod keys;

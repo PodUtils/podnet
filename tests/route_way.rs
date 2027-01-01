@@ -15,6 +15,7 @@ use route_life_kit::*;
 use serde_json::Value;
 
 const STATUS: &str = include_str!("../docs/schema/route-status.schema.json");
+const EVENT: &str = include_str!("../docs/schema/route-event.schema.json");
 
 /// A router whose optional network `away` never comes up. One guest and one door
 /// ask for it, and the guest has the key `tailscale`.
@@ -117,4 +118,56 @@ fn each_output_names_the_way() {
 
     let ready = wait_doc(&ready, 5);
     assert_eq!(named(&ready, "guests", "vm")["way"]["asked"], "away");
+}
+
+/// `--events` prints the state, then each change at once, and ends with 69 when the
+/// router ends. Each line and each way in it fits its schema.
+#[test]
+fn the_events_reach_a_program() {
+    test_host::need_loopback!();
+    let dir = test_host::private_dir().unwrap();
+    let root = dir.path();
+    let file = root.join("route.yml");
+    std::fs::write(&file, config(root)).unwrap();
+    let err = root.join("err");
+    let mut router = spawn(root, &file, &err, &[]);
+    wait_doc(&root.join("ready.json"), 20);
+    let at = format!("unix:{}", root.join("ctl").display());
+    let mut reader = KillOnDrop(
+        route(root, &["--control", &at, "--events"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let (tx, lines) = std::sync::mpsc::channel();
+    let out = std::io::BufReader::new(reader.stdout.take().unwrap());
+    std::thread::spawn(move || {
+        for line in std::io::BufRead::lines(out).map_while(Result::ok) {
+            let _ = tx.send(serde_json::from_str::<Value>(&line).unwrap());
+        }
+    });
+    let next = || lines.recv_timeout(Duration::from_secs(10)).unwrap();
+    let (event, status) = (json_schema::read(EVENT), json_schema::read(STATUS));
+    let first = next();
+    json_schema::check(&first, &event);
+    assert_eq!(first["event"], "state");
+    let mut way = status["$defs"]["way"].clone();
+    way["$defs"] = status["$defs"].clone();
+    json_schema::check(&named(&first, "guests", "vm")["way"], &way);
+    json_schema::check(&named(&first, "networks", "away")["way"], &way);
+
+    let wire = root.join("wire");
+    let peer = podnet::router::guest::wire::connect_seqpacket(&wire).unwrap();
+    for (want, action) in [("guest_online", None), ("guest_offline", Some(peer))] {
+        drop(action);
+        let line = next();
+        json_schema::check(&line, &event);
+        assert_eq!(
+            (&line["event"], &line["name"]),
+            (&want.into(), &"vm".into())
+        );
+    }
+    assert_eq!(term(&mut router), Some(0));
+    assert_eq!(reader.wait().unwrap().code(), Some(69));
 }

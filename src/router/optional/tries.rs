@@ -133,7 +133,7 @@ impl Job {
         let starting = self.optional.state() == State::Starting;
         self.optional.down(&reason);
         if before.as_deref() != Some(&reason) {
-            self.changed.notify_one();
+            self.turned();
         }
         let specs = self.control.spec_texts();
         let mut detail = crate::router::life::fail::clean(&crate::exit::text(err), &specs);

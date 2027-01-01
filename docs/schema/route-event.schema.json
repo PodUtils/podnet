@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An event of a router",
+  "description": "One line of podnet route --control unix:/PATH --events. A later version can add events and keys.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["event", "schema", "seq", "time_ms"],
+  "properties": {
+    "event": {
+      "enum": [
+        "state", "lost",
+        "fallback_begin", "fallback_end", "refuse_begin", "refuse_end", "way_change",
+        "network_starting", "network_up", "network_down",
+        "guest_online", "guest_offline", "guest_takeover"
+      ]
+    },
+    "schema": { "const": 1 },
+    "seq": { "description": "The number of the event since the start of the router. The lines state and lost have the number of the event before them.", "type": "integer", "minimum": 0 },
+    "time_ms": { "description": "Milliseconds since the epoch.", "type": "integer", "minimum": 0 },
+    "kind": { "description": "Whose way changed.", "enum": ["guest", "network"] },
+    "name": { "description": "The name of the guest or of the network. Null for a guest with no name.", "type": ["string", "null"] },
+    "wire": { "description": "The wire of the guest.", "type": "string" },
+    "layer": { "description": "The key of the guest that asks for the way. Null for a network.", "enum": ["via", "tailscale", null] },
+    "asked": { "type": "string" },
+    "from": { "description": "The way before the change, or the state of the network before it. Null: the flows were refused.", "type": ["string", "null"] },
+    "now": { "description": "The way of a new flow. Null: it is refused.", "type": ["string", "null"] },
+    "fallback_in_use": { "type": "boolean" },
+    "reason": { "type": ["string", "null"] },
+    "count": { "description": "Of the event lost: the lines that this reader did not get.", "type": "integer", "minimum": 1 },
+    "guests": {
+      "description": "Of the event state: each guest with name, wire, online, way and tailscale_way. The ways have the form of route-status.schema.json.",
+      "type": "array",
+      "items": { "type": "object", "required": ["name", "wire", "online", "way", "tailscale_way"] }
+    },
+    "networks": {
+      "description": "Of the event state: each network with name, state and way.",
+      "type": "array",
+      "items": { "type": "object", "required": ["name", "state", "way"] }
+    }
+  }
+}

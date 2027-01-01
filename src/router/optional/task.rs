@@ -56,6 +56,7 @@ use crate::network::{
     as_check, failed, probe, probe_egress, Addressing, BoxFuture, Class, EgressCheck, Failure,
     Link, ProbeResult, Session, Stage, Target, Way,
 };
+use crate::router::board::Board;
 use crate::router::control::ControlState;
 use crate::router::resolving::{in_lookup, Resolving};
 use crate::router::{auto, Router};
@@ -120,7 +121,8 @@ pub(super) enum Check {
 pub(super) struct Job {
     pub(super) optional: Arc<Optional>,
     pub(super) control: Arc<ControlState>,
-    pub(super) changed: Arc<Notify>,
+    changed: Arc<Notify>,
+    board: Arc<Board>,
     check: Check,
     /// The way of the checks: the network, never the fallback.
     way: Way,
@@ -389,6 +391,7 @@ impl Router {
             optional,
             control: self.control.clone(),
             changed: self.live.changed(),
+            board: self.board.clone(),
             check,
             way,
             control_way: other.map(Way::destination).zip(target),
@@ -404,6 +407,12 @@ impl Router {
 }
 
 impl Job {
+    /// New flows can take another way now: the events, the log, the ready file.
+    pub(super) fn turned(&self) {
+        self.board.turn();
+        self.changed.notify_one();
+    }
+
     /// What to add to the `reason` of a failed try: a proxy that reaches private
     /// targets only can say 503 for the target of the check, close with no
     /// answer, or be silent.
@@ -456,7 +465,7 @@ impl Job {
             if lost {
                 let stable = self.optional.stable();
                 self.optional.unstable();
-                self.changed.notify_one();
+                self.turned();
                 tracing::debug!(network = %name, "the network is up again; it must be stable for {stable:?}");
                 if let Err(why) = self.watch(Some(stable)).await {
                     self.lose(why).await;
@@ -467,7 +476,7 @@ impl Job {
             failures = 0;
             self.outage = None;
             let tries = self.optional.up();
-            self.changed.notify_one();
+            self.turned();
             eprintln!("podnet: route  network {name}  up  tries {tries}");
             if let Err(why) = self.watch(None).await {
                 self.lose(why).await;
@@ -484,7 +493,7 @@ impl Job {
             self.outage = Some(Outage::new());
         }
         let ended = self.optional.down(why);
-        self.changed.notify_one();
+        self.turned();
         let name = &self.optional.name;
         if was_up {
             eprintln!(
@@ -577,14 +586,14 @@ impl Job {
     /// until a check passes.
     fn suspect(&self, why: &str) {
         if self.optional.suspect(why) {
-            self.changed.notify_one();
+            self.turned();
             tracing::debug!(network = %self.optional.name, "new flows take the fallback: {why}");
         }
     }
 
     fn trust(&self) {
         if self.optional.trust() {
-            self.changed.notify_one();
+            self.turned();
             tracing::debug!(network = %self.optional.name, "new flows take the network again");
         }
     }

@@ -6,6 +6,7 @@
 //! ```text
 //! GET   /route/status                        the status document
 //! GET   /route/metrics                       the rows of the metrics (text)
+//! GET   /route/events                        the events, one JSON line for each
 //! POST  /route/select      {"group":G,"member":M|null}   pin a member
 //! POST  /route/rotate      {"member":M}      a new identity, make before break
 //! POST  /route/reconnect   {"member":M}      a new link, same identity
@@ -40,7 +41,7 @@ use crate::network::{Ctx, Failure, Link, Network, Swap};
 
 /// The time limit of the request and of the answer on the control socket, and
 /// of a verb that still runs when the router stops.
-const CONTROL_LIMIT: Duration = Duration::from_secs(5);
+pub(super) const CONTROL_LIMIT: Duration = Duration::from_secs(5);
 /// The longest time of a verb: a new link of a network can need it. The verb
 /// goes on when its caller leaves.
 pub const VERB_LIMIT: Duration = Duration::from_secs(120);
@@ -455,6 +456,13 @@ impl Router {
                 let Ok(request) = tokio::time::timeout(CONTROL_LIMIT, request).await else {
                     return;
                 };
+                let events = matches!(&request, Ok((method, route, _))
+                    if permitted && method == "GET" && route == "/route/events");
+                let request = match events.then(|| router.events()) {
+                    Some(Ok(reader)) => return router.stream_events(&mut stream, reader).await,
+                    Some(Err(answer)) => Err(answer),
+                    None => request,
+                };
                 let reply = router.answer(request, permitted).await;
                 let send = async {
                     use tokio::io::AsyncWriteExt as _;
@@ -522,14 +530,14 @@ impl Router {
     /// One request: the new status document, or the error answer.
     pub async fn handle(&self, method: &str, route: &str, body: &[u8]) -> Result<Value, Answer> {
         let allowed = match route {
-            "/route/status" | "/route/guests" => "GET",
+            "/route/status" | "/route/guests" | "/route/events" => "GET",
             "/route/select" | "/route/rotate" | "/route/reconnect" | "/route/add-door"
             | "/route/remove-door" | "/route/add-network" | "/route/remove-network"
             | "/route/add-guest" | "/route/remove-guest" | "/route/alive" => "POST",
             "/route/interval" => "PATCH",
             _ => return Err(Answer::new(
                 404,
-                "the control socket answers /route/status, alive, metrics, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
+                "the control socket answers /route/status, alive, metrics, events, guests, select, rotate, reconnect, interval, add-door, remove-door, add-network, remove-network, add-guest and remove-guest"
                     .into(),
             )),
         };
@@ -606,6 +614,7 @@ impl Router {
                 self.control.set_interval(seconds)?;
             }
         }
+        self.board.turn();
         // The ready file follows each change.
         self.live.changed().notify_one();
         let mut status = self.status();

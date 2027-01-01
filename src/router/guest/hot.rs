@@ -62,6 +62,8 @@ pub struct Guests {
     nets: Arc<GuestNets>,
     /// The flows of the guests and the doors that went.
     pub(in crate::router) gone: crate::router::carry::Gone,
+    /// The events of the router.
+    pub(in crate::router) events: Arc<crate::router::events::Events>,
     /// Woken at each change of a guest ([`crate::router::live::Live::changed`]).
     pub(in crate::router) changed: Arc<tokio::sync::Notify>,
 }
@@ -83,6 +85,8 @@ impl Guests {
         }
         self.nets.add(id, guest.net);
         guest.life.set_changed(self.changed.clone());
+        let names = serde_json::json!({ "name": spec.name, "wire": guest.wire.to_string() });
+        guest.life.set_events(self.events.clone(), names);
         lock(&self.list).push(Entry {
             id,
             guest,
@@ -231,6 +235,11 @@ impl Guests {
             .iter()
             .map(|e| Asks {
                 id: e.id,
+                names: serde_json::json!({
+                    "name": e.spec.name,
+                    "wire": e.guest.wire.to_string(),
+                }),
+                online: *e.guest.life.attached().borrow(),
                 via: e.guest.via.clone(),
                 tailscale: e.guest.layers.tailscale().map(str::to_string),
             })

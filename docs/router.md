@@ -18,6 +18,7 @@ podnet route --config router.yml --check --to example.com:443   # a dry run for 
 podnet route --status unix:/run/r.ctl                   # the state of a running router
 podnet route --status unix:/run/r.ctl --json
 podnet route --status unix:/run/r.ctl --metrics         # the rows of the metrics (Prometheus text)
+podnet route --control unix:/run/r.ctl --events         # one JSON line for each change of a way
 podnet route --control unix:/run/r.ctl --select egress=proxy    # pin a group to one member
 podnet route --control unix:/run/r.ctl --select egress=auto     # give the choice back to the policy
 podnet route --control unix:/run/r.ctl --rotate proxy           # a new identity of a network
@@ -1076,6 +1077,31 @@ Each guest and each network has the object `way`, also a network with no `option
 * The [JSON schema](schema/route-status.schema.json) gives these keys. The text of `--status` has them too. The ready
   file has `way`. `podnet ps --json` asks the control socket of each router and gives them in `ways`.
 
+### The events
+
+`podnet route --control unix:/PATH --events` prints one JSON line for each change, at the moment of the change. It
+runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit 69). A program can read `GET
+/route/events` of the control socket itself: the answer has no length and goes on.
+
+| Event | When |
+| --- | --- |
+| `state` | The first line. `guests` and `networks` have the ways of now, so a reader needs no `--status` before it. |
+| `fallback_begin`, `fallback_end` | New flows take a fallback in place of the network, and take the network again. |
+| `refuse_begin`, `refuse_end` | New flows are refused, and go again. |
+| `way_change` | `now` or `asked` changed in another way: a second fallback, another member of a group, another `via`. |
+| `network_starting`, `network_up`, `network_down` | The state of an optional network, or the probe of a group for a member. |
+| `guest_online`, `guest_offline`, `guest_takeover` | A peer came to the wire of a guest, left it, or took the place of another one. |
+| `lost` | This reader was too slow: it did not get `count` lines. Read `--status`, or start again. |
+
+* Each line has `event`, `schema` (1), `seq` (the number of the event since the start) and `time_ms`. The events of a
+  way have `kind` (`guest` or `network`), `name`, `layer` (`via` or `tailscale`, null for a network), `asked`, `from`,
+  `now`, `fallback_in_use` and `reason`. The [JSON schema](schema/route-event.schema.json) gives all keys.
+* A change of an optional network gives one line for the network and one for each guest that asks for it.
+* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made. 32
+  readers can be there at one time; one more gets 503.
+* The log has one line for each change of a way too: `podnet: route  way warp  now out, a fallback (its checks fail)
+  guests vm`.
+
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
 `open` (the flows that have not ended), `bytes` (TCP and UDP, both directions, counted at the door), `ended_for_new`
 and `turned_away` (at the limit of 1024 clients). The
@@ -1202,6 +1228,7 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | --- | --- |
 | `GET /route/status` | none |
 | `POST /route/alive` | `{}` or `{"guest":"b2"}`. The answer holds `alive` and `parts`. |
+| `GET /route/events` | none; the answer is one JSON line for each event, with no end ("The events") |
 | `GET /route/metrics` | none; the answer is the text format of Prometheus, not JSON |
 | `POST /route/select` | `{"group": "egress", "member": "proxy"}`; `"member": null` or `"auto"` frees the group |
 | `POST /route/rotate` | `{"member": "proxy"}` |

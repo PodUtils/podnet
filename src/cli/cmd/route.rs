@@ -18,7 +18,7 @@ use check::{check_target, print_faults, print_layers};
 use print::print_state;
 
 #[derive(Args, Debug)]
-#[command(group = clap::ArgGroup::new("change").args(["alive", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
+#[command(group = clap::ArgGroup::new("change").args(["alive", "events", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest"]))]
 #[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and
@@ -41,7 +41,7 @@ pub(crate) struct RouteArgs {
     #[arg(long, requires = "status", conflicts_with = "json")]
     pub(crate) metrics: bool,
     /// Check or change a running router through its control socket (the key `control`
-    /// of its file; mode 0600, the same user or root). Give one of --alive, --select,
+    /// of its file; mode 0600, the same user or root). Give one of --alive, --events, --select,
     /// --rotate, --reconnect, --interval, --add-door, --remove-door,
     /// --add-network, --remove-network, --add-guest and --remove-guest.
     /// Exit 69 when no router answers,
@@ -52,6 +52,11 @@ pub(crate) struct RouteArgs {
     /// the control socket does not answer. Use --guest NAME for one guest
     #[arg(long, requires = "control")]
     pub(crate) alive: bool,
+    /// With --control: print one JSON line for each change of a way, a network or the
+    /// peer of a guest, until a stop signal or --run-for. The first line has the
+    /// state of now. Exit 69 when the router ends
+    #[arg(long, requires = "control")]
+    pub(crate) events: bool,
     /// With --control: pin a group to one member, GROUP=MEMBER; GROUP=auto
     /// gives the choice back to the policy. A pinned member that is down
     /// refuses the flows (no direct way)
@@ -474,6 +479,9 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     if args.alive {
         return alive::run(&path, args.guest.as_deref(), args.json).await;
     }
+    if args.events {
+        return print_events(&path, args.run_for).await;
+    }
     let (method, route, body) = if let Some(spec) = &args.select {
         let Some((group, member)) = spec
             .split_once('=')
@@ -542,7 +550,7 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
         ("POST", "/route/remove-guest", body)
     } else {
         return Err(anyhow::anyhow!(
-            "--control: give one of --alive, --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
+            "--control: give one of --alive, --events, --select, --rotate, --reconnect, --interval, --add-door, --remove-door, --add-network, --remove-network, --add-guest and --remove-guest"
         ))
         .fault(Fault::Usage);
     };
@@ -573,6 +581,20 @@ async fn control_write(control: &str, args: &RouteArgs) -> Result<()> {
     };
     print_state(&status, args.json);
     Ok(())
+}
+
+/// `route --control unix:/PATH --events`: the lines, until the end.
+async fn print_events(path: &std::path::Path, run_for: Option<u64>) -> Result<()> {
+    use std::io::Write as _;
+    let print = |line: &str| {
+        let mut out = std::io::stdout();
+        // A reader that went ends the command.
+        writeln!(out, "{line}").and_then(|()| out.flush()).is_ok()
+    };
+    tokio::select! {
+        ended = podnet::router::events::follow(path, print) => ended.fault(Fault::Unavailable),
+        () = sleep_or_signal(run_for) => Ok(()),
+    }
 }
 
 /// The keys of a door (`--add-door`) or of a guest (`--add-guest`): a JSON

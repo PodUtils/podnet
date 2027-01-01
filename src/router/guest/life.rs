@@ -105,6 +105,8 @@ pub struct GuestLife {
     attached: tokio::sync::watch::Sender<bool>,
     /// The router writes its ready file again on each change.
     changed: OnceLock<Arc<tokio::sync::Notify>>,
+    /// The events of the router, and the names of the guest in them.
+    events: OnceLock<(Arc<crate::router::events::Events>, Value)>,
     /// Each published listener that is open has a copy ([`Held`]): they are
     /// closed when only this one is left.
     tasks: Arc<()>,
@@ -135,6 +137,7 @@ impl Default for GuestLife {
             prebound: Mutex::default(),
             attached: tokio::sync::watch::Sender::new(false),
             changed: OnceLock::new(),
+            events: OnceLock::new(),
             tasks: Arc::new(()),
         }
     }
@@ -177,6 +180,25 @@ impl GuestLife {
         let _ = self.changed.set(changed);
     }
 
+    /// Send each change of the peer to `events`, with the keys `names`.
+    pub(in crate::router) fn set_events(
+        &self,
+        events: Arc<crate::router::events::Events>,
+        names: Value,
+    ) {
+        let _ = self.events.set((events, names));
+    }
+
+    fn event(&self, event: &str, reason: Option<&str>) {
+        if let Some((events, names)) = self.events.get() {
+            events.send(event, || {
+                let mut fields = names.clone();
+                fields["reason"] = reason.into();
+                fields
+            });
+        }
+    }
+
     fn change(&self, connected: bool) {
         {
             let mut peer = lock(&self.peer);
@@ -193,12 +215,14 @@ impl GuestLife {
     /// A peer connected to the wire.
     pub fn attach(&self) {
         self.change(true);
+        self.event("guest_online", None);
     }
 
     /// The peer left (`why`): one info line.
     pub fn detach(&self, wire: &str, why: &str) {
         tracing::info!(kind = "guest.peer", wire, "the guest left the wire: {why}");
         self.change(false);
+        self.event("guest_offline", Some(why));
     }
 
     /// A new peer took the wire: one info line for the old peer.
@@ -209,6 +233,7 @@ impl GuestLife {
             "the guest left the wire: a new peer took it; the old peer is cut"
         );
         self.change(true);
+        self.event("guest_takeover", None);
     }
 
     /// The peer state: `true` while a peer is connected.

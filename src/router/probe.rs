@@ -127,6 +127,7 @@ impl Router {
             }
             group.end_round();
         }
+        self.board.turn();
         for name in renew {
             self.renew_member(&name).await;
         }
