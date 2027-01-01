@@ -3,7 +3,7 @@
 The manual is the output of `podnet man --no-pager`.
 
 ```text
-podnet 0.4.0-beta.34 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
+podnet 0.4.0-beta.35 - Bring your own network to hosts with strong network limits: tunnels, WARP, pods, router, relays, virtual networks and file serving
 
 SYNOPSIS
   podnet COMMAND [OPTIONS]
@@ -3317,9 +3317,10 @@ podnet route
         Check or change a running router through its control socket (the key
         `control` of its file; mode 0600, the same user or root). Give one of
         --alive, --events, --select, --rotate, --reconnect, --interval,
-        --add-door, --remove-door, --add-network, --remove-network, --add-guest
-        and --remove-guest. Exit 69 when no router answers, 64 when it refuses
-        the request, 75 when a rotate came too soon.
+        --add-door, --remove-door, --add-network, --remove-network,
+        --add-guest, --remove-guest, --set-guest and --reload. Exit 69 when no
+        router answers, 64 when it refuses the request, 75 when a rotate came
+        too soon.
     --alive
         Check each local router task within two seconds. Exit 69 if a part or
         the control socket does not answer. Use --guest NAME for one guest.
@@ -3371,6 +3372,18 @@ podnet route
         With --control: stop the guest GUEST: a wire (unix:/PATH, tun:NAME or
         veth:NAME) or the name of a guest. Its flows end; the other guests are
         not cut.
+    --set-guest NAME
+        With --control: change keys of the guest NAME (its name or its wire)
+        while it runs: via, tailscale, fallback, user_rules, rules,
+        allow_shadowed_rules and publish (a list with commas). An empty value
+        takes the default. The new flows take the change, and the open flows
+        stay. All the keys change, or none: exit 64 with the key that is wrong
+        or that cannot change.
+    --reload FILE
+        With --control: read the config file again (FILE, else the file of the
+        start) and change only what differs: the guests, their live keys
+        (--set-guest), the networks and the fallbacks of `optional`. All of it,
+        or nothing: exit 64 with the key that is wrong or that cannot change.
     --check
         Read the file and bring up nothing: exit 0 when it is valid, 78 with
         the key that is wrong (each network spec is parsed, with no dial). In
@@ -3505,7 +3518,7 @@ podnet route
   Rules:
     Give one of --alive, --events, --select, --rotate, --reconnect, --interval,
     --add-door, --remove-door, --add-network, --remove-network, --add-guest,
-    --remove-guest, or none.
+    --remove-guest, --set-guest, --reload, or none.
 
     Give one of --to, --alive, or none.
 
@@ -3586,6 +3599,10 @@ podnet route
     --host-gateway needs --add-guest.
 
     --remove-guest needs --control.
+
+    --set-guest needs --control.
+
+    --reload needs --control.
 
     --to needs --check.
 
@@ -18733,7 +18750,7 @@ ENVIRONMENT
   PODNET_WARP_TCP_BUFFER
       The send and the receive buffer of each TCP connection of the userspace
       stack of WARP, in bytes, with an optional K or M suffix: 64K to 16M. The
-      default is 512 KiB: for a measurement of throughput. Another value is a
+      default is 1 MiB: for a measurement of throughput. Another value is a
       configuration error (exit 78). Used by: warp proxy, warp run, warp up,
       agent up, route.
   PODNET_WARP_LANES
@@ -19762,7 +19779,7 @@ podnet man                                      # the manual
 | Pods | `pod`, `pod doctor`, `pod --report`, `pod --backend netns\|netns-kernel\|seccomp`, `pod --allow-raw icmp` | Run a program with all its traffic sent through a proxy chain, with rules, audit and a JSON report. | [pods](https://github.com/PodUtils/podnet/blob/main/docs/pods.md) |
 | Virtual networks | `net proxy`, `switch`, `shim`, `doctor`, `doctor --network` | IP addresses for programs on a host that refuses `AF_INET` binds. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
 | Overlays | `net tailscale`, `net socksify`, `netbird:`, `wg:`, `wg serve` | Tailscale, NetBird and WireGuard on a host with no TUN; a userspace WireGuard server for a list of peers. | [networks](https://github.com/PodUtils/podnet/blob/main/docs/networks.md) |
-| Router | `route --config`, `--check --to`, `--status`, `--control`, `--control PATH --alive`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
+| Router | `route --config`, `--check --to`, `--status`, `--control`, `--control PATH --alive`, `--control PATH --events`, `--set-guest`, `--reload`, `--export` | Networks, groups, policies, health, doors, DNS door, guest wires (`unix:`, `tun:`, `veth:`; a guest uses the router as its gateway; `tailscale` for a stock Tailscale in it; `user_rules` for a rules file of its user), kernel mode, WARP members (the egress check, renewal), a network that can fail with its fallback (`optional`), with no fallback for a guest (`fallback: reject`) or with a start at its first flow (`start: on-demand`), the way in use of each guest (`--status`, `--events`), a rate and a quota for each door, and changes of a running router (`--control`: select, rotate, add or remove a door or a network, change a guest, `--reload`). | [router](https://github.com/PodUtils/podnet/blob/main/docs/router.md) |
 | Forwards | `forward -L`, `forward --dns`, `forward --name`, `forward --network warp` | TCP and UDP forwards and a DNS door through a network; names on 127.0.0.0/8 for a client that takes only HOST:PORT. | [forward](https://github.com/PodUtils/podnet/blob/main/docs/forward.md) |
 | Exit on stdio | `exit --stdio` | One SOCKS5 session (CONNECT, and UDP in frames) on stdin and stdout, with no listener, for a pipe such as ssh. | [proxies](https://github.com/PodUtils/podnet/blob/main/docs/proxies.md) |
 | Relays | `relay pair`, `node`, `connect`, `status`, `--json`, `--ready-file`, `--pair-file`, `--resume`, `--plain`, `--no-derp`, `--no-relay`, `--seal`, `derp node`, `derp connect`, `ssh-relay` | Inbound TCP to a host with outbound HTTPS only, over a relay and DERP together (a session goes on over the other way when its own is lost), sessions past the limits of the relay (the default of a new pair), a pair that travels as a file, sealed end to end (`--seal`); two hosts that meet at a DERP server by a `derp:` ticket, sealed and resumable; the state of a pair, the reason of each failure and the options for a program that owns a node; an SSH forward relay. | [relay](https://github.com/PodUtils/podnet/blob/main/docs/relay.md) |
@@ -20335,9 +20352,9 @@ does not see the tunnel. `PODNET_RELAY_TOKEN` gives a relay token; without
 it, `podnet` mints one and keeps it in the state directory. When the relay
 host does not answer, `podnet` tries other hosts of the same deployment (a
 comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only. It ends a
-session at the limits that it publishes: 12 hours and no byte limit at the
-default relay (read on 2026-12-29), 64 MiB at a relay that publishes no byte
-limit key. At 60 MiB or 11.5 hours,
+session at the limits that it publishes: 7 days and no byte limit at the
+default relay (read on 2027-01-02), 64 MiB at a relay that publishes no byte
+limit key. At 60 MiB, or 30 minutes before the limit of time,
 the tunnel connects a replacement edge connection, and the old one
 finishes its open streams (`docs/protocol.md` section 3.4). A WARP
 (MASQUE) session through the relay is replaced before the limits that the relay
@@ -21976,7 +21993,9 @@ podnet warp up --tun --allow-in tcp:22                   # the same flag
   `PODNET_WARP_EXIT_CHECK=off` removes this check, for a host where the trace cannot pass the exit: the session then
   takes flows with no proof of its exit, and podnet writes a warning. `PODNET_WARP_NO_CHECK` does not remove it.
 * `PODNET_WARP_TCP_BUFFER` (64K to 16M): the send and the receive buffer of each TCP connection of the userspace
-  stack, for a measurement. The default is 512 KiB.
+  stack, for a measurement. The default is 1 MiB. Over the relay, one download was 25 % faster with it than with 512 KiB; a larger
+  buffer gave no more. Through WARP one download has about 17 MB/s at most in our measurements, also with the TCP of the Linux
+  kernel and with no relay; several downloads at the same time have more in all.
 * `--resolver SPEC` (repeatable; `PODNET_WARP_RESOLVERS`): the resolver of the DNS inside the tunnel, in
   place of `1.1.1.1:53`. `SPEC` is `IP[:PORT]` (UDP) or `tls://IP[:PORT][#NAME]` (DNS over TLS, port 853;
   the certificate must have `NAME`, or the IP address). The first resolver that answers wins.
@@ -22934,6 +22953,8 @@ podnet route --control unix:/run/r.ctl --add-network lab=socks5h://127.0.0.1:109
 podnet route --control unix:/run/r.ctl --remove-network lab
 podnet route --control unix:/run/r.ctl --add-guest '{"wire":"unix:/run/b2.sock","name":"b2","net":"10.66.0.0/24","via":"egress"}'
 podnet route --control unix:/run/r.ctl --remove-guest b2
+podnet route --control unix:/run/r.ctl --set-guest b1 via=warp fallback=reject   # change a guest that runs
+podnet route --control unix:/run/r.ctl --reload         # the changes of the file
 podnet route --config router.yml --export mwan-json     # the WANs of the kernel section as JSON
 ```
 
@@ -22964,6 +22985,8 @@ resolvers:                # optional: NETWORK: HOST:PORT, a DNS server at the fa
   proxy: 10.0.0.53:53
 optional:                 # optional: NETWORK: FALLBACK, a network that can fail; see "Optional networks"
   proxy: home             # a network, a group or `reject` (no fallback)
+start:                    # optional: NETWORK: now (the default) or on-demand; see "Start at the first flow"
+  proxy: now
 dial_timeout:             # optional: NETWORK: TIME, the time that a dial over the network can take (1s to 30s)
   proxy: 8s
 control: unix:/run/r.ctl  # optional: the socket of `route --status` and `--control`
@@ -23014,7 +23037,7 @@ doors:
   256 of them for each door. A far side that takes the bytes slowly keeps the place until it took them. A client that
   closed only its write side keeps its flow for hours. A client or a target that resets its connection did not send all:
   the other side gets each byte that came, and then a reset, not a clean end. The client has 60 s to read them. The
-  target gets a reset through `direct` only, or through `process` with no proxy. When all places are taken,
+  target gets a reset through `direct`, `process` with no proxy, WARP and `wg:`. When all places are taken,
   a silent flow ends for a new client, as at the limit of a guest ("Guest wires"): 60 s of silence for a half-closed
   flow, 15 min for each other one. Else the door turns the client away. `--status` counts both (`ended_for_new`,
   `turned_away`), and the log gets one line in a minute with the counts.
@@ -23243,6 +23266,27 @@ The states of an optional network, in `--status` and in the ready file:
 | `starting` | The first try has not ended. New flows take the fallback. |
 | `up` | New flows take the network. With `fallback_in_use` true, it gives no answer now, and a check runs. |
 | `down` | The last try failed, the network was lost, or it is up again for less than 30 s. New flows take the fallback. |
+| `idle` | Only with `start: on-demand`: no session is open. The next flow opens it. `up` is null. |
+
+### Start at the first flow
+
+```yaml
+optional:
+  warp: out
+start:
+  warp: on-demand         # only for a network of `optional`
+idle:
+  warp: 10m               # optional: 30s to 24h, the default is 5m
+```
+
+* The router opens no session and registers no device before the first flow of a guest or a door to the network. A
+  check, a probe of a group and `--status` do not open it. `--reconnect` does.
+* The first flow, and each one in the second after it, waits until the network is up, 1 s at most. Then it takes the
+  fallback, or it is refused ("No fallback" below). The flows after that second do not wait.
+* The network closes when it had no open flow and no new flow for the time of `idle`. A network that does not come up is
+  not tried any more after the same time with no flow to it (a try that runs can go on to its end, 120 s at most). The
+  next flow opens it again.
+* A fault of a file that the spec names shows at the first flow, not at the start.
 
 ### No fallback
 
@@ -23263,7 +23307,7 @@ guests:
   a refused flow goes to no resolver, also not to the one of this host, and with `dns: off` the DNS of the guest is
   refused as each flow. The router sends no ICMP of a guest out.
 * It counts from the first packet: before the first link, while the network gives no answer, after a loss, while the
-  network must be stable, and through a reconnect, a rotate and a new peer on the wire. A dial that began before
+  network must be stable, and through a reconnect, a rotate, a new peer on the wire and a reload. A dial that began before
   the network was lost ends too.
 * The router needs some seconds to see that a network gives no answer ("Optional networks" above). A dial in that time
   waits for the network. It takes no other way.
@@ -23362,15 +23406,18 @@ guests:
     slow command after the end of its input, a long upload with a late answer) gets an ACK and stays for hours. A NAT
     of the guest (containers) forgets a half-closed flow after 60 s with no packet, so the keepalive comes before it.
   * The guest that closed a flow for good sent each byte before. A far side that takes them slowly gets all of them: the
-    flow keeps its place until then, 15 min at most. After it, the router keeps the connection to the far side open with no
-    place, until the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest. A slow client of a
+    flow keeps its place until then. The guest can open a new flow from the same port to the same target in that time.
+    When the last bytes are on their way and the far side takes none for 15 min, the flow ends. After the last byte, the
+    router keeps the connection to the far side open with no place, until the far side ends or sends 1 MiB, 15 min at most, and 256 of them for each guest. A slow client of a
     published port gets each byte in the same way.
   * A guest that resets a flow (a program that crashed, or that closed with unread input), and a guest that is gone, did
     not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
-    a clean end (when the wire of the guest closes, a slow side can lose the last bytes before the reset): a client of a published port, and a target through `direct`, or through `process` with no proxy. A
-    proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
-    checksum there. In the other direction, a guest gets a reset when its target or its client resets, and can lose the
-    last bytes before it. A target that answers and closes while the guest still sends did send all: the guest gets the
+    a clean end: a client of a published port, and a target through `direct`, `process` with no proxy, WARP or `wg:`.
+    When the wire of the guest closes, a slow side can lose the last bytes before the reset. So can a target through
+    WARP or `wg:` that takes no byte for 60 s. A proxy and the relay carry no reset: the target then gets each byte and a
+    clean end. Compare a size or a checksum there. `--status` counts these flows (`tcp_reset_unavailable`). In the other
+    direction, a guest gets each byte of a target or a client that resets, and then the reset. The flow keeps its place
+    until the guest took them, 15 min with no progress at most. A target that answers and closes while the guest still sends did send all: the guest gets the
     whole answer and a clean end, when it sends 1 MiB at most after it.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
     while its disk is busy: it keeps its flows, and half of that time more is the margin.
@@ -23442,6 +23489,7 @@ guests:
   its side and the other one did not, and `half_closed_oldest`, the seconds since the oldest of these ends (null: none).
   A program that waits for ever for its peer shows there. The metrics have `podnet_route_guest_*` rows with the label
   `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `tcp_ended_for_new`,
+  `tcp_reset_unavailable` (the guest cut the flow, and its way carries no reset to the target),
   `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.
@@ -24129,7 +24177,7 @@ The document of `--status --json` has `pid`, `podnet` (the version line), `netwo
 `health` and `up`: `health` is the health that a group observes, else `unknown`, and `up` is null for `unknown`)
 and, for each door and each guest, `layers` (each layer of its rules in order, with `layer`, `path` or `network`, and
 the fault of a file), and, for each guest, `peer` (`none` or `connected`), `peer_changes`, `last_peer_change` (milliseconds since the epoch, or `null`) and `publish_listeners`.
-`publish` stays a list of strings. An optional network also has `state` (`starting`, `up` or `down`), `reason` (words
+`publish` stays a list of strings. An optional network also has `state` (`starting`, `up`, `down` or `idle`), `reason` (words
 of a fixed list, with no address and no secret, or `null`; for a failed start: `time limit`, `the proxy answered 502`,
 `the proxy refused`, `TLS`, `the name does not resolve`, `rate limit`, `the credential was refused` or a class of a
 failure; `the registration failed` in place of `the start failed` while no device is saved), `since` (the time of the last change of the state, in
@@ -24176,7 +24224,7 @@ runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit
 | `fallback_begin`, `fallback_end` | New flows take a fallback in place of the network, and take the network again. |
 | `refuse_begin`, `refuse_end` | New flows are refused, and go again. |
 | `way_change` | `now` or `asked` changed in another way: a second fallback, another member of a group, another `via`. |
-| `network_starting`, `network_up`, `network_down` | The state of an optional network, or the probe of a group for a member. |
+| `network_starting`, `network_up`, `network_down`, `network_idle` | The state of an optional network, or the probe of a group for a member. |
 | `guest_online`, `guest_offline`, `guest_takeover` | A peer came to the wire of a guest, left it, or took the place of another one. |
 | `lost` | This reader was too slow: it did not get `count` lines. Read `--status`, or start again. |
 
@@ -24184,8 +24232,7 @@ runs until a stop signal or `--run-for` (exit 0), or until the router ends (exit
   way have `kind` (`guest` or `network`), `name`, `layer` (`via` or `tailscale`, null for a network), `asked`, `from`,
   `now`, `fallback_in_use` and `reason`. The [JSON schema](schema/route-event.schema.json) gives all keys.
 * A change of an optional network gives one line for the network and one for each guest that asks for it.
-* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made. 32
-  readers can be there at one time; one more gets 503.
+* The router waits for no reader. 256 lines wait for each one, then the oldest go. With no reader, no line is made.
 * The log has one line for each change of a way too: `podnet: route  way warp  now out, a fallback (its checks fail)
   guests vm`.
 
@@ -24299,7 +24346,37 @@ these flags. Each prints the new state (`--json` for the JSON document).
 | `--add-guest GUEST` | Adds a guest wire. The value has the keys of a guest of the file (`wire`, `name`, `net`, `via`, `user_rules`, `rules`, `tailscale`, ...) as a JSON object or as YAML text. The wire opens at once (a `unix:` wire gets its own socket). Exit 64 when a guest has the wire or the name, or when a key is wrong. |
 | `--host-gateway NAME:PORT=unix:/PATH` | With `--add-guest`: a pinhole of the guest (an item of the key `host_gateway`). Repeat the flag for more pinholes. |
 | `--remove-guest WIRE\|NAME` | Removes the guest with the wire `WIRE` (`unix:/PATH`, `tun:NAME`, `veth:NAME`) or the name `NAME`. Its pump stops, its flows end, and the socket file of a `unix:` wire goes. The other guests are not cut. A guest of the file can be removed too. |
+| `--set-guest NAME KEY=VALUE...` | Changes keys of the guest `NAME` (its name or its wire) while it runs ("Change a guest or the file" below). |
+| `--reload [FILE]` | Reads the file again (the one of the start with no FILE) and changes only what differs (below). |
 | `--remove-network NAME` | Removes a network. Exit 64 when a group has it as a member, or when a door or a guest names it in `via`, in `tailscale`, in its rules file or in the user rules in force. The link ends after 30 s, so the flows on it can end. A network of the file that nothing uses can be removed. The fallback of an optional network is in use (exit 64). The removal of an optional network ends its tries. |
+
+### Change a guest or the file
+
+`--set-guest NAME KEY=VALUE...` takes the keys `via`, `tailscale`, `fallback`, `user_rules`, `rules`,
+`allow_shadowed_rules` and `publish`. An empty value takes the default (`tailscale=`). `publish` is a list with commas
+(`publish=127.0.0.1:2022=10.66.0.2:22,udp:127.0.0.1:41641=10.66.0.2:41641`).
+
+`--reload` compares the file with the router. It changes these keys of the guests, adds and removes guests and
+networks (with their `optional`, `start`, `idle`, `resolvers` and `dial_timeout`), and changes the fallback of an optional
+network. A key that is not in the file has its default. What the control socket added stays, and a key that `--set-guest`
+changed gets the value of the file.
+
+* All of the change, or nothing. The router first does each step that can fail: the check of the keys, the start of a new
+  network that is not optional, the rules files, the new ports and the new wires. When one fails, the router is as it was.
+* Exit 0: the change is in force for each new flow. Exit 64: a key is wrong, or it cannot change while the router runs; the
+  error names it (`guests[0].mtu: it cannot change while the guest runs`). Exit 69: a new network did not come up.
+* The new keys have the checks of a start: for example, a rule with another spelling of an address is refused. The log
+  says each private net that a rule opens now, and each new network that resolves the names of the guest itself.
+  `rule_opens` cannot change while the guest runs.
+* The open flows stay where they are, TCP and UDP. With `fallback: reject`, an open flow ends when it is on a fallback, or
+  when the new rules send its target another way. A network whose fallback changes to `reject` ends the flows on that
+  fallback.
+* A rules file that did not change keeps its state. A published port that is in both lists keeps its listener, its queue and
+  its flows. The TCP flows of a port that goes stay; its UDP mappings end.
+* A rules file of a guest or a door can name a new network from the reload on, also when the guest or the door did not change.
+* These keys need a new start: the spec and the entries of a network that runs, `doors`, `groups`, `policies`, `splits`, `health`,
+  `probe`, `control`, `state_dir` and `kernel`, the fallback of a network that a TCP split uses, and each other key of a guest. A door can come and go with
+  `--add-door` and `--remove-door`.
 
 A `MEMBER` is a network of the file. A rotate or a reconnect reaches each group, rule and door that
 uses the network. The networks of the registry (`direct`, a proxy, the relay) have no identity, so a
@@ -24328,9 +24405,14 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `GET /route/guests` | none; the answer is `{"guests": [...]}`, the guests of `--status` |
 | `POST /route/add-guest` | the keys of a guest: `{"wire": "unix:/run/b2.sock", "name": "b2", "net": "10.66.0.0/24", "via": "egress"}` |
 | `POST /route/remove-guest` | `{"wire": "unix:/run/b2.sock"}` or `{"name": "b2"}` |
+| `POST /route/set-guest` | `{"name": "b1", "set": {"via": "warp", "tailscale": null}}`; null takes the default |
+| `POST /route/reload` | `{"config": "/etc/r.yml"}`, or `{}` for the file of the start. `note` of the answer says what changed |
 
 A write answers with the status document of the new state. The answer comes when the change is done: a new link of a
-network can need some seconds, 120 s at most. The change goes on when the caller leaves before. An error answers `{"error": TEXT}` with
+network can need some seconds, 120 s at most. The change goes on when the caller leaves before.
+A network that does not come up in this time gives 504, and the router is as it was. A change that is not done in
+this time for another reason also gives 504: it goes on, and `--status` says the state.
+A link for a network that a reload or `--remove-network` removes in the meantime is closed (409). An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
 unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
 listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest, a group or an
@@ -28848,6 +28930,17 @@ Changes from v0.4.0-beta.32:
 Each state of a pair has its own code: 0 the node stands, 73 it has no free place, 75 it is
 absent, 78 the pair is over or stopped, 69 no way answers
 ([relay.md](relay.md#the-state-of-a-pair-podnet-relay-status)).
+
+## The changes of a running router
+
+`podnet route --control unix:/PATH` gives 0 when the change is in force. `--set-guest` and `--reload` change all that they
+name, or nothing:
+
+- 64: a key is wrong, or it cannot change while the router runs. The line names the key (`guests[0].mtu: it cannot
+  change while the guest runs`). Also a port that another program has, a file that cannot be read, and an unknown guest.
+- 69: no router answers, or a network of the new file did not come up.
+
+`--events` gives 0 at a stop signal and at the end of `--run-for`, and 69 when the router ends.
 
 ## The start of `podnet route`
 

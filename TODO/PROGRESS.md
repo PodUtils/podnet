@@ -1,6 +1,6 @@
 # Progress
 
-`TODO/INDEX.md` holds 1054 entries: 77 open, 9 partial, 13 blocked, 955 done.
+`TODO/INDEX.md` holds 1058 entries: 75 open, 10 partial, 13 blocked, 960 done.
 
 ## State
 
@@ -65,7 +65,7 @@ stop"). End a turn only when each remaining entry is blocked, and write each blo
 2. **podnet's own work:** the order below. Skip an entry whose Correction says that its work is the take of a crate of
    podcrates: it waits for the release of that crate. An entry that changes frozen code waits for the take, except a
    fix. Add no new hardcoded host or service of another party (`docs/decisions.md`, Services crate).
-3. **Releases:** each beta (`v0.4.0-beta.35` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
+3. **Releases:** each beta (`v0.4.0-beta.36` is next) runs the black-box QA pass (`scripts/agent/qa-pass.md`) and the
    full lane in `gate.yml` first (`docs/maintenance.md`, Release, step 0). Cut it unattended when a batch is green.
 
 ### The order of podnet's own work
@@ -75,8 +75,8 @@ then P2, then P3. At one priority, an S entry goes first when it does not wait f
 
 1. **M0 to M4:** done (the record, the rename, the splits, the crates, the adapters). Each source file has at most 800
    lines, and the allowlists of `scripts/check-size.py` and `scripts/check-layers.py` are empty.
-2. **`v0.4.0-beta.35`, in this order:** WARP over a relay (T-1088 to T-1092, T-1067); then T-1025 and T-1037, T-1093,
-   T-1094, T-1032, T-1041, T-1042, T-1013, T-960, T-1030 and T-875; then the small ones T-1073 to T-1087; then the
+2. **`v0.4.0-beta.36`, in this order:** WARP over a relay (T-1088 to T-1092); then T-1067, T-1100, T-1101, T-1093,
+   T-1094, T-1032, T-960, T-1030, T-875, T-1099 and T-1102; then the small ones T-1073 to T-1087; then the
    wishes T-1095 to T-1097.
    Then the other open entries. The small defects: T-849, T-854, T-940, T-948, T-952 and T-1057. Then T-961 and T-1031.
    Then T-1033, T-1035, T-1039, T-1049, T-1062, T-1063, T-1069 and T-1070, then the P3 entries of the QA passes that are

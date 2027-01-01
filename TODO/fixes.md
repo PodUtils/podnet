@@ -13376,7 +13376,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
   (`PodUtils/podcrates:crates/pod-cloudflare/src/origin.rs:155`, `:407`, `:417`).
 - Read: the `edge` row comes from the system resolver of podnet (`system_srv`, `src/tunnel.rs:318`). hickory writes
   `no records found for Query { ... }` with the Debug form of its `Query`. The row shows the error of hickory as it is.
-- Read: `src/egress.rs:403` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
+- Read: `src/egress.rs:407` adds `{at} through the proxy {label}` to the error of a dial. `pod-ws` adds `could not
   connect to {at}` (`PodUtils/podcrates:crates/pod-ws/src/way.rs`, `dial_error`, which strips only
   `connecting to {target}` and `could not connect to {target}`). `pod-proxy` writes `could not reach the proxy P: could
   not connect to P`. The target and the proxy come two or three times.
@@ -13395,7 +13395,7 @@ Measured on 2026-11-23 with the debug binary of beta.17: the `edge` row (six cop
 2. podnet: `system_srv` (`src/tunnel.rs:318`) maps `NoRecordsFound` to one sentence: `no SRV records for NAME at the
    system resolver`. It keeps no Debug form of a struct. Before that, read `pod-dns` for a lookup of SRV records
    (shared code first).
-3. podnet: `src/egress.rs:403` names the target once. The line of a dial is
+3. podnet: `src/egress.rs:407` names the target once. The line of a dial is
    `TARGET through the proxy PROXY: could not reach the proxy PROXY: Connection refused (os error 111)`, or shorter.
 4. COORD ask (to podcrates, the lead files it): (a) `pod-ws` `dial_error` strips the target lead of a dialer that writes
    `TARGET through the proxy`, and `pod-proxy` names the proxy once in `could not reach the proxy`; (b) `pod-dns`
@@ -18935,7 +18935,7 @@ Confirmed on a runner: `live` 47069614376 (`df55b476`, 2026-12-03), the step "WA
 
 # T-695: route: --check exits 78 for a wrong key; the help and router.md:461 say 64
 
-**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:728` promise 64; `docs/router.md:75` says 78.
+**Source:** GitHub #831 (`[qa 0.4.0-beta.22]`, the black-box QA pass of 0.4.0-beta.22, 2026-12-03). `podnet route --config bad1.yml --check` with an unknown key (`bogus: 1`) exits 78. A bad value (`down_after` above `up_after`, a guest `net` of `/31`) exits 78 too. The help of `--check` and `docs/router.md:757` promise 64; `docs/router.md:79` says 78.
 **Category:** defect
 **Milestone:** M5
 **Priority:** P2
@@ -18956,7 +18956,7 @@ The texts of one command give two exit codes for one fault.
 ## Approach
 
 1. Decide the one code: a fault of a configuration file is 78 (`man exit-status`, 78: a configuration file given with --config). Keep 78.
-2. Correct the help of `--check`, the help of `--export` and `docs/router.md:728` to say 78.
+2. Correct the help of `--check`, the help of `--export` and `docs/router.md:757` to say 78.
 3. A test pins the code of `--check` and of the start for an unknown key and a bad value, and the help text.
 
 ## Prove
@@ -19041,7 +19041,7 @@ stays empty and no door opens): ok.
 
 ## Problem
 
-A fault of the configuration file exits 1 ("a failure that has no other code"). `man exit-status` 78 and `docs/router.md:73` promise 78.
+A fault of the configuration file exits 1 ("a failure that has no other code"). `man exit-status` 78 and `docs/router.md:77` promise 78.
 
 ## Premise
 
@@ -25042,7 +25042,7 @@ stand-in: the relay refused the session: HTTP 200: pod-lab stand-in`. The cause 
 ## Premise
 
 - Read: `src/transfer/mod.rs:240` to `src/transfer/mod.rs:256` (`failed`: `proxy_refusal_in` finds the refusal, and
-  `proxy_refusal_error(...).context("no meeting point could be reached")`), `src/egress.rs:352`
+  `proxy_refusal_error(...).context("no meeting point could be reached")`), `src/egress.rs:356`
   (`proxy_refusal_error`). The text of the `Failed` chain (a list per mailbox, then the cause of the relay) comes from
   the display of the `pod-wormhole` error, and the line repeats it.
 - Real: yes. The text of `Failed` belongs to `pod-wormhole` (podcrates); the fix is in podnet (cut the chain at the
@@ -25096,13 +25096,13 @@ allows with --mailbox URL, or see each way with podnet doctor`. Exit 69 stays. `
 
 `route --config r1.yml --check` with `health: {target, interval: 2, down_after: 2}` exits 78: `r1.yml: health: the health
 thresholds need K > R > 1 and R > K/2 (K 2, R 3)`. The file has no key K or R; R=3 is the default of `up_after`. With
-`down_after: 4` and `up_after: 3` it loads. `docs/router.md:72` to `docs/router.md:75`: the error names the key or the line.
+`down_after: 4` and `up_after: 3` it loads. `docs/router.md:76` to `docs/router.md:79`: the error names the key or the line.
 
 ## Premise
 
 - Read: `crates/podnet-core/src/network/health.rs:78` to `crates/podnet-core/src/network/health.rs:113`
-  (`Thresholds::check`, the words K and R), `src/router.rs:183` (the caller adds `health:`), `src/router.rs:140` to
-  `src/router.rs:176` (the values come from `down_after` and `up_after` with the defaults 4 and 3).
+  (`Thresholds::check`, the words K and R), `src/router.rs:191` (the caller adds `health:`), `src/router.rs:148` to
+  `src/router.rs:184` (the values come from `down_after` and `up_after` with the defaults 4 and 3).
 - Real: yes. Not frozen.
 
 ## Approach

@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1054 entries: 77 open, 9 partial, 13 blocked, 955 done.**
+**1058 entries: 75 open, 10 partial, 13 blocked, 960 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 6 | 1 | 1 | 130 | 138 |
-| P2 | 11 | 4 | 5 | 449 | 469 |
-| P3 | 60 | 4 | 7 | 374 | 445 |
-| **All** | 77 | 9 | 13 | 955 | 1054 |
+| P2 | 12 | 5 | 5 | 449 | 471 |
+| P3 | 57 | 4 | 7 | 379 | 447 |
+| **All** | 75 | 10 | 13 | 960 | 1058 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1014,7 +1014,7 @@ M8 Overlays, M9 Later.
 | [T-1010](services.md) | P1 | S | M6 | defect | done | podnet route: an upload or a download loses its last bytes when the guest resets a flow that it ended before |
 | [T-1011](services.md) | P2 | S | M6 | defect | done | podnet route: a flow that the guest aborts has a clean end at the other side |
 | [T-1012](services.md) | P3 | S | M6 | defect | done | podnet route: a host of the guest net that uses the address of another one can end its flows |
-| [T-1013](services.md) | P3 | S | M6 | defect | open | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
+| [T-1013](services.md) | P3 | S | M6 | defect | done | podnet route: two limits of a flow that the guest forgot and that a slow reader still drains |
 | [T-1014](services.md) | P3 | S | M7 | defect | done | Some tests fail at times on a busy host |
 | [T-1015](services.md) | P3 | S | M7 | defect | done | podnet route: the wire tests of a late reset pass also without the repair of T-1010 |
 | [T-1016](services.md) | P2 | S | M6 | defect | done | A quick tunnel whose name has one more level is refused |
@@ -1026,7 +1026,7 @@ M8 Overlays, M9 Later.
 | [T-1022](services.md) | P2 | M | M6 | defect | done | podnet route: an explicit rule opens a private net, and a rule that can never count is named |
 | [T-1023](services.md) | P2 | S | M6 | feature | done | podnet route: a `dial_timeout` key for a guest and a network |
 | [T-1024](services.md) | P2 | M | M6 | defect | done | podnet route: a half-closed connection of a guest can wait for ever |
-| [T-1025](services.md) | P3 | L | M6 | feature | open | podnet route: change the settings of a connected guest |
+| [T-1025](services.md) | P3 | L | M6 | feature | done | podnet route: change the settings of a connected guest |
 | [T-1026](services.md) | P2 | M | M5 | defect | done | relay: when one end of a session is killed, the other end learns nothing |
 | [T-1027](services.md) | P3 | M | M6 | feature | done | podnet route: a check that the router still passes traffic (`--alive`) |
 | [T-1028](services.md) | P2 | M | M6 | feature | done | podnet route: a guest does not reach the addresses of its own host (`block_host`) |
@@ -1038,12 +1038,12 @@ M8 Overlays, M9 Later.
 | [T-1034](services.md) | P3 | S | M5 | feature | done | relay: the state of a pair for programs (`relay status NAME --json`) |
 | [T-1035](services.md) | P3 | M | M5 | feature | open | relay: seal a session with one secret from a file (`--seal-secret-file`) |
 | [T-1036](services.md) | P3 | M | M5 | feature | done | relay node: options for a program that owns the node (end with the parent, ready file, log limit) |
-| [T-1037](services.md) | P3 | M | M6 | feature | open | podnet route: an optional WARP network that opens at the first flow (`start: on-demand`) |
+| [T-1037](services.md) | P3 | M | M6 | feature | done | podnet route: an optional WARP network that opens at the first flow (`start: on-demand`) |
 | [T-1038](services.md) | P3 | S | M6 | feature | done | podnet route: `--config` takes JSON |
 | [T-1039](services.md) | P3 | L | M6 | feature | open | podnet route: the private net of a platform as an optional network, with several connections for one flow |
 | [T-1040](services.md) | P3 | S | M5 | docs | done | docs: `docs/relay.md` gives a limit of 64 MiB that the relay does not have |
-| [T-1041](services.md) | P3 | M | M6 | feature | open | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |
-| [T-1042](services.md) | P3 | M | M6 | defect | open | podnet route: a guest loses the last bytes of a side that resets its connection |
+| [T-1041](services.md) | P3 | M | M6 | feature | done | podnet route: a reset of a guest does not cross a proxy, the relay, WARP or `wg:` |
+| [T-1042](services.md) | P3 | M | M6 | defect | done | podnet route: a guest loses the last bytes of a side that resets its connection |
 | [T-1043](services.md) | P1 | S | M5 | defect | done | relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other |
 | [T-1044](services.md) | P2 | S | M6 | defect | done | podnet route: a rules file that a writer has emptied gives no rule until the next look |
 | [T-1045](services.md) | P3 | S | M7 | defect | done | The test of an optional process network fails at times on a busy host |
@@ -1068,7 +1068,7 @@ M8 Overlays, M9 Later.
 | [T-1064](services.md) | P1 | M | M6 | feature | done | podnet route: the status names the way in use, an event comes at each change, and `fallback: reject` (TOOL-120) |
 | [T-1065](services.md) | P2 | S | M5 | defect | done | relay: a pair file `NAME.json` that a user wrote is not found |
 | [T-1066](services.md) | P2 | S | M5 | defect | done | live: a public server that refuses the address of WARP fails the step and hides the steps after it |
-| [T-1067](services.md) | P2 | M | M6 | feature | open | warp: one download through the tunnel has 10 MB/s where the direct way has 42 to 60 |
+| [T-1067](services.md) | P2 | M | M6 | feature | partial | warp: one download through the tunnel has 10 MB/s where the direct way has 42 to 60 |
 | [T-1068](services.md) | P2 | M | M5 | feature | done | relay: the exit codes of the commands that carry stdin and stdout |
 | [T-1069](services.md) | P3 | S | M6 | defect | open | podnet route: two TCP doors at `0.0.0.0:PORT` and `127.0.0.1:PORT` pass the file check and fail at the bind |
 | [T-1070](services.md) | P3 | S | M7 | defect | open | tests: some tests take a port that another test or program can get |
@@ -1100,3 +1100,7 @@ M8 Overlays, M9 Later.
 | [T-1096](services.md) | P3 | M | M6 | feature | open | route: ways by name |
 | [T-1097](services.md) | P3 | M | M6 | feature | open | route: live rules by name, with a log |
 | [T-1098](services.md) | P3 | S | M5 | defect | done | live: the check of the download fails while a tag has no release |
+| [T-1099](services.md) | P3 | S | M6 | defect | open | route: `wg:FILE` sends each handshake of a start from one UDP port |
+| [T-1100](services.md) | P2 | M | M6 | defect | open | warp: an idle session wakes the processor 27 times a second |
+| [T-1101](services.md) | P2 | M | M6 | defect | open | warp: a way that loses packets is much slower than with the TCP of the Linux kernel |
+| [T-1102](services.md) | P3 | S | M5 | chore | open | tests: one test of the router asks for a host that is silent |

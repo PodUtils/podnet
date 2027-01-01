@@ -7,16 +7,13 @@ If the checkout has a local `.tmp/HANDOVER.md`, read it before the work order. I
 
 ## In flight
 
-- `v0.4.0-beta.34` is out, and `main` has its code. The next beta is `v0.4.0-beta.35`. The tag `v0.4.0-beta.33` has no release.
-- GHSA-r5cg-77x9-rx25 and GHSA-5ww8-gp2q-fm7p are public. `v0.4.0-beta.34` has the repairs.
-- T-1061 waits for the proofs run 53143026515.
-- Work on local branches of one computer, not joined: T-1025 and T-1037, T-1032, T-1041, T-1042 and T-1013, T-960,
-  T-1030, T-875 and the speed of WARP (T-1067). A hosted checkout does not have them.
-- Podcrates `v0.103.0` has speed work for the relay and for WARP with no tag (2027-01-01).
+- `v0.4.0-beta.35` is the release in work: its code is on `main`. It takes podcrates `v0.103.0`.
+- WARP over more than one relay (T-1088 to T-1091) is built on local branches of one computer. It needs podcrates `v0.104.0`, and it is the work of
+  `v0.4.0-beta.36`. T-1032, T-960, T-1030 and T-875 are on local branches too. A hosted checkout does not have them.
 
 ## Next step
 
-1. WARP over a relay: T-1088 to T-1092.
+1. `v0.4.0-beta.36`: WARP over more than one relay.
 2. The work order has the rest.
 
 ## Blockers

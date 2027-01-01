@@ -5088,11 +5088,11 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 **What the documents promise**
 
-- `docs/router.md:344` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
+- `docs/router.md:369` (`publish`): "the router listens on the address `HOST:PORT` of the host ... and opens each
   connection or UDP flow into the guest, to `A.B.C.D:PORT`".
-- `docs/router.md:261-262`: "The router drops a packet whose source is outside `net`, whose destination is in
+- `docs/router.md:265-266`: "The router drops a packet whose source is outside `net`, whose destination is in
   `net` (...), a multicast or broadcast address".
-- `docs/router.md:511-512`: "The datagrams of the guest address to that port go back to the client ... A datagram
+- `docs/router.md:539-540`: "The datagrams of the guest address to that port go back to the client ... A datagram
   from another address or port of the guest goes nowhere."
 - The check of the file says of the gateway "is not a guest address of the net".
 
@@ -5100,7 +5100,7 @@ The router sends the datagrams of the host to the broadcast address and to the n
 
 The check takes the network address (`10.66.0.0`) and the broadcast address (`10.66.0.255`, `10.66.0.3` of a `/30`)
 as a guest address of `publish`, and the router sends the flows of the host to them. No guest has such an address: an
-answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:511-512`), so the
+answer of a guest comes from its own address, which the mapping of a UDP entry does not take (`docs/router.md:539-540`), so the
 entry can never work, and the router puts broadcast datagrams on the wire, which it drops in the other direction.
 The check refuses the gateway with "is not a guest address of the net", but not these two.
 
@@ -5181,7 +5181,7 @@ $ podnet man exit-status | sed -n '/^  75/,/^  77/p'
 
 - `podnet route --help`, `--start-timeout`: "a start not done then undoes each step and exits 75".
 - `docs/exit-codes.md:83`: "| any | 75 | deadline | `--start-timeout` (from the end of the check of the file) ended
-  before the commit |", and `docs/exit-codes.md:117-118`: "75 is the code of `--start-timeout`."
+  before the commit |", and `docs/exit-codes.md:128-129`: "75 is the code of `--start-timeout`."
 - `docs/exit-codes.md:35`: "`podnet man exit-status` gives the full list."
 - The QA rule: each exit code is one that `podnet man exit-status` documents.
 
@@ -6047,7 +6047,7 @@ network or a group`, exit 64.
   came too soon".
 - `podnet route --help`, `--add-door`: "Exit 64 when the router refuses it"; `--add-guest`: "Exit 64 when the router
   refuses it".
-- `docs/router.md:872-874`: "502 (the network did not come up, the door could not bind, or the wire of the guest
+- `docs/router.md:901-903`: "502 (the network did not come up, the door could not bind, or the wire of the guest
   did not open; the router stays as it was) ... The exit codes of the flags: 64 for 4xx, 75 for 429, 69 when no router
   answers."
 
@@ -6301,7 +6301,7 @@ exit 69
 
 **What the documents promise**
 
-- `docs/router.md:73-77`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
+- `docs/router.md:77-81`: "a bad value ... exit 78 (a configuration fault, with or without `--check`), and the
   error names the key or the line. The check comes before a network comes up and before a door opens."
 - The check of the file refuses two `publish` entries at one address ("127.0.0.1:28004 is published twice", exit 78).
 - `docs/route-lifecycle.md:169-170` (`--check-bind`): "two entries at one address fail here".
@@ -11813,7 +11813,7 @@ cargo test --lib router::guest
 **Milestone:** M6
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11835,6 +11835,10 @@ old flow has ended.
 ```sh
 cargo test --lib router::guest
 ```
+
+## Done
+
+2027-01-01, `41fbd4f3`. The stack gets the late reset, a slow reader keeps its time, and the port of the guest is free. Tests: `a_forgotten_flow_has_time_for_its_bytes_and_frees_its_port` (both halves failed without the repair) and `a_forgotten_flow_ends_after_the_last_progress`; 0 of 60 runs failed.
 
 # T-1014: Some tests fail at times on a busy host
 
@@ -12439,7 +12443,7 @@ cargo test --lib router::guest::half_tests
 **Milestone:** M6
 **Priority:** P3
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12465,6 +12469,10 @@ Needed: `--set-guest NAME KEY=VALUE`, or a `--reload` that changes only what dif
 ```sh
 cargo test --test router_control
 ```
+
+## Done
+
+2027-01-02, `14b938c1`, `b4cf4d99`, `a12a32d6`, `84cce12e`. `--set-guest` and `--reload` change a guest, the rules and the networks of a router that runs: all of a change, or nothing, also when a change meets its time limit. Each flow has the rules of before or the new ones, never both. Tests: `src/router/reload_tests.rs`, `a_reload_past_its_time_changes_nothing`, `a_reconnect_cannot_restore_a_removed_link`, each seen to fail without its repair. `tests/route_churn.rs` changed a router for 35 minutes, 12,944 rounds with four seeds, with no fault; it makes no reconnect and no on-demand network.
 
 # T-1026: relay: when one end of a session is killed, the other end learns nothing
 
@@ -12875,7 +12883,7 @@ cargo test --test relay_node_json
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -12898,6 +12906,10 @@ first flow takes the fallback, or waits 1 s at most.
 ```sh
 cargo test --lib router::optional
 ```
+
+## Done
+
+2027-01-02, `12495a29`, `afc14361`. `start: on-demand` opens a network at its first flow, `idle` closes it again; a network that does not come up is not tried after the same time. Tests: `src/router/optional/demand_tests.rs`, `hung_starts_stop_after_the_idle_time`. Not run: real WARP with this key.
 
 # T-1038: podnet route: `--config` takes JSON
 
@@ -13007,7 +13019,7 @@ cargo test --test docs
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13042,6 +13054,10 @@ What the take must do:
 - The acknowledgement is the one of the TCP of the peer, not of its program. A peer that is gone ends by the time limits.
 - podcrates did not test it with a Linux peer or a real guest: measure both here.
 
+## Done
+
+2027-01-01, `0ff3c87f`. WARP, `wg:` and the doors pass the reset on after the last byte; each other way counts in `tcp_reset_unavailable`. Test: `a_reset_of_the_guest_crosses_a_tunnel_and_else_it_counts`, which failed without the change. WARP itself was not run.
+
 # T-1042: podnet route: a guest loses the last bytes of a side that resets its connection
 
 **Source:** the review of T-1011, 2026-12-29.
@@ -13049,7 +13065,7 @@ What the take must do:
 **Milestone:** M6
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -13077,6 +13093,10 @@ cargo test --lib abort_tests
 ## Start condition
 
 The reset after the last byte of `pod-netstack` is at a tag of podcrates (`reset_when_sent`; T-1041 has what the take must do).
+
+## Done
+
+2027-01-01, `3cf3fd23`. A guest gets each byte of a target or a client that resets, and then the reset. Test: `a_guest_gets_each_byte_of_a_side_that_aborts_and_then_a_reset`; the control gave 0 of 300,000 bytes. A target behind WARP or `wg:` that takes no byte for 60 s still loses the rest (`docs/router.md`).
 
 # T-1043: relay node: a lost link costs about a minute while the relay holds the old socket, and two hosts with one pair take the name from each other
 
@@ -14050,7 +14070,7 @@ cargo test -p podnet --test live_scripts
 **Milestone:** M6
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -14073,6 +14093,8 @@ The cause is not known.
 
 1. Find the limit of one flow: the window, the lane and the session.
 2. Repair it in the crate that holds it or in podnet.
+3. Done so far: the TCP buffer of a flow is 1 MiB (`475ad591`, in `v0.4.0-beta.35`): 15.5 MB/s in place of 12.4 over the relay. Measured 2027-01-01 from two places: one flow through WARP
+   has 17 to 18 MB/s at most, with the TCP of the Linux kernel too, with no relay too, and with two sources. Four flows have 25 to 52. An independent try to get more than that runs.
 
 ## Prove
 
@@ -14944,3 +14966,111 @@ cargo test -p podnet --test live_scripts
 
 2027-01-01, the commit of this entry. The set-up takes the newest tag whose `SHA256SUMS` exists. Test:
 `the_check_of_the_download_takes_the_newest_tag_that_has_files`, which failed with exit 22 on the set-up before. `live` 53161809874 passed on `main` after the release.
+
+# T-1099: route: `wg:FILE` sends each handshake of a start from one UDP port
+
+**Source:** the measurements for `v0.4.0-beta.35`, 2027-01-01.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`src/networks/wg.rs` (`handshake`) makes three tries from one port. A way that drops the datagrams of that port gives no start in 15 s.
+
+## Premise
+
+- Measured 2027-01-01 with WARP over WireGuard: 6 of 60 starts from one port failed, 0 of 60 with a new port for each try (`connect_over` of `pod-warp`).
+
+## Approach
+
+1. Take a new port for each later try, as `pod-warp` does.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib networks::wg
+```
+
+# T-1100: warp: an idle session wakes the processor 27 times a second
+
+**Source:** the measurements for `v0.4.0-beta.35`, 2027-01-01.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+An idle WARP session with one lane takes 14 s of processor time for each hour. Timers of 1 to 98 ms end with no work.
+
+## Premise
+
+- Measured 2027-01-01 on two machines: 26.6 context switches a second with one lane, 38 with two; 637 of 760 system calls are waits that end by their time.
+
+## Approach
+
+1. Find the owner of each timer, and wait for an event in place of a time.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib warp::
+```
+
+# T-1101: warp: a way that loses packets is much slower than with the TCP of the Linux kernel
+
+**Source:** the measurements for `v0.4.0-beta.35`, 2027-01-01.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On a host whose UDP is held to about 2.3 MB/s, WARP over WireGuard and over HTTP/3 gives 0.1 MB/s in podnet and 2.3 MB/s in the kernel.
+
+## Premise
+
+- Measured 2027-01-01, four rounds. By reading: the stack keeps four pieces out of order and sends one SACK range.
+
+## Approach
+
+1. Repair the stack in PodUtils/podcrates (`pod-netstack`), and measure against the kernel at 0.1, 1 and 3 per cent loss.
+
+## Prove
+
+```sh
+cargo test -p podnet --lib warp::
+```
+
+# T-1102: tests: one test of the router asks for a host that is silent
+
+**Source:** the measurements for `v0.4.0-beta.35`, 2027-01-01.
+**Category:** chore
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`an_optional_process_network_needs_a_proxy_that_answers` fails on a host that refuses a connection to `192.0.2.1` at once.
+
+## Premise
+
+- Seen 2027-01-01 on two machines, also on `main`.
+
+## Approach
+
+1. Use a target of the test itself.
+
+## Prove
+
+```sh
+cargo test -p podnet --test route_life_more
+```
