@@ -200,6 +200,13 @@ pub(crate) async fn nc_session(
     // say so, because the two ways fail in other ways.
     tracing::info!("podnet warp up is not running; warp nc opens a WARP session of its own");
     let stack = Arc::new(client.connect().await.fault(Fault::Unavailable)?);
+    // T-980: a session that ends with no word leaves the next one of this device
+    // with no answer. `ssh` ends its ProxyCommand with a signal.
+    let last = Arc::clone(&stack);
+    crate::cli::signals::before_the_signal(Box::new(move || {
+        let last = Arc::clone(&last);
+        Box::pin(async move { last.shutdown("a stop signal").await })
+    }));
     if udp {
         // T-332: the pipe holds only the socket, so this function keeps the
         // session: a dropped WarpNet stops its stack, and each read then
@@ -207,9 +214,10 @@ pub(crate) async fn nc_session(
         let (out, back) = podnet::warp::nc::udp_via_stack(Arc::clone(&stack), host, port)
             .await
             .fault(Fault::Unavailable)?;
-        let done = udp_nc(out, back, idle.unwrap_or(UDP_NC_IDLE)).await;
-        drop(stack);
-        return done;
+        let done = udp_pipe(out, back, idle.unwrap_or(UDP_NC_IDLE)).await;
+        stack.shutdown(PIPE_ENDED).await;
+        done?;
+        std::process::exit(0);
     }
     let target = match host.parse::<std::net::IpAddr>() {
         Ok(ip) => podnet_netns::socks::ProxyHost::Ip(ip),
@@ -220,13 +228,18 @@ pub(crate) async fn nc_session(
     let io = podnet::warp::proxy::dial(Arc::clone(&stack), target, port)
         .await
         .fault(Fault::Unavailable)?;
-    let done = podnet::warp::nc::pipe(Box::new(io), nc_end(idle, shutdown))
+    let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
+    let done = podnet::warp::nc::pipe_with(Box::new(io), input, output, nc_end(idle, shutdown))
         .await
         .fault(Fault::Unavailable);
-    drop(stack);
+    stack.shutdown(PIPE_ENDED).await;
     done?;
-    Ok(())
+    // stdin of tokio blocks the shutdown of the runtime.
+    std::process::exit(0);
 }
+
+/// Why a session of `podnet warp nc` ends.
+const PIPE_ENDED: &str = "the pipe ended";
 
 /// The start of the instance of `podnet warp up`.
 struct UpStart<'a> {
@@ -349,6 +362,16 @@ async fn udp_nc(
     back: tokio::sync::mpsc::Receiver<Vec<u8>>,
     idle: u64,
 ) -> Result<()> {
+    udp_pipe(out, back, idle).await?;
+    std::process::exit(0);
+}
+
+/// [`udp_nc`] that goes on after the pipe.
+async fn udp_pipe(
+    out: tokio::sync::mpsc::Sender<Vec<u8>>,
+    back: tokio::sync::mpsc::Receiver<Vec<u8>>,
+    idle: u64,
+) -> Result<()> {
     podnet::warp::nc::udp_pipe_with(
         out,
         back,
@@ -356,8 +379,7 @@ async fn udp_nc(
         tokio::io::stdout(),
         Duration::from_secs(idle),
     )
-    .await?;
-    std::process::exit(0);
+    .await
 }
 
 /// `podnet warp ssh-config --write`, `--remove` and `--check` (issue 130).
