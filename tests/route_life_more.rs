@@ -333,6 +333,8 @@ fn an_optional_process_network_needs_a_proxy_that_answers() {
         std::fs::write(&file, text).unwrap();
         let mut cmd = route(dir.path(), &["--config", file.to_str().unwrap()]);
         for name in [
+            "HTTPS_PROXY",
+            "https_proxy",
             "ALL_PROXY",
             "all_proxy",
             "NO_PROXY",
