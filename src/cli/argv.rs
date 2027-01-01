@@ -119,9 +119,29 @@ pub(crate) fn cloudflared_compat(args: Vec<std::ffi::OsString>) -> Vec<std::ffi:
     out.into_iter().map(Into::into).collect()
 }
 
+/// The token file that other users can read.
+static OPEN_TOKEN_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// One line of the log for a token file that other users can read. A file of
+/// `TUNNEL_TOKEN_FILE` counts for a command that takes its token: an image sets the
+/// variable for each command.
+pub(crate) fn warn_open_token_file(command: Option<&str>) {
+    let Some(path) = OPEN_TOKEN_FILE.get() else {
+        return;
+    };
+    let word = command.and_then(|command| command.split(' ').next());
+    let takes = matches!(word, Some("tunnel" | "serve" | "share"));
+    if takes || TOKEN_FILE.get() == Some(&"--token-file") {
+        tracing::warn!(
+            "other users of this host can read the token file {}: chmod 600 it",
+            path.display()
+        );
+    }
+}
+
 /// The token of a file (E4): the text with no white space at the ends; an
 /// error for an empty or a large file. A file that other users can read gives one
-/// line: a program that has such a file goes on.
+/// line ([`warn_open_token_file`]): a program that has such a file goes on.
 fn read_token_file(path: &std::path::Path) -> Result<String> {
     use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::metadata(path).map_err(|e| {
@@ -135,10 +155,7 @@ fn read_token_file(path: &std::path::Path) -> Result<String> {
         )
     })?;
     if meta.is_file() && meta.mode() & 0o044 != 0 {
-        eprintln!(
-            "podnet: other users of this host can read the token file {}: chmod 600 it",
-            path.display()
-        );
+        let _ = OPEN_TOKEN_FILE.set(path.to_path_buf());
     }
     if meta.len() > 64 * 1024 {
         bail!(

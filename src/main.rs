@@ -38,7 +38,7 @@ use tracing_subscriber::EnvFilter;
 
 use cli::argv::{
     apply_token_files, cloudflared_compat, command_name, foreground_hint, no_terminal, pod_args_of,
-    pod_network_option, LOG_JSON,
+    pod_network_option, warn_open_token_file, LOG_JSON,
 };
 use cli::help::{asks_help, error_json, json_wanted, print_error, top_command, usage_hints};
 use cli::opts::{detach_of, network_options, replaces_a_socket};
@@ -430,6 +430,7 @@ fn main() {
     } else {
         builder.with_ansi(ansi).init();
     }
+    warn_open_token_file(command.as_deref());
     if let Some(line) = foreground_hint(
         command.as_deref(),
         &argv,

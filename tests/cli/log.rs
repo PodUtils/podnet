@@ -206,3 +206,40 @@ fn log_format_json_gives_json_lines_only() {
         }
     }
 }
+
+/// A token file that other users can read gives one line of the log: JSON with
+/// `--log-format json`. The variable of an image counts for a command that takes the
+/// token, and not for each other one.
+#[test]
+fn an_open_token_file_has_one_line_of_the_log() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = crate::test_host::private_dir().unwrap();
+    let file = dir.path().join("token");
+    // No token of a tunnel: the command ends before it dials.
+    std::fs::write(&file, "abc").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let file = file.to_str().unwrap();
+    let tunnel = ["--log-format", "json", "tunnel", "--hello-world"];
+    for (args, lines, code) in [
+        ([&tunnel[..], &["--token-file", file]].concat(), 1, 78),
+        (tunnel.to_vec(), 1, 78),
+        (vec!["--log-format", "json", "ps"], 0, 0),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_podnet"))
+            .args(&args)
+            .env("TUNNEL_TOKEN_FILE", file)
+            .env("PODNET_RUN_DIR", dir.path())
+            .env_remove("TUNNEL_TOKEN")
+            .env_remove("RUST_LOG")
+            .output()
+            .unwrap();
+        let said = stderr(&out);
+        assert_eq!(out.status.code(), Some(code), "{args:?}: {said}");
+        let warns = said.lines().filter(|line| line.contains("chmod 600"));
+        let warns: Vec<serde_json::Value> = warns
+            .map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}: {line}")))
+            .collect();
+        assert_eq!(warns.len(), lines, "{args:?}: {said}");
+        assert!(warns.iter().all(|line| line["level"] == "WARN"), "{said}");
+    }
+}
