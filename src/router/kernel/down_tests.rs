@@ -503,8 +503,7 @@ fn route_kernel_prefers_a_carrier() {
         let plan = plan_at(6000);
         apply(&plan, None).unwrap();
         let a = ifindex("t119a").unwrap();
-        assert_eq!(read_default(200).unwrap().unwrap()[0].0, b);
-        for (carrier, expected) in [(true, a), (false, b)] {
+        for (carrier, expected) in [(false, b), (true, a), (false, b)] {
             peer.run(|| {
                 if carrier {
                     netkit::up("other")

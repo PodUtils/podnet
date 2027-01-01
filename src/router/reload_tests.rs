@@ -129,6 +129,7 @@ async fn set_guest_changes_new_flows_only() {
 /// good keys beside it do not change.
 #[tokio::test(start_paused = true)]
 async fn a_refused_set_changes_nothing() {
+    crate::test_host::need_loopback!();
     let bed = Bed::new(&format!("{HEAD}{VM}"), []).await;
     let before = bed.state();
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -226,6 +227,7 @@ async fn a_reload_adds_a_network_that_waits() {
 /// when a step after the new network fails.
 #[tokio::test(start_paused = true)]
 async fn a_refused_reload_changes_nothing() {
+    crate::test_host::need_loopback!();
     let door = "doors:\n  - listen: unix:/tmp/r.sock\n    via: out\n";
     let start = format!("{JOINED}{door}");
     let bed = Bed::new(&start, []).await;

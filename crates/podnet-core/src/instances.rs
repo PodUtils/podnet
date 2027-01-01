@@ -656,6 +656,11 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].record, record);
         drop(held);
+        // A child that another test starts has the lock until its exec.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while is_alive(dir.path(), "t") && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert!(!is_alive(dir.path(), "t"));
         assert!(list(dir.path()).is_empty(), "a stale record is not listed");
         assert!(read(dir.path(), "t").is_some(), "list writes nothing");
