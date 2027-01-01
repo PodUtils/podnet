@@ -44,8 +44,8 @@ use crate::network::{Ctx, Failure, Link, Network, Swap};
 /// The time limit of the request and of the answer on the control socket, and
 /// of a verb that still runs when the router stops.
 pub(super) const CONTROL_LIMIT: Duration = Duration::from_secs(5);
-/// The longest time of a verb: a new link of a network can need it. The verb
-/// goes on when its caller leaves.
+/// The longest time that a verb gets for its answer: a new link of a network can
+/// need it. The verb goes on when its caller leaves.
 pub const VERB_LIMIT: Duration = Duration::from_secs(120);
 /// The most bytes of a request body: a guest with its allow lists fits.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -491,25 +491,43 @@ impl Router {
         }
     }
 
-    /// [`Router::handle`] in [`VERB_LIMIT`], and in [`CONTROL_LIMIT`] after the
-    /// router began to stop: the stop waits for the verb.
-    async fn within(&self, method: &str, route: &str, body: &[u8]) -> Result<Value, Answer> {
+    /// [`Router::handle`] on a task of its own, so that no time limit cuts a change
+    /// in the middle. The caller waits [`VERB_LIMIT`]; the waits of the change for a
+    /// network end before ([`in_time`]). After the router began to stop, the task
+    /// ends in [`CONTROL_LIMIT`]: the stop waits for the verb.
+    async fn within(
+        self: &Arc<Self>,
+        method: &str,
+        route: &str,
+        body: &[u8],
+    ) -> Result<Value, Answer> {
         let stops = async {
             self.live.closing().await;
             tokio::time::sleep(CONTROL_LIMIT / 2).await;
         };
         let late = |code, text: &str| Err(Answer::new(code, format!("{route}: {text}")));
+        let end = Instant::now() + VERB_LIMIT - CONTROL_LIMIT;
+        let (router, method, path) = (self.clone(), method.to_string(), route.to_string());
+        let body = body.to_vec();
+        let work = async move { router.handle(&method, &path, &body).await };
+        let mut verb = tokio::spawn(renew::END.scope(end, work));
         tokio::select! {
             biased;
-            done = self.handle(method, route, body) => done,
-            () = stops => late(503, "the router stops"),
-            () = tokio::time::sleep(VERB_LIMIT) => late(504, "no result in 120 s"),
+            done = &mut verb => done.unwrap_or_else(|_| late(502, "the change failed")),
+            () = stops => {
+                verb.abort();
+                let _ = verb.await;
+                late(503, "the router stops")
+            }
+            () = tokio::time::sleep(VERB_LIMIT) => {
+                late(504, "no result in 120 s: the change goes on, and --status says the state")
+            }
         }
     }
 
     /// The HTTP answer to `request`.
     async fn answer(
-        &self,
+        self: &Arc<Self>,
         request: Result<(String, String, Vec<u8>), Answer>,
         permitted: bool,
     ) -> String {
@@ -764,6 +782,9 @@ async fn exchange(
 }
 
 mod renew;
+pub(super) use renew::in_time;
 
+#[cfg(test)]
+mod limit_tests;
 #[cfg(test)]
 mod tests;

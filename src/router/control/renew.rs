@@ -6,9 +6,29 @@ use std::sync::Arc;
 use anyhow::Result;
 use tokio::time::Instant;
 
-use super::{lock, Answer, ControlState};
+use super::{lock, Answer, ControlState, CONTROL_LIMIT, VERB_LIMIT};
 use crate::network::{Alive, Cut, Dial, Link, Swap};
 use crate::router::optional::{self, Optional};
+
+tokio::task_local! {
+    /// The end of the waits of a verb of the control socket for a network.
+    pub(super) static END: Instant;
+}
+
+/// `work`, which waits for the network `name`, to the end of the time of its verb. The
+/// error is the answer 504, and the verb takes back what it did.
+pub(in crate::router) async fn in_time<T>(
+    name: &str,
+    work: impl std::future::Future<Output = T>,
+) -> Result<T, Answer> {
+    let end = END
+        .try_with(|end| *end)
+        .unwrap_or_else(|_| Instant::now() + VERB_LIMIT - CONTROL_LIMIT);
+    tokio::time::timeout_at(end, work).await.map_err(|_| {
+        let text = format!("{name}: the network did not come up in the time of the change");
+        Answer::new(504, text)
+    })
+}
 
 /// The refusal of a rotate of an optional network that is not up.
 fn not_up(name: &str, optional: &Optional) -> Answer {
@@ -128,11 +148,12 @@ impl ControlState {
         let spec = lock(&self.specs).get(name).cloned().unwrap_or_default();
         let network =
             connector(&spec).map_err(|e| Answer::new(502, format!("{name}: {}", e.text())))?;
-        let up = if rotate {
-            network.rotate(&ctx).await
+        let work = if rotate {
+            network.rotate(&ctx)
         } else {
-            network.up(&ctx).await
+            network.up(&ctx)
         };
+        let up = in_time(name, work).await?;
         let mut link = up.map_err(|e| Answer::new(502, format!("{name}: {e:#}")))?;
         let Some(way) = link.way.take() else {
             link.close().await;

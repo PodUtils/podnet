@@ -1485,7 +1485,9 @@ of the peer: the user of the router, or root. A peer that is not allowed gets 40
 | `POST /route/reload` | `{"config": "/etc/r.yml"}`, or `{}` for the file of the start. `note` of the answer says what changed |
 
 A write answers with the status document of the new state. The answer comes when the change is done: a new link of a
-network can need some seconds, 120 s at most. The change goes on when the caller leaves before. An error answers `{"error": TEXT}` with
+network can need some seconds, 120 s at most. The change goes on when the caller leaves before.
+A network that does not come up in this time gives 504, and the router is as it was. A change that is not done in
+this time for another reason also gives 504: it goes on, and `--status` says the state. An error answers `{"error": TEXT}` with
 400 (a bad request, an unknown key of a door or a guest, a body of more than 64 KiB), 403 (the gate), 404 (an
 unknown path, group, member, door, guest or network), 405 (a wrong method), 409 (no probe; a door that
 listens there; a guest with that wire or name; a name that is taken; a network that a door, a guest, a group or an

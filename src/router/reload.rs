@@ -21,7 +21,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use serde_json::{json, Map, Value};
 
-use super::control::{string_of, Answer};
+use super::control::{in_time, string_of, Answer};
 use super::door_names::{Closed, Ends};
 use super::guest::choice::{Plan, LIVE};
 use super::guest::GuestConfig;
@@ -473,7 +473,7 @@ impl Router {
             .connect(spec)
             .map_err(|e| Answer::new(400, format!("{name}: {}", e.text())))?;
         let ctx = self.control.ctx_of(name)?;
-        let up = network.up(&ctx).await;
+        let up = in_time(name, network.up(&ctx)).await?;
         let mut link: Link = up.map_err(|e| Answer::new(502, format!("{name}: {e:#}")))?;
         let Some(mut way) = link.way.take() else {
             link.close().await;
