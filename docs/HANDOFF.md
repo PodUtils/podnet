@@ -12,7 +12,7 @@ If the checkout has a local `.tmp/HANDOVER.md`, read it before the work order. I
 - T-1061 waits for the proofs run 53143026515.
 - Work on local branches of one computer, not joined: T-1025 and T-1037, T-1032, T-1041, T-1042 and T-1013, T-960,
   T-1030, T-875 and the speed of WARP (T-1067). A hosted checkout does not have them.
-- Podcrates `v0.103.0` has speed work for the relay and for WARP that is not tagged yet.
+- Podcrates `v0.103.0` has speed work for the relay and for WARP with no tag (2027-01-01).
 
 ## Next step
 
