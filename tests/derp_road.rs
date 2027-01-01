@@ -210,13 +210,14 @@ async fn derp_each_session_ends_with_its_code() {
             code: Some(exit::UNAVAILABLE),
         },
         Case {
+            // The server says nothing of a node that is stopped (T-1051).
             name: "a ticket of no node at the server",
             admitted: true,
             true_node: true,
             true_derp: false,
             target_up: true,
             cut: false,
-            code: Some(exit::UNAVAILABLE),
+            code: Some(exit::TEMPFAIL),
         },
     ];
     for case in &cases {

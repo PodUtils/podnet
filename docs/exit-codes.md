@@ -96,6 +96,7 @@ Changes from v0.4.0-beta.32:
 
 - A failure after the first byte of a session on stdin and stdout exits 74. Before, it
   had the code of its cause, most often 69 or 1.
+- `podnet derp connect` to a node that does not answer exits 75. Before, it exited 124 or 69.
 
 ## `podnet relay status`
 

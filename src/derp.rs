@@ -24,8 +24,8 @@
 //! end to end. A ticket is an address, not a credential: the allow list of
 //! the node says who comes in.
 //!
-//! Exit codes: a usage error 64; no server, no node or no target 69; a node
-//! with no free place 75; a key that an end refuses 77; no shared suite 78 ([`crate::relay_reverse::e2e_fault`]).
+//! Exit codes: a usage error 64; no server or no target 69; a node
+//! that does not answer or has no free place 75; a key that an end refuses 77; no shared suite 78 ([`crate::relay_reverse::e2e_fault`]).
 
 mod near;
 pub use near::online_near;
@@ -64,6 +64,9 @@ pub const MAIN_FLAG: &str = "--main-fleet";
 pub const BUDGET: usize = 64 << 20;
 /// The bytes between the layer and the channel, in each direction.
 const PIPE: usize = 256 * 1024;
+/// The most time of one search for the node, which asks each server one time: less
+/// than the 30 s of the handshake of the channel.
+const SEARCH: Duration = Duration::from_secs(20);
 /// How long the end of the channel is awaited after the end of the layer.
 const CHANNEL_WAIT: Duration = Duration::from_secs(5);
 /// How long the end of the layer is awaited after a failure of the channel:
@@ -500,6 +503,14 @@ impl AsyncWrite for Held {
     }
 }
 
+/// The error of a node that no server has, in the words of `relay connect`: the same
+/// command can work soon.
+fn absent(failure: pod_core::Failure) -> anyhow::Error {
+    let step = "try again soon, or start the node (podnet derp node) (exit 75)";
+    let error = anyhow!("the node is offline or does not answer: {}", failure.text());
+    Reason::NodeAbsent.fault(Fault::TempFail, crate::hop::with_step(step, error))
+}
+
 /// Whether the channel only lost the stream under it. The layer then knows the
 /// cause: the node has no place, or no link came back.
 fn lost(channel: &pod_e2e::Error) -> bool {
@@ -523,14 +534,18 @@ where
         road.events.clone(),
         names(),
     )
-    .map_err(|e| unavailable(anyhow!("{e}")))?;
+    .map_err(|e| unavailable(anyhow!("{e}")))?
+    .with_bound(SEARCH);
     let carried = pod_derp::carry(&dialer, app, settings(), say).await;
     // A link that is dropped still sends its last bytes until the far end has
     // them, and the connection ends with its last link. A close here would
     // drop the end of the session, and the node would keep its place.
+    let missing = dialer.node_missing();
     drop(dialer);
     let _ = tokio::time::timeout(LAST_BYTES, gone.recv()).await;
     match carried {
+        // A server took this client, and the node did not answer there.
+        Err(failure) if missing => Err(absent(failure)),
         Err(failure) => {
             // The client gives one list of server errors. Keep other errors intact.
             if let Some(list) = failure.text().strip_prefix("no link to the node: ") {

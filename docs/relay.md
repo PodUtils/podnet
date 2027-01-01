@@ -681,10 +681,11 @@ ssh -o ProxyCommand='podnet derp connect TICKET' USER@HOST
   `--run-for SECONDS` stops the node that time after the start of the
   command, with exit 0; a start that is not done then exits 124.
 * Exit codes: 64 for a bad value (a ticket, `--server`, `--main-fleet`,
-  `--to`), 69 when no server takes the node, when the client reaches no node,
-  when the target does not answer, or when the session ends with an error,
-  75 when the node has no free place, 77 for a key that an end refuses, 78 when the two ends share no suite,
-  124 when the server takes the client and the node does not answer in 30 s (a node that is stopped, T-1051).
+  `--to`), 69 when no server takes the node or the client, when the target does not
+  answer, or when the session ends with an error, 75 when a server takes the client and
+  the node does not answer there (it is stopped or offline), or when the node has no free
+  place, 77 for a key that an end refuses, 78 when the two ends share no suite. The client
+  asks each server one time, 20 s at most.
 * `podnet send --derp` offers a node of the run at a DERP server as a way of the
   transit to a podnet receiver ([transfer.md](transfer.md), A DERP server).
 * `podnet doctor` has the row `derp`: the first server of the list that
