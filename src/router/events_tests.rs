@@ -192,4 +192,17 @@ async fn the_readers_have_a_limit() {
     assert_eq!(router.events().unwrap_err().code, 503);
     drop(readers);
     assert!(router.events().is_ok());
+    // Also when they come at the same moment.
+    for _ in 0..50 {
+        let start = std::sync::Barrier::new(READERS + 8);
+        let readers: Vec<_> = std::thread::scope(|scope| {
+            let one = || {
+                start.wait();
+                router.events().ok()
+            };
+            let all: Vec<_> = (0..READERS + 8).map(|_| scope.spawn(one)).collect();
+            all.into_iter().filter_map(|t| t.join().unwrap()).collect()
+        });
+        assert!(readers.len() <= READERS, "{}", readers.len());
+    }
 }

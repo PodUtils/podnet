@@ -99,13 +99,14 @@ impl Router {
     /// A reader of the events with its first line; an [`Answer`] when each place
     /// is taken.
     pub fn events(&self) -> Result<(Line, broadcast::Receiver<Line>), Answer> {
-        if self.live.guests.events.tx.receiver_count() >= READERS {
+        let reader = self.board.reader();
+        let reader = reader.ok_or_else(|| Answer::new(503, "the router stops".into()))?;
+        // With this one: two that come at the same moment see each other.
+        if self.live.guests.events.tx.receiver_count() > READERS {
             let text = format!("{READERS} readers of the events are there");
             return Err(Answer::new(503, text));
         }
-        self.board
-            .reader()
-            .ok_or_else(|| Answer::new(503, "the router stops".into()))
+        Ok(reader)
     }
 
     /// Give the events to `stream` until its peer goes or the router stops.
