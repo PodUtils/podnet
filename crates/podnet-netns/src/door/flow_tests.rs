@@ -347,8 +347,9 @@ async fn a_slow_far_side_of_a_stack_gets_each_byte() {
     }
 }
 
-/// A way to one TCP target of this host, as the network `direct` gives it.
-struct Direct(std::net::SocketAddr);
+/// A way to one TCP target of this host, as the network `direct` gives it. With
+/// `true`, the dial gives the reset itself, as WARP does (T-1041).
+struct Direct(std::net::SocketAddr, bool);
 
 impl Dial for Direct {
     fn label(&self) -> String {
@@ -358,6 +359,12 @@ impl Dial for Direct {
     fn dial<'a>(&'a self, _: &'a Target, _: Instant) -> BoxFuture<'a, Result<Connected, Failure>> {
         Box::pin(crate::flows::to_target(async {
             let tcp = TcpStream::connect(self.0).await.unwrap();
+            if self.1 {
+                let word = crate::flows::Cutoff::default();
+                let mut conn = Connected::new(Box::new(word.hold(tcp)));
+                conn.reset = Some(Arc::new(move || word.reset()));
+                return Ok(conn);
+            }
             Ok(Connected::new(Box::new(crate::flows::hold(tcp))))
         }))
     }
@@ -370,11 +377,16 @@ impl Dial for Direct {
 async fn a_reset_of_one_side_of_a_door_reaches_the_other_after_the_last_byte() {
     pod_testkit::need_loopback!();
     const BYTES: usize = 1_500_000;
-    for (up, drain) in [(true, None), (false, None), (false, Some(LOOK_HALF))] {
+    for (up, drain, own) in [
+        (true, None, false),
+        (true, None, true),
+        (false, None, false),
+        (false, Some(LOOK_HALF), false),
+    ] {
         for resets in [true, false] {
-            let case = format!("up {up}, drain {drain:?}, resets {resets}");
+            let case = format!("up {up}, drain {drain:?}, own {own}, resets {resets}");
             let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let way = Arc::new(Direct(target.local_addr().unwrap()));
+            let way = Arc::new(Direct(target.local_addr().unwrap(), own));
             let mut door = Door::new(way);
             if let Some(drain) = drain {
                 door = door.with_client_eof_limit(drain);
@@ -430,7 +442,7 @@ async fn through(door: impl Fn(Door) -> Door) -> (Arc<Door>, TcpStream, TcpStrea
     let socket = small();
     socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
     let target = socket.listen(8).unwrap();
-    let way = Arc::new(Direct(target.local_addr().unwrap()));
+    let way = Arc::new(Direct(target.local_addr().unwrap(), false));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = listener.local_addr().unwrap();
     let door = Arc::new(door(Door::new(way)));
@@ -532,7 +544,7 @@ async fn a_broken_flow_gives_its_target_no_clean_end() {
 async fn an_answer_is_whole_when_the_client_sends_more() {
     pod_testkit::need_loopback!();
     let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let way = Arc::new(Direct(target.local_addr().unwrap()));
+    let way = Arc::new(Direct(target.local_addr().unwrap(), false));
     let (near, server) = tokio::io::duplex(4096);
     Arc::new(Door::new(way)).spawn(server);
     let mut client = open(near).await;

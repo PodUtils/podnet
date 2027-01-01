@@ -17,6 +17,9 @@ pub struct GuestStats {
     pub tcp_open: AtomicU64,
     /// Silent TCP flows that ended for a new one at the limit of flows.
     pub tcp_ended_for_new: AtomicU64,
+    /// TCP flows that the guest cut and whose way carries no reset: the target
+    /// got a clean end after a part (T-1041).
+    pub tcp_reset_unavailable: AtomicU64,
     /// Connections to the published TCP ports: the ones that wait for the
     /// guest to answer, the open ones, and the ones refused at the limit.
     pub publish_waiting: AtomicU64,
@@ -57,7 +60,7 @@ pub struct GuestStats {
 
 /// The counters that the status document and the metrics give: the key of
 /// the status, the name of the metric, the type and the help.
-pub const COUNTERS: [(&str, &str, &str, &str); 23] = [
+pub const COUNTERS: [(&str, &str, &str, &str); 24] = [
     (
         "tcp_dialed",
         "podnet_route_guest_tcp_dialed_total",
@@ -87,6 +90,12 @@ pub const COUNTERS: [(&str, &str, &str, &str); 23] = [
         "podnet_route_guest_tcp_ended_for_new_total",
         "counter",
         "Silent TCP flows that ended for a new one at the limit of flows.",
+    ),
+    (
+        "tcp_reset_unavailable",
+        "podnet_route_guest_tcp_reset_unavailable_total",
+        "counter",
+        "TCP flows that the guest cut and whose target got a clean end: the way carries no reset.",
     ),
     (
         "publish_waiting",
@@ -206,6 +215,7 @@ impl GuestStats {
             "tcp_syn_dropped" => &self.tcp_syn_dropped,
             "tcp_open" => &self.tcp_open,
             "tcp_ended_for_new" => &self.tcp_ended_for_new,
+            "tcp_reset_unavailable" => &self.tcp_reset_unavailable,
             "publish_waiting" => &self.publish_waiting,
             "publish_open" => &self.publish_open,
             "publish_refused" => &self.publish_refused,

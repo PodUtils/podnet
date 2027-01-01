@@ -42,6 +42,9 @@ pub(super) fn print_state(status: &serde_json::Value, json: bool) {
             guest["counters"]["udp_open"],
             guest["counters"]["udp_flows"]
         );
+        if let Some(n @ 1..) = guest["counters"]["tcp_reset_unavailable"].as_u64() {
+            println!("  tcp_reset_unavailable {n}: the way carries no reset, so the target got a clean end after a part");
+        }
         if let Some(on) = guest["policy"]["block_host"].as_bool() {
             println!("  block_host {on}");
         }

@@ -247,11 +247,12 @@ impl Dial for WgDialer {
                         e,
                     )
                 })?;
+            let handle = stream.reset_handle();
             Ok(Connected {
                 local: Some(stream.local_addr()),
                 peer: Some(addr),
                 io: Box::new(stream),
-                reset: None,
+                reset: Some(Arc::new(move || handle.reset_when_sent())),
             })
         })
     }

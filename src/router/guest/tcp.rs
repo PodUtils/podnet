@@ -50,8 +50,8 @@ pub(super) const COPY_BUFFER: usize = 64 * 1024;
 /// The flows over the limit whose end is not done yet.
 const ENDING: usize = 32;
 
-/// The far side of a flow, and the word that resets it when its socket goes to the
-/// target itself (T-1011).
+/// The far side of a flow, and the word that resets it when its way carries a reset to
+/// the target (T-1011, T-1041).
 pub(super) struct Upstream {
     io: BoxedIo,
     cutoff: Cutoff,
@@ -331,7 +331,7 @@ impl Pump {
                 self.publish.flows.end_silent(gone);
             }
         }
-        let aborted = &self.tcp.aborted;
+        let (aborted, stats) = (&self.tcp.aborted, &self.guest.stats);
         self.tcp.predialed.retain(|key, (upstream, at, _)| {
             let limit = match aborted.contains(key) {
                 true => RESET_TTL,
@@ -341,6 +341,9 @@ impl Pump {
             if !keeps {
                 // The guest can have sent bytes, and none came here.
                 upstream.cutoff.reset();
+                if aborted.contains(key) && !upstream.cutoff.holds() {
+                    stats.add(&stats.tcp_reset_unavailable);
+                }
             }
             keeps
         });
@@ -406,11 +409,14 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
                     policy.absent.failed(route, &e);
                     Err(e)
                 }
-                Ok(result) => result.map(|conn| Upstream {
-                    io: conn.io,
-                    cutoff,
-                    mark,
-                }),
+                Ok(Ok(conn)) => {
+                    cutoff.takes(conn.reset);
+                    Ok(Upstream {
+                        io: conn.io,
+                        cutoff,
+                        mark,
+                    })
+                }
                 Err(_) => Err(late(target.to_string())),
             }
         }
@@ -443,8 +449,8 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
 /// gets each byte.
 ///
 /// A guest that reset the flow before its end, or that is gone, did not send all.
-/// The upstream gets each byte that came, and then a reset, when its socket goes to
-/// the target (T-1011). Else it gets an end.
+/// The upstream gets each byte that came, and then a reset, when its way carries one
+/// to the target (T-1011, T-1041). Else it gets an end, and the guest counts it.
 async fn flow(
     guest: &RouterGuest,
     policy: &Arc<Policy>,
@@ -499,8 +505,13 @@ async fn flow(
         if (broken || short) && cutoff.holds() {
             cutoff.reset();
             tail::reset(tails, far.into_inner());
-        } else if let Some(far) = far.still_open().filter(|_| !done) {
-            tail::keep(tails, far);
+        } else {
+            if broken || short {
+                guest.stats.add(&guest.stats.tcp_reset_unavailable);
+            }
+            if let Some(far) = far.still_open().filter(|_| !done) {
+                tail::keep(tails, far);
+            }
         }
         done && !broken
     };

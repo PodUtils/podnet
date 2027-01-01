@@ -110,7 +110,7 @@ doors:
   256 of them for each door. A far side that takes the bytes slowly keeps the place until it took them. A client that
   closed only its write side keeps its flow for hours. A client or a target that resets its connection did not send all:
   the other side gets each byte that came, and then a reset, not a clean end. The client has 60 s to read them. The
-  target gets a reset through `direct` only, or through `process` with no proxy. When all places are taken,
+  target gets a reset through `direct`, `process` with no proxy, WARP and `wg:`. When all places are taken,
   a silent flow ends for a new client, as at the limit of a guest ("Guest wires"): 60 s of silence for a half-closed
   flow, 15 min for each other one. Else the door turns the client away. `--status` counts both (`ended_for_new`,
   `turned_away`), and the log gets one line in a minute with the counts.
@@ -463,9 +463,11 @@ guests:
     published port gets each byte in the same way.
   * A guest that resets a flow (a program that crashed, or that closed with unread input), and a guest that is gone, did
     not send all. The other side gets each byte that came, however late it reads (15 min at most), and then a reset, not
-    a clean end (when the wire of the guest closes, a slow side can lose the last bytes before the reset): a client of a published port, and a target through `direct`, or through `process` with no proxy. A
-    proxy, the relay, WARP and `wg:` carry no reset: the target then gets each byte and a clean end. Compare a size or a
-    checksum there. In the other direction, a guest gets a reset when its target or its client resets, and can lose the
+    a clean end: a client of a published port, and a target through `direct`, `process` with no proxy, WARP or `wg:`.
+    When the wire of the guest closes, a slow side can lose the last bytes before the reset. So can a target through
+    WARP or `wg:` that takes no byte for 60 s. A proxy and the relay carry no reset: the target then gets each byte and a
+    clean end. Compare a size or a checksum there. `--status` counts these flows (`tcp_reset_unavailable`). In the other
+    direction, a guest gets a reset when its target or its client resets, and can lose the
     last bytes before it. A target that answers and closes while the guest still sends did send all: the guest gets the
     whole answer and a clean end, when it sends 1 MiB at most after it.
   * A guest that sends no packet for 15 min is gone, and the flow ends with a RST. A guest can stand still for 10 min
@@ -538,6 +540,7 @@ guests:
   its side and the other one did not, and `half_closed_oldest`, the seconds since the oldest of these ends (null: none).
   A program that waits for ever for its peer shows there. The metrics have `podnet_route_guest_*` rows with the label
   `guest` (the wire): `tcp_dialed`, `tcp_refused`, `tcp_syn_dropped`, `tcp_open`, `tcp_ended_for_new`,
+  `tcp_reset_unavailable` (the guest cut the flow, and its way carries no reset to the target),
   `publish_waiting`, `publish_open`, `publish_refused`, `udp_flows`, `udp_open`, `udp_up`,
   `udp_down`, `udp_queue_dropped`, `udp_oversize`, `udp_refused`, `share_refused`, `policy_refused` and `dropped`. The counters of the stack are
   `stack_udp_rx_dropped` (the backlog of a port was full), `stack_udp_tx_dropped` and `stack_udp_oversize`.

@@ -87,6 +87,8 @@ mod publish_tcp_tests;
 #[cfg(test)]
 mod publish_udp_tests;
 #[cfg(test)]
+mod reset_tests;
+#[cfg(test)]
 mod small_writes_tests;
 #[cfg(test)]
 mod strict_wire_tests;

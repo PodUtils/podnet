@@ -2,7 +2,7 @@
 //!
 //! A side that resets its connection did not send all. The other side gets each
 //! byte that came, and then a reset, not a clean end (T-1021): the upstream when its
-//! socket goes to the target itself ([`Cutoff`]), the client when it is on TCP.
+//! way carries a reset to the target ([`Cutoff`]), the client when it is on TCP.
 
 use std::net::SocketAddr;
 use std::os::fd::RawFd;
@@ -29,6 +29,7 @@ pub(super) struct Upstream {
 
 impl Upstream {
     fn new(conn: Connected, cutoff: Cutoff) -> Upstream {
+        cutoff.takes(conn.reset);
         Upstream {
             io: conn.io,
             local: conn.local,

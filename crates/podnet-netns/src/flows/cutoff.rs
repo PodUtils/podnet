@@ -7,20 +7,22 @@
 //!
 //! The dial of a flow runs in [`Cutoff::scope`]. A network whose socket goes to
 //! the target itself dials in [`to_target`], and its dialer gives the socket as
-//! [`hold`]. No other way takes a reset: a proxy can drop the bytes that it still
-//! has when it gets one, and a relay and a stack of `pod-netstack` have no word for
-//! it. The target then gets a clean end after each byte. A socket to the server of
-//! such a network is no socket to the target: [`hold`] leaves it as it is.
+//! [`hold`]. WARP and `wg:` have a TCP stack of their own, and their dial gives the
+//! same word ([`Cutoff::takes`]). No other way takes a reset: a proxy can drop the
+//! bytes that it still has when it gets one, and a relay has no word for it. The
+//! target then gets a clean end after each byte. A socket to the server of such a
+//! network is no socket to the target: [`hold`] leaves it as it is.
 
 use std::future::Future;
 use std::io;
 use std::os::fd::{AsRawFd as _, RawFd};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use pod_core::ResetWhenSent;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::time::Sleep;
@@ -34,13 +36,15 @@ tokio::task_local! {
 }
 
 /// The word of a flow to the socket of its far side.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Cutoff(Arc<Shared>);
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Shared {
     sockets: AtomicUsize,
     resets: AtomicBool,
+    /// The reset of a stream that is no socket of the kernel.
+    stream: OnceLock<ResetWhenSent>,
 }
 
 impl Cutoff {
@@ -59,15 +63,28 @@ impl Cutoff {
         }
     }
 
-    /// True while a socket takes this word.
+    /// The far side takes this word through `reset` of its dial
+    /// ([`pod_core::Connected::reset`]). None changes nothing.
+    pub fn takes(&self, reset: Option<ResetWhenSent>) {
+        if let Some(reset) = reset {
+            let _ = self.0.stream.set(reset);
+        }
+    }
+
+    /// True while a socket takes this word, or when a stream does.
     pub fn holds(&self) -> bool {
-        self.0.sockets.load(Ordering::SeqCst) > 0
+        self.0.sockets.load(Ordering::SeqCst) > 0 || self.0.stream.get().is_some()
     }
 
     /// From now on the end of the socket is a reset. Its shutdown waits until the
-    /// peer has each byte, and its drop resets it.
+    /// peer has each byte, and its drop resets it. A stream gets its reset after
+    /// the bytes that it took, also when it drops before. Call this after the last
+    /// write and before the drop.
     pub fn reset(&self) {
         self.0.resets.store(true, Ordering::SeqCst);
+        if let Some(reset) = self.0.stream.get() {
+            reset();
+        }
     }
 
     fn resets(&self) -> bool {

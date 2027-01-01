@@ -228,7 +228,9 @@ async fn fetch(network: &dyn Network, ctx: &Ctx, target: Target) -> (String, ser
     let status = link.status.clone();
     let way = link.way.as_ref().expect("a way out");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-    let mut io = way.dial.dial(&target, deadline).await.unwrap().io;
+    let conn = way.dial.dial(&target, deadline).await.unwrap();
+    assert!(conn.reset.is_some(), "the stack carries a reset (T-1041)");
+    let mut io = conn.io;
     io.write_all(b"GET / HTTP/1.1\r\nHost: peer\r\nConnection: close\r\n\r\n")
         .await
         .unwrap();
