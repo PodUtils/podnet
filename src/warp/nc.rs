@@ -68,7 +68,8 @@ pub async fn via_relay(relay: &crate::ws_relay::Relay, host: &str, port: u16) ->
 /// end the process (a read of stdin blocks a thread, and the runtime would
 /// wait for it).
 pub async fn pipe(io: BoxedIo, end: PipeEnd) -> Result<()> {
-    pipe_with(io, tokio::io::stdin(), tokio::io::stdout(), end).await?;
+    let (input, output) = (crate::stdio::stdin(), tokio::io::stdout());
+    pipe_with(io, input, crate::stdio::output(output), end).await?;
     std::process::exit(0);
 }
 

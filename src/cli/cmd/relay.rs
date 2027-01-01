@@ -10,6 +10,8 @@ use tokio::sync::watch;
 
 use pod_session::early::Early;
 use podnet::exit::{Fault, ResultExt};
+use podnet::relay_reverse::board::{self, Change};
+use podnet::relay_reverse::events;
 use podnet::ways::{self, NodeSetup, Off};
 
 use crate::cli::opts::DetachArgs;
@@ -117,15 +119,18 @@ pub(crate) enum RelayCommand {
         #[arg(long, value_name = "COUNT", conflicts_with = "plain", value_parser = clap::value_parser!(u16).range(1..=podnet::relay_reverse::MOST_SESSIONS as i64))]
         sessions: Option<u16>,
         /// Keep a session with no leg for this many seconds: the time that an
-        /// operator whose link is lost has to resume it. An operator that ends
-        /// by SIGKILL, or whose host is gone, holds its place for that time and
-        /// 40 s more at most. Default: 600.
+        /// operator whose link is lost has to resume it. The session of an
+        /// operator that ends by SIGKILL, or whose host is gone, stays for that
+        /// time and 40 s more at most. When the node is full, it gives its place
+        /// to a new session after 15 s. Default: 600.
         #[arg(long, value_name = "SECONDS", conflicts_with = "plain", value_parser = clap::value_parser!(u64).range(1..=podnet::relay_reverse::LONGEST_KEEP.as_secs()))]
         keep: Option<u64>,
         /// Print the ready document as one JSON line on stdout when the
         /// node stands at its first way: pair, relay, target, expires,
-        /// expires_in and, with more ways than one, ways. The node stays in the foreground. --detach prints
-        /// the same document, with or without --json.
+        /// expires_in, renewed_at and, with more ways than one, ways. The node stays in the foreground, and
+        /// prints one line more at each renewal of the pair (event renewed). A failure is one JSON line on
+        /// stderr (docs/schema/relay-failure.schema.json). --detach prints
+        /// the ready document, with or without --json.
         #[arg(long)]
         json: bool,
         /// Stop this many seconds after the start (a planned end); a start not done exits 124.
@@ -203,6 +208,23 @@ pub(crate) enum RelayCommand {
         /// Default: 5 s for the node, and the usual limits for a slow relay.
         #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(0..=3600))]
         wait: Option<u64>,
+        /// Try a session that lost its way again for this many seconds at most;
+        /// then the command ends (exit 74 when a byte of the session moved). 0: a lost session ends at once. Default: the time that
+        /// the node keeps the session (relay node --keep, 600 s).
+        #[arg(long, value_name = "SECONDS", conflicts_with = "plain", value_parser = clap::value_parser!(u64).range(0..=podnet::relay_reverse::LONGEST_KEEP.as_secs()))]
+        resume_wait: Option<u64>,
+        /// Give one JSON object on each line of stderr for a program: why the
+        /// command failed, with a word of a closed list, the exit code and each
+        /// way (docs/schema/relay-failure.schema.json). With --listen, the
+        /// ready document comes as one JSON line on stdout.
+        #[arg(long)]
+        json: bool,
+        /// Write one JSON line for each change of a session (the way that it
+        /// took, its loss, its return, a move and its end) to this open
+        /// descriptor, or add it to this file
+        /// (docs/schema/relay-event.schema.json).
+        #[arg(long, value_name = "FD|PATH", conflicts_with = "detach")]
+        events: Option<String>,
         /// With --listen: --detach, --name, --replace, --no-restart and
         /// --ready-timeout, as `connect -L`. They have no effect without
         /// --listen.
@@ -273,12 +295,11 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             if let Some(keep) = keep {
                 places.keep = Duration::from_secs(keep);
             }
-            if json {
-                // #631: the ready document in the foreground.
-                podnet::detach::foreground::on_ready(|doc| {
-                    let mut doc = doc.clone();
-                    doc["event"] = "ready".into();
-                    println!("{}", podnet::status::stamped(doc));
+            {
+                board::on_change(move |change, doc| {
+                    if json {
+                        say_change(change, doc);
+                    }
                 });
             }
             let target = reverse::Target::parse(&to)
@@ -329,7 +350,8 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                 setup.more = Some(Arc::new(move |k| allow.admits(k)));
             }
             let leave = leave_of(&mut setup);
-            until_stop(ways::run_node(follow, pair, setup), leave, run_for).await
+            let node = ways::run_node(follow, pair, setup);
+            until_stop(node, leave, run_for).await
         }
         RelayCommand::Connect {
             pair: name,
@@ -344,12 +366,19 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
             no_derp,
             no_relay,
             wait,
+            resume_wait,
+            json,
+            events: place,
             detach,
             ..
         } => {
             let off = Off::of(no_relay, no_derp)?;
+            if let Some(place) = &place {
+                events::open(place)?;
+            }
             let reach = reverse::Reach {
                 wait: wait.map(Duration::from_secs),
+                resume: resume_wait.map(Duration::from_secs),
             };
             if let Some(token) = &token {
                 reverse::hide_token(token);
@@ -431,18 +460,26 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                                 () = words => {}
                                 () = reverse::let_go_of_ssh(), if !ended => {}
                             }
+                            if !ended {
+                                events::ended_by_a_signal();
+                            }
                         })
                     }));
                     // The first read runs beside the dial: the first line of ssh goes
-                    // with the opening of the session.
-                    let mut input = Early::new(tokio::io::stdin());
+                    // with the opening of the session. No byte is taken from the
+                    // caller before the node answers.
+                    let (input, output) = podnet::stdio::held(reverse::stdout());
+                    let mut input = Early::new(input);
                     input.beside(std::future::ready(())).await;
                     let (live, input) = hangup.session(input);
-                    let io = (input, hangup.output(reverse::stdout()));
-                    let result = to.session(io, reach, &hangup).await;
+                    let io = (input, hangup.output(output));
+                    let result = events::session(to.session(io, reach, &hangup)).await;
                     hangup.ended(live).await;
-                    result?;
-                    // stdin of tokio blocks the shutdown of the runtime.
+                    if let Err(err) = result {
+                        return Err(to.explain(err, reach).await);
+                    }
+                    events::ended(None);
+                    // A read of stdin can wait for ever.
                     std::process::exit(0);
                 }
                 Some(listen) => {
@@ -451,13 +488,25 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                     let to = Arc::new(to);
                     let serve = |io: Box<dyn RelayIo>| {
                         let (to, hangup) = (to.clone(), hangup.clone());
-                        tokio::spawn(async move {
+                        tokio::spawn(events::session(async move {
                             let (read, write) = tokio::io::split(io);
                             let (_live, read) = hangup.session(read);
-                            if let Err(err) = to.session((read, write), reach, &hangup).await {
-                                tracing::warn!(error = %format!("{err:#}"), "a relay session failed");
-                            }
-                        });
+                            let ended = to.session((read, write), reach, &hangup).await;
+                            let Err(err) = ended else {
+                                return events::one_ended(None);
+                            };
+                            let err = to.explain(err, reach).await;
+                            // Nobody counts the bytes of the client here.
+                            let err = match podnet::told::Told::of(&err).started {
+                                true => podnet::stdio::moved(err),
+                                false => err,
+                            };
+                            let line = podnet::report::error_line_in(&err, Some("relay connect"));
+                            let doc = events::failure(&err, &line);
+                            events::one_ended(Some(doc.clone()));
+                            events::say("session_failed", doc);
+                            tracing::warn!(error = %format!("{err:#}"), "a relay session failed");
+                        }));
                     };
                     // An accept error ends the command with exit 69: a
                     // supervisor (--detach) starts it again.
@@ -465,58 +514,89 @@ pub(crate) async fn relay(args: RelayArgs) -> Result<()> {
                         tracing::warn!(error = %err, "accept failed");
                         Err(anyhow::anyhow!("accept failed: {err}")).fault(Fault::Unavailable)
                     };
-                    match listen {
-                        podnet::vnet::proxy::ProxyListen::Tcp(addr) => {
-                            let listener = podnet::net::bind_tcp(addr).await?;
-                            let local = format!("tcp://{}", listener.local_addr()?);
-                            println!("podnet: relay    {name} -> {local}");
-                            podnet::detach::ready(
-                                serde_json::json!({ "pair": name, "listen": local }),
-                            );
-                            podnet::detach::arm_stop();
-                            loop {
-                                tokio::select! {
-                                    got = listener.accept() => match got {
-                                        Ok((socket, _)) => serve(Box::new(socket)),
-                                        Err(err) => return accepted(err),
-                                    },
-                                    _ = shutdown_signal() => {
-                                        last_words().await;
-                                        return Ok(());
+                    let serving = async {
+                        match listen {
+                            podnet::vnet::proxy::ProxyListen::Tcp(addr) => {
+                                let listener = podnet::net::bind_tcp(addr).await?;
+                                let local = format!("tcp://{}", listener.local_addr()?);
+                                listens(&name, &local, json);
+                                loop {
+                                    tokio::select! {
+                                        got = listener.accept() => match got {
+                                            Ok((socket, _)) => serve(Box::new(socket)),
+                                            Err(err) => return accepted(err),
+                                        },
+                                        _ = shutdown_signal() => {
+                                            last_words().await;
+                                            return Ok(());
+                                        }
+                                    }
+                                }
+                            }
+                            podnet::vnet::proxy::ProxyListen::Unix(path) => {
+                                // The file of this run goes at the end.
+                                let (listener, _file) =
+                                    super::connect::unix_listener(&path, detach.replace)?;
+                                let local = format!("unix:{}", path.display());
+                                listens(&name, &local, json);
+                                loop {
+                                    tokio::select! {
+                                        got = listener.accept() => match got {
+                                            Ok((socket, _)) => serve(Box::new(socket)),
+                                            Err(err) => return accepted(err),
+                                        },
+                                        _ = shutdown_signal() => {
+                                            last_words().await;
+                                            return Ok(());
+                                        }
                                     }
                                 }
                             }
                         }
-                        podnet::vnet::proxy::ProxyListen::Unix(path) => {
-                            // The file of this run goes at the end.
-                            let (listener, _file) =
-                                super::connect::unix_listener(&path, detach.replace)?;
-                            let local = format!("unix:{}", path.display());
-                            println!("podnet: relay    {name} -> {local}");
-                            podnet::detach::ready(
-                                serde_json::json!({ "pair": name, "listen": local }),
-                            );
-                            podnet::detach::arm_stop();
-                            loop {
-                                tokio::select! {
-                                    got = listener.accept() => match got {
-                                        Ok((socket, _)) => serve(Box::new(socket)),
-                                        Err(err) => return accepted(err),
-                                    },
-                                    _ = shutdown_signal() => {
-                                        last_words().await;
-                                        return Ok(());
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    };
+                    serving.await
                 }
             }
         }
         RelayCommand::Status(args) => status::status(&dir, relay, args).await,
         RelayCommand::Stop { name } => stop::stop(&dir, &name).await,
     }
+}
+
+/// Say that the listener `local` of `name` is ready.
+fn listens(name: &str, local: &str, json: bool) {
+    if json {
+        ready_line();
+    } else {
+        println!("podnet: relay    {name} -> {local}");
+    }
+    let doc = serde_json::json!({ "pair": name, "listen": local });
+    podnet::detach::arm_stop();
+    podnet::detach::ready(doc);
+}
+
+/// The ready document in the foreground goes to stdout as one JSON line (#631).
+fn ready_line() {
+    podnet::detach::foreground::on_ready(|doc| {
+        let mut doc = doc.clone();
+        doc["event"] = "ready".into();
+        println!("{}", podnet::status::stamped(doc));
+    });
+}
+
+/// Print the ready document of a node, and each renewal of its pair, as one JSON
+/// line on stdout. A detached child has its stdout for its parent.
+fn say_change(change: Change, doc: &serde_json::Value) {
+    if podnet::detach::is_child() {
+        return;
+    }
+    let (event, mut doc) = match change {
+        Change::Ready => ("ready", podnet::instances::envelope(doc.clone())),
+        Change::Renewed => ("renewed", board::renewal(doc)),
+        Change::Other => return,
+    };
+    doc["event"] = event.into();
+    println!("{}", podnet::status::stamped(doc));
 }
 
 /// How long a node that is stopped can take for the end of its sessions.

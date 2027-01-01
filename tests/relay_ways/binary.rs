@@ -81,18 +81,33 @@ impl Fronts {
 
     /// `podnet relay` with the state directory `home`.
     pub fn podnet(&self, home: &str, args: &[&str]) -> Command {
-        self.program(
+        self.command(&["--no-proxy"], &self.relay, home, args)
+    }
+
+    /// [`Fronts::podnet`] through the proxy `proxy` with another relay.
+    pub fn through(&self, proxy: &str, relay: &str, home: &str, args: &[&str]) -> Command {
+        self.command(&["--proxy", proxy], relay, home, args)
+    }
+
+    fn command(&self, out: &[&str], relay: &str, home: &str, args: &[&str]) -> Command {
+        self.run(
+            out,
             home,
-            &[&["relay", "--relay", &self.relay][..], args].concat(),
+            &[&["relay", "--relay", relay][..], args].concat(),
         )
     }
 
     /// `podnet` with the state directory `home`.
     pub fn program(&self, home: &str, args: &[&str]) -> Command {
+        self.run(&["--no-proxy"], home, args)
+    }
+
+    fn run(&self, out: &[&str], home: &str, args: &[&str]) -> Command {
         let home = self.dir.path().join(home);
         podnet::state::make_dirs(&home).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podnet"));
-        cmd.args(["--ca-file", self.ca.to_str().unwrap(), "--no-proxy"])
+        cmd.args(["--ca-file", self.ca.to_str().unwrap()])
+            .args(out)
             .args(args)
             .env("PODNET_STATE_DIR", &home)
             .env("PODNET_RUN_DIR", &home)
@@ -198,8 +213,8 @@ async fn serve(
                 "reverse: forbidden".to_string()
             } else {
                 let sessions = state.says_sessions.unwrap_or(state.operators.len());
-                serde_json::json!({ "online": state.node.is_some(), "sessions": sessions })
-                    .to_string()
+                let online = state.says_online || state.node.is_some();
+                serde_json::json!({ "online": online, "sessions": sessions }).to_string()
             }
         }
         Way::Derp if head.starts_with(b"GET /generate_204") => String::new(),
@@ -633,7 +648,8 @@ async fn the_planned_end_of_a_node_ends_its_sessions_on_each_way() {
             let _input = session.stdin.take();
             let end = timeout(LIMIT, session.wait()).await;
             let end = end.expect("the operator waits for a node that left");
-            assert_eq!(end.unwrap().code(), Some(69), "{more:?}");
+            // Bytes of each session moved before its end.
+            assert_eq!(end.unwrap().code(), Some(74), "{more:?}");
         }
         let connect = ["connect", NAME, "--token", text, "--no-relay", "--wait"];
         let connect = [&connect[..], &["0"]].concat();

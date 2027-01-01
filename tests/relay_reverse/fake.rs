@@ -76,7 +76,11 @@ pub(crate) struct State {
     /// relay does not know it yet.
     pub(crate) mute: bool,
     /// The count that the status address gives, in place of the true one.
+    #[allow(dead_code)]
     pub(crate) says_sessions: Option<usize>,
+    /// The status address says that the node is online, also with no socket of it.
+    #[allow(dead_code)]
+    pub(crate) says_online: bool,
 }
 
 impl State {

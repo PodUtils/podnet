@@ -277,11 +277,11 @@ pub(crate) async fn dial(mut args: DialArgs, egress: Vec<String>) -> Result<()> 
     let shape = wired.shape;
     let (mut down, mut up) = tokio::io::split(wired.io);
     let send = tokio::spawn(async move {
-        let mut stdin = tokio::io::stdin();
+        let mut stdin = podnet::stdio::stdin();
         let _ = tokio::io::copy(&mut stdin, &mut up).await;
         let _ = up.shutdown().await;
     });
-    let mut stdout = tokio::io::stdout();
+    let mut stdout = podnet::stdio::output(tokio::io::stdout());
     if args.status {
         // T-403: the records of `exec-status:`.
         let code = status_records(&mut down, &mut stdout).await;

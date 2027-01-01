@@ -68,8 +68,10 @@ next step:
 
 - 75: the same command soon can work. The node is offline or does not answer,
   the relay limits requests (HTTP 429), or the node is at its limit of sessions.
-- 69: take another way. The relay is away, a hop on the way refuses the
-  connection, or the session was cut.
+- 69: take another way. The relay is away, or a hop on the way refuses the
+  connection. Also: the node did not reach its target, or it ended the session.
+- 74: a byte of the session moved before the failure. Bytes can be missing, and what
+  ran at the other end is not known: look at it before a new try.
 - 77: look at the allow list. One end of `--seal` does not allow the key of
   the other end.
 - 78: a new pair or another flag is necessary. The relay refuses the token
@@ -80,6 +82,20 @@ next step:
 does not answer ([relay.md](relay.md)). For a host with several ways, `relay
 connect` tries each way itself: 69 says that no way answers
 ([relay.md](relay.md#several-ways-to-one-host)).
+
+These codes come only while no byte was taken from stdin and none was written to
+stdout: another way then loses nothing. After the first byte, each failure is 74
+([relay.md](relay.md#the-exit-code-of-a-command-on-stdin-and-stdout)). `derp connect`,
+`connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule.
+
+Two causes can share one code: 75 is a node that is absent and one that is full, and 69 is a relay
+that is away and a target that refuses. The line ends with one word for each cause, and `--json` gives it in `reason`
+([relay.md](relay.md#the-reason-of-a-failure)).
+
+Changes from v0.4.0-beta.32:
+
+- A failure after the first byte of a session on stdin and stdout exits 74. Before, it
+  had the code of its cause, most often 69 or 1.
 
 ## `podnet relay status`
 

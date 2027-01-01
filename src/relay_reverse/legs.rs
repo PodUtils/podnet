@@ -22,7 +22,9 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use super::reach::Speaks;
+use super::reason::Reason;
 use super::{limits, Hangup, Reach, EOF_IDLE, TIMEOUT};
+use crate::told::WayTold;
 use crate::ws_relay::Relay;
 /// The bytes between the layer and a leg, in each direction.
 const PIPE: usize = 256 * 1024;
@@ -57,6 +59,8 @@ pub(super) struct Legs {
     open: Mutex<Vec<Carried>>,
     /// The relay refused the connect token on a later leg.
     refused: AtomicBool,
+    /// Why the last later leg did not open.
+    missed: Mutex<Option<Reason>>,
     reach: Reach,
 }
 
@@ -137,8 +141,19 @@ impl Legs {
             token: token.to_string(),
             open: Mutex::default(),
             refused: AtomicBool::new(false),
+            missed: Mutex::default(),
             reach,
         }
+    }
+
+    /// The way of the session with why it did not come back, for a program.
+    pub(super) fn told(&self) -> Vec<WayTold> {
+        let missed = *self.missed.lock().unwrap_or_else(|e| e.into_inner());
+        vec![WayTold {
+            way: "relay",
+            server: self.relay.url(),
+            reason: missed.unwrap_or(Reason::RelayUnreachable).word(),
+        }]
     }
 
     /// Whether the relay refused the connect token on a later leg.
@@ -277,7 +292,10 @@ impl Legs {
                 }
             }
         }
-        match self.open(true).await {
+        let opened = self.open(true).await;
+        *self.missed.lock().unwrap_or_else(|e| e.into_inner()) =
+            opened.as_ref().err().map(Reason::of_connect);
+        match opened {
             // The new leg goes over the same relay: it keeps the pace.
             Ok(link) if moving => Next::SameRelay(link),
             Ok(link) => Next::Link(link),

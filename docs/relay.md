@@ -107,14 +107,14 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   pair, else it exits 69 and says to make a new pair or to use another relay.
 * `podnet relay node --json` prints one JSON line on stdout when the node is
   at its first way: `event` (`ready`), `pair`, `relay`, `target`,
-  `expires` and `expires_in`. For a host with DERP, `ways` has the `kind` of each
+  `expires`, `expires_in` and `renewed_at`. For a host with DERP, `ways` has the `kind` of each
   way, its server, and `up` (whether the node stands there now). The node stays in the foreground. `--detach`
   prints the same document and returns.
 * `podnet relay node --run-for SECONDS` stops the node that time after the
   start of the command, with exit 0 (a planned end: the supervisor of
   `--detach` does not start it again). A start that is not done then exits
   124 ([cli.md](cli.md)). For a host with several ways, a node that ends by
-  `--run-for` or a stop signal ends its sessions first: its operators exit 69 at
+  `--run-for` or a stop signal ends its sessions first: its operators exit 74 (69 before the first byte) at
   once. A node that is killed says nothing, and they wait for the time of `--keep`.
 * `podnet relay connect --pair-file PATH` reads the name, the relay, the
   connect token, the end and the layer, or each way of the host, from the
@@ -134,7 +134,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   exits 78. After the end of stdin, the session ends when the node closes,
   or 15 s (the idle time of the relay) after the last data. A close of the
   relay other than 1000 (for example 1009 at its byte limit) or a lost link
-  exits 69, also after the end of stdin: the output can be cut.
+  exits 74, also after the end of stdin: the output can be cut.
 * Before a session starts, `podnet relay connect` waits for a node that is
   offline, and says so in one line. `--wait SECONDS` sets the time (0 to 3600);
   the default is 5 s, because a node that lost its socket is back within some
@@ -148,6 +148,7 @@ ssh -o ProxyCommand='podnet relay connect --pair-file operator.json' USER@HOST
   | --- | --- | --- |
   | 75 | The node is offline or does not answer, the relay limits requests (429), or the node is at its limit of sessions | A try soon |
   | 69 | The relay is away: it refuses the dial, or it does not answer | Another way, or a try later |
+  | 74 | Each failure after the first byte of the session | Look at what ran at the other end before a new try |
   | 77 | A key that one end of `--seal` does not allow | The allow list |
   | 78 | The relay refuses the token (the pair ended or was stopped), or the two ends do not agree on the layer | A new pair, or another flag |
 
@@ -208,6 +209,128 @@ podnet relay status NAME --token-file token       # for the holder of the connec
 * After `podnet relay stop` on the host of the node, the state there is `over`, with no request.
 * `--no-relay` and `--no-derp` leave one way out of the question.
 
+## A program that owns a relay command
+
+### The exit code of a command on stdin and stdout
+
+`relay connect` and `derp connect` carry a session on stdin and stdout. Their caller can have another way. One rule holds:
+
+* A failure has the exit code of its cause (64, 66, 68, 69, 71, 75, 77, 78, 124) only while no byte was taken from stdin and none was
+  written to stdout. The caller can then take another way, and nothing is lost.
+* After the first byte, each failure is 74. The word of the cause stays.
+
+What counts as taken:
+
+* podnet looks at stdin and leaves the bytes there (`tee` for a pipe, `MSG_PEEK` for a socket) until the far side answers with
+  its first byte. So the first bytes of the client can go with the opening of the session, and a failure before the answer
+  leaves them in the pipe of the caller: the next command on the same pipe reads them.
+* podnet takes them before an answer when the client sent more than 16 KiB (less for a small pipe), or 30 s after the first byte.
+* Bytes that podnet only looked at count as taken when the session had started and was then lost: the far side can have them.
+* A terminal, a regular file and a kernel with no `tee` have no such look: there, the first read takes the bytes.
+
+`podnet connect --stdio`, `link dial`, `link p2p`, `warp nc` and `e2e` have the same rule. They read stdin only after their dial, and a
+read takes the bytes.
+
+### The reason of a failure
+
+The text of a failure ends its first line with the word of the cause: `[cause: node_absent]`. `--json` of `relay connect`,
+`relay node`, `relay pair`, `relay status` and `derp connect` gives the failure as one JSON line on stderr, in place of the
+text ([`docs/schema/relay-failure.schema.json`](schema/relay-failure.schema.json)). It is the last line, and it comes with
+`-q` too:
+
+```json
+{"event":"failed","reason":"node_absent","exit":75,"moved":false,"message":"...","ways":[{"way":"relay","server":"https://...","reason":"node_absent"},{"way":"derp","server":"...","reason":"node_absent"}],"retry_after_s":null,"schema":1,"podnet":"..."}
+```
+
+`moved` says whether a byte of the session moved (exit 74). `ways` has each way that was tried. `retry_after_s` is the
+time that the relay asks for, when it names one. With `--log-format json`, the last line has the keys `reason` and `ways`
+in `fields`.
+
+| Reason | Exit code before the first byte | Meaning |
+| --- | --- | --- |
+| `relay_unreachable` | 69 | the relay, or the DERP server of the way, does not answer |
+| `proxy_refused` | 69 | a proxy or another hop on the way refuses the connection |
+| `no_network` | 68 | the name of no server resolves |
+| `clock_wrong` | 69 | the clock of this host is wrong |
+| `node_absent` | 75 | the server answers, and the node is not there or does not answer |
+| `node_full` | 75, 73 | the node is there and has no free place |
+| `busy` | 75 | the relay limits the requests of this address (429) |
+| `target_refused` | 69 | the node did not reach its target |
+| `target_failed` | 69 | the connection of the node to its target broke after the start |
+| `node_ended` | 69 | the node ended the session: it stopped, or it leaves its pair |
+| `cut` | 69 | a session that had started lost its way, and no way brought it back |
+| `key_refused` | 77 | one end does not allow the key of the other end |
+| `pair_over` | 78 | the pair ended, or its owner stopped it |
+| `pair_refused` | 78 | the relay refuses the token: the pair ended, was stopped, or the token is wrong |
+| `name_taken` | 78, 69 | another node has the name of the pair |
+| `mismatch` | 78, 69 | the two ends do not agree on the layer, on the channel or on the suite |
+| `no_pair` | 69 | this host has no such pair |
+| `usage` | 64 | the command line is wrong |
+| `no_input` | 66 | a file that must exist is missing |
+| `os_error` | 71 | a file of the host cannot be used |
+| `config` | 78 | a file or a variable cannot be used |
+| `timeout` | 124 | a time limit ended |
+| `failed` | 1, 69 | another cause; the message names it |
+
+* The list is closed: a new word is a change of the schema.
+* A DERP server that says nothing of a node that is gone can look like one that is away: its word in `ways` is then
+  `relay_unreachable`. `relay status` asks the server itself, and gives `absent`.
+* `pair_refused` and `pair_over` differ in what the relay says. The default relay gives one answer (403) for a pair
+  that ended, one that was stopped and a wrong token: `pair_refused`.
+* A relay can have the same words for a node that is offline and for one with 64 sessions. `relay connect` then asks the
+  status address one time, after the failure, and gives `node_full` or `node_absent`.
+* A session of `relay connect --listen` that fails gives a line with the event `session_failed`. The command goes on.
+
+### The events of a session
+
+`relay connect --events FD|PATH` writes one JSON line for each change of a session to an open descriptor, or adds it to a file
+([`docs/schema/relay-event.schema.json`](schema/relay-event.schema.json)). Each line has `session`, the number of the session in
+this command (1 with no `--listen`).
+
+| Event | When | Keys |
+| --- | --- | --- |
+| `took` | the session started | `way`, `server` |
+| `lost` | its way is lost | `message`, `wait_s` |
+| `waiting` | no way came back: 1 s after the loss when a way says that the node is absent, else 3 s | `reason`, `ways`, `message`, `wait_s` |
+| `resumed` | a way carries it again | `way`, `server`, `after_ms` |
+| `moved` | it went to another way, or to a new leg, with no loss | `way`, `server` |
+| `ended` | its last event | `reason` and `exit` (null and 0 for a good end, both null for a signal), else the keys of a failure |
+
+With no option, `relay connect` writes one warning when a session has no way for 3 s, and one when it has a way again. They come
+with `-q` too.
+
+### The end of the pair
+
+A node renews its pair at half of its life. The new end is in each of these places at most 1 s later, for a pair with
+both ways and for one of `--no-derp`: `expires` (milliseconds since the epoch), `expires_in` (seconds) and
+`renewed_at` (the time of the last renewal in this run of the node, null before it).
+
+| Place | When |
+| --- | --- |
+| `relay status NAME --json` on the host of the node | at each question |
+| `podnet ps --json`, for a node with `--detach` or `--name` | the record changes |
+| a line on stdout of `relay node --json`: `{"event":"renewed","pair":...,"expires":...,"expires_in":...,"renewed_at":...}` | one line for each renewal |
+
+The tokens stay the same, so an operator needs nothing. A holder of the operator file gets `expires` only from a relay
+that says it: `podrelay` does, and the default relay does not.
+
+### When one end is killed
+
+* The node is killed. The relay closes the socket of each operator at once. The operator gives the event `lost` at once, and its
+  warning after 3 s. The session waits for the node, because a node whose link was cut is the same for the relay. `relay connect
+  --resume-wait SECONDS` sets the longest wait. The default is the time of `--keep` of the node, 600 s. Then the command
+  ends with the cause `cut`, and `ways` says `node_absent`. When the node starts again before that, it does not know the session, and
+  the command ends at once.
+* The operator is killed. The relay tells the node that the socket closed. It has the same words for a SIGKILL, for a link
+  that was cut and for a clean end, and a clean end ended the session before that. So the session waits for `--keep`, and
+  the node writes one line. When a new session comes and the node has no free place, the session that waited longest gives its
+  place, after 15 s at least. The time in which the operators cannot come back does not count: while the node has no way, in the
+  first 60 s after it lost one of several, and for 5 s after the way is back. An operator whose line was cut has its session again for the whole time of `--keep`, while the
+  node has a free place.
+* The target of a session that waits stays connected. A smaller `--keep` ends it sooner.
+* A lost host, a silent way, or a killed operator over DERP: nothing says it. The other end finds it after 30 s with no
+  sign of life.
+
 ## Several ways to one host
 
 `podnet relay pair` makes a host with two ways: the pair at the relay, and a home
@@ -247,8 +370,9 @@ ssh -o ProxyCommand='podnet relay connect --pair-file host.json' USER@HOST
   byte is lost, and the target sees one connection. A way that goes silent with no
   reset is found in some seconds. The session returns to the relay some minutes
   after the relay is back.
-* With no way at all, a session waits for the time of `--keep`. Then `relay
-  connect` exits 69, and its line names each way with its cause.
+* With no way at all, a session waits for the time of `--keep`, or of
+  `--resume-wait` when that is shorter. Then `relay connect` ends, and its line
+  names each way with its cause.
 * At SIGHUP, SIGINT or SIGTERM, `relay connect` ends the session at the node over
   the first way that answers, 5 s at most.
 
@@ -273,7 +397,8 @@ The exit codes of `relay connect` to a host with several ways:
 | Code | Cause |
 | --- | --- |
 | 75 | A way says that the node is offline, the node has no free place or leaves its pair, or the relay limits the requests (429) and no other way answers |
-| 69 | No way answers, no way came back in the time of `--keep`, or the node ended the session |
+| 69 | No way answers, the node did not reach its target, or it ended a session that had no byte |
+| 74 | Each failure after the first byte of the session ([the rule](#the-exit-code-of-a-command-on-stdin-and-stdout)) |
 | 68 | The name of no server resolves: this host has no network or no DNS |
 | 77 | The node does not know the key of the operator, or the node has another key |
 | 78 | The pair is over or its token is refused, and no way says that the node is offline; or the file or the text is wrong |
@@ -315,7 +440,7 @@ the host of the node:
    again. A new start of the node exits 78, with no dial.
 
 * At the node, a session ends at once. Its `relay connect` hears it over a way that
-  still stands, also when its target ended before, and exits 69 with the words "the node ended the
+  still stands, also when its target ended before, and exits 74 (69 before the first byte) with the words "the node ended the
   session". With no such
   way, it exits 78 when each way refuses the pair for 10 s. When a way is only away, it
   waits for the time of `--keep`.
@@ -379,10 +504,10 @@ loss of a leg. The two ends need no flag.
   SECONDS` sets that time (1 to 259200), and the operator tries for the same
   time. A session that waits keeps its place.
 * A node has a place for each of the 64 sessions that a relay lets it carry, with
-  a replay buffer of 4 MiB: at most 256 MiB, when each buffer is full. `relay node
+  a replay buffer of 4 MiB: at most 260 MiB with the one of a session that comes in, when each buffer is full. `relay node
   --sessions COUNT` sets the number of places (1 to 1024). Sessions that wait
   count too, so more places than the limit of the relay help a node whose
-  operators go with no word. A session past the places exits 75 at the operator. The
+  operators go with no word. A session past the places, while each one has a live operator, exits 75 at the operator. The
   log of the node says so too, one time in a minute at most. A `podrelay` answers
   with the same words for a node that is offline and for one with 64 sessions,
   so `relay connect` waits for the time of `--wait` first.
@@ -398,8 +523,9 @@ loss of a leg. The two ends need no flag.
 * `SIGKILL`, a lost host, or a signal while no relay can be reached leave the
   session waiting. The node sees at once that the leg ended when the relay says so.
   With a lost host, a silent way, or a killed operator over DERP, nothing says it: the
-  node then waits 30 s for a sign of life first. The place is free after that time, the
-  time of `--keep`, and 10 s more at most. So `--keep 4` can take 44 s.
+  node then waits 30 s for a sign of life first. The session ends after that time, the
+  time of `--keep`, and 10 s more at most. So `--keep 4` can take 44 s. Its place goes to a
+  new session before that ([When one end is killed](#when-one-end-is-killed)).
 * `--sessions` and `--keep` need the resumable layer: with `--plain`, or for a
   pair that does not state the layer and no `--resume`, exit 64. A plain session
   ends with its leg.

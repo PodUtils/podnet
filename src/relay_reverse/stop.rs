@@ -58,3 +58,51 @@ pub fn instances_of_pair(records: &[crate::instances::Record], name: &str) -> Ve
         .map(|r| r.name.clone())
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(
+        name: &str,
+        command: &str,
+        args: &[&str],
+        pair: Option<&str>,
+    ) -> crate::instances::Record {
+        crate::instances::Record {
+            name: name.into(),
+            pid: 1,
+            supervisor: None,
+            started: 0,
+            command: command.into(),
+            args: args.iter().map(|a| a.to_string()).collect(),
+            hash: String::new(),
+            cwd: "/".into(),
+            state: "ready".into(),
+            ready: pair.map(|p| serde_json::json!({ "pair": p })),
+            log: String::new(),
+            restarts: 0,
+            retry_after_s: None,
+        }
+    }
+
+    // Issue 119: relay stop finds the node instances of its pair.
+    #[test]
+    fn the_instances_of_a_pair() {
+        let records = [
+            record("relay-node-a1", "relay node", &[], Some("ssh-box")),
+            record(
+                "relay-node-b2",
+                "relay node",
+                &["relay", "node", "ssh-box"],
+                None,
+            ),
+            record("relay-node-c3", "relay node", &[], Some("other")),
+            record("ssh-box", "tunnel", &["ssh-box"], None),
+        ];
+        assert_eq!(
+            instances_of_pair(&records, "ssh-box"),
+            ["relay-node-a1", "relay-node-b2"]
+        );
+    }
+}

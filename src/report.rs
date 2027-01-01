@@ -72,6 +72,11 @@ pub fn error_line_in(err: &anyhow::Error, command: Option<&str>) -> String {
             crate::hop::Hop::EdgeRegister,
             refusal.hint()
         ));
+    } else if crate::exit::code_of(err) == crate::exit::IO_ERROR {
+        // After the first byte, the step of the cause ("try again") would be false.
+        if let Some(step) = crate::hop::step_of(err) {
+            line.push_str(&format!("\npodnet: {step}"));
+        }
     } else if crate::exit::code_of(err) == crate::exit::TEMPFAIL {
         // A refusal for now (HTTP 429 with Retry-After): a retry after the
         // wait works, so the hint of the hop ("does not change with a

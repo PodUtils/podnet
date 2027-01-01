@@ -9,7 +9,8 @@ use anyhow::Result;
 use futures::future::BoxFuture;
 use pod_relay::reverse::{Layered, LocalHandler};
 
-use super::{layered_with, local_handler, node, run_pairs, NodeEnd, Pair, Places, Target};
+use super::board::Counts;
+use super::{local_handler, node, roomy, run_pairs, NodeEnd, Pair, Places, Roomy, Target};
 
 /// The mode of a node: the flag of the command line, else what the pair
 /// states. A pair that states nothing has a plain node.
@@ -76,7 +77,7 @@ pub(crate) struct BySign<'a> {
     shown: String,
     plain: Arc<LocalHandler>,
     /// One replay budget for all the pairs of the node.
-    layer: OnceLock<Arc<Layered<LocalHandler>>>,
+    layer: OnceLock<(Arc<Layered<Roomy<LocalHandler>>>, Counts)>,
 }
 
 impl<'a> BySign<'a> {
@@ -107,11 +108,14 @@ impl<'a> BySign<'a> {
         warn_forced(&pair, self.force);
         let command = Some(self.follow);
         if node_layer(self.force, pair.layer()) {
-            let layered = || Arc::new(layered_with(local_handler(self.target), self.places));
-            let handler = self.layer.get_or_init(layered).clone();
-            Box::pin(node(pair, handler, &self.shown, command))
+            let layered = || {
+                let (handler, counts) = roomy(local_handler(self.target), self.places);
+                (Arc::new(handler), counts)
+            };
+            let (handler, counts) = self.layer.get_or_init(layered).clone();
+            Box::pin(node(pair, handler, &self.shown, command, Some(counts)))
         } else {
-            Box::pin(node(pair, self.plain.clone(), &self.shown, command))
+            Box::pin(node(pair, self.plain.clone(), &self.shown, command, None))
         }
     }
 }

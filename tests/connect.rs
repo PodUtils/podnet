@@ -482,6 +482,49 @@ async fn connect_stdio_ends_when_the_remote_closes() {
     assert_eq!(out.1, "bye");
 }
 
+// A connection that breaks with no close: the code of the cause while no byte moved, and
+// 74 after one of either side.
+#[tokio::test(flavor = "multi_thread")]
+async fn connect_stdio_has_74_after_a_byte() {
+    test_host::need_loopback!();
+    for (input, output) in [(false, false), (true, false), (false, true)] {
+        let row = format!("input {input}, output {output}");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            if input {
+                let _ = ws.next().await;
+            }
+            if output {
+                let bye = tokio_tungstenite::tungstenite::Message::binary(b"bye".to_vec());
+                ws.send(bye).await.unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        });
+        let remote = format!("ws://127.0.0.1:{port}/__podnet/ws");
+        let mut child = podnet(&["--no-proxy", "connect", &remote, "--stdio"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        if input {
+            stdin.write_all(b"ping").unwrap();
+        }
+        let out = tokio::task::spawn_blocking(move || child.wait_with_output().unwrap());
+        let out = tokio::time::timeout(Duration::from_secs(20), out).await;
+        let out = out.unwrap_or_else(|_| panic!("{row}: no end")).unwrap();
+        drop(stdin);
+        let said = String::from_utf8_lossy(&out.stderr);
+        let code = out.status.code().unwrap();
+        assert_ne!(code, 0, "{row}: {said}");
+        assert_eq!(code == 74, input || output, "{row}: exit {code}: {said}");
+    }
+}
+
 // GitHub #989: a TCP listener on port 0 prints the bound port, as
 // `forward` and `net proxy` do.
 #[test]

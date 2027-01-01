@@ -10,7 +10,10 @@ use anyhow::Result;
 use futures::future::BoxFuture;
 use pod_relay::pair::given::UNKNOWN_EXPIRY;
 use pod_relay::reverse::{self as road, Exit, Handler, HALF_CLOSE_IDLE};
+use tokio::sync::Notify;
 
+use super::board::{self, Counts};
+use super::reason::Reason;
 use super::{left_of, life, limits, pairfile, ready_document, Pair, TIMEOUT};
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
@@ -88,7 +91,7 @@ impl NodeEnd {
             pair.name
         );
         NodeEnd {
-            result: Err(fault(Fault::Config, over)),
+            result: Err(Reason::PairOver.fault(Fault::Config, over)),
             pair,
             next: Some(next),
             stopped: false,
@@ -130,19 +133,20 @@ pub(crate) async fn run_pairs<'a>(
 /// pair, and no ready document, so the signals of the process keep their
 /// default action. It ends as `run_node_with` ends.
 pub async fn serve_pair<H: Handler>(pair: Pair, handler: Arc<H>, shown: &str) -> Result<()> {
-    node(pair, handler, shown, None).await.result
+    node(pair, handler, shown, None, None).await.result
 }
 
 /// The node of `pair` until the relay ends the pair, or a fault that a new
 /// socket would repeat. Gives `pair` back. `command`: the node of a node
 /// command, which sends its ready document when it is online and warns before
 /// the end of a pair that is not renewed; in it, the directory of the next
-/// pairs.
+/// pairs. `counts` gives the sessions of the node, for its state.
 pub(crate) async fn node<H: Handler>(
     pair: Pair,
     handler: Arc<H>,
     shown: &str,
     command: Option<Option<&Path>>,
+    counts: Option<Counts>,
 ) -> NodeEnd {
     let relay = match Relay::single(&pair.relay, None) {
         Ok(relay) => relay,
@@ -169,6 +173,7 @@ pub(crate) async fn node<H: Handler>(
     limits::learn(&relay, limits::NODE_READS).await;
     let replaced = AtomicBool::new(false);
     let tries = life::Tries::new(false);
+    let online = Notify::new();
     let say = |line: String| {
         life.heard(&line);
         if line.starts_with(REPLACED) {
@@ -178,9 +183,7 @@ pub(crate) async fn node<H: Handler>(
             tries.says(&line, Instant::now());
             replaced.store(false, Ordering::SeqCst);
             tracing::info!(name = %name, target = %shown, "the node is connected to the relay");
-            if command.is_some() {
-                crate::detach::ready(ready_document(&name, &url, life.ends(), shown));
-            }
+            online.notify_one();
         } else if tries.says(&line, Instant::now()) {
             tracing::warn!(name = %name, relay = %url, "{line}");
         } else {
@@ -218,9 +221,18 @@ pub(crate) async fn node<H: Handler>(
             None => std::future::pending().await,
         }
     };
+    let board = async {
+        online.notified().await;
+        if command.is_none() {
+            return std::future::pending().await;
+        }
+        let ready = || ready_document(&name, &url, life.ends(), shown);
+        board::keep(file.as_deref(), ready, || life.is_offline(), counts).await
+    };
     let exit = tokio::select! {
         exit = road::run(&mut config, handler, life.over(command.flatten(), &ending)) => exit,
         () = warnings => unreachable!("the warnings do not end"),
+        () = board => unreachable!("the board does not end"),
     };
     let unknown = config.pair.expires_ms == UNKNOWN_EXPIRY;
     let inner = match unknown {
@@ -240,6 +252,13 @@ pub(crate) async fn node<H: Handler>(
         // does not know that end.
         Exit::Forbidden(_) if unknown => Exit::PairExpired,
         exit => exit,
+    };
+    let reason = match &exit {
+        Exit::Stopped | Exit::PairExpired | Exit::PairStopped => Reason::PairOver,
+        Exit::Forbidden(why) if says_stopped(why) => Reason::PairOver,
+        Exit::Forbidden(_) => Reason::PairRefused,
+        Exit::NameInUse => Reason::NameTaken,
+        Exit::Unusable(_) | Exit::NoReverseRoad(_) => Reason::Config,
     };
     let (class, why) = match exit {
         // The only stop is an end that passed at a relay that is away.
@@ -285,7 +304,7 @@ pub(crate) async fn node<H: Handler>(
         Exit::NoReverseRoad(why) => (Fault::Config, format!("the node {name}: {why}")),
     };
     NodeEnd {
-        result: Err(fault(class, anyhow::anyhow!(why))),
+        result: Err(reason.fault(class, anyhow::anyhow!(why))),
         pair,
         next,
         stopped,

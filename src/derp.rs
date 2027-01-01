@@ -53,6 +53,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::mpsc;
 
 use crate::exit::{self, Fault};
+use crate::relay_reverse::reason::Reason;
 use crate::relay_reverse::{self, Target};
 
 /// The name of podnet in DERP's client info and in the words of the crate.
@@ -441,10 +442,14 @@ where
     };
     match carried {
         // 77 for a key that an end refuses, 78 for no shared suite.
-        Err(e) => Err(relay_reverse::e2e_fault(e).context(format!(
-            "the sealed session to the node at {}",
-            ticket.server
-        ))),
+        Err(e) => {
+            let reason = Reason::of_channel(&e);
+            let e = relay_reverse::e2e_fault(e).context(format!(
+                "the sealed session to the node at {}",
+                ticket.server
+            ));
+            Err(reason.tell(e))
+        }
         Ok(ended) => ended,
     }
 }
@@ -508,7 +513,8 @@ pub async fn carry<A>(ticket: &Ticket, road: &Road, app: A) -> Result<()>
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
-    let unavailable = |e: anyhow::Error| exit::fault(Fault::Unavailable, e);
+    let unavailable = |e| Reason::RelayUnreachable.fault(Fault::Unavailable, e);
+    let cut = |e| Reason::Cut.fault(Fault::Unavailable, e);
     let (open, mut gone) = mpsc::channel(1);
     let dialer = Dialer::new(
         ticket,
@@ -551,22 +557,19 @@ where
                 Err(if relay_reverse::no_place(why) {
                     relay_reverse::no_place_error(ended)
                 } else {
-                    unavailable(ended)
+                    Reason::of_refusal(why).fault(Fault::Unavailable, ended)
                 })
             }
             End::LocalEnd | End::Closed(_) => Ok(()),
             end => match crate::session::expired(end, settings().resume_deadline) {
-                Some(e) => Err(unavailable(
-                    anyhow::Error::new(e).context("the session over DERP ended"),
+                Some(e) => Err(cut(
+                    anyhow::Error::new(e).context("the session over DERP ended")
                 )),
-                None => Err(unavailable(anyhow!(
-                    "the session over DERP ended: {}",
-                    end.loss()
-                ))),
+                None => Err(cut(anyhow!("the session over DERP ended: {}", end.loss()))),
             },
         },
         Ok(Outcome::Plain(None)) => Ok(()),
-        Ok(Outcome::Plain(Some(e))) => Err(unavailable(anyhow!("the session over DERP: {e}"))),
+        Ok(Outcome::Plain(Some(e))) => Err(cut(anyhow!("the session over DERP: {e}"))),
     }
 }
 

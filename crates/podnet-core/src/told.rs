@@ -27,6 +27,28 @@ pub struct WayTold {
 }
 
 impl Told {
+    /// What `err` names, else the word of its exit code. An error that names nothing
+    /// does not say that no session had started.
+    pub fn of(err: &anyhow::Error) -> Told {
+        use crate::exit;
+        let code = exit::code_of(err);
+        let mut told = exit::told_of(err).cloned().unwrap_or_else(|| {
+            Told::new(match code {
+                exit::USAGE => "usage",
+                exit::NO_INPUT => "no_input",
+                exit::OS_ERROR => "os_error",
+                exit::NO_PERM => "key_refused",
+                exit::CONFIG => "config",
+                exit::TIMEOUT => "timeout",
+                _ => "failed",
+            })
+        });
+        if code == exit::NO_HOST {
+            told.reason = "no_network";
+        }
+        told
+    }
+
     /// The word `reason` alone, before the start of a session.
     pub fn new(reason: &'static str) -> Told {
         Told {

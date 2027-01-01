@@ -81,22 +81,7 @@ pub async fn presence(
             expires: status.expires.and_then(|at| u64::try_from(at).ok()),
         }),
         Err(e) => {
-            let reason = match &e {
-                PairError::Connect(e) => Reason::of_connect(e),
-                PairError::RateLimited { .. } => Reason::Busy,
-                PairError::Forbidden { detail, .. } => refused(detail),
-                PairError::Failed { status: 429, .. } => Reason::Busy,
-                PairError::Failed { status: 401, .. } => Reason::PairRefused,
-                PairError::Failed { status: 407, .. } => Reason::ProxyRefused,
-                PairError::BadLabel(_) => Reason::Config,
-                _ => Reason::RelayUnreachable,
-            };
-            let retry_after_s = match &e {
-                PairError::RateLimited { retry_after, .. } => {
-                    retry_after.as_deref().and_then(|s| s.trim().parse().ok())
-                }
-                _ => None,
-            };
+            let (reason, retry_after_s) = why_unasked(&e);
             Err(Unasked {
                 reason,
                 why: pod_core::text::one_line(&e.to_string()),
@@ -104,6 +89,28 @@ pub async fn presence(
             })
         }
     }
+}
+
+/// Why a request to the relay about a pair failed, and the seconds that the relay
+/// asks to wait.
+pub(super) fn why_unasked(e: &PairError) -> (Reason, Option<u64>) {
+    let reason = match e {
+        PairError::Connect(e) => Reason::of_connect(e),
+        PairError::RateLimited { .. } => Reason::Busy,
+        PairError::Forbidden { detail, .. } => refused(detail),
+        PairError::Failed { status: 429, .. } => Reason::Busy,
+        PairError::Failed { status: 401, .. } => Reason::PairRefused,
+        PairError::Failed { status: 407, .. } => Reason::ProxyRefused,
+        PairError::BadLabel(_) => Reason::Config,
+        _ => Reason::RelayUnreachable,
+    };
+    let retry_after_s = match e {
+        PairError::RateLimited { retry_after, .. } => {
+            retry_after.as_deref().and_then(|s| s.trim().parse().ok())
+        }
+        _ => None,
+    };
+    (reason, retry_after_s)
 }
 
 /// What a 403 with `detail` says: the relay in its own words, or a page of a

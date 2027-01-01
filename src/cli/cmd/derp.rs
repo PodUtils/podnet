@@ -85,6 +85,10 @@ pub(crate) enum DerpCommand {
         ticket: String,
         #[command(flatten)]
         servers: ServerArgs,
+        /// Give why the command failed as one JSON line on stderr, as relay
+        /// connect --json (docs/schema/relay-failure.schema.json).
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -174,7 +178,9 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
                 _ = sleep_or_signal(run_for) => Ok(()),
             }
         }
-        DerpCommand::Connect { ticket, servers } => {
+        DerpCommand::Connect {
+            ticket, servers, ..
+        } => {
             let ticket = derp::ticket_of(&ticket)?;
             let list = servers.servers()?;
             let me = install_key()?;
@@ -189,12 +195,14 @@ pub(crate) async fn derp(args: DerpArgs) -> Result<()> {
                     Box::pin(async move { hangup.close().await })
                 })
             });
-            let (live, input) = hangup.session(tokio::io::stdin());
-            let app = tokio::io::join(input, podnet::relay_reverse::stdout());
+            // No byte of the input is taken before the node answers.
+            let (input, output) = podnet::stdio::held(podnet::relay_reverse::stdout());
+            let (live, input) = hangup.session(input);
+            let app = tokio::io::join(input, output);
             let result = derp::connect(&ticket, &road, app, me.key()).await;
             hangup.ended(live).await;
             result?;
-            // stdin of tokio blocks the shutdown of the runtime.
+            // A read of stdin can wait for ever.
             std::process::exit(0);
         }
     }

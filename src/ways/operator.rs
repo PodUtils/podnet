@@ -9,6 +9,7 @@ use anyhow::{anyhow, Result};
 use pod_core::Event;
 use pod_relay::cache::Cache;
 use pod_session::client::{self, Client};
+use pod_session::resume::Note;
 use pod_session::{OsEntropy, Settings};
 use pod_ways::{Cause, Farewell, Miss, Ways};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -18,9 +19,11 @@ use super::away::Away;
 use super::node::public_road;
 use super::{no_way, roads, Off};
 use crate::derp::{self, Road};
-use crate::exit::{fault, Fault};
+use crate::exit::{self, fault, Fault};
+use crate::relay_reverse::reason::Reason;
 use crate::relay_reverse::ways_file::{HostWays, Way};
-use crate::relay_reverse::{self as reverse, limits, CarryError, FlushEach, Hangup, Reach};
+use crate::relay_reverse::{self as reverse, events, limits, CarryError, FlushEach, Hangup, Reach};
+use crate::told::{Told, WayTold};
 use crate::ws_relay::Relay;
 
 /// The time in which each way of a race has to give the greeting of the node
@@ -104,6 +107,15 @@ where
         away.learn(&order, &won.id);
     }
     let farewell = Farewell::of(&client);
+    let kept = Settings {
+        client_deadline: reach.resume,
+        ..Settings::default()
+    };
+    let steps = events::Steps::of(host.name(), client.established(), &kept, roads.at());
+    let note = |note: Note| {
+        steps.step(&note, || roads.at());
+        reverse::say(note);
+    };
     let unsure = AtomicBool::new(false);
     // Each frame of the node reaches the reader at once (T-315).
     let app = tokio::io::join(input, FlushEach::new(output));
@@ -112,7 +124,7 @@ where
             app,
             unsure: &unsure,
         };
-        reverse::carried(ways.carry(client, app, reverse::say, &mut OsEntropy).await)
+        reverse::carried(ways.carry(client, app, note, &mut OsEntropy).await)
     });
     let late = async {
         hangup.stopped().await;
@@ -125,6 +137,7 @@ where
     let result = tokio::select! {
         result = session => result,
         // As a session of a pair with one way, which ends at the first refusal.
+        () = steps.watch(|| roads.told()) => unreachable!("the watch does not end"),
         () = roads.stay_over() => Err(CarryError::Ended("no way to the node is left".into())),
         farewell = late => {
             hangup.left();
@@ -139,7 +152,7 @@ where
     match result {
         Ok(()) => Ok(()),
         // The layer ended well, and the channel had no end: the node left its target.
-        Err(CarryError::Channel(pod_e2e::Error::Cut)) => Err(fault(
+        Err(CarryError::Channel(pod_e2e::Error::Cut)) => Err(Reason::NodeEnded.fault(
             Fault::Unavailable,
             anyhow!("the node ended the session to {}: the node or its pair was stopped, the pair is over, or the target failed; the last bytes can be missing", host.name()),
         )),
@@ -149,18 +162,23 @@ where
             anyhow!("the node ended the session to {}: the node or its pair was stopped, or the pair is over; the last bytes to the target can be missing", host.name()),
         )),
         // No way came back in the time that the node keeps the session.
-        Err(CarryError::Ended(why)) => Err(fault(
+        Err(CarryError::Ended(why)) => {
             // With each way over, a new pair is necessary, as at the start.
-            match roads.is_over() {
-                true => Fault::Config,
-                false => Fault::Unavailable,
-            },
-            anyhow!(
+            let (reason, class) = match roads.is_over() {
+                true => (Reason::PairOver, Fault::Config),
+                false => (Reason::Cut, Fault::Unavailable),
+            };
+            let error = anyhow!(
                 "the session to {} ended: {why}; {}",
                 host.name(),
                 roads.causes()
-            ),
-        )),
+            );
+            let told = Told {
+                ways: roads.told(),
+                ..reason.told_started()
+            };
+            Err(exit::tell(fault(class, error), told))
+        }
         Err(e) => Err(reverse::failed(host.name(), e)),
     }
 }
@@ -233,6 +251,7 @@ impl Roads {
             half_close: true,
             spare_links: true,
             move_age: pod_session::resume::MOVE_AGE,
+            client_deadline: reach.resume,
             ..Settings::default()
         };
         let wait = reach.wait.unwrap_or(reverse::DEFAULT_WAIT);
@@ -335,8 +354,55 @@ impl Roads {
         words.collect::<Vec<_>>().join("; ")
     }
 
+    /// The way that carries the session, for a program.
+    fn at(&self) -> events::At {
+        let on = self.ways.current().map(|facts| facts.id.clone());
+        let mut of = self.names.iter().filter(|(id, _)| Some(id) == on.as_ref());
+        of.next()
+            .map_or(("relay", String::new()), |(id, name)| way_of(id, name))
+    }
+
+    /// Each way with the word of its cause, for a program.
+    fn told(&self) -> Vec<WayTold> {
+        let health = self.ways.health();
+        let busy = |id: &str| {
+            let mut of = health.iter().filter(|(facts, _)| facts.id == id);
+            of.any(|(_, h)| h.failure.as_ref().is_some_and(is_busy))
+        };
+        let states = self.states().into_iter().zip(&self.names);
+        states
+            .map(|((name, _, cause), (id, _))| {
+                let (way, server) = way_of(id, name);
+                let reason = match busy(id) {
+                    true => Reason::Busy.word(),
+                    false => Reason::of_cause(cause).word(),
+                };
+                WayTold {
+                    way,
+                    server,
+                    reason,
+                }
+            })
+            .collect()
+    }
+
     /// The error of a host that no way reached, and its class.
     fn away(&self, name: &str, why: &str) -> (Fault, anyhow::Error) {
+        let (class, error) = self.away_words(name, why);
+        let states = self.states().into_iter().map(|(_, _, cause)| cause);
+        let cause = states.max().unwrap_or(Cause::Away);
+        let reason = match (class, Reason::of_cause(cause)) {
+            (Fault::TempFail, Reason::RelayUnreachable) => Reason::Busy,
+            (_, reason) => reason,
+        };
+        let told = Told {
+            ways: self.told(),
+            ..reason.told()
+        };
+        (class, exit::tell(error, told))
+    }
+
+    fn away_words(&self, name: &str, why: &str) -> (Fault, anyhow::Error) {
         // As `Ways::link` of pod-ways: the cause that stands last in the list.
         let causes = self.states().into_iter().map(|(_, _, cause)| cause);
         let class = class_of(causes.max().unwrap_or(Cause::Away));
@@ -379,6 +445,17 @@ impl Roads {
 fn proxy_of(why: &str) -> Option<&str> {
     let (_, rest) = why.split_once("the proxy ")?;
     Some(rest.split_whitespace().next()?.trim_end_matches(':'))
+}
+
+/// The kind and the server of the way `id`, whose name for the user is `name`: `the
+/// relay URL` or `DERP at SERVER`.
+fn way_of(id: &str, name: &str) -> events::At {
+    let way = if id.starts_with("derp") {
+        "derp"
+    } else {
+        "relay"
+    };
+    (way, name.rsplit(' ').next().unwrap_or(name).to_string())
 }
 
 /// Whether the relay limits the requests of this address (429). A cause `Busy` of

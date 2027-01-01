@@ -889,8 +889,8 @@ no byte lost and no new session.
 * The hello ("The hello") runs once, above the session. A carrier that pins keys also pins them at each dial.
 * The state that a resume needs is bounded: the replay buffer of each side (`replay::MAX_CAPACITY` of `pod-session`) and the
   unacknowledged bytes, not the whole stream.
-* When the window ends with no new carrier, or the far end forgot the session, `link dial` exits 69 with `the resume window of N s
-  ended` (`ResumeExpired`). The listener forgets a session each 30 s after its window ended.
+* When the window ends with no new carrier, or the far end forgot the session, `link dial` ends with `the resume window of N s
+  ended` (`ResumeExpired`): exit 74 when a byte of stdin or stdout moved, else 69. The listener forgets a session each 30 s after its window ended.
 * No relay with a cap is between the two ends, so the session does not move to a new carrier while its carrier lives.
 * `reconnect` and `rotate` of `link connect` make a new session, as without `--resume`.
 * `--resume` and `--up-carrier` exit 64: a split session does not run over the resumable layer.

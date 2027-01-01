@@ -3,10 +3,12 @@
 //! words, and a test compares them.
 
 use pod_proxy::DialError;
+use pod_relay::reverse::node::NO_ROOM;
 use pod_ways::Cause;
 use pod_ws::ConnectError;
 
-use crate::exit;
+use crate::exit::{self, Fault};
+use crate::told::Told;
 
 /// One cause of a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -36,7 +38,8 @@ pub enum Reason {
     Failed,
 }
 
-/// Each reason, its word, its exit codes and its meaning.
+/// Each reason, its word, its exit codes while no byte of the session moved, and its
+/// meaning. After the first byte, each one has 74 (`podnet_core::stdio`).
 pub const REASONS: [(Reason, &str, &[i32], &str); 23] = [
     (
         Reason::RelayUnreachable,
@@ -95,13 +98,13 @@ pub const REASONS: [(Reason, &str, &[i32], &str); 23] = [
     (
         Reason::NodeEnded,
         "node_ended",
-        &[exit::UNAVAILABLE, exit::TEMPFAIL],
+        &[exit::UNAVAILABLE],
         "the node ended the session: it stopped, or it leaves its pair",
     ),
     (
         Reason::Cut,
         "cut",
-        &[exit::IO_ERROR],
+        &[exit::UNAVAILABLE],
         "a session that had started lost its way, and no way brought it back",
     ),
     (
@@ -131,8 +134,8 @@ pub const REASONS: [(Reason, &str, &[i32], &str); 23] = [
     (
         Reason::Mismatch,
         "mismatch",
-        &[exit::CONFIG],
-        "the two ends do not agree on the layer or on the suite",
+        &[exit::CONFIG, exit::UNAVAILABLE],
+        "the two ends do not agree on the layer, on the channel or on the suite",
     ),
     (
         Reason::NoPair,
@@ -187,18 +190,72 @@ impl Reason {
             .map_or("failed", |(_, word, ..)| word)
     }
 
-    /// The reason of an error that names none, from its exit code.
-    pub fn of_code(code: i32) -> Reason {
-        match code {
-            exit::USAGE => Reason::Usage,
-            exit::NO_INPUT => Reason::NoInput,
-            exit::NO_HOST => Reason::NoNetwork,
-            exit::OS_ERROR => Reason::OsError,
-            exit::IO_ERROR => Reason::Cut,
-            exit::NO_PERM => Reason::KeyRefused,
-            exit::CONFIG => Reason::Config,
-            exit::TIMEOUT => Reason::Timeout,
-            _ => Reason::Failed,
+    /// The part of an error for a program with this reason.
+    pub fn told(self) -> Told {
+        let started = matches!(self, Reason::Cut | Reason::NodeEnded | Reason::TargetFailed);
+        Told {
+            started,
+            ..Told::new(self.word())
+        }
+    }
+
+    /// [`Reason::told`] of a session that had started.
+    pub(crate) fn told_started(self) -> Told {
+        Told {
+            started: true,
+            ..self.told()
+        }
+    }
+
+    /// `err` with this reason.
+    pub fn tell(self, err: anyhow::Error) -> anyhow::Error {
+        exit::tell(err, self.told())
+    }
+
+    /// `err` with the exit class `class` and this reason.
+    pub(crate) fn fault(self, class: Fault, err: anyhow::Error) -> anyhow::Error {
+        self.tell(exit::fault(class, err))
+    }
+
+    /// The reason of a node that ended or refused a session with `why`.
+    pub(crate) fn of_refusal(why: &str) -> Reason {
+        if super::no_place(why) {
+            Reason::NodeFull
+        } else if why.contains(super::PAIR_ENDED) {
+            // The node leaves its pair, and can come back with the next one.
+            Reason::NodeAbsent
+        } else if why.starts_with("the node could not reach its target")
+            || why.starts_with("the node's target did not answer")
+        {
+            Reason::TargetRefused
+        } else if pod_session::cause::is_failure(why) {
+            Reason::TargetFailed
+        } else {
+            Reason::NodeEnded
+        }
+    }
+
+    /// The reason of a failure of the end-to-end channel.
+    pub(crate) fn of_channel(e: &pod_e2e::Error) -> Reason {
+        use pod_e2e::{Error, Refusal};
+        match e {
+            Error::Refused(Refusal::NotAllowed) | Error::NodeKey(_) => Reason::KeyRefused,
+            Error::Refused(Refusal::NoTarget(why)) if why.contains(super::PAIR_ENDED) => {
+                Reason::NodeAbsent
+            }
+            Error::Refused(Refusal::NoTarget(_)) => Reason::TargetRefused,
+            Error::Refused(Refusal::Other(why)) if super::no_place(why) || why == NO_ROOM => {
+                Reason::NodeFull
+            }
+            Error::Refused(Refusal::Other(_)) => Reason::KeyRefused,
+            Error::Target(_) => Reason::TargetFailed,
+            Error::Io(_) | Error::Cut => Reason::NodeEnded,
+            Error::Timeout(_) => Reason::Timeout,
+            Error::NotChannel(_)
+            | Error::Handshake(_)
+            | Error::Tampered
+            | Error::Malformed(_)
+            | Error::NoSuite(_) => Reason::Mismatch,
         }
     }
 
@@ -240,6 +297,20 @@ impl Reason {
             Cause::Offline => Reason::NodeAbsent,
         }
     }
+}
+
+/// The error of a request for a pair, with its class and what the relay asks.
+pub(super) fn tell_pair(
+    class: Fault,
+    error: pod_relay::pair::PairError,
+    words: impl FnOnce(pod_relay::pair::PairError) -> anyhow::Error,
+) -> anyhow::Error {
+    let (reason, retry_after_s) = super::presence::why_unasked(&error);
+    let told = Told {
+        retry_after_s,
+        ..reason.told()
+    };
+    exit::tell(exit::fault(class, words(error)), told)
 }
 
 #[cfg(test)]

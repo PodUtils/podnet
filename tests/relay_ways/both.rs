@@ -709,6 +709,7 @@ async fn a_node_that_is_gone_is_a_later_try() {
         let off = Off { relay, derp: false };
         let reach = Reach {
             wait: wait.map(Duration::from_secs),
+            ..Reach::default()
         };
         let (_user, app) = duplex(64);
         let (road, never) = (&host.rig.road, Hangup::default());
@@ -757,6 +758,7 @@ async fn an_answer_of_the_way_is_not_the_pair() {
         let (_user, app) = duplex(64);
         let reach = Reach {
             wait: Some(Duration::ZERO),
+            ..Reach::default()
         };
         let (off, never) = (Off::default(), Hangup::default());
         let session = ways::connect_over(&ways, off, &rig.road, split(app), reach, &never);

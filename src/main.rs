@@ -104,13 +104,19 @@ fn main() {
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    if cli::help::relay_json(&argv) {
+        podnet::relay_reverse::events::turn_on();
+    }
     if let Err(err) = apply_token_files(&argv) {
-        eprintln!("podnet: {}", podnet::exit::text(&err));
         // A file that is missing is no fault of the command line (66).
-        std::process::exit(match podnet::exit::code_of(&err) {
-            podnet::exit::NO_INPUT => podnet::exit::NO_INPUT,
-            _ => podnet::exit::USAGE,
-        });
+        let err = match podnet::exit::code_of(&err) {
+            podnet::exit::NO_INPUT => err,
+            _ => podnet::exit::fault(podnet::exit::Fault::Usage, err),
+        };
+        let code = podnet::exit::code_of(&err);
+        let line = format!("podnet: {}", podnet::exit::text(&err));
+        cli::help::print_failure(&err, &line, code);
+        std::process::exit(code);
     }
     // T-222: `--help --json` prints the JSON of the command from the model
     // of pod-manual, as `podnet man --json COMMAND` does. For `pod`, only the
@@ -189,8 +195,15 @@ fn main() {
             };
             // Issue 181: with --log-format json, a usage error is one JSON
             // line too (found in argv: the parse failed).
-            if code != podnet::exit::SUCCESS && json_wanted(&argv) {
-                eprintln!("{}", error_json(&err.render().to_string(), code));
+            let text = err.render().to_string();
+            if code != podnet::exit::SUCCESS && podnet::relay_reverse::events::is_on() {
+                let usage = podnet::exit::fault(
+                    podnet::exit::Fault::Usage,
+                    anyhow::anyhow!("the command line is wrong"),
+                );
+                cli::help::print_failure(&usage, &text, code);
+            } else if code != podnet::exit::SUCCESS && json_wanted(&argv) {
+                eprintln!("{}", error_json(&text, code));
             } else {
                 let _ = err.print();
                 for line in usage_hints(&err) {
@@ -456,7 +469,8 @@ fn main() {
             result
         });
     podnet::detach::unregister();
-    if let Err(err) = result {
+    // A cause has its own code only while no byte of stdin and stdout moved.
+    if let Err(err) = result.map_err(podnet::stdio::settle) {
         let code = podnet::exit::code_of(&err);
         let line = podnet::report::error_line_in(&err, command.as_deref());
         // Issues 182 and 210: a supervised child tells its supervisor how
@@ -466,7 +480,7 @@ fn main() {
         }
         // The report has the error in "error"; "messages" holds the log
         // lines before it (issue 55: the line was in both).
-        print_error(&line, code);
+        cli::help::print_failure(&err, &line, code);
         podnet::report::send(command.as_deref(), code, Some(&err));
         std::process::exit(code);
     }

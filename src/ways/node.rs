@@ -9,7 +9,6 @@ use anyhow::{anyhow, Result};
 use pod_core::{Event, Level};
 use pod_identity::{Identity, PublicKey};
 use pod_relay::reverse::{E2e, Handler as _, Layered, LocalHandler};
-use pod_session::keep::Keeper;
 use pod_session::pipe::Pipe;
 use pod_ways::{Door, DoorHealth, Open, Shared, Stand, State};
 use serde_json::{json, Value};
@@ -20,9 +19,11 @@ use super::ending::{Ending, Ends};
 use super::{no_way, roads, Off};
 use crate::derp::{self, Road, Ticket};
 use crate::exit::{fault, Fault};
+use crate::relay_reverse::board::{self, Counts};
+use crate::relay_reverse::reason::Reason;
 use crate::relay_reverse::ways_file::{self, NodeWays};
 use crate::relay_reverse::{self as reverse, BySign, NodeEnd, Pair, PairDoor, Said};
-use crate::relay_reverse::{Places, Seal, Target};
+use crate::relay_reverse::{Places, Room, Roomy, Seal, Target};
 
 /// How often a node looks at its doors.
 const LOOK: Duration = Duration::from_secs(1);
@@ -90,17 +91,18 @@ impl NodeSetup {
 }
 
 /// The sessions of `--seal` at pairs with one way: one budget for all of them.
-fn sealed_alone(setup: &NodeSetup, me: &Identity, more: Arc<More>) -> Arc<SealedAlone> {
+fn sealed_alone(setup: &NodeSetup, me: &Identity, more: Arc<More>) -> (Arc<SealedAlone>, Counts) {
     let seal = Seal::new(me, move |key| more(key));
     tracing::info!(
         key = %seal.public().display_fingerprint(),
         "the sessions of the node are sealed end to end"
     );
     let sealed = reverse::sealed(reverse::local_handler(&setup.target), &seal);
-    Arc::new(reverse::layered_with(sealed, setup.places))
+    let (handler, counts) = reverse::roomy(sealed, setup.places);
+    (Arc::new(handler), counts)
 }
 
-type SealedAlone = Layered<E2e<LocalHandler>>;
+type SealedAlone = Layered<Roomy<E2e<LocalHandler>>>;
 
 /// Run the node of `pair` until no way is left that can come back. A pair with
 /// one way runs as before (`relay_reverse::run_node_by_sign`). For a pair with
@@ -145,9 +147,9 @@ pub async fn run_node(follow: Option<&Path>, pair: Pair, setup: NodeSetup) -> Re
                         Some(more) => match setup.key() {
                             Ok(me) => {
                                 let new = || sealed_alone(setup, &me, more.clone());
-                                let handler = one_sealed.get_or_init(new);
+                                let (handler, counts) = one_sealed.get_or_init(new).clone();
                                 reverse::warn_forced(&pair, Some(true));
-                                Box::pin(reverse::node(pair, handler.clone(), one.shown(), Some(follow)))
+                                Box::pin(reverse::node(pair, handler, one.shown(), Some(follow), Some(counts)))
                             }
                             Err(e) => return NodeEnd::failed(pair, e),
                         },
@@ -197,7 +199,7 @@ pub async fn run_derp_node(
 /// Refuse a second node of the pair `name` on this host, before it stands at a way.
 async fn alone(name: &str, file: Option<&Path>) -> Result<()> {
     match file {
-        Some(file) if !reverse::alone_here(file, OTHER).await => Err(fault(
+        Some(file) if !reverse::alone_here(file, OTHER).await => Err(Reason::NameTaken.fault(
             Fault::Unavailable,
             anyhow!("another node of the pair {name} runs on this host (podnet ps lists the detached ones): stop it first, or make a pair for each node (podnet relay pair)"),
         )),
@@ -225,7 +227,7 @@ struct Host<'a> {
     seal: Seal,
     ticket: Option<Ticket>,
     road: OnceLock<Road>,
-    keeper: Arc<Keeper<Pipe>>,
+    room: Arc<Room<Pipe>>,
     ending: Ending,
 }
 
@@ -250,7 +252,7 @@ impl<'a> Host<'a> {
             ticket: ways.ticket(&me),
             me,
             road: OnceLock::new(),
-            keeper: Arc::new(Keeper::new(setup.places.keep).with_tell(reverse::tell())),
+            room: Room::new(setup.places),
             ending,
         })
     }
@@ -269,9 +271,16 @@ impl<'a> Host<'a> {
                 return NodeEnd::failed(pair, no_way("--no-relay: the pair has the relay alone"));
             }
             // One way: the node of one pair, with its exit codes.
-            let handler = Arc::new(reverse::layered_with(self.sealed(), self.setup.places));
+            let (handler, counts) = reverse::roomy(self.sealed(), self.setup.places);
+            let handler = Arc::new(handler);
             let same = pair.copy();
-            let node = reverse::node(pair, handler.clone(), &self.shown, Some(follow));
+            let node = reverse::node(
+                pair,
+                handler.clone(),
+                &self.shown,
+                Some(follow),
+                Some(counts),
+            );
             tokio::pin!(node);
             let why = tokio::select! {
                 end = &mut node => {
@@ -333,8 +342,10 @@ impl<'a> Host<'a> {
         };
         let ready = async {
             stand.ready().await;
-            crate::detach::ready(self.ready(pair, ticket, &stand.doors()));
-            std::future::pending::<()>().await;
+            let now = || self.ready(pair, ticket, &stand.doors());
+            let file = part.map(ways_file::pair_of);
+            let sessions: Counts = self.room.clone();
+            board::keep(file.as_deref(), now, || cut(&stand.doors()), Some(sessions)).await;
         };
         let end = tokio::select! {
             why = part_ends(&self.name, part, false) => Ended::Part(why),
@@ -344,7 +355,7 @@ impl<'a> Host<'a> {
         };
         // Nothing goes to the next pair: the sessions end while the ways stand.
         self.ending
-            .end(|| self.keeper.kept(), Some(&self.keeper))
+            .end(|| self.room.keeper.kept(), Some(&self.room.keeper))
             .await;
         stand.stop().await;
         end
@@ -353,13 +364,16 @@ impl<'a> Host<'a> {
     /// One keeper, one target and one budget for each door.
     fn shared(&self) -> Shared {
         let handler = Arc::new(self.sealed());
-        let open: Open =
-            Arc::new(move |admit| handler.open_admitted(super::ending::id_of_layer(), admit));
+        let (room, asks) = (&self.room, self.room.clone());
+        let open: Open = Arc::new(move |admit| {
+            let admit = asks.asks(admit);
+            handler.open_admitted(super::ending::id_of_layer(), admit)
+        });
         Shared {
-            keeper: self.keeper.clone(),
+            keeper: room.keeper.clone(),
             open,
             settings: self.setup.places.settings(),
-            budget: self.setup.places.budget(),
+            budget: room.budget(),
         }
     }
 
@@ -411,6 +425,14 @@ pub(super) fn public_road() -> Road {
     Road::out(derp::servers_of(None, None).unwrap_or_default())
 }
 
+/// Whether the operators of a node with these doors cannot all come back now: it has no
+/// way, or it lost one of them a short time ago.
+fn cut(doors: &[DoorHealth]) -> bool {
+    let up = |door: &DoorHealth| door.state == State::Up;
+    let lately = |door: &DoorHealth| !up(door) && door.since.elapsed() < board::ONE_WAY_LOST;
+    !doors.iter().any(up) || doors.iter().any(lately)
+}
+
 /// Look at the file `part` of the node until the owner stops the pair: the mark, or
 /// no file that can be read. This needs no relay. Why the node ends. With `one`, the
 /// pair can have one way, and no such file.
@@ -432,7 +454,7 @@ async fn part_ends(name: &str, part: Option<&Path>, one: bool) -> anyhow::Error 
                 let why = anyhow!(
                     "the part of the node of {name} is gone, as after podnet relay stop, or it cannot be read: the node ends on each way ({e:#})"
                 );
-                return fault(Fault::Config, why);
+                return Reason::PairOver.fault(Fault::Config, why);
             }
         }
     }
@@ -459,7 +481,7 @@ async fn door_ends(stand: &Stand, pair: &Pair, door: &PairDoor, follow: Option<&
                 if door.has_next(follow, pair) {
                     return Ended::Next("another node took the name");
                 }
-                return Ended::Part(fault(Fault::Config, anyhow!("another node took the name {name} at the relay: two nodes use one pair; this one ends on each way; make a pair for each node (podnet relay pair)")));
+                return Ended::Part(Reason::NameTaken.fault(Fault::Config, anyhow!("another node took the name {name} at the relay: two nodes use one pair; this one ends on each way; make a pair for each node (podnet relay pair)")));
             }
             Some(Said::Over(why)) => {
                 if door.has_next(follow, pair) {

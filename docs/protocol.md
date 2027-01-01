@@ -652,6 +652,7 @@ directory) and `instances` (array). Each instance has these keys:
 | `url` | string or null (`url` of the ready document) |
 | `listen` | string or null (`listen` of the ready document) |
 | `listens` | array of strings (`listens` of the ready document, or `[]`) |
+| `pair`, `expires`, `expires_in`, `renewed_at` | a relay node only: string, number (ms), number (s), number or null (ms) |
 
 Each instance of `podnet status` has the same keys except `args`, `cwd`,
 `started`, `ready` and `ways`.

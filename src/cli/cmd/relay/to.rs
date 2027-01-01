@@ -2,12 +2,16 @@
 //! to it.
 
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::Result;
 
 use podnet::exit::{Fault, ResultExt};
-use podnet::relay_reverse::ways_file::HostWays;
-use podnet::relay_reverse::{self as reverse, Hangup, Reach, Resume, Seal};
+use podnet::relay_reverse::reason::Reason;
+use podnet::relay_reverse::ways_file::{HostWays, Way};
+use podnet::relay_reverse::{
+    self as reverse, presence, Hangup, Reach, Resume, Seal, RELAY_SESSIONS,
+};
 use podnet::ways::{self, Off};
 use podnet::ws_relay::Relay;
 
@@ -121,6 +125,57 @@ pub(super) enum To {
 }
 
 impl To {
+    /// `err` of a session that did not start, with its true reason. A relay can have
+    /// the same words for a node that is offline and for one that carries its most
+    /// sessions: its status address tells the two apart, in one request.
+    pub(super) async fn explain(&self, err: anyhow::Error, reach: Reach) -> anyhow::Error {
+        let absent = Reason::NodeAbsent.word();
+        let unclear = podnet::exit::told_of(&err).is_some_and(|told| told.reason == absent)
+            && format!("{err:#}").contains("node unavailable");
+        if !unclear {
+            return err;
+        }
+        let limit = match reach.wait {
+            Some(wait) if wait.is_zero() => Duration::from_secs(1),
+            _ => Duration::from_secs(3),
+        };
+        let asked = match self {
+            To::One(one, ..) => presence(&one.relay, &one.name, &one.token, limit).await,
+            To::Ways(host, _) => {
+                let mut relays = host.ways().iter().filter_map(|way| match way {
+                    Way::Relay {
+                        url,
+                        name,
+                        connect_token,
+                    } => Some((Relay::single(url, None).ok()?, name, connect_token)),
+                    Way::Derp { .. } => None,
+                });
+                let Some((relay, name, token)) = relays.next() else {
+                    return err;
+                };
+                presence(&relay, name, token, limit).await
+            }
+        };
+        match asked {
+            Ok(there) if there.online && there.sessions >= RELAY_SESSIONS => {
+                let mut told = podnet::exit::told_of(&err).cloned();
+                if let Some(told) = &mut told {
+                    told.reason = Reason::NodeFull.word();
+                    for way in told.ways.iter_mut().filter(|way| way.way == "relay") {
+                        way.reason = Reason::NodeFull.word();
+                    }
+                }
+                let told = told.unwrap_or_else(|| Reason::NodeFull.told());
+                let full = err.context(format!(
+                    "the relay carries {} sessions of the node, its most",
+                    there.sessions
+                ));
+                podnet::exit::tell(full, told)
+            }
+            _ => err,
+        }
+    }
+
     /// Whether a session has the layer, and so its last words.
     pub(super) fn layered(&self) -> bool {
         !matches!(self, To::One(_, None, _))

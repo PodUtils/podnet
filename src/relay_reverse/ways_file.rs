@@ -10,6 +10,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD as BASE64, Engine as _};
 use pod_identity::{Identity, PublicKey};
 use serde::{Deserialize, Serialize};
 
+use super::reason::Reason;
 use super::{Pair, Seal};
 use crate::exit::{fault, Fault};
 use crate::report::hide;
@@ -261,6 +262,12 @@ pub fn beside(pair: &Path) -> PathBuf {
     pair.with_extension("ways.json")
 }
 
+/// The pair file of the ways file `ways`, also when there is no pair at a relay.
+pub(crate) fn pair_of(ways: &Path) -> PathBuf {
+    // `pair-NAME.ways.json` is `pair-NAME.json` with one extension more.
+    ways.with_extension("").with_extension("json")
+}
+
 impl HostWays {
     pub fn name(&self) -> &str {
         &self.file.name
@@ -405,7 +412,7 @@ pub fn stopped_error(name: &str) -> anyhow::Error {
     let words = format!(
         "the operator stopped the pair {name}: it has no way now; make a new pair (podnet relay pair)"
     );
-    fault(Fault::Config, anyhow!(words))
+    Reason::PairOver.fault(Fault::Config, anyhow!(words))
 }
 
 /// The host `name` of `dir` that has no pair at a relay, with its name; with no

@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use anyhow::{Context as _, Result};
 use pod_relay::cache::Cache;
 
+use super::reason::Reason;
 use super::Pair;
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
@@ -169,10 +170,11 @@ pub(super) fn private_text(path: &Path, words: &Words) -> Result<String> {
     let shown = path.display();
     match std::fs::symlink_metadata(path) {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(fault(
-                words.missing,
-                anyhow::anyhow!("no pair at {shown} ({})", words.make),
-            ))
+            let none = anyhow::anyhow!("no pair at {shown} ({})", words.make);
+            return Err(match words.missing {
+                Fault::Unavailable => Reason::NoPair.fault(words.missing, none),
+                missing => fault(missing, none),
+            });
         }
         Err(err) => {
             return Err(fault(
@@ -274,7 +276,7 @@ fn missing(dir: &Path, place: &str, name: Option<&str>) -> anyhow::Error {
             file.display()
         ));
     }
-    fault(Fault::Unavailable, anyhow::anyhow!("{line}"))
+    Reason::NoPair.fault(Fault::Unavailable, anyhow::anyhow!("{line}"))
 }
 
 /// Read the pair `name` from `dir`; with no name, the pair that has the

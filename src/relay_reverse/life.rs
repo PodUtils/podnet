@@ -122,6 +122,11 @@ impl Life {
         }
     }
 
+    /// Whether the node has no socket at the relay.
+    pub(super) fn is_offline(&self) -> bool {
+        self.offline.load(Ordering::SeqCst)
+    }
+
     /// Whether the end that [`Life::ends`] gives is the true one and comes
     /// nearer: no renewal moves it.
     fn runs_out(&self) -> bool {
@@ -184,7 +189,7 @@ fn end_in(path: &Path, name: &str) -> Option<u64> {
 }
 
 /// Whether another program holds the lock of the pair file `path`.
-fn taken(path: &Path) -> bool {
+pub(super) fn taken(path: &Path) -> bool {
     matches!(try_lock(&path.with_extension("lock")), Ok(None))
 }
 

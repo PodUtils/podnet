@@ -8,6 +8,7 @@ use clap::Args;
 use serde_json::{json, Value};
 
 use podnet::relay_reverse as reverse;
+use podnet::relay_reverse::board;
 use podnet::relay_reverse::reason::Reason;
 use podnet::relay_reverse::ways_file::{self, NodeWays};
 use podnet::ways::state::{self, Stands, WayState};
@@ -57,6 +58,8 @@ struct Asked {
     expires: Option<u64>,
     /// `None`: the owner stopped the pair on this host.
     given: Option<Given>,
+    /// The state of the node that runs the pair on this host.
+    node: Option<Value>,
 }
 
 /// The pair `name` of this host, or the one with the most time left.
@@ -84,6 +87,7 @@ fn of_this_host(dir: &Path, name: Option<String>, relay: Relay) -> Result<Asked>
         name,
         expires,
         given,
+        node: board::running(&file),
     })
 }
 
@@ -111,6 +115,7 @@ fn asked(dir: &Path, relay: Relay, args: StatusArgs) -> Result<Asked> {
         name: given.name().to_string(),
         expires: Some(expires).filter(|end| *end > 0),
         given: Some(given),
+        node: None,
     })
 }
 
@@ -122,6 +127,7 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
         name,
         expires,
         given,
+        node,
     } = asked(dir, relay, args)?;
     let (ways, reason) = match &given {
         None => (Vec::new(), Some(Reason::PairOver)),
@@ -156,11 +162,16 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
             "reason": reason.map(Reason::word),
             "expires": expires,
             "expires_in": expires.map(|end| left(end).as_secs()),
+            "renewed_at": node.as_ref().map(|node| &node["renewed_at"]),
             "ways": ways.iter().map(WayState::json).collect::<Vec<Value>>(),
+            "node": node.as_ref().map(of_node),
         });
         println!("{}", podnet::status::stamped(doc));
     } else {
-        for line in lines(&name, state, reason, expires, &ways) {
+        for line in lines(&name, state, reason, expires, &ways)
+            .into_iter()
+            .chain(node.as_ref().map(node_line))
+        {
             println!("{line}");
         }
     }
@@ -168,6 +179,27 @@ pub(super) async fn status(dir: &Path, relay: Relay, args: StatusArgs) -> Result
         Stands::Stands => Ok(()),
         state => std::process::exit(state.code()),
     }
+}
+
+/// The node of this host for a program.
+fn of_node(node: &Value) -> Value {
+    let mut doc = json!({});
+    for key in ["pid", "sessions", "waiting", "places", "keep_s", "target"] {
+        doc[key] = node[key].clone();
+    }
+    doc
+}
+
+/// The node of this host for a person.
+fn node_line(node: &Value) -> String {
+    let mut line = format!("  node  pid {}, target {}", node["pid"], node["target"]);
+    if let (Some(live), Some(waiting)) = (node["sessions"].as_u64(), node["waiting"].as_u64()) {
+        let (taken, places) = (live + waiting, &node["places"]);
+        line.push_str(&format!(
+            ", {taken} of {places} places taken, {waiting} by sessions that wait for their operator"
+        ));
+    }
+    line
 }
 
 /// The time before `end`, in milliseconds since the epoch.

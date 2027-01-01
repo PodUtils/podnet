@@ -5,8 +5,12 @@ mod again;
 mod binary;
 #[path = "relay_ways/both.rs"]
 mod both;
+#[path = "relay_ways/failures.rs"]
+mod failures;
 #[path = "relay_reverse/fake.rs"]
 mod fake;
+#[path = "relay_ways/killed.rs"]
+mod killed;
 #[path = "relay_ways/quiet.rs"]
 mod quiet;
 #[path = "relay_ways/rig.rs"]

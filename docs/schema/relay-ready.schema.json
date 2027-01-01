@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The ready document of podnet relay node and of podnet relay connect --listen: on stdout, in the ready file and of --detach, and the line of a renewal",
+  "type": "object",
+  "required": [
+    "schema",
+    "podnet",
+    "pair"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "podnet": {
+      "type": "string"
+    },
+    "event": {
+      "enum": [
+        "ready",
+        "renewed",
+        "detached"
+      ]
+    },
+    "pair": {
+      "type": "string"
+    },
+    "relay": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "expires": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires_in": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "up"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "relay",
+              "derp"
+            ]
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "relay": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "listen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "listens": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "url": {
+      "type": "null"
+    },
+    "name": {
+      "type": "string"
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "command": {
+      "type": "string"
+    },
+    "log": {
+      "type": "string"
+    },
+    "renewed_at": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "state": {
+      "const": "ready"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "boot_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "start_ticks": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "started": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

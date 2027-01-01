@@ -228,7 +228,8 @@ pub(crate) async fn nc_session(
     let io = podnet::warp::proxy::dial(Arc::clone(&stack), target, port)
         .await
         .fault(Fault::Unavailable)?;
-    let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
+    let input = podnet::stdio::stdin();
+    let output = podnet::stdio::output(tokio::io::stdout());
     let done = podnet::warp::nc::pipe_with(Box::new(io), input, output, nc_end(idle, shutdown))
         .await
         .fault(Fault::Unavailable);
@@ -375,8 +376,8 @@ async fn udp_pipe(
     podnet::warp::nc::udp_pipe_with(
         out,
         back,
-        tokio::io::stdin(),
-        tokio::io::stdout(),
+        podnet::stdio::stdin(),
+        podnet::stdio::output(tokio::io::stdout()),
         Duration::from_secs(idle),
     )
     .await

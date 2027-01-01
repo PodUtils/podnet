@@ -147,7 +147,10 @@ pub fn sealed<H: pod_relay::reverse::Handler>(inner: H, seal: &Seal) -> E2e<H> {
 
 /// The handler of `relay node --resume --seal`: the far end of the layer
 /// over the channel over the dial of the target.
-pub fn layered_sealed(inner: LocalHandler, seal: &Seal) -> Layered<E2e<LocalHandler>> {
+pub fn layered_sealed(
+    inner: LocalHandler,
+    seal: &Seal,
+) -> Layered<super::Roomy<E2e<LocalHandler>>> {
     layered(sealed(inner, seal))
 }
 

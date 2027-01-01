@@ -457,11 +457,16 @@ pub fn instance(record: &crate::instances::Record) -> Value {
         "listen": endpoint("listen", Value::Null),
         "listens": endpoint("listens", json!([])),
     });
-    // T-140: `warp proxy` writes them; other commands have none.
-    for key in ["data_path", "last_probe"] {
+    // T-140: `warp proxy` writes the first two, and a relay node the others; the
+    // other commands have none.
+    for key in ["data_path", "last_probe", "pair", "expires", "renewed_at"] {
         if let Some(value) = ready(key) {
             doc[key] = value.clone();
         }
+    }
+    if let Some(end) = ready("expires").and_then(Value::as_u64) {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        doc["expires_in"] = (end.saturating_sub(now.as_millis() as u64) / 1000).into();
     }
     doc
 }

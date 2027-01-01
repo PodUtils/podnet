@@ -39,6 +39,9 @@ pub struct Reach {
     /// The wait that the user set. `None`: [`DEFAULT_WAIT`] for a node that is
     /// offline, and the usual limit of each step for a slow relay.
     pub wait: Option<Duration>,
+    /// The longest time that a session that lost its way is tried again
+    /// (`--resume-wait`). `None`: the time that the node keeps it.
+    pub resume: Option<Duration>,
 }
 
 impl Reach {
@@ -343,6 +346,7 @@ mod tests {
             let start = Instant::now();
             let reach = Reach {
                 wait: wait.map(Duration::from_secs),
+                ..Reach::default()
             };
             let got = reach
                 .tries(&relay, "n1")

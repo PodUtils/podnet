@@ -11,7 +11,9 @@
     "reason",
     "expires",
     "expires_in",
-    "ways"
+    "ways",
+    "renewed_at",
+    "node"
   ],
   "properties": {
     "schema": {
@@ -119,6 +121,56 @@
             ],
             "minimum": 0
           }
+        }
+      }
+    },
+    "renewed_at": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "node": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sessions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "waiting": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "places": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "keep_s": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "target": {
+          "type": "string"
         }
       }
     }

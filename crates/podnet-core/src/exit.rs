@@ -19,7 +19,7 @@
 //! * 71 (`EX_OSERR`): a file of the host cannot be used: a key file with a
 //!   wide mode, a link instead of a file, or a file of another user.
 //! * 73 (`EX_CANTCREAT`): `relay status` found a node with no free place.
-//! * 74 (`EX_IOERR`): a session that had started was cut.
+//! * 74 (`EX_IOERR`): a session on stdin and stdout failed after its first byte.
 //! * 77 (`EX_NOPERM`): a peer that the allow list does not admit.
 //! * 78 (`EX_CONFIG`): a configuration that cannot be used: a variable of the
 //!   environment (for example `PODNET_EDGE`) or a configuration file.
@@ -53,7 +53,7 @@ pub enum Fault {
     NoPermission,
     /// Input that podnet refuses (65).
     DataError,
-    /// A session that had started was cut (74): bytes can be missing.
+    /// A session on stdin and stdout failed after its first byte (74).
     Cut,
 }
 
@@ -110,7 +110,7 @@ pub const UNAVAILABLE: i32 = 69;
 pub const OS_ERROR: i32 = 71;
 /// `relay status`: the node is there, and it has no free place (EX_CANTCREAT).
 pub const NO_PLACE: i32 = 73;
-/// A session that had started was cut (EX_IOERR).
+/// A session on stdin and stdout failed after its first byte (EX_IOERR).
 pub const IO_ERROR: i32 = 74;
 /// A peer that the allow list does not admit (EX_NOPERM).
 pub const NO_PERM: i32 = 77;

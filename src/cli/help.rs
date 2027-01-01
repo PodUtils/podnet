@@ -330,6 +330,45 @@ pub(crate) fn error_json(text: &str, code: i32) -> String {
     .to_string()
 }
 
+/// Print why a command failed: the JSON line of a relay command with `--json`,
+/// else as [`print_error`]. With `--log-format json`, the line has the reason
+/// too, when the error names one.
+pub(crate) fn print_failure(err: &anyhow::Error, line: &str, code: i32) {
+    use podnet::relay_reverse::events;
+    let doc = events::failure(err, line);
+    events::ended(Some(doc.clone()));
+    if events::is_on() {
+        return events::say("failed", doc);
+    }
+    let json = LOG_JSON.load(std::sync::atomic::Ordering::Relaxed);
+    let Some(told) = podnet::exit::told_of(err) else {
+        return print_error(line, code);
+    };
+    if !json {
+        // The word of the cause is at the end of the first line.
+        let (first, more) = line.split_once('\n').unwrap_or((line, ""));
+        let sep = if more.is_empty() { "" } else { "\n" };
+        return print_error(
+            &format!("{first} [cause: {}]{sep}{more}", told.reason),
+            code,
+        );
+    }
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&error_json(line, code)).unwrap_or_default();
+    doc["fields"]["reason"] = told.reason.into();
+    doc["fields"]["ways"] = events::ways(&told.ways);
+    eprintln!("{doc}");
+}
+
+/// Whether `argv` is a relay command or `derp connect` with `--json` (before a parse).
+pub(crate) fn relay_json(argv: &[String]) -> bool {
+    let has = |word: &str| argv.iter().any(|a| a == word);
+    has("--json")
+        && (has("relay") || has("derp"))
+        && crate::cli::argv::command_name(argv)
+            .is_some_and(|name| name.starts_with("relay ") || name == "derp connect")
+}
+
 /// Print the last error line: text, or JSON with --log-format json.
 pub(crate) fn print_error(line: &str, code: i32) {
     if LOG_JSON.load(std::sync::atomic::Ordering::Relaxed) {

@@ -168,9 +168,14 @@ pub(crate) async fn p2p(args: P2pArgs) -> Result<()> {
         shutdown: true,
         idle: pod_warp::nc::TCP_IDLE,
     };
-    let piped = pod_warp::nc::pipe_with(opened.io, tokio::io::stdin(), tokio::io::stdout(), end)
-        .await
-        .map_err(|failure| exit::fault(fault_of(failure.class), anyhow!(failure)));
+    let piped = pod_warp::nc::pipe_with(
+        opened.io,
+        podnet::stdio::stdin(),
+        podnet::stdio::output(tokio::io::stdout()),
+        end,
+    )
+    .await
+    .map_err(|failure| exit::fault(fault_of(failure.class), anyhow!(failure)));
     if let Some(link) = relay.take() {
         link.close().await;
     }

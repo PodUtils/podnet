@@ -49,8 +49,11 @@ pub use stdout::{let_go_of_ssh, stdout, ClosesAtEnd};
 
 use crate::exit::{fault, Fault};
 use crate::ws_relay::Relay;
+use reason::Reason;
 
+pub mod board;
 mod door;
+pub mod events;
 pub(crate) use door::{PairDoor, Said};
 mod expiry;
 mod hangup;
@@ -76,6 +79,8 @@ mod pairfile;
 mod places;
 mod presence;
 pub use presence::{presence, Presence, Unasked, RELAY_SESSIONS};
+mod room;
+pub(crate) use room::{roomy, Room, Roomy};
 mod stop;
 pub use stop::{instances_of_pair, nodes_ended, stop};
 mod reach;
@@ -241,7 +246,7 @@ fn pair_fault(url: &str, error: pod_relay::pair::PairError) -> anyhow::Error {
         pod_relay::pair::PairError::RateLimited { .. } => Fault::TempFail,
         _ => Fault::Unavailable,
     };
-    fault(class, pair_error(url, error))
+    reason::tell_pair(class, error, |error| pair_error(url, error))
 }
 
 /// The error of a request for a pair (T-771). A failure before an answer of
@@ -326,7 +331,7 @@ pub async fn run_node_with<H: Handler>(
     shown: &str,
 ) -> Result<()> {
     run_pairs(follow, pair, |pair| {
-        Box::pin(node(pair, handler.clone(), shown, Some(follow)))
+        Box::pin(node(pair, handler.clone(), shown, Some(follow), None))
     })
     .await
 }
@@ -413,7 +418,7 @@ where
     let _stop = reach::Stop(task.abort_handle());
     let outcome = task.await;
     if seen.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err(fault(
+        return Err(Reason::Mismatch.fault(
             Fault::Config,
             anyhow::anyhow!("the node {name} runs the resumable layer (relay node --resume): use relay connect --resume"),
         ));
@@ -430,16 +435,19 @@ where
 /// The error of an operator session that ended as `outcome`; none for a
 /// success.
 pub(crate) fn outcome_error(name: &str, outcome: Outcome) -> Option<anyhow::Error> {
-    let unavailable = |why: String| Some(fault(Fault::Unavailable, anyhow::anyhow!(why)));
+    let of = |r: Reason, class, why: String| Some(r.fault(class, anyhow::anyhow!(why)));
+    let closed = |why| of(Reason::RelayUnreachable, Fault::Unavailable, why);
+    let cut = |why| of(Reason::Cut, Fault::Unavailable, why);
     match outcome {
         // The `close` of a node comes as 1000, also when the node ends a
         // session that is not complete (it stops, or its target does not
         // read): then it gives a reason.
         Outcome::Ended { code: 1000, reason } if reason.starts_with("the node") => {
-            unavailable(format!("the session to {name} ended: {reason}"))
+            let why = anyhow::anyhow!("the session to {name} ended: {reason}");
+            Some(Reason::of_refusal(&reason).fault(Fault::Unavailable, why))
         }
         Outcome::Interrupted { reason, .. } => {
-            unavailable(format!("the session to {name} ended: {reason}"))
+            cut(format!("the session to {name} ended: {reason}"))
         }
         outcome if outcome.is_success() => None,
         Outcome::NeverReady { reason, .. } if reach::says_offline(&reason) => {
@@ -449,14 +457,18 @@ pub(crate) fn outcome_error(name: &str, outcome: Outcome) -> Option<anyhow::Erro
             anyhow::anyhow!("the node {name} refused the session: {reason}"),
         )),
         Outcome::NeverReady { code, reason } => match (reason.is_empty(), code) {
-            (false, _) => unavailable(format!("the node {name} refused the session: {reason}")),
-            (true, Some(code)) => unavailable(format!(
+            (false, _) => of(
+                Reason::TargetRefused,
+                Fault::Unavailable,
+                format!("the node {name} refused the session: {reason}"),
+            ),
+            (true, Some(code)) => closed(format!(
                 "the relay closed the session to {name}: {code}{}",
                 close_hint(code)
             )),
-            (true, None) => unavailable(format!("the relay closed the session to {name}")),
+            (true, None) => closed(format!("the relay closed the session to {name}")),
         },
-        Outcome::Ended { code, reason } => unavailable(format!(
+        Outcome::Ended { code, reason } => cut(format!(
             "the session to {name} ended: {code} {reason}{}",
             close_hint(code)
         )),
@@ -503,7 +515,7 @@ fn offline_error(name: &str, words: &str) -> anyhow::Error {
     } else {
         format!("the node {name} is offline or does not answer ({words})")
     };
-    fault(
+    Reason::NodeAbsent.fault(
         Fault::TempFail,
         crate::hop::with_step(
             "try again soon, or start the node (podnet relay node); --wait SECONDS waits for it (exit 75)",
@@ -528,11 +540,15 @@ pub(crate) fn no_place(why: &str) -> bool {
 /// The error of a node with no place: a later try can get in.
 pub(crate) fn no_place_error(err: anyhow::Error) -> anyhow::Error {
     let step = "try again when another session of the node ended (exit 75)";
-    fault(Fault::TempFail, crate::hop::with_step(step, err))
+    Reason::NodeFull.fault(Fault::TempFail, crate::hop::with_step(step, err))
 }
 
 /// The error of an operator socket that did not open.
 pub(crate) fn connect_error(name: &str, err: ConnectError) -> anyhow::Error {
+    Reason::of_connect(&err).tell(connect_words(name, err))
+}
+
+fn connect_words(name: &str, err: ConnectError) -> anyhow::Error {
     if pod_relay::way_refusal::upgrade_refused(&err) {
         return fault(Fault::Unavailable, anyhow::anyhow!(way_refused(name, &err)));
     }
@@ -729,49 +745,6 @@ mod tests {
         assert!(format!("{err:#}").contains("connect token"), "{err:#}");
         let err = connect_error("n1", refused(426, "reverse: WebSocket upgrade required"));
         assert_eq!(crate::exit::code_of(&err), 69, "{err:#}");
-    }
-
-    fn record(
-        name: &str,
-        command: &str,
-        args: &[&str],
-        pair: Option<&str>,
-    ) -> crate::instances::Record {
-        crate::instances::Record {
-            name: name.into(),
-            pid: 1,
-            supervisor: None,
-            started: 0,
-            command: command.into(),
-            args: args.iter().map(|a| a.to_string()).collect(),
-            hash: String::new(),
-            cwd: "/".into(),
-            state: "ready".into(),
-            ready: pair.map(|p| serde_json::json!({ "pair": p })),
-            log: String::new(),
-            restarts: 0,
-            retry_after_s: None,
-        }
-    }
-
-    // Issue 119: relay stop finds the node instances of its pair.
-    #[test]
-    fn the_instances_of_a_pair() {
-        let records = [
-            record("relay-node-a1", "relay node", &[], Some("ssh-box")),
-            record(
-                "relay-node-b2",
-                "relay node",
-                &["relay", "node", "ssh-box"],
-                None,
-            ),
-            record("relay-node-c3", "relay node", &[], Some("other")),
-            record("ssh-box", "tunnel", &["ssh-box"], None),
-        ];
-        assert_eq!(
-            instances_of_pair(&records, "ssh-box"),
-            ["relay-node-a1", "relay-node-b2"]
-        );
     }
 
     // Issue 119: the ready document names the pair and its end.

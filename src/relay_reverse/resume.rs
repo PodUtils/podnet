@@ -37,12 +37,15 @@ use pod_session::{Ask, End, Ended, GiveUp, OsEntropy, Settings};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::legs::{open_first, Farewell, Legs, LEAVES_AFTER, LEAVES_WITHIN, LEG_WAIT};
+use super::reason::Reason;
 use super::seal::{seal_on, Seal};
 use super::{
-    limits, local_handler, no_place, no_place_error, offline_error, outcome_error, outcome_offline,
-    run_node_with, FlushEach, Handler, Hangup, Pair, Places, Published, Reach, Target,
+    events, limits, local_handler, no_place_error, offline_error, outcome_error, outcome_offline,
+    roomy, run_node_with, FlushEach, Handler, Hangup, Pair, Places, Published, Reach, Roomy,
+    Target,
 };
 use crate::exit::{fault, Fault};
+use crate::told::Told;
 use crate::ws_relay::Relay;
 
 /// The limits of one leg after which the operator moves the session to a
@@ -89,6 +92,7 @@ impl Resume {
             move_bytes: self.move_bytes.unwrap_or_else(|| reverse_move_bytes(cap)),
             move_age: self.move_age,
             half_close: true,
+            client_deadline: self.reach.resume,
             ..Settings::default()
         }
         .with_pair_window(reverse_window(published.queue, cap));
@@ -108,14 +112,14 @@ pub fn node_settings() -> Settings {
 
 /// A handler whose sessions run the far end of the layer over the sessions
 /// of `inner`, with the default places of a node.
-pub fn layered<H: Handler>(inner: H) -> Layered<H> {
+pub fn layered<H: Handler>(inner: H) -> Layered<Roomy<H>> {
     layered_with(inner, Places::default())
 }
 
 /// [`layered`] with `places` in place of the default. The log says when the
 /// node has no place for a session, one time in a minute at most.
-pub fn layered_with<H: Handler>(inner: H, places: Places) -> Layered<H> {
-    Layered::telling(inner, places.settings(), places.budget(), tell())
+pub fn layered_with<H: Handler>(inner: H, places: Places) -> Layered<Roomy<H>> {
+    roomy(inner, places).0
 }
 
 /// Where a node says that it has no place, and the flags that change it.
@@ -158,11 +162,18 @@ pub async fn run_node_sealed(
         "the sessions of the node are sealed end to end"
     );
     let sealed = super::seal::sealed(local_handler(target), seal);
-    let handler = Arc::new(layered_with(sealed, places));
+    let (handler, counts) = roomy(sealed, places);
+    let handler = Arc::new(handler);
     let shown = target.to_string();
     super::run_pairs(follow, pair, |pair| {
         super::mode::warn_forced(&pair, Some(true));
-        Box::pin(super::node(pair, handler.clone(), &shown, Some(follow)))
+        Box::pin(super::node(
+            pair,
+            handler.clone(),
+            &shown,
+            Some(follow),
+            Some(counts.clone()),
+        ))
     })
     .await
 }
@@ -447,7 +458,7 @@ where
         }
         return Err(match outcome.and_then(|o| outcome_error(name, o)) {
             Some(err) => err,
-            None => fault(
+            None => Reason::RelayUnreachable.fault(
                 Fault::Unavailable,
                 anyhow::Error::new(e).context(format!("the session to {name}")),
             ),
@@ -463,7 +474,10 @@ where
             async move { legs.next(moving).await }
         }
     };
+    let at = || ("relay", relay.url());
+    let steps = events::Steps::of(name, client.established(), &settings, at());
     let note = |note: Note| {
+        steps.step(&note, at);
         if matches!(note, Note::Moved { .. } | Note::Resumed { .. }) {
             legs.leave_the_older();
         }
@@ -487,6 +501,7 @@ where
     };
     let result = tokio::select! {
         result = session => result,
+        () = steps.watch(|| legs.told()) => unreachable!("the watch does not end"),
         farewell = late => {
             hangup.left();
             legs.leave(farewell, settings, hangup).await;
@@ -507,9 +522,23 @@ where
         },
         Ok(()) => Ok(()),
         Err(CarryError::Stopped(why)) if legs.refused() => {
-            Err(fault(Fault::Config, anyhow::anyhow!(why)))
+            let over = fault(Fault::Config, anyhow::anyhow!(why));
+            Err(crate::exit::tell(over, Reason::PairOver.told_started()))
         }
-        Err(e) => Err(failed(name, e)),
+        Err(e) => {
+            let cut = matches!(&e, CarryError::Ended(_) | CarryError::Stopped(_));
+            let error = failed(name, e);
+            Err(match cut {
+                true => {
+                    let told = Told {
+                        ways: legs.told(),
+                        ..Reason::Cut.told()
+                    };
+                    crate::exit::tell(error, told)
+                }
+                false => error,
+            })
+        }
     }
 }
 
@@ -517,20 +546,27 @@ where
 /// class.
 pub(crate) fn failed(name: &str, error: CarryError) -> anyhow::Error {
     match error {
-        e @ CarryError::Refused(_) => {
-            let full = matches!(&e, CarryError::Refused(why) if no_place(why));
-            let e = anyhow::Error::new(e).context(format!("the session to {name}"));
-            match full {
-                true => no_place_error(e),
-                false => fault(Fault::Unavailable, e),
+        CarryError::Refused(ref why) => {
+            let reason = Reason::of_refusal(why);
+            let e = anyhow::Error::new(error).context(format!("the session to {name}"));
+            match reason {
+                Reason::NodeFull => no_place_error(e),
+                reason => reason.fault(Fault::Unavailable, e),
             }
         }
         // 77 for a key that is refused at either end, 78 for no shared
         // suite.
         CarryError::Channel(e) => {
-            super::seal::e2e_fault(e).context(format!("the sealed session to {name}"))
+            let reason = Reason::of_channel(&e);
+            let e = super::seal::e2e_fault(e).context(format!("the sealed session to {name}"));
+            reason.tell(e)
         }
-        e => fault(
+        // No byte went before the layer started.
+        e @ CarryError::Start(_) => Reason::RelayUnreachable.fault(
+            Fault::Unavailable,
+            anyhow::Error::new(e).context(format!("the session to {name}")),
+        ),
+        e => Reason::Cut.fault(
             Fault::Unavailable,
             anyhow::Error::new(e).context(format!("the session to {name}")),
         ),

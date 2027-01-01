@@ -137,6 +137,7 @@ impl StdoutQueue {
             st.writer_waker = Some(cx.waker().clone());
             return Poll::Pending;
         }
+        podnet::stdio::byte_written();
         let take = data.len().min(STDOUT_CAP - st.buffered);
         st.queue.push_back(data[..take].to_vec());
         st.buffered += take;
@@ -181,6 +182,7 @@ impl StdioIo {
                 match stdin.read(&mut buf) {
                     Ok(0) => return,
                     Ok(n) => {
+                        podnet::stdio::byte_taken();
                         if tx.blocking_send(buf[..n].to_vec()).is_err() {
                             return;
                         }

@@ -423,11 +423,12 @@ async fn a_node_with_no_place_is_a_later_try() {
     drop(second);
 }
 
-/// A node has 64 places. Operators that go with no word (SIGKILL) keep them,
-/// and one more session exits 75 with the reason of the node, with and without
-/// `--seal`.
+/// A node has 64 places. Operators that go with no word (SIGKILL) keep them, and
+/// each more session takes the one of the operator that waited longest. While each
+/// place has a live operator, one more session exits 75 with the reason of the node,
+/// with and without `--seal`.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_node_has_64_places_and_lost_operators_keep_them() {
+async fn a_node_has_64_places_and_a_lost_operator_gives_its_place() {
     let _one = alone().await;
     test_host::need_loopback!();
     for sealed in [false, true] {
@@ -439,11 +440,20 @@ async fn a_node_has_64_places_and_lost_operators_keep_them() {
             }
         }
         assert_eq!((rig.kept)(), 64, "sealed {sealed}");
+        // A lost session gives its place after 15 s.
+        tokio::time::sleep(Duration::from_secs(16)).await;
+        let mut live = Vec::new();
+        for _ in 0..8 {
+            let children = (0..8).map(|_| rig.session(b"echo ", 5));
+            live.extend(futures::future::join_all(children).await);
+            assert_eq!((rig.kept)(), 64, "sealed {sealed}");
+        }
         let out = rig.connect(&[]).stderr(Stdio::piped()).output().await;
         let out = out.unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(75), "sealed {sealed}: {said}");
-        assert!(said.contains("this node keeps "), "sealed {sealed}: {said}");
+        // With 64 legs, the socket of the node refuses before the layer does.
+        assert!(said.contains("64 sessions"), "sealed {sealed}: {said}");
         assert!(out.stdout.is_empty());
     }
 }
@@ -508,13 +518,12 @@ async fn a_burst_is_answered_or_refused_and_leaves_no_place_taken() {
 
 /// `relay node --sessions` sets the places and `--keep` the time that a lost
 /// session holds one (GitHub #1079): operators that end by a signal hold none,
-/// SIGKILL costs the time of `--keep`, and a node with no place says so.
+/// SIGKILL costs some seconds, and a node with no place says so.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_places_of_a_node_and_their_time_are_options() {
     let _one = alone().await;
     test_host::need_loopback!();
-    // More than the time that a start takes on a busy host.
-    const KEEP: u64 = 15;
+    const KEEP: u64 = 120;
     let (url, state) = fake::fake_relay(None).await;
     let node_home = test_host::private_dir().unwrap();
     write_pair(&url, &node_home.path().join("relay"));
@@ -559,13 +568,9 @@ async fn the_places_of_a_node_and_their_time_are_options() {
         rig.session(b"echo ", 5).await.kill().await.unwrap();
     }
     let lost = Instant::now();
-    let out = rig.connect(&[]).stderr(Stdio::piped()).output().await;
-    let out = out.unwrap();
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(75), "{said}");
-    assert!(said.contains("this node keeps "), "{said}");
-    // The node looks for sessions whose time is over each 10 s.
-    let most = Duration::from_secs(KEEP + 10 + 20);
+    // The two places go to the next sessions after 15 s, and not after `--keep`.
+    let most = Duration::from_secs(40);
+    let mut live = Vec::new();
     loop {
         let mut child = rig.connect(&[]).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
@@ -573,16 +578,20 @@ async fn the_places_of_a_node_and_their_time_are_options() {
         let mut got = [0u8; 5];
         let read = child.stdout.as_mut().unwrap().read_exact(&mut got).await;
         if read.is_ok() {
-            break;
+            live.push((child, stdin));
+            if live.len() == 2 {
+                break;
+            }
+            continue;
         }
         assert!(lost.elapsed() < most, "the places stay taken");
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    assert!(
-        lost.elapsed() > Duration::from_secs(KEEP),
-        "{:?}",
-        lost.elapsed()
-    );
+    let out = rig.connect(&[]).stderr(Stdio::piped()).output().await;
+    let out = out.unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(75), "{said}");
+    assert!(said.contains("this node keeps "), "{said}");
 }
 
 /// The two options need the resumable layer: a plain session ends with its leg.
@@ -647,7 +656,7 @@ async fn a_cut_session_with_a_plain_node_is_an_error() {
     tokio::spawn(async move { podnet::relay_reverse::run_node(None, pair, &to).await });
     until("the node socket", || state.lock().unwrap().node.is_some()).await;
     // (the byte limit of the relay, the exit code)
-    for (cap, code) in [(None, 0), (Some(100_000), 69)] {
+    for (cap, code) in [(None, 0), (Some(100_000), 74)] {
         for mode in ["--resume", "--plain"] {
             state.lock().unwrap().cap = cap;
             let mut child = Command::new(env!("CARGO_BIN_EXE_podnet"))

@@ -31,8 +31,8 @@ pub(crate) async fn nc(
         return podnet::warp::nc::udp_pipe_with(
             out,
             back,
-            tokio::io::stdin(),
-            tokio::io::stdout(),
+            podnet::stdio::stdin(),
+            podnet::stdio::output(tokio::io::stdout()),
             Duration::from_secs(idle.unwrap_or(3)),
         )
         .await
@@ -43,9 +43,14 @@ pub(crate) async fn nc(
         shutdown,
         idle: idle.map_or(podnet::warp::nc::TCP_IDLE, Duration::from_secs),
     };
-    podnet::warp::nc::pipe_with(Box::new(io), tokio::io::stdin(), tokio::io::stdout(), end)
-        .await
-        .fault(Fault::Unavailable)?;
+    podnet::warp::nc::pipe_with(
+        Box::new(io),
+        podnet::stdio::stdin(),
+        podnet::stdio::output(tokio::io::stdout()),
+        end,
+    )
+    .await
+    .fault(Fault::Unavailable)?;
     // A read of stdin blocks a thread: end the process here, as warp nc.
     std::process::exit(0);
 }

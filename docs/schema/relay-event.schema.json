@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One change of a session of podnet relay connect --events",
+  "type": "object",
+  "required": [
+    "schema",
+    "podnet",
+    "event",
+    "session"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "podnet": {
+      "type": "string"
+    },
+    "event": {
+      "enum": [
+        "took",
+        "lost",
+        "waiting",
+        "resumed",
+        "moved",
+        "ended"
+      ]
+    },
+    "session": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "way": {
+      "enum": [
+        "relay",
+        "derp"
+      ]
+    },
+    "server": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "wait_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "after_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason": {
+      "enum": [
+        "relay_unreachable",
+        "proxy_refused",
+        "no_network",
+        "clock_wrong",
+        "node_absent",
+        "node_full",
+        "busy",
+        "target_refused",
+        "target_failed",
+        "node_ended",
+        "cut",
+        "key_refused",
+        "pair_over",
+        "pair_refused",
+        "name_taken",
+        "mismatch",
+        "no_pair",
+        "usage",
+        "no_input",
+        "os_error",
+        "config",
+        "timeout",
+        "failed",
+        null
+      ]
+    },
+    "exit": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "moved": {
+      "type": "boolean"
+    },
+    "ways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "way",
+          "server",
+          "reason"
+        ],
+        "properties": {
+          "way": {
+            "enum": [
+              "relay",
+              "derp"
+            ]
+          },
+          "server": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "relay_unreachable",
+              "proxy_refused",
+              "no_network",
+              "clock_wrong",
+              "node_absent",
+              "node_full",
+              "busy",
+              "target_refused",
+              "target_failed",
+              "node_ended",
+              "cut",
+              "key_refused",
+              "pair_over",
+              "pair_refused",
+              "name_taken",
+              "mismatch",
+              "no_pair",
+              "usage",
+              "no_input",
+              "os_error",
+              "config",
+              "timeout",
+              "failed"
+            ]
+          }
+        }
+      }
+    },
+    "retry_after_s": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    }
+  }
+}

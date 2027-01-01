@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A new relay pair (podnet relay pair --json)",
+  "type": "object",
+  "required": [
+    "schema",
+    "podnet",
+    "name",
+    "connect_token",
+    "connect_token_text",
+    "relay_token",
+    "layered",
+    "expires",
+    "relay",
+    "ways",
+    "file",
+    "operator_file"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "podnet": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "connect_token": {
+      "type": "string"
+    },
+    "connect_token_text": {
+      "type": "string"
+    },
+    "relay_token": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "layered": {
+      "type": "boolean"
+    },
+    "expires": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "relay": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "relay",
+              "derp"
+            ]
+          },
+          "relay": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "string"
+    },
+    "operator_file": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
