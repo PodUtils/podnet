@@ -216,6 +216,49 @@ async fn a_group_gives_a_strict_flow_another_member() {
     assert!(loose.contains(&"out".to_string()));
 }
 
+/// The name of a datagram of a door with `fallback: reject` gets no question at the
+/// resolver of this host: a name that only this host knows goes nowhere. The door with
+/// the default sends the datagram.
+#[tokio::test]
+async fn a_strict_door_asks_this_host_for_no_name() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    pod_testkit::need_loopback!();
+    for (key, sent) in [("reject", 1), ("allow", 2)] {
+        let text = format!("networks:\n  way: http://127.0.0.1:9\ndoors:\n  - listen: unix:/tmp/r.sock\n    via: way\n    fallback: {key}\n");
+        let way = crate::router::guest::kit::Fake::new("way");
+        let ways = std::collections::HashMap::from([("way".to_string(), way.way())]);
+        let router = Router::build(&parse(&text).unwrap(), ways).unwrap();
+        let (mut control, stream) = tokio::io::duplex(4096);
+        router.doors[0].door.clone().spawn(stream);
+        control
+            .write_all(&[5, 1, 0, 5, 3, 0, 1, 0, 0, 0, 0, 0, 0])
+            .await
+            .unwrap();
+        let mut reply = [0u8; 12];
+        control.read_exact(&mut reply).await.unwrap();
+        assert_eq!(reply[..4], [5, 0, 5, 0], "{key}");
+        let port = u16::from_be_bytes([reply[10], reply[11]]);
+        let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client.connect(("127.0.0.1", port)).await.unwrap();
+        let named = [&[0, 0, 0, 3, 9], &b"localhost"[..], &[1, 187, b'n']].concat();
+        client.send(&named).await.unwrap();
+        // A datagram to an address after it: its answer says that both were read.
+        client
+            .send(&[0, 0, 0, 1, 203, 0, 113, 5, 1, 187, b'a'])
+            .await
+            .unwrap();
+        let mut buf = [0u8; 64];
+        loop {
+            let got = tokio::time::timeout(Duration::from_secs(20), client.recv(&mut buf));
+            let n = got.await.unwrap().unwrap();
+            if buf[n - 1] == b'a' {
+                break;
+            }
+        }
+        assert_eq!(way.udp.sent().len(), sent, "{key}: {:?}", way.udp.sent());
+    }
+}
+
 /// The key takes two words, at a guest and at a door.
 #[test]
 fn a_wrong_word_names_the_key() {

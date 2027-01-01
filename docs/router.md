@@ -120,7 +120,7 @@ doors:
   of another source and a fragment are dropped. An answer goes back only from an address that the client
   sent to. The association ends when the client closes the control connection, or after 300 s with no
   datagram. A name in a datagram resolves with the resolver of this host (the datagrams of a network take
-  an address). The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
+  an address); with `fallback: reject`, the way of the door resolves it. The reply is 0x07 (command not supported) when the network carries no UDP (a SOCKS5 or
   HTTP proxy), and 0x02 (not allowed) when the group has no member that takes flows. The bytes count
   for the member that carries the socket. The rules of the door choose by the target of a CONNECT only:
   a UDP association goes over `via`.

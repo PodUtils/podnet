@@ -4,17 +4,18 @@
 //! of the client; a datagram of another source is dropped. A fragment is
 //! dropped. An answer is relayed only when it comes from an address that the
 //! client sent to. A name in a datagram resolves with the resolver of this
-//! host (the datagrams of a way take an address). The association ends
+//! host (the datagrams of a way take an address), or through the way of the
+//! door ([`Door::with_names_on_way`]). The association ends
 //! when the client closes the control stream or when it is idle.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use crate::socks::{self, ProxyHost};
 use anyhow::{Context as _, Result};
 use pod_core::datagrams::{recv_from, send_to};
-use pod_core::Class;
+use pod_core::{Class, Target};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
@@ -52,6 +53,7 @@ where
         .await
         .context("the UDP socket of the door")?;
     socks::socks5_reply(stream, 0, Some(relay.local_addr()?)).await?;
+    let mut names = Names::new(door);
     let mut client: Option<SocketAddr> = None;
     let mut peers: HashSet<SocketAddr> = HashSet::new();
     let (mut up, mut down) = (vec![0u8; MAX_DATAGRAM], vec![0u8; MAX_DATAGRAM]);
@@ -67,7 +69,7 @@ where
                 let Some((host, port, payload)) = socks::socks5_udp_unwrap(&up[..n]) else {
                     continue;
                 };
-                let Some(to) = resolve(&host, port, datagrams.local_addr().ok()).await else {
+                let Some(to) = names.resolve(&host, port, datagrams.local_addr().ok()).await else {
                     continue;
                 };
                 if !peers.contains(&to) && peers.len() >= MAX_PEERS {
@@ -126,6 +128,7 @@ where
         }
     };
     socks::socks5_reply(stream, 0, None).await?;
+    let mut names = Names::new(door);
     let mut peers: HashSet<SocketAddr> = HashSet::new();
     let mut down = vec![0u8; MAX_DATAGRAM];
     // A read into a buffer is safe to cancel; a frame is cut out of it.
@@ -136,7 +139,10 @@ where
             let Some((host, port, payload)) = socks::socks5_udp_unwrap(&frame) else {
                 continue;
             };
-            let Some(to) = resolve(&host, port, datagrams.local_addr().ok()).await else {
+            let Some(to) = names
+                .resolve(&host, port, datagrams.local_addr().ok())
+                .await
+            else {
                 continue;
             };
             if !peers.contains(&to) && peers.len() >= MAX_PEERS {
@@ -186,22 +192,59 @@ fn take_frame(held: &mut Vec<u8>) -> Option<Vec<u8>> {
     Some(frame)
 }
 
-/// The address of a datagram: a name resolves with the resolver of this host.
-/// The address has the family of the socket when the name has one: a socket
-/// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
-/// A socket on `[::]` takes the first address.
-async fn resolve(host: &ProxyHost, port: u16, local: Option<SocketAddr>) -> Option<SocketAddr> {
-    match host {
-        ProxyHost::Ip(ip) => Some(SocketAddr::new(*ip, port)),
-        ProxyHost::Domain(name) => {
-            let lookup = tokio::net::lookup_host((name.as_str(), port));
-            let found: Vec<SocketAddr> = tokio::time::timeout(RESOLVE_LIMIT, lookup)
-                .await
-                .ok()?
-                .ok()?
-                .collect();
-            Some(pick(&found, local)?)
+/// The names of the datagrams of one association.
+struct Names<'a> {
+    door: &'a Door,
+    /// The names that the way of the door resolved. Each lookup there opens a
+    /// socket, so an association asks one time for each name.
+    known: HashMap<(String, u16), SocketAddr>,
+}
+
+impl Names<'_> {
+    fn new(door: &Door) -> Names<'_> {
+        Names {
+            door,
+            known: HashMap::new(),
         }
+    }
+
+    /// The address of a datagram.
+    /// The address has the family of the socket when the name has one: a socket
+    /// on `0.0.0.0` cannot send to `::1`, and `localhost` can give `::1` first.
+    /// A socket on `[::]` takes the first address.
+    async fn resolve(
+        &mut self,
+        host: &ProxyHost,
+        port: u16,
+        local: Option<SocketAddr>,
+    ) -> Option<SocketAddr> {
+        let name = match host {
+            ProxyHost::Ip(ip) => return Some(SocketAddr::new(*ip, port)),
+            ProxyHost::Domain(name) => name.clone(),
+        };
+        if !self.door.names_on_way {
+            let lookup = tokio::net::lookup_host((name.as_str(), port));
+            let found = tokio::time::timeout(RESOLVE_LIMIT, lookup).await.ok()?;
+            return pick(&found.ok()?.collect::<Vec<_>>(), local);
+        }
+        let key = (name.clone(), port);
+        if let Some(known) = self.known.get(&key) {
+            return Some(*known);
+        }
+        let target = Target::Name { host: name, port };
+        let lookup = self.door.dial.datagrams_to(&target);
+        let (_, found) = match tokio::time::timeout(RESOLVE_LIMIT, lookup).await.ok()? {
+            Ok(opened) => opened,
+            Err(e) => {
+                tracing::debug!("a datagram of the door to {target}: {e}");
+                return None;
+            }
+        };
+        let to = pick(&found, local)?;
+        if self.known.len() < MAX_PEERS {
+            self.known.insert(key, to);
+        }
+        Some(to)
     }
 }
 

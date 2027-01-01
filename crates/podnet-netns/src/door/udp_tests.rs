@@ -17,6 +17,8 @@ struct Udp {
     refuse: Option<Class>,
     /// The address of the socket that `datagrams` made last.
     local: Mutex<Option<SocketAddr>>,
+    /// The names that the way was asked for.
+    asked: AtomicUsize,
 }
 
 impl Udp {
@@ -24,6 +26,7 @@ impl Udp {
         Arc::new(Udp {
             refuse,
             local: Mutex::new(None),
+            asked: AtomicUsize::new(0),
         })
     }
 }
@@ -51,6 +54,24 @@ impl Dial for Udp {
                 .map_err(|e| Failure::new(Stage::Connect, Class::Unavailable, e.to_string()))?;
             *self.local.lock().unwrap() = socket.socket().local_addr().ok();
             Ok(Arc::new(socket) as Arc<dyn Datagrams>)
+        })
+    }
+
+    /// The far end knows one name, which no other resolver has.
+    fn datagrams_to<'a>(
+        &'a self,
+        target: &'a Target,
+    ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
+        Box::pin(async move {
+            self.asked.fetch_add(1, Ordering::Relaxed);
+            let Target::Name { host, port } = target else {
+                panic!("{target}")
+            };
+            if host != "far.invalid" {
+                return Err(Failure::new(Stage::Dns, Class::NotFound, "no name"));
+            }
+            let addr = SocketAddr::from(([127, 0, 0, 1], *port));
+            Ok((self.datagrams().await?, vec![addr]))
         })
     }
 }
@@ -116,6 +137,40 @@ async fn answer(client: &UdpSocket, wait: Duration) -> Option<Vec<u8>> {
     match tokio::time::timeout(wait, client.recv_from(&mut buf)).await {
         Ok(Ok((n, _))) => Some(buf[..n].to_vec()),
         _ => None,
+    }
+}
+
+/// A door that resolves on its way asks no resolver of this host: a name that only this
+/// host knows gets no datagram, and the way is asked one time for its own name. Without
+/// the key, the resolver of this host gives the address.
+#[tokio::test]
+async fn a_name_in_a_datagram_resolves_on_the_way() {
+    pod_testkit::need_loopback!();
+    for (on_way, answers, asks) in [(true, ["far.invalid"; 2], 2), (false, ["localhost"; 2], 0)] {
+        let (server, count) = echo().await;
+        let way = Udp::new(None);
+        let door = Arc::new(Door::new(way.clone()).with_names_on_way(on_way));
+        let (mut control, stream) = tokio::io::duplex(4096);
+        door.spawn(stream);
+        let bound = bound_of(&associate(&mut control).await);
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let named = |name: &str| {
+            let mut out = vec![0, 0, 0, 3, name.len() as u8];
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(&server.port().to_be_bytes());
+            out.push(b'x');
+            out
+        };
+        let other = if on_way { "localhost" } else { "far.invalid" };
+        for name in [other, answers[0], answers[1]] {
+            client.send_to(&named(name), bound).await.unwrap();
+        }
+        for name in answers {
+            let got = answer(&client, Duration::from_secs(20)).await;
+            assert_eq!(got, Some(wrap(server, b"re:x")), "{name}");
+        }
+        assert_eq!(count.load(Ordering::Relaxed), 2, "{on_way}");
+        assert_eq!(way.asked.load(Ordering::Relaxed), asks);
     }
 }
 

@@ -543,6 +543,8 @@ impl RouterDoor {
         // A UDP ASSOCIATE answers with the address of the door (T-098).
         let mut udp_door = Door::new(dial.clone())
             .with_local_check()
+            // No other way gets the question for the name of a datagram.
+            .with_names_on_way(door.fallback == carry::Fallback::Reject)
             .named(&format!("the door {}", door.listen));
         if let ProxyListen::Tcp(addr) = &listen {
             udp_door = udp_door.with_udp_bind(addr.ip());
