@@ -163,6 +163,8 @@ podnet pod -x socks5://127.0.0.1:1080 \
   chain.
 * With the `seccomp` backend, `127.0.0.0/8` goes direct (or to a listener of the program itself).
   `--loopback-rules` applies the rules to a TCP connect to `127.0.0.0/8` and `::1` too.
+  A connect to `0.0.0.0` or `::` follows the rules in each case, and over `direct` it reaches the loopback of this host. To
+  close the loopback, write `cidr:0.0.0.0/8=reject` and `cidr:::/128=reject` beside the rules of `127.0.0.0/8` and `::1`.
 
 ## Audit
 
