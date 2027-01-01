@@ -155,19 +155,19 @@ async fn link_lb_weighted_pick_pins_each_stream_to_one_link() {
     let w = world(2).await;
     let lg = group(&w, &[3, 1], Policy::Weighted);
     let mut counts = [0u32; 2];
-    for _ in 0..200 {
+    for _ in 0..800 {
         counts[tag(lg.group().as_ref()).await.unwrap() as usize] += 1;
     }
-    // 3:1 within a margin of 200 streams.
-    assert!((130..=170).contains(&counts[0]), "{counts:?}");
-    assert_eq!(counts[0] + counts[1], 200);
+    // 3:1: 600 of 800, and five times the standard deviation (12) at each side.
+    assert!((540..=660).contains(&counts[0]), "{counts:?}");
+    assert_eq!(counts[0] + counts[1], 800);
     let flows: Vec<u64> = lg.group().members().iter().map(Member::flows).collect();
     assert_eq!(flows, vec![counts[0] as u64, counts[1] as u64]);
     // Each stream took its link at the open: the link counted the open.
     assert_eq!(
         w.hub.status()["links"][0]["opened"].as_u64().unwrap()
             + w.hub.status()["links"][1]["opened"].as_u64().unwrap(),
-        200
+        800
     );
     // The group is a peer way.
     assert_eq!(
