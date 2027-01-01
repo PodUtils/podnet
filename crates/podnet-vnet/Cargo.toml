@@ -34,7 +34,7 @@ serde_json = "1"
 # 65507 bytes in both directions over each MTU (a guest wire). Each interface
 # of smoltcp in the binary holds a buffer of 64 KiB for the fragments that it
 # sends, and smoltcp puts together one datagram at a time.
-pod-netstack = { git = "https://github.com/PodUtils/podcrates", tag = "v0.102.0", version = "0.102.0", features = ["ipv4-fragmentation"] }
+pod-netstack = { git = "https://github.com/PodUtils/podcrates", tag = "v0.103.0", version = "0.103.0", features = ["ipv4-fragmentation"] }
 tokio = { version = "1", features = [
     "macros",
     "rt-multi-thread",
@@ -53,4 +53,4 @@ tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 # need_loopback! of the tests, from the test kit of PodUtils/podcrates at
 # the git tag of the root.
-pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.102.0", version = "0.102.0" }
+pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.103.0", version = "0.103.0" }

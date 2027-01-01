@@ -300,6 +300,9 @@ impl Reason {
             Cause::Expired | Cause::Stopped => Reason::PairOver,
             Cause::Refused => Reason::PairRefused,
             Cause::Offline => Reason::NodeAbsent,
+            Cause::Busy => Reason::Busy,
+            // Only a session that runs comes to the limit of each way.
+            Cause::ByteLimit => Reason::Cut,
         }
     }
 }

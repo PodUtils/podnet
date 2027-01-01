@@ -187,9 +187,9 @@ does not see the tunnel. `PODNET_RELAY_TOKEN` gives a relay token; without
 it, `podnet` mints one and keeps it in the state directory. When the relay
 host does not answer, `podnet` tries other hosts of the same deployment (a
 comma list in `--relay`, else the pool of the relay). The relay carries IPv4 TCP only. It ends a
-session at the limits that it publishes: 12 hours and no byte limit at the
-default relay (read on 2026-12-29), 64 MiB at a relay that publishes no byte
-limit key. At 60 MiB or 11.5 hours,
+session at the limits that it publishes: 7 days and no byte limit at the
+default relay (read on 2027-01-02), 64 MiB at a relay that publishes no byte
+limit key. At 60 MiB, or 30 minutes before the limit of time,
 the tunnel connects a replacement edge connection, and the old one
 finishes its open streams (`docs/protocol.md` section 3.4). A WARP
 (MASQUE) session through the relay is replaced before the limits that the relay

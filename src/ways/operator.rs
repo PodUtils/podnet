@@ -406,14 +406,15 @@ impl Roads {
     fn away_words(&self, name: &str, why: &str) -> (Fault, anyhow::Error) {
         // As `Ways::link` of pod-ways: the cause that stands last in the list.
         let causes = self.states().into_iter().map(|(_, _, cause)| cause);
-        let class = class_of(causes.max().unwrap_or(Cause::Away));
+        let cause = causes.max().unwrap_or(Cause::Away);
+        let class = class_of(cause);
         let causes = self.causes();
         tracing::debug!("the last race: {why}");
         let health = self.ways.health();
         let busy = health
             .iter()
             .any(|(_, h)| h.failure.as_ref().is_some_and(is_busy));
-        if busy && class == Fault::Unavailable {
+        if busy && (cause == Cause::Busy || class == Fault::Unavailable) {
             let class = Fault::TempFail;
             let step = match causes.contains("Retry-After") {
                 true => "try again after the time that the relay asks for (exit 75)",
@@ -465,17 +466,16 @@ fn way_of(id: &str, name: &str) -> events::At {
     (way, name.rsplit(' ').next().unwrap_or(name).to_string())
 }
 
-/// Whether the relay limits the requests of this address (429). A cause `Busy` of
-/// pod-ways replaces this comparison of words.
+/// Whether the relay limits the requests of this address (429).
 fn is_busy(miss: &Miss) -> bool {
-    miss.cause() == Cause::Away && miss.to_string().contains("HTTP 429")
+    miss.cause() == Cause::Busy
 }
 
 /// The exit class of a host whose ways failed with `cause`.
 fn class_of(cause: Cause) -> Fault {
     match cause {
-        Cause::Offline => Fault::TempFail,
-        Cause::Away | Cause::Proxy | Cause::Clock => Fault::Unavailable,
+        Cause::Offline | Cause::Busy => Fault::TempFail,
+        Cause::Away | Cause::Proxy | Cause::Clock | Cause::ByteLimit => Fault::Unavailable,
         Cause::Config | Cause::Expired | Cause::Stopped | Cause::Refused => Fault::Config,
     }
 }

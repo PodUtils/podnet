@@ -41,7 +41,7 @@ impl Said {
             Miss::Over(..) => Said::Over(why),
             Miss::Again(Cause::Refused, _) if token_refused(&why) => Said::Refused(why),
             Miss::Again(Cause::Refused, _) if why == PASSED => Said::Over(why),
-            Miss::Again(..) => Said::Nothing,
+            Miss::Again(..) | Miss::Busy(..) => Said::Nothing,
         }
     }
 }
