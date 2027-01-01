@@ -519,7 +519,10 @@ it. The checks, in this order:
 3. The default blocks of an address: the fixed denies of `pod_core::deny::DenyList` (PodUtils/podcrates), with its
    nets of IPv6 that carry an IPv4 address. The nets of each guest of the router are blocked too (`guest:guest-net`), so a guest
    cannot reach another guest. A name of the fixed denies (`localhost`, `*.localhost`, the names of the metadata
-   services) is refused, and the fake-IP DNS gives it NXDOMAIN. With `rule_opens`, a rule can open a private net.
+   services) is refused, and the fake-IP DNS gives it NXDOMAIN. A name that a proxy, a resolver or a URL reader can
+   read as an address (`10.1.2.3`, `10.1`, `0x7f.1`, `167838211`: the last label is a number, which no name of the DNS
+   has), or that is no host name (a character that is not a letter, a digit, `-`, `_` or `.`), is refused too, with
+   NXDOMAIN and `guest:bad-name`: a proxy at the far end would connect to that address. With `rule_opens`, a rule can open a private net.
 4. With `egress: restricted`: a name goes on when `allow_domains` has the name and the port; an address (an IP
    literal of the guest) goes on when `allow_cidrs` has it (`guest:allow_domains`, `guest:allow_cidrs`).
 

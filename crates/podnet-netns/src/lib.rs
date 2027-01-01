@@ -38,6 +38,7 @@ pub mod dns;
 pub mod door;
 pub mod flows;
 pub mod fuzzing;
+pub mod host;
 pub mod join;
 pub mod listen;
 pub mod opening;

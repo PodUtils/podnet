@@ -13,6 +13,20 @@ pub use reuse::IDLE;
 
 // ── fake-IP DNS ─────────────────────────────────────────────────────────────
 
+/// True when a flow to the fake address of `name` can go out as `name`: no reader
+/// takes it as an address ([`crate::host`]). A name that is too long for the DNS keeps
+/// its fake address, because the flow gives the error that says so: each label of it
+/// is checked alone.
+fn is_name(name: &str) -> bool {
+    use crate::host::is_name;
+    let name = crate::dns::normalize(name);
+    if name.len() <= 253 {
+        return is_name(&name);
+    }
+    let last = name.rsplit('.').next().unwrap_or_default();
+    is_name(last) && name.split('.').all(|label| is_name(&format!("{label}.a")))
+}
+
 /// True when `ip` is an address of the pool of fake addresses.
 pub fn in_pool(ip: Ipv4Addr) -> bool {
     u32::from(ip).wrapping_sub(FAKE_IP_BASE) < FAKE_IP_COUNT
@@ -76,6 +90,10 @@ impl FakeDns {
     /// A name that does not fit in the pool gets SERVFAIL (T-145).
     pub fn answer(&mut self, query: &crate::dns::ParsedQuery) -> Vec<u8> {
         let servfail = || crate::dns::build_response(query, &[], crate::dns::RCODE_SERVFAIL);
+        // A flow goes out as its name: an address in any spelling is no name.
+        if !is_name(&query.name) {
+            return crate::dns::build_response(query, &[], crate::dns::RCODE_NXDOMAIN);
+        }
         if query.qtype == crate::dns::TYPE_A {
             let Some(fake) = self.address_for(&query.name) else {
                 return servfail();
@@ -198,7 +216,8 @@ impl FakeDns {
         let mut dns = Self::long();
         for (ip, name) in names {
             let name = crate::dns::normalize(&name);
-            if in_pool(ip) && !dns.by_ip.contains_key(&ip) && !dns.by_name.contains_key(&name) {
+            let free = !dns.by_ip.contains_key(&ip) && !dns.by_name.contains_key(&name);
+            if in_pool(ip) && free && is_name(&name) {
                 dns.by_name.insert(name.clone(), ip);
                 dns.by_ip.insert(ip, name);
             }
@@ -250,6 +269,9 @@ impl FakeDns {
                 continue;
             }
             self.next = self.next.max(index + 1);
+            if !is_name(name) {
+                continue;
+            }
             // A pin of this pod stays.
             self.by_name.entry(name.to_string()).or_insert(ip);
             self.by_ip.insert(ip, name.to_string());
@@ -513,5 +535,59 @@ mod tests {
         dns.next = 0;
         let fits = dns.answer(&query("other.example"));
         assert_eq!(fits[3] & 0x0f, crate::dns::RCODE_NOERROR);
+    }
+
+    /// T-1022: no spelling of an address gets a fake address, also from a table of an
+    /// older version. A name that is too long gets one: its flow gives the error.
+    #[test]
+    fn fake_dns_gives_no_address_for_an_address() {
+        let long = vec!["a".repeat(60); 5].join(".");
+        let long_address = format!("{}177.0.0.1", "0".repeat(260));
+        let long_mixed = format!("{long}.1");
+        let rows = [
+            ("db.example", true),
+            ("my_db", true),
+            (&*long, true),
+            ("10.1.2.3", false),
+            ("10.1", false),
+            ("0x7f.1", false),
+            ("[10.1.2.3]", false),
+            ("10.1.2.%33", false),
+            (&*long_address, false),
+            (&*long_mixed, false),
+        ];
+        struct Full;
+        impl Allot for Full {
+            fn allot(&mut self, _: &str, _: &dyn Fn(Ipv4Addr) -> bool) -> Option<Ipv4Addr> {
+                None
+            }
+            fn low(&self) -> Option<u32> {
+                None
+            }
+            fn keep(&mut self, _: Vec<(Ipv4Addr, String)>) {}
+            fn has_kept(&self) -> bool {
+                true
+            }
+            fn gave(&mut self, _: Ipv4Addr, _: &str) {}
+        }
+        for (name, goes) in rows {
+            let query = crate::dns::ParsedQuery {
+                id: 1,
+                flags: 0,
+                name: name.to_string(),
+                qtype: crate::dns::TYPE_A,
+                qclass: 1,
+                question: vec![0, 0, 1, 0, 1],
+            };
+            let code = FakeDns::new().answer(&query)[3] & 15;
+            let want = match goes {
+                true => crate::dns::RCODE_NOERROR,
+                false => crate::dns::RCODE_NXDOMAIN,
+            };
+            assert_eq!(code, want, "{name}");
+            let ip = address_at(7).unwrap();
+            let kept = FakeDns::kept([(ip, name.to_string())], Box::new(Full));
+            assert_eq!(kept.name_for(ip).is_some(), goes, "{name}");
+        }
     }
 }

@@ -29,6 +29,7 @@ use anyhow::{bail, Result};
 use pod_core::deny::{DenyList, NameRule, Net};
 use podnet_netns::dns;
 use podnet_netns::fakedns::{self, FakeDns};
+use podnet_netns::host;
 
 use super::{names, GuestConfig, GuestNet};
 use crate::network::{Class, Failure, Stage, Target, Way};
@@ -578,12 +579,13 @@ impl Policy {
     }
 
     /// True when a name can get a fake address: a pinhole, or a name that
-    /// no block holds and (when restricted) that `allow_domains` has.
+    /// no block holds, that is no address in any spelling ([`host`]) and (when
+    /// restricted) that `allow_domains` has.
     fn name_goes(&self, name: &str) -> bool {
         if self.keys.pinholes.iter().any(|p| p.name == name) {
             return true;
         }
-        if denies().check_name(name).is_some() {
+        if denies().check_name(name).is_some() || !host::is_name(name) {
             return false;
         }
         !self.keys.restricted || self.keys.domains.iter().any(|(r, _)| r.holds(name))
@@ -603,6 +605,9 @@ impl Policy {
         }
         if let Some(rule) = denies().check_name(&name) {
             return Err(refuse(&shown, rule));
+        }
+        if !host::is_name(&name) {
+            return Err(refuse(&shown, "guest:bad-name"));
         }
         let allowed = self.allows_name(&name, port);
         if self.keys.restricted && !allowed {

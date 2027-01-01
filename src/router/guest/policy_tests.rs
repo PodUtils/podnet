@@ -501,3 +501,133 @@ fn host_list_includes_the_loopback_interface() {
         "{addresses:?}"
     );
 }
+
+/// A question for `name`, whose dots end a label, with the type `kind`.
+fn question(name: &str, kind: u16) -> Vec<u8> {
+    let labels: Vec<&[u8]> = name.split('.').map(str::as_bytes).collect();
+    raw_question(&labels, kind)
+}
+
+fn raw_question(labels: &[&[u8]], kind: u16) -> Vec<u8> {
+    let mut query = vec![0, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    for label in labels.iter().filter(|label| !label.is_empty()) {
+        query.push(label.len() as u8);
+        query.extend_from_slice(label);
+    }
+    query.push(0);
+    query.extend_from_slice(&kind.to_be_bytes());
+    query.extend_from_slice(&[0, 1]);
+    query
+}
+
+/// T-1022: a guest that asks its DNS for an address as a name gets no fake address:
+/// a proxy at the far end of a way would connect to that address, which no rule and
+/// no block saw. A name with digits in it is a name.
+#[test]
+fn an_address_is_no_name() {
+    let policy = policy("10.66.0.0/24", "    dns: fake\n", &Arc::default());
+    let layers = crate::router::rules_layers::Layers::via("a", Fake::new("A").way());
+    let rows = [
+        ("10.1.2.3", false),
+        ("169.254.169.254", false),
+        ("93.184.216.34", false),
+        ("127.1", false),
+        ("0x7f.1", false),
+        ("0X7F000001", false),
+        ("167838211", false),
+        ("10.1.0x203", false),
+        ("a.0x", false),
+        ("\u{ff11}\u{ff10}.1.2.3", false),
+        ("10\u{3002}1\u{3002}2\u{3002}3", false),
+        ("10.1.2.3 ", false),
+        ("10.1.2.3\0", false),
+        ("fe80::1%eth0", false),
+        ("[10.1.2.3]", false),
+        ("010.1.2.3", false),
+        ("10.1.515", false),
+        ("\u{661}\u{660}.1.2.3", false),
+        ("10.1.2.\u{b3}", false),
+        ("10\u{ff0e}1\u{ff0e}2\u{ff0e}3", false),
+        ("10\u{ff61}1\u{ff61}2\u{ff61}3", false),
+        ("10.1.2.%33", false),
+        ("10%2e1%2e2%2e3", false),
+        ("10.1.2.3%0", false),
+        ("10.1.2.3%eth0", false),
+        ("10.1.2.3,", false),
+        ("10.1.2.+3", false),
+        ("10.1.2.3\u{ad}", false),
+        ("10.1.2.3\u{200b}", false),
+        ("::1", false),
+        ("0x7f.example", true),
+        ("10.1.2.3.example", true),
+        ("4.3.2.1.in-addr.arpa", true),
+        ("1e100.net", true),
+        ("a1", true),
+        ("x0x1", true),
+        ("my_service", true),
+        ("_acme-challenge.example.com", true),
+        ("_dmarc.example.com", true),
+        ("xn--bcher-kva.example", true),
+        ("printer.local", true),
+        ("git.corp.internal", true),
+    ];
+    for (name, goes) in rows {
+        let answer = policy.answer(&question(name, dns::TYPE_A)).unwrap();
+        let found = dns::parse_answers(&answer).unwrap_or_default();
+        assert_eq!(found.len(), usize::from(goes), "{name:?}");
+        let code = if goes {
+            dns::RCODE_NOERROR
+        } else {
+            dns::RCODE_NXDOMAIN
+        };
+        assert_eq!(answer[3] & 15, code, "{name:?}");
+        let target = Target::Name {
+            host: name.into(),
+            port: 443,
+        };
+        for datagram in [false, true] {
+            let want = match goes {
+                true => Ok(None),
+                false => Err("guest:bad-name".to_string()),
+            };
+            assert_eq!(policy.verdict(&target, &layers, datagram), want, "{name:?}");
+        }
+    }
+    // One label can hold dots: the name is the same text.
+    for label in [
+        &b"10.1.2.3"[..],
+        b"10.1.2.3.",
+        b"10.1\xff.2.3",
+        b"10.1.2.3\xff",
+    ] {
+        let answer = policy.answer(&raw_question(&[label], dns::TYPE_A)).unwrap();
+        assert_eq!(answer[3] & 15, dns::RCODE_NXDOMAIN, "{label:?}");
+    }
+}
+
+/// The DNS of a guest gives no address but the fake ones: a question for the name of
+/// a fake address, and one for the service records of a name (with their hints of an
+/// address), get no record.
+#[test]
+fn the_other_questions_get_no_record() {
+    let policy = policy("10.66.0.0/24", "    dns: fake\n", &Arc::default());
+    let fake = resolve(&policy, "web.example").unwrap();
+    let [a, b, c, d] = fake.octets();
+    let (ptr, srv, svcb, https, any, txt) = (12, 33, 64, 65, 255, 16);
+    let reverse = format!("{d}.{c}.{b}.{a}.in-addr.arpa");
+    for (name, kind) in [
+        (&*reverse, ptr),
+        ("web.example", https),
+        ("web.example", svcb),
+        ("_443._https.web.example", svcb),
+        ("web.example", dns::TYPE_AAAA),
+        ("web.example", srv),
+        ("web.example", txt),
+        ("web.example", any),
+    ] {
+        let answer = policy.answer(&question(name, kind)).unwrap();
+        assert_eq!(answer[3] & 15, dns::RCODE_NOERROR, "{name} {kind}");
+        // The counts of the records of the three parts.
+        assert_eq!(answer[6..12], [0; 6], "{name} {kind}");
+    }
+}
