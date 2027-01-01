@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The ways of a router",
+  "description": "The keys of podnet route --status --json that name the way of each guest and each network. The document has more keys: docs/router.md gives them. A later version can add keys.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["pid", "podnet", "guests", "networks"],
+  "properties": {
+    "pid": { "type": "integer", "minimum": 1 },
+    "podnet": { "description": "The version line of podnet.", "type": "string" },
+    "guests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "wire", "way", "tailscale_way", "used"],
+        "properties": {
+          "name": { "type": ["string", "null"] },
+          "wire": { "type": "string" },
+          "way": { "$ref": "#/$defs/way" },
+          "tailscale_way": {
+            "description": "The way of the key tailscale, or null when the guest has no such key.",
+            "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/way" }]
+          },
+          "used": { "$ref": "#/$defs/used" }
+        }
+      }
+    },
+    "networks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "kind", "way", "used"],
+        "properties": {
+          "name": { "type": "string" },
+          "kind": { "type": "string" },
+          "way": { "$ref": "#/$defs/way" },
+          "used": { "$ref": "#/$defs/used" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "way": {
+      "description": "The way that a new flow takes now.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asked", "now", "fallback_in_use", "refused", "since", "reason", "tls_opened", "tls_opened_by"],
+      "properties": {
+        "asked": { "description": "The network or the group that the file names.", "type": "string" },
+        "now": {
+          "description": "The network that takes new flows. The name of the group when more than one of its members takes flows. Null when a new flow is refused.",
+          "type": ["string", "null"]
+        },
+        "fallback_in_use": { "description": "A fallback has the place of an optional network.", "type": "boolean" },
+        "refused": { "description": "A new flow is refused: now is null.", "type": "boolean" },
+        "since": { "description": "The time of the last change of now, in seconds since the epoch.", "type": "integer", "minimum": 0 },
+        "reason": { "description": "Why now is not the way that the file names, or null.", "type": ["string", "null"] },
+        "tls_opened": {
+          "description": "True: a proxy on the path is known to open TLS. False: no proxy on the path can. Null: podnet does not know it.",
+          "type": ["boolean", "null"]
+        },
+        "tls_opened_by": { "description": "The issuer of the certificate that the proxy showed, or null.", "type": ["string", "null"] }
+      }
+    },
+    "used": {
+      "description": "One item for each network that carried flows.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["way", "tcp", "udp", "open", "bytes_up", "bytes_down"],
+        "properties": {
+          "way": { "type": "string" },
+          "tcp": { "description": "The TCP flows since the start.", "type": "integer", "minimum": 0 },
+          "udp": { "description": "The UDP flows since the start.", "type": "integer", "minimum": 0 },
+          "open": { "description": "The flows that are open now.", "type": "integer", "minimum": 0 },
+          "bytes_up": { "description": "The bytes that went out.", "type": "integer", "minimum": 0 },
+          "bytes_down": { "description": "The bytes that came back.", "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

@@ -132,6 +132,8 @@ The rules of the path:
   With no group, a network whose link gave a state other than `Running` at its start (a tailnet daemon that is not
   logged in) is `down`; else `unknown`: no probe observes it. `up` is true for `up`, false for each other health, and
   null for `unknown`.
+* Each guest and each network has `way`, the way that carries its new flows now ([router.md](router.md), "The way in
+  use"). A guest has `tailscale_way` too.
 * An optional network also has `state`, `reason`, `since`, `tries`, `fallback` and `fallback_in_use` ([router.md](router.md),
   "State: `--status`"). `state: ready` of the document does not say that an optional network is up:
 

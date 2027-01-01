@@ -5,12 +5,14 @@
 //! network: its name, the kind of its spec, its health and whether it is
 //! up), and for
 //! each guest `peer`, `peer_changes`, `last_peer_change` and
-//! `publish_listeners`. A network of the key `optional` also has the keys of
+//! `publish_listeners`. Each guest and each network has `way` ([`crate::router::board`])
+//! and `used` ([`crate::router::carry`]). A network of the key `optional` also has the keys of
 //! [`crate::router::optional::KEYS`].
 
 use serde_json::{json, Value};
 
-use crate::router::Router;
+use crate::router::board::Who;
+use crate::router::{carry, Router};
 
 impl Router {
     /// The status document: each door, each group, each guest and each
@@ -28,22 +30,39 @@ impl Router {
             })
             .collect();
         let mut networks = networks(&self.control.specs(), &groups, &self.control.observed());
+        self.board.turn();
+        let used = self.board.used();
         for row in &mut networks {
-            let name = row["name"].as_str().unwrap_or_default();
-            if let Some(optional) = self.control.optional(name) {
+            let name = row["name"].as_str().unwrap_or_default().to_string();
+            if let Some(optional) = self.control.optional(&name) {
                 optional.merge(row);
             }
+            let flows = used.get(name.as_str()).cloned().unwrap_or_default();
+            row["used"] = carry::json(&flows);
+            row["way"] = self.board.json(&Who::Network(name));
         }
         json!({
             "doors": self.live.doors_json(),
             "groups": groups,
-            "guests": self.live.guests.json(),
+            "guests": self.guest_rows(),
             "host_addresses": self.live.guests.host_addresses(),
             "interval": self.control.interval().map(|d| d.as_secs()),
             "pid": std::process::id(),
             "podnet": podnet_core::build::version(),
             "networks": networks,
         })
+    }
+
+    /// The status document of each guest, with its ways.
+    pub(in crate::router) fn guest_rows(&self) -> Vec<Value> {
+        let rows = self.live.guests.rows();
+        rows.into_iter()
+            .map(|(id, mut row)| {
+                row["way"] = self.board.json(&Who::Via(id));
+                row["tailscale_way"] = self.board.json(&Who::Tailscale(id));
+                row
+            })
+            .collect()
     }
 }
 

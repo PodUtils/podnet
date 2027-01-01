@@ -1049,6 +1049,33 @@ seconds since the epoch), `tries` (since the start or the last loss), `fallback`
 flows take the fallback). Its `up` is false in each state but `up`. The text of `--status` has one line for it. The router logs one line at info for each peer that leaves the wire (`the guest
 left the wire: ...`).
 
+### The way in use
+
+Each guest and each network has the object `way`, also a network with no `optional` entry. A guest with the key
+`tailscale` has `tailscale_way` in the same form, else it is null.
+
+| Key of `way` | Value |
+| --- | --- |
+| `asked` | The network or the group that the file names. |
+| `now` | The network that takes a new flow now. When more than one member of a group takes flows, it is the name of the group. Null: a new flow is refused. |
+| `fallback_in_use` | True when a fallback has the place of an optional network. |
+| `refused` | True when `now` is null. |
+| `since` | The time of the last change of `now`, in seconds since the epoch. |
+| `reason` | Why `now` is not the way that the file names, or null. |
+| `tls_opened` | True: a proxy on the path opens TLS. False: no proxy on the path can open it. Null: podnet does not know it. |
+| `tls_opened_by` | The issuer of the certificate that the proxy showed, or null. |
+
+* `tls_opened` is false for `warp`: the session checks the pinned key of WARP, so a proxy between this host and WARP
+  cannot read the flows in it. It is true for `process`, and for `direct` when the process has no proxy, after a proxy
+  showed its own certificate in place of the pinned key of WARP. podnet makes no connection to learn it. A path that no session of
+  WARP used gives null.
+* The key `used` of a guest and of a network has one item for each network that carried its flows: `way`, `tcp` and
+  `udp` (the flows since the start), `open` (the flows that are open now), `bytes_up` and `bytes_down`. A flow of a
+  network that took the fallback counts at both networks, with the name of the fallback in `way`. Checks and probes do
+  not count. A flow over the session of a TCP split has the name of its group.
+* The [JSON schema](schema/route-status.schema.json) gives these keys. The text of `--status` has them too. The ready
+  file has `way`. `podnet ps --json` asks the control socket of each router and gives them in `ways`.
+
 Each door shows its counters: `flows` (the flows that came through the door, and the UDP associations),
 `open` (the flows that have not ended), `bytes` (TCP and UDP, both directions, counted at the door), `ended_for_new`
 and `turned_away` (at the limit of 1024 clients). The

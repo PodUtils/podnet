@@ -278,7 +278,7 @@ pub(crate) async fn agent(command: AgentCommand) -> Result<()> {
             Ok(())
         }
         AgentCommand::Status { json: false } => {
-            instances_ps(false)?;
+            instances_ps(false).await?;
             println!();
             let report = podnet::agent::run(timeout).await;
             print!("{}", podnet::agent::text(&report));

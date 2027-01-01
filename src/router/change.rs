@@ -163,8 +163,9 @@ impl Router {
             ));
         };
         let swap = Arc::new(Swap::new(way.dial));
+        let dial = super::guest::guard::wrap(spec, swap.clone());
         let way = Way {
-            dial: super::guest::guard::wrap(spec, swap.clone()),
+            dial: super::carry::carrier(name, dial),
             addressing: way.addressing,
         };
         if let Some(routes) = self.live.guests.routes.get() {

@@ -19,6 +19,7 @@ use tokio::time::Instant;
 
 use super::{Optional, REJECT};
 use crate::network::{BoxFuture, Class, Connected, Datagrams, Dial, Failure, Life, Stage, Target};
+use crate::router::carry::fell;
 
 tokio::task_local! {
     static MOVES: ();
@@ -31,6 +32,8 @@ pub(in crate::router) async fn moves<F: Future>(open: F) -> F::Output {
 
 /// The way of the fallback for one time in which the network is not up.
 pub(super) struct Fallback {
+    /// The network that gives its flows to the fallback.
+    pub of: String,
     pub inner: Arc<dyn Dial>,
     /// The sockets that end when the network comes up.
     pub life: Arc<Life>,
@@ -59,7 +62,7 @@ impl Dial for Fallback {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.inner.dial(target, deadline)
+        Box::pin(fell(&self.of, self.inner.dial(target, deadline)))
     }
 
     fn dial_http<'a>(
@@ -67,7 +70,7 @@ impl Dial for Fallback {
         target: &'a Target,
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.inner.dial_http(target, deadline)
+        Box::pin(fell(&self.of, self.inner.dial_http(target, deadline)))
     }
 
     fn dial_addrs<'a>(
@@ -76,7 +79,7 @@ impl Dial for Fallback {
         addrs: &'a [SocketAddr],
         deadline: Instant,
     ) -> BoxFuture<'a, Result<Connected, Failure>> {
-        self.inner.dial_addrs(host, addrs, deadline)
+        Box::pin(fell(&self.of, self.inner.dial_addrs(host, addrs, deadline)))
     }
 
     fn names_inside(&self) -> bool {
@@ -88,7 +91,7 @@ impl Dial for Fallback {
     }
 
     fn datagrams<'a>(&'a self) -> BoxFuture<'a, Result<Arc<dyn Datagrams>, Failure>> {
-        Box::pin(async move { Ok(self.socket(self.inner.datagrams().await?)) })
+        Box::pin(async move { Ok(self.socket(fell(&self.of, self.inner.datagrams()).await?)) })
     }
 
     fn datagrams_to<'a>(
@@ -96,7 +99,7 @@ impl Dial for Fallback {
         target: &'a Target,
     ) -> BoxFuture<'a, Result<(Arc<dyn Datagrams>, Vec<SocketAddr>), Failure>> {
         Box::pin(async move {
-            let (socket, addrs) = self.inner.datagrams_to(target).await?;
+            let (socket, addrs) = fell(&self.of, self.inner.datagrams_to(target)).await?;
             Ok((self.socket(socket), addrs))
         })
     }

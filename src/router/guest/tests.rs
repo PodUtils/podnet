@@ -1,5 +1,6 @@
 //! The tests of the TCP path, the screen and the wires of a guest (T-248).
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 

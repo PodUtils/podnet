@@ -59,6 +59,8 @@ use tokio::time::Instant;
 
 mod alive;
 mod auto;
+mod board;
+pub mod carry;
 pub mod change;
 pub mod control;
 pub mod dial_limit;
@@ -493,6 +495,8 @@ pub struct RouterDoor {
     pub dial: Arc<dyn Dial>,
     /// The flows and the bytes of the door.
     pub stats: Arc<door_stats::DoorStats>,
+    /// The same by the way that carried them.
+    pub(super) ledger: Arc<carry::Ledger>,
 }
 
 impl RouterDoor {
@@ -515,7 +519,9 @@ impl RouterDoor {
             via: &door.via,
         };
         let layers = Arc::new(rules_layers::Layers::build(what, &keys, ways, keep)?);
+        let ledger = Arc::new(carry::Ledger::default());
         let inner = dial_limit::wrap(what, layers.dial(), door.dial_timeout.as_ref());
+        let inner = ledger.owned(inner);
         let label = inner.label();
         let limits = door.limits(what)?;
         let stats = Arc::new(if limits.is_none() {
@@ -547,6 +553,7 @@ impl RouterDoor {
                 .map_err(|e| anyhow::anyhow!("{}", e.to_string().replace("doors[0]", what)))?,
             dial,
             stats,
+            ledger,
         })
     }
 }
@@ -569,6 +576,8 @@ pub struct Router {
     pub live: Arc<live::Live>,
     /// The TCP split of each group that has one (T-611).
     pub tcp_splits: Vec<(String, Arc<split_tcp::TcpSplit>)>,
+    /// The way that carries the flows of each guest and each network now.
+    board: Arc<board::Board>,
     /// False with `probe: off`: no check connects to a target.
     connects: bool,
 }
@@ -656,6 +665,7 @@ impl Router {
                 way.dial = guest::guard::wrap(spec, way.dial.clone());
             }
             swaps.insert(name.clone(), swap);
+            way.dial = carry::carrier(name, way.dial.clone());
             optional::wrap(&optionals, name, way, config.dial_timeout.get(name));
         }
         let mut groups = Vec::new();
@@ -743,11 +753,14 @@ impl Router {
         let control = Arc::new(control.with_optional(optionals));
         let live = Arc::new(live::Live::new(&doors));
         let _ = live.guests.routes.set(Arc::new(routes));
+        let board = Arc::new(board::Board::new(control.clone(), groups.clone()));
         for (i, (g, c)) in guests.iter().zip(&config.guests).enumerate() {
             let spec = guest::hot::Spec::new(&format!("guests[{i}]"), c, &live.guests, keep)?;
             live.guests.insert(g.clone(), spec);
         }
+        board.watch(&live);
         Ok(Router {
+            board,
             ways,
             groups,
             doors,

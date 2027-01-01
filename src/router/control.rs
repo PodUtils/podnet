@@ -540,7 +540,8 @@ impl Router {
             return Ok(self.status());
         }
         if route == "/route/guests" {
-            return Ok(serde_json::json!({ "guests": self.live.guests.json() }));
+            self.board.turn();
+            return Ok(serde_json::json!({ "guests": self.guest_rows() }));
         }
         let body: Value = serde_json::from_slice(body)
             .map_err(|e| Answer::new(400, format!("the body is not JSON: {e}")))?;

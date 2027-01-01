@@ -3,7 +3,7 @@
 //! the control socket added or removed. The verbs that change it are in
 //! [`super::change`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +13,7 @@ use podnet_netns::listen::ProxyListen;
 use podnet_vnet::door::Door;
 use tokio::task::JoinHandle;
 
+use super::carry::{Ledger, Path, Sum};
 use super::door_stats::DoorStats;
 use super::{Router, RouterDoor};
 use crate::network::{Target, Way};
@@ -31,6 +32,7 @@ pub struct Entry {
     /// The door itself: the counts of a full cap.
     door: Arc<Door>,
     pub stats: Arc<DoorStats>,
+    ledger: Arc<Ledger>,
     dns_address: Option<std::net::SocketAddr>,
     socket_id: Option<(u64, u64)>,
     pub(super) tasks: Vec<JoinHandle<()>>,
@@ -200,6 +202,7 @@ impl Live {
             layers: d.layers.clone(),
             door: d.door.clone(),
             stats: d.stats.clone(),
+            ledger: d.ledger.clone(),
             socket_id: None,
             dns_address: d.dns.as_ref().map(|(addr, _)| *addr),
             tasks: Vec::new(),
@@ -374,10 +377,20 @@ impl Live {
         let mut doors = lock(&self.doors);
         let at = doors.iter().position(|e| e.listen == listen)?;
         let entry = doors.remove(at);
+        self.guests.gone.keep(entry.ledger.clone());
         for task in &entry.tasks {
             task.abort();
         }
         Some(entry)
+    }
+
+    /// The flows of each door and each guest, also of the ones that went.
+    pub(super) fn flow_sums(&self) -> BTreeMap<Path, Sum> {
+        // The doors and the guests first: one that goes meanwhile counts.
+        let mut ledgers: Vec<_> = lock(&self.doors).iter().map(|e| e.ledger.clone()).collect();
+        ledgers.extend(self.guests.list().iter().map(|g| g.ledger.clone()));
+        let gone = self.guests.gone.sums(&ledgers);
+        super::board::add_up(ledgers, gone)
     }
 
     pub(super) fn has_door(&self, listen: &str) -> bool {
@@ -388,6 +401,7 @@ impl Live {
         let mut doors = lock(&self.doors);
         let at = doors.iter().position(|e| e.id == id)?;
         let entry = doors.remove(at);
+        self.guests.gone.keep(entry.ledger.clone());
         for task in &entry.tasks {
             task.abort();
         }

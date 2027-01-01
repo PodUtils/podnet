@@ -173,7 +173,7 @@ pub fn document(status: &Value, id: &Identity, ctx: &Context, seq: u64) -> Value
             .into()
     };
     // Only an optional network has the keys of its state.
-    let mut networks = list("networks", &["name", "kind", "up", "health"]);
+    let mut networks = list("networks", &["name", "kind", "up", "health", "way"]);
     let rows = networks.as_array_mut().into_iter().flatten();
     for (row, of) in rows.zip(status["networks"].as_array().into_iter().flatten()) {
         for key in crate::router::optional::KEYS {
@@ -196,7 +196,8 @@ pub fn document(status: &Value, id: &Identity, ctx: &Context, seq: u64) -> Value
         "state_dir": ctx.state_dirs.first().map(|p| p.display().to_string()),
         "state_dirs": ctx.state_dirs.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
         "guests": list("guests", &[
-            "name", "wire", "peer", "peer_changes", "last_peer_change", "publish", "publish_listeners",
+            "name", "wire", "peer", "peer_changes", "last_peer_change", "publish", "publish_listeners", "way",
+            "tailscale_way",
         ]),
         "doors": list("doors", &["listen"]),
         "networks": networks,

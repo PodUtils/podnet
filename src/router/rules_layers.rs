@@ -166,6 +166,11 @@ impl Layers {
         }
     }
 
+    /// The way of the key `tailscale`.
+    pub fn tailscale(&self) -> Option<&str> {
+        self.tailscale.as_ref().map(|t| t.network.as_str())
+    }
+
     /// The rules file of the operator.
     pub fn rules(&self) -> Option<&Arc<RulesFile>> {
         self.rules.as_ref()

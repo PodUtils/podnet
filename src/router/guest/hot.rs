@@ -14,6 +14,7 @@ use tokio::task::JoinHandle;
 
 use super::policy::{GuestNets, Keys, Policy};
 use super::{names, GuestConfig, Opened, RouterGuest, WireSpec};
+use crate::router::board::Asks;
 use crate::router::control::Answer;
 use crate::router::user_rules::Keep;
 use crate::router::Router;
@@ -59,6 +60,8 @@ pub struct Guests {
     next: Mutex<u64>,
     /// The net of each guest: a flow of a guest to one of them is refused.
     nets: Arc<GuestNets>,
+    /// The flows of the guests and the doors that went.
+    pub(in crate::router) gone: crate::router::carry::Gone,
     /// Woken at each change of a guest ([`crate::router::live::Live::changed`]).
     pub(in crate::router) changed: Arc<tokio::sync::Notify>,
 }
@@ -103,6 +106,7 @@ impl Guests {
         let at = list.iter().position(|e| e.id == id)?;
         let entry = list.remove(at);
         self.nets.remove(id);
+        self.gone.keep(entry.guest.ledger.clone());
         if let Some(task) = &entry.task {
             task.abort();
         }
@@ -208,15 +212,27 @@ impl Guests {
         }
     }
 
-    /// The status document of each guest, with its name.
-    pub fn json(&self) -> Vec<Value> {
+    /// The id and the status document of each guest, with its name.
+    pub(in crate::router) fn rows(&self) -> Vec<(u64, Value)> {
         lock(&self.list)
             .iter()
             .map(|e| {
                 let mut status = e.guest.status();
                 status["name"] = e.spec.name.clone().into();
                 status["policy"] = e.spec.policy.json();
-                status
+                (e.id, status)
+            })
+            .collect()
+    }
+
+    /// The names of the ways of each guest.
+    pub(in crate::router) fn asks(&self) -> Vec<Asks> {
+        lock(&self.list)
+            .iter()
+            .map(|e| Asks {
+                id: e.id,
+                via: e.guest.via.clone(),
+                tailscale: e.guest.layers.tailscale().map(str::to_string),
             })
             .collect()
     }

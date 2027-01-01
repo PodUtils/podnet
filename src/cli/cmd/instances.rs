@@ -31,13 +31,42 @@ fn ps_instance(r: &podnet::instances::Record) -> serde_json::Value {
     doc
 }
 
+/// The ways of the guests and the networks of a router that runs, from its control
+/// socket: the ready document is of the start. `None`: no router, no control
+/// socket, or no answer in a second.
+async fn ways_of(r: &podnet::instances::Record) -> Option<serde_json::Value> {
+    let control = r.ready.as_ref()?["control"].as_str()?;
+    let path = std::path::Path::new(control.strip_prefix("unix:")?);
+    let read = podnet::router::read_status(path);
+    let status = tokio::time::timeout(std::time::Duration::from_secs(1), read);
+    let status = status.await.ok()?.ok()?;
+    let rows = |list: &str, keys: &[&str]| -> serde_json::Value {
+        let rows = status[list].as_array().into_iter().flatten();
+        rows.map(|row| {
+            let kept = keys.iter().map(|key| (key.to_string(), row[*key].clone()));
+            kept.collect::<serde_json::Map<_, _>>()
+        })
+        .collect()
+    };
+    Some(serde_json::json!({
+        "guests": rows("guests", &["name", "wire", "way", "tailscale_way", "used"]),
+        "networks": rows("networks", &["name", "way", "used"]),
+    }))
+}
+
 /// `podnet ps`: the instances of the run directory.
-pub(crate) fn instances_ps(json: bool) -> Result<()> {
+pub(crate) async fn instances_ps(json: bool) -> Result<()> {
     let dir = podnet::instances::lookup_dir();
     podnet::instances::prune(&dir);
     let list = podnet::instances::list(&dir);
     if json {
-        println!("{}", podnet::status::stamped(instances_doc(&list, &dir)));
+        let mut doc = instances_doc(&list, &dir);
+        for (row, entry) in list.iter().enumerate() {
+            if entry.record.command == "route" {
+                doc["instances"][row]["ways"] = serde_json::json!(ways_of(&entry.record).await);
+            }
+        }
+        println!("{}", podnet::status::stamped(doc));
         return Ok(());
     }
     let now = podnet::instances::now();

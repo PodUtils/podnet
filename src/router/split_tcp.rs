@@ -420,8 +420,9 @@ impl Dial for TcpSplit {
                     Ok(mut c) => {
                         self.flows.fetch_add(1, Ordering::Relaxed);
                         self.open.fetch_add(1, Ordering::Relaxed);
+                        let name = self.name.as_str().into();
                         c.io = Box::new(Stream {
-                            io: c.io,
+                            io: super::carry::stream(&name, c.io),
                             open: self.open.clone(),
                         });
                         return Ok(c);

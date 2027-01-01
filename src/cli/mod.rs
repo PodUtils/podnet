@@ -388,7 +388,7 @@ pub(crate) async fn async_main(cli: Cli) -> Result<()> {
         Command::Connect(args) => connect(args).await,
         Command::Update(args) => cmd::host::update(args).await,
         Command::Agent { command } => agent(command).await,
-        Command::Ps { json } => instances_ps(json),
+        Command::Ps { json } => instances_ps(json).await,
         Command::Stop { name, all, timeout } => instances_stop(name, all, timeout),
         Command::Logs {
             name,

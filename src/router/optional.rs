@@ -138,7 +138,7 @@ pub struct Optional {
 /// The optional networks of a router, by name.
 pub(super) type Optionals = BTreeMap<String, Arc<Optional>>;
 
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     crate::trust::unix_secs(std::time::SystemTime::now())
 }
 
@@ -249,6 +249,7 @@ impl Optional {
     fn fall_back(&self, record: &mut Record, other: &Arc<dyn Dial>) {
         record.waiting = Life::new(&self.fallback, Arc::default());
         self.out.replace(Arc::new(Fallback {
+            of: self.name.clone(),
             inner: other.clone(),
             life: record.waiting.clone(),
         }));
@@ -299,6 +300,16 @@ impl Optional {
         record.state == State::Up && !record.suspect
     }
 
+    /// Why new flows do not take the network now; `None`: they take it.
+    pub(super) fn away(&self) -> Option<String> {
+        let record = self.record();
+        if record.state == State::Up && !record.suspect {
+            return None;
+        }
+        let first = || "its first try has not ended".to_string();
+        Some(record.reason.clone().unwrap_or_else(first))
+    }
+
     /// The way for a dial that the network failed: the fallback, when new flows
     /// do not take the network now. `None` for `reject`.
     fn second(&self) -> Option<Fallback> {
@@ -306,6 +317,7 @@ impl Optional {
             return None;
         }
         Some(Fallback {
+            of: self.name.clone(),
             inner: self.other.get()?.clone(),
             life: self.record().waiting.clone(),
         })

@@ -310,6 +310,7 @@ pub async fn serve_on(
             way,
         )),
         stats: Arc::new(GuestStats::default()),
+        ledger: Default::default(),
         halves: Default::default(),
         shares: Shares::new(
             Arc::new(PeerGroups {

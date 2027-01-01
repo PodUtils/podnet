@@ -646,12 +646,13 @@ directory) and `instances` (array). Each instance has these keys:
 | `restarts` | number |
 | `log` | string (a path) |
 | `ready` | object or null (the ready document) |
+| `ways` | object or null, only for `podnet route`: `guests` and `networks` with the ways of now ([router.md](router.md), "The way in use"). Null when the router has no control socket or gives no answer in 1 s |
 | `url` | string or null (`url` of the ready document) |
 | `listen` | string or null (`listen` of the ready document) |
 | `listens` | array of strings (`listens` of the ready document, or `[]`) |
 
 Each instance of `podnet status` has the same keys except `args`, `cwd`,
-`started` and `ready`.
+`started`, `ready` and `ways`.
 
 ### `podnet doctor --json`
 

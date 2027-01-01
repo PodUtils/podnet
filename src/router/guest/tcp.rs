@@ -385,9 +385,10 @@ async fn dial(guest: &RouterGuest, policy: &Arc<Policy>, pass: Pass) -> Result<U
             };
             let dial = match &target {
                 crate::network::Target::Name { .. } => guest.layers.way_for(&target, false)?.dial,
-                _ => guest.dial.clone(),
+                _ => guest.layers.dial(),
             };
             let route = policy.absent.route(&guest.layers, &target, &dial);
+            let dial = guest.ledger.owned(dial);
             let work = cutoff.scope(guard.scope(dial.dial(&target, deadline)));
             match tokio::time::timeout_at(deadline, work).await {
                 Ok(Err(e)) => {

@@ -529,6 +529,7 @@ impl Made {
             true => id.json(),
             false => serde_json::Value::Null,
         };
+        doc["control"] = config.control.clone().into();
         let summary = format!(
             "{} guests, {} doors",
             router.guests.len(),
@@ -558,13 +559,14 @@ impl Made {
     }
 }
 
-/// The state of the networks with no count of the tries: a network that stays
-/// down does not write the ready file at each try.
+/// The state of the networks with no count of the tries and of the flows: a
+/// network that stays down, or that carries flows, writes no ready file.
 fn steady(networks: &serde_json::Value) -> serde_json::Value {
     let mut networks = networks.clone();
     for row in networks.as_array_mut().into_iter().flatten() {
         if let Some(row) = row.as_object_mut() {
             row.remove("tries");
+            row.remove("used");
         }
     }
     networks

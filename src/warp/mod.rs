@@ -47,6 +47,7 @@ mod leg;
 pub mod live;
 pub mod masque;
 pub mod nc;
+pub mod opened;
 pub mod pod;
 pub mod pool;
 pub mod proxy;
@@ -628,7 +629,10 @@ impl WarpClient {
     /// Open the MASQUE session and start the userspace stack on top of it
     /// (with `--carry`, the stack of the carried device).
     pub async fn connect(&self) -> Result<WarpStack> {
-        let net = relay_dial::connect(&self.warp).await.warped()?;
+        let net = relay_dial::connect(&self.warp).await.warped();
+        let plain = self.carrier.is_none() && self.proxy.is_none() && !self.masque.h3;
+        opened::connected(&self.warp, plain && self.wireguard.is_none(), &net);
+        let net = net?;
         self.keep_files();
         Ok(net)
     }

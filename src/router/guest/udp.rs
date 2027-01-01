@@ -611,8 +611,9 @@ async fn open(
 ) -> Result<(Arc<dyn Datagrams>, SocketAddr), (Failure, Option<Refusal>)> {
     let (way, target) = decide(guest, policy, dst).map_err(|(e, refusal)| (e, Some(refusal)))?;
     let limit = guest.open_limit();
+    let dial = guest.ledger.owned(way.dial.clone());
     let Target::Name { host, .. } = &target else {
-        let socket = bounded(&target, limit, way.dial.datagrams()).await?;
+        let socket = bounded(&target, limit, dial.datagrams()).await?;
         return Ok((socket, dst));
     };
     let guard = Guard {
@@ -620,7 +621,7 @@ async fn open(
         resolve: guest.resolver(),
     };
     let route = policy.absent.route(&guest.layers, &target, &way.dial);
-    let work = guard.clone().scope(way.dial.datagrams_to(&target));
+    let work = guard.clone().scope(dial.datagrams_to(&target));
     let (socket, addrs) = bounded(&target, limit, work)
         .await
         .inspect_err(|(e, _)| policy.absent.failed(route, e))?;
