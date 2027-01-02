@@ -108,6 +108,14 @@ impl Drop for Proc {
     }
 }
 
+/// A port where no program listens, as long as the socket lives: no other test can get it.
+fn closed_port() -> (tokio::net::TcpSocket, u16) {
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
+    (held, port)
+}
+
 fn free_tcp_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -542,7 +550,7 @@ async fn net_doctor_has_a_row_for_each_server_road_that_names_the_hop() {
     let (dir, dir2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (ca, id) = files(&dir, vless_stand::ID);
     let (_, key_file) = files(&dir2, &key);
-    let closed = free_tcp_port();
+    let (_held, closed) = closed_port();
     let vless_at = |at: String| format!("vless://{at}?type=ws&security=tls&path=%2Fws");
     let (id_var, key_var) = ("PODNET_VLESS_ID_FILE", "PODNET_SHADOWSOCKS_KEY_FILE");
     let wisp_at = |at: String| format!("wisp:ws://{at}{WISP_PATH}");
