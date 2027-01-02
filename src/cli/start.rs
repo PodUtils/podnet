@@ -142,7 +142,10 @@ async fn cut(serving: &Serving) -> Result<()> {
 fn slow_line(serving: &Serving) -> String {
     if serving.asks {
         let time = command_start().elapsed().as_secs();
-        return format!("{}: no answer of the server after {time} s; it works on the request", serving.name);
+        return format!(
+            "{}: no answer of the server after {time} s; it works on the request",
+            serving.name
+        );
     }
     format!(
         "{} is not up after {} s; it waits for {}",

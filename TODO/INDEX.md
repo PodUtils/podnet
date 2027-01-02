@@ -34,15 +34,15 @@ M8 Overlays, M9 Later.
 
 ## Entries
 
-**1058 entries: 75 open, 10 partial, 13 blocked, 960 done.**
+**1059 entries: 75 open, 10 partial, 13 blocked, 961 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 6 | 1 | 1 | 130 | 138 |
 | P2 | 12 | 5 | 5 | 449 | 471 |
-| P3 | 57 | 4 | 7 | 379 | 447 |
-| **All** | 75 | 10 | 13 | 960 | 1058 |
+| P3 | 57 | 4 | 7 | 380 | 448 |
+| **All** | 75 | 10 | 13 | 961 | 1059 |
 
 | ID | Priority | Effort | Milestone | Category | Status | Item |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1087,7 +1087,7 @@ M8 Overlays, M9 Later.
 | [T-1083](services.md) | P3 | S | M7 | defect | open | pod: `-r` direct refuses a name at `0.0.0.0`, and the cause is not known |
 | [T-1084](services.md) | P3 | S | M6 | defect | open | route: a `domain:` rule that no reader takes as an address loads and never matches |
 | [T-1085](services.md) | P3 | S | M5 | defect | open | relay: `--exit-on-eof` on a descriptor that is at its end from the start gives 143 |
-| [T-1086](services.md) | P3 | S | M7 | chore | open | tests: the lab row `bench-no-name` needs more time than the DNS of the lab |
+| [T-1086](services.md) | P3 | S | M7 | chore | done | tests: the lab row `bench-no-name` needs more time than the DNS of the lab |
 | [T-1087](services.md) | P2 | S | M7 | chore | open | ci: the job `test` needs about 45 of its 75 minutes |
 | [T-1088](services.md) | P1 | M | M6 | feature | open | warp over a relay: a relay session that ends costs no gap that a user feels |
 | [T-1089](services.md) | P1 | M | M6 | feature | open | warp over a relay: a relay that is full or away gives a word and the next relay |
@@ -1104,3 +1104,4 @@ M8 Overlays, M9 Later.
 | [T-1100](services.md) | P2 | M | M6 | defect | open | warp: an idle session wakes the processor 27 times a second |
 | [T-1101](services.md) | P2 | M | M6 | defect | open | warp: a way that loses packets is much slower than with the TCP of the Linux kernel |
 | [T-1102](services.md) | P3 | S | M5 | chore | open | tests: one test of the router asks for a host that is silent |
+| [T-1103](services.md) | P3 | S | M6 | defect | open | warp: `warp run` can leave a file of the names in the directory for temporary files |

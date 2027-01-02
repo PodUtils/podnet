@@ -132,13 +132,20 @@ async fn a_reload_with_no_file_reads_the_file_of_the_start() {
     let bed = Bed::new(&text, []).await;
     std::fs::write(bed.dir.path().join("route.yml"), &text).unwrap();
     let other = bed.dir.path().join("other.yml");
-    std::fs::write(&other, text.replace("  spare:", "  extra: direct\n  spare:")).unwrap();
+    std::fs::write(
+        &other,
+        text.replace("  spare:", "  extra: direct\n  spare:"),
+    )
+    .unwrap();
     let ask = async |body: Value| {
         let body = body.to_string();
         let answer = bed.router.handle("POST", "/route/reload", body.as_bytes());
         answer.await.unwrap()["note"].as_str().unwrap().to_string()
     };
-    assert_eq!(ask(json!({ "config": other })).await, "networks added: extra");
+    assert_eq!(
+        ask(json!({ "config": other })).await,
+        "networks added: extra"
+    );
     std::fs::remove_file(&other).unwrap();
     assert_eq!(ask(json!({})).await, "networks removed: extra");
 }

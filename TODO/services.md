@@ -12472,7 +12472,7 @@ cargo test --test router_control
 
 ## Done
 
-2027-01-02, `14b938c1`, `b4cf4d99`, `a12a32d6`, `84cce12e`. `--set-guest` and `--reload` change a guest, the rules and the networks of a router that runs: all of a change, or nothing, also when a change meets its time limit. Each flow has the rules of before or the new ones, never both. Tests: `src/router/reload_tests.rs`, `a_reload_past_its_time_changes_nothing`, `a_reconnect_cannot_restore_a_removed_link`, each seen to fail without its repair. `tests/route_churn.rs` changed a router for 35 minutes, 12,944 rounds with four seeds, with no fault; it makes no reconnect and no on-demand network.
+2027-01-02, `14b938c1`, `b4cf4d99`, `a12a32d6`, `84cce12e`. `--set-guest` and `--reload` change a guest, the rules and the networks of a router that runs: all of a change, or nothing, also when a change meets its time limit. Each flow has the rules of before or the new ones, never both. Tests: `src/router/reload_tests.rs`, `a_reload_past_its_time_changes_nothing`, `a_reconnect_cannot_restore_a_removed_link`, each seen to fail without its repair. `tests/route_churn.rs` changed a router for 35 minutes, 12,944 rounds with four seeds, with no fault; it makes no reconnect and no on-demand network. The black-box pass found that `--reload` with no file read the file of the last reload: `a_reload_with_no_file_reads_the_file_of_the_start`.
 
 # T-1026: relay: when one end of a session is killed, the other end learns nothing
 
@@ -14615,7 +14615,7 @@ cargo test -p podnet --test relay_ways
 **Milestone:** M7
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -14634,6 +14634,10 @@ The row needs more than the 5 s that the DNS of the lab takes.
 ```sh
 sh scripts/lab-lane.sh
 ```
+
+## Done
+
+2027-01-02, `2dd8c60c`. The row `bench-no-name` of `scripts/lab-errors.sh` waits 25 s for the DNS of the lab, not 5 s. Before, it failed in two labs of the run 53231150211, and one time for `v0.4.0-beta.34`.
 
 # T-1087: ci: the job `test` needs about 45 of its 75 minutes
 
@@ -15074,4 +15078,31 @@ cargo test -p podnet --lib warp::
 
 ```sh
 cargo test -p podnet --test route_life_more
+```
+
+# T-1103: warp: `warp run` can leave a file of the names in the directory for temporary files
+
+**Source:** the black-box pass of `v0.4.0-beta.35`, 2027-01-02.
+**Category:** defect
+**Milestone:** M6
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After `podnet warp run` a file `podnet-netns-raw-resolv-*.conf` stays in `/tmp`.
+
+## Premise
+
+- Seen on 2027-01-02 on one host: one new file, and older ones beside it. Which end of the command leaves it is not known.
+
+## Approach
+
+1. Find the end that leaves the file, and remove it there. Remove old files that no process of podnet has.
+
+## Prove
+
+```sh
+cargo test -p podnet-netns
 ```

@@ -226,7 +226,10 @@ fn the_flags_that_change_a_running_router() {
         assert_eq!(ways(), ["home", "home", "reject"], "{args:?}");
     }
     // A change beside a flag that reads or starts a router is refused, not passed over.
-    for with in [["--status", at.as_str()], ["--config", file.to_str().unwrap()]] {
+    for with in [
+        ["--status", at.as_str()],
+        ["--config", file.to_str().unwrap()],
+    ] {
         for change in [&["--set-guest", "vm", "via=away"][..], &["--reload"]] {
             let out = route(root, &[&with[..], change].concat()).output().unwrap();
             assert_eq!(out.status.code(), Some(64), "{with:?} {change:?}");
