@@ -6,7 +6,7 @@
 
 - Repository: `PodUtils/podnet` (GitHub redirects `Azathothas/cfrs`; T-021). Linux only, 0BSD. Betas are
   allowed, and nothing goes to crates.io (`docs/decisions.md`, 2026-11-09).
-- Newest release: `v0.4.0-beta.34` (tag at `a01fc00f`; notes in `docs/releases/`). The tag `v0.4.0-beta.33` has no release.
+- Newest release: `v0.4.0-beta.35` (tag at `bf448d16`; notes in `docs/releases/`). The tag `v0.4.0-beta.33` has no release.
 - `v0.4.0-beta.25` holds the take of podcrates `v0.90.0` (T-137, hand-off COORD-188 #976), the calls of the asks that
   it answers, the fixes of the QA pass of `0.4.0-beta.25` (T-821 to T-835, #979 to #993) and the fixes of the release
   runs (T-820, T-823, T-837). This session dispatches each run directly (`docs/maintenance.md`, "Run GitHub Actions").
@@ -31,7 +31,9 @@
 - `v0.4.0-beta.34` holds the take of podcrates `v0.102.0`, the repairs of the QA passes, the way in use (T-1064),
   `rule_opens` (T-1022), the words and options of the relay commands for programs (T-1026, T-1034, T-1036, T-1068) and
   the repairs of GHSA-r5cg-77x9-rx25 and GHSA-5ww8-gp2q-fm7p (T-1071, T-1072). Open from this work: T-1073 to T-1087.
-- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.102.0` (T-137):
+- `v0.4.0-beta.35` holds the take of podcrates `v0.103.0`, the changes of a router while it runs (T-1025), a network that opens on
+  demand (T-1037), the ends of a flow at a reset (T-1041, T-1042), the readers of the events (T-1064), and T-1013, T-1061, T-1086 and T-1098. Open from this work: T-1103.
+- Shared crates: podnet takes the `pod-*` crates of `PodUtils/podcrates` by the tag `v0.103.0` (T-137):
   `pod-todo`, `pod-core`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-ways`, `pod-alloc`,
   `pod-quic`, `pod-hold`, `pod-wg`, `pod-netstack`, `pod-relay`, `pod-identity`, `pod-session`, `pod-e2e`, `pod-link`,
   `pod-turn`, `pod-devtunnel`, `pod-warp`, `pod-wormhole` (the transfer), `pod-extract`, `pod-manual`,
