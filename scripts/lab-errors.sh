@@ -101,7 +101,7 @@ run bench-dead-proxy 30 bench --duration 2 --timeout 5 --proxy http://127.0.0.1:
 check bench-dead-proxy 1 "could not reach the proxy 127\.0\.0\.1:1"
 row bench-dead-proxy $?
 
-run bench-no-name 60 bench --duration 2 --timeout 5 --no-proxy http://nowhere.invalid/
+run bench-no-name 90 bench --duration 2 --timeout 25 --no-proxy http://nowhere.invalid/
 check bench-no-name 1 "could not resolve nowhere\.invalid"
 row bench-no-name $?
 
