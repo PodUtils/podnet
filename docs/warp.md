@@ -651,8 +651,8 @@ podnet warp up --tun --allow-in tcp:22                   # the same flag
   takes flows with no proof of its exit, and podnet writes a warning. `PODNET_WARP_NO_CHECK` does not remove it.
 * `PODNET_WARP_TCP_BUFFER` (64K to 16M): the send and the receive buffer of each TCP connection of the userspace
   stack, for a measurement. The default is 1 MiB. Over the relay, one download was 25 % faster with it than with 512 KiB; a larger
-  buffer gave no more. Through WARP one download has about 17 MB/s at most in our measurements, also with the TCP of the Linux
-  kernel and with no relay; several downloads at the same time have more in all.
+  buffer gave no more. Through WARP one download has 17 to 23 MB/s at most in our measurements, also with the official client
+  and with no relay: the edge carries about 16,000 packets a second for one connection. Several downloads at the same time have more in all.
 * `--resolver SPEC` (repeatable; `PODNET_WARP_RESOLVERS`): the resolver of the DNS inside the tunnel, in
   place of `1.1.1.1:53`. `SPEC` is `IP[:PORT]` (UDP) or `tls://IP[:PORT][#NAME]` (DNS over TLS, port 853;
   the certificate must have `NAME`, or the IP address). The first resolver that answers wins.

@@ -14094,7 +14094,8 @@ The cause is not known.
 1. Find the limit of one flow: the window, the lane and the session.
 2. Repair it in the crate that holds it or in podnet.
 3. Done so far: the TCP buffer of a flow is 1 MiB (`475ad591`, in `v0.4.0-beta.35`): 15.5 MB/s in place of 12.4 over the relay. Measured 2027-01-01 from two places: one flow through WARP
-   has 17 to 18 MB/s at most, with the TCP of the Linux kernel too, with no relay too, and with two sources. Four flows have 25 to 52. An independent try to get more than that runs.
+   has 17 to 23 MB/s at most, with the official client and the TCP of the Linux kernel too: the edge carries about 16,000 packets a second for one flow, and it offers a
+   segment of 1,107 bytes in more than half of the sessions. Open: an MTU of 1500 over HTTP/2, a session with a large segment, a buffer that grows with the path.
 
 ## Prove
 
@@ -15036,7 +15037,7 @@ On a host whose UDP is held to about 2.3 MB/s, WARP over WireGuard and over HTTP
 
 ## Premise
 
-- Measured 2027-01-01, four rounds. By reading: the stack keeps four pieces out of order and sends one SACK range.
+- Measured 2027-01-01, four rounds. By reading: the stack sends one SACK range in an ACK.
 
 ## Approach
 

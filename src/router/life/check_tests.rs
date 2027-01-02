@@ -94,6 +94,20 @@ fn of_stage(rows: &[Row], stage: Stage) -> Row {
     rows.iter().find(|r| r.stage == stage).cloned().unwrap()
 }
 
+/// The rows of `check` once `stage` is free. A child that another test starts has each
+/// socket of this process until its exec, so a socket that was closed can be served for
+/// some milliseconds.
+fn once_free(stage: Stage, check: impl Fn() -> Vec<Row>) -> Vec<Row> {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let rows = check();
+        if of_stage(&rows, stage).busy.is_none() || std::time::Instant::now() > end {
+            return rows;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// E42 item 8: a control socket that no process serves (a router that a
 /// SIGKILL ended, or a stopped router of v0.4.0-beta.27) is free: the start
 /// takes it. The check leaves the file as it is.
@@ -101,7 +115,9 @@ fn of_stage(rows: &[Row], stage: Stage) -> Row {
 fn a_stale_control_socket_is_free() {
     let dir = tempfile::tempdir().unwrap();
     drop(std::os::unix::net::UnixListener::bind(dir.path().join("r.ctl")).unwrap());
-    let rows = check_bind(&file(dir.path(), "net.sock", &[]), None, None);
+    let rows = once_free(Stage::Control, || {
+        check_bind(&file(dir.path(), "net.sock", &[]), None, None)
+    });
     assert!(of_stage(&rows, Stage::Control).busy.is_none(), "{rows:?}");
     assert!(dir.path().join("r.ctl").exists());
 }
@@ -124,7 +140,9 @@ fn each_doubt_is_busy() {
     };
     // An old socket that no process serves: stale, free (E44 item 5).
     drop(std::os::unix::net::UnixListener::bind(dir.path().join("net.sock")).unwrap());
-    let rows = check_bind(&file(dir.path(), "net.sock", &[]), None, None);
+    let rows = once_free(Stage::Wire, || {
+        check_bind(&file(dir.path(), "net.sock", &[]), None, None)
+    });
     assert!(wire_of(&rows).busy.is_none(), "{rows:?}");
     assert!(
         dir.path().join("net.sock").exists(),
@@ -236,7 +254,9 @@ fn the_check_never_connects() {
     // A stale socket in another directory: free.
     let other = tempfile::tempdir().unwrap();
     drop(std::os::unix::net::UnixListener::bind(other.path().join("r.ctl")).unwrap());
-    let rows = check_bind(&file(other.path(), "net.sock", &[]), None, None);
+    let rows = once_free(Stage::Control, || {
+        check_bind(&file(other.path(), "net.sock", &[]), None, None)
+    });
     assert!(of_stage(&rows, Stage::Control).busy.is_none(), "{rows:?}");
 }
 
@@ -268,7 +288,9 @@ fn a_name_with_two_spaces_keeps_its_bytes() {
     let other = top.path().join("c  d");
     std::fs::create_dir(&other).unwrap();
     drop(std::os::unix::net::UnixListener::bind(other.join("r.ctl")).unwrap());
-    let rows = check_bind(&file(&other, "net.sock", &[]), None, None);
+    let rows = once_free(Stage::Control, || {
+        check_bind(&file(&other, "net.sock", &[]), None, None)
+    });
     assert!(of_stage(&rows, Stage::Control).busy.is_none(), "{rows:?}");
 }
 
