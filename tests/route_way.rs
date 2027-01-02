@@ -216,6 +216,7 @@ fn the_flags_that_change_a_running_router() {
         ),
         (&["--set-guest", "vm", "via=absent"], "vm.via"),
         (&["--set-guest", "vm", "via"], "give KEY=VALUE"),
+        (&["--set-guest", "vm", "via="], "via: give a network"),
         (&["--set-guest", "absent", "via=home"], "absent: no guest"),
         (&["--reload", "/absent.yml"], "/absent.yml"),
     ] {
@@ -223,6 +224,14 @@ fn the_flags_that_change_a_running_router() {
         assert_eq!(code, Some(64), "{args:?}: {said}");
         assert!(said.contains(want), "{args:?}: {said}");
         assert_eq!(ways(), ["home", "home", "reject"], "{args:?}");
+    }
+    // A change beside a flag that reads or starts a router is refused, not passed over.
+    for with in [["--status", at.as_str()], ["--config", file.to_str().unwrap()]] {
+        for change in [&["--set-guest", "vm", "via=away"][..], &["--reload"]] {
+            let out = route(root, &[&with[..], change].concat()).output().unwrap();
+            assert_eq!(out.status.code(), Some(64), "{with:?} {change:?}");
+            assert_eq!(ways(), ["home", "home", "reject"], "{with:?} {change:?}");
+        }
     }
     // The file of the start again: the guest gets its keys back.
     assert_eq!(run(&["--reload"]).0, Some(0));

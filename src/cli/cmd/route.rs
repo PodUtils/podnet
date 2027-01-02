@@ -18,7 +18,7 @@ use check::{check_target, print_faults, print_json, print_layers};
 use print::print_state;
 
 #[derive(Args, Debug)]
-#[command(group = clap::ArgGroup::new("change").args(["alive", "events", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest", "set_guest", "reload"]))]
+#[command(group = clap::ArgGroup::new("change").args(["alive", "events", "select", "rotate", "reconnect", "interval", "add_door", "remove_door", "add_network", "remove_network", "add_guest", "remove_guest", "set_guest", "reload"]).conflicts_with_all(["status", "config"]))]
 #[command(group = clap::ArgGroup::new("guest_scope").args(["to", "alive"]))]
 pub(crate) struct RouteArgs {
     /// The config file of the router: networks, groups, health, doors and

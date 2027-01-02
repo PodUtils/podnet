@@ -31,6 +31,8 @@ pub(crate) const BEAT: Duration = Duration::from_secs(10);
 pub(crate) struct Serving {
     pub(crate) name: String,
     pub(crate) run_for: Option<u64>,
+    /// A request to a server that runs (`route --control`): nothing starts here.
+    pub(crate) asks: bool,
 }
 
 /// The flags that make a server command do one task and exit (as
@@ -70,9 +72,13 @@ pub(crate) fn serving(argv: &[String]) -> Option<Serving> {
         return None;
     }
     let run_for = found.try_get_one::<u64>("run_for").ok().flatten().copied();
+    let asks = argv
+        .iter()
+        .any(|arg| arg == "--control" || arg.starts_with("--control="));
     Some(Serving {
         name: words.join(" "),
         run_for,
+        asks,
     })
 }
 
@@ -134,6 +140,10 @@ async fn cut(serving: &Serving) -> Result<()> {
 
 /// The line of a slow start.
 fn slow_line(serving: &Serving) -> String {
+    if serving.asks {
+        let time = command_start().elapsed().as_secs();
+        return format!("{}: no answer of the server after {time} s; it works on the request", serving.name);
+    }
     format!(
         "{} is not up after {} s; it waits for {}",
         serving.name,
@@ -147,6 +157,7 @@ pub(crate) fn never_up(name: &str, run_for: Option<u64>) -> anyhow::Error {
     run_for_ended(&Serving {
         name: name.to_string(),
         run_for,
+        asks: false,
     })
 }
 
@@ -182,9 +193,16 @@ mod tests {
             Some(Serving {
                 name: name.to_string(),
                 run_for,
+                asks: false,
             })
         };
+        let asks = want("route", None).map(|serving| Serving {
+            asks: true,
+            ..serving
+        });
         let rows = [
+            ("route --control unix:/run/r.ctl --reload", asks),
+            ("route --config r.yml", want("route", None)),
             ("tunnel --port 8080 --run-for 5", want("tunnel", Some(5))),
             ("tunnel --port 8080", want("tunnel", None)),
             ("share --run-for=3 --file ./a.txt", want("share", Some(3))),

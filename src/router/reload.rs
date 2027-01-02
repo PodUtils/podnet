@@ -122,6 +122,10 @@ impl Router {
                 let text = format!("{key}: it is no key that can change while the guest runs");
                 return Err(Answer::new(400, format!("{text} ({})", LIVE.join(", "))));
             }
+            if key == "via" && value.is_null() {
+                let text = "via: give a network or a group: this key has no default";
+                return Err(Answer::new(400, text.into()));
+            }
             keys[key] = value.clone();
         }
         // A key with its default is a key that is not there.
@@ -244,10 +248,8 @@ impl Router {
         self.set_resolvers(resolvers(&new));
         self.live.set_rule_ways(&self.ways_now());
         self.renew_routes();
-        *self.file.lock().unwrap_or_else(|e| e.into_inner()) = File {
-            path: Some(path),
-            keys: new,
-        };
+        // The path stays the one of the start: a reload with no file reads that file.
+        self.file.lock().unwrap_or_else(|e| e.into_inner()).keys = new;
         let said = match said.is_empty() {
             true => "nothing changed".to_string(),
             false => said.join("; "),
